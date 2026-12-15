@@ -634,3 +634,57 @@ test('Cross-module buyer validation detects & fixes intermediary buyers in Sales
   assert.equal(fixMm.status, 200);
   assert.equal(sqliteConn.prepare('SELECT partner_name FROM finance_documents WHERE id = ?').get(saleMismatchId).partner_name, 'Công ty TNHH Sao Mai');
 });
+
+test('Detects ALL unlinked business Chi vouchers including < 500k and auto-uses existing DB bank/invoice without forcing file upload', async () => {
+  const now = new Date().toISOString();
+  const smallChiId = randomUUID();
+  const bankInId = randomUUID();
+
+  // 1. Business Chi voucher of 150,000 VND (under 500k) MUST be flagged by CASH_OUT_WITHOUT_PURCHASE_DOC
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at
+    ) VALUES (?, 'PC-150K-TEST', 'Chi', 'bank', 'Chi tien gui ngan hang', 150000, '2026-12-16', 'CTY TNHH PHAN MEM INET', 'MBBank', 'Đã hoàn thành', 'Gia han ten mien', ?, ?, ?)
+  `).run(smallChiId, adminId, now, now);
+
+  // 2. Synced bank inflow already in DB -> BANK_INFLOW_UNCLASSIFIED must NOT require file upload!
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'sepay', 'SEPAY-TEST-99', 'FT-AUTO-PROOF-99', '2026-12-16', 'in', 50000, 'Khach chuyen tien dich vu', ?, ?)
+  `).run(bankInId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const list1 = await apiJson('/alerts?status=open', { token });
+
+  const smallChiAlert = list1.data.alerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
+  assert.ok(smallChiAlert, 'Chi voucher under 500k (150,000 đ) MUST trigger CASH_OUT_WITHOUT_PURCHASE_DOC');
+  const chiPrefill = await apiJson(`/alerts/${encodeURIComponent(smallChiAlert.id)}/prefill`, { token });
+  assert.equal(chiPrefill.status, 200);
+  assert.ok(chiPrefill.data.affectedItems.some((it) => it.code === 'PC-150K-TEST'), 'Prefill must include PC-150K-TEST (< 500k)');
+  assert.equal(chiPrefill.data.complianceGuide.requiresEvidence, true, 'Purchase expense still requires input invoice (bank statement alone is not an input invoice)');
+
+  const bankAlert = list1.data.alerts.find((a) => a.alertCode === 'BANK_INFLOW_UNCLASSIFIED' && a.entityId === bankInId);
+  assert.ok(bankAlert, 'Expected BANK_INFLOW_UNCLASSIFIED for synced bank inflow');
+  const bankPrefill = await apiJson(`/alerts/${encodeURIComponent(bankAlert.id)}/prefill`, { token });
+  assert.equal(bankPrefill.status, 200);
+  assert.equal(bankPrefill.data.complianceGuide.requiresEvidence, false, 'Synced bank statement already in DB must NOT force file upload');
+
+  const resolveBank = await apiJson(`/alerts/${encodeURIComponent(bankAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'create_cash_voucher',
+      values: {
+        type: 'Thu',
+        transactionDate: '2026-12-16',
+        amount: 50000,
+        paymentMethod: 'Chuyển khoản',
+        counterparty: DEFAULT_CONSUMER_BUYER_NAME,
+        description: 'Thu tien tu sao ke co san',
+      },
+      selectedItemIds: [`bank_transaction:${bankInId}`],
+    },
+  });
+  assert.equal(resolveBank.status, 200, `Expected 200 using built-in bank statement proof, got ${resolveBank.status}: ${JSON.stringify(resolveBank.data)}`);
+});

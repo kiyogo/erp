@@ -24,239 +24,143 @@ function sanitizeFileName(rawName) {
 }
 
 export const EVIDENCE_REQUIRED_DIALOG_KINDS = new Set([
-  'create_sales_order',
   'create_purchase_order',
-  'create_cash_voucher',
-  'assign_shop_source',
   'create_or_post_input_invoice',
   'create_gl_adjustment',
   'create_inventory_receipt',
   'record_tax_payment',
-  'create_asset_depreciation',
-  'create_asset_repair',
-  'fix_overpaid_doc',
-  'fix_einvoice_vat_math',
-  'fix_einvoice_future_date',
-  'fix_gl_entry_date',
 ]);
 
-export function getAlertComplianceGuide(alertCode, dialogKind) {
+export const AUTO_BANK_OR_INVOICE_PROOF_KINDS = new Set([
+  'create_sales_order',
+  'create_cash_voucher',
+]);
+
+export async function checkTargetsHaveExistingDbProof(dbConn = db, targetEntities = []) {
+  const cleanTargets = (Array.isArray(targetEntities) ? targetEntities : [])
+    .filter((t) => t && t.entityType && t.entityId);
+  if (cleanTargets.length === 0) return { covered: false, proofRef: null };
+
+  let firstProof = null;
+  for (const t of cleanTargets) {
+    if (t.entityType === 'bank_transaction') {
+      const b = await dbConn.prepare('SELECT id FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(t.entityId).catch(() => null);
+      if (!b?.id) return { covered: false, proofRef: null };
+      if (!firstProof) firstProof = { entityType: 'bank_transaction', entityId: b.id };
+    } else if (t.entityType === 'tax_hub_einvoice') {
+      const e = await dbConn.prepare('SELECT id FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(t.entityId).catch(() => null);
+      if (!e?.id) return { covered: false, proofRef: null };
+      if (!firstProof) firstProof = { entityType: 'tax_hub_einvoice', entityId: e.id };
+    } else if (t.entityType === 'cash_transaction') {
+      const c = await dbConn.prepare('SELECT id, source_document FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(t.entityId).catch(() => null);
+      if (!c?.id) return { covered: false, proofRef: null };
+      const sd = String(c.source_document || '');
+      if (sd.startsWith('bank-tx:')) {
+        const bId = sd.slice('bank-tx:'.length);
+        const b = await dbConn.prepare('SELECT id FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(bId).catch(() => null);
+        if (b?.id) {
+          if (!firstProof) firstProof = { entityType: 'bank_transaction', entityId: b.id };
+          continue;
+        }
+      }
+      const linked = await dbConn.prepare(`
+        SELECT source_type, source_id, target_type, target_id
+        FROM document_links
+        WHERE status = 'active'
+          AND ((source_type = 'cash_transaction' AND source_id = ? AND target_type IN ('bank_transaction', 'tax_hub_einvoice'))
+            OR (target_type = 'cash_transaction' AND target_id = ? AND source_type IN ('bank_transaction', 'tax_hub_einvoice')))
+        LIMIT 1
+      `).get(c.id, c.id).catch(() => null);
+      if (linked) {
+        const pType = linked.source_type === 'cash_transaction' ? linked.target_type : linked.source_type;
+        const pId = linked.source_type === 'cash_transaction' ? linked.target_id : linked.source_id;
+        if (!firstProof) firstProof = { entityType: pType, entityId: pId };
+        continue;
+      }
+      return { covered: false, proofRef: null };
+    } else if (t.entityType === 'finance_document') {
+      const linked = await dbConn.prepare(`
+        SELECT source_type, source_id, target_type, target_id
+        FROM document_links
+        WHERE status = 'active'
+          AND ((source_type = 'finance_document' AND source_id = ? AND target_type IN ('bank_transaction', 'tax_hub_einvoice'))
+            OR (target_type = 'finance_document' AND target_id = ? AND source_type IN ('bank_transaction', 'tax_hub_einvoice')))
+        LIMIT 1
+      `).get(t.entityId, t.entityId).catch(() => null);
+      if (!linked) return { covered: false, proofRef: null };
+      const pType = linked.source_type === 'finance_document' ? linked.target_type : linked.source_type;
+      const pId = linked.source_type === 'finance_document' ? linked.target_id : linked.source_id;
+      if (!firstProof) firstProof = { entityType: pType, entityId: pId };
+    } else {
+      return { covered: false, proofRef: null };
+    }
+  }
+  return { covered: Boolean(firstProof), proofRef: firstProof };
+}
+
+export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof = false } = {}) {
   const code = String(alertCode || '').trim();
   const kind = String(dialogKind || '').trim();
-  const requiresEvidence = EVIDENCE_REQUIRED_DIALOG_KINDS.has(kind);
+  const isConditionalProof = AUTO_BANK_OR_INVOICE_PROOF_KINDS.has(kind);
+  const requiresEvidence = EVIDENCE_REQUIRED_DIALOG_KINDS.has(kind) || (isConditionalProof && !hasBuiltInProof);
 
-  // 1. Payment intermediary buyer alerts across E-Invoices, Sales Docs, Cash Receipts, CRM
-  if (code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER') {
-    return {
-      requiresEvidence: false,
-      legalBasis: 'Nghị định 123/2020/NĐ-CP (Điều 10, Điều 19) và Nghị định 70/2025/NĐ-CP về thông tin người mua trên hóa đơn điện tử',
-      evidenceRuleSummary: 'Hệ thống đã có sẵn hóa đơn điện tử và sao kê ngân hàng để đối chiếu. Không được ghi tên ví điện tử hoặc đơn vị trung gian thanh toán làm người mua.',
-      requiredDocuments: [
-        'Hóa đơn điện tử gốc đã cấp mã CQT (nếu đã phát hành cần lập hóa đơn thay thế)',
-        'Bản nháp hóa đơn chưa gửi CQT (có thể đặt lại tên người mua trực tiếp)',
-      ],
-      steps: [
-        { step: 1, title: 'Kiểm tra danh sách hóa đơn sai người mua', detail: 'Bấm nút Xem ở bên phải từng dòng để đối chiếu mã CQT, tên ví trung gian đang ghi sai và tổng tiền.' },
-        { step: 2, title: 'Đặt lại bản nháp về "Bán cho người tiêu dùng"', detail: 'Chọn các bản nháp chưa phát hành và đặt lại tên người mua chuẩn ngay tại đây.' },
-        { step: 3, title: 'Thay thế hóa đơn đã cấp mã CQT', detail: 'Với hóa đơn đã cấp mã CQT, bấm Mở trang danh sách đã lọc, chọn hóa đơn và dùng Thay thế hàng loạt (bật tùy chọn đặt lại "Bán cho người tiêu dùng").' },
-      ],
-    };
-  }
-
-  if (code === 'SALES_DOC_PAYMENT_INTERMEDIARY_BUYER') {
-    return {
-      requiresEvidence: false,
-      legalBasis: 'Luật Kế toán 88/2015/QH13 (Điều 16, Điều 18) và Thông tư 200/2014/TT-BTC, Thông tư 133/2016/TT-BTC về ghi nhận đối tượng khách hàng TK 131 / 511',
-      evidenceRuleSummary: 'Không được ghi tên Ví MoMo, ShopeePay, ZaloPay (Zion) hay công ty thanh toán trung gian làm khách hàng bán hàng. Có thể chuẩn hóa về "Bán cho người tiêu dùng" hoặc hủy đơn lập thừa.',
-      requiredDocuments: [
-        'Hóa đơn điện tử đầu ra hoặc sao kê đơn hàng gốc đã lưu trong hệ thống',
-      ],
-      steps: [
-        { step: 1, title: 'Rà soát danh sách chứng từ bán hàng sai khách hàng', detail: 'Bấm nút Xem ở bên phải mỗi dòng để kiểm tra chứng từ liên kết (hóa đơn CQT, phiếu thu, sao kê).' },
-        { step: 2, title: 'Chọn phương án xử lý phù hợp', detail: 'Chọn đặt lại tên khách hàng thành "Bán cho người tiêu dùng" (hoặc tên khách thực tế), hoặc chọn Hủy các đơn bán lẻ lập thừa.' },
-        { step: 3, title: 'Lưu đồng bộ', detail: 'Hệ thống tự động cập nhật chứng từ bán hàng và đóng cảnh báo khi toàn bộ đối tượng đã hợp lệ.' },
-      ],
-    };
-  }
-
-  if (code === 'CASH_PAYMENT_INTERMEDIARY_BUYER') {
-    return {
-      requiresEvidence: false,
-      legalBasis: 'Luật Kế toán 88/2015/QH13 (Điều 16, Điều 19) và Thông tư 200/133/99 về lập chứng từ thu tiền bán hàng',
-      evidenceRuleSummary: 'Ví điện tử chỉ là kênh chuyển tiền hộ, không phải người mua hàng. Chuẩn hóa đối tượng phiếu thu về "Bán cho người tiêu dùng" và vẫn giữ nguyên mã giao dịch sao kê để đối chiếu.',
-      requiredDocuments: [
-        'Sao kê ngân hàng gốc (đã tự động lưu trong mã nguồn chứng từ bank-tx)',
-      ],
-      steps: [
-        { step: 1, title: 'Xem chi tiết phiếu thu bị gắn tên ví trung gian', detail: 'Bấm nút Xem ở bên phải để kiểm tra nội dung chuyển khoản gốc và số tiền.' },
-        { step: 2, title: 'Chọn các phiếu thu cần chuẩn hóa', detail: 'Tích chọn từng phiếu hoặc chọn tất cả trong danh sách.' },
-        { step: 3, title: 'Cập nhật đối tượng nộp tiền chuẩn', detail: 'Đặt lại đối tượng về "Bán cho người tiêu dùng" để khớp 100% với hóa đơn điện tử.' },
-      ],
-    };
-  }
-
-  if (code === 'CROSS_DOC_BUYER_MISMATCH') {
-    return {
-      requiresEvidence: false,
-      legalBasis: 'Luật Kế toán 88/2015/QH13 (Điều 18) và Nghị định 123/2020/NĐ-CP về tính thống nhất giữa chứng từ bán hàng, hóa đơn và sổ thu chi',
-      evidenceRuleSummary: 'Chứng từ bán hàng, hóa đơn điện tử CQT và phiếu thu phải thống nhất cùng một đối tượng khách hàng. Hóa đơn đã cấp mã CQT là căn cứ ưu tiên để đồng bộ.',
-      requiredDocuments: [
-        'Hóa đơn điện tử đã cấp mã CQT đang liên kết trực tiếp trong hệ thống',
-      ],
-      steps: [
-        { step: 1, title: 'Đối chiếu tên khách hàng hai bên', detail: 'Bấm nút Xem ở bên phải mỗi cặp chứng từ để xem rõ tên trên Chứng từ bán hàng so với Hóa đơn CQT / Phiếu thu.' },
-        { step: 2, title: 'Chọn cách đồng bộ', detail: 'Đồng bộ theo tên người mua hợp pháp trên Hóa đơn CQT hoặc chuẩn hóa về "Bán cho người tiêu dùng" nếu cả hai đều là bán lẻ.' },
-        { step: 3, title: 'Xác nhận đồng bộ', detail: 'Hệ thống cập nhật đồng nhất tên khách hàng giữa các phân hệ liên kết.' },
-      ],
-    };
-  }
-
-  // 2. Revenue source missing (Ảnh 2) — MUST show exact invoices + evidence!
-  if (['EINVOICE_MISSING_REVENUE_SOURCE', 'BANK_TX_MISSING_REVENUE_SOURCE', 'CASH_TX_MISSING_REVENUE_SOURCE'].includes(code)) {
-    return {
-      requiresEvidence: true,
-      legalBasis: 'Luật Kế toán 88/2015/QH13 (Điều 16, Điều 18) và Thông tư 200/133/99 về theo dõi chi tiết doanh thu theo từng hoạt động / nguồn thu',
-      evidenceRuleSummary: 'Bắt buộc kiểm tra chính xác từng chứng từ trong danh sách và đính kèm bằng chứng đối chiếu (hoặc xác nhận theo chứng từ gốc đang có trong hệ thống) trước khi gắn Nguồn thu.',
-      requiredDocuments: [
-        'Bảng kê đơn hàng / Nhật ký giao dịch từ website hoặc sàn TMĐT đối chiếu nguồn phát sinh',
-        'Hoặc Sao kê ngân hàng / Hóa đơn điện tử gốc thể hiện mã đơn hàng thuộc Nguồn thu',
-      ],
-      steps: [
-        { step: 1, title: 'Xác định đích danh từng chứng từ chưa có Nguồn thu', detail: 'Xem danh sách bảng bên dưới và bấm nút Xem bên phải từng dòng để kiểm tra nội dung chuyển khoản, mã ứng dụng và mặt hàng.' },
-        { step: 2, title: 'Tải lên hoặc chọn bằng chứng đối chiếu', detail: 'Tải tệp bảng kê đối chiếu / ảnh chụp đơn hàng (PDF, Excel, Ảnh) hoặc chọn chứng từ sao kê / hóa đơn gốc làm căn cứ.' },
-        { step: 3, title: 'Chọn Nguồn thu và gắn cho đúng các dòng đã tích', detail: 'Hệ thống chỉ gắn Nguồn thu cho những dòng bạn đã kiểm tra và chọn, lưu kèm tệp bằng chứng kiểm toán.' },
-      ],
-    };
-  }
-
-  // 3. Cash-Out missing input VAT invoice / purchase evidence (5M VAT threshold!)
   if (['CASH_OUT_WITHOUT_PURCHASE_DOC', 'PURCHASE_REQUEST_WITHOUT_PO', 'PURCHASE_PURPOSE_MISSING'].includes(code)) {
     return {
       requiresEvidence: true,
-      legalBasis: 'Luật Thuế GTGT 48/2024/QH15 và NĐ 181/2025/NĐ-CP (hiệu lực từ 01/07/2025: ngưỡng không dùng tiền mặt 5 triệu đồng); Luật Thuế TNDN (Điều 9); Luật Kế toán 88/2015/QH13 (Điều 18)',
-      evidenceRuleSummary: 'Tuyệt đối không tự tạo Đơn mua hàng từ hư không. Mọi khoản chi phí hợp lệ đều phải đính kèm Hóa đơn GTGT đầu vào (PDF/XML), Ủy nhiệm chi/Sao kê ngân hàng hoặc Bảng kê 01/TNDN.',
-      requiredDocuments: [
-        'Hóa đơn GTGT / Hóa đơn bán hàng đầu vào (file XML và PDF từ nhà cung cấp)',
-        'Ủy nhiệm chi hoặc Sao kê ngân hàng (bắt buộc với khoản chi từ 5.000.000 đ trở lên từ 01/07/2025)',
-        'Hợp đồng mua bán / Biên bản nghiệm thu bàn giao (với tài sản, thiết bị, dịch vụ dài hạn)',
-        'Hoặc Bảng kê thu mua 01/TNDN + CCCD người bán (nếu mua hàng của cá nhân không kinh doanh)',
-      ],
-      steps: [
-        { step: 1, title: 'Kiểm tra từng phiếu chi trong bảng', detail: 'Bấm nút Xem bên phải phiếu chi để đọc đúng nội dung chuyển khoản, số tiền và ngày chi thực tế.' },
-        { step: 2, title: 'Đính kèm Hóa đơn đầu vào hoặc Bằng chứng chi phí', detail: 'Tải lên file Hóa đơn đầu vào (XML/PDF), Ủy nhiệm chi hoặc Bảng kê 01/TNDN, hoặc chọn Hóa đơn đầu vào đã nhập trong hệ thống.' },
-        { step: 3, title: 'Xác nhận liên kết hồ sơ mua hàng', detail: 'Nhập số hóa đơn / số chứng từ gốc và lưu để hồ sơ chi phí đủ điều kiện khấu trừ thuế GTGT và thuế TNDN.' },
-      ],
+      hasBuiltInProof: false,
+      legalBasis: 'Khoản chi mua hàng cần có hóa đơn mua hàng từ người bán (sao kê chuyển tiền không thay thế được hóa đơn đầu vào).',
+      evidenceRuleSummary: 'Chọn hóa đơn mua hàng đã lưu hoặc tải ảnh/file hóa đơn (PDF, XML, ảnh) trước khi lưu.',
+      requiredDocuments: [],
+      steps: [],
     };
   }
 
-  // 4. Missing Sales Order / Revenue evidence (B2B / Uninvoiced cash)
-  if (['CASH_IN_WITHOUT_SALES_ORDER', 'EINVOICE_WITHOUT_SALES_ORDER', 'BANK_IN_WITHOUT_CASH_OR_ORDER', 'STOCK_MOVEMENT_WITHOUT_ORDER'].includes(code)) {
-    return {
-      requiresEvidence: true,
-      legalBasis: 'Luật Kế toán 88/2015/QH13 (Điều 16-19); Nghị định 123/2020/NĐ-CP & 70/2025/NĐ-CP (Điều 9 thời điểm lập hóa đơn)',
-      evidenceRuleSummary: 'Không được tạo Đơn bán hàng hay phiếu thu từ hư không. Bắt buộc đính kèm bằng chứng giao dịch (Hợp đồng, Đơn đặt hàng, Biên bản nghiệm thu, Bảng kê bán lẻ hoặc Sao kê gốc) trước khi hạch toán.',
-      requiredDocuments: [
-        'Hợp đồng kinh tế / Đơn đặt hàng đã xác nhận với khách hàng (với giao dịch B2B hoặc >= 20 triệu đồng)',
-        'Biên bản giao hàng / Biên bản nghiệm thu dịch vụ',
-        'Hoặc Bảng kê bán lẻ / Sao kê ngân hàng / Hóa đơn điện tử đối chiếu nguồn tiền',
-      ],
-      steps: [
-        { step: 1, title: 'Xem chi tiết từng giao dịch / chứng từ', detail: 'Bấm nút Xem ở bên phải mỗi dòng để kiểm tra khách hàng, nội dung chuyển khoản, số tiền và chứng từ liên quan.' },
-        { step: 2, title: 'Tải lên bằng chứng giao dịch gốc', detail: 'Đính kèm file Hợp đồng, Đơn đặt hàng, Biên bản nghiệm thu hoặc Bảng kê giao dịch (PDF/Ảnh/Excel) hoặc chọn chứng từ gốc đã có.' },
-        { step: 3, title: 'Xác nhận ghi nhận và liên kết', detail: 'Hệ thống kiểm tra tên khách hàng (chặn tên ví trung gian), lưu tệp bằng chứng và tạo liên kết chuẩn kế toán.' },
-      ],
-    };
-  }
-
-  // 5. Cash Voucher from Bank Unclassified / E-Invoice Undetermined Payment / AR/AP / Platform Netting
-  if (['BANK_INFLOW_UNCLASSIFIED', 'EINVOICE_UNDETERMINED_PAYMENT', 'AR_PARTIAL_OPEN', 'DEBT_OVERDUE', 'PLATFORM_NET_MISMATCH'].includes(code)) {
-    return {
-      requiresEvidence: true,
-      legalBasis: 'Luật Kế toán 88/2015/QH13 (Điều 18, Điều 19); Thông tư 200/2014/TT-BTC và Thông tư 133/2016/TT-BTC về đối chiếu công nợ TK 131/331 và tiền gửi TK 112',
-      evidenceRuleSummary: 'Bắt buộc đối chiếu với sao kê ngân hàng, biên lai sàn TMĐT hoặc chứng từ thu/chi thực tế. Không tự ý ghi nhận đã thanh toán khi chưa có bằng chứng.',
-      requiredDocuments: [
-        'Sao kê ngân hàng / Giấy báo Có hoặc Giấy báo Nợ thể hiện đúng số tiền và ngày thanh toán',
-        'Hoặc Bảng kê đối soát thanh toán sàn TMĐT / Biên bản cấn trừ công nợ có xác nhận hai bên',
-        'Hoặc Phiếu thu / Phiếu chi tiền mặt có đủ chữ ký theo quy định',
-      ],
-      steps: [
-        { step: 1, title: 'Kiểm tra từng chứng từ chưa đối chiếu', detail: 'Bấm nút Xem ở bên phải để kiểm tra số hóa đơn, mã giao dịch ngân hàng, số tiền và nội dung chuyển khoản.' },
-        { step: 2, title: 'Đính kèm chứng từ thanh toán hoặc chọn giao dịch sao kê khớp', detail: 'Tải lên sao kê/biên lai đối soát hoặc chọn đúng giao dịch ngân hàng/hóa đơn gốc có sẵn trong hệ thống.' },
-        { step: 3, title: 'Ghi sổ Thu chi và đối chiếu', detail: 'Hệ thống lập phiếu thu/chi chuẩn (không dùng tên ví làm khách hàng) và gắn tệp bằng chứng kiểm toán.' },
-      ],
-    };
-  }
-
-  // 6. Input Invoice / Asset Acquisition / Inventory / Tax Payment / GL Adjustments
   if (['TAX_INPUT_EINVOICE_UNPOSTED', 'ASSET_WITHOUT_ACQUISITION_DOC', 'INPUT_VAT_NONCASH_RISK', 'INPUT_VAT_NONCASH_COMPLIANCE'].includes(code)) {
     return {
       requiresEvidence: true,
-      legalBasis: 'Luật Thuế GTGT 48/2024/QH15; Nghị định 123/2020/NĐ-CP; Thông tư 45/2013/TT-BTC về hồ sơ tài sản cố định',
-      evidenceRuleSummary: 'Bắt buộc có tệp Hóa đơn GTGT đầu vào (PDF/XML) và chứng từ thanh toán không dùng tiền mặt (>= 5 triệu đồng) để hợp lệ khấu trừ thuế và trích khấu hao.',
-      requiredDocuments: [
-        'Hóa đơn GTGT đầu vào gốc (file XML và PDF)',
-        'Ủy nhiệm chi / Sao kê ngân hàng thanh toán cho nhà cung cấp',
-        'Biên bản bàn giao tài sản đưa vào sử dụng (đối với Tài sản cố định / CCDC)',
-      ],
-      steps: [
-        { step: 1, title: 'Xem chi tiết tài sản hoặc hóa đơn đầu vào', detail: 'Bấm nút Xem ở bên phải để kiểm tra nhà cung cấp, MST, nguyên giá và thuế GTGT.' },
-        { step: 2, title: 'Đính kèm Hóa đơn đầu vào XML/PDF và chứng từ thanh toán', detail: 'Tải tệp hóa đơn/UNC từ máy lên để lưu trữ vĩnh viễn cùng chứng từ.' },
-        { step: 3, title: 'Ghi nhận hạch toán và liên kết', detail: 'Lưu hóa đơn đầu vào và tự động đóng cảnh báo.' },
-      ],
-    };
-  }
-
-  if (['UNBALANCED_GL', 'GL_FUTURE_OR_MISSING_DATE', 'EINVOICE_VAT_MATH_MISMATCH', 'EINVOICE_FUTURE_DATE', 'FINANCE_DOC_OVERPAID', 'TAX_DECLARATION_UNFILED', 'INVENTORY_LOW_OR_NEGATIVE', 'ASSET_MISSING_DEPRECIATION', 'ASSET_BROKEN_NO_REPAIR'].includes(code)) {
-    return {
-      requiresEvidence: requiresEvidence,
-      legalBasis: 'Luật Kế toán 88/2015/QH13 (Điều 27 sửa chữa sổ kế toán); Luật Quản lý thuế 38/2019/QH14; Thông tư 200/133/99',
-      evidenceRuleSummary: requiresEvidence
-        ? 'Mọi bút toán điều chỉnh sổ cái, nộp thuế, nhập kho hay khấu hao bắt buộc có chứng từ gốc / giấy nộp tiền NSNN / biên bản đối chiếu đính kèm.'
-        : 'Kiểm tra và cập nhật dữ liệu chuẩn xác theo chứng từ gốc đã lưu.',
-      requiredDocuments: [
-        code === 'TAX_DECLARATION_UNFILED'
-          ? 'Giấy nộp tiền vào Ngân sách Nhà nước (PDF/XML từ cổng Thuế điện tử)'
-          : 'Biên bản đối chiếu / Chứng từ kế toán gốc / Phiếu kiểm kê có phê duyệt',
-      ],
-      steps: [
-        { step: 1, title: 'Xem chi tiết bản ghi sai lệch', detail: 'Bấm nút Xem ở bên phải từng dòng để xác định nguyên nhân chênh lệch.' },
-        { step: 2, title: 'Đính kèm bằng chứng đối chiếu', detail: 'Tải lên giấy nộp tiền NSNN, biên bản đối chiếu hoặc phiếu kiểm kê làm căn cứ.' },
-        { step: 3, title: 'Thực hiện điều chỉnh', detail: 'Lưu bút toán/cập nhật chuẩn theo nguyên tắc kế toán Việt Nam.' },
-      ],
-    };
-  }
-
-  // 7. Administrative / HR / Departments / Tasks / Backups / System (NO file evidence required!)
-  if (['HR_EMPLOYEE_MISSING_DEPARTMENT', 'HR_ACTIVE_NO_CONTRACT', 'HR_CONTRACT_EXPIRED_OR_UNSIGNED', 'CONTRACT_EXPIRING_SOON', 'CONTRACT_INVALID_DATE_RANGE', 'CONTRACT_ZERO_VALUE_ACTIVE', 'BHXH_UNENROLLED_ACTIVE', 'EMPLOYEE_DUPLICATE_IDENTITY', 'USER_ACCOUNT_INACTIVE_PENDING', 'ORG_UNITS_MISSING'].includes(code)) {
-    return {
-      requiresEvidence: false,
-      legalBasis: 'Bộ luật Lao động 45/2019/QH14 (Điều 13, 14, 20) và Luật Bảo hiểm xã hội 41/2024/QH15',
-      evidenceRuleSummary: 'Nhóm nghiệp vụ Quản trị nhân sự, Phòng ban và Tài khoản nội bộ không yêu cầu tải tệp bằng chứng — có thể kiểm tra và cập nhật trực tiếp ngay.',
+      hasBuiltInProof: false,
+      legalBasis: 'Cần có hóa đơn mua hàng để ghi nhận đúng chi phí và khấu trừ thuế.',
+      evidenceRuleSummary: 'Tải ảnh/file hóa đơn mua hàng hoặc chọn hóa đơn đã lưu.',
       requiredDocuments: [],
-      steps: [
-        { step: 1, title: 'Xem danh sách nhân sự / hợp đồng cần bổ sung', detail: 'Bấm nút Xem bên phải từng dòng nếu muốn xem chi tiết hồ sơ hiện tại.' },
-        { step: 2, title: 'Chọn các dòng cần cập nhật và điền thông tin', detail: 'Chọn phòng ban, trạng thái kích hoạt hoặc thông tin hợp đồng / BHXH phù hợp.' },
-        { step: 3, title: 'Lưu cập nhật', detail: 'Hệ thống cập nhật đồng bộ ngay lập tức và đóng cảnh báo.' },
-      ],
+      steps: [],
+    };
+  }
+
+  if (code === 'TAX_DECLARATION_UNFILED') {
+    return {
+      requiresEvidence: true,
+      hasBuiltInProof: false,
+      legalBasis: 'Cần đính kèm giấy nộp tiền thuế hoặc chứng từ chuyển tiền nộp thuế.',
+      evidenceRuleSummary: 'Tải lên giấy nộp tiền thuế (PDF/ảnh) trước khi xác nhận đã nộp.',
+      requiredDocuments: [],
+      steps: [],
+    };
+  }
+
+  if (isConditionalProof) {
+    return {
+      requiresEvidence: !hasBuiltInProof,
+      hasBuiltInProof,
+      legalBasis: hasBuiltInProof
+        ? 'Đã có sẵn dữ liệu sao kê ngân hàng hoặc hóa đơn trên hệ thống.'
+        : 'Chưa có sao kê ngân hàng hoặc hóa đơn trên hệ thống, cần tải tệp đối chiếu.',
+      evidenceRuleSummary: hasBuiltInProof
+        ? 'Tự động dùng sao kê ngân hàng hoặc hóa đơn có sẵn trên hệ thống.'
+        : 'Tải tệp chứng từ (PDF, ảnh, Excel) hoặc chọn giao dịch sao kê có sẵn.',
+      requiredDocuments: [],
+      steps: [],
     };
   }
 
   return {
     requiresEvidence,
-    legalBasis: requiresEvidence
-      ? 'Luật Kế toán 88/2015/QH13 (Điều 16-19) về chứng từ kế toán hợp pháp'
-      : 'Quy chế quản trị nội bộ và kiểm soát vận hành doanh nghiệp',
+    hasBuiltInProof: !requiresEvidence,
+    legalBasis: '',
     evidenceRuleSummary: requiresEvidence
-      ? 'Nghiệp vụ tài chính - kế toán này yêu cầu đính kèm tệp chứng từ gốc hoặc chọn chứng từ đối chiếu có sẵn trong hệ thống.'
-      : 'Nhóm nghiệp vụ quản trị / cấu hình nội bộ này không bắt buộc tải tệp bằng chứng — có thể rà soát và cập nhật trực tiếp.',
-    requiredDocuments: requiresEvidence ? ['Tệp chứng từ gốc đối chiếu (PDF, XML, Ảnh hoặc Excel)'] : [],
-    steps: [
-      { step: 1, title: 'Kiểm tra danh sách mục cần xử lý', detail: 'Bấm nút Xem bên phải từng dòng để kiểm tra đầy đủ thông tin.' },
-      ...(requiresEvidence
-        ? [{ step: 2, title: 'Đính kèm bằng chứng đối chiếu', detail: 'Tải lên tệp chứng từ gốc hoặc chọn chứng từ có sẵn trong hệ thống.' }]
-        : []),
-      { step: requiresEvidence ? 3 : 2, title: 'Xác nhận lưu xử lý', detail: 'Hệ thống cập nhật dữ liệu và tự động rà soát đóng cảnh báo.' },
-    ],
+      ? 'Tải tệp chứng từ hoặc chọn chứng từ có sẵn trên hệ thống.'
+      : '',
+    requiredDocuments: [],
+    steps: [],
   };
 }
 
@@ -403,7 +307,14 @@ export async function verifyAndBindEvidence(dbConn = db, {
   targetEntities = [],
   actorId = '',
 } = {}) {
-  const guide = getAlertComplianceGuide(alertCode, dialogKind);
+  const cleanTargets = (Array.isArray(targetEntities) ? targetEntities : [])
+    .filter((t) => t && t.entityType && t.entityId);
+
+  const builtInProof = AUTO_BANK_OR_INVOICE_PROOF_KINDS.has(String(dialogKind || '').trim())
+    ? await checkTargetsHaveExistingDbProof(dbConn, cleanTargets)
+    : { covered: false, proofRef: null };
+
+  const guide = getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof: builtInProof.covered });
   const cleanAttIds = Array.isArray(evidenceAttachmentIds)
     ? [...new Set(evidenceAttachmentIds.map((x) => String(x || '').trim()).filter(Boolean))]
     : [];
@@ -415,7 +326,7 @@ export async function verifyAndBindEvidence(dbConn = db, {
     if (row) validAttachments.push(row);
   }
 
-  let verifiedSystemEvidence = null;
+  let verifiedSystemEvidence = builtInProof.covered ? builtInProof.proofRef : null;
   if (cleanLinkedId && cleanLinkedId.includes(':')) {
     const sep = cleanLinkedId.indexOf(':');
     const evType = cleanLinkedId.slice(0, sep);
@@ -438,14 +349,12 @@ export async function verifyAndBindEvidence(dbConn = db, {
   if (guide.requiresEvidence && validAttachments.length === 0 && !verifiedSystemEvidence) {
     throw createLinkError(
       422,
-      `Thiếu bằng chứng đối chiếu theo ${guide.legalBasis}: Nghiệp vụ này bắt buộc phải tải lên ít nhất 1 tệp chứng từ gốc (PDF/XML/Ảnh/Excel) hoặc chọn chứng từ gốc có sẵn trong hệ thống. Tuyệt đối không được tạo chứng từ từ hư không.`,
+      guide.evidenceRuleSummary || 'Cần tải tệp hóa đơn/chứng từ gốc hoặc chọn chứng từ đã lưu trên hệ thống trước khi lưu.',
       'EVIDENCE_REQUIRED',
     );
   }
 
   const now = new Date().toISOString();
-  const cleanTargets = (Array.isArray(targetEntities) ? targetEntities : [])
-    .filter((t) => t && t.entityType && t.entityId);
 
   // Bind uploaded evidence files to every affected target entity so alerts auto-close reliably
   if (validAttachments.length > 0 && cleanTargets.length > 0) {
@@ -514,7 +423,7 @@ export async function verifyAndBindEvidence(dbConn = db, {
           tgt.entityId,
           `${verifiedSystemEvidence.entityType}:${verifiedSystemEvidence.entityId}`,
           evidenceDocumentNumber || `${verifiedSystemEvidence.entityType}:${verifiedSystemEvidence.entityId}`,
-          evidenceNote || 'Liên kết chứng từ gốc trong hệ thống',
+          evidenceNote || 'Lấy từ sao kê ngân hàng hoặc hóa đơn có sẵn',
           actorId || null,
           now,
         );
@@ -533,7 +442,7 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
   if (!item || typeof item !== 'object') return item;
   const vals = item.values || {};
   const label = String(item.label || '');
-  const parts = label.split('·').map((s) => s.trim()).filter(Boolean);
+  const parts = label.split(/\s*(?:·|-)\s*/).map((s) => s.trim()).filter(Boolean);
 
   const code = String(
     item.code
@@ -583,7 +492,7 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
     || vals.title
     || vals.itemName
     || vals.note
-    || (parts.length > 2 ? parts.slice(2).join(' · ') : label),
+    || (parts.length > 2 ? parts.slice(2).join(' - ') : label),
   ).trim();
 
   let warningTag = String(item.warningTag || '').trim();
@@ -591,7 +500,7 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
   if (!warningTag && party) {
     const inter = detectPaymentIntermediaryBuyer(party);
     if (inter.isIntermediary) {
-      warningTag = `Sai khách hàng · ${inter.matchedProvider}`;
+      warningTag = `Sai khách hàng - ${inter.matchedProvider}`;
       severity = 'error';
     }
   }
@@ -607,13 +516,13 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
   const details = Array.isArray(item.details) && item.details.length > 0
     ? item.details
     : [
-        { label: 'Mã / Số chứng từ', value: code || '-' },
-        ...(date ? [{ label: 'Ngày chứng từ', value: date }] : []),
-        ...(party ? [{ label: 'Đối tượng / Khách hàng', value: party }] : []),
+        { label: 'Mã chứng từ', value: code || '-' },
+        ...(date ? [{ label: 'Ngày', value: date }] : []),
+        ...(party ? [{ label: 'Khách hàng / Đối tác', value: party }] : []),
         ...(amountNum !== undefined && amountNum > 0 ? [{ label: 'Số tiền', value: `${amountNum.toLocaleString('vi-VN')} đ` }] : []),
-        ...(summary ? [{ label: 'Nội dung / Diễn giải', value: summary }] : []),
-        ...(item.evidenceSummary ? [{ label: 'Bằng chứng hiện có', value: item.evidenceSummary }] : []),
-        ...(item.status ? [{ label: 'Trạng thái hiện tại', value: item.status }] : []),
+        ...(summary ? [{ label: 'Nội dung', value: summary }] : []),
+        ...(item.evidenceSummary ? [{ label: 'Chứng từ liên quan', value: item.evidenceSummary }] : []),
+        ...(item.status ? [{ label: 'Trạng thái', value: item.status }] : []),
         ...(warningTag ? [{ label: 'Cảnh báo', value: warningTag }] : []),
       ];
 
@@ -634,14 +543,27 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
   };
 }
 
-export function enrichPrefillResponse(prefill) {
+export async function enrichPrefillResponse(prefill, dbConn = db) {
   if (!prefill || typeof prefill !== 'object') return prefill;
   const alertCode = prefill.alert?.alertCode || '';
   const dialogKind = prefill.dialogKind || '';
   const fallbackSev = prefill.alert?.severity || 'warning';
-  const complianceGuide = prefill.complianceGuide || getAlertComplianceGuide(alertCode, dialogKind);
   const rawItems = Array.isArray(prefill.affectedItems) ? prefill.affectedItems : [];
   const enrichedItems = rawItems.map((it) => enrichAffectedItemRow(it, fallbackSev));
+
+  let hasBuiltInProof = false;
+  if (AUTO_BANK_OR_INVOICE_PROOF_KINDS.has(dialogKind)) {
+    const sampleTargets = enrichedItems
+      .slice(0, 50)
+      .filter((it) => it.entityType && it.entityId)
+      .map((it) => ({ entityType: it.entityType, entityId: it.entityId }));
+    if (sampleTargets.length > 0) {
+      const check = await checkTargetsHaveExistingDbProof(dbConn, sampleTargets);
+      hasBuiltInProof = check.covered;
+    }
+  }
+
+  const complianceGuide = prefill.complianceGuide || getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof });
   return {
     ...prefill,
     affectedItems: enrichedItems,

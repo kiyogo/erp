@@ -142,7 +142,7 @@ async function detectDominantRealItem(dbConn) {
 
 export async function buildAlertPrefill(dbConn = db, alertId) {
   const result = await buildAlertPrefillInner(dbConn, alertId);
-  return enrichPrefillResponse(result);
+  return await enrichPrefillResponse(result, dbConn);
 }
 
 async function buildAlertPrefillInner(dbConn = db, alertId) {
@@ -314,7 +314,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       const replacedParents = new Set(parentRows.map((p) => normalizeText(p.parent_einvoice_id)).filter(Boolean));
       const filtered = allEinvs.filter((e) => !replacedParents.has(normalizeText(e.id)));
       totalAffectedCount = filtered.length;
-      for (const e of filtered.slice(0, 500)) {
+      for (const e of filtered.slice(0, 2000)) {
         const buyer = safeJsonParse(e.buyer_json, {});
         const items = safeJsonParse(e.items_json, []);
         const first = Array.isArray(items) && items[0] ? items[0] : {};
@@ -327,22 +327,22 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           code: invCode,
           date: String(e.issued_date || e.created_at || '').slice(0, 10),
           party: buyerName,
-          summary: `${itemName}${e.app_code ? ` · Ứng dụng: ${e.app_code}` : ''}`,
+          summary: `${itemName}${e.app_code ? ` - Nguồn: ${e.app_code}` : ''}`,
           amount: amt,
-          status: e.status === 'draft' ? 'Bản nháp' : (e.cqt_code ? 'Đã cấp mã CQT' : 'Đã phát hành'),
-          evidenceSummary: [e.cqt_code ? `CQT: ${e.cqt_code}` : '', e.reference_code ? `Ref: ${e.reference_code}` : '', e.bank_tx_id ? 'Đã gắn sao kê NH' : ''].filter(Boolean).join(' · '),
+          status: e.status === 'draft' ? 'Bản nháp' : 'Đã xuất',
+          evidenceSummary: [e.invoice_number ? `Số HĐ: ${e.invoice_number}` : '', e.bank_tx_id ? 'Có sao kê ngân hàng' : ''].filter(Boolean).join(' - '),
           entityType: 'tax_hub_einvoice',
           entityId: e.id,
-          label: `${invCode} · ${amt.toLocaleString('vi-VN')} đ · ${buyerName} · ${itemName}`,
+          label: `${invCode} - ${amt.toLocaleString('vi-VN')} đ - ${buyerName} - ${itemName}`,
           details: [
-            { label: 'Số hóa đơn / Mã tham chiếu', value: `${e.invoice_number ? `Số ${e.invoice_number} (${e.invoice_series || ''})` : 'Bản nháp chưa cấp số'} · ${e.reference_code}` },
-            { label: 'Mã cơ quan thuế (CQT)', value: e.cqt_code || 'Chưa cấp mã' },
-            { label: 'Ngày lập hóa đơn', value: String(e.issued_date || e.created_at || '').slice(0, 19) },
-            { label: 'Người mua trên hóa đơn', value: buyerName },
-            { label: 'Hàng hóa, dịch vụ', value: `${itemName} (VAT ${Number(e.vat_rate || 0)}%)` },
-            { label: 'Tổng thanh toán', value: `${amt.toLocaleString('vi-VN')} đ` },
-            { label: 'Mã ứng dụng đồng bộ (app_code)', value: e.app_code || 'erp' },
-            { label: 'Trạng thái hóa đơn', value: e.status },
+            { label: 'Số hóa đơn', value: `${e.invoice_number ? `${e.invoice_series || ''}${e.invoice_number}` : 'Bản nháp'} (${e.reference_code})` },
+            { label: 'Mã cơ quan thuế', value: e.cqt_code || 'Chưa có' },
+            { label: 'Ngày lập', value: String(e.issued_date || e.created_at || '').slice(0, 19) },
+            { label: 'Người mua', value: buyerName },
+            { label: 'Hàng hóa, dịch vụ', value: `${itemName} (Thuế ${Number(e.vat_rate || 0)}%)` },
+            { label: 'Tổng tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
+            { label: 'Nguồn đồng bộ', value: e.app_code || 'erp' },
+            { label: 'Trạng thái', value: e.status === 'draft' ? 'Bản nháp' : 'Đã xuất' },
           ],
           values: { shopId: shops[0]?.id || '', targetKind: 'einvoices' },
         });
@@ -350,26 +350,26 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     } else if (targetKind === 'bank') {
       const rows = await dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' AND COALESCE(shop_id, '') = '' ORDER BY transaction_date DESC").all().catch(() => []);
       totalAffectedCount = rows.length;
-      for (const b of rows.slice(0, 500)) {
+      for (const b of rows.slice(0, 2000)) {
         const amt = toVndInt(b.amount);
         affectedItems.push({
           id: `bank_transaction:${b.id}`,
           code: b.reference_code || b.provider_tx_id || b.id.slice(0, 10),
           date: String(b.transaction_date || '').slice(0, 10),
           party: normalizeText(b.counterparty_name || 'Chưa rõ người gửi'),
-          summary: normalizeText(b.content || 'Giao dịch tiền vào ngân hàng'),
+          summary: normalizeText(b.content || 'Tiền vào ngân hàng'),
           amount: amt,
-          status: 'Tiền vào sao kê',
-          evidenceSummary: `Sao kê NH · ${b.provider || 'Ngân hàng'} · ${b.reference_code || ''}`,
+          status: 'Sao kê tiền vào',
+          evidenceSummary: `${b.provider || 'Ngân hàng'} - ${b.reference_code || ''}`,
           entityType: 'bank_transaction',
           entityId: b.id,
-          label: `${b.reference_code || b.id.slice(0, 8)} · ${amt.toLocaleString('vi-VN')} đ · ${String(b.content || '').slice(0, 60)}`,
+          label: `${b.reference_code || b.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ - ${String(b.content || '').slice(0, 60)}`,
           details: [
-            { label: 'Mã tham chiếu ngân hàng', value: b.reference_code || b.provider_tx_id || b.id },
+            { label: 'Mã giao dịch', value: b.reference_code || b.provider_tx_id || b.id },
             { label: 'Ngày giao dịch', value: String(b.transaction_date || '').slice(0, 19) },
             { label: 'Số tiền vào', value: `${amt.toLocaleString('vi-VN')} đ` },
-            { label: 'Người chuyển trên sao kê', value: b.counterparty_name || 'Chưa rõ' },
-            { label: 'Nội dung chuyển khoản nguyên bản', value: b.content || '-' },
+            { label: 'Người chuyển', value: b.counterparty_name || 'Chưa rõ' },
+            { label: 'Nội dung chuyển khoản', value: b.content || '-' },
           ],
           values: { shopId: shops[0]?.id || '', targetKind: 'bank' },
         });
@@ -377,29 +377,28 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     } else {
       const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []);
       totalAffectedCount = rows.length;
-      for (const c of rows.slice(0, 500)) {
+      for (const c of rows.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
           code: c.code || c.id.slice(0, 10),
           date: String(c.transaction_date || '').slice(0, 10),
-          party: normalizeText(c.counterparty || 'Chưa rõ đối tượng'),
+          party: normalizeText(c.counterparty || 'Chưa rõ'),
           summary: normalizeText(c.note || c.category || 'Phiếu thu chi'),
           amount: amt,
-          status: `${c.transaction_type} · ${c.status}`,
-          evidenceSummary: c.source_document ? `Nguồn: ${c.source_document}` : 'Chưa gắn nguồn',
+          status: `${c.transaction_type} - ${c.status}`,
+          evidenceSummary: c.source_document ? `Có sao kê ngân hàng` : '',
           entityType: 'cash_transaction',
           entityId: c.id,
-          label: `${c.code || c.id.slice(0, 8)} · ${amt.toLocaleString('vi-VN')} đ · ${c.counterparty || ''}`,
+          label: `${c.code || c.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ - ${c.counterparty || ''}`,
           details: [
-            { label: 'Mã phiếu thu chi', value: c.code || c.id },
-            { label: 'Loại phiếu và trạng thái', value: `${c.transaction_type} · ${c.status}` },
-            { label: 'Ngày giao dịch', value: String(c.transaction_date || '').slice(0, 10) },
+            { label: 'Mã phiếu', value: c.code || c.id },
+            { label: 'Loại phiếu', value: `${c.transaction_type} (${c.status})` },
+            { label: 'Ngày', value: String(c.transaction_date || '').slice(0, 10) },
             { label: 'Số tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
-            { label: 'Đối tượng', value: c.counterparty || '-' },
-            { label: 'Khoản mục', value: c.category || '-' },
-            { label: 'Diễn giải', value: c.note || '-' },
-            { label: 'Chứng từ nguồn', value: c.source_document || 'Chưa gắn' },
+            { label: 'Khách hàng / Đối tác', value: c.counterparty || '-' },
+            { label: 'Mục', value: c.category || '-' },
+            { label: 'Nội dung', value: c.note || '-' },
           ],
           values: { shopId: shops[0]?.id || '', targetKind: 'cash' },
         });
@@ -411,7 +410,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     for (const b of recentBankEvs) {
       existingEvidenceOptions.push({
         value: `bank_transaction:${b.id}`,
-        label: `Sao kê NH ${b.reference_code || b.id.slice(0, 8)} · ${toVndInt(b.amount).toLocaleString('vi-VN')} đ · ${String(b.transaction_date || '').slice(0, 10)} · ${String(b.content || '').slice(0, 45)}`,
+        label: `Sao kê ${b.reference_code || b.id.slice(0, 8)} - ${toVndInt(b.amount).toLocaleString('vi-VN')} đ - ${String(b.transaction_date || '').slice(0, 10)}`,
       });
     }
 
@@ -419,12 +418,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       alert: baseAlert,
       dialogKind: 'assign_shop_source',
       dialogTitle: targetKind === 'einvoices'
-        ? `Gắn Nguồn thu cho ${totalAffectedCount} hóa đơn điện tử chưa rõ nguồn`
+        ? `Gắn Nguồn thu cho ${totalAffectedCount} hóa đơn`
         : targetKind === 'bank'
-          ? `Gắn Nguồn thu cho ${totalAffectedCount} giao dịch sao kê ngân hàng`
+          ? `Gắn Nguồn thu cho ${totalAffectedCount} giao dịch ngân hàng`
           : `Gắn Nguồn thu cho ${totalAffectedCount} phiếu thu chi`,
-      submitLabel: 'Gắn Nguồn thu cho mục đã chọn',
-      hint: 'Kiểm tra từng chứng từ trong bảng bên dưới (bấm nút Xem ở cột bên phải để xem chi tiết mã CQT, nội dung chuyển khoản và mặt hàng), đính kèm bằng chứng đối chiếu hoặc chọn sao kê khớp trước khi gắn Nguồn thu.',
+      submitLabel: 'Gắn Nguồn thu',
+      hint: 'Chọn các dòng cần gắn rồi chọn Nguồn thu bên dưới.',
       route: '/admin/finance/cash/settings?tab=shops',
       affectedItems,
       totalAffectedCount,
@@ -434,7 +433,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         targetKind,
       },
       fields: [
-        { name: 'shopId', label: 'Nguồn thu áp dụng', type: 'shop_select', required: true, span: 2 },
+        { name: 'shopId', label: 'Chọn Nguồn thu', type: 'shop_select', required: true, span: 2 },
       ],
     };
   }
@@ -484,7 +483,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         return !hasSale && !hasEinv;
       });
       totalAffectedCount = unresolved.length;
-      for (const c of unresolved.slice(0, 500)) {
+      for (const c of unresolved.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
         const rawParty = normalizeText(c.counterparty || c.payer_name || DEFAULT_CONSUMER_BUYER_NAME);
         const safeParty = sanitizeIntermediaryBuyerForPrefill(rawParty);
@@ -494,23 +493,22 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           code: c.code || c.id.slice(0, 10),
           date: String(c.transaction_date || today).slice(0, 10),
           party: rawParty,
-          summary: normalizeText(c.note || c.category || 'Phiếu thu doanh thu'),
+          summary: normalizeText(c.note || c.category || 'Phiếu thu tiền'),
           amount: amt,
-          status: 'Chưa có HĐĐT / Chứng từ bán',
-          warningTag: inter.isIntermediary ? `Sai đối tượng · ${inter.matchedProvider}` : 'Thiếu HĐĐT & Chứng từ gốc',
+          status: 'Chưa có hóa đơn / đơn bán',
+          warningTag: inter.isIntermediary ? `Sai tên khách - ${inter.matchedProvider}` : 'Chưa có đơn bán hàng',
           severity: inter.isIntermediary ? 'error' : 'warning',
-          evidenceSummary: c.source_document ? `Sao kê: ${c.source_document}` : 'Chưa gắn chứng từ nguồn',
+          evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê ngân hàng' : '',
           entityType: 'cash_transaction',
           entityId: c.id,
-          label: `${c.code || c.id.slice(0, 8)} · ${amt.toLocaleString('vi-VN')} đ · ${String(c.transaction_date || '').slice(0, 10)} · ${rawParty}`,
+          label: `${c.code || c.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ - ${String(c.transaction_date || '').slice(0, 10)} - ${rawParty}`,
           details: [
             { label: 'Mã phiếu thu', value: c.code || c.id },
             { label: 'Ngày thu tiền', value: String(c.transaction_date || '').slice(0, 10) },
-            { label: 'Số tiền thực thu', value: `${amt.toLocaleString('vi-VN')} đ` },
-            { label: 'Đối tượng đang ghi', value: inter.isIntermediary ? `${rawParty} (CẢNH BÁO: Ví trung gian - sẽ tự đổi thành ${DEFAULT_CONSUMER_BUYER_NAME})` : rawParty },
-            { label: 'Khoản mục', value: c.category || '-' },
-            { label: 'Nội dung / Diễn giải', value: c.note || '-' },
-            { label: 'Mã nguồn liên kết', value: c.source_document || 'Không có' },
+            { label: 'Số tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
+            { label: 'Khách hàng đang ghi', value: inter.isIntermediary ? `${rawParty} (tự đổi thành ${DEFAULT_CONSUMER_BUYER_NAME})` : rawParty },
+            { label: 'Mục thu', value: c.category || '-' },
+            { label: 'Nội dung', value: c.note || '-' },
           ],
           values: {
             sourceEntityType: 'cash_transaction',
@@ -520,7 +518,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             partnerName: safeParty,
             amount: amt,
             shopId: c.shop_id || '',
-            description: normalizeText(c.note || `Chứng từ bán hàng đối ứng phiếu thu ${c.code || ''}`),
+            description: normalizeText(c.note || `Đơn bán hàng từ phiếu thu ${c.code || ''}`),
           },
         });
       }
@@ -533,7 +531,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         return Boolean(normalizeText(buyer?.taxCode)) || buyer?.type === 'organization' || toVndInt(e.total_amount) >= 20_000_000;
       });
       totalAffectedCount = unresolved.length;
-      for (const e of unresolved.slice(0, 500)) {
+      for (const e of unresolved.slice(0, 2000)) {
         const buyer = safeJsonParse(e.buyer_json, {});
         const items = safeJsonParse(e.items_json, []);
         const first = Array.isArray(items) && items[0] ? items[0] : {};
@@ -549,20 +547,19 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           party: rawBuyer,
           summary: itemName || `Hóa đơn ${e.invoice_number || e.reference_code}`,
           amount: amt,
-          status: e.cqt_code ? 'Đã cấp mã CQT' : 'Đã phát hành',
-          warningTag: inter.isIntermediary ? `Sai người mua · ${inter.matchedProvider}` : 'HĐ B2B / Giá trị lớn chưa gắn HĐồng',
+          status: 'Đã xuất hóa đơn',
+          warningTag: inter.isIntermediary ? `Sai người mua - ${inter.matchedProvider}` : 'Chưa gắn đơn bán hàng',
           severity: inter.isIntermediary ? 'error' : 'warning',
-          evidenceSummary: e.cqt_code ? `Mã CQT: ${e.cqt_code}` : `Ref: ${e.reference_code}`,
+          evidenceSummary: e.invoice_number ? `Hóa đơn số ${e.invoice_number}` : '',
           entityType: 'tax_hub_einvoice',
           entityId: e.id,
-          label: `HĐ ${e.invoice_number || e.reference_code} · ${amt.toLocaleString('vi-VN')} đ · ${String(e.issued_date || '').slice(0, 10)} · ${rawBuyer}`,
+          label: `HĐ ${e.invoice_number || e.reference_code} - ${amt.toLocaleString('vi-VN')} đ - ${String(e.issued_date || '').slice(0, 10)} - ${rawBuyer}`,
           details: [
             { label: 'Số hóa đơn', value: `${e.invoice_series || ''}${e.invoice_number || e.reference_code}` },
-            { label: 'Mã CQT', value: e.cqt_code || 'Chưa cấp' },
             { label: 'Ngày lập', value: String(e.issued_date || '').slice(0, 19) },
-            { label: 'Người mua & MST', value: `${rawBuyer}${buyer.taxCode ? ` · MST: ${buyer.taxCode}` : ''}` },
-            { label: 'Hàng hóa, dịch vụ', value: `${itemName} (VAT ${Number(e.vat_rate || 0)}%)` },
-            { label: 'Tổng thanh toán', value: `${amt.toLocaleString('vi-VN')} đ` },
+            { label: 'Người mua', value: `${rawBuyer}${buyer.taxCode ? ` (MST: ${buyer.taxCode})` : ''}` },
+            { label: 'Hàng hóa, dịch vụ', value: `${itemName} (Thuế ${Number(e.vat_rate || 0)}%)` },
+            { label: 'Tổng tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
           ],
           values: {
             sourceEntityType: 'tax_hub_einvoice',
@@ -572,7 +569,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             partnerName: safeBuyer,
             amount: amt,
             shopId: e.shop_id || '',
-            description: normalizeText(itemName || `Chứng từ bán hàng cho hóa đơn ${e.invoice_number || e.reference_code}`),
+            description: normalizeText(itemName || `Đơn bán hàng cho hóa đơn ${e.invoice_number || e.reference_code}`),
           },
         });
       }
@@ -584,7 +581,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       const rows = await dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' ORDER BY transaction_date DESC").all().catch(() => []);
       const unresolved = rows.filter((b) => !linkedCashBankIds.has(b.id) && !b.matched_event_id && !evidencedSet.has(`bank_transaction:${b.id}`));
       totalAffectedCount = unresolved.length;
-      for (const b of unresolved.slice(0, 500)) {
+      for (const b of unresolved.slice(0, 2000)) {
         const amt = toVndInt(b.amount);
         const rawParty = normalizeText(b.counterparty_name || DEFAULT_CONSUMER_BUYER_NAME);
         const safeParty = sanitizeIntermediaryBuyerForPrefill(rawParty);
@@ -594,20 +591,20 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           code: b.reference_code || b.provider_tx_id || b.id.slice(0, 10),
           date: String(b.transaction_date || today).slice(0, 10),
           party: rawParty,
-          summary: normalizeText(b.content || 'Sao kê tiền vào chưa đối chiếu'),
+          summary: normalizeText(b.content || 'Tiền vào ngân hàng'),
           amount: amt,
-          status: 'Chưa ghi Thu chi',
-          warningTag: inter.isIntermediary ? `Ví trung gian · ${inter.matchedProvider}` : 'Chưa đối chiếu nguồn tiền',
+          status: 'Chưa ghi vào sổ thu',
+          warningTag: inter.isIntermediary ? `Ví thanh toán - ${inter.matchedProvider}` : 'Chưa ghi thu tiền',
           severity: inter.isIntermediary ? 'error' : 'warning',
-          evidenceSummary: `Sao kê ${b.provider || 'NH'} · ${b.reference_code || ''}`,
+          evidenceSummary: 'Có sao kê ngân hàng',
           entityType: 'bank_transaction',
           entityId: b.id,
-          label: `${b.reference_code || b.id.slice(0, 8)} · ${amt.toLocaleString('vi-VN')} đ · ${String(b.transaction_date || '').slice(0, 10)}`,
+          label: `${b.reference_code || b.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ - ${String(b.transaction_date || '').slice(0, 10)}`,
           details: [
-            { label: 'Mã giao dịch sao kê', value: b.reference_code || b.provider_tx_id || b.id },
-            { label: 'Ngày giao dịch', value: String(b.transaction_date || '').slice(0, 19) },
+            { label: 'Mã giao dịch', value: b.reference_code || b.provider_tx_id || b.id },
+            { label: 'Ngày', value: String(b.transaction_date || '').slice(0, 19) },
             { label: 'Số tiền vào', value: `${amt.toLocaleString('vi-VN')} đ` },
-            { label: 'Người chuyển trên sao kê', value: rawParty },
+            { label: 'Người chuyển', value: rawParty },
             { label: 'Nội dung chuyển khoản', value: b.content || '-' },
           ],
           values: {
@@ -618,7 +615,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             partnerName: safeParty,
             amount: amt,
             shopId: b.shop_id || '',
-            description: normalizeText(b.content || `Đối chiếu sao kê ${b.reference_code || ''}`),
+            description: normalizeText(b.content || `Đơn bán hàng từ sao kê ${b.reference_code || ''}`),
           },
         });
       }
@@ -627,7 +624,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const existingEvidenceOptions = [
       ...activeSaleDocs.slice(0, 20).map((d) => ({
         value: `finance_document:${d.id}`,
-        label: `Chứng từ bán ${d.code} · ${toVndInt(d.amount).toLocaleString('vi-VN')} đ · ${d.partner_name || ''}`,
+        label: `Đơn bán ${d.code} - ${toVndInt(d.amount).toLocaleString('vi-VN')} đ - ${d.partner_name || ''}`,
       })),
     ];
 
@@ -644,21 +641,21 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'create_sales_order',
-      dialogTitle: 'Đối chiếu bằng chứng và lập Chứng từ bán hàng',
-      submitLabel: 'Xác nhận lập Chứng từ bán hàng',
-      hint: 'Chỉ hiển thị các chứng từ CHƯA được liên kết. Bắt buộc đính kèm tệp Hợp đồng / Đơn đặt hàng / Bảng kê bán lẻ hoặc chọn chứng từ có sẵn; tên ví trung gian sẽ bị chặn theo quy định.',
+      dialogTitle: 'Tạo Đơn bán hàng',
+      submitLabel: 'Tạo Đơn bán hàng',
+      hint: 'Chọn các khoản chưa có đơn bán hàng rồi bấm Tạo.',
       route: '/admin/finance/sales/orders',
       affectedItems,
       totalAffectedCount,
       existingEvidenceOptions,
       initialValues: affectedItems[0]?.values || fallbackVals,
       fields: [
-        { name: 'code', label: 'Số chứng từ bán hàng', type: 'text', required: true },
-        { name: 'docDate', label: 'Ngày chứng từ', type: 'date', required: true },
-        { name: 'partnerName', label: 'Khách hàng thực tế', type: 'text', required: true, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
-        { name: 'amount', label: 'Tổng giá trị (VND)', type: 'number', required: true },
+        { name: 'code', label: 'Số đơn bán hàng', type: 'text', required: true },
+        { name: 'docDate', label: 'Ngày', type: 'date', required: true },
+        { name: 'partnerName', label: 'Tên khách hàng', type: 'text', required: true, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
+        { name: 'amount', label: 'Số tiền (VND)', type: 'number', required: true },
         { name: 'shopId', label: 'Nguồn thu', type: 'shop_select' },
-        { name: 'description', label: 'Nội dung hàng hóa, dịch vụ', type: 'text', span: 2 },
+        { name: 'description', label: 'Nội dung', type: 'text', span: 2 },
       ],
     };
   }
@@ -713,7 +710,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành' AND amount >= 500000 ORDER BY transaction_date DESC").all().catch(() => []);
+      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành' AND amount > 0 ORDER BY transaction_date DESC").all().catch(() => []);
       const unresolved = rows.filter((c) => {
         const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
         if (/(lương|bhxh|bảo hiểm|thuế|nsnn|nội bộ|chuyển quỹ|tạm ứng|phí ngân hàng)/.test(desc)) return false;
@@ -722,32 +719,32 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         return !hasSrc && !linkedCashOutIds.has(c.id);
       });
       totalAffectedCount = unresolved.length;
-      for (const c of unresolved.slice(0, 500)) {
+      for (const c of unresolved.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
         const over5m = amt >= 5_000_000;
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
           code: c.code || c.id.slice(0, 10),
           date: String(c.transaction_date || today).slice(0, 10),
-          party: normalizeText(c.counterparty || 'Chưa rõ NCC'),
-          summary: normalizeText(c.note || c.category || 'Phiếu chi mua sắm'),
+          party: normalizeText(c.counterparty || 'Chưa rõ người bán'),
+          summary: normalizeText(c.note || c.category || 'Khoản chi mua hàng'),
           amount: amt,
-          status: c.source_document?.startsWith('bank-tx:') ? 'Đã có sao kê NH · Thiếu HĐ đầu vào' : 'Thiếu HĐ đầu vào & Bằng chứng',
-          warningTag: over5m ? 'Từ 5 triệu · Bắt buộc HĐ GTGT + UNC (Luật GTGT 48/2024)' : 'Thiếu Hóa đơn đầu vào / Bảng kê 01/TNDN',
+          status: 'Thiếu hóa đơn mua hàng',
+          warningTag: over5m ? 'Từ 5 triệu - Bắt buộc có hóa đơn mua hàng' : 'Thiếu hóa đơn mua hàng',
           severity: over5m ? 'error' : 'warning',
-          evidenceSummary: c.source_document ? `Nguồn: ${c.source_document}` : 'Chưa có bằng chứng',
+          evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Đã có sao kê chuyển tiền' : '',
           entityType: 'cash_transaction',
           entityId: c.id,
-          label: `${c.code || c.id.slice(0, 8)} · ${amt.toLocaleString('vi-VN')} đ · ${String(c.transaction_date || '').slice(0, 10)} · ${c.note || c.counterparty || 'NCC'}`,
+          label: `${c.code || c.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ - ${String(c.transaction_date || '').slice(0, 10)} - ${c.note || c.counterparty || 'Người bán'}`,
           details: [
             { label: 'Mã phiếu chi', value: c.code || c.id },
             { label: 'Ngày chi tiền', value: String(c.transaction_date || '').slice(0, 10) },
-            { label: 'Số tiền chi', value: `${amt.toLocaleString('vi-VN')} đ${over5m ? ' (Vượt ngưỡng 5 triệu đồng không dùng tiền mặt)' : ''}` },
-            { label: 'Khoản mục', value: c.category || '-' },
-            { label: 'Đối tượng nhận tiền', value: c.counterparty || '-' },
-            { label: 'Nội dung chi nguyên bản', value: c.note || '-' },
-            { label: 'Chứng từ ngân hàng', value: c.source_document || 'Chưa gắn' },
-            { label: 'Hồ sơ cần bổ sung theo luật VN', value: over5m ? 'Hóa đơn GTGT đầu vào (PDF/XML) + Ủy nhiệm chi/Sao kê NH + Hợp đồng/Biên bản bàn giao' : 'Hóa đơn GTGT/bán hàng đầu vào (PDF/XML) hoặc Bảng kê 01/TNDN + CCCD người bán' },
+            { label: 'Số tiền chi', value: `${amt.toLocaleString('vi-VN')} đ` },
+            { label: 'Mục chi', value: c.category || '-' },
+            { label: 'Người nhận tiền', value: c.counterparty || '-' },
+            { label: 'Nội dung', value: c.note || '-' },
+            { label: 'Sao kê ngân hàng', value: c.source_document?.startsWith('bank-tx:') ? 'Đã đồng bộ sao kê' : 'Chưa có' },
+            { label: 'Cần bổ sung', value: 'Hóa đơn mua hàng từ người bán (PDF, XML hoặc ảnh chụp)' },
           ],
           values: {
             sourceEntityType: 'cash_transaction',
@@ -757,23 +754,23 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             partnerName: normalizeText(c.counterparty || ''),
             amount: amt,
             purpose: c.purchase_purpose || 'business_expense',
-            description: normalizeText(c.note || `Hồ sơ mua hàng đối ứng phiếu chi ${c.code || ''}`),
+            description: normalizeText(c.note || `Mua hàng cho phiếu chi ${c.code || ''}`),
           },
         });
       }
     }
 
-    const existingEvidenceOptions = inputEinvs.slice(0, 30).map((ii) => ({
+    const existingEvidenceOptions = inputEinvs.slice(0, 50).map((ii) => ({
       value: `finance_input_einvoice:${ii.id}`,
-      label: `HĐ đầu vào ${ii.invoice_series || ''}${ii.invoice_number || ii.id.slice(0, 8)} · ${toVndInt(ii.total_amount).toLocaleString('vi-VN')} đ · ${ii.seller_name || ''} (${ii.seller_tax_code || 'Không MST'})`,
+      label: `HĐ ${ii.invoice_series || ''}${ii.invoice_number || ii.id.slice(0, 8)} - ${toVndInt(ii.total_amount).toLocaleString('vi-VN')} đ - ${ii.seller_name || ''}`,
     }));
 
     return {
       alert: baseAlert,
       dialogKind: 'create_purchase_order',
-      dialogTitle: 'Bổ sung Bằng chứng chi phí và Hồ sơ mua hàng hợp lệ',
-      submitLabel: 'Lưu Bằng chứng và Hồ sơ mua hàng',
-      hint: 'Theo Luật Thuế GTGT 48/2024/QH15 (ngưỡng 5 triệu từ 01/07/2025) và Luật Thuế TNDN, bắt buộc tải lên Hóa đơn đầu vào (XML/PDF), Ủy nhiệm chi hoặc Bảng kê 01/TNDN (hoặc chọn HĐ đầu vào có sẵn) trước khi ghi nhận.',
+      dialogTitle: 'Bổ sung Hóa đơn mua hàng cho phiếu chi',
+      submitLabel: 'Lưu hóa đơn mua hàng',
+      hint: 'Chọn hóa đơn mua hàng đã có hoặc tải ảnh/file hóa đơn từ người bán (sao kê chuyển tiền không thay thế được hóa đơn mua hàng).',
       route: '/admin/finance/purchasing/orders',
       affectedItems,
       totalAffectedCount,
@@ -789,22 +786,22 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         description: alertRow.title,
       },
       fields: [
-        { name: 'code', label: 'Số hồ sơ / Đơn mua hàng', type: 'text', required: true },
-        { name: 'docDate', label: 'Ngày chứng từ', type: 'date', required: true },
-        { name: 'partnerName', label: 'Tên nhà cung cấp (theo HĐ đầu vào)', type: 'text', required: true },
-        { name: 'amount', label: 'Giá trị chứng từ (VND)', type: 'number', required: true },
+        { name: 'code', label: 'Mã hồ sơ mua hàng', type: 'text', required: true },
+        { name: 'docDate', label: 'Ngày', type: 'date', required: true },
+        { name: 'partnerName', label: 'Tên người bán / Nhà cung cấp', type: 'text', required: true },
+        { name: 'amount', label: 'Số tiền (VND)', type: 'number', required: true },
         {
           name: 'purpose',
-          label: 'Phân loại chi phí / mua sắm',
+          label: 'Khoản chi này dùng để làm gì',
           type: 'select',
           options: [
-            { value: 'business_expense', label: 'Chi phí dịch vụ / vận hành (HĐ GTGT)' },
-            { value: 'inventory', label: 'Nhập kho hàng hóa / linh kiện (TK 156)' },
-            { value: 'fixed_asset', label: 'Mua tài sản cố định / CCDC (TK 211 / 242)' },
-            { value: 'individual_01tndn', label: 'Mua của cá nhân không kinh doanh (Bảng kê 01/TNDN)' },
+            { value: 'business_expense', label: 'Chi phí dịch vụ, vận hành' },
+            { value: 'inventory', label: 'Mua hàng hóa nhập kho' },
+            { value: 'fixed_asset', label: 'Mua máy móc, thiết bị, tài sản' },
+            { value: 'individual_01tndn', label: 'Mua của cá nhân không có hóa đơn' },
           ],
         },
-        { name: 'description', label: 'Diễn giải hàng hóa, dịch vụ mua vào', type: 'text', span: 2 },
+        { name: 'description', label: 'Nội dung mua hàng', type: 'text', span: 2 },
       ],
     };
   }
@@ -910,9 +907,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'create_cash_voucher',
-      dialogTitle: init.type === 'Chi' ? 'Đối chiếu bằng chứng và lập Phiếu chi' : 'Đối chiếu bằng chứng và lập Phiếu thu',
-      submitLabel: init.type === 'Chi' ? 'Lưu Phiếu chi kèm bằng chứng' : 'Lưu Phiếu thu kèm bằng chứng',
-      hint: 'Kiểm tra từng mục bằng nút Xem bên phải, đính kèm sao kê/biên lai hoặc chọn đúng giao dịch ngân hàng khớp trước khi lập phiếu thu chi.',
+      dialogTitle: init.type === 'Chi' ? 'Tạo Phiếu chi' : 'Tạo Phiếu thu',
+      submitLabel: init.type === 'Chi' ? 'Lưu Phiếu chi' : 'Lưu Phiếu thu',
+      hint: 'Dữ liệu lấy sẵn từ sao kê ngân hàng hoặc hóa đơn. Kiểm tra lại rồi bấm Lưu.',
       route: '/admin/finance/cash/transactions',
       affectedItems,
       totalAffectedCount: affectedItems.length,
@@ -929,21 +926,21 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { value: 'Chi', label: 'Phiếu chi' },
           ],
         },
-        { name: 'transactionDate', label: 'Ngày hạch toán', type: 'date', required: true },
+        { name: 'transactionDate', label: 'Ngày', type: 'date', required: true },
         { name: 'amount', label: 'Số tiền (VND)', type: 'number', required: true },
         {
           name: 'paymentMethod',
-          label: 'Hình thức thanh toán',
+          label: 'Cách thanh toán',
           type: 'select',
           options: [
             { value: 'Chuyển khoản', label: 'Chuyển khoản ngân hàng' },
-            { value: 'Tiền mặt', label: 'Tiền mặt tại quỹ' },
+            { value: 'Tiền mặt', label: 'Tiền mặt' },
           ],
         },
-        { name: 'counterparty', label: 'Đối tượng nộp / nhận', type: 'text', required: true },
+        { name: 'counterparty', label: 'Người nộp / Người nhận', type: 'text', required: true },
         { name: 'bankAccountId', label: 'Tài khoản ngân hàng', type: 'bank_select' },
         { name: 'shopId', label: 'Nguồn thu', type: 'shop_select' },
-        { name: 'description', label: 'Nội dung thu chi', type: 'text', required: true, span: 2 },
+        { name: 'description', label: 'Nội dung', type: 'text', required: true, span: 2 },
       ],
     };
   }
@@ -1947,11 +1944,16 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const affectedItems = [];
     for (const arr of buckets.values()) {
       if (arr.length <= 1) continue;
+      const bankRefs = arr.map((c) => {
+        const sd = String(c.source_document || '');
+        return sd.startsWith('bank-tx:') ? sd : '';
+      });
+      if (bankRefs.every(Boolean) && new Set(bankRefs).size === arr.length) continue;
       for (const c of arr.slice(1)) {
         affectedItems.push({
           id: c.id,
-          label: `Nghi trùng: ${c.code || c.id.slice(0, 8)} · ${c.transaction_type} ${toVndInt(c.amount).toLocaleString('vi-VN')} đ · ${String(c.transaction_date || '').slice(0, 10)} · ${c.counterparty}`,
-          values: { cashId: c.id, code: c.code || '', note: 'Hủy do trùng chứng từ thu chi' },
+          label: `Nghi trùng: ${c.code || c.id.slice(0, 8)} - ${c.transaction_type} ${toVndInt(c.amount).toLocaleString('vi-VN')} đ - ${String(c.transaction_date || '').slice(0, 10)} - ${c.counterparty}`,
+          values: { cashId: c.id, code: c.code || '', note: 'Hủy phiếu bị ghi trùng' },
         });
       }
     }
@@ -2329,7 +2331,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const draftItems = matched.filter((e) => ['draft', 'failed'].includes(e.status));
     const issuedItems = matched.filter((e) => ['issued', 'adjusted'].includes(e.status));
     const hasOnlyIssued = draftItems.length === 0 && issuedItems.length > 0;
-    const affectedItems = matched.slice(0, 500).map((e) => {
+    const affectedItems = matched.slice(0, 2000).map((e) => {
       const b = safeJsonParse(e.buyer_json, {});
       const items = safeJsonParse(e.items_json, []);
       const first = Array.isArray(items) && items[0] ? items[0] : {};
@@ -2342,23 +2344,23 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         code: invCode,
         date: String(e.issued_date || e.created_at || '').slice(0, 10),
         party: bName,
-        summary: normalizeText(first.item_name || first.name || 'Hóa đơn điện tử'),
+        summary: normalizeText(first.item_name || first.name || 'Hóa đơn'),
         amount: amt,
-        status: e.status === 'issued' ? (e.cqt_code ? 'Đã cấp mã CQT' : 'Đã phát hành') : 'Bản nháp',
-        warningTag: inter.isIntermediary ? `Sai người mua · ${inter.matchedProvider}` : 'Người mua khác mặc định',
+        status: e.status === 'issued' ? 'Đã xuất' : 'Bản nháp',
+        warningTag: inter.isIntermediary ? `Sai người mua - ${inter.matchedProvider}` : 'Tên khách khác mặc định',
         severity: inter.isIntermediary ? 'error' : 'warning',
-        evidenceSummary: e.cqt_code ? `Mã CQT: ${e.cqt_code}` : `Ref: ${e.reference_code}`,
+        evidenceSummary: e.invoice_number ? `Số HĐ: ${e.invoice_number}` : '',
         entityType: 'tax_hub_einvoice',
         entityId: e.id,
-        label: `${invCode} · Người mua sai: "${bName}" · ${amt.toLocaleString('vi-VN')} đ (${e.status === 'issued' ? 'Đã phát hành' : 'Bản nháp'})`,
+        label: `${invCode} - "${bName}" - ${amt.toLocaleString('vi-VN')} đ`,
         details: [
-          { label: 'Số hóa đơn / Mã tham chiếu', value: `${invCode} · ${e.reference_code}` },
-          { label: 'Mã CQT', value: e.cqt_code || 'Chưa cấp (bản nháp)' },
-          { label: 'Ngày lập hóa đơn', value: String(e.issued_date || e.created_at || '').slice(0, 19) },
+          { label: 'Số hóa đơn', value: `${invCode} (${e.reference_code})` },
+          { label: 'Mã cơ quan thuế', value: e.cqt_code || 'Chưa có' },
+          { label: 'Ngày lập', value: String(e.issued_date || e.created_at || '').slice(0, 19) },
           { label: 'Người mua đang ghi', value: `${bName}${inter.isIntermediary ? ` (${inter.matchedProvider})` : ''}` },
-          { label: 'Tên hàng hóa, dịch vụ', value: `${normalizeText(first.item_name || first.name || '-')} · VAT ${Number(e.vat_rate || 0)}%` },
-          { label: 'Tổng thanh toán', value: `${amt.toLocaleString('vi-VN')} đ` },
-          { label: 'Trạng thái', value: e.status === 'issued' ? 'Đã phát hành (cần lập HĐ thay thế trên trang danh sách)' : 'Bản nháp (có thể đặt lại ngay tại đây)' },
+          { label: 'Hàng hóa, dịch vụ', value: `${normalizeText(first.item_name || first.name || '-')} (Thuế ${Number(e.vat_rate || 0)}%)` },
+          { label: 'Tổng tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
+          { label: 'Trạng thái', value: e.status === 'issued' ? 'Đã xuất (cần thay thế hóa đơn)' : 'Bản nháp (sửa trực tiếp được)' },
         ],
         values: {
           einvoiceId: e.id,
@@ -2370,12 +2372,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       alert: baseAlert,
       dialogKind: hasOnlyIssued ? 'navigate_intermediary_issued' : 'fix_einvoice_buyer_name',
       dialogTitle: hasOnlyIssued
-        ? `Rà soát thay thế ${matched.length} hóa đơn ghi nhầm tên ví / đơn vị thanh toán`
-        : `Đặt lại tên người mua chuẩn trên hóa đơn (${matched.length} hóa đơn)`,
-      submitLabel: hasOnlyIssued ? 'Mở danh sách đã lọc để thay thế' : 'Đặt lại tên người mua cho bản nháp đã chọn',
+        ? `Sửa ${matched.length} hóa đơn ghi nhầm tên ví thanh toán`
+        : `Sửa tên người mua trên ${matched.length} hóa đơn`,
+      submitLabel: hasOnlyIssued ? 'Mở danh sách để thay thế' : 'Đổi tên người mua',
       hint: hasOnlyIssued
-        ? `Phát hiện ${issuedItems.length} hóa đơn đã cấp mã CQT ghi nhầm tên ví điện tử / công ty thanh toán trung gian. Bấm Xem bên phải để kiểm tra chi tiết từng hóa đơn, sau đó mở danh sách đã lọc và thực hiện Thay thế hàng loạt về "${DEFAULT_CONSUMER_BUYER_NAME}".`
-        : `Đặt lại tên người mua cho ${draftItems.length} bản nháp về "${DEFAULT_CONSUMER_BUYER_NAME}". ${issuedItems.length > 0 ? `Có ${issuedItems.length} hóa đơn đã cấp mã CQT cần dùng nút Mở trang chi tiết để thay thế hàng loạt.` : ''}`,
+        ? 'Các hóa đơn này đã xuất, bấm Mở danh sách để thay thế thành "Bán cho người tiêu dùng".'
+        : 'Chọn các bản nháp cần sửa rồi đổi tên người mua về "Bán cho người tiêu dùng".',
       route: code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER'
         ? '/admin/finance/e-invoice/list?status=intermediary_buyer'
         : '/admin/finance/e-invoice/list?status=non_default_buyer',
@@ -2388,7 +2390,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       fields: hasOnlyIssued
         ? []
         : [
-            { name: 'buyerName', label: 'Tên người mua chuẩn áp dụng', type: 'text', required: true, span: 2, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
+            { name: 'buyerName', label: 'Tên người mua mới', type: 'text', required: true, span: 2, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
           ],
     };
   }
@@ -2396,7 +2398,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   if (code === 'SALES_DOC_PAYMENT_INTERMEDIARY_BUYER') {
     const allSales = await dbConn.prepare("SELECT * FROM finance_documents WHERE document_type IN ('sale', 'invoice') AND status <> 'Đã hủy' ORDER BY document_date DESC, created_at DESC LIMIT 2000").all().catch(() => []);
     const matched = allSales.filter((d) => detectPaymentIntermediaryBuyer(d.partner_name || '').isIntermediary);
-    const affectedItems = matched.slice(0, 500).map((d) => {
+    const affectedItems = matched.slice(0, 2000).map((d) => {
       const inter = detectPaymentIntermediaryBuyer(d.partner_name || '');
       const amt = toVndInt(d.amount);
       return {
@@ -2404,22 +2406,21 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         code: d.code || d.id.slice(0, 10),
         date: String(d.document_date || '').slice(0, 10),
         party: normalizeText(d.partner_name),
-        summary: normalizeText(d.description || d.subtype || 'Chứng từ bán hàng'),
+        summary: normalizeText(d.description || d.subtype || 'Đơn bán hàng'),
         amount: amt,
         status: d.status || 'Đã duyệt',
-        warningTag: `Sai khách hàng · ${inter.matchedProvider}`,
+        warningTag: `Sai khách hàng - ${inter.matchedProvider}`,
         severity: 'error',
-        evidenceSummary: `${d.subtype || 'Đơn bán hàng'} · ${d.status || ''}`,
+        evidenceSummary: d.subtype || 'Đơn bán hàng',
         entityType: 'finance_document',
         entityId: d.id,
-        label: `${d.code} · ${amt.toLocaleString('vi-VN')} đ · ${d.partner_name}`,
+        label: `${d.code} - ${amt.toLocaleString('vi-VN')} đ - ${d.partner_name}`,
         details: [
-          { label: 'Mã chứng từ bán hàng', value: d.code || d.id },
-          { label: 'Loại chứng từ', value: d.subtype || d.document_type },
-          { label: 'Ngày chứng từ', value: String(d.document_date || '').slice(0, 10) },
-          { label: 'Khách hàng đang ghi sai', value: `${d.partner_name} (${inter.matchedProvider})` },
-          { label: 'Giá trị chứng từ', value: `${amt.toLocaleString('vi-VN')} đ` },
-          { label: 'Diễn giải', value: d.description || '-' },
+          { label: 'Mã đơn bán hàng', value: d.code || d.id },
+          { label: 'Ngày', value: String(d.document_date || '').slice(0, 10) },
+          { label: 'Khách hàng đang ghi', value: `${d.partner_name} (${inter.matchedProvider})` },
+          { label: 'Số tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
+          { label: 'Nội dung', value: d.description || '-' },
           { label: 'Trạng thái', value: d.status || '-' },
         ],
         values: {
@@ -2432,9 +2433,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'fix_sales_doc_buyer',
-      dialogTitle: `Xử lý ${matched.length} chứng từ bán hàng ghi sai khách hàng (Ví/Trung gian)`,
-      submitLabel: 'Áp dụng cho chứng từ đã chọn',
-      hint: 'Các chứng từ bán hàng này đang ghi tên Ví MoMo, ShopeePay, ZaloPay (Zion)... làm khách hàng. Bạn có thể đặt lại khách hàng về "Bán cho người tiêu dùng" hoặc Hủy các đơn bán lẻ lập thừa hàng loạt.',
+      dialogTitle: `Sửa ${matched.length} đơn bán hàng ghi nhầm tên ví thanh toán`,
+      submitLabel: 'Áp dụng cho mục đã chọn',
+      hint: 'Đổi tên khách hàng thành "Bán cho người tiêu dùng" hoặc hủy các đơn lập thừa.',
       route: '/admin/finance/sales/orders',
       affectedItems,
       totalAffectedCount: matched.length,
@@ -2445,16 +2446,16 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       fields: [
         {
           name: 'actionMode',
-          label: 'Phương án xử lý',
+          label: 'Chọn cách xử lý',
           type: 'select',
           required: true,
           span: 2,
           options: [
-            { value: 'reset_buyer', label: 'Đặt lại tên khách hàng về "Bán cho người tiêu dùng" (hoặc tên thật bên dưới)' },
-            { value: 'cancel_duplicate', label: 'Hủy các đơn bán lẻ lập nhầm / thừa (chỉ giữ Hóa đơn CQT và Phiếu thu gốc)' },
+            { value: 'reset_buyer', label: 'Đổi tên khách hàng thành "Bán cho người tiêu dùng"' },
+            { value: 'cancel_duplicate', label: 'Hủy các đơn bán hàng lập thừa' },
           ],
         },
-        { name: 'partnerName', label: 'Tên khách hàng chuẩn (khi chọn Đặt lại tên)', type: 'text', span: 2, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
+        { name: 'partnerName', label: 'Tên khách hàng mới', type: 'text', span: 2, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
       ],
     };
   }
@@ -2462,7 +2463,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   if (code === 'CASH_PAYMENT_INTERMEDIARY_BUYER') {
     const allCash = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' ORDER BY transaction_date DESC, created_at DESC LIMIT 2000").all().catch(() => []);
     const matched = allCash.filter((c) => detectPaymentIntermediaryBuyer(c.counterparty || '').isIntermediary);
-    const affectedItems = matched.slice(0, 500).map((c) => {
+    const affectedItems = matched.slice(0, 2000).map((c) => {
       const inter = detectPaymentIntermediaryBuyer(c.counterparty || '');
       const amt = toVndInt(c.amount);
       return {
@@ -2473,19 +2474,18 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         summary: normalizeText(c.note || c.category || 'Phiếu thu tiền'),
         amount: amt,
         status: c.status || 'Đã hoàn thành',
-        warningTag: `Sai đối tượng · ${inter.matchedProvider}`,
+        warningTag: `Sai người nộp - ${inter.matchedProvider}`,
         severity: 'error',
-        evidenceSummary: c.source_document ? `Nguồn: ${c.source_document}` : 'Sổ Thu chi',
+        evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê ngân hàng' : '',
         entityType: 'cash_transaction',
         entityId: c.id,
-        label: `${c.code} · ${amt.toLocaleString('vi-VN')} đ · ${c.counterparty}`,
+        label: `${c.code} - ${amt.toLocaleString('vi-VN')} đ - ${c.counterparty}`,
         details: [
           { label: 'Mã phiếu thu', value: c.code || c.id },
-          { label: 'Ngày giao dịch', value: String(c.transaction_date || '').slice(0, 10) },
-          { label: 'Số tiền thu', value: `${amt.toLocaleString('vi-VN')} đ` },
-          { label: 'Đối tượng đang ghi sai', value: `${c.counterparty} (${inter.matchedProvider})` },
-          { label: 'Diễn giải (giữ nguyên đối chiếu)', value: c.note || '-' },
-          { label: 'Chứng từ sao kê nguồn', value: c.source_document || 'Không có' },
+          { label: 'Ngày', value: String(c.transaction_date || '').slice(0, 10) },
+          { label: 'Số tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
+          { label: 'Người nộp đang ghi', value: `${c.counterparty} (${inter.matchedProvider})` },
+          { label: 'Nội dung', value: c.note || '-' },
         ],
         values: {
           cashId: c.id,
@@ -2496,9 +2496,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'fix_cash_intermediary_buyer',
-      dialogTitle: `Chuẩn hóa ${matched.length} phiếu thu ghi nhầm tên Ví điện tử / Trung gian thanh toán`,
-      submitLabel: 'Chuẩn hóa đối tượng phiếu thu',
-      hint: 'Đặt lại đối tượng nộp tiền trên các phiếu thu đã chọn về "Bán cho người tiêu dùng" để khớp 100% với hóa đơn CQT. Hệ thống giữ nguyên nội dung chuyển khoản và mã sao kê ngân hàng gốc.',
+      dialogTitle: `Sửa ${matched.length} phiếu thu ghi nhầm tên ví thanh toán`,
+      submitLabel: 'Đổi tên người nộp tiền',
+      hint: 'Đổi tên người nộp trên phiếu thu thành "Bán cho người tiêu dùng" cho khớp với hóa đơn.',
       route: '/admin/finance/cash/transactions',
       affectedItems,
       totalAffectedCount: matched.length,
@@ -2506,7 +2506,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         counterparty: DEFAULT_CONSUMER_BUYER_NAME,
       },
       fields: [
-        { name: 'counterparty', label: 'Đối tượng nộp tiền chuẩn', type: 'text', required: true, span: 2, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
+        { name: 'counterparty', label: 'Tên người nộp tiền mới', type: 'text', required: true, span: 2, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
       ],
     };
   }
@@ -2540,24 +2540,23 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const targetBuyer = sanitizeIntermediaryBuyerForPrefill(eiBuyer);
         matchedPairs.push({
           id: k,
-          code: `${fd.code} ↔ HĐ ${ei.invoice_number || ei.reference_code}`,
+          code: `${fd.code} / HĐ ${ei.invoice_number || ei.reference_code}`,
           date: String(fd.document_date || ei.issued_date || '').slice(0, 10),
-          party: `${fdBuyer} ≠ ${eiBuyer}`,
-          summary: `Chứng từ bán ghi "${fdBuyer}" nhưng Hóa đơn ghi "${eiBuyer}"`,
+          party: `${fdBuyer} / ${eiBuyer}`,
+          summary: `Đơn bán ghi "${fdBuyer}" nhưng hóa đơn ghi "${eiBuyer}"`,
           amount: toVndInt(fd.amount || ei.total_amount),
-          status: 'Lệch tên khách hàng',
-          warningTag: `Đề xuất đồng bộ: ${targetBuyer}`,
+          status: 'Khác tên khách hàng',
+          warningTag: `Sửa thành: ${targetBuyer}`,
           severity: 'error',
-          evidenceSummary: ei.cqt_code ? `HĐ CQT: ${ei.cqt_code}` : `Ref: ${ei.reference_code}`,
+          evidenceSummary: ei.invoice_number ? `Hóa đơn số ${ei.invoice_number}` : '',
           entityType: 'finance_document',
           entityId: fd.id,
-          label: `${fd.code} ("${fdBuyer}") ≠ HĐ ${ei.invoice_number || ei.reference_code} ("${eiBuyer}")`,
+          label: `${fd.code} ("${fdBuyer}") - HĐ ${ei.invoice_number || ei.reference_code} ("${eiBuyer}")`,
           details: [
-            { label: 'Chứng từ bán hàng', value: `${fd.code} · Khách hàng: "${fdBuyer}"` },
-            { label: 'Hóa đơn điện tử liên kết', value: `HĐ ${ei.invoice_series || ''}${ei.invoice_number || ei.reference_code} · Người mua: "${eiBuyer}"` },
-            { label: 'Mã CQT', value: ei.cqt_code || 'Chưa cấp' },
+            { label: 'Đơn bán hàng', value: `${fd.code} - Khách hàng: "${fdBuyer}"` },
+            { label: 'Hóa đơn đã xuất', value: `HĐ ${ei.invoice_series || ''}${ei.invoice_number || ei.reference_code} - Người mua: "${eiBuyer}"` },
             { label: 'Số tiền', value: `${toVndInt(fd.amount || ei.total_amount).toLocaleString('vi-VN')} đ` },
-            { label: 'Tên khách hàng chuẩn sẽ đồng bộ', value: targetBuyer },
+            { label: 'Tên mới sẽ lưu', value: targetBuyer },
           ],
           values: { syncStrategy: 'from_einvoice_or_consumer' },
         });
@@ -2576,23 +2575,23 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           : fdBuyer;
         matchedPairs.push({
           id: k,
-          code: `${fd.code} ↔ ${cr.code}`,
+          code: `${fd.code} / ${cr.code}`,
           date: String(fd.document_date || cr.transaction_date || '').slice(0, 10),
-          party: `${fdBuyer} ≠ ${crBuyer}`,
-          summary: `Chứng từ bán ghi "${fdBuyer}" nhưng Phiếu thu ghi "${crBuyer}"`,
+          party: `${fdBuyer} / ${crBuyer}`,
+          summary: `Đơn bán ghi "${fdBuyer}" nhưng phiếu thu ghi "${crBuyer}"`,
           amount: toVndInt(fd.amount || cr.amount),
-          status: 'Lệch tên khách hàng',
-          warningTag: `Đề xuất đồng bộ: ${targetBuyer}`,
+          status: 'Khác tên khách hàng',
+          warningTag: `Sửa thành: ${targetBuyer}`,
           severity: 'error',
-          evidenceSummary: cr.source_document ? `Nguồn thu: ${cr.source_document}` : 'Liên kết Thu chi',
+          evidenceSummary: cr.source_document?.startsWith('bank-tx:') ? 'Có sao kê ngân hàng' : '',
           entityType: 'finance_document',
           entityId: fd.id,
-          label: `${fd.code} ("${fdBuyer}") ≠ ${cr.code} ("${crBuyer}")`,
+          label: `${fd.code} ("${fdBuyer}") - ${cr.code} ("${crBuyer}")`,
           details: [
-            { label: 'Chứng từ bán hàng', value: `${fd.code} · Khách hàng: "${fdBuyer}"` },
-            { label: 'Phiếu thu liên kết', value: `${cr.code} · Đối tượng nộp: "${crBuyer}"` },
+            { label: 'Đơn bán hàng', value: `${fd.code} - Khách hàng: "${fdBuyer}"` },
+            { label: 'Phiếu thu', value: `${cr.code} - Người nộp: "${crBuyer}"` },
             { label: 'Số tiền', value: `${toVndInt(fd.amount || cr.amount).toLocaleString('vi-VN')} đ` },
-            { label: 'Tên khách hàng chuẩn sẽ đồng bộ', value: targetBuyer },
+            { label: 'Tên mới sẽ lưu', value: targetBuyer },
           ],
           values: { syncStrategy: 'from_einvoice_or_consumer' },
         });
@@ -2601,11 +2600,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'fix_cross_doc_buyer_mismatch',
-      dialogTitle: `Đồng bộ tên khách hàng cho ${matchedPairs.length} cặp chứng từ bị lệch`,
-      submitLabel: 'Đồng bộ tên khách hàng các cặp đã chọn',
-      hint: 'Đối chiếu chứng từ bán hàng với hóa đơn điện tử và phiếu thu liên kết để thống nhất cùng một đối tượng khách hàng hợp pháp (tự động loại trừ tên ví trung gian).',
+      dialogTitle: `Sửa tên khách hàng giống nhau (${matchedPairs.length} mục)`,
+      submitLabel: 'Cập nhật tên khách hàng',
+      hint: 'Chọn cách sửa bên dưới để tên khách hàng trên đơn bán, hóa đơn và phiếu thu khớp nhau.',
       route: '/admin/finance/sales/orders',
-      affectedItems: matchedPairs.slice(0, 500),
+      affectedItems: matchedPairs.slice(0, 2000),
       totalAffectedCount: matchedPairs.length,
       initialValues: {
         syncStrategy: 'from_einvoice_or_consumer',
@@ -2613,13 +2612,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       fields: [
         {
           name: 'syncStrategy',
-          label: 'Quy tắc đồng bộ khách hàng',
+          label: 'Chọn cách sửa tên khách hàng',
           type: 'select',
           required: true,
           span: 2,
           options: [
-            { value: 'from_einvoice_or_consumer', label: 'Đồng bộ theo Hóa đơn CQT (tự về "Bán cho người tiêu dùng" nếu là ví trung gian)' },
-            { value: 'force_consumer', label: 'Đặt đồng bộ cả hai bên về "Bán cho người tiêu dùng"' },
+            { value: 'from_einvoice_or_consumer', label: 'Lấy theo tên trên hóa đơn đã xuất' },
+            { value: 'force_consumer', label: 'Đổi tất cả thành "Bán cho người tiêu dùng"' },
           ],
         },
       ],
