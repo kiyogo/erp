@@ -19,8 +19,11 @@ import {
   CloseOutlined,
   CheckCircleOutlined,
   UploadOutlined,
+  LinkOutlined,
 } from '@ant-design/icons';
 import { AutoBrandBadge } from '../../components/BrandLogo';
+import { DocumentLinkInspectorModal } from '../../components/DocumentLinkInspectorModal';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
 import api from '../../api/axios';
@@ -256,6 +259,7 @@ export const EInvoiceModule: React.FC = () => {
   const [syncedReasonUnit, setSyncedReasonUnit] = useState('');
   const [syncedReasonVatRate, setSyncedReasonVatRate] = useState('');
   const [editingSyncedDraft, setEditingSyncedDraft] = useState<TaxHubEInvoice | null>(null);
+  const [inspectingLinkTarget, setInspectingLinkTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
   const [syncedDraftForm] = Form.useForm();
   const [syncedBusy, setSyncedBusy] = useState(false);
   const [liveJob, setLiveJob] = useState<{
@@ -364,6 +368,10 @@ export const EInvoiceModule: React.FC = () => {
     setSelectedUnifiedKeys([]);
     void loadSyncedData({ page: unifiedPage, pageSize: unifiedPageSize, source: listSourceFilter, legalStatus: legalStatusFilter, appCode: appFilter, search: searchText });
   }, [unifiedPage, unifiedPageSize, listSourceFilter, legalStatusFilter, appFilter]);
+
+  useDomainEventInvalidation(['einvoices', 'cash', 'bank', 'ledger'], () => {
+    void loadSyncedData();
+  });
 
   useEffect(() => {
     if (!isList) return;
@@ -803,9 +811,13 @@ export const EInvoiceModule: React.FC = () => {
     cashSyncStatus?: string;
     issuedWithoutCash?: boolean;
     readyToIssue?: boolean;
+    paymentDetermination?: string;
+    paymentDeterminationLabel?: string;
+    paymentDeterminationHint?: string;
     links?: {
       eventId?: string;
       ledgerEntryKey?: string;
+      glEntryKeys?: string[];
       bankTxId?: string;
       cashTransactionId?: string;
       cashTransactionCode?: string;
@@ -819,6 +831,11 @@ export const EInvoiceModule: React.FC = () => {
       crmCustomerCode?: string;
       sourceDocumentId?: string;
       parentEinvoiceId?: string;
+      parentInvoiceNumber?: string;
+      parentReferenceCode?: string;
+      replacedByIds?: string[];
+      documentLinksCount?: number;
+      settledAmountVnd?: number;
       adjustmentType?: string;
       refundEventId?: string;
     };
@@ -861,6 +878,9 @@ export const EInvoiceModule: React.FC = () => {
     cashSyncStatus: inv.cashSyncStatus || 'missing_cash',
     issuedWithoutCash: Boolean(inv.issuedWithoutCash),
     readyToIssue: Boolean(inv.readyToIssue),
+    paymentDetermination: inv.paymentDetermination || '',
+    paymentDeterminationLabel: inv.paymentDeterminationLabel || '',
+    paymentDeterminationHint: inv.paymentDeterminationHint || '',
     links: inv.links,
     synced: inv.source === 'synced' ? inv : undefined,
     internal: inv.internal,
@@ -1628,8 +1648,12 @@ export const EInvoiceModule: React.FC = () => {
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {legalStatusFilter === 'issued_without_cash' && (
-            <Alert type="info" showIcon message="Đang lọc hóa đơn chưa liên kết phiếu hoàn tất"
-              description="Đây là trạng thái liên kết. Kiểm tra công nợ, bù trừ phí sàn và đối soát trước khi lập phiếu để tránh ghi trùng." />
+            <Alert
+              type="info"
+              showIcon
+              message="Đang lọc hóa đơn chưa xác định cách thanh toán"
+              description="Trạng thái liên kết cho biết hóa đơn chưa gắn giao dịch ngân hàng, phiếu thu hoặc cấn trừ. Hãy mở Xem liên kết để kiểm tra hóa đơn gốc, Sổ cái và công nợ 131 trước khi lập phiếu mới."
+            />
           )}
           {listSourceFilter === 'all' && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -1642,7 +1666,7 @@ export const EInvoiceModule: React.FC = () => {
                 options={[
                   { value: 'all', label: 'Tất cả' },
                   { value: 'issued_all', label: 'Đã phát hành' },
-                  { value: 'issued_without_cash', label: unifiedTotals.issuedWithoutCashCount > 0 ? `Chưa liên kết phiếu (${unifiedTotals.issuedWithoutCashCount})` : 'Chưa liên kết phiếu' },
+                  { value: 'issued_without_cash', label: unifiedTotals.issuedWithoutCashCount > 0 ? `Chưa xác định thanh toán (${unifiedTotals.issuedWithoutCashCount})` : 'Chưa xác định thanh toán' },
                   { value: 'draft', label: unifiedTotals.apiPendingDraftCount > 0 ? `Chờ phát hành (${unifiedTotals.apiPendingDraftCount})` : 'Chờ phát hành' },
                   ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: 'Lỗi phát hành' }] : []),
                   { value: 'voided_draft', label: 'Không xuất' },
@@ -1666,14 +1690,14 @@ export const EInvoiceModule: React.FC = () => {
                   <Select
                     aria-label="Lọc trạng thái pháp lý"
                     value={legalStatusFilter}
-                    style={{ width: 215 }}
+                    style={{ width: 255 }}
                     onChange={(v: string) => { setLegalStatusFilter(v); setUnifiedPage(1); }}
                     options={[
                       { value: 'all', label: 'Tất cả trạng thái' },
                       { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
-                      { value: 'issued_without_cash', label: 'Chưa liên kết phiếu hoàn tất' },
+                      { value: 'issued_without_cash', label: 'Chưa xác định thanh toán' },
                       { value: 'draft', label: 'Chờ phát hành' },
                       { value: 'failed', label: 'Lỗi phát hành' },
                       { value: 'voided_draft', label: 'Không xuất' },
@@ -2016,8 +2040,13 @@ export const EInvoiceModule: React.FC = () => {
                     render: (_: unknown, row: UnifiedEInvoiceRow) => {
                       const payTag = PAYMENT_STATUS_TAG[row.paymentStatus] || PAYMENT_STATUS_TAG.unpaid;
                       const postTag = POSTING_STATUS_TAG[row.postingStatus] || POSTING_STATUS_TAG.pending;
-                      const cashStatusNode = row.issuedWithoutCash && !['pending_cash_approval', 'bank_only_no_cash'].includes(row.cashSyncStatus || '') ? (
-                        <Tag color="default">Chưa liên kết phiếu hoàn tất</Tag>
+                      const isUndetermined = row.issuedWithoutCash && !['pending_cash_approval', 'bank_only_no_cash'].includes(row.cashSyncStatus || '');
+                      const cashStatusNode = row.paymentDetermination === 'netted_settlement' ? (
+                        <Tag color="success">{row.paymentDeterminationLabel || 'Đã đối trừ / cấn trừ sàn'}</Tag>
+                      ) : isUndetermined ? (
+                        <Tag color="warning" title={row.paymentDeterminationHint || ''}>
+                          {row.paymentDeterminationLabel || 'Chưa xác định cách thanh toán'}
+                        </Tag>
                       ) : row.cashSyncStatus === 'synced' ? (
                         <Tag color="success">
                           {row.links?.cashTransactionCode ? `Đã thu chi (${row.links.cashTransactionCode})` : 'Đã đồng bộ thu chi'}
@@ -2029,6 +2058,7 @@ export const EInvoiceModule: React.FC = () => {
                       ) : (
                         <Tag color="default">Chưa gắn ngân hàng và thu chi</Tag>
                       );
+                      const showSeparatePayTag = !isUndetermined && row.paymentDetermination !== 'netted_settlement';
                       if (row.source === 'synced' && row.synced) {
                         const meta = getSyncedEInvoiceStatusMeta(row.synced);
                         return (
@@ -2036,9 +2066,14 @@ export const EInvoiceModule: React.FC = () => {
                             <Tag color={meta.color}>{meta.label}</Tag>
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                               {cashStatusNode}
-                              <Tag color={payTag.color}>{payTag.label}</Tag>
+                              {showSeparatePayTag && <Tag color={payTag.color}>{payTag.label}</Tag>}
                               <Tag color={postTag.color}>{postTag.label}</Tag>
                             </div>
+                            {row.links?.parentInvoiceNumber && (
+                              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+                                Thay thế cho số {row.links.parentInvoiceNumber}
+                              </div>
+                            )}
                             {row.synced.status === 'failed' && row.synced.lastError && (
                               <div style={{ fontSize: 11.5, color: '#DC2626' }}>{row.synced.lastError}</div>
                             )}
@@ -2057,7 +2092,7 @@ export const EInvoiceModule: React.FC = () => {
                                 : <Tag color="warning">Nháp nội bộ · Chưa phát hành</Tag>}
                           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                             {cashStatusNode}
-                            <Tag color={payTag.color}>{payTag.label}</Tag>
+                            {showSeparatePayTag && <Tag color={payTag.color}>{payTag.label}</Tag>}
                             <Tag color={postTag.color}>{postTag.label}</Tag>
                           </div>
                         </div>
@@ -2138,6 +2173,16 @@ export const EInvoiceModule: React.FC = () => {
                             )}
                             {inv.pdfUrl && <Button onClick={() => void openStoredEInvoiceFile(inv.id, 'pdf')}>PDF</Button>}
                             {inv.xmlUrl && <Button onClick={() => void openStoredEInvoiceFile(inv.id, 'xml')}>XML</Button>}
+                            <Button
+                              icon={<LinkOutlined />}
+                              onClick={() => setInspectingLinkTarget({
+                                entityType: 'tax_hub_einvoice',
+                                entityId: inv.id,
+                                title: `Liên kết hóa đơn ${inv.invoiceNumber || inv.referenceCode}`,
+                              })}
+                            >
+                              Xem liên kết
+                            </Button>
                           </div>
                         );
                       }
@@ -2148,6 +2193,16 @@ export const EInvoiceModule: React.FC = () => {
                           {record.status === 'Hóa đơn nháp' && <Button icon={<CopyOutlined />} onClick={() => copyDraft(record)}>Sao chép</Button>}
                           <Button icon={<EyeOutlined />} onClick={() => setPreviewRecord(record)}>Xem</Button>
                           <Button icon={<FilePdfOutlined />} onClick={() => exportInvoicePdf(record)}>PDF nháp</Button>
+                          <Button
+                            icon={<LinkOutlined />}
+                            onClick={() => setInspectingLinkTarget({
+                              entityType: 'finance_einvoice',
+                              entityId: record.key,
+                              title: `Liên kết hóa đơn ${record.invoiceNumber || record.key}`,
+                            })}
+                          >
+                            Xem liên kết
+                          </Button>
                           {record.status === 'Hóa đơn nháp' && <Button danger icon={<DeleteOutlined />} aria-label={`Xóa bản nháp ${record.invoiceNumber}`} title="Xóa bản nháp" onClick={() => void deleteDraft(record)} />}
                         </div>
                       );
@@ -2961,6 +3016,15 @@ export const EInvoiceModule: React.FC = () => {
           </div>
         );
       })()}
+
+      <DocumentLinkInspectorModal
+        open={Boolean(inspectingLinkTarget)}
+        entityType={inspectingLinkTarget?.entityType || ''}
+        entityId={inspectingLinkTarget?.entityId || ''}
+        title={inspectingLinkTarget?.title}
+        onClose={() => setInspectingLinkTarget(null)}
+        onChanged={() => void loadSyncedData()}
+      />
     </div>
   );
 };

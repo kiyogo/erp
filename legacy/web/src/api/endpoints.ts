@@ -2317,9 +2317,13 @@ export interface TaxHubEInvoice {
   cashSyncStatus?: 'synced' | 'pending_cash_approval' | 'bank_only_no_cash' | 'missing_cash';
   issuedWithoutCash?: boolean;
   readyToIssue?: boolean;
+  paymentDetermination?: 'paid' | 'partially_paid' | 'netted_settlement' | 'cash_synced' | 'undetermined' | 'refunded' | 'not_applicable' | 'draft' | string;
+  paymentDeterminationLabel?: string;
+  paymentDeterminationHint?: string;
   links?: {
     eventId?: string;
     ledgerEntryKey?: string;
+    glEntryKeys?: string[];
     bankTxId?: string;
     cashTransactionId?: string;
     cashTransactionCode?: string;
@@ -2333,6 +2337,11 @@ export interface TaxHubEInvoice {
     crmCustomerCode?: string;
     sourceDocumentId?: string;
     parentEinvoiceId?: string;
+    parentInvoiceNumber?: string;
+    parentReferenceCode?: string;
+    replacedByIds?: string[];
+    documentLinksCount?: number;
+    settledAmountVnd?: number;
     adjustmentType?: string;
     refundEventId?: string;
   };
@@ -2739,6 +2748,125 @@ export const taxHubApi = {
     api.post<any>('/tax-hub/return-locks/unlock', payload),
   validateHtkkBeforeExport: (form: '01_GTGT' | '03_TNDN' | '05_KK_TNCN' | '05_QTT_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string; appCode?: string }) =>
     api.get<any>('/tax-hub/htkk-validate', { params: { form, ...params } }),
+  getEInvoiceLinks: (id: string) =>
+    api.get<DocumentLinkInspectorResponse>(`/tax-hub/einvoices/${encodeURIComponent(id)}/links`),
+};
+
+export interface DocumentLinkRecord {
+  id: string;
+  companyId: string;
+  shopId: string;
+  direction: 'in' | 'out' | 'internal';
+  sourceType: string;
+  sourceId: string;
+  targetType: string;
+  targetId: string;
+  linkType: string;
+  allocatedAmount: number;
+  currency: string;
+  exchangeRate: number;
+  certainty: 'confirmed' | 'suggested' | 'unverified' | 'superseded';
+  status: 'active' | 'unlinked' | 'superseded';
+  matchRule: string;
+  version: number;
+  note: string;
+  relationDirection?: 'inbound' | 'outbound';
+  peer?: Record<string, any> | null;
+  confirmedBy?: string;
+  confirmedAt?: string;
+  unlinkedBy?: string;
+  unlinkedAt?: string;
+  unlinkReason?: string;
+}
+
+export interface DocumentLinkSuggestion {
+  candidateType: string;
+  candidateId: string;
+  linkType: string;
+  certainty: string;
+  matchRule: string;
+  requiresUserConfirmation: boolean;
+  ambiguousCount?: number;
+  allocatedAmount: number;
+  label: string;
+  date: string;
+  amount: number;
+  companyId?: string;
+  shopId?: string;
+}
+
+export interface DocumentLinkInspectorResponse {
+  exists: boolean;
+  entity: Record<string, any> | null;
+  links: DocumentLinkRecord[];
+  inboundLinks: DocumentLinkRecord[];
+  outboundLinks: DocumentLinkRecord[];
+  glEntries: Array<{
+    recordKey: string;
+    documentCode: string;
+    postingDate: string;
+    debitAccount: string;
+    creditAccount: string;
+    amount: number;
+    description: string;
+    sourceKey: string;
+  }>;
+  replacementChain: Array<{
+    role: 'parent' | 'child';
+    id: string;
+    invoiceSeries: string;
+    invoiceNumber: string;
+    referenceCode: string;
+    status: string;
+    totalAmount: number;
+    issuedDate: string;
+    adjustmentType: string;
+  }>;
+  summary: {
+    status: string;
+    paymentDetermination: string;
+    paymentDeterminationLabel: string;
+    totalAmountVnd: number | null;
+    settledAmountVnd: number | null;
+    remainingOpenVnd: number | null;
+    isPostedToGl: boolean;
+    glEntryCount?: number;
+  };
+  suggestions?: DocumentLinkSuggestion[];
+}
+
+export const documentLinksApi = {
+  getEntityLinks: (params: { entityType: string; entityId: string; includeUnlinked?: boolean }) =>
+    api.get<DocumentLinkInspectorResponse>('/document-links', { params: { ...params, includeUnlinked: params.includeUnlinked ? '1' : '0' } }),
+  suggest: (params: { sourceType: string; sourceId: string; companyId?: string; shopId?: string }) =>
+    api.get<{ entity: any; candidates: DocumentLinkSuggestion[]; rejectedCrossScopeCount: number }>('/document-links/suggest', { params }),
+  confirm: (payload: {
+    companyId?: string;
+    shopId?: string;
+    direction?: string;
+    sourceType: string;
+    sourceId: string;
+    targetType: string;
+    targetId: string;
+    linkType: string;
+    allocatedAmount: number;
+    currency?: string;
+    exchangeRate?: number;
+    certainty?: 'confirmed' | 'suggested';
+    matchRule?: string;
+    note?: string;
+    metadata?: Record<string, any>;
+    allowOverpaymentCredit?: boolean;
+  }) => api.post<{ created: boolean; idempotent: boolean; link: DocumentLinkRecord }>('/document-links/confirm', payload),
+  unlink: (payload: { linkId: string; reason: string }) =>
+    api.post<{ unlinked: boolean; link: DocumentLinkRecord }>('/document-links/unlink', payload),
+  backfill: (payload: { dryRun?: boolean; batchId?: string; companyId?: string }) =>
+    api.post<any>('/document-links/backfill', payload),
+};
+
+export const domainEventsApi = {
+  since: (params: { sinceCursor: number; companyId?: string; shopId?: string; limit?: number }) =>
+    api.get<{ events: Array<any>; latestCursor: number }>('/events/since', { params }),
 };
 
 export interface AiProviderSpec {

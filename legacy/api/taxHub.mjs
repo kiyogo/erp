@@ -17,6 +17,13 @@ import { encryptField, decryptField, decryptSecretStrict, tryDecryptSecret } fro
 import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
 import { getChartOfAccountsTemplate } from './chartOfAccountsTemplates.mjs';
 import {
+  computeDeduplicatedSettledVnd,
+  getEntityLinks,
+  suggestLinks,
+  emitDomainEvent,
+  toVndInt,
+} from './documentLinksEngine.mjs';
+import {
   defaultTaxPolicy,
   mergeTaxPolicy,
   validateTaxPolicy,
@@ -6935,6 +6942,14 @@ export async function handleTaxHubRequest({
       policy,
     });
     await recordAuditEvent(actor.id, 'tax_hub.einvoice.sync_to_ledger', 'finance_general_ledger', 'batch', syncRes);
+    await emitDomainEvent(db, {
+      eventType: 'einvoice.gl_synced',
+      entityType: 'tax_hub_einvoice',
+      entityId: 'batch',
+      affectedModules: ['einvoices', 'ledger', 'overviews'],
+      payload: syncRes,
+      actorId: actor.id,
+    }).catch(() => {});
     sendJson(response, 200, syncRes);
     return true;
   }
@@ -7301,7 +7316,7 @@ export async function handleTaxHubRequest({
       await ensureAutoDraftsFromBankCashIfNeeded(policy);
     }
 
-    const [thRows, eventRows, bankCashCtx, internalRows, crmRows, docRows] = await Promise.all([
+    const [thRows, eventRows, bankCashCtx, internalRows, crmRows, docRows, glEinvRows, docLinkRows] = await Promise.all([
       db.prepare('SELECT * FROM tax_hub_einvoices ORDER BY created_at DESC').all(),
       db.prepare('SELECT id, einvoice_id, original_event_id, business_nature, reconcile_status, bank_tx_id, ledger_sync_status, ledger_entry_key, payment_channel FROM tax_hub_events').all(),
       buildInvoiceBankCashContext(),
@@ -7314,7 +7329,75 @@ export async function handleTaxHubRequest({
       isUnifiedEndpoint
         ? db.prepare("SELECT id, code, status, amount, paid_amount FROM finance_documents WHERE document_type IN ('sale', 'invoice')").all()
         : Promise.resolve([]),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND (record_key LIKE 'einvoice:%' OR payload_json LIKE '%einvoice:%')").all(),
+      db.prepare("SELECT * FROM document_links WHERE status = 'active' AND (target_type IN ('tax_hub_einvoice', 'finance_einvoice') OR source_type IN ('tax_hub_einvoice', 'finance_einvoice') OR link_type = 'bank_to_cash_sync')").all(),
     ]);
+
+    const glByEinvoiceId = new Map();
+    const glByDocCode = new Map();
+    for (const g of glEinvRows) {
+      const rk = String(g.record_key || '').trim();
+      const gp = safeJsonParse(g.payload_json, {});
+      const srcKey = String(gp.sourceKey || rk).trim();
+      for (const candidateKey of [rk, srcKey]) {
+        const m = /^einvoice:([^:]+):/i.exec(candidateKey);
+        if (m) {
+          const list = glByEinvoiceId.get(m[1]) || [];
+          if (!list.includes(rk)) list.push(rk);
+          glByEinvoiceId.set(m[1], list);
+        }
+      }
+      const dCode = String(gp.documentCode || '').trim().toLowerCase();
+      if (dCode) {
+        const list = glByDocCode.get(dCode) || [];
+        if (!list.includes(rk)) list.push(rk);
+        glByDocCode.set(dCode, list);
+      }
+    }
+
+    const thById = new Map(thRows.map((r) => [r.id, r]));
+    const replacedChildrenByParentId = new Map();
+    for (const r of thRows) {
+      if (r.parent_einvoice_id) {
+        const list = replacedChildrenByParentId.get(r.parent_einvoice_id) || [];
+        list.push(r.id);
+        replacedChildrenByParentId.set(r.parent_einvoice_id, list);
+      }
+    }
+
+    const docLinksByTarget = new Map();
+    const docLinksByEntity = new Map();
+    const cashToBankFromLinks = new Map();
+    for (const [cashId, bTx] of bankCashCtx.cashByBankTxId.entries ? [] : []) {
+      void cashId;
+      void bTx;
+    }
+    for (const c of bankCashCtx.cashById.values()) {
+      const sd = String(c.source_document || '').trim();
+      if (sd.startsWith('bank-tx:')) {
+        cashToBankFromLinks.set(c.id, sd.slice('bank-tx:'.length));
+      }
+    }
+    for (const dl of docLinkRows) {
+      if (dl.link_type === 'bank_to_cash_sync') {
+        if (dl.source_type === 'bank_transaction' && dl.target_type === 'cash_transaction') {
+          cashToBankFromLinks.set(dl.target_id, dl.source_id);
+        } else if (dl.source_type === 'cash_transaction' && dl.target_type === 'bank_transaction') {
+          cashToBankFromLinks.set(dl.source_id, dl.target_id);
+        }
+      }
+      const tKey = `${dl.target_type}:${dl.target_id}`;
+      const sKey = `${dl.source_type}:${dl.source_id}`;
+      const tArr = docLinksByTarget.get(tKey) || [];
+      tArr.push(dl);
+      docLinksByTarget.set(tKey, tArr);
+      const sArr = docLinksByEntity.get(sKey) || [];
+      sArr.push(dl);
+      docLinksByEntity.set(sKey, sArr);
+      const tEntArr = docLinksByEntity.get(tKey) || [];
+      tEntArr.push(dl);
+      docLinksByEntity.set(tKey, tEntArr);
+    }
 
     const eventById = new Map();
     const eventByEinvoiceId = new Map();
@@ -7357,21 +7440,95 @@ export async function handleTaxHubRequest({
       else if (inv.status === 'failed') providerSyncStatus = 'failed';
 
       const linkInfo = resolveInvoiceBankAndCashLink(inv, ev, bankCashCtx);
+      const targetKey = `tax_hub_einvoice:${inv.id}`;
+      const targetLinks = docLinksByTarget.get(targetKey) || [];
+      const entityLinksAll = docLinksByEntity.get(targetKey) || [];
+      const glKeys = glByEinvoiceId.get(inv.id)
+        || (inv.invoiceNumber ? glByDocCode.get(`${String(inv.invoiceSeries || '')}${inv.invoiceNumber}`.toLowerCase()) : null)
+        || [];
+      const hasGlLink = entityLinksAll.some((dl) => dl.link_type === 'gl_posting');
+      const hasNettingLink = targetLinks.some((dl) => dl.link_type === 'marketplace_netting');
+      const dedupSettlement = computeDeduplicatedSettledVnd(
+        targetLinks.filter((dl) => dl.link_type === 'payment_settlement'),
+        { cashToBankMap: cashToBankFromLinks },
+      );
+
+      const buyerTax = String(inv.buyer?.taxCode || '').trim().toLowerCase();
+      const crm = buyerTax ? crmByTaxCode.get(buyerTax) : null;
+      const srcDoc = inv.referenceCode ? docByCode.get(String(inv.referenceCode).toLowerCase()) : null;
+
+      const settledAmountVnd = Math.max(
+        srcDoc ? toVndInt(srcDoc.paid_amount) : 0,
+        dedupSettlement.settledVnd || 0,
+      );
 
       const refundEventId = ev?.id ? (refundByOriginalEventId.get(ev.id) || '') : '';
       let paymentStatus = 'unpaid';
       if (refundEventId || ev?.business_nature === 'refund') paymentStatus = 'refunded';
       else if (inv.status === 'voided_draft') paymentStatus = 'not_applicable';
-      else if (linkInfo.cashSyncStatus === 'synced' || linkInfo.bankTxId || ev?.bank_tx_id || ['matched', 'intermediary_settled', 'intermediary_partially_settled'].includes(ev?.reconcile_status)) paymentStatus = 'paid';
-      else if (['intermediary_receivable'].includes(ev?.reconcile_status)) paymentStatus = 'pending_settlement';
+      else if (
+        hasNettingLink
+        || (settledAmountVnd > 0 && toVndInt(inv.totalAmount) > 0 && settledAmountVnd >= toVndInt(inv.totalAmount))
+        || linkInfo.cashSyncStatus === 'synced'
+        || linkInfo.bankTxId
+        || ev?.bank_tx_id
+        || ['matched', 'intermediary_settled', 'intermediary_partially_settled'].includes(ev?.reconcile_status)
+      ) {
+        paymentStatus = 'paid';
+      } else if (settledAmountVnd > 0) {
+        paymentStatus = 'partially_paid';
+      } else if (['intermediary_receivable'].includes(ev?.reconcile_status)) {
+        paymentStatus = 'pending_settlement';
+      }
 
       let postingStatus = 'pending';
-      if (ev?.ledger_sync_status === 'synced' || ev?.ledger_entry_key || linkInfo.cashSyncStatus === 'synced') postingStatus = 'posted';
-      else if (inv.status === 'voided_draft') postingStatus = 'not_applicable';
+      if (
+        ev?.ledger_sync_status === 'synced'
+        || ev?.ledger_entry_key
+        || linkInfo.cashSyncStatus === 'synced'
+        || glKeys.length > 0
+        || hasGlLink
+      ) {
+        postingStatus = 'posted';
+      } else if (inv.status === 'voided_draft') {
+        postingStatus = 'not_applicable';
+      }
 
-      const buyerTax = String(inv.buyer?.taxCode || '').trim().toLowerCase();
-      const crm = buyerTax ? crmByTaxCode.get(buyerTax) : null;
-      const srcDoc = inv.referenceCode ? docByCode.get(String(inv.referenceCode).toLowerCase()) : null;
+      const isIssuedLegal = ['issued', 'adjusted'].includes(inv.status);
+      const effectiveIssuedWithoutCash = hasNettingLink || (settledAmountVnd > 0 && toVndInt(inv.totalAmount) > 0 && settledAmountVnd >= toVndInt(inv.totalAmount))
+        ? false
+        : linkInfo.issuedWithoutCash;
+
+      let paymentDetermination = 'paid';
+      let paymentDeterminationLabel = 'Đã gắn chứng từ thanh toán';
+      let paymentDeterminationHint = '';
+      if (inv.status === 'voided_draft') {
+        paymentDetermination = 'not_applicable';
+        paymentDeterminationLabel = 'Nháp đã hủy bỏ';
+      } else if (paymentStatus === 'refunded') {
+        paymentDetermination = 'refunded';
+        paymentDeterminationLabel = 'Đã hoàn tiền / ghi nhận hoàn';
+      } else if (hasNettingLink) {
+        paymentDetermination = 'netted_settlement';
+        paymentDeterminationLabel = 'Đã đối trừ / cấn trừ sàn';
+      } else if (paymentStatus === 'partially_paid') {
+        paymentDetermination = 'partially_paid';
+        paymentDeterminationLabel = 'Thanh toán một phần qua liên kết';
+      } else if (effectiveIssuedWithoutCash) {
+        paymentDetermination = 'undetermined';
+        paymentDeterminationLabel = 'Chưa xác định cách thanh toán';
+        const itemsText = Array.isArray(inv.items) ? inv.items.map((it) => `${it.name || ''} ${it.description || ''}`).join(' ').toLowerCase() : '';
+        if (inv.parentEinvoiceId) {
+          paymentDeterminationHint = 'Hóa đơn thay thế / điều chỉnh - bấm Xem liên kết để kiểm tra hóa đơn gốc, công nợ 131 hoặc gắn chứng từ';
+        } else if (itemsText.includes('phí sàn') || String(inv.referenceCode || '').toUpperCase().includes('KISHOP')) {
+          paymentDeterminationHint = 'Chưa gắn giao dịch ngân hàng, phiếu thu hay phiếu đối trừ phí sàn - mở Xem liên kết để xác nhận';
+        } else {
+          paymentDeterminationHint = 'Chưa gắn giao dịch ngân hàng hoặc phiếu thu - cần kiểm tra công nợ, cấn trừ hoặc gắn chứng từ';
+        }
+      }
+
+      const parentRow = inv.parentEinvoiceId ? thById.get(inv.parentEinvoiceId) : null;
+      const replacedByIds = replacedChildrenByParentId.get(inv.id) || [];
 
       return {
         legalStatus,
@@ -7379,11 +7536,15 @@ export async function handleTaxHubRequest({
         paymentStatus,
         postingStatus,
         cashSyncStatus: linkInfo.cashSyncStatus,
-        issuedWithoutCash: linkInfo.issuedWithoutCash,
+        issuedWithoutCash: effectiveIssuedWithoutCash,
         readyToIssue: linkInfo.readyToIssue,
+        paymentDetermination,
+        paymentDeterminationLabel,
+        paymentDeterminationHint,
         links: {
           eventId: inv.eventId || ev?.id || '',
-          ledgerEntryKey: ev?.ledger_entry_key || '',
+          ledgerEntryKey: ev?.ledger_entry_key || glKeys[0] || '',
+          glEntryKeys: glKeys,
           bankTxId: linkInfo.bankTxId || ev?.bank_tx_id || '',
           cashTransactionId: linkInfo.cashTransactionId,
           cashTransactionCode: linkInfo.cashTransactionCode,
@@ -7397,6 +7558,11 @@ export async function handleTaxHubRequest({
           crmCustomerCode: crm?.code || '',
           sourceDocumentId: srcDoc?.id || '',
           parentEinvoiceId: inv.parentEinvoiceId || '',
+          parentInvoiceNumber: parentRow?.invoice_number || '',
+          parentReferenceCode: parentRow?.reference_code || '',
+          replacedByIds,
+          documentLinksCount: entityLinksAll.length,
+          settledAmountVnd,
           adjustmentType: inv.adjustmentType || '',
           refundEventId,
         },
@@ -7497,6 +7663,44 @@ export async function handleTaxHubRequest({
           buyer: { name: p.buyerName || '', taxCode: p.buyerTaxCode || '' },
         }, null, bankCashCtx);
 
+        const feTargetLinks = docLinksByTarget.get(`finance_einvoice:${key}`) || [];
+        const feGlKeys = glByEinvoiceId.get(key)
+          || (invNum ? glByDocCode.get(invNum.toLowerCase()) : null)
+          || [];
+        const feHasNetting = feTargetLinks.some((dl) => dl.link_type === 'marketplace_netting');
+        const feDedup = computeDeduplicatedSettledVnd(
+          feTargetLinks.filter((dl) => dl.link_type === 'payment_settlement'),
+          { cashToBankMap: cashToBankFromLinks },
+        );
+        const feSettledVnd = Math.max(srcDoc ? toVndInt(srcDoc.paid_amount) : 0, feDedup.settledVnd || 0);
+        if (feHasNetting || (feSettledVnd > 0 && totalAmount > 0 && feSettledVnd >= totalAmount)) {
+          paymentStatus = 'paid';
+        } else if (feSettledVnd > 0) {
+          paymentStatus = 'partially_paid';
+        }
+        const feIssuedWithoutCash = (feHasNetting || (feSettledVnd > 0 && totalAmount > 0 && feSettledVnd >= totalAmount))
+          ? false
+          : internalLink.issuedWithoutCash;
+        const fePostingStatus = (p.ledgerEntryKey || feGlKeys.length > 0 || internalLink.cashSyncStatus === 'synced') ? 'posted' : 'pending';
+        const fePaymentDet = feHasNetting
+          ? 'netted_settlement'
+          : paymentStatus === 'paid'
+            ? 'paid'
+            : paymentStatus === 'partially_paid'
+              ? 'partially_paid'
+              : feIssuedWithoutCash
+                ? 'undetermined'
+                : 'draft';
+        const fePaymentDetLabel = fePaymentDet === 'netted_settlement'
+          ? 'Đã đối trừ / cấn trừ sàn'
+          : fePaymentDet === 'paid'
+            ? 'Đã gắn chứng từ thanh toán'
+            : fePaymentDet === 'partially_paid'
+              ? 'Thanh toán một phần qua liên kết'
+              : fePaymentDet === 'undetermined'
+                ? 'Chưa xác định cách thanh toán'
+                : 'Chưa phát hành';
+
         canonicalList.push({
           id: key,
           canonicalId: `fe:${key}`,
@@ -7541,13 +7745,17 @@ export async function handleTaxHubRequest({
           legalStatus,
           providerSyncStatus: isConfirmedCqt ? 'synced' : 'not_sent',
           paymentStatus,
-          postingStatus: p.ledgerEntryKey ? 'posted' : 'pending',
+          postingStatus: fePostingStatus,
           cashSyncStatus: internalLink.cashSyncStatus,
-          issuedWithoutCash: internalLink.issuedWithoutCash,
+          issuedWithoutCash: feIssuedWithoutCash,
           readyToIssue: internalLink.readyToIssue,
+          paymentDetermination: fePaymentDet,
+          paymentDeterminationLabel: fePaymentDetLabel,
+          paymentDeterminationHint: fePaymentDet === 'undetermined' ? 'Chưa gắn giao dịch ngân hàng hoặc phiếu thu - cần kiểm tra công nợ hoặc gắn chứng từ' : '',
           links: {
             eventId: '',
-            ledgerEntryKey: p.ledgerEntryKey || '',
+            ledgerEntryKey: p.ledgerEntryKey || feGlKeys[0] || '',
+            glEntryKeys: feGlKeys,
             bankTxId: internalLink.bankTxId,
             cashTransactionId: internalLink.cashTransactionId,
             cashTransactionCode: internalLink.cashTransactionCode,
@@ -7562,6 +7770,8 @@ export async function handleTaxHubRequest({
             sourceDocumentId: srcDoc?.id || '',
             parentEinvoiceId: p.parentInvoiceKey || '',
             adjustmentType: p.adjustmentType || '',
+            documentLinksCount: feTargetLinks.length,
+            settledAmountVnd: feSettledVnd,
             refundEventId: '',
           },
           internal: { ...p, key },
@@ -9252,6 +9462,33 @@ export async function handleTaxHubRequest({
       nowFn: nowIso,
     });
     sendJson(response, 200, { ok: true, ...reconciled });
+    return true;
+  }
+
+  const einvLinksMatch = /^\/tax-hub\/einvoices\/([^/]+)\/links$/.exec(resource);
+  if (method === 'GET' && einvLinksMatch) {
+    const id = decodeURIComponent(einvLinksMatch[1]);
+    const isInternal = id.startsWith('fe:');
+    const rawId = isInternal ? id.slice(3) : id;
+    const entityType = isInternal ? 'finance_einvoice' : 'tax_hub_einvoice';
+    const linkData = await getEntityLinks(db, {
+      entityType,
+      entityId: rawId,
+      includeUnlinked: url.searchParams.get('includeUnlinked') === '1',
+      includeChain: true,
+    });
+    if (!linkData.exists && !isInternal) {
+      const feFallback = await getEntityLinks(db, { entityType: 'finance_einvoice', entityId: rawId, includeChain: true });
+      if (feFallback.exists) {
+        const sug = await suggestLinks(db, { sourceType: 'finance_einvoice', sourceId: rawId });
+        sendJson(response, 200, { ...feFallback, suggestions: sug.candidates });
+        return true;
+      }
+      sendJson(response, 404, { message: 'Không tìm thấy hóa đơn để xem liên kết.' });
+      return true;
+    }
+    const sug = await suggestLinks(db, { sourceType: entityType, sourceId: rawId });
+    sendJson(response, 200, { ...linkData, suggestions: sug.candidates });
     return true;
   }
 

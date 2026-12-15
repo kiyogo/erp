@@ -143,6 +143,8 @@ import { getStoredPolicy, handleTaxHubRequest, loadTaxHubPolicyOnBoot } from './
 import { handleAiAgentRequest } from './aiAgent.mjs';
 import { handleGenOfficeSlidesRequest } from './genofficeSlides.mjs';
 import { handleCashIntegrationsRequest } from './cashIntegrations.mjs';
+import { handleDocumentLinksAndEventsRequest } from './documentLinksRoutes.mjs';
+import { emitDomainEvent } from './documentLinksEngine.mjs';
 import {
   maskPhone,
   maskEmail,
@@ -8821,7 +8823,7 @@ function delegatedTarget(request) {
   } else {
     module = DELEGATED_PATH_RULES.find(([, pattern]) => pattern.test(resource))?.[0] || null;
   }
-  if (!module && /^\/tax-hub(\/|$)/.test(resource)) module = 'finance';
+  if (!module && /^\/(tax-hub|document-links|shop-sources|alerts)(\/|$)/.test(resource)) module = 'finance';
   if (!module) return null;
   const action = delegatedActionFor(request.method, resource);
   const granularAction = module === 'finance' && !collection ? financeGranularActionFor(request.method, resource) : null;
@@ -9643,6 +9645,18 @@ async function handleRequest(request, response) {
     recordAuditEvent,
   });
   if (taxHubHandled) return;
+  const docLinksHandled = await handleDocumentLinksAndEventsRequest({
+    request,
+    response,
+    resource,
+    url,
+    sendJson,
+    requireUser,
+    requireAdmin,
+    readJson,
+    recordAuditEvent,
+  });
+  if (docLinksHandled) return;
   const aiAgentHandled = await handleAiAgentRequest({
     request,
     response,
@@ -18877,6 +18891,16 @@ async function handleRequest(request, response) {
         code: transaction.code, type: transaction.type, amount: transaction.amount, source: transaction.source,
       });
     });
+    await emitDomainEvent(db, {
+      eventType: 'cash.created',
+      entityType: 'cash_transaction',
+      entityId: id,
+      companyId: transaction.companyId || '',
+      shopId: transaction.shopId || '',
+      affectedModules: ['cash', 'einvoices', 'bank', 'overviews', 'alerts'],
+      payload: { code: transaction.code, type: transaction.type, amount: transaction.amount },
+      actorId: actor.id,
+    }).catch(() => {});
     sendJson(response, 201, { transaction: publicCashTransaction(await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(id)) });
     return;
   }
@@ -18951,6 +18975,14 @@ async function handleRequest(request, response) {
       }
       await recordAuditEvent(actor.id, 'document_payment', 'finance_documents', documentId, { code: transaction.code, type: transaction.type, amount });
     });
+    await emitDomainEvent(db, {
+      eventType: 'finance_document.paid',
+      entityType: 'finance_document',
+      entityId: documentId,
+      affectedModules: ['cash', 'receivables', 'payables', 'einvoices', 'overviews', 'alerts'],
+      payload: { cashTransactionId: id, amount },
+      actorId: actor.id,
+    }).catch(() => {});
     const saved = withAdjustmentCredit(publicFinanceDocument(await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(documentId)), await adjustedAmounts());
     sendJson(response, 201, { document: saved, transaction: publicCashTransaction(await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(id)) });
     return;

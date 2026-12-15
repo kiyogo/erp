@@ -1443,6 +1443,84 @@ export async function initDatabaseSchema() {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS finance_cash_auto_rules_pri_idx ON finance_cash_auto_rules(is_active, priority ASC, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS shop_sources (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL DEFAULT '',
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      channel_type TEXT NOT NULL DEFAULT 'web' CHECK (channel_type IN ('web', 'marketplace', 'pos', 'b2b', 'other')),
+      platform TEXT NOT NULL DEFAULT '',
+      default_cash_account TEXT NOT NULL DEFAULT '',
+      default_bank_account_id TEXT NOT NULL DEFAULT '',
+      default_revenue_account TEXT NOT NULL DEFAULT '511',
+      default_receivable_account TEXT NOT NULL DEFAULT '131',
+      tax_mode TEXT NOT NULL DEFAULT 'enterprise_vat',
+      allowed_user_ids_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+      notes TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS shop_sources_code_lower_idx ON shop_sources(LOWER(code));
+    CREATE INDEX IF NOT EXISTS shop_sources_company_idx ON shop_sources(company_id, status);
+
+    CREATE TABLE IF NOT EXISTS document_links (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL DEFAULT '',
+      shop_id TEXT NOT NULL DEFAULT '',
+      direction TEXT NOT NULL CHECK (direction IN ('in', 'out', 'internal')),
+      source_type TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      link_type TEXT NOT NULL,
+      allocated_amount BIGINT NOT NULL DEFAULT 0 CHECK (allocated_amount >= 0),
+      currency TEXT NOT NULL DEFAULT 'VND',
+      exchange_rate REAL NOT NULL DEFAULT 1,
+      certainty TEXT NOT NULL DEFAULT 'confirmed' CHECK (certainty IN ('confirmed', 'suggested', 'unverified', 'superseded')),
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'unlinked', 'superseded')),
+      match_rule TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1,
+      note TEXT NOT NULL DEFAULT '',
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      confirmed_by TEXT NOT NULL DEFAULT '',
+      confirmed_at TEXT NOT NULL DEFAULT '',
+      unlinked_by TEXT NOT NULL DEFAULT '',
+      unlinked_at TEXT NOT NULL DEFAULT '',
+      unlink_reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS document_links_src_idx ON document_links(source_type, source_id, status);
+    CREATE INDEX IF NOT EXISTS document_links_tgt_idx ON document_links(target_type, target_id, status);
+    CREATE INDEX IF NOT EXISTS document_links_scope_idx ON document_links(company_id, shop_id, status);
+    CREATE INDEX IF NOT EXISTS document_links_type_idx ON document_links(link_type, status);
+    CREATE UNIQUE INDEX IF NOT EXISTS document_links_active_uniq ON document_links(source_type, source_id, target_type, target_id, link_type) WHERE status = 'active';
+
+    CREATE TABLE IF NOT EXISTS domain_events (
+      id TEXT PRIMARY KEY,
+      cursor_seq BIGINT NOT NULL UNIQUE,
+      event_type TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      company_id TEXT NOT NULL DEFAULT '',
+      shop_id TEXT NOT NULL DEFAULT '',
+      affected_modules_json TEXT NOT NULL DEFAULT '[]',
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      idempotency_key TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dispatched', 'processed', 'failed', 'dead_letter')),
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT NOT NULL DEFAULT '',
+      actor_id TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      processed_at TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS domain_events_cursor_idx ON domain_events(cursor_seq ASC);
+    CREATE INDEX IF NOT EXISTS domain_events_entity_idx ON domain_events(entity_type, entity_id, cursor_seq DESC);
+    CREATE INDEX IF NOT EXISTS domain_events_status_idx ON domain_events(status, cursor_seq ASC);
+    CREATE UNIQUE INDEX IF NOT EXISTS domain_events_idem_uniq ON domain_events(idempotency_key) WHERE idempotency_key <> '';
   `);
 
   const bankTxColumnNames = new Set(isPg
@@ -1686,6 +1764,28 @@ export async function initDatabaseSchema() {
   if (!cashWebIntColumns.has('api_key_plain')) {
     await exec(`ALTER TABLE finance_cash_web_integrations ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}api_key_plain TEXT NOT NULL DEFAULT ''`);
   }
+
+  for (const [tblName, cols] of [
+    ['finance_cash_transactions', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['allocations_json', "TEXT NOT NULL DEFAULT '[]'"]]],
+    ['finance_documents', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['bank_tx_id', "TEXT NOT NULL DEFAULT ''"]]],
+    ['tax_hub_einvoices', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['bank_tx_id', "TEXT NOT NULL DEFAULT ''"], ['cash_transaction_id', "TEXT NOT NULL DEFAULT ''"]]],
+    ['tax_hub_bank_transactions', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
+    ['tax_hub_events', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
+    ['finance_bank_accounts', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['default_shop_id', "TEXT NOT NULL DEFAULT ''"]]],
+    ['finance_input_einvoices', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
+    ['finance_cash_auto_rules', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
+  ]) {
+    const existingCols = new Set(isPg
+      ? (await queryAll(`SELECT column_name FROM information_schema.columns WHERE table_name = $1 AND table_schema = current_schema()`, [tblName])).map(r => r.column_name)
+      : (await queryAll(`PRAGMA table_info(${tblName})`)).map(r => r.name));
+    for (const [colName, colDef] of cols) {
+      if (existingCols.has(colName)) continue;
+      await exec(`ALTER TABLE ${tblName} ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}${colName} ${colDef}`);
+    }
+  }
+  await exec('CREATE INDEX IF NOT EXISTS finance_cash_tx_shop_idx ON finance_cash_transactions(company_id, shop_id, transaction_date DESC)');
+  await exec('CREATE INDEX IF NOT EXISTS tax_hub_einvoices_shop_idx ON tax_hub_einvoices(company_id, shop_id, issued_date DESC)');
+  await exec('CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_shop_idx ON tax_hub_bank_transactions(company_id, shop_id, transaction_date DESC)');
 
   // Go bo hoan toan cac bang va du lieu tinh nang Chat cu (chuyen sang chat.kiyo.vn).
   for (const legacyChatTable of [
