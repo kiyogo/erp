@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
+import { debtRowsSql, debtCountSql } from './overviewDocuments.mjs';
 import { decryptField } from './crypto.mjs';
 import { computeElevenPointAuditReport } from './misaGapP1Engine.mjs';
 
 export const VIETNAM_TZ = 'Asia/Ho_Chi_Minh';
-export const VICO_RULES_VERSION = '2026.08.2';
+export const VICO_RULES_VERSION = '2026.08.3';
 
 export const VICO_REVIEW_GROUPS = [
   { key: 'assets', label: 'Tài sản và Công cụ dụng cụ', route: '/admin/assets/list', employeeRoute: '/employee/assets', moduleKey: 'assets', adminOnly: false },
@@ -1723,9 +1724,9 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, COALESCE((SELECT SUM(adj.amount) FROM finance_documents adj WHERE adj.adjusts_document_id = finance_documents.id AND adj.status <> 'Đã hủy'), 0) AS adjustment_credit, document_date, due_date, status, tax_code FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy' AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
+            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, COALESCE((SELECT SUM(adj.amount) FROM finance_documents adj WHERE adj.adjusts_document_id = finance_documents.id AND adj.status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp')), 0) AS adjustment_credit, document_date, due_date, status, tax_code FROM finance_documents WHERE document_type = 'purchase' AND status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp') AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
             keysetIdColumn: 'id',
-            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy' AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'purchase' AND status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp') AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
           },
           overrides,
         ),
@@ -1904,9 +1905,9 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, COALESCE((SELECT SUM(adj.amount) FROM finance_documents adj WHERE adj.adjusts_document_id = finance_documents.id AND adj.status <> 'Đã hủy'), 0) AS adjustment_credit, document_date, due_date, status FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy' AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
+            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, COALESCE((SELECT SUM(adj.amount) FROM finance_documents adj WHERE adj.adjusts_document_id = finance_documents.id AND adj.status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp')), 0) AS adjustment_credit, document_date, due_date, status FROM finance_documents WHERE document_type = 'sale' AND status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp') AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
             keysetIdColumn: 'id',
-            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy' AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'sale' AND status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp') AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
           },
           overrides,
         ),
@@ -2251,9 +2252,9 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: "SELECT id, code, document_type, partner_name, amount, paid_amount, COALESCE((SELECT SUM(adj.amount) FROM finance_documents adj WHERE adj.adjusts_document_id = finance_documents.id AND adj.status <> 'Đã hủy'), 0) AS adjustment_credit, document_date, due_date, status FROM finance_documents WHERE document_type IN ('sale', 'purchase') AND status <> 'Đã hủy' AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
+            keysetBaseSql: debtRowsSql,
             keysetIdColumn: 'id',
-            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type IN ('sale', 'purchase') AND status <> 'Đã hủy' AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
+            countSql: debtCountSql,
           },
           overrides,
         ),
