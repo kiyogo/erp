@@ -9,6 +9,7 @@ import {
 } from './documentLinksEngine.mjs';
 import {
   DEFAULT_CONSUMER_BUYER_NAME,
+  areBuyerNamesEquivalent,
   detectPaymentIntermediaryBuyer,
   isCustomNonDefaultBuyerName,
 } from './invoiceComplianceRules.mjs';
@@ -97,6 +98,10 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   EINVOICE_PAYMENT_INTERMEDIARY_BUYER: 'Xử lý hóa đơn sai người mua',
   EINVOICE_CUSTOM_BUYER_NO_TAX: 'Rà soát tên người mua HĐ',
   REVENUE_SOURCE_CUSTOM_BUYER_NAME: 'Kiểm tra cấu hình người mua',
+  SALES_DOC_PAYMENT_INTERMEDIARY_BUYER: 'Sửa khách hàng Chứng từ bán',
+  CASH_PAYMENT_INTERMEDIARY_BUYER: 'Sửa đối tượng Phiếu thu',
+  CROSS_DOC_BUYER_MISMATCH: 'Đồng bộ tên khách hàng',
+  CRM_INTERMEDIARY_AS_CUSTOMER: 'Rà soát danh bạ khách hàng',
 });
 
 export function getAlertActionLabel(alertCode) {
@@ -266,13 +271,25 @@ export async function validateInlineContext(dbConn = db, { contextType = 'cash',
     }
     const isRevenueThu = draft.transactionType === 'Thu'
       && !/(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy)/i.test(noteText);
+    if (isRevenueThu) {
+      const cashInter = detectPaymentIntermediaryBuyer(draft.counterparty || draft.payerName || '');
+      if (cashInter.isIntermediary) {
+        warnings.push({
+          field: 'counterparty',
+          alertCode: 'CASH_PAYMENT_INTERMEDIARY_BUYER',
+          severity: 'blocker',
+          title: `Cảnh báo đỏ: Đối tượng nộp tiền đang ghi là ví/trung gian thanh toán (${cashInter.matchedProvider})`,
+          message: `Không ghi tên ví điện tử hoặc cổng thanh toán ("${draft.counterparty || draft.payerName}") làm người mua. Hãy đặt thành "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc tên khách hàng thực tế.`,
+        });
+      }
+    }
     if (isRevenueThu && amount > 0 && !draft.sourceDocumentId && !draft.salesOrderId && !draft.invoiceId && !draft.sourceDocument) {
       warnings.push({
         field: 'sourceDocumentId',
         alertCode: 'CASH_IN_WITHOUT_SALES_ORDER',
         severity: 'warning',
-        title: 'Phiếu thu chưa gắn Đơn bán hàng hoặc Hóa đơn gốc',
-        message: 'Khoản thu doanh thu này chưa có Đơn bán hàng hoặc Hóa đơn đầu ra liên kết. Nên lập hoặc chọn chứng từ bán hàng gốc để đối chiếu công nợ 131 và doanh thu 511.',
+        title: 'Phiếu thu chưa gắn Hóa đơn điện tử hoặc Chứng từ bán hàng gốc',
+        message: 'Khoản thu doanh thu này chưa có Hóa đơn điện tử hoặc Chứng từ bán hàng liên kết. Cần đối chiếu chứng từ gốc theo Luật Kế toán 88/2015/QH13.',
       });
     }
     const isPurchaseChi = draft.transactionType === 'Chi'
@@ -282,9 +299,23 @@ export async function validateInlineContext(dbConn = db, { contextType = 'cash',
       warnings.push({
         field: 'sourceDocumentId',
         alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
-        severity: 'warning',
-        title: 'Phiếu chi chưa gắn Đơn mua hàng hoặc Hóa đơn đầu vào gốc',
-        message: `Khoản chi từ ${nonCashThreshold.toLocaleString('vi-VN')} đ chưa có chứng từ mua hàng, đề nghị mua sắm hoặc hóa đơn đầu vào liên kết.`,
+        severity: 'error',
+        title: 'Phiếu chi chưa gắn Hóa đơn GTGT đầu vào hoặc Chứng từ mua hàng gốc',
+        message: `Khoản chi từ ${nonCashThreshold.toLocaleString('vi-VN')} đ bắt buộc phải có Hóa đơn đầu vào hợp lệ và chứng từ thanh toán không dùng tiền mặt theo Luật Thuế GTGT 48/2024/QH15 và Luật Thuế TNDN.`,
+      });
+    }
+  }
+
+  if (contextType === 'sales') {
+    const partnerName = String(draft.partnerName || draft.customerName || '').trim();
+    const saleInter = detectPaymentIntermediaryBuyer(partnerName);
+    if (saleInter.isIntermediary) {
+      warnings.push({
+        field: 'partnerName',
+        alertCode: 'SALES_DOC_PAYMENT_INTERMEDIARY_BUYER',
+        severity: 'blocker',
+        title: `Cảnh báo đỏ: Khách hàng trên chứng từ bán hàng đang ghi là trung gian thanh toán (${saleInter.matchedProvider})`,
+        message: `Không được ghi "${partnerName}" làm khách hàng bán hàng. Hãy đổi về "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc tên khách hàng thực tế.`,
       });
     }
   }
@@ -496,6 +527,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     inventoryRows,
     orgUnitRows,
     taxObligationRows,
+    evidenceAttachmentRows,
     existingAlerts,
   ] = await Promise.all([
     dbConn.prepare('SELECT * FROM finance_documents').all(),
@@ -536,8 +568,18 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []),
+    dbConn.prepare('SELECT id, alert_code, entity_type, entity_id, evidence_type, document_number, file_name FROM alert_evidence_attachments').all().catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
   ]);
+
+  const evidenceByEntity = new Map();
+  for (const ev of evidenceAttachmentRows || []) {
+    const k = `${ev.entity_type}:${ev.entity_id}`;
+    const list = evidenceByEntity.get(k) || [];
+    list.push(ev);
+    evidenceByEntity.set(k, list);
+  }
+  const hasUploadedEvidence = (entityType, entityId) => (evidenceByEntity.get(`${entityType}:${entityId}`) || []).length > 0;
 
   const cashToBankMap = new Map();
   const cashByBankTxId = new Map();
@@ -711,7 +753,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     const hasSettle = invLinks.some((l) => ['payment_settlement', 'marketplace_netting'].includes(l.link_type));
     const hasCash = Boolean(inv.cash_transaction_id && cashById.has(inv.cash_transaction_id));
     const hasBank = Boolean(inv.bank_tx_id && bankById.has(inv.bank_tx_id));
-    if (!hasSettle && !hasCash && !hasBank) {
+    const hasEv = hasUploadedEvidence('tax_hub_einvoice', inv.id);
+    if (!hasSettle && !hasCash && !hasBank && !hasEv) {
       addDetected({
         ruleKey: `EINVOICE_UNDETERMINED_PAYMENT:tax_hub_einvoice:${inv.id}`,
         alertCode: 'EINVOICE_UNDETERMINED_PAYMENT',
@@ -939,8 +982,14 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
 
   // G. Cross-module workflow integrity checks (Thu/Chi, Bank, E-Invoice, Inventory, Assets, GL)
+  // Compliant with Vietnamese Accounting Law 88/2015/QH13, Decree 123/2020/ND-CP & 70/2025/ND-CP, VAT Law 48/2024/QH15
   const saleDocIds = new Set(docs.filter((d) => ['sale', 'invoice'].includes(d.document_type) && d.status !== 'Đã hủy').map((d) => d.id));
   const purchaseDocIds = new Set(docs.filter((d) => ['purchase', 'bill'].includes(d.document_type) && d.status !== 'Đã hủy').map((d) => d.id));
+  const inputInvIds = new Set(inputEinvs.filter((ii) => ii.status !== 'cancelled').map((ii) => ii.id));
+  const activeIssuedEinvs = einvoices.filter((e) => ['issued', 'adjusted'].includes(e.status));
+  const issuedEinvIds = new Set(activeIssuedEinvs.map((e) => e.id));
+  const issuedEinvByBankTxId = new Set(activeIssuedEinvs.map((e) => String(e.bank_tx_id || '').trim()).filter(Boolean));
+  const issuedEinvByCashId = new Set(activeIssuedEinvs.map((e) => String(e.cash_transaction_id || '').trim()).filter(Boolean));
 
   const hasLinkedDoc = (entityType, entityId, targetIdSet) => {
     const srcLinks = linksBySource.get(`${entityType}:${entityId}`) || [];
@@ -948,13 +997,24 @@ export async function evaluateContextualAlerts(dbConn = db, {
     return [...srcLinks, ...tgtLinks].some((l) => targetIdSet.has(l.source_id) || targetIdSet.has(l.target_id));
   };
 
-  // G1. Completed Revenue Cash-In without Sales Order / Sale Document
+  // G1. Completed Revenue Cash-In without BOTH E-Invoice and Sales Document (or B2B/large >= 20M without contract/order)
+  // Per NĐ 123/2020/NĐ-CP & Luật Kế toán 88/2015/QH13: B2C retail receipts already backed by a CQT E-Invoice (< 20M) do NOT require fabricating an individual Sales Order.
   const cashInMissingSales = cashRows.filter((c) => {
     if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Thu') return false;
     const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
     if (/(vốn góp|góp vốn|vay|lãi tiền gửi|hoàn ứng|thu hộ|nội bộ|chuyển quỹ|chuyển tiền|xác nhận liên kết|xác nhận ký hợp đồng)/.test(desc)) return false;
-    const hasSrcSale = Boolean(c.source_document && !String(c.source_document).startsWith('bank-tx:') && !String(c.source_document).startsWith('einvoice:'));
-    return !hasSrcSale && !hasLinkedDoc('cash_transaction', c.id, saleDocIds);
+    if (hasUploadedEvidence('cash_transaction', c.id)) return false;
+    const sd = String(c.source_document || '');
+    const bankIdFromSrc = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length) : '';
+    const hasSrcSale = Boolean(sd && !sd.startsWith('bank-tx:') && !sd.startsWith('einvoice:'));
+    const hasSaleLink = hasSrcSale || hasLinkedDoc('cash_transaction', c.id, saleDocIds);
+    const hasEinvCoverage = sd.startsWith('einvoice:')
+      || issuedEinvByCashId.has(c.id)
+      || (bankIdFromSrc && issuedEinvByBankTxId.has(bankIdFromSrc))
+      || hasLinkedDoc('cash_transaction', c.id, issuedEinvIds);
+    const isHighValueB2B = toVndInt(c.amount) >= 20_000_000;
+    if (isHighValueB2B) return !hasSaleLink;
+    return !hasSaleLink && !hasEinvCoverage;
   });
   if (cashInMissingSales.length > 0) {
     const totalAmt = cashInMissingSales.reduce((s, c) => s + toVndInt(c.amount), 0);
@@ -969,8 +1029,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cash_in_no_sales:cash',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${cashInMissingSales.length} phiếu thu doanh thu chưa có Đơn bán hàng gốc`,
-      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) đã ghi nhận Thu tiền nhưng chưa liên kết Đơn bán hàng hoặc Chứng từ bán hàng gốc.`,
+      title: `${cashInMissingSales.length} phiếu thu doanh thu chưa có Hóa đơn điện tử và chưa có chứng từ bán hàng gốc`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) đã thu tiền nhưng chưa xuất HĐĐT và chưa có hợp đồng/chứng từ bán hàng đối chiếu theo NĐ 123/2020/NĐ-CP.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/sales/orders' },
       expectedAmount: totalAmt,
@@ -979,9 +1039,16 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G2. Issued E-Invoices without Sales Order
+  // G2. B2B / High-Value (>= 20M) Issued E-Invoices without Contract / Sales Order / Evidence
+  // Per Luật Kế toán 88/2015/QH13 & NĐ 123/2020/NĐ-CP: Small B2C "Bán cho người tiêu dùng" invoices do NOT require separate manual Sales Orders.
   const einvMissingSales = einvoices.filter((inv) => {
     if (!['issued', 'adjusted'].includes(inv.status)) return false;
+    if (hasUploadedEvidence('tax_hub_einvoice', inv.id)) return false;
+    const buyer = safeJsonParse(inv.buyer_json, {});
+    const isB2BOrLarge = Boolean(String(buyer?.taxCode || '').trim())
+      || buyer?.type === 'organization'
+      || toVndInt(inv.total_amount) >= 20_000_000;
+    if (!isB2BOrLarge) return false;
     return !hasLinkedDoc('tax_hub_einvoice', inv.id, saleDocIds);
   });
   if (einvMissingSales.length > 0) {
@@ -994,10 +1061,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
       moduleKey: 'einvoices',
       entityType: 'workflow_summary',
       entityId: 'einv_no_sales:einvoices',
-      severity: 'info',
+      severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${einvMissingSales.length} hóa đơn đầu ra đã phát hành chưa gắn Đơn bán hàng gốc`,
-      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đã phát hành HĐĐT nhưng chưa có Đơn bán hàng liên kết trong phân hệ Bán hàng.`,
+      title: `${einvMissingSales.length} hóa đơn doanh nghiệp / giá trị lớn chưa gắn Hợp đồng hoặc Chứng từ bán hàng`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (hóa đơn có MST doanh nghiệp hoặc từ 20 triệu đồng) cần đối chiếu gắn Hợp đồng, Đơn đặt hàng hoặc Biên bản nghiệm thu gốc.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/sales/orders' },
       expectedAmount: totalAmt,
@@ -1006,9 +1073,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G3. Unposted Bank Inflows without Cash Voucher & Sales Order
+  // G3. Unposted Bank Inflows without Cash Voucher
   const unpostedBankIn = bankRows.filter((b) => {
     if (b.transfer_type !== 'in') return false;
+    if (hasUploadedEvidence('bank_transaction', b.id)) return false;
     const hasCash = cashByBankTxId.has(b.id)
       || (linksBySource.get(`bank_transaction:${b.id}`) || []).some((l) => l.link_type === 'bank_to_cash_sync');
     return !hasCash && !b.matched_event_id;
@@ -1025,8 +1093,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'bank_in_unposted',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${unpostedBankIn.length} giao dịch sao kê tiền vào chưa ghi Thu chi và chưa khớp Đơn bán hàng`,
-      message: `Tổng số tiền ${totalAmt.toLocaleString('vi-VN')} đ trên sao kê ngân hàng chưa được đối chiếu đơn bán hàng hoặc ghi sổ Thu chi.`,
+      title: `${unpostedBankIn.length} giao dịch sao kê tiền vào chưa đối chiếu bản chất và chưa ghi Sổ Thu chi`,
+      message: `Tổng số tiền ${totalAmt.toLocaleString('vi-VN')} đ trên sao kê ngân hàng chưa được đối chiếu bằng chứng nguồn thu/công nợ để hạch toán Sổ Thu chi theo Luật Kế toán 88/2015/QH13.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/bank-accounts' },
       expectedAmount: totalAmt,
@@ -1035,17 +1103,22 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G4. Completed Cash-Out >= 500k without Purchase Order / Input Invoice
+  // G4. Completed Cash-Out >= 500k without Input VAT Invoice / Legal Purchase Evidence
+  // Per Luật Thuế GTGT 48/2024/QH15 & NĐ 181/2025/NĐ-CP (>= 5M VND mandatory non-cash + VAT invoice from 01/07/2025) & Luật Thuế TNDN Điều 9
   const cashOutMissingPurchase = cashRows.filter((c) => {
     if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Chi') return false;
     if (toVndInt(c.amount) < 500_000) return false;
     const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
     if (/(lương|bhxh|bảo hiểm|thuế|nsnn|nội bộ|chuyển quỹ|tạm ứng|phí ngân hàng)/.test(desc)) return false;
+    if (hasUploadedEvidence('cash_transaction', c.id)) return false;
     const hasSrc = Boolean(c.source_document && !String(c.source_document).startsWith('bank-tx:'));
-    return !hasSrc && !hasLinkedDoc('cash_transaction', c.id, purchaseDocIds);
+    const hasPurchaseLink = hasLinkedDoc('cash_transaction', c.id, purchaseDocIds);
+    const hasInputInvLink = hasLinkedDoc('cash_transaction', c.id, inputInvIds);
+    return !hasSrc && !hasPurchaseLink && !hasInputInvLink;
   });
   if (cashOutMissingPurchase.length > 0) {
     const totalAmt = cashOutMissingPurchase.reduce((s, c) => s + toVndInt(c.amount), 0);
+    const over5mCount = cashOutMissingPurchase.filter((c) => toVndInt(c.amount) >= 5_000_000).length;
     const sample = cashOutMissingPurchase.slice(0, 3).map((c) => c.code || c.id).join(', ');
     addDetected({
       ruleKey: 'CASH_OUT_WITHOUT_PURCHASE_DOC:cash',
@@ -1055,10 +1128,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
       moduleKey: 'cash',
       entityType: 'workflow_summary',
       entityId: 'cash_out_no_purchase:cash',
-      severity: 'warning',
+      severity: over5mCount > 0 ? 'error' : 'warning',
       surfaceLevel: 'banner',
-      title: `${cashOutMissingPurchase.length} phiếu chi từ 500.000 đ chưa có Đơn mua hàng hoặc Hóa đơn đầu vào`,
-      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) cần đối chiếu bổ sung chứng từ mua hàng hoặc hóa đơn GTGT đầu vào.`,
+      title: `${cashOutMissingPurchase.length} phiếu chi mua hàng thiếu Hóa đơn đầu vào hoặc Bằng chứng chi phí hợp lệ`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ${over5mCount > 0 ? ` (gồm ${over5mCount} khoản từ 5 triệu đồng trở lên bắt buộc có HĐ GTGT + UNC theo Luật Thuế GTGT 48/2024/QH15)` : ''} (ví dụ: ${sample}). Cần đính kèm Hóa đơn GTGT đầu vào (XML/PDF) hoặc Bảng kê 01/TNDN.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/purchasing/orders' },
       expectedAmount: totalAmt,
@@ -1101,7 +1174,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     if (cost <= 0) return false;
     const hasDoc = Boolean(p.invoiceCode || p.inputInvoiceId || p.sourceDocumentId || p.purchaseOrderId || p.cashTransactionId);
     const hasLink = (linksByTarget.get(`asset:${ar.record_key}`) || []).length > 0
-      || (linksBySource.get(`asset:${ar.record_key}`) || []).length > 0;
+      || (linksBySource.get(`asset:${ar.record_key}`) || []).length > 0
+      || hasUploadedEvidence('asset', ar.record_key);
     return !hasDoc && !hasLink;
   });
   if (assetsMissingDoc.length > 0) {
@@ -2214,7 +2288,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // J4. Suspected duplicate cash vouchers (same date + type + amount + counterparty)
+  // J4. Suspected duplicate cash vouchers (same date + type + amount + counterparty, EXCLUDING distinct real bank-tx lines!)
   const cashDupBuckets = new Map();
   for (const c of cashRows) {
     if (c.status === 'Đã hủy') continue;
@@ -2224,7 +2298,17 @@ export async function evaluateContextualAlerts(dbConn = db, {
     arr.push(c);
     cashDupBuckets.set(key, arr);
   }
-  const suspectedDupGroups = Array.from(cashDupBuckets.values()).filter((arr) => arr.length > 1);
+  const suspectedDupGroups = Array.from(cashDupBuckets.values()).filter((arr) => {
+    if (arr.length <= 1) return false;
+    // If every voucher in the group is backed by a DISTINCT real bank transaction (bank-tx:...), they are separate bank statement entries, NOT duplicates
+    const bankRefs = arr.map((c) => {
+      const sd = String(c.source_document || '');
+      return sd.startsWith('bank-tx:') ? sd : '';
+    });
+    const allHaveBank = bankRefs.every(Boolean);
+    if (allHaveBank && new Set(bankRefs).size === arr.length) return false;
+    return true;
+  });
   if (suspectedDupGroups.length > 0) {
     const dupCount = suspectedDupGroups.reduce((s, g) => s + (g.length - 1), 0);
     addDetected({
@@ -2520,6 +2604,146 @@ export async function evaluateContextualAlerts(dbConn = db, {
       message: `Nguồn thu (${customBuyerShops.slice(0, 3).map((s) => `${s.code}: ${s.default_buyer_name}`).join(', ')}) đã sửa tên người mua cố định. Nếu tích hợp web ngoài, hãy dùng biến mẫu {{buyer_name}} và giữ mặc định "${DEFAULT_CONSUMER_BUYER_NAME}".`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J15. RED ALERT: Sales Documents (Đơn bán hàng / Chứng từ bán hàng) with Payment Intermediary / E-Wallet as Customer Name
+  const intermediarySalesDocs = docs.filter((d) => {
+    if (!['sale', 'invoice'].includes(d.document_type) || d.status === 'Đã hủy') return false;
+    return detectPaymentIntermediaryBuyer(d.partner_name || '').isIntermediary;
+  });
+  if (intermediarySalesDocs.length > 0) {
+    const totalAmt = intermediarySalesDocs.reduce((s, d) => s + toVndInt(d.amount), 0);
+    const sampleNames = Array.from(new Set(intermediarySalesDocs.slice(0, 12).map((d) => String(d.partner_name || '').trim()).filter(Boolean))).slice(0, 3).join(', ');
+    addDetected({
+      ruleKey: 'SALES_DOC_PAYMENT_INTERMEDIARY_BUYER:sales',
+      alertCode: 'SALES_DOC_PAYMENT_INTERMEDIARY_BUYER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'sales',
+      entityType: 'workflow_summary',
+      entityId: 'sales_intermediary_buyer',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${intermediarySalesDocs.length} chứng từ bán hàng ghi sai khách hàng là Ví điện tử hoặc Trung gian thanh toán`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đang ghi khách hàng là ${sampleNames || 'đơn vị thanh toán trung gian'} thay vì người mua thực tế. Cần chuẩn hóa về "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc tên khách hàng thật.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/sales/orders' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // J16. RED ALERT: Cash Receipts (Phiếu thu doanh thu) with Payment Intermediary / E-Wallet as Counterparty/Buyer
+  const intermediaryCashReceipts = cashRows.filter((c) => {
+    if (c.status === 'Đã hủy' || c.transaction_type !== 'Thu') return false;
+    return detectPaymentIntermediaryBuyer(c.counterparty || '').isIntermediary;
+  });
+  if (intermediaryCashReceipts.length > 0) {
+    const totalAmt = intermediaryCashReceipts.reduce((s, c) => s + toVndInt(c.amount), 0);
+    const sampleNames = Array.from(new Set(intermediaryCashReceipts.slice(0, 12).map((c) => String(c.counterparty || '').trim()).filter(Boolean))).slice(0, 3).join(', ');
+    addDetected({
+      ruleKey: 'CASH_PAYMENT_INTERMEDIARY_BUYER:cash',
+      alertCode: 'CASH_PAYMENT_INTERMEDIARY_BUYER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'cash',
+      entityType: 'workflow_summary',
+      entityId: 'cash_intermediary_buyer',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${intermediaryCashReceipts.length} phiếu thu ghi nhầm tên Ví điện tử hoặc Trung gian thanh toán làm người mua`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đang ghi đối tượng nộp là ${sampleNames || 'đơn vị trung gian thanh toán'}. Cần chuẩn hóa đối tượng về "${DEFAULT_CONSUMER_BUYER_NAME}" (giữ nguyên mã sao kê ngân hàng để đối chiếu).`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/transactions' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // J17. RED ALERT: Cross-Document Customer / Buyer Name Mismatch between Sales Orders <-> E-Invoices <-> Cash Receipts
+  const docByIdMap = new Map(docs.filter((d) => d.status !== 'Đã hủy').map((d) => [d.id, d]));
+  const einvByIdMap = new Map(einvoices.filter((e) => !['cancelled', 'voided_draft', 'replaced'].includes(e.status) && !replacedParentIds.has(String(e.id || '').trim())).map((e) => [e.id, e]));
+  const crossBuyerMismatchKeys = new Set();
+  const crossBuyerMismatchSamples = [];
+  for (const l of allLinks) {
+    const pairTypes = `${l.source_type}->${l.target_type}`;
+    if (pairTypes === 'finance_document->tax_hub_einvoice' || pairTypes === 'tax_hub_einvoice->finance_document') {
+      const fd = docByIdMap.get(l.source_type === 'finance_document' ? l.source_id : l.target_id);
+      const ei = einvByIdMap.get(l.source_type === 'tax_hub_einvoice' ? l.source_id : l.target_id);
+      if (!fd || !ei || !['sale', 'invoice'].includes(fd.document_type)) continue;
+      const buyer = safeJsonParse(ei.buyer_json, {});
+      const eiBuyer = String(buyer?.name || '').trim();
+      const fdBuyer = String(fd.partner_name || '').trim();
+      if (eiBuyer && fdBuyer && !areBuyerNamesEquivalent(fdBuyer, eiBuyer)) {
+        const k = `${fd.id}:${ei.id}`;
+        if (!crossBuyerMismatchKeys.has(k)) {
+          crossBuyerMismatchKeys.add(k);
+          crossBuyerMismatchSamples.push(`${fd.code} ("${fdBuyer}") ≠ HĐ ${ei.invoice_number || ei.reference_code} ("${eiBuyer}")`);
+        }
+      }
+    } else if (pairTypes === 'finance_document->cash_transaction' || pairTypes === 'cash_transaction->finance_document') {
+      const fd = docByIdMap.get(l.source_type === 'finance_document' ? l.source_id : l.target_id);
+      const cr = cashById.get(l.source_type === 'cash_transaction' ? l.source_id : l.target_id);
+      if (!fd || !cr || cr.status === 'Đã hủy' || !['sale', 'invoice'].includes(fd.document_type) || cr.transaction_type !== 'Thu') continue;
+      const crBuyer = String(cr.counterparty || '').trim();
+      const fdBuyer = String(fd.partner_name || '').trim();
+      if (crBuyer && fdBuyer && !areBuyerNamesEquivalent(fdBuyer, crBuyer)) {
+        const k = `${fd.id}:${cr.id}`;
+        if (!crossBuyerMismatchKeys.has(k)) {
+          crossBuyerMismatchKeys.add(k);
+          crossBuyerMismatchSamples.push(`${fd.code} ("${fdBuyer}") ≠ ${cr.code} ("${crBuyer}")`);
+        }
+      }
+    }
+  }
+  if (crossBuyerMismatchKeys.size > 0) {
+    addDetected({
+      ruleKey: 'CROSS_DOC_BUYER_MISMATCH:sales',
+      alertCode: 'CROSS_DOC_BUYER_MISMATCH',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'sales',
+      entityType: 'workflow_summary',
+      entityId: 'cross_doc_buyer_mismatch',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${crossBuyerMismatchKeys.size} cặp chứng từ bán hàng, hóa đơn và phiếu thu bị lệch tên khách hàng`,
+      message: `Tên khách hàng không đồng nhất giữa chứng từ bán hàng với hóa đơn điện tử hoặc phiếu thu (ví dụ: ${crossBuyerMismatchSamples.slice(0, 2).join('; ')}). Cần đồng bộ theo tên khách hàng hợp pháp trên Hóa đơn CQT.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/sales/orders' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J18. CRM Customers mistakenly saved as Payment Intermediary / E-Wallet Company
+  const intermediaryCrmCustomers = (crmRows || []).filter((c) => {
+    const ct = String(c.contact_type || '').toLowerCase();
+    if (ct !== 'customer' && ct !== 'khach hang' && ct !== '') return false;
+    return detectPaymentIntermediaryBuyer(c.name || '').isIntermediary;
+  });
+  if (intermediaryCrmCustomers.length > 0) {
+    addDetected({
+      ruleKey: 'CRM_INTERMEDIARY_AS_CUSTOMER:crm',
+      alertCode: 'CRM_INTERMEDIARY_AS_CUSTOMER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'crm',
+      entityType: 'workflow_summary',
+      entityId: 'crm_intermediary_customers',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${intermediaryCrmCustomers.length} hồ sơ khách hàng CRM đang lưu nhầm tên Ví điện tử / Trung gian thanh toán`,
+      message: `Danh bạ khách hàng có tên đơn vị trung gian thanh toán (${intermediaryCrmCustomers.slice(0, 3).map((c) => c.name).join(', ')}). Cần chuyển phân loại sang Đối tác thanh toán hoặc cập nhật đúng khách hàng.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/crm/customers' },
       expectedAmount: 0,
       actualAmount: 0,
       varianceAmount: 0,

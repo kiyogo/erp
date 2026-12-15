@@ -12,6 +12,12 @@ import {
   buildAlertPrefillByCode,
   executeAlertQuickResolve,
 } from './alertQuickResolveEngine.mjs';
+import {
+  deleteAlertEvidenceAttachment,
+  listAlertEvidenceAttachments,
+  readAlertEvidenceFile,
+  saveAlertEvidenceAttachment,
+} from './alertComplianceGuide.mjs';
 
 let lastAutoEvaluatedAt = 0;
 const AUTO_EVAL_TTL_MS = 45_000;
@@ -124,6 +130,66 @@ export async function handleContextualAlertsRequest({
       return true;
     }
 
+    if (method === 'GET' && resource === '/alerts/evidence') {
+      await requireUser(request);
+      const list = await listAlertEvidenceAttachments(db, {
+        entityType: String(url.searchParams.get('entityType') || '').trim(),
+        entityId: String(url.searchParams.get('entityId') || '').trim(),
+        alertCode: String(url.searchParams.get('alertCode') || '').trim(),
+      });
+      sendJson(response, 200, { attachments: list });
+      return true;
+    }
+
+    if (method === 'POST' && resource === '/alerts/evidence/upload') {
+      const userActor = await requireUser(request);
+      const body = await readJson(request);
+      const attachment = await saveAlertEvidenceAttachment(db, {
+        alertId: body?.alertId || '',
+        alertCode: body?.alertCode || '',
+        entityType: body?.entityType || '',
+        entityId: body?.entityId || '',
+        evidenceType: body?.evidenceType || 'supporting_document',
+        documentNumber: body?.documentNumber || '',
+        fileName: body?.fileName || '',
+        mimeType: body?.mimeType || 'application/octet-stream',
+        contentBase64: body?.contentBase64 || '',
+        note: body?.note || '',
+        actorId: userActor?.id || '',
+      });
+      await recordAuditEvent?.(userActor?.id, 'contextual_alerts.evidence_uploaded', 'alert_evidence_attachments', attachment.id, {
+        alertCode: attachment.alertCode,
+        fileName: attachment.fileName,
+        fileSize: attachment.fileSize,
+      });
+      sendJson(response, 201, { attachment });
+      return true;
+    }
+
+    const evDownloadMatch = /^\/alerts\/evidence\/([^/]+)\/download$/.exec(resource);
+    if (method === 'GET' && evDownloadMatch) {
+      await requireUser(request);
+      const evId = decodeURIComponent(evDownloadMatch[1]);
+      const fileObj = await readAlertEvidenceFile(db, evId);
+      response.writeHead(200, {
+        'Content-Type': fileObj.mimeType || 'application/octet-stream',
+        'Content-Disposition': `inline; filename="${encodeURIComponent(fileObj.fileName)}"`,
+        'Content-Length': String(fileObj.buffer.length),
+      });
+      response.end(fileObj.buffer);
+      return true;
+    }
+
+    const evDeleteMatch = /^\/alerts\/evidence\/([^/]+)$/.exec(resource);
+    if (method === 'DELETE' && evDeleteMatch) {
+      const userActor = await requireUser(request);
+      const evId = decodeURIComponent(evDeleteMatch[1]);
+      const delRes = await deleteAlertEvidenceAttachment(db, evId);
+      await recordAuditEvent?.(userActor?.id, 'contextual_alerts.evidence_deleted', 'alert_evidence_attachments', evId, {});
+      sendJson(response, 200, delRes);
+      return true;
+    }
+
     const actor = await requireAdmin(request);
 
     if (method === 'POST' && resource === '/alerts/evaluate') {
@@ -168,6 +234,10 @@ export async function handleContextualAlertsRequest({
         dialogKind: body?.dialogKind || '',
         values: body?.values || {},
         selectedItemIds: Array.isArray(body?.selectedItemIds) ? body.selectedItemIds : [],
+        evidenceAttachmentIds: Array.isArray(body?.evidenceAttachmentIds) ? body.evidenceAttachmentIds : [],
+        linkedEvidenceId: String(body?.linkedEvidenceId || '').trim(),
+        evidenceDocumentNumber: String(body?.evidenceDocumentNumber || '').trim(),
+        evidenceNote: String(body?.evidenceNote || '').trim(),
         actor,
         recordAuditEvent,
       });

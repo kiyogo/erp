@@ -1592,6 +1592,25 @@ export async function initDatabaseSchema() {
     );
     CREATE INDEX IF NOT EXISTS alert_exceptions_rule_idx ON alert_exceptions(rule_key, status, expires_at);
 
+    CREATE TABLE IF NOT EXISTS alert_evidence_attachments (
+      id TEXT PRIMARY KEY,
+      alert_id TEXT NOT NULL DEFAULT '',
+      alert_code TEXT NOT NULL DEFAULT '',
+      entity_type TEXT NOT NULL DEFAULT '',
+      entity_id TEXT NOT NULL DEFAULT '',
+      evidence_type TEXT NOT NULL DEFAULT 'supporting_document',
+      document_number TEXT NOT NULL DEFAULT '',
+      file_name TEXT NOT NULL DEFAULT '',
+      stored_path TEXT NOT NULL DEFAULT '',
+      mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+      file_size BIGINT NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '',
+      created_by TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS alert_evidence_entity_idx ON alert_evidence_attachments(entity_type, entity_id);
+    CREATE INDEX IF NOT EXISTS alert_evidence_code_idx ON alert_evidence_attachments(alert_code, created_at DESC);
+
     CREATE TABLE IF NOT EXISTS hr_applicants (
       id TEXT PRIMARY KEY,
       full_name TEXT NOT NULL,

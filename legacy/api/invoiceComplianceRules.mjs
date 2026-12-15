@@ -28,12 +28,29 @@ const PAYMENT_INTERMEDIARY_PATTERNS = [
   { label: 'ShopeePay', re: /\b(shopeepay|shopee\s*pay|airpay)\b/i },
   { label: 'ZaloPay / Công ty CP Zion', re: /\b(zalopay|zalo\s*pay|cong\s+ty\s+co\s+phan\s+zion|ctcp\s+zion|zion)\b/i },
   { label: 'VNPay', re: /\b(vnpay|vn\s*pay|giai\s+phap\s+thanh\s+toan\s+viet\s+nam)\b/i },
-  { label: 'VNPT Pay / VNPT-Media', re: /\b(vnpt\s*pay|vnpt\s*media)\b/i },
+  { label: 'VNPT Pay / VNPT-Media', re: /\b(vnpt\s*pay|vnpt\s*media|vnpt\s*money)\b/i },
   { label: 'Viettel Money / ViettelPay', re: /\b(viettel\s*pay|viettel\s*money|viettel\s*digital)\b/i },
   { label: 'Payoo / VietUnion', re: /\b(payoo|vietunion|dich\s+vu\s+truc\s+tuyen\s+cong\s+dong\s+viet)\b/i },
-  { label: 'Cổng thanh toán trung gian', re: /\b(baokim|bao\s*kim|nganluong|ngan\s*luong|onepay|9pay|appotapay|alepay|foxpay|pay2s|sepay|napas|thesieure|gachthe1s|gachthe)\b/i },
-  { label: 'Ngân hàng trung gian', re: /\b(mbbank|ngan\s+hang\s+tmcp|vietcombank|techcombank|vietinbank|bidv|agribank|vpbank|tpbank|sacombank|hdbank|vib|ocb|msb|shb|acb|timo|cake\s+by\s+vpbank)\b/i },
+  { label: 'Ví điện tử / Trung gian thanh toán', re: /\b(moca|grabpay|grab\s*pay|smartpay|smart\s*pay|vimo|senpay|sen\s*pay|truemoney|true\s*money|vtcpay|vtc\s*pay|vinid\s*pay|fpt\s*wallet|epay|megapay)\b/i },
+  { label: 'Cổng thanh toán trung gian', re: /\b(baokim|bao\s*kim|nganluong|ngan\s*luong|onepay|9pay|appotapay|alepay|foxpay|pay2s|sepay|payos|casso|napas|thesieure|gachthe1s|gachthe|doithe)\b/i },
+  { label: 'Ngân hàng trung gian', re: /\b(mbbank|ngan\s+hang\s+tmcp|vietcombank|techcombank|vietinbank|bidv|agribank|vpbank|tpbank|sacombank|hdbank|vib|ocb|msb|shb|acb|timo|cake\s+by\s+vpbank|lpbank|seabank|eximbank|namabank|abbank|baovietbank|pgbank|kienlongbank|ncb|pvcombank|vietabank|vietbank)\b/i },
 ];
+
+export function areBuyerNamesEquivalent(nameA, nameB) {
+  const a = normalizeComplianceText(nameA);
+  const b = normalizeComplianceText(nameB);
+  if (!a || !b) return true;
+  if (a === b) return true;
+  const consumerAliases = new Set([
+    normalizeComplianceText(DEFAULT_CONSUMER_BUYER_NAME),
+    'khach le',
+    'khach le khong lay hoa don',
+    'nguoi mua khong lay hoa don',
+    'nguoi tieu dung',
+  ]);
+  if (consumerAliases.has(a) && consumerAliases.has(b)) return true;
+  return false;
+}
 
 export function detectPaymentIntermediaryBuyer(rawName) {
   const original = String(rawName || '').trim();
