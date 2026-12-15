@@ -146,6 +146,7 @@ import { handleCashIntegrationsRequest } from './cashIntegrations.mjs';
 import { handleDocumentLinksAndEventsRequest } from './documentLinksRoutes.mjs';
 import { handleContextualAlertsRequest } from './contextualAlertsRoutes.mjs';
 import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
+import { handleShopSourcesRequest, validateAndNormalizeShopFields, getUserAllowedShopSet } from './shopSourcesEngine.mjs';
 import { emitDomainEvent } from './documentLinksEngine.mjs';
 import {
   maskPhone,
@@ -1698,6 +1699,9 @@ function publicCashTransaction(row) {
     counterpartyType: row.counterparty_type || 'other',
     contactId: row.counterparty_contact_id || '',
     counterpartyContactId: row.counterparty_contact_id || '',
+    companyId: row.company_id || '',
+    shopId: row.shop_id || '',
+    allocations: (() => { try { const v = JSON.parse(row.allocations_json || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })(),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -6792,13 +6796,14 @@ async function insertCashTransactionRow(transaction, id, actor, timestamp) {
   await db.prepare(`INSERT INTO finance_cash_transactions (
     id, code, transaction_type, source, category, amount, transaction_date, counterparty,
     account_name, status, note, journal_lines_json, attachments_json, voucher_date, currency, reference, staff_employee_code, staff_employee_id, payer_name, counterparty_address, attachment_count, source_document, department, employee_code, employee_id, source_account_id, counterparty_type,
-    counterparty_contact_id, created_by, created_at, updated_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Chờ duyệt', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    counterparty_contact_id, company_id, shop_id, allocations_json, created_by, created_at, updated_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Chờ duyệt', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(
       id, transaction.code, transaction.type, transaction.source, transaction.category,
       transaction.amount, transaction.date, transaction.recipientOrPayer, transaction.account,
       transaction.note, JSON.stringify(transaction.journalLines), JSON.stringify(transaction.attachments), transaction.voucherDate, transaction.currency, transaction.reference, transaction.staffEmployeeCode, transaction.staffEmployeeId || null, transaction.payerName, transaction.counterpartyAddress, transaction.attachmentCount, transaction.sourceDocument, transaction.department || null, transaction.employeeCode || null, transaction.employeeId || null,
       transaction.sourceAccountId || null, transaction.counterpartyType, transaction.counterpartyContactId || null,
+      transaction.companyId || '', transaction.shopId || '', JSON.stringify(Array.isArray(transaction.allocations) ? transaction.allocations : []),
       actor.id, timestamp, timestamp,
     );
 }
@@ -6859,6 +6864,9 @@ function validateCashTransaction(input) {
     sourceAccountId: optionalText(input.sourceAccountId, 'Tài khoản nguồn', 160),
     counterpartyType: oneOf(input.counterpartyType || 'other', 'Loại đối tượng', ['customer', 'supplier', 'partner', 'employee', 'other']),
     counterpartyContactId: resolvedContactId,
+    companyId: optionalText(input.companyId, 'Pháp nhân', 160),
+    shopId: optionalText(input.shopId, 'Cửa hàng / nguồn thu', 160),
+    allocations: Array.isArray(input.allocations) ? input.allocations : [],
   };
 }
 
@@ -9671,6 +9679,18 @@ async function handleRequest(request, response) {
     recordAuditEvent,
   });
   if (alertsHandled) return;
+  const shopSourcesHandled = await handleShopSourcesRequest({
+    request,
+    response,
+    resource,
+    url,
+    sendJson,
+    requireUser,
+    requireAdmin,
+    readJson,
+    recordAuditEvent,
+  });
+  if (shopSourcesHandled) return;
   const aiAgentHandled = await handleAiAgentRequest({
     request,
     response,
@@ -18797,12 +18817,17 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === 'GET' && resource === '/finance/cash-transactions') {
-    await requireAdmin(request);
+    const actor = await requireAdmin(request);
+    const allowedShops = await getUserAllowedShopSet(db, actor);
     const source = url.searchParams.get('source');
+    const shopIdParam = String(url.searchParams.get('shopId') || '').trim();
+    if (shopIdParam && allowedShops instanceof Set && !allowedShops.has(shopIdParam)) {
+      throw new HttpError(403, 'Bạn không có quyền xem phiếu thu chi của shop này.');
+    }
     if (source && source !== 'bank' && source !== 'petty') throw new HttpError(422, 'Nguồn tiền không hợp lệ.');
     const pageParam = url.searchParams.get('page');
     const limitParam = url.searchParams.get('limit');
-    if (pageParam !== null || limitParam !== null || ['q', 'searchBy', 'type', 'status', 'accountId', 'counterpartyId', 'employeeCode', 'department', 'dateFrom', 'dateTo'].some(key => url.searchParams.has(key))) {
+    if (pageParam !== null || limitParam !== null || ['q', 'searchBy', 'type', 'status', 'accountId', 'counterpartyId', 'employeeCode', 'department', 'dateFrom', 'dateTo', 'shopId'].some(key => url.searchParams.has(key))) {
       const page = pageParam === null ? 1 : Number(pageParam);
       const limit = limitParam === null ? 20 : Number(limitParam);
       const query = String(url.searchParams.get('q') || '').trim().slice(0, 120);
@@ -18832,6 +18857,19 @@ async function handleRequest(request, response) {
       if (counterpartyId) { where.push('counterparty_contact_id = ?'); params.push(counterpartyId); }
       if (employeeCode) { where.push('(employee_code = ? OR staff_employee_code = ?)'); params.push(employeeCode, employeeCode); }
       if (department) { where.push('department = ?'); params.push(department); }
+      if (shopIdParam) {
+        where.push('(shop_id = ? OR allocations_json LIKE ?)');
+        params.push(shopIdParam, `%"shopId":"${shopIdParam}"%`);
+      }
+      if (allowedShops instanceof Set) {
+        const list = Array.from(allowedShops);
+        if (list.length === 0) {
+          where.push('1 = 0');
+        } else {
+          where.push(`(shop_id = '' OR shop_id IN (${list.map(() => '?').join(',')}))`);
+          params.push(...list);
+        }
+      }
       if (dateFrom) { where.push('transaction_date >= ?'); params.push(dateFrom); }
       if (dateTo) { where.push('transaction_date <= ?'); params.push(dateTo); }
       if (query) {
@@ -18881,7 +18919,18 @@ async function handleRequest(request, response) {
   if (request.method === 'POST' && resource === '/finance/cash-transactions') {
     const actor = await requireAdmin(request);
     const profile = await requireAccountingProfile();
-    const transaction = await resolveCashTransactionLinks(validateCashTransaction(await readJson(request)));
+    const rawValidated = validateCashTransaction(await readJson(request));
+    const shopNorm = await validateAndNormalizeShopFields(db, {
+      shopId: rawValidated.shopId,
+      allocations: rawValidated.allocations,
+      totalAmount: rawValidated.amount,
+      companyId: rawValidated.companyId,
+    }).catch((err) => { throw new HttpError(err?.statusCode || 422, err.message); });
+    const transaction = await resolveCashTransactionLinks({
+      ...rawValidated,
+      shopId: shopNorm.shopId,
+      allocations: shopNorm.allocations,
+    });
     transaction.attachments = await resolveCashAttachments(transaction.attachments, actor);
     if (transaction.status === 'Đã hủy') throw new HttpError(422, 'Không thể lập phiếu mới ở trạng thái đã hủy.');
     if (transaction.status === 'Đã hoàn thành') await requireSecurityPin(request, actor);
@@ -19242,7 +19291,7 @@ async function handleRequest(request, response) {
       if (payload.status && payload.status !== current.status) throw new HttpError(409, 'Không thể đổi trạng thái phiếu khi sửa nội dung.');
       const linkedPayment = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_payments' AND json_extract(payload_json, '$.financeTransactionId') = ?").get(id);
       if (linkedPayment) throw new HttpError(409, 'Phiếu đã liên kết với đề nghị thanh toán. Hãy điều chỉnh chứng từ nguồn.');
-      const transaction = await resolveCashTransactionLinks(validateCashTransaction({
+      const rawValidatedPatch = validateCashTransaction({
         type: current.transaction_type, source: current.source, category: current.category, amount: current.amount,
         date: current.transaction_date, recipientOrPayer: current.counterparty, account: current.account_name,
         voucherDate: current.voucher_date || current.transaction_date, currency: current.currency || 'VND', reference: current.reference || '',
@@ -19250,17 +19299,32 @@ async function handleRequest(request, response) {
         status: current.status, note: current.note, department: current.department || '', employeeId: current.employee_id || '', employeeCode: current.employee_code || '',
         sourceAccountId: current.source_account_id || '', counterpartyType: current.counterparty_type || 'other',
         counterpartyContactId: current.counterparty_contact_id || '',
+        companyId: current.company_id || '',
+        shopId: current.shop_id || '',
+        allocations: (() => { try { return JSON.parse(current.allocations_json || '[]'); } catch { return []; } })(),
         attachments: (() => { try { return JSON.parse(current.attachments_json || '[]'); } catch { return []; } })(),
         journalLines: (() => { try { return JSON.parse(current.journal_lines_json || '[]'); } catch { return []; } })(), ...payload,
-      }));
+      });
+      const shopNormPatch = await validateAndNormalizeShopFields(db, {
+        shopId: rawValidatedPatch.shopId,
+        allocations: rawValidatedPatch.allocations,
+        totalAmount: rawValidatedPatch.amount,
+        companyId: rawValidatedPatch.companyId,
+      }).catch((err) => { throw new HttpError(err?.statusCode || 422, err.message); });
+      const transaction = await resolveCashTransactionLinks({
+        ...rawValidatedPatch,
+        shopId: shopNormPatch.shopId,
+        allocations: shopNormPatch.allocations,
+      });
       transaction.attachments = await resolveCashAttachments(transaction.attachments, actor);
       const result = await db.prepare(`UPDATE finance_cash_transactions SET
         source = ?, category = ?, amount = ?, transaction_date = ?, counterparty = ?, account_name = ?, note = ?,
-        department = ?, employee_code = ?, employee_id = ?, source_account_id = ?, counterparty_type = ?, counterparty_contact_id = ?, journal_lines_json = ?, attachments_json = ?, voucher_date = ?, currency = ?, reference = ?, staff_employee_code = ?, staff_employee_id = ?, payer_name = ?, counterparty_address = ?, attachment_count = ?, source_document = ?, updated_at = ?
+        department = ?, employee_code = ?, employee_id = ?, source_account_id = ?, counterparty_type = ?, counterparty_contact_id = ?, company_id = ?, shop_id = ?, allocations_json = ?, journal_lines_json = ?, attachments_json = ?, voucher_date = ?, currency = ?, reference = ?, staff_employee_code = ?, staff_employee_id = ?, payer_name = ?, counterparty_address = ?, attachment_count = ?, source_document = ?, updated_at = ?
         WHERE id = ? AND status IN ('Chờ duyệt', 'Đã hoàn thành')`)
         .run(transaction.source, transaction.category, transaction.amount, transaction.date, transaction.recipientOrPayer,
           transaction.account, transaction.note, transaction.department || null, transaction.employeeCode || null, transaction.employeeId || null,
           transaction.sourceAccountId || null, transaction.counterpartyType, transaction.counterpartyContactId || null,
+          transaction.companyId || '', transaction.shopId || '', JSON.stringify(transaction.allocations || []),
           JSON.stringify(transaction.journalLines), JSON.stringify(transaction.attachments), transaction.voucherDate, transaction.currency, transaction.reference, transaction.staffEmployeeCode, transaction.staffEmployeeId || null, transaction.payerName, transaction.counterpartyAddress, transaction.attachmentCount, transaction.sourceDocument, timestamp, id);
       if (!result.changes) throw new HttpError(409, 'Phiếu đã được cập nhật ở nơi khác. Hãy tải lại danh sách rồi thử lại.');
       await recordAuditEvent(actor.id, 'update_cash_transaction', 'finance_cash_transactions', id, {

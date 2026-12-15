@@ -8,6 +8,8 @@ import {
   CrmContactType,
   financeBankAccountsApi,
   FinanceBankAccount,
+  shopSourcesApi,
+  type ShopSourceRecord,
 } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { dataService, generateEntityUuid, resolveCanonicalEntityId } from '../../services/dataService';
@@ -1560,5 +1562,163 @@ export const PartnerNameField: React.FC<PartnerNameFieldProps> = ({
         </Button>
       )}
     </div>
+  );
+};
+
+export interface ShopSourceSelectProps {
+  value?: string;
+  onChange?: (shopId: string, shop?: ShopSourceRecord) => void;
+  companyId?: string;
+  placeholder?: string;
+  allowClear?: boolean;
+  disabled?: boolean;
+  style?: React.CSSProperties;
+}
+
+export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
+  value,
+  onChange,
+  companyId = '',
+  placeholder = 'Chọn cửa hàng / nguồn thu',
+  allowClear = true,
+  disabled = false,
+  style,
+}) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN' || Boolean(user?.delegatedPermissions?.finance?.create);
+  const [shops, setShops] = useState<ShopSourceRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [createForm] = Form.useForm();
+
+  const loadShops = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await shopSourcesApi.list({ companyId: companyId || undefined, status: 'active' });
+      setShops(Array.isArray(res.data?.shops) ? res.data.shops : []);
+    } catch {
+      setShops([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [companyId]);
+
+  useEffect(() => {
+    void loadShops();
+  }, [loadShops]);
+
+  const handleQuickCreate = async (vals: any) => {
+    setSaving(true);
+    try {
+      const code = safeTrim(vals.code).toUpperCase();
+      const name = safeTrim(vals.name);
+      const { data } = await shopSourcesApi.create({
+        companyId: companyId || '',
+        code,
+        name,
+        channelType: vals.channelType || 'web',
+        platform: safeTrim(vals.platform),
+        defaultRevenueAccount: safeTrim(vals.defaultRevenueAccount) || '511',
+      });
+      const created = data.shop;
+      setShops((prev) => [...prev.filter((s) => s.id !== created.id), created]);
+      onChange?.(created.id, created);
+      createForm.resetFields();
+      setCreateOpen(false);
+      message.success(`Đã tạo nguồn thu ${created.code} và chọn tự động.`);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể tạo cửa hàng / nguồn thu.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
+        <Select
+          showSearch
+          allowClear={allowClear}
+          disabled={disabled}
+          loading={loading}
+          placeholder={placeholder}
+          value={value || undefined}
+          style={{ flex: 1, minWidth: 0 }}
+          filterOption={matchOptionSearch}
+          onChange={(nextVal: string) => {
+            const matched = shops.find((s) => s.id === nextVal);
+            onChange?.(nextVal || '', matched);
+          }}
+          options={shops.map((s) => ({
+            value: s.id,
+            label: `${s.code} - ${s.name}`,
+          }))}
+        />
+        {canCreate && !disabled && (
+          <Button
+            className="ant-btn-square-icon"
+            htmlType="button"
+            aria-label="Thêm cửa hàng hoặc nguồn thu mới"
+            title="Thêm cửa hàng hoặc nguồn thu mới"
+            icon={<PlusOutlined />}
+            onClick={(e: React.MouseEvent) => {
+              e.preventDefault();
+              e.stopPropagation();
+              createForm.resetFields();
+              createForm.setFieldsValue({ channelType: 'web', defaultRevenueAccount: '511' });
+              setCreateOpen(true);
+            }}
+          />
+        )}
+      </div>
+      <Modal
+        open={createOpen}
+        title="Thêm Cửa hàng và Nguồn doanh thu"
+        width={520}
+        onCancel={() => setCreateOpen(false)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setCreateOpen(false)}>Hủy</Button>
+            <Button
+              type="primary"
+              loading={saving}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => void createForm.submit()}
+            >
+              Lưu và chọn
+            </Button>
+          </div>
+        }
+      >
+        <Form form={createForm} layout="vertical" onFinish={handleQuickCreate}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <Form.Item name="code" label="Mã nguồn / Shop" rules={[{ required: true, message: 'Nhập mã shop' }]}>
+              <Input placeholder="Ví dụ: KISHOP" maxLength={40} />
+            </Form.Item>
+            <Form.Item name="channelType" label="Kênh bán" rules={[{ required: true }]}>
+              <Select
+                options={[
+                  { value: 'web', label: 'Website / Thương mại điện tử' },
+                  { value: 'marketplace', label: 'Sàn TMĐT' },
+                  { value: 'pos', label: 'Điểm bán lẻ POS' },
+                  { value: 'b2b', label: 'Bán buôn B2B' },
+                  { value: 'other', label: 'Nguồn thu khác' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="name" label="Tên hiển thị" rules={[{ required: true, message: 'Nhập tên nguồn thu' }]}>
+              <Input placeholder="Ví dụ: Shop Kishop" maxLength={160} />
+            </Form.Item>
+            <Form.Item name="platform" label="Nền tảng / Cổng">
+              <Input placeholder="Web, Shopee, Game..." maxLength={80} />
+            </Form.Item>
+          </div>
+          <Form.Item name="defaultRevenueAccount" label="Tài khoản doanh thu mặc định">
+            <Input placeholder="511" maxLength={20} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
   );
 };

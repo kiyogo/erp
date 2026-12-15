@@ -13,9 +13,11 @@ import {
   CodeOutlined,
   CloudDownloadOutlined,
   SettingOutlined,
+  ShopOutlined,
   ArrowRightOutlined,
   PaperClipOutlined,
 } from '@ant-design/icons';
+import { ShopSourcesPanel } from './ShopSourcesPanel';
 import {
   Alert,
   Button,
@@ -49,7 +51,7 @@ import {
   TaxHubBankCashSummaryItem,
 } from '../../api/endpoints';
 
-type SettingsTabKey = 'integrations' | 'transactions' | 'rules';
+type SettingsTabKey = 'integrations' | 'transactions' | 'rules' | 'shops';
 type CategoryModalTarget =
   | { scope: 'defaults'; field: 'incomeCategory' | 'expenseCategory' | 'intermediaryCategory'; txType: 'Thu' | 'Chi' }
   | { scope: 'integration'; field: 'defaultIncomeCategory' | 'defaultExpenseCategory'; txType: 'Thu' | 'Chi' }
@@ -236,7 +238,7 @@ export const CashSettingsModule: React.FC = () => {
 
   const parseTabFromSearch = (search: string): SettingsTabKey => {
     const t = new URLSearchParams(search).get('tab');
-    if (t === 'transactions' || t === 'rules' || t === 'integrations') {
+    if (t === 'transactions' || t === 'rules' || t === 'integrations' || t === 'shops') {
       return t;
     }
     return 'integrations';
@@ -1287,6 +1289,14 @@ export const CashSettingsModule: React.FC = () => {
         >
           Quy tắc tự động điền Diễn giải
         </Button>
+        <Button
+          type={activeTab === 'shops' ? 'primary' : 'default'}
+          icon={<ShopOutlined />}
+          onClick={() => switchTab('shops')}
+          style={activeTab === 'shops' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+        >
+          Cửa hàng và Nguồn thu
+        </Button>
       </div>
 
       {/* TAB 1: EXTERNAL WEB INTEGRATIONS */}
@@ -1730,6 +1740,9 @@ export const CashSettingsModule: React.FC = () => {
           </div>
         </div>
       ) : null}
+
+      {/* TAB 4: SHOP SOURCES MASTER & PER-SHOP REPORT */}
+      {activeTab === 'shops' ? <ShopSourcesPanel /> : null}
 
       {/* ===================================================================== */}
       {/* MODAL: ADD / EDIT WEB INTEGRATION (Dropdowns + Full Phiếu Thu/Chi)   */}

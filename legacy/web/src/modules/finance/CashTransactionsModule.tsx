@@ -35,10 +35,13 @@ import {
   financeCashApi,
   financeDocumentsApi,
   financePaymentAccountsApi,
+  alertsApi,
   FinanceCashTransaction,
   FinancePaymentAccount,
   FinanceCashJournalLine,
   FinanceCashAttachment,
+  CashShopAllocationLine,
+  InlineValidationWarning,
   filesApi,
   CrmContact,
   EnterpriseEmployee,
@@ -52,7 +55,7 @@ import {
 } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
-import { BankAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
+import { BankAccountSelect, DepartmentSelect, ShopSourceSelect } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
 import { printCashVoucher } from './cashVoucherPrint';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -139,6 +142,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
   const [reviewCategory, setReviewCategory] = useState('');
+  const [splitShopMode, setSplitShopMode] = useState(false);
+  const [shopAllocations, setShopAllocations] = useState<Array<CashShopAllocationLine & { rowId: string }>>([]);
+  const [inlineWarnings, setInlineWarnings] = useState<InlineValidationWarning[]>([]);
   const [categoryForm] = Form.useForm();
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [cashCategories, setCashCategories] = useState<Record<'Thu' | 'Chi', string[]>>({ Thu: [], Chi: [] });
@@ -558,6 +564,25 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       message.error('Tổng tiền các dòng hạch toán phải bằng số tiền phiếu.');
       return;
     }
+    const cleanAllocations = splitShopMode
+      ? shopAllocations.map(({ shopId, shopName, amount, note }) => ({
+          shopId: String(shopId || '').trim(),
+          shopName: String(shopName || '').trim(),
+          amount: Math.round(Number(amount) || 0),
+          note: String(note || '').trim(),
+        })).filter((line) => line.shopId || line.amount > 0)
+      : [];
+    if (splitShopMode && cleanAllocations.length > 0) {
+      if (cleanAllocations.some((line) => !line.shopId || line.amount <= 0)) {
+        message.error('Mỗi dòng tách shop cần chọn shop và nhập số tiền nguyên dương.');
+        return;
+      }
+      const allocSum = cleanAllocations.reduce((s, l) => s + l.amount, 0);
+      if (allocSum !== (Number(values.amount) || 0)) {
+        message.error(`Tổng phân bổ shop (${allocSum.toLocaleString('vi-VN')} đ) phải bằng số tiền phiếu (${(Number(values.amount) || 0).toLocaleString('vi-VN')} đ).`);
+        return;
+      }
+    }
     const existingBytes = savedAttachments.reduce((sum, file) => sum + Number(file.size || 0), 0);
     const pendingBytes = attachmentFiles.reduce((sum, file) => sum + file.size, 0);
     if (existingBytes + pendingBytes > 5 * 1024 * 1024) { message.error('Tổng dung lượng tệp đính kèm tối đa 5 MB.'); return; }
@@ -602,6 +627,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       status: editingTransaction?.status || values.status || 'Chờ duyệt',
       note: values.note || '',
       department: values.department || '',
+      shopId: values.shopId || '',
+      allocations: cleanAllocations,
       journalLines: journalLines.map(({ rowId: _rowId, ...line }) => line),
       attachments: [...savedAttachments, ...uploadedAttachments],
     };
@@ -631,6 +658,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const openCreateForm = () => {
     setReviewCategory('');
     setEditingTransaction(null);
+    setSplitShopMode(false);
+    setShopAllocations([]);
+    setInlineWarnings([]);
     setPartyRefValue('other');
     setSourceFilter('bank');
     form.resetFields();
@@ -647,6 +677,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       status: 'Chờ duyệt',
       source: 'bank',
       sourceAccountId: defaultBankAccountId,
+      shopId: '',
       partyRef: 'other',
       staffEmployeeId: '',
       payerName: '',
@@ -667,6 +698,10 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       || '';
     setEditingTransaction(transaction);
     setReviewCategory(transaction.category || '');
+    const existingAllocs = Array.isArray(transaction.allocations) ? transaction.allocations : [];
+    setSplitShopMode(existingAllocs.length > 0);
+    setShopAllocations(existingAllocs.map((a) => ({ ...a, rowId: crypto.randomUUID() })));
+    setInlineWarnings([]);
     setDrawerOpen(false);
     setPartyRefValue(partyRef);
     setSourceFilter(transaction.source);
@@ -691,6 +726,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       status: transaction.status,
       note: transaction.note,
       department: transaction.department,
+      shopId: transaction.shopId || '',
       partyRef,
       recipientOrPayer: transaction.recipientOrPayer,
       staffEmployeeId: resolvedStaffId,
@@ -1661,7 +1697,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               Nếu dùng sửa chữa hoặc nâng cấp, kiểm tra hồ sơ thiết bị. Khoản ứng trước có thể chưa có phiếu nhập.
             </div>
           )}
-          <div style={{ marginBottom: 14, display: 'grid', gridTemplateColumns: 'minmax(230px, 1fr) minmax(300px, 2.5fr) minmax(170px, 1fr) minmax(170px, 1fr)', gridTemplateAreas: '"party name date total" "payer address voucherDate total" "staff reason documents code" "reference source account status" "department sourceDocument sourceDocument ."', columnGap: 14, rowGap: 3, alignItems: 'start' }}>
+          <div style={{ marginBottom: 14, display: 'grid', gridTemplateColumns: 'minmax(230px, 1fr) minmax(300px, 2.5fr) minmax(170px, 1fr) minmax(170px, 1fr)', gridTemplateAreas: '"party name date total" "payer address voucherDate total" "staff reason documents code" "reference source account status" "department sourceDocument sourceDocument shop"', columnGap: 14, rowGap: 3, alignItems: 'start' }}>
             <Form.Item label={activeVoucherType === 'Chi' ? 'Mã nhà cung cấp' : 'Mã khách hàng'} style={{ marginBottom: 6, gridArea: 'party' }}>
               <div style={{ display: 'flex', gap: 4 }}><Form.Item name="partyRef" style={{ flex: 1, minWidth: 0, marginBottom: 0 }} rules={[{ required: true, message: 'Hãy chọn đối tượng.' }]}><Select showSearch onChange={(value: string) => {
                 setPartyRefValue(value);
@@ -1721,9 +1757,124 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <Form.Item label="Tham chiếu" style={{ marginBottom: 6, gridArea: 'reference' }}><div style={{ display: 'flex', gap: 4 }}><Form.Item name="reference" style={{ flex: 1, minWidth: 0, marginBottom: 0 }}><Input maxLength={500} placeholder="Mã tham chiếu" /></Form.Item><Button className="ant-btn-square-icon" aria-label="Chọn chứng từ tham chiếu" title="Chọn chứng từ tham chiếu" icon={<SearchOutlined />} onClick={() => { setReferenceSearch(''); setReferenceOpen(true); }} /></div></Form.Item>
             <Form.Item name="sourceDocument" label="Chứng từ gốc" style={{ marginBottom: 6, gridArea: 'sourceDocument' }}><Input maxLength={500} /></Form.Item>
             <Form.Item name="department" label="Phòng ban" style={{ marginBottom: 6, gridArea: 'department' }}><DepartmentSelect placeholder="Chọn hoặc thêm phòng ban" /></Form.Item>
+            <Form.Item name="shopId" label="Cửa hàng và nguồn thu" style={{ marginBottom: 6, gridArea: 'shop' }}>
+              <ShopSourceSelect
+                value={form.getFieldValue('shopId')}
+                onChange={(val) => form.setFieldsValue({ shopId: val })}
+              />
+            </Form.Item>
             <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'status' }}><Select disabled={Boolean(editingTransaction)} options={[{ label: 'Đã hoàn thành', value: 'Đã hoàn thành' }, { label: 'Chờ duyệt', value: 'Chờ duyệt' }]} /></Form.Item>
             <Form.Item label={activeVoucherType === 'Chi' ? 'Số phiếu chi' : 'Số phiếu thu'} style={{ marginBottom: 6, gridArea: 'code' }}><Input value={editingTransaction?.code || 'Tự cấp khi lưu'} disabled /></Form.Item>
             <Form.Item name="note" label={activeVoucherType === 'Chi' ? 'Lý do chi' : 'Lý do nộp'} style={{ marginBottom: 6, gridArea: 'reason' }}><Input.TextArea rows={1} placeholder="Ghi chú" /></Form.Item>
+          </div>
+
+          <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <Button
+                  htmlType="button"
+                  onClick={() => {
+                    const next = !splitShopMode;
+                    setSplitShopMode(next);
+                    if (next && shopAllocations.length === 0) {
+                      const amt = Number(form.getFieldValue('amount') || 0);
+                      setShopAllocations([{ rowId: crypto.randomUUID(), shopId: form.getFieldValue('shopId') || '', amount: amt, note: '' }]);
+                    }
+                  }}
+                >
+                  {splitShopMode ? 'Dùng một shop chung' : 'Tách nhiều shop'}
+                </Button>
+                <Button
+                  htmlType="button"
+                  onClick={async () => {
+                    try {
+                      const vals = form.getFieldsValue();
+                      const res = await alertsApi.validateInline({
+                        contextType: 'cash',
+                        draft: {
+                          transactionType: vals.type,
+                          source: vals.source,
+                          amount: vals.amount,
+                          transactionDate: vals.date,
+                          category: vals.category,
+                          note: vals.note,
+                          shopId: vals.shopId,
+                          allocations: splitShopMode ? shopAllocations : [],
+                        },
+                      });
+                      setInlineWarnings(res.data?.warnings || []);
+                    } catch {
+                      setInlineWarnings([]);
+                    }
+                  }}
+                >
+                  Kiểm tra ngữ cảnh
+                </Button>
+              </div>
+              {splitShopMode && (
+                <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+                  Còn lại chưa phân bổ: {(Math.round(Number(form.getFieldValue('amount') || 0)) - shopAllocations.reduce((s, r) => s + Math.round(Number(r.amount) || 0), 0)).toLocaleString('vi-VN')} đ
+                </span>
+              )}
+            </div>
+            {inlineWarnings.map((w, idx) => (
+              <Alert
+                key={`${w.alertCode}-${idx}`}
+                type={w.severity === 'blocker' || w.severity === 'error' ? 'error' : w.severity === 'warning' ? 'warning' : 'info'}
+                showIcon
+                message={w.title}
+                description={w.message}
+              />
+            ))}
+            {splitShopMode && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {shopAllocations.map((line, idx) => (
+                  <div key={line.rowId} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 2, minWidth: 220 }}>
+                      <ShopSourceSelect
+                        value={line.shopId}
+                        onChange={(sid, sObj) => {
+                          setShopAllocations((prev) => prev.map((it) => it.rowId === line.rowId ? { ...it, shopId: sid, shopName: sObj?.name || '' } : it));
+                        }}
+                      />
+                    </div>
+                    <Input
+                      aria-label={`Số tiền phân bổ shop ${idx + 1}`}
+                      type="number"
+                      min={1}
+                      value={line.amount}
+                      onChange={(e) => {
+                        const nextAmt = Math.round(Number(e.target.value) || 0);
+                        setShopAllocations((prev) => prev.map((it) => it.rowId === line.rowId ? { ...it, amount: nextAmt } : it));
+                      }}
+                      style={{ width: 160 }}
+                    />
+                    <Input
+                      placeholder="Ghi chú phần phân bổ"
+                      value={line.note || ''}
+                      onChange={(e) => setShopAllocations((prev) => prev.map((it) => it.rowId === line.rowId ? { ...it, note: e.target.value } : it))}
+                      style={{ flex: 1, minWidth: 160 }}
+                    />
+                    <Button
+                      danger
+                      icon={<DeleteOutlined />}
+                      onClick={() => setShopAllocations((prev) => prev.filter((it) => it.rowId !== line.rowId))}
+                    />
+                  </div>
+                ))}
+                <div>
+                  <Button
+                    icon={<PlusOutlined />}
+                    onClick={() => {
+                      const remaining = Math.max(0, Math.round(Number(form.getFieldValue('amount') || 0)) - shopAllocations.reduce((s, r) => s + Math.round(Number(r.amount) || 0), 0));
+                      setShopAllocations((prev) => [...prev, { rowId: crypto.randomUUID(), shopId: '', amount: remaining, note: '' }]);
+                    }}
+                  >
+                    Thêm dòng shop
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div style={{ margin: '4px 0 14px' }}>

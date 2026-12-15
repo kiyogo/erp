@@ -523,11 +523,15 @@ export type FinanceCashTransaction = {
   counterpartyContactId?: string;
   journalLines?: FinanceCashJournalLine[];
   attachments?: FinanceCashAttachment[];
+  companyId?: string;
+  shopId?: string;
+  allocations?: CashShopAllocationLine[];
   createdAt: string;
   updatedAt: string;
 };
 
 export type FinanceCashJournalLine = { description: string; debitAccount: string; creditAccount: string; amount: number; business?: string };
+export type CashShopAllocationLine = { shopId: string; shopName?: string; shopCode?: string; amount: number; note?: string };
 export type FinanceCashAttachment = { id: string; name: string; size: number; mimeType?: string };
 
 export type CreateFinanceCashTransaction = Omit<FinanceCashTransaction, 'id' | 'key' | 'code' | 'createdAt' | 'updatedAt'> & { code?: string };
@@ -2938,6 +2942,55 @@ export const alertsApi = {
     api.post<{ alert: ContextualAlertRecord }>(`/alerts/${encodeURIComponent(alertId)}/resolve`, { note: note || '' }),
   dismiss: (alertId: string, note?: string) =>
     api.post<{ alert: ContextualAlertRecord }>(`/alerts/${encodeURIComponent(alertId)}/dismiss`, { note: note || '' }),
+};
+
+export interface ShopSourceRecord {
+  id: string;
+  companyId: string;
+  code: string;
+  name: string;
+  channelType: 'web' | 'marketplace' | 'pos' | 'b2b' | 'other';
+  platform: string;
+  defaultCashAccount: string;
+  defaultBankAccountId: string;
+  defaultRevenueAccount: string;
+  defaultReceivableAccount: string;
+  taxMode: string;
+  allowedUserIds: string[];
+  status: 'active' | 'inactive';
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopSourceReportRow {
+  shopId: string;
+  code: string;
+  name: string;
+  channelType: string;
+  cashInVnd: number;
+  cashOutVnd: number;
+  netCashVnd: number;
+  voucherCount: number;
+  einvoiceRevenueVnd: number;
+  einvoiceCount: number;
+  bankInVnd: number;
+  bankOutVnd: number;
+}
+
+export const shopSourcesApi = {
+  list: (params?: { companyId?: string; status?: 'active' | 'inactive' | 'all' }) =>
+    api.get<{ shops: ShopSourceRecord[] }>('/shop-sources', { params }),
+  report: (params?: { companyId?: string; shopId?: string; dateFrom?: string; dateTo?: string }) =>
+    api.get<{ report: ShopSourceReportRow[] }>('/shop-sources/report', { params }),
+  create: (payload: Partial<ShopSourceRecord>) =>
+    api.post<{ shop: ShopSourceRecord }>('/shop-sources', payload),
+  update: (id: string, payload: Partial<ShopSourceRecord>) =>
+    api.put<{ shop: ShopSourceRecord }>(`/shop-sources/${encodeURIComponent(id)}`, payload),
+  delete: (id: string) =>
+    api.delete<{ deleted: boolean }>(`/shop-sources/${encodeURIComponent(id)}`),
+  bulkAssign: (shopId: string, payload: { cashIds?: string[]; bankTxIds?: string[]; einvoiceIds?: string[]; overwrite?: boolean }) =>
+    api.post<{ shopId: string; updatedCash: number; updatedBank: number; updatedEinv: number }>(`/shop-sources/${encodeURIComponent(shopId)}/bulk-assign`, payload),
 };
 
 export interface AiProviderSpec {
