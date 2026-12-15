@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +46,10 @@ async function request(route, method = 'GET', payload, expected = 200) {
 }
 
 import {createServer as http} from 'node:http';
-import {createHash,randomBytes} from 'node:crypto';
+import {authority} from './hrTestAuthority.mjs';
+import {verifyFiling} from '../hrSignature.mjs';
+import {linkedinResume} from '../hrJobProviders.mjs';
+import {createHash,randomBytes,createHmac} from 'node:crypto';
 import {gateway,signature} from '../hrGateway.mjs';
 const secret=()=>randomBytes(32).toString('hex');
 const start=async srv=>{await new Promise(ok=>srv.listen(0,'127.0.0.1',ok));return 'http://127.0.0.1:'+srv.address().port;};
@@ -57,11 +60,13 @@ const partner=http(async(req,res)=>{
   assert.equal(req.headers.authorization,undefined);
   sent++;res.writeHead(202);res.end();
 });
-const partners={jobs:{type:'cv',secret:secret(),jobs:{developer:'job-test'}},mock:{type:'insurance',enabled:true,secret:secret(),endpoint:await start(partner)+'/filings'}};
+const ca=authority(directory);
+const native=protocol=>({type:'cv',protocol,consentQuestion:'consent',consentValue:'YES',jobs:{dev:'job-test'},secret:secret()});
+const partners={indeed:native('indeed'),linkedin:native('linkedin'),jobs:{type:'cv',secret:secret(),jobs:{developer:'job-test'}},mock:{...ca.policy,type:'insurance',enabled:true,secret:secret(),endpoint:await start(partner)+'/filings'}};
 const config={company:'test',erp:base,partners,file:path.join(directory,'bridge.sqlite'),allowTest:true};
 let app=gateway(config),origin=await start(app);
 const stop=srv=>new Promise(resolve=>srv.close(resolve));
-after(async()=>{await stop(app);await stop(partner);});
+after(async()=>{await stop(app);await stop(partner);rmSync(path.dirname(ca.policy.caFile),{recursive:true,force:true});});
 async function send(route,payload,expected=200,auth=false,offset=0){
   const url='/api/v1/hr-bridge/'+route;
   const time=String(Math.floor(Date.now()/1000)+offset);
@@ -92,15 +97,26 @@ test('CV webhook: consent, scope, signature, duplicates and persistent source',a
   assert.equal(info.events[0].ref,people[0].key);
   assert.equal(JSON.stringify(info).includes(partners.jobs.secret),false);
 });
+async function signFiling(scope,key){
+  const {payload}=await send('prepare/mock',{scope,code:key,ref:key,event:'prepare-'+key},200,true);
+  return ca.sign(Buffer.from(payload,'base64'));
+}
 test('D02: admin, file hash, one outbound, receipt correlation, monotonic status',async()=>{
   const staff=(await request('/users','POST',{email:'insured@example.test',name:'Insured Staff',password:'Insured-26!Secure',employeeCode:'TEST-INS',role:'USER'},201)).user;
   await request('/collections/insurance_adjustments','POST',{record:{key:'D02-TEST',d02Code:'D02-TEST',adjustType:'Báo tăng mới',employeeId:staff.id,newSalary:10000000,workRegion:'I',effectiveMonth:'2026-09',filingDate:'2026-09-10'}},201);
-  const raw=Buffer.from('sandbox sample only');
+  const raw=await signFiling('D02','D02-TEST');
   const doc={event:'test-1',code:'D02-TEST',ref:'D02-TEST',scope:'D02',confirm:true,signedBase64:raw.toString('base64'),sha256:createHash('sha256').update(raw).digest('hex')};
   const submit=(data,status)=>send('submit/mock',data,status,true);
   await send('submit/mock',doc,403);
   await submit({...doc,confirm:false},422);
   await submit({...doc,sha256:'invalid'},422);
+  const tampered=Buffer.from(raw);tampered[tampered.length-1]^=1;
+  const change=file=>({...doc,signedBase64:file.toString('base64'),sha256:createHash('sha256').update(file).digest('hex')});
+  await submit(change(tampered),422);
+  await submit(change(Buffer.from('unsigned')),422);
+  await submit(change(ca.sign(Buffer.from('other filing'))),422);
+  assert.equal((await send('verify/mock',doc,200,true)).verified,true);
+  assert.equal(sent,0);
   assert.equal((await submit(doc)).state,'pending');
   assert.equal((await submit(doc)).duplicate,true);
   await submit({...doc,event:'another'},409);
@@ -125,7 +141,7 @@ test('HSB: isolate receipt numbers across filings, no automatic benefit disburse
   assert.equal(status.status,403);
   const key='HSB-TEST';
   await request('/collections/insurance_regimes','POST',{record:{key,claimCode:key,regimeType:'Ốm đau ngắn ngày',employeeId:staff.id,leaveDays:2,startDate:'2026-03-02',calculatedAmount:1000000,bankAccount:'0123456789 - Ngân hàng thử'}},201);
-  const raw=Buffer.from('HSB sample only');
+  const raw=await signFiling('HSB',key);
   const doc={event:'claim1',scope:'HSB',code:key,ref:key,confirm:true,signedBase64:raw.toString('base64'),sha256:createHash('sha256').update(raw).digest('hex')};
   assert.equal((await send('submit/mock',doc,200,true)).state,'pending');
   const receipt={event:'claim2',submission:'claim1',code:key,receipt:'HSB-1',state:'received'};
@@ -133,8 +149,131 @@ test('HSB: isolate receipt numbers across filings, no automatic benefit disburse
   await send('receipt/mock',receipt);
   const key2='HSB-TEST-2';
   await request('/collections/insurance_regimes','POST',{record:{key:key2,claimCode:key2,regimeType:'Ốm đau ngắn ngày',employeeId:staff.id,leaveDays:2,startDate:'2026-04-02',calculatedAmount:1000000,bankAccount:'0123456789 - Ngân hàng thử'}},201);
-  await send('submit/mock',{...doc,event:'claim3',code:key2,ref:key2},200,true);
+  await send('submit/mock',{...doc,event:'claim3',code:key2,ref:key2},422,true);
+  const second=await signFiling('HSB',key2);
+  await send('submit/mock',{...doc,event:'claim3',code:key2,ref:key2,signedBase64:second.toString('base64'),sha256:createHash('sha256').update(second).digest('hex')},200,true);
   await send('receipt/mock',{...receipt,event:'claim4',submission:'claim3',code:key2},409);
   await send('receipt/mock',{...receipt,event:'claim5',state:'approved'});
   assert.equal((await request('/collections/insurance_regimes/'+key)).record.approvalStatus,'Đang thẩm định');
+});
+test('CMS rejects revoked signer, missing CRL, wrong certificate and trailing data',async()=>{
+  const isolated=authority(directory);
+  try {
+    const message=Buffer.from('KIYOVN demo'),signed=isolated.sign(message);
+    const check=(policy,bytes=signed)=>verifyFiling(policy,bytes,message);
+    assert.ok((await check(isolated.policy)).fingerprint);
+    await assert.rejects(check({...isolated.policy,signerSha256:'0'.repeat(64)}),/not_authorized/);
+    await assert.rejects(check({...isolated.policy,crlFile:'/nonexistent/test.crl'}),/trust_invalid/);
+    await assert.rejects(check(isolated.policy,Buffer.concat([signed,Buffer.from('extra')])),/format/);
+    isolated.revoke();
+    await assert.rejects(check(isolated.policy),/trust_invalid/);
+  }finally{rmSync(path.dirname(isolated.policy.caFile),{recursive:true,force:true});}
+});
+async function deliver(id,payload,signed=true){
+  const body=JSON.stringify(payload);
+  const secret=partners[id].secret;
+  const signatureHeaders=id==='indeed'?{'X-Indeed-Signature':createHmac('sha1',secret).update(body).digest('base64')}:
+    {'X-LI-Signature':'hmacsha256='+createHmac('sha256',secret).update(body).digest('hex')};
+  return fetch(origin+'/api/v1/hr-bridge/apply/'+id,{method:'POST',body,headers:{'Content-Type':'application/json',...(signed?signatureHeaders:{})}});
+}
+test('Indeed Apply verifies raw JSON, explicit consent and CV bytes',async()=>{
+  const data={id:'ia-001',job:{jobId:'dev'},applicant:{fullName:'Ứng Viên',email:'indeed@example.test',phoneNumber:'0900000001',
+    resume:{file:{fileName:'cv.pdf',data:Buffer.from('%PDF-1.4\n%%EOF').toString('base64')}}},
+    screenerQuestionsAndAnswers:{questionsAndAnswers:[{question:{id:'consent'},answer:{value:'YES'}}]}};
+  assert.equal((await deliver('indeed',data,false)).status,401);
+  assert.equal((await deliver('indeed',{...data,screenerQuestionsAndAnswers:null})).status,400);
+  const response=await deliver('indeed',data);assert.equal(response.status,200,await response.text());
+  assert.equal((await deliver('indeed',data)).status,409);
+  assert.ok((await request('/collections/hr_recruitment_candidates')).data.find(c=>c.email===data.applicant.email)?.cvFileId);
+});
+test('LinkedIn challenge, signed application, restricted CV download',async()=>{
+  const code='fcab12ea-c085-4999-8fb7-512791919cc1';
+  const r=await fetch(origin+'/api/v1/hr-bridge/apply/linkedin?challengeCode='+code);
+  assert.equal((await r.json()).challengeResponse,createHmac('sha256',partners.linkedin.secret).update(code).digest('hex'));
+  const data={type:'EXPORT_JOB_APPLICATION',jobApplicationId:'urn:li:jobApplication:123',externalJobId:'dev',questionResponses:{
+    contactInformationQuestionResponses:{firstNameAnswer:{value:'QA'},lastNameAnswer:{value:'Test'},emailAnswer:{value:'linkedin@example.test'}},
+    additionalQuestionResponses:{customQuestionSetResponses:[{customQuestionResponses:[{questionIdentifier:'consent',answer:{multipleChoiceAnswerValue:{symbolicNames:['YES']}}}]}]}}};
+  assert.equal((await deliver('linkedin',data,false)).status,401);
+  const response=await deliver('linkedin',data);assert.equal(response.status,200,await response.text());
+  assert.equal((await deliver('linkedin',data)).status,200);
+  const original=Buffer.from('%PDF-1.4\n%%EOF');
+  const cv=await linkedinResume('https://www.linkedin.com/ambry/?x-li-ambry-ep=test','demo',async(url,opts)=>{
+    assert.equal(opts.redirect,'error');assert.equal(opts.headers.Authorization,'Bearer demo');return new Response(original);
+  });
+  assert.deepEqual(Buffer.from(cv.contentBase64,'base64'),original);
+  await assert.rejects(linkedinResume('https://other.invalid/ambry/?x-li-ambry-ep=test','demo'),/resume_reference/);
+});
+test('Only retry confirmed throttling. An uncertain delivery cannot be reported as a success.',async()=>{
+  let calls=0;
+  const fake=http(async(req,res)=>{
+    for await(const _ of req){}
+    calls++;
+    if(calls===1){res.writeHead(429);res.end();return;}
+    if(calls===2){res.writeHead(201);res.end('{"applicationCode":"app1"}');return;}
+    res.writeHead(503);res.end('{}');
+  });
+  const erp=(await start(fake))+'/api/v1';
+  const isolated=gateway({...config,erp,file:':memory:'});
+  const endpoint=await start(isolated);
+  const route='/api/v1/hr-bridge/apply/jobs';
+  async function attempt(event){
+    const body=JSON.stringify({event,job:'developer',company:'test',email:'example@example.test',dataConsent:true});
+    const time=String(Math.floor(Date.now()/1000));
+    const r=await fetch(endpoint+route,{method:'POST',headers:{'content-type':'application/json','x-hr-time':time,'x-hr-signature':signature(partners.jobs.secret,route,time,body)},body});
+    await r.text();return r.status;
+  }
+  try{
+    assert.equal(await attempt('a'),429);
+    assert.equal(await attempt('a'),200);
+    assert.equal(await attempt('a'),200);
+    assert.equal(await attempt('b'),503);
+    assert.equal(await attempt('b'),503);
+    assert.equal(calls,3);
+  }finally{await stop(isolated);await stop(fake);}
+});
+test('TopCV SRP: private one-time download survives a throttled upload and restart',async()=>{
+  let downloads=0,attempts=0;
+  const provider={type:'cv',protocol:'topcv',jobs:{42:'job-test'},secret:secret(),cacheKey:secret()};
+  const original=Buffer.from('%PDF-1.4\nTest CV one time link\n%%EOF');
+  const fake=http(async(req,res)=>{
+    const data=[];for await(const part of req)data.push(part);
+    if(++attempts===1){res.writeHead(429);res.end();return;}
+    const uploaded=await fetch(base+req.url.slice('/api/v1'.length),{method:'POST',headers:{'content-type':'application/json'},body:Buffer.concat(data)});
+    res.writeHead(uploaded.status);res.end(await uploaded.text());
+  });
+  const erp=(await start(fake))+'/api/v1';
+  const settings={...config,partners:{topcv:provider},erp,file:path.join(directory,'topcv.sqlite'),mediaFetch:async(url,opts)=>{
+    assert.equal(url.hostname,'tuyendung-api.topcv.vn');assert.equal(opts.redirect,'error');assert.equal(opts.headers,undefined);
+    downloads++;return new Response(original);
+  }};
+  let g=gateway(settings),host=await start(g);
+  const payload={job_id:42,job_title:'QA',candidate_name:'Ứng viên thử',candidate_email:'topcv@example.test',candidate_phone:'0900000987',
+    apply_at:'2026-12-01 12:00:00',personal_data_agreement_accepted_at:'2026-12-01 11:59:00',
+    personal_data_agreement_file_effective_at:'2026-01-01 00:00:00',download_url:'https://tuyendung-api.topcv.vn/api/v1/cv-management/onetime-download?token=test'};
+  const post=async(delta={},key=provider.secret)=>{
+    const response=await fetch(host+'/api/v1/hr-bridge/apply/topcv',{method:'POST',headers:{'content-type':'application/json','Secret-Key':key},body:JSON.stringify({...payload,...delta})});
+    await response.text();return response.status;
+  };
+  try{
+    assert.equal(await post({},'wrong'),401);
+    assert.equal(await post({personal_data_agreement_accepted_at:null}),422);
+    assert.equal(await post({job_id:13}),422);
+    assert.equal(await post({candidate_email:'invalid@example.test',download_url:'https://invalid.example/test'}),422);
+    assert.equal(downloads,0);
+    assert.equal(await post(),429);
+    await stop(g);
+    const {DatabaseSync}=await import('node:sqlite');
+    const db=new DatabaseSync(settings.file);
+    const cached=Buffer.from(db.prepare('SELECT encrypted FROM hr_media').get().encrypted);
+    assert.equal(cached.includes(original.toString('base64')),false);
+    db.close();
+    g=gateway(settings);host=await start(g);
+    assert.equal(await post(),200);
+    assert.equal(await post({download_url:payload.download_url+'2'}),200);
+    assert.equal(downloads,1);assert.equal(attempts,2);
+    const people=(await request('/collections/hr_recruitment_candidates')).data.filter(c=>c.email===payload.candidate_email);
+    assert.equal(people.length,1);assert.ok(people[0].cvFileId);
+    const readback=new DatabaseSync(settings.file);
+    assert.equal(readback.prepare('SELECT count(*) AS n FROM hr_media').get().n,0);readback.close();
+  }finally{await stop(g);await stop(fake);}
 });
