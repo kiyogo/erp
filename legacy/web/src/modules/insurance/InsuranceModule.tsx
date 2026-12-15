@@ -192,7 +192,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
     };
     void loadInsuranceData();
     return () => { active = false; };
-  }, [revision, activePage]);
+  }, [revision, activePage, reloadTick]);
 
   const totalHeadcount = laborList.length;
   const currentContribution = contributions[0];
