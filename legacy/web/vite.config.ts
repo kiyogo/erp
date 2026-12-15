@@ -19,6 +19,9 @@ export default defineConfig({
     strictPort: true,
     host: true,
     proxy: {
+      ...(process.env.KIYO_HR_BRIDGE_TARGET ? {
+        '/api/v1/hr-bridge/': {target:process.env.KIYO_HR_BRIDGE_TARGET,changeOrigin:true}
+      } : {}),
       '/api': {
         target: process.env.KIYO_API_TARGET || 'http://127.0.0.1:3001',
         changeOrigin: true,
@@ -30,6 +33,9 @@ export default defineConfig({
     host: true,
     allowedHosts: true,
     proxy: {
+      ...(process.env.KIYO_HR_BRIDGE_TARGET ? {
+        '/api/v1/hr-bridge/': {target:process.env.KIYO_HR_BRIDGE_TARGET,changeOrigin:true}
+      } : {}),
       '/api': {
         target: process.env.KIYO_API_TARGET || 'http://127.0.0.1:4004',
         changeOrigin: true,

@@ -72,13 +72,16 @@ try {
   const cdp = await page.createCDPSession();
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: directory });
   await page.evaluateOnNewDocument(({ token, user }) => {
+    localStorage.setItem('kiyovn_ui_mode','classic');
     localStorage.setItem('minepanel_token', token);
     localStorage.setItem('minepanel_user', JSON.stringify(user));
   }, { token: session.token || session.access_token, user: session.user });
   const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).format(new Date());
   const period = businessDate.split('-').reverse().join('/');
   const payrollBank = (await (await fetch(`${apiUrl}/finance/bank-accounts`, { method: 'POST', headers, body: JSON.stringify({ bankName: 'Ngân hàng lương giao diện', accountNumber: '7000000001', accountHolder: 'Doanh nghiệp', balance: 5000000, status: 'Đang hoạt động' }) })).json()).account;
-  const seedPayroll = await fetch(`${apiUrl}/collections/payroll`, { method: 'POST', headers, body: JSON.stringify({ record: { key: 'ui-payroll-post', employeeCode: 'UI-EMP-1', employeeName: 'Nhân viên thử', department: 'IT', month: period, status: 'Chưa chi trả', baseSalary: 1000000, allowance: 100000, bonus: 0, insuranceDeduction: 100000, taxDeduction: 50000, netSalary: 950000, workDays: 20 } }) });
+  const imported = await fetch(apiUrl+'/finance/chart-of-accounts/templates/import',{method:'POST',headers,body:'{}'});
+  assert.ok(imported.ok,await imported.text());
+  const seedPayroll = await fetch(`${apiUrl}/collections/payroll`, { method: 'POST', headers, body: JSON.stringify({ record: { key: 'ui-payroll-post', employeeCode: 'UI-EMP-1', employeeName: 'Nhân viên thử', department: 'IT', month: period, status: 'Chưa chi trả', baseSalary: 1000000, allowance: 100000, bonus: 0, insuranceDeduction: 100000, employeeSocial:75000,employeeHealth:15000,employeeUnemployment:10000,employerSocial:160000,employerHealth:30000,employerUnemployment:10000, taxDeduction: 50000, netSalary: 950000, workDays: 20 } }) });
   assert.equal(seedPayroll.status, 201);
   await page.goto(`${webUrl}/admin/finance/payroll/accounting`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => document.body.innerText.includes('1.100.000'), { timeout: 30000 });
@@ -90,15 +93,17 @@ try {
     }, label, last, inModal);
   }
 
-  await page.type('input[placeholder="Nhập số tiền"]', '200000');
+  await page.waitForFunction(()=>document.body.innerText.includes('Tài khoản chi phí lương'));
+  await chooseSelect('Tài khoản chi phí lương','642');
+  assert.ok(!(await page.evaluate(()=>document.body.innerText.includes('Trích kinh phí công đoàn 2%'))));
   await clickButton('Hạch toán ghi Sổ Cái');
-  await page.waitForFunction(() => document.body.innerText.includes('1 phiếu lương') && document.body.innerText.includes('200.000'), { timeout: 15000 });
+  await page.waitForFunction(() => document.body.innerText.includes('1 phiếu lương') && document.body.innerText.includes('160.000'), { timeout: 15000 });
   await clickButton('Ghi sổ');
-  await page.waitForFunction(() => document.body.innerText.includes('Đã ghi 4 bút toán'), { timeout: 15000 });
+  await page.waitForFunction(() => document.body.innerText.includes('Đã ghi 8 bút toán'), { timeout: 15000 });
   const result = await (await fetch(`${apiUrl}/collections/finance_general_ledger`, { headers })).json();
   const entries = result.data.filter((entry) => entry.sourceReference === `payroll:${period}`);
-  assert.equal(entries.length, 4);
-  assert.deepEqual(entries.map((item) => item.amount).sort((a, b) => a - b), [50000, 100000, 200000, 1100000]);
+  assert.equal(entries.length, 8);
+  assert.deepEqual(entries.map((item) => item.amount).sort((a, b) => a - b), [10000,10000,15000,30000,50000,75000,160000,1100000]);
   await page.goto(`${webUrl}/admin/finance/payroll/disburse`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => document.body.innerText.includes('Thông tin trả lương'), { timeout: 30000 });
   async function chooseSelect(labelText, optionText) {

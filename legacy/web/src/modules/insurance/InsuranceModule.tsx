@@ -1,3 +1,4 @@
+import { HrConnections } from '../hr/HrConnections';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
@@ -255,6 +256,10 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
       {loadState==='loading' && <p role="status">Đang đối chiếu hồ sơ…</p>}
       {loadState==='failed' && <p role="alert">Chưa tải đủ hồ sơ nhân sự, lương hoặc bảo hiểm. Hãy thử lại.</p>}
       {loadState==='ready' && <>
+      {['overview','adjustments','regimes'].includes(activePage) && <HrConnections filings={[
+        ...adjustments.filter(a=>a.vssSubmissionStatus==='Chờ nộp').map(a=>({scope:'D02' as const,code:a.d02Code,ref:a.key})),
+        ...regimes.filter(r=>r.approvalStatus==='Đang thẩm định').map(r=>({scope:'HSB' as const,code:r.claimCode,ref:r.key}))
+      ]}/>}
       {cashIssue && <p role="alert">{cashIssue}</p>}
       {/* /admin/insurance/overview */}
       {activePage === 'overview' && (

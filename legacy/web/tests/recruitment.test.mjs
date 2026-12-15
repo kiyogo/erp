@@ -7,6 +7,8 @@ import ts from 'typescript';
 const source = readFileSync(new URL('../src/modules/hr/RecruitmentModule.tsx', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, jsx: ts.JsxEmit.React } });
 const imports = {
+  './CvPreview': 'globalThis.__recruitmentTest.ui',
+  './HrConnections': 'globalThis.__recruitmentTest.ui',
   './hrTools': 'globalThis.__recruitmentTest.hrTools',
   react: 'globalThis.__recruitmentTest.react',
   '@ant-design/icons': 'globalThis.__recruitmentTest.icons',

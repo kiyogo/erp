@@ -649,9 +649,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
   const [disburseRefInput, setDisburseRefInput] = useState('');
   const [disbursingRow, setDisbursingRow] = useState(false);
 
-  const unionFeeAccount = accountingRegime === 'TT133' ? '3382' : '3382';
   const totalPeriodPit = periodData.reduce((sum, item) => sum + (Number(item.taxDeduction) || 0), 0);
-  const totalUnionFee = Math.round(grossPayroll * 0.02);
 
   const payrollAccountingLines = ['TT99', 'TT133'].includes(accountingRegime) ? [
     { desc: 'Ghi nhận tiền lương phải trả', debit: `Nợ TK ${costAccount || '-'}`, credit: 'Có TK 334', amount: grossPayroll },
@@ -660,7 +658,6 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
       ['employerHealth', '3384', 'Trích bảo hiểm y tế phần doanh nghiệp'],
       ['employerUnemployment', unemploymentInsuranceAccount, 'Trích bảo hiểm thất nghiệp phần doanh nghiệp'],
     ] as const).map(([field, account, desc]) => ({ desc, debit: `Nợ TK ${costAccount || '-'}`, credit: `Có TK ${account}`, amount: Number(insuranceBreakdown[field]) || 0 })),
-    { desc: 'Trích kinh phí công đoàn 2% (DN đóng)', debit: `Nợ TK ${costAccount || '-'}`, credit: `Có TK ${unionFeeAccount}`, amount: totalUnionFee },
     ...([
       ['employeeSocial', '3383', 'Khấu trừ bảo hiểm xã hội người lao động'],
       ['employeeHealth', '3384', 'Khấu trừ bảo hiểm y tế người lao động'],

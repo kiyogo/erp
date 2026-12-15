@@ -1,3 +1,5 @@
+import { CvPreview } from './CvPreview';
+import { HrConnections } from './HrConnections';
 import React, { useState, useEffect, useMemo } from 'react';
 import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import {
@@ -125,6 +127,7 @@ export function recruitmentMetrics(candidates: RecruitmentCandidate[]) {
 
 import { cvSearch, similarCandidates } from './hrTools';
 export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:boolean}> = ({embedded,initialCvInbox} = {}) => {
+  const [origins,setOrigins]=useState(new Map<string,string>());
   const [inbox,setInbox] = useState(!!initialCvInbox);
   const [query,setQuery] = useState('');
   const [position,setPosition] = useState('');
@@ -225,7 +228,8 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
   const totalNeeded = jobs.filter((job) => job.status === 'Đang tuyển dụng').reduce((sum, job) => sum + Math.max(0, Number(job.headcountNeeded) - (job.hiredCount || 0)), 0);
   const totalCVs = candidates.filter(c=>c.cvFileId).length;
   const duplicates = useMemo(()=>similarCandidates(candidates),[candidates]);
-  const results = candidates.filter(c=>cvSearch(c,query) && (!position || c.jobKey===position)
+  const inboxRows = candidates.map(c=>origins.has(c.key)?{...c,source:origins.get(c.key)!}:c);
+  const results = inboxRows.filter(c=>cvSearch(c,query) && (!position || c.jobKey===position)
     && (!stage || c.status===stage) && (!source || c.source===source)
     && (!fileFilter || (fileFilter==='duplicate' ? duplicates.has(c.key) : !!c.cvFileId===(fileFilter==='yes'))));
   const totalHired = metrics.hired;
@@ -789,13 +793,14 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
 
       <Modal title={`Kho CV · ${results.length}/${candidates.length} hồ sơ`} width={1120} open={inbox} footer={null}
         onCancel={()=>{ sequence.current++; setInbox(false); setPreview(''); }}>
-        <div style={{display:'flex',flexWrap:'wrap',gap:8,marginBottom:12}}>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,175px),1fr))',gap:8,marginBottom:12}}>
           <Input placeholder="Tên, email, điện thoại, tệp CV" value={query} onChange={(e:any)=>setQuery(e.target.value)} />
-          <Select value={position} onChange={setPosition} options={[{value:'',label:'Mọi vị trí'},...jobs.map(j=>({value:j.key,label:j.title}))]} />
-          <Select value={stage} onChange={setStage} options={[{value:'',label:'Mọi giai đoạn'},...recruitmentStages]} />
-          <Select value={source} onChange={setSource} options={[{value:'',label:'Mọi nguồn'},...Array.from(new Set(candidates.map(c=>c.source).filter(Boolean))).map(v=>({value:v,label:v}))]} />
-          <Select value={fileFilter} onChange={setFileFilter} options={[{value:'',label:'Mọi hồ sơ'},{value:'yes',label:'Có CV'},{value:'no',label:'Thiếu CV'},{value:'duplicate',label:'Trùng liên hệ cùng vị trí'}]} />
+          <Select placeholder="Mọi vị trí" value={position} onChange={setPosition} options={[{value:'',label:'Mọi vị trí'},...jobs.map(j=>({value:j.key,label:j.title}))]} />
+          <Select placeholder="Mọi giai đoạn" value={stage} onChange={setStage} options={[{value:'',label:'Mọi giai đoạn'},...recruitmentStages]} />
+          <Select placeholder="Mọi nguồn" value={source} onChange={setSource} options={[{value:'',label:'Mọi nguồn'},...Array.from(new Set(inboxRows.map(c=>c.source).filter(Boolean))).map(v=>({value:v,label:v}))]} />
+          <Select placeholder="Tình trạng CV" value={fileFilter} onChange={setFileFilter} options={[{value:'',label:'Mọi hồ sơ'},{value:'yes',label:'Có CV'},{value:'no',label:'Thiếu CV'},{value:'duplicate',label:'Trùng liên hệ cùng vị trí'}]} />
         </div>
+        <HrConnections onSources={map=>{setOrigins(map);void loadData();}}/>
         <details><summary>Kết nối website tuyển dụng</summary>
           <p>Đọc tin còn hạn qua GET /api/v1/public/recruitment/jobs. Chọn vị trí ở trên để lấy đường dẫn tiếp nhận hồ sơ.</p>
           {position && <code style={{overflowWrap:'anywhere'}}>POST /api/v1/public/recruitment/jobs/{encodeURIComponent(position)}/applications</code>}
@@ -808,13 +813,12 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
           {title:'Tệp / hồ sơ',key:'cv',render:(_:unknown,c:RecruitmentCandidate)=><div>
             {c.cvFileId ? <Button onClick={()=>void downloadCv(c)}>Tải CV</Button> : 'Thiếu CV'}
             {c.cvFileId && /\.pdf$/i.test(c.cvFileName || '') && <Button onClick={()=>void showPdf(c)}>Xem PDF</Button>}
-            <Button onClick={()=>{sequence.current++;setInbox(false);setSelectedJob(jobs.find(j=>j.key===c.jobKey)||null);openCandidate(c);}}>Mở hồ sơ</Button>
+            <Button onClick={()=>{sequence.current++;setInbox(false);setSelectedJob(jobs.find(j=>j.key===c.jobKey)||null);openCandidate(candidates.find(person=>person.key===c.key));}}>Mở hồ sơ</Button>
           </div>}
         ]}/>}
       </Modal>
       <Modal title="Xem CV" open={!!preview} footer={null} width={900} onCancel={()=>setPreview('')}>
-        {preview && <><a href={preview} download="CV.pdf">Tải PDF</a>
-          <iframe title="CV ứng viên" src={preview} style={{width:'100%',height:'65vh',border:0}} /></>}
+        {preview && <CvPreview key={preview} url={preview}/>}
       </Modal>
       <Modal title={`Kho tiềm năng · ${talentPoolCandidates.length} ứng viên`} open={talentPoolOpen} onCancel={() => setTalentPoolOpen(false)} footer={null} width={900}>
         <div style={{ display: 'flex', gap: 8, margin: '14px 0', flexWrap: 'wrap' }}>

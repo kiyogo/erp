@@ -86,11 +86,12 @@ try {
   });
   await page.setViewport({ width: 1440, height: 1000 });
   await page.evaluateOnNewDocument(({ value, user }) => {
+    localStorage.setItem('kiyovn_ui_mode','classic');
     localStorage.setItem('minepanel_token', value);
     localStorage.setItem('minepanel_user', JSON.stringify(user));
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.__publicRecruitmentLink = text; } } });
   }, { value: token, user: admin.user });
-  await page.goto(`${webUrl}/hr/recruitment?job=${encodeURIComponent(jobKey)}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(`${webUrl}/admin/hr/recruitment?job=${encodeURIComponent(jobKey)}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(code => document.body.innerText.includes(code) && [...document.querySelectorAll('.ant-drawer-root')].some(root => getComputedStyle(root).display !== 'none' && root.innerText.includes('Phễu')), { timeout: 30000 }, `TD-${suffix}`);
 
   const clickButton = async (text, startsWith = false) => {
@@ -171,6 +172,7 @@ try {
   writeFileSync(publicCvPath, publicCvBytes);
   await (await publicPage.$('input[type="file"]')).uploadFile(publicCvPath);
   await publicPage.type('textarea', 'Hồ sơ gửi từ website tuyển dụng công khai.');
+  await publicPage.click('input[type=checkbox][required]');
   await publicPage.click('button[type="submit"]');
   await publicPage.waitForFunction(() => document.body.innerText.includes('Đã nhận hồ sơ ứng tuyển'), { timeout: 20000 });
   const publicCandidate = (await fetch(`${apiUrl}/collections/hr_recruitment_candidates`, { headers }).then(response => response.json())).data.find(item => item.email === publicEmail);
@@ -210,6 +212,7 @@ try {
   const cvPath = path.join(directory, 'candidate-cv.pdf');
   writeFileSync(cvPath, Buffer.from('%PDF-1.4\nRecruitment browser CV evidence\n%%EOF\n'));
   await (await page.$('#recruitment-cv-file')).uploadFile(cvPath);
+  await page.evaluate(()=>{for(const box of document.querySelectorAll('.ant-modal-root input[type=checkbox]')) if(!box.checked && box.closest('label')?.innerText.includes('đồng ý')) box.click();});
   await clickButton('Lưu hồ sơ');
   await page.waitForFunction(email => document.body.innerText.includes(email), { timeout: 20000 }, `candidate-${suffix.toLowerCase()}@example.test`);
 
