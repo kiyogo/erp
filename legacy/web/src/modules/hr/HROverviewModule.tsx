@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
 import {
   PieChartOutlined,
@@ -141,6 +142,7 @@ export const HROverviewModule: React.FC = () => {
 
   return (
     <div className="kiyovn-overview-page">
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="hr" /></div>
       <OverviewMetricDeck domain="hr_payroll" title="Tổng quan nhân sự, tiền lương và BHXH" />
       <div className="kiyovn-overview-header">
         <div>

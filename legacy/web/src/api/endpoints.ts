@@ -3025,6 +3025,49 @@ export interface InlineValidationWarning {
   message: string;
 }
 
+export interface AlertPrefillField {
+  name: string;
+  label: string;
+  type: 'text' | 'number' | 'date' | 'select' | 'department_select' | 'shop_select' | 'bank_select' | 'coa_select';
+  required?: boolean;
+  disabled?: boolean;
+  span?: number;
+  placeholder?: string;
+  valueKey?: 'id' | 'name';
+  options?: Array<{ value: string; label: string }>;
+}
+
+export interface AlertPrefillAffectedItem {
+  id: string;
+  label: string;
+  values: Record<string, any>;
+}
+
+export interface AlertPrefillResponse {
+  alert: {
+    id: string;
+    alertCode: string;
+    moduleKey: string;
+    entityType: string;
+    entityId: string;
+    severity: string;
+    title: string;
+    message: string;
+    expectedAmount: number;
+    actualAmount: number;
+    varianceAmount: number;
+    route: string;
+  };
+  dialogKind: string;
+  dialogTitle: string;
+  submitLabel: string;
+  hint: string;
+  route: string;
+  fields: AlertPrefillField[];
+  initialValues: Record<string, any>;
+  affectedItems: AlertPrefillAffectedItem[];
+}
+
 export const alertsApi = {
   list: (params?: {
     companyId?: string;
@@ -3042,6 +3085,10 @@ export const alertsApi = {
     api.post<{ evaluatedAt: string; totalActiveDetected: number; openedCount: number; updatedCount: number; autoClosedCount: number }>('/alerts/evaluate', payload || {}),
   validateInline: (payload: { contextType: string; draft: Record<string, any> }) =>
     api.post<{ valid: boolean; warnings: InlineValidationWarning[] }>('/alerts/validate-inline', payload),
+  getPrefill: (alertId: string) =>
+    api.get<AlertPrefillResponse>(`/alerts/${encodeURIComponent(alertId)}/prefill`),
+  quickResolve: (alertId: string, payload: { dialogKind: string; values: Record<string, any> }) =>
+    api.post<{ ok: boolean; message: string; evaluation?: Record<string, any> }>(`/alerts/${encodeURIComponent(alertId)}/quick-resolve`, payload),
   grantException: (alertId: string, payload: { reason: string; expiresAt: string }) =>
     api.post<{ alert: ContextualAlertRecord; exception: Record<string, any> }>(`/alerts/${encodeURIComponent(alertId)}/exception`, payload),
   resolve: (alertId: string, note?: string) =>

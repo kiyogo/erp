@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import {
   CheckOutlined,
   EyeOutlined,
@@ -193,6 +194,7 @@ export const PurchaseRequestsModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="purchasing" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: 'var(--text-primary, #0F172A)', fontSize: 20 }}>Yêu cầu mua sắm</h2>

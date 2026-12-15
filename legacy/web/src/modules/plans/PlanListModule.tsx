@@ -1,4 +1,5 @@
 import { dataService } from '../../services/dataService';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import React, { useEffect, useState } from 'react';
@@ -195,6 +196,7 @@ export const PlanListModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="plans" /></div>
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 14 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '12px 16px' }}>

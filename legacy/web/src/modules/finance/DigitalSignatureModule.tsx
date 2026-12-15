@@ -1,4 +1,5 @@
 import { dataService } from '../../services/dataService';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import React, { useEffect, useState } from 'react';
 import {
   useLocation } from 'react-router-dom';
@@ -104,6 +105,7 @@ export const DigitalSignatureModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="digital_signature" /></div>
       <FileUploadDialog open={verifyPickerOpen} onClose={() => setVerifyPickerOpen(false)} onSelect={(files) => { if (files[0]) { setVerifyingFile(files[0]); setVerifyResults(null); } }} title="Chọn tệp kiểm tra chữ ký số" accept=".pdf,.xml,.docx,.xlsx,.cer,.crt,.p7s,.p7b,.inv" multiple={false} confirmText="Chọn tệp" />
       {isVerifyRoute ? (
         /* GIAO DIỆN KIỂM TRA CHỮ KÝ SỐ CHUYÊN BIỆT (VERIFY TOOL) */

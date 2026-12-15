@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { BellOutlined, LinkOutlined, SafetyCertificateOutlined, SyncOutlined, CheckOutlined } from '@ant-design/icons';
+import { BellOutlined, FormOutlined, LinkOutlined, SafetyCertificateOutlined, SyncOutlined, CheckOutlined } from '@ant-design/icons';
 import { Alert, Button, DatePicker, Input, Modal, Select, Tag, message } from '../custom-ui';
 import { alertsApi, type ContextualAlertRecord, type ContextualAlertSummary } from '../api/endpoints';
 import { DocumentLinkInspectorModal } from './DocumentLinkInspectorModal';
+import { AlertQuickResolveModal } from './AlertQuickResolveModal';
 import { useDomainEventInvalidation } from '../services/domainEvents';
 import { KTable } from './KTable';
 
@@ -33,6 +34,11 @@ const MODULE_LABELS: Record<string, string> = {
   assets: 'Tài sản cố định',
   ledger: 'Sổ cái tổng hợp',
   tax: 'Thuế',
+  loans: 'Khoản vay',
+  advances: 'Tạm ứng',
+  prepaid: 'Chi phí trả trước',
+  budget: 'Ngân sách',
+  digital_signature: 'Chữ ký số',
   hr: 'Nhân sự',
   attendance: 'Chấm công',
   payroll: 'Tiền lương',
@@ -40,8 +46,12 @@ const MODULE_LABELS: Record<string, string> = {
   contracts: 'Hợp đồng',
   crm: 'Khách hàng và Đối tác',
   tasks: 'Công việc',
+  plans: 'Kế hoạch chiến lược',
   proposals: 'Tờ trình và Đề xuất',
   documents: 'Tài liệu',
+  tickets: 'Hỗ trợ và Sự cố',
+  workflows: 'Quy trình phê duyệt',
+  system: 'Hệ thống và Pháp nhân',
 };
 
 export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
@@ -58,6 +68,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   const [centerModule, setCenterModule] = useState(moduleKey || 'all');
   const [centerStatus, setCenterStatus] = useState('open');
   const [inspectTarget, setInspectTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
+  const [quickResolveTarget, setQuickResolveTarget] = useState<ContextualAlertRecord | null>(null);
   const [exceptionTarget, setExceptionTarget] = useState<ContextualAlertRecord | null>(null);
   const [exceptionReason, setExceptionReason] = useState('');
   const [exceptionExpiry, setExceptionExpiry] = useState('');
@@ -161,10 +172,22 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           showIcon
           message={
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <span>
+              <span
+                style={{ cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}
+                title="Bấm để mở hộp thoại xử lý và điền sẵn dữ liệu"
+                onClick={() => setQuickResolveTarget(topAlert)}
+              >
                 {title || `${openCountForScope} cảnh báo ngữ cảnh cần xử lý`}: {topAlert.title}
               </span>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Button
+                  type="primary"
+                  icon={<FormOutlined />}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => setQuickResolveTarget(topAlert)}
+                >
+                  Xử lý ngay
+                </Button>
                 {topAlert.actionType === 'open_link_inspector' && (
                   <Button
                     icon={<LinkOutlined />}
@@ -277,7 +300,12 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                 title: 'Nội dung cảnh báo',
                 key: 'content',
                 render: (_: any, row: ContextualAlertRecord) => (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div
+                    style={{ display: 'flex', flexDirection: 'column', gap: 4, cursor: row.status === 'open' ? 'pointer' : 'default' }}
+                    onClick={() => {
+                      if (row.status === 'open') setQuickResolveTarget(row);
+                    }}
+                  >
                     <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.title}</div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{row.message}</div>
                   </div>
@@ -293,9 +321,19 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {
                 title: 'Thao tác',
                 key: 'actions',
-                width: 220,
+                width: 310,
                 render: (_: any, row: ContextualAlertRecord) => (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {row.status === 'open' && (
+                      <Button
+                        type="primary"
+                        icon={<FormOutlined />}
+                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                        onClick={() => setQuickResolveTarget(row)}
+                      >
+                        Xử lý ngay
+                      </Button>
+                    )}
                     {row.actionType === 'open_link_inspector' && (
                       <Button
                         icon={<LinkOutlined />}
@@ -378,6 +416,13 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         title={inspectTarget?.title}
         onClose={() => setInspectTarget(null)}
         onChanged={() => void loadAlerts(true)}
+      />
+
+      <AlertQuickResolveModal
+        open={Boolean(quickResolveTarget)}
+        alert={quickResolveTarget}
+        onClose={() => setQuickResolveTarget(null)}
+        onResolved={() => void loadAlerts(false)}
       />
     </div>
   );

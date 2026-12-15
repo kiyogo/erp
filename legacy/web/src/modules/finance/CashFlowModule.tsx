@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { ReloadOutlined } from '@ant-design/icons';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { KTable } from '../../components/KTable';
@@ -89,6 +90,7 @@ export const CashFlowModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="cash" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20, fontWeight: 400 }}>Tổng quan dòng tiền</h1>

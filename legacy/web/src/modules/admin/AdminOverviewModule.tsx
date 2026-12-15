@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
 import {
   AuditOutlined,
@@ -119,6 +120,7 @@ export const AdminOverviewModule: React.FC = () => {
 
   return (
     <div className="kiyovn-overview-page">
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="all" title="Cảnh báo nghiệp vụ toàn hệ thống" /></div>
       <OverviewMetricDeck domain="executive" title="Chỉ số điều hành theo thời gian thực" />
       <div className="kiyovn-overview-header">
         <div>
