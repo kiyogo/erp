@@ -213,9 +213,19 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
   };
 
   const isConnected = Boolean(cfg.einvoiceClientSecretConfigured && cfg.einvoiceProviderAccountId);
+  const currentDefaultName = String(cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim();
+  const isGenericDefaultName = ['dịch vụ công nghệ thông tin', 'hàng hóa, dịch vụ', 'dịch vụ số', 'nạp số dư dịch vụ trả trước', 'wallet_topup', ''].includes(currentDefaultName.toLowerCase());
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
+      {isGenericDefaultName && (
+        <Alert
+          type="warning"
+          showIcon
+          message="Tên hàng hóa mặc định đang là giá trị chung chung"
+          description={`Ô "Tên hàng hóa, dịch vụ mặc định" hiện đang đặt là "${currentDefaultName || 'Trống'}". Khi tạo nháp tự động từ giao dịch ngân hàng hoặc Thu chi, hệ thống sẽ dùng tên này. Hãy đổi sang tên sản phẩm, dịch vụ thực tế của doanh nghiệp và chọn đúng thuế suất GTGT mặc định (8% hoặc 10%).`}
+        />
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>Kết nối SePay eInvoice API</span>
@@ -395,11 +405,48 @@ export const SyncedEInvoiceQueue: React.FC<{
   const selectedIssuableIds = rows.filter((r) => selectedIds.includes(r.id) && ['draft', 'failed'].includes(r.status)).map((r) => r.id);
   const selectedSyncableIds = rows.filter((r) => selectedIds.includes(r.id) && ['queued', 'processing', 'issued'].includes(r.status)).map((r) => r.id);
 
-  const runBatchIssue = (explicitIds?: string[]) => {
+  const runBatchIssue = async (explicitIds?: string[]) => {
     const targetIds = explicitIds && explicitIds.length > 0 ? explicitIds : [];
     const targetLabel = targetIds.length > 0
       ? `${targetIds.length} bản nháp đã chọn`
       : `tối đa 50 bản nháp chờ phát hành${appFilter !== 'all' ? ` của ứng dụng ${appFilter}` : ''}`;
+    let checkRes: any = null;
+    try {
+      const { data } = await taxHubApi.preIssueCheckEInvoices(
+        targetIds.length > 0
+          ? { ids: targetIds }
+          : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50 },
+      );
+      checkRes = data;
+    } catch {
+      checkRes = null;
+    }
+    if (checkRes?.genericItemCount > 0) {
+      Modal.confirm({
+        title: `Cảnh báo trước khi phát hành (${checkRes.genericItemCount}/${checkRes.totalCandidates} hóa đơn tên mặc định)`,
+        content: `Phát hiện ${checkRes.genericItemCount} hóa đơn nháp vẫn đang ghi tên hàng hóa chung chung ("Dịch vụ công nghệ thông tin" hoặc tương tự). Vui lòng vào Danh sách hóa đơn để sửa tên hàng hóa đúng thực tế trước khi gửi CQT, hoặc bấm xác nhận nếu bạn chắc chắn muốn phát hành với tên này.`,
+        okText: 'Tôi xác nhận và vẫn phát hành',
+        cancelText: 'Hủy để sửa tên hàng hóa',
+        onOk: async () => {
+          setSubmitting(true);
+          try {
+            const { data } = await taxHubApi.batchIssueEInvoices(
+              targetIds.length > 0
+                ? { ids: targetIds, confirmWarnings: true }
+                : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50, confirmWarnings: true },
+            );
+            message.success(`Đã xử lý ${data.totalProcessed} bản nháp: ${data.issuedCount} đã gửi phát hành, ${data.failedCount} lỗi, ${data.skippedCount} bỏ qua.`);
+            await refreshAll();
+          } catch (err: any) {
+            message.error(err?.response?.data?.message || 'Phát hành hàng loạt thất bại.');
+            await refreshAll();
+          } finally {
+            setSubmitting(false);
+          }
+        },
+      });
+      return;
+    }
     Modal.confirm({
       title: 'Phát hành hàng loạt hóa đơn điện tử',
       content: `Hệ thống sẽ lần lượt gửi ${targetLabel} sang nhà cung cấp SePay eInvoice đang cấu hình để ký số và xin cấp mã CQT.`,
@@ -410,8 +457,8 @@ export const SyncedEInvoiceQueue: React.FC<{
         try {
           const { data } = await taxHubApi.batchIssueEInvoices(
             targetIds.length > 0
-              ? { ids: targetIds }
-              : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50 },
+              ? { ids: targetIds, confirmWarnings: false }
+              : { appCode: appFilter !== 'all' ? appFilter : undefined, limit: 50, confirmWarnings: false },
           );
           message.success(`Đã xử lý ${data.totalProcessed} bản nháp: ${data.issuedCount} đã gửi phát hành, ${data.failedCount} lỗi, ${data.skippedCount} bỏ qua.`);
           await refreshAll();
@@ -444,14 +491,19 @@ export const SyncedEInvoiceQueue: React.FC<{
 
   const runAction = async (row: TaxHubEInvoice, action: 'issue' | 'sync') => {
     if (action === 'issue') {
+      const first: any = Array.isArray(row.items) && row.items.length > 0 ? row.items[0] : {};
+      const itemName = String(first.item_name || first.name || '').trim();
+      const isGeneric = ['dịch vụ công nghệ thông tin', 'hàng hóa, dịch vụ', 'dịch vụ số', 'nạp số dư dịch vụ trả trước', 'wallet_topup', ''].includes(itemName.toLowerCase());
       Modal.confirm({
-        title: `Phát hành hóa đơn ${row.referenceCode}`,
-        content: `Gửi bản nháp đồng bộ API ${row.referenceCode} (${money(row.totalAmount)}) sang nhà cung cấp hóa đơn điện tử đã xác thực để ký số và cấp mã CQT.`,
-        okText: 'Gửi phát hành',
-        cancelText: 'Hủy',
+        title: isGeneric ? `Cảnh báo tên hàng hóa khi phát hành ${row.referenceCode}` : `Phát hành hóa đơn ${row.referenceCode}`,
+        content: isGeneric
+          ? `Hóa đơn ${row.referenceCode} (${money(row.totalAmount)}, VAT ${Number(row.vatRate || 0)}%) đang ghi tên mặc định "${itemName || 'Trống'}". Bấm Hủy để Sửa tên hàng hóa trước, hoặc xác nhận nếu muốn gửi phát hành ngay.`
+          : `Gửi bản nháp đồng bộ API ${row.referenceCode} (${money(row.totalAmount)}, mặt hàng "${itemName}", VAT ${Number(row.vatRate || 0)}%) sang nhà cung cấp hóa đơn điện tử đã xác thực để ký số và cấp mã CQT.`,
+        okText: isGeneric ? 'Xác nhận phát hành' : 'Gửi phát hành',
+        cancelText: isGeneric ? 'Hủy để sửa tên hàng hóa' : 'Hủy',
         onOk: async () => {
           try {
-            await taxHubApi.issueEInvoice(row.id);
+            await taxHubApi.issueEInvoice(row.id, { confirmWarnings: isGeneric });
             message.success('Đã gửi yêu cầu phát hành tới nhà cung cấp HĐĐT. Bấm Cập nhật CQT để lấy mã xác nhận.');
             await refreshAll();
           } catch (err: any) {
@@ -676,6 +728,23 @@ export const SyncedEInvoiceQueue: React.FC<{
                   </div>
                 </div>
               ),
+            },
+            {
+              title: 'Hàng hóa và GTGT',
+              key: 'items',
+              width: 220,
+              render: (_: unknown, r: TaxHubEInvoice) => {
+                const first: any = Array.isArray(r.items) && r.items.length > 0 ? r.items[0] : {};
+                const itemName = String(r.primaryItemName || first.item_name || first.name || 'Chưa có tên hàng hóa').trim();
+                const isGeneric = ['dịch vụ công nghệ thông tin', 'hàng hóa, dịch vụ', 'dịch vụ số', 'nạp số dư dịch vụ trả trước', 'wallet_topup', ''].includes(itemName.toLowerCase());
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{itemName}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>VAT {Number(first.tax_rate ?? r.vatRate ?? 0)}%</div>
+                    {isGeneric && <Tag color="warning">Tên mặc định · cần kiểm tra</Tag>}
+                  </div>
+                );
+              },
             },
             { title: 'Tổng tiền', dataIndex: 'totalAmount', key: 'totalAmount', width: 130, render: money },
             {

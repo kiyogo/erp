@@ -26,10 +26,10 @@ import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { DocumentLinkInspectorModal } from '../../components/DocumentLinkInspectorModal';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented, Checkbox } from '../../custom-ui';
 import api from '../../api/axios';
 import { ContactSelect } from '../crm/ContactSelect';
-import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate, type TaxHubEInvoiceSyncSchedule } from '../../api/endpoints';
+import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate, type TaxHubEInvoiceSyncSchedule, type TaxHubEInvoiceItemSuggestion, type TaxHubPreIssueCheckResponse } from '../../api/endpoints';
 import { parseSePayExportFile, type ParsedSePayImportSummary } from './eInvoiceSepayImport';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -263,6 +263,39 @@ export const EInvoiceModule: React.FC = () => {
   const [inspectingLinkTarget, setInspectingLinkTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
   const [syncedDraftForm] = Form.useForm();
   const [syncedBusy, setSyncedBusy] = useState(false);
+  const [warningSummary, setWarningSummary] = useState<{
+    draftGenericItemCount: number;
+    issuedGenericItemCount: number;
+    sepayDefaultIsGeneric: boolean;
+    sepayDefaultItemName: string;
+    dominantSpecificItem: TaxHubEInvoiceItemSuggestion | null;
+    suggestions: TaxHubEInvoiceItemSuggestion[];
+  }>({
+    draftGenericItemCount: 0,
+    issuedGenericItemCount: 0,
+    sepayDefaultIsGeneric: false,
+    sepayDefaultItemName: '',
+    dominantSpecificItem: null,
+    suggestions: [],
+  });
+  const [preIssueModalOpen, setPreIssueModalOpen] = useState(false);
+  const [preIssueTarget, setPreIssueTarget] = useState<{ mode: 'single' | 'batch'; invoiceId?: string; ids?: string[]; appCode?: string; limit?: number; title: string } | null>(null);
+  const [preIssueLoading, setPreIssueLoading] = useState(false);
+  const [preIssueCheck, setPreIssueCheck] = useState<TaxHubPreIssueCheckResponse | null>(null);
+  const [preIssueConfirmed, setPreIssueConfirmed] = useState(false);
+  const [normalizeModalOpen, setNormalizeModalOpen] = useState(false);
+  const [normalizeItemName, setNormalizeItemName] = useState('');
+  const [normalizeItemCode, setNormalizeItemCode] = useState('');
+  const [normalizeUnit, setNormalizeUnit] = useState('');
+  const [normalizeVatRate, setNormalizeVatRate] = useState<string>('keep');
+  const [normalizeOnlyGeneric, setNormalizeOnlyGeneric] = useState(true);
+  const [batchReplaceModalOpen, setBatchReplaceModalOpen] = useState(false);
+  const [batchReplaceTargetIds, setBatchReplaceTargetIds] = useState<string[]>([]);
+  const [batchReplaceItemName, setBatchReplaceItemName] = useState('');
+  const [batchReplaceItemCode, setBatchReplaceItemCode] = useState('');
+  const [batchReplaceUnit, setBatchReplaceUnit] = useState('');
+  const [batchReplaceVatRate, setBatchReplaceVatRate] = useState<string>('10');
+  const [batchReplaceReason, setBatchReplaceReason] = useState('');
   const [liveJob, setLiveJob] = useState<{
     active: boolean;
     taskType: string;
@@ -328,6 +361,7 @@ export const EInvoiceModule: React.FC = () => {
       }
       if (invRes.data?.pagination) setUnifiedPagination(invRes.data.pagination);
       if (invRes.data?.totals) setUnifiedTotals(invRes.data.totals);
+      if (invRes.data?.warningSummary) setWarningSummary(invRes.data.warningSummary);
       setSepayCfg(cfgRes.data?.config || {});
     } catch (err: any) {
       setUnifiedInvoices([]);
@@ -803,6 +837,12 @@ export const EInvoiceModule: React.FC = () => {
     subCode: string;
     buyerName: string;
     buyerTaxCode: string;
+    primaryItemName: string;
+    primaryItemCode: string;
+    primaryUnit: string;
+    primaryVatRate: number;
+    hasGenericItemName: boolean;
+    itemWarnings: Array<{ code: string; severity: string; message: string }>;
     amount: number;
     date: string;
     legalStatus: string;
@@ -870,6 +910,12 @@ export const EInvoiceModule: React.FC = () => {
         : `${inv.appCode || 'API'} · ${inv.referenceCode}`,
     buyerName: inv.buyer?.name || inv.internal?.buyerName || 'Bán cho người tiêu dùng',
     buyerTaxCode: inv.buyer?.taxCode || inv.internal?.buyerTaxCode || '',
+    primaryItemName: String(inv.primaryItemName || inv.items?.[0]?.item_name || inv.items?.[0]?.name || inv.internal?.items?.[0]?.name || 'Chưa có tên hàng hóa'),
+    primaryItemCode: String(inv.primaryItemCode || inv.items?.[0]?.item_code || inv.items?.[0]?.code || ''),
+    primaryUnit: String(inv.primaryUnit || inv.items?.[0]?.unit || inv.internal?.items?.[0]?.unit || ''),
+    primaryVatRate: Number(inv.primaryVatRate ?? inv.items?.[0]?.tax_rate ?? inv.vatRate ?? 0),
+    hasGenericItemName: Boolean(inv.hasGenericItemName),
+    itemWarnings: Array.isArray(inv.itemWarnings) ? inv.itemWarnings : [],
     amount: Number(inv.totalAmount || 0),
     date: String(inv.issuedDate || inv.createdAt || '').slice(0, 10),
     legalStatus: inv.legalStatus || 'draft',
@@ -1090,7 +1136,44 @@ export const EInvoiceModule: React.FC = () => {
       setBankIssueModalOpen(false);
       await loadSyncedData();
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thể lập hóa đơn từ giao dịch ngân hàng.');
+      const respData = err?.response?.data;
+      if (respData?.requiresConfirmation) {
+        Modal.confirm({
+          title: 'Cảnh báo tên hàng hóa trước khi phát hành CQT',
+          content: respData.message || 'Tên hàng hóa đang là giá trị chung chung mặc định. Hãy quay lại sửa đúng tên hàng hóa, dịch vụ thực tế hoặc xác nhận nếu bạn chắc chắn muốn xuất.',
+          okText: 'Vẫn xuất với tên này',
+          cancelText: 'Quay lại sửa tên hàng hóa',
+          onOk: async () => {
+            try {
+              const { data: res2 } = await taxHubApi.createEInvoiceFromBank({
+                bankTxId: selectedBankCandidate.bankTxId,
+                buyer: {
+                  type: values.buyerType === 'organization' ? 'organization' : 'individual',
+                  name: String(values.buyerName || 'Bán cho người tiêu dùng').trim(),
+                  taxCode: String(values.buyerTaxCode || '').trim(),
+                  address: String(values.buyerAddress || '').trim(),
+                  email: String(values.buyerEmail || '').trim(),
+                  phone: String(values.buyerPhone || '').trim(),
+                },
+                itemName: String(values.itemName || 'Dịch vụ công nghệ thông tin').trim(),
+                unit: String(values.unit || 'Lần').trim(),
+                vatRate: Number(values.vatRate ?? 10),
+                templateCode: String(values.templateCode || sepayCfg?.einvoiceTemplateCode || '1').trim(),
+                invoiceSeries: String(values.invoiceSeries || sepayCfg?.einvoiceSeries || 'C26TKN').trim(),
+                issueNow: true,
+                confirmWarnings: true,
+              });
+              message.success(`Đã gửi phát hành hóa đơn ${res2.invoice.referenceCode} qua SePay.`);
+              setBankIssueModalOpen(false);
+              await loadSyncedData();
+            } catch (err2: any) {
+              message.error(err2?.response?.data?.message || 'Không thể lập hóa đơn từ giao dịch ngân hàng.');
+            }
+          },
+        });
+        return;
+      }
+      message.error(respData?.message || 'Không thể lập hóa đơn từ giao dịch ngân hàng.');
     } finally {
       setBankIssueSubmitting(false);
     }
@@ -1112,23 +1195,175 @@ export const EInvoiceModule: React.FC = () => {
     }
   };
 
+  const openPreIssueReview = async (target: { mode: 'single' | 'batch'; invoiceId?: string; ids?: string[]; appCode?: string; limit?: number; title: string }) => {
+    setPreIssueTarget(target);
+    setPreIssueCheck(null);
+    setPreIssueConfirmed(false);
+    setPreIssueModalOpen(true);
+    setPreIssueLoading(true);
+    try {
+      const payload = target.mode === 'single' && target.invoiceId
+        ? { ids: [target.invoiceId] }
+        : {
+          ids: target.ids,
+          appCode: target.appCode,
+          limit: target.limit || 50,
+        };
+      const { data: scan } = await taxHubApi.preIssueCheckEInvoices(payload);
+      setPreIssueCheck(scan);
+      setPreIssueConfirmed(!scan.requiresConfirmation);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không kiểm tra được dữ liệu hóa đơn trước khi phát hành.');
+      setPreIssueModalOpen(false);
+    } finally {
+      setPreIssueLoading(false);
+    }
+  };
+
+  const confirmAndRunPreIssue = async () => {
+    if (!preIssueTarget || syncedBusy) return;
+    const confirmWarnings = Boolean(preIssueCheck?.requiresConfirmation && preIssueConfirmed);
+    setSyncedBusy(true);
+    setJobDismissedAt('');
+    try {
+      if (preIssueTarget.mode === 'single' && preIssueTarget.invoiceId) {
+        await taxHubApi.issueEInvoice(preIssueTarget.invoiceId, { confirmWarnings });
+        message.success('Đã gửi phát hành hóa đơn. Hệ thống sẽ tự động đồng bộ mã CQT và lưu tệp PDF, XML ngầm.');
+      } else {
+        const { data: res } = await taxHubApi.batchIssueEInvoices({
+          ids: preIssueTarget.ids,
+          appCode: preIssueTarget.appCode,
+          limit: preIssueTarget.limit,
+          confirmWarnings,
+        });
+        const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
+        if (firstErr) {
+          setLiveJob((prev) => prev ? { ...prev, lastError: firstErr } : prev);
+        } else {
+          message.success(`Đã xử lý ${res.totalProcessed || 0} bản nháp: ${res.issuedCount || 0} đã gửi phát hành, ${res.failedCount || 0} lỗi, ${res.skippedCount || 0} bỏ qua.`);
+        }
+        setSelectedUnifiedKeys([]);
+      }
+      setPreIssueModalOpen(false);
+      await loadSyncedData();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Phát hành hóa đơn thất bại.';
+      message.error(msg);
+      setLiveJob((prev) => prev ? { ...prev, active: false, lastError: msg, finishedAt: new Date().toISOString() } : prev);
+      await loadSyncedData();
+    } finally {
+      setSyncedBusy(false);
+    }
+  };
+
+  const openNormalizeDraftsModal = (presetIds?: string[]) => {
+    const dom = warningSummary.dominantSpecificItem;
+    setNormalizeItemName(dom?.itemName || '');
+    setNormalizeItemCode(dom?.itemCode || '');
+    setNormalizeUnit(dom?.unit || '');
+    setNormalizeVatRate('keep');
+    setNormalizeOnlyGeneric(!presetIds || presetIds.length === 0);
+    setNormalizeModalOpen(true);
+  };
+
+  const submitNormalizeDrafts = async () => {
+    if (syncedBusy) return;
+    setSyncedBusy(true);
+    setJobDismissedAt('');
+    const startedIso = new Date().toISOString();
+    const t0 = Date.now();
+    try {
+      const { data: res } = await taxHubApi.normalizeEInvoiceDrafts({
+        appCode: appFilter !== 'all' ? appFilter : undefined,
+        dryRun: false,
+        targetVatRate: normalizeVatRate === 'keep' ? 'keep' : Number(normalizeVatRate),
+        ...(normalizeItemName.trim() ? {
+          itemName: normalizeItemName.trim(),
+          itemCode: normalizeItemCode.trim() || undefined,
+          unit: normalizeUnit.trim() || undefined,
+          replaceGenericItems: normalizeOnlyGeneric,
+        } : {}),
+      });
+      const sec = Math.max(0.1, (Date.now() - t0) / 1000);
+      setLiveJob({
+        active: false,
+        taskType: 'normalize_drafts',
+        label: `Đã cập nhật ${res.updatedCount} bản nháp (${res.itemUpdatedCount || 0} đổi tên hàng hóa, ${res.vatRecalculatedCount || 0} đổi thuế GTGT)`,
+        total: res.totalScanned,
+        processed: res.totalScanned,
+        succeeded: res.updatedCount,
+        failed: 0,
+        skipped: res.unchangedCount,
+        pendingCqtCount: unifiedTotals.issuedPendingCqtCount + (unifiedTotals.processingCount || 0),
+        elapsedSec: Math.round(sec * 10) / 10,
+        ratePerSec: Math.round((res.totalScanned / sec) * 100) / 100,
+        etaSec: 0,
+        lastError: '',
+        startedAt: startedIso,
+        finishedAt: new Date().toISOString(),
+      });
+      message.success(`Đã chuẩn hóa ${res.updatedCount}/${res.totalScanned} bản nháp (${res.itemUpdatedCount || 0} đổi tên hàng hóa, ${res.vatRecalculatedCount || 0} đổi thuế suất).`);
+      setNormalizeModalOpen(false);
+      await loadSyncedData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Chuẩn hóa bản nháp thất bại.');
+    } finally {
+      setSyncedBusy(false);
+    }
+  };
+
+  const openBatchReplaceModal = (ids: string[]) => {
+    const dom = warningSummary.dominantSpecificItem;
+    setBatchReplaceTargetIds(ids);
+    setBatchReplaceItemName(dom?.itemName || '');
+    setBatchReplaceItemCode(dom?.itemCode || '');
+    setBatchReplaceUnit(dom?.unit || '');
+    setBatchReplaceVatRate(dom ? String(dom.vatRate) : '8');
+    setBatchReplaceReason('Thay thế hóa đơn do cập nhật đúng tên hàng hóa, dịch vụ và thuế suất GTGT theo quy định');
+    setBatchReplaceModalOpen(true);
+  };
+
+  const submitBatchReplaceModal = async () => {
+    if (!batchReplaceTargetIds.length || syncedBusy) return;
+    if (!batchReplaceReason.trim()) {
+      message.error('Vui lòng nhập lý do thay thế hóa đơn.');
+      return;
+    }
+    setSyncedBusy(true);
+    setJobDismissedAt('');
+    try {
+      const { data: res } = await taxHubApi.batchReplaceEInvoices({
+        ids: batchReplaceTargetIds,
+        reason: batchReplaceReason.trim(),
+        targetVatRate: Number(batchReplaceVatRate),
+        ...(batchReplaceItemName.trim() ? { itemName: batchReplaceItemName.trim() } : {}),
+        ...(batchReplaceItemCode.trim() ? { itemCode: batchReplaceItemCode.trim() } : {}),
+        ...(batchReplaceUnit.trim() ? { unit: batchReplaceUnit.trim() } : {}),
+      });
+      const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
+      if (firstErr) {
+        setLiveJob((prev) => prev ? { ...prev, lastError: firstErr } : prev);
+      } else {
+        message.success(`Đã xử lý thay thế ${res.replacedCount || 0}/${res.totalProcessed || batchReplaceTargetIds.length} hóa đơn.`);
+      }
+      setBatchReplaceModalOpen(false);
+      setSelectedUnifiedKeys([]);
+      await loadSyncedData();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Thay thế hàng loạt thất bại.';
+      message.error(msg);
+      setLiveJob((prev) => prev ? { ...prev, active: false, lastError: msg, finishedAt: new Date().toISOString() } : prev);
+    } finally {
+      setSyncedBusy(false);
+    }
+  };
+
   const handleSyncedAction = (inv: TaxHubEInvoice, action: 'issue' | 'sync') => {
     if (action === 'issue') {
-      Modal.confirm({
-        title: `Phát hành hóa đơn ${inv.referenceCode}`,
-        content: `Gửi bản nháp đồng bộ API ${inv.referenceCode} (${Number(inv.totalAmount || 0).toLocaleString('vi-VN')} ₫) sang nhà cung cấp hóa đơn điện tử đã xác thực để ký số và cấp mã CQT.`,
-        okText: 'Gửi phát hành',
-        cancelText: 'Hủy',
-        onOk: async () => {
-          try {
-            await taxHubApi.issueEInvoice(inv.id);
-            message.success('Đã gửi phát hành hóa đơn. Hệ thống sẽ tự động đồng bộ mã CQT và lưu tệp PDF, XML ngầm.');
-            await loadSyncedData();
-          } catch (err: any) {
-            message.error(err?.response?.data?.message || 'Phát hành hóa đơn thất bại.');
-            await loadSyncedData();
-          }
-        },
+      void openPreIssueReview({
+        mode: 'single',
+        invoiceId: inv.id,
+        title: `Kiểm tra trước khi phát hành hóa đơn ${inv.referenceCode}`,
       });
       return;
     }
@@ -1221,8 +1456,19 @@ export const EInvoiceModule: React.FC = () => {
     }
   };
   const exportInvoiceList = () => downloadFile('bang_ke_ban_ghi_hoa_don_noi_bo.xlsx', generateValidXlsxBlob([
-    ['Mã bản ghi', 'Người mua', 'Mã số thuế người mua', 'Ngày lập', 'Tiền trước thuế', 'Thuế GTGT', 'Tổng thanh toán', 'Trạng thái nội bộ', 'Trạng thái bên ngoài'],
-    ...filteredData.map(inv => [inv.invoiceNumber, inv.buyerName, inv.buyerTaxCode, inv.issueDate, inv.totalAmount, inv.vatAmount, inv.finalAmount, inv.status, inv.externalStatus || 'Chưa xác minh']),
+    ['Số HĐ / Mã tham chiếu', 'Tên hàng hóa, dịch vụ', 'Thuế suất (%)', 'Người mua', 'Mã số thuế người mua', 'Ngày lập', 'Tiền trước thuế', 'Thuế GTGT', 'Tổng thanh toán', 'Trạng thái'],
+    ...unifiedRows.map((r) => [
+      r.code,
+      r.primaryItemName,
+      r.primaryVatRate,
+      r.buyerName,
+      r.buyerTaxCode,
+      r.date,
+      r.synced ? r.synced.subtotalAmount : (r.internal?.totalAmount || 0),
+      r.synced ? r.synced.vatAmount : (r.internal?.vatAmount || 0),
+      r.amount,
+      r.legalStatus,
+    ]),
   ]));
   const reportPeriods = Array.from(new Set(data.map(invoice => /^\d{4}-\d{2}/.exec(invoice.issueDate || '')?.[0]).filter((period): period is string => Boolean(period)))).sort((a, b) => b.localeCompare(a));
   const reportStatuses = Array.from(new Set(data.map(invoice => invoice.status).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'vi'));
@@ -1649,6 +1895,40 @@ export const EInvoiceModule: React.FC = () => {
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <ContextualAlertBanner moduleKey="einvoices" />
+          {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0 || warningSummary.sepayDefaultIsGeneric) && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Cảnh báo tên hàng hóa mặc định và thuế suất trên hóa đơn điện tử"
+              description={(
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div>
+                    {warningSummary.draftGenericItemCount > 0
+                      ? `Đang có ${warningSummary.draftGenericItemCount} bản nháp dùng tên mặc định chung chung ("${warningSummary.sepayDefaultItemName || 'Dịch vụ công nghệ thông tin'}"). `
+                      : ''}
+                    {warningSummary.issuedGenericItemCount > 0
+                      ? `Đã có ${warningSummary.issuedGenericItemCount} hóa đơn đã phát hành mang tên chung chung cần rà soát thay thế/điều chỉnh nếu sai mặt hàng. `
+                      : ''}
+                    {warningSummary.dominantSpecificItem
+                      ? `Mặt hàng chính trong lịch sử xuất của doanh nghiệp là "${warningSummary.dominantSpecificItem.itemName}" (VAT ${warningSummary.dominantSpecificItem.vatRate}%).`
+                      : 'Hãy vào Cài đặt SePay để đặt tên hàng hóa, dịch vụ và thuế suất mặc định đúng thực tế.'}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {warningSummary.draftGenericItemCount > 0 && (
+                      <Button onClick={() => openNormalizeDraftsModal()}>
+                        Cập nhật tên hàng hóa bản nháp
+                      </Button>
+                    )}
+                    {warningSummary.sepayDefaultIsGeneric && (
+                      <Button onClick={() => navigate('/admin/finance/e-invoice/settings')}>
+                        Sửa cấu hình mặc định SePay
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+            />
+          )}
           {legalStatusFilter === 'issued_without_cash' && (
             <Alert
               type="info"
@@ -1753,74 +2033,14 @@ export const EInvoiceModule: React.FC = () => {
                 Đồng bộ từ SePay
               </Button>
               <Button icon={<SyncOutlined />} onClick={() => void loadSyncedData()}>Làm mới</Button>
-              <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!filteredData.length}>
+              <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!unifiedRows.length && !filteredData.length}>
                 Xuất bảng kê nội bộ
               </Button>
               {(unifiedTotals.apiPendingDraftCount > 0 || unifiedTotals.failedCount > 0) && (
                 <>
                 <Button
                   disabled={syncedBusy}
-                  onClick={() => {
-                    Modal.confirm({
-                      title: 'Chuẩn hóa bản nháp theo NĐ 254/2026 và thuế suất GTGT',
-                      content: 'Chỉ chuẩn hóa các bản nháp chưa phát hành (nháp hoặc lỗi): đổi tên người mua thành "Bán cho người tiêu dùng" khi chưa có họ tên hoặc MST, cập nhật tên dịch vụ chuẩn và tách lại thuế GTGT theo quy định (giữ nguyên tổng tiền thanh toán). Tuyệt đối không sửa hóa đơn đã phát hành hay XML đã ký.',
-                      okText: 'Chuẩn hóa bản nháp',
-                      cancelText: 'Hủy',
-                      onOk: async () => {
-                        setSyncedBusy(true);
-                        setJobDismissedAt('');
-                        const startedIso = new Date().toISOString();
-                        const t0 = Date.now();
-                        setLiveJob({
-                          active: true,
-                          taskType: 'normalize_drafts',
-                          label: 'Đang chuẩn hóa bản nháp (NĐ 254 & 10%)',
-                          total: unifiedTotals.apiPendingDraftCount + unifiedTotals.failedCount,
-                          processed: 0,
-                          succeeded: 0,
-                          failed: 0,
-                          skipped: 0,
-                          pendingCqtCount: unifiedTotals.issuedPendingCqtCount + (unifiedTotals.processingCount || 0),
-                          elapsedSec: 0,
-                          ratePerSec: 0,
-                          etaSec: 0,
-                          lastError: '',
-                          startedAt: startedIso,
-                          finishedAt: '',
-                        });
-                        try {
-                          const { data: res } = await taxHubApi.normalizeEInvoiceDrafts({
-                            appCode: appFilter !== 'all' ? appFilter : undefined,
-                            dryRun: false,
-                            targetVatRate: 10,
-                          });
-                          const sec = Math.max(0.1, (Date.now() - t0) / 1000);
-                          setLiveJob((prev) => ({
-                            active: false,
-                            taskType: 'normalize_drafts',
-                            label: `Đã chuẩn hóa bản nháp (${res.vatRecalculatedCount || 0} bản cập nhật 10%)`,
-                            total: res.totalScanned,
-                            processed: res.totalScanned,
-                            succeeded: res.updatedCount,
-                            failed: 0,
-                            skipped: res.unchangedCount,
-                            pendingCqtCount: prev?.pendingCqtCount || 0,
-                            elapsedSec: Math.round(sec * 10) / 10,
-                            ratePerSec: Math.round((res.totalScanned / sec) * 100) / 100,
-                            etaSec: 0,
-                            lastError: '',
-                            startedAt: startedIso,
-                            finishedAt: new Date().toISOString(),
-                          }));
-                          await loadSyncedData();
-                        } catch (err: any) {
-                          setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || 'Chuẩn hóa bản nháp thất bại.', finishedAt: new Date().toISOString() } : prev);
-                        } finally {
-                          setSyncedBusy(false);
-                        }
-                      },
-                    });
-                  }}
+                  onClick={() => openNormalizeDraftsModal()}
                 >
                   Chuẩn hóa dữ liệu
                 </Button>
@@ -1829,31 +2049,11 @@ export const EInvoiceModule: React.FC = () => {
                   disabled={syncedBusy}
                   onClick={() => {
                     const scopeText = appFilter !== 'all' ? `ứng dụng ${appFilter}` : 'tất cả ứng dụng';
-                    Modal.confirm({
-                      title: `Phát hành nhanh tối đa 50 hóa đơn (${scopeText})`,
-                      content: 'Hệ thống sẽ gửi lần lượt tối đa 50 hóa đơn nháp/lỗi đồng bộ API sang SePay eInvoice để ký số và lấy mã CQT (tự động dùng mẫu/ký hiệu hợp lệ từ SePay).',
-                      okText: 'Bắt đầu phát hành',
-                      cancelText: 'Hủy',
-                      onOk: async () => {
-                        setSyncedBusy(true);
-                        setJobDismissedAt('');
-                        try {
-                          const { data: res } = await taxHubApi.batchIssueEInvoices({
-                            appCode: appFilter !== 'all' ? appFilter : undefined,
-                            limit: 50,
-                          });
-                          const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
-                          if (firstErr) {
-                            setLiveJob((prev) => prev ? { ...prev, lastError: firstErr } : prev);
-                          }
-                          setSelectedUnifiedKeys([]);
-                          await loadSyncedData();
-                        } catch (err: any) {
-                          setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || err?.message || 'Phát hành nhanh hàng loạt thất bại.', finishedAt: new Date().toISOString() } : prev);
-                        } finally {
-                          setSyncedBusy(false);
-                        }
-                      },
+                    void openPreIssueReview({
+                      mode: 'batch',
+                      appCode: appFilter !== 'all' ? appFilter : undefined,
+                      limit: 50,
+                      title: `Kiểm tra trước khi phát hành tối đa 50 hóa đơn (${scopeText})`,
                     });
                   }}
                 >
@@ -1902,28 +2102,10 @@ export const EInvoiceModule: React.FC = () => {
                     disabled={syncedBusy}
                     style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                     onClick={() => {
-                      Modal.confirm({
-                        title: `Phát hành ${selectedIssuableIds.length} hóa đơn nháp đã chọn`,
-                        content: 'Hệ thống sẽ gửi các hóa đơn nháp đồng bộ API đã chọn sang nhà cung cấp SePay eInvoice để ký số và xin mã CQT.',
-                        okText: 'Bắt đầu phát hành',
-                        cancelText: 'Hủy',
-                        onOk: async () => {
-                          setSyncedBusy(true);
-                          setJobDismissedAt('');
-                          try {
-                            const { data: res } = await taxHubApi.batchIssueEInvoices({ ids: selectedIssuableIds });
-                            const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
-                            if (firstErr) {
-                              setLiveJob((prev) => prev ? { ...prev, lastError: firstErr } : prev);
-                            }
-                            setSelectedUnifiedKeys([]);
-                            await loadSyncedData();
-                          } catch (err: any) {
-                            setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || 'Phát hành hàng loạt thất bại.', finishedAt: new Date().toISOString() } : prev);
-                          } finally {
-                            setSyncedBusy(false);
-                          }
-                        },
+                      void openPreIssueReview({
+                        mode: 'batch',
+                        ids: selectedIssuableIds,
+                        title: `Kiểm tra trước khi phát hành ${selectedIssuableIds.length} hóa đơn đã chọn`,
                       });
                     }}
                   >
@@ -1933,35 +2115,7 @@ export const EInvoiceModule: React.FC = () => {
                 {selectedReplaceableIds.length > 0 && (
                   <Button
                     disabled={syncedBusy}
-                    onClick={() => {
-                      Modal.confirm({
-                        title: `Thay thế hàng loạt ${selectedReplaceableIds.length} hóa đơn đã phát hành`,
-                        content: `Hệ thống sẽ lập tự động ${selectedReplaceableIds.length} hóa đơn thay thế qua SePay eInvoice với tên người mua chuẩn NĐ 254/2026 ("Bán cho người tiêu dùng"), tên dịch vụ chuẩn và thuế suất 10% (giữ nguyên tổng tiền thanh toán). Hóa đơn gốc và XML đã ký được giữ nguyên lịch sử; mỗi hóa đơn thay thế tính 1 số trong gói hóa đơn.`,
-                        okText: 'Bắt đầu thay thế hàng loạt',
-                        cancelText: 'Hủy',
-                        onOk: async () => {
-                          setSyncedBusy(true);
-                          setJobDismissedAt('');
-                          try {
-                            const { data: res } = await taxHubApi.batchReplaceEInvoices({
-                              ids: selectedReplaceableIds,
-                              reason: 'Thay thế hóa đơn do chuẩn hóa thông tin người mua theo NĐ 254/2026/NĐ-CP và thuế suất 10% dịch vụ Cloud',
-                              targetVatRate: 10,
-                            });
-                            const firstErr = Array.isArray(res.results) ? res.results.find((r: any) => !r.ok && r.message)?.message : '';
-                            if (firstErr) {
-                              setLiveJob((prev) => prev ? { ...prev, lastError: firstErr } : prev);
-                            }
-                            setSelectedUnifiedKeys([]);
-                            await loadSyncedData();
-                          } catch (err: any) {
-                            setLiveJob((prev) => prev ? { ...prev, active: false, lastError: err?.response?.data?.message || err?.message || 'Thay thế hàng loạt thất bại.', finishedAt: new Date().toISOString() } : prev);
-                          } finally {
-                            setSyncedBusy(false);
-                          }
-                        },
-                      });
-                    }}
+                    onClick={() => openBatchReplaceModal(selectedReplaceableIds)}
                   >
                     Thay thế đã chọn
                   </Button>
@@ -2018,6 +2172,27 @@ export const EInvoiceModule: React.FC = () => {
                           {row.synced?.buyer?.internalUsername ? ` · Tài khoản đối soát: ${row.synced.buyer.internalUsername}` : ''}
                           {row.links?.crmCustomerCode ? ` · CRM: ${row.links.crmCustomerCode}` : ''}
                         </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Hàng hóa và thuế GTGT',
+                    key: 'item',
+                    width: 245,
+                    render: (_: unknown, row: UnifiedEInvoiceRow) => (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>
+                          {row.primaryItemName}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                          {row.primaryItemCode ? `${row.primaryItemCode} · ` : ''}
+                          {row.primaryUnit || 'Lần'} · VAT {row.primaryVatRate === -2 ? 'KCT' : row.primaryVatRate === -1 ? 'KKKNT' : `${row.primaryVatRate}%`}
+                        </div>
+                        {row.hasGenericItemName && (
+                          <Tag color="warning" title={row.itemWarnings?.[0]?.message || 'Tên hàng hóa đang là mặc định chung chung'}>
+                            Tên mặc định · cần kiểm tra
+                          </Tag>
+                        )}
                       </div>
                     ),
                   },
@@ -2377,6 +2552,289 @@ export const EInvoiceModule: React.FC = () => {
             <Button type="primary" htmlType="submit" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu thay đổi</Button>
           </div>
         </Form>
+      </Modal>
+
+      <Modal
+        title={preIssueTarget?.title || 'Kiểm tra trước khi phát hành hóa đơn điện tử'}
+        open={preIssueModalOpen}
+        onCancel={() => !syncedBusy && setPreIssueModalOpen(false)}
+        footer={null}
+        width={760}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          {preIssueLoading ? (
+            <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted, #64748B)' }}>
+              Đang kiểm tra tên hàng hóa, thuế suất và điều kiện pháp lý trước khi gửi CQT...
+            </div>
+          ) : preIssueCheck ? (
+            <>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Tag color="cyan">Số lượng gửi: {preIssueCheck.totalCandidates} hóa đơn</Tag>
+                {preIssueCheck.vatDistribution.map((v) => (
+                  <Tag key={v.vatRate} color={v.vatRate === 8 ? 'processing' : 'default'}>
+                    Thuế GTGT {v.vatRate === -2 ? 'KCT' : v.vatRate === -1 ? 'KKKNT' : `${v.vatRate}%`}: {v.count} hóa đơn
+                  </Tag>
+                ))}
+              </div>
+              {preIssueCheck.warnings.length > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={preIssueCheck.genericItemCount > 0
+                    ? `Phát hiện ${preIssueCheck.genericItemCount}/${preIssueCheck.totalCandidates} hóa đơn đang dùng tên hàng hóa mặc định chung chung`
+                    : 'Phát hiện chênh lệch cần kiểm tra trước khi phát hành'}
+                  description={(
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {preIssueCheck.warnings.map((w, idx) => (
+                        <div key={idx}>{w}</div>
+                      ))}
+                      {preIssueCheck.dominantSpecificItem && (
+                        <div>
+                          Mặt hàng hay xuất gần đây của doanh nghiệp: {preIssueCheck.dominantSpecificItem.itemName} (mã {preIssueCheck.dominantSpecificItem.itemCode}, VAT {preIssueCheck.dominantSpecificItem.vatRate}%).
+                        </div>
+                      )}
+                    </div>
+                  )}
+                />
+              )}
+              <div className="transparent-table-card">
+                <KTable
+                  rowKey="id"
+                  dataSource={preIssueCheck.sampleCandidates}
+                  pagination={false}
+                  locale={{ emptyText: 'Không có bản nháp hợp lệ.' }}
+                  columns={[
+                    { title: 'Mã tham chiếu', dataIndex: 'referenceCode', key: 'ref', width: 175 },
+                    {
+                      title: 'Hàng hóa, dịch vụ',
+                      key: 'item',
+                      render: (_: any, c: any) => (
+                        <div>
+                          <div>{c.primaryItemName}</div>
+                          {c.hasGenericItemName && <Tag color="warning">Tên mặc định</Tag>}
+                        </div>
+                      ),
+                    },
+                    {
+                      title: 'Thuế GTGT',
+                      dataIndex: 'primaryVatRate',
+                      key: 'vat',
+                      width: 90,
+                      render: (v: number) => `${v}%`,
+                    },
+                    {
+                      title: 'Số tiền',
+                      dataIndex: 'totalAmount',
+                      key: 'amt',
+                      width: 120,
+                      render: (v: number) => `${Number(v || 0).toLocaleString('vi-VN')} ₫`,
+                    },
+                  ]}
+                />
+              </div>
+              {preIssueCheck.requiresConfirmation && (
+                <Checkbox
+                  checked={preIssueConfirmed}
+                  onChange={(e: any) => setPreIssueConfirmed(Boolean(e?.target?.checked))}
+                >
+                  Tôi xác nhận đã kiểm tra đúng tên hàng hóa, dịch vụ và thuế suất GTGT trên các hóa đơn này
+                </Checkbox>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Button
+                  disabled={syncedBusy}
+                  onClick={() => {
+                    setPreIssueModalOpen(false);
+                    openNormalizeDraftsModal(preIssueTarget?.ids);
+                  }}
+                >
+                  Sửa tên hàng hóa và thuế suất bản nháp
+                </Button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button disabled={syncedBusy} onClick={() => setPreIssueModalOpen(false)}>Hủy</Button>
+                  <Button
+                    type="primary"
+                    loading={syncedBusy}
+                    disabled={preIssueCheck.totalCandidates === 0 || (preIssueCheck.requiresConfirmation && !preIssueConfirmed)}
+                    style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                    onClick={() => void confirmAndRunPreIssue()}
+                  >
+                    Gửi phát hành CQT
+                  </Button>
+                </div>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        title="Cập nhật hàng loạt bản nháp hóa đơn"
+        open={normalizeModalOpen}
+        onCancel={() => !syncedBusy && setNormalizeModalOpen(false)}
+        footer={null}
+        width={680}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
+            Chỉ áp dụng cho hóa đơn nháp hoặc lỗi chưa phát hành (giữ nguyên tổng tiền thanh toán; tuyệt đối không sửa hóa đơn đã cấp mã CQT). Tự động chuẩn hóa tên người mua theo NĐ 254/2026/NĐ-CP.
+          </div>
+          {warningSummary.suggestions.length > 0 && (
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Chọn nhanh từ lịch sử xuất hóa đơn hoặc danh mục dịch vụ</div>
+              <Select
+                allowClear
+                placeholder="Chọn mặt hàng gợi ý để điền nhanh"
+                style={{ width: '100%' }}
+                options={warningSummary.suggestions.map((s) => ({
+                  value: `${s.itemName}:::${s.itemCode}:::${s.unit}:::${s.vatRate}`,
+                  label: `${s.itemName} (${s.itemCode} · ${s.unit} · VAT ${s.vatRate}%${s.count > 0 ? ` · ${s.count} HĐ` : ''})`,
+                }))}
+                onChange={(val: string) => {
+                  if (!val) return;
+                  const [name, code, unit, vat] = String(val).split(':::');
+                  setNormalizeItemName(name || '');
+                  setNormalizeItemCode(code || '');
+                  setNormalizeUnit(unit || '');
+                  if (vat !== undefined && vat !== '') setNormalizeVatRate(vat);
+                }}
+              />
+            </div>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Tên hàng hóa, dịch vụ mới</div>
+              <Input
+                value={normalizeItemName}
+                onChange={(e: any) => setNormalizeItemName(e.target.value)}
+                placeholder="Để trống nếu chỉ chuẩn hóa người mua"
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Mã hàng</div>
+              <Input
+                value={normalizeItemCode}
+                onChange={(e: any) => setNormalizeItemCode(e.target.value)}
+                placeholder="CLOUD_KMC"
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Đơn vị tính</div>
+              <Input
+                value={normalizeUnit}
+                onChange={(e: any) => setNormalizeUnit(e.target.value)}
+                placeholder="Lần, Gói..."
+              />
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, alignItems: 'center' }}>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Thuế suất GTGT</div>
+              <Select
+                value={normalizeVatRate}
+                style={{ width: '100%' }}
+                onChange={(v: string) => setNormalizeVatRate(v || 'keep')}
+                options={[
+                  { value: 'keep', label: 'Giữ nguyên thuế suất hiện tại' },
+                  { value: '8', label: '8% (NĐ 174/2025/NĐ-CP)' },
+                  { value: '10', label: '10%' },
+                  { value: '5', label: '5%' },
+                  { value: '0', label: '0%' },
+                  { value: '-2', label: 'Không chịu thuế' },
+                ]}
+              />
+            </div>
+            <div style={{ paddingTop: 20 }}>
+              <Checkbox
+                checked={normalizeOnlyGeneric}
+                onChange={(e: any) => setNormalizeOnlyGeneric(Boolean(e?.target?.checked))}
+              >
+                Chỉ đổi tên đối với bản nháp đang dùng tên chung chung
+              </Checkbox>
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={syncedBusy} onClick={() => setNormalizeModalOpen(false)}>Hủy</Button>
+            <Button type="primary" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void submitNormalizeDrafts()}>
+              Áp dụng cho bản nháp
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        title={`Thay thế hàng loạt ${batchReplaceTargetIds.length} hóa đơn đã phát hành`}
+        open={batchReplaceModalOpen}
+        onCancel={() => !syncedBusy && setBatchReplaceModalOpen(false)}
+        footer={null}
+        width={680}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
+            Hệ thống sẽ lập hóa đơn thay thế mới qua SePay eInvoice (giữ nguyên tổng tiền thanh toán và lưu lịch sử hóa đơn gốc). Mỗi hóa đơn thay thế dùng 1 số trong gói hóa đơn.
+          </div>
+          <div>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Lý do thay thế</div>
+            <Input value={batchReplaceReason} onChange={(e: any) => setBatchReplaceReason(e.target.value)} />
+          </div>
+          {warningSummary.suggestions.length > 0 && (
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Chọn nhanh mặt hàng từ lịch sử xuất</div>
+              <Select
+                allowClear
+                placeholder="Chọn mặt hàng để thay thế"
+                style={{ width: '100%' }}
+                options={warningSummary.suggestions.map((s) => ({
+                  value: `${s.itemName}:::${s.itemCode}:::${s.unit}:::${s.vatRate}`,
+                  label: `${s.itemName} (${s.itemCode} · ${s.unit} · VAT ${s.vatRate}%)`,
+                }))}
+                onChange={(val: string) => {
+                  if (!val) return;
+                  const [name, code, unit, vat] = String(val).split(':::');
+                  setBatchReplaceItemName(name || '');
+                  setBatchReplaceItemCode(code || '');
+                  setBatchReplaceUnit(unit || '');
+                  if (vat !== undefined && vat !== '') setBatchReplaceVatRate(vat);
+                }}
+              />
+            </div>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 14 }}>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Tên hàng hóa mới</div>
+              <Input value={batchReplaceItemName} onChange={(e: any) => setBatchReplaceItemName(e.target.value)} placeholder="Giữ nguyên hoặc nhập mới" />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Mã hàng</div>
+              <Input value={batchReplaceItemCode} onChange={(e: any) => setBatchReplaceItemCode(e.target.value)} placeholder="CLOUD_KMC" />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Đơn vị tính</div>
+              <Input value={batchReplaceUnit} onChange={(e: any) => setBatchReplaceUnit(e.target.value)} placeholder="Lần" />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Thuế GTGT mới</div>
+              <Select
+                value={batchReplaceVatRate}
+                style={{ width: '100%' }}
+                onChange={(v: string) => setBatchReplaceVatRate(v || '10')}
+                options={[
+                  { value: '8', label: '8%' },
+                  { value: '10', label: '10%' },
+                  { value: '5', label: '5%' },
+                  { value: '0', label: '0%' },
+                  { value: '-2', label: 'Không chịu thuế' },
+                ]}
+              />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={syncedBusy} onClick={() => setBatchReplaceModalOpen(false)}>Hủy</Button>
+            <Button type="primary" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void submitBatchReplaceModal()}>
+              Bắt đầu thay thế hàng loạt
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <Modal

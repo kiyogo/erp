@@ -11,6 +11,17 @@ import {
 export const ALERT_SEVERITIES = Object.freeze(['info', 'warning', 'error', 'blocker']);
 export const ALERT_STATUSES = Object.freeze(['open', 'auto_closed', 'resolved', 'dismissed', 'excepted']);
 
+function isGenericItemNamePlain(name) {
+  const norm = String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  return ['', 'dich vu cong nghe thong tin', 'hang hoa, dich vu', 'hang hoa dich vu', 'dich vu so', 'nap so du dich vu tra truoc', 'wallet_topup', 'dv01'].includes(norm);
+}
+
 function normalizeAlertRow(row) {
   if (!row) return null;
   return {
@@ -464,6 +475,34 @@ export async function evaluateContextualAlerts(dbConn = db, {
         expectedAmount: toVndInt(inv.total_amount),
         actualAmount: 0,
         varianceAmount: toVndInt(inv.total_amount),
+      });
+    }
+  }
+
+  // D2. Draft / Failed e-invoices carrying generic placeholder item names before CQT issue
+  for (const inv of einvoices) {
+    if (!['draft', 'failed'].includes(inv.status)) continue;
+    const items = safeJsonParse(inv.items_json, []);
+    const first = Array.isArray(items) && items[0] ? items[0] : {};
+    const firstName = String(first.item_name || first.name || '').trim();
+    if (isGenericItemNamePlain(firstName)) {
+      addDetected({
+        ruleKey: `EINVOICE_GENERIC_ITEM_NAME:tax_hub_einvoice:${inv.id}`,
+        alertCode: 'EINVOICE_GENERIC_ITEM_NAME',
+        companyId: inv.company_id || '',
+        shopId: inv.shop_id || '',
+        moduleKey: 'einvoices',
+        entityType: 'tax_hub_einvoice',
+        entityId: inv.id,
+        severity: 'warning',
+        surfaceLevel: 'row',
+        title: `Bản nháp ${inv.reference_code} đang dùng tên hàng hóa chung chung ("${firstName || 'Trống'}")`,
+        message: `Cần cập nhật đúng tên sản phẩm, dịch vụ thực tế và kiểm tra thuế suất ${Number(inv.vat_rate || 0)}% trước khi bấm Phát hành lên CQT.`,
+        actionType: 'open_route',
+        actionPayload: { route: '/admin/finance/e-invoice/list', entityId: inv.id },
+        expectedAmount: toVndInt(inv.total_amount),
+        actualAmount: toVndInt(inv.total_amount),
+        varianceAmount: 0,
       });
     }
   }

@@ -2380,6 +2380,12 @@ export interface TaxHubEInvoice {
   pdfUrl: string;
   xmlUrl: string;
   lastError: string;
+  primaryItemName?: string;
+  primaryItemCode?: string;
+  primaryUnit?: string;
+  primaryVatRate?: number;
+  hasGenericItemName?: boolean;
+  itemWarnings?: Array<{ code: string; severity: string; message: string }>;
   cashSyncStatus?: 'synced' | 'pending_cash_approval' | 'bank_only_no_cash' | 'missing_cash';
   issuedWithoutCash?: boolean;
   readyToIssue?: boolean;
@@ -2569,6 +2575,41 @@ export interface TaxHubEInvoiceSyncSchedule {
   lastBackfillUpdated: number;
 }
 
+export interface TaxHubEInvoiceItemSuggestion {
+  itemName: string;
+  itemCode: string;
+  unit: string;
+  vatRate: number;
+  count: number;
+  lastIssuedDate: string;
+  source: string;
+}
+
+export interface TaxHubPreIssueCheckResponse {
+  totalCandidates: number;
+  genericItemCount: number;
+  vatMismatchCount: number;
+  requiresConfirmation: boolean;
+  dominantSpecificItem: TaxHubEInvoiceItemSuggestion | null;
+  suggestions: TaxHubEInvoiceItemSuggestion[];
+  vatDistribution: Array<{ vatRate: number; count: number }>;
+  itemDistribution: Array<{ itemName: string; itemCode: string; unit: string; vatRate: number; isGeneric: boolean; count: number }>;
+  warnings: string[];
+  sampleCandidates: Array<{
+    id: string;
+    referenceCode: string;
+    issuedDate: string;
+    totalAmount: number;
+    buyerName: string;
+    primaryItemName: string;
+    primaryItemCode: string;
+    primaryUnit: string;
+    primaryVatRate: number;
+    hasGenericItemName: boolean;
+    warnings: Array<{ code: string; severity: string; message: string }>;
+  }>;
+}
+
 export const taxHubApi = {
   getRules: (date?: string) => api.get<{
     policyVersion: number;
@@ -2735,24 +2776,27 @@ export const taxHubApi = {
     invoiceSeries?: string;
     providerAccountId?: string;
     issueNow?: boolean;
+    confirmWarnings?: boolean;
   }) =>
     api.post<{ invoice: TaxHubEInvoice; providerResponse?: any }>('/tax-hub/einvoices/create-from-bank', payload, { timeout: 60000 }),
+  preIssueCheckEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
+    api.post<TaxHubPreIssueCheckResponse>('/tax-hub/einvoices/pre-issue-check', payload, { timeout: 60000 }),
   issueEInvoice: (id: string, payload?: Record<string, unknown>) =>
     api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/issue`, payload || {}, { timeout: 60000 }),
-  batchIssueEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
+  batchIssueEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number; confirmWarnings?: boolean }) =>
     api.post<{ totalProcessed: number; issuedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-issue', payload, { timeout: 180000 }),
   syncEInvoice: (id: string) =>
     api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/sync`, {}, { timeout: 60000 }),
   batchSyncEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
     api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload, { timeout: 180000 }),
-  batchReplaceEInvoices: (payload: { ids: string[]; reason?: string; targetVatRate?: number }) =>
+  batchReplaceEInvoices: (payload: { ids: string[]; reason?: string; targetVatRate?: number | null; itemName?: string; itemCode?: string; unit?: string }) =>
     api.post<{ totalProcessed: number; replacedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-replace', payload, { timeout: 180000 }),
   getEInvoiceSyncProgress: () =>
     api.get<{ active: boolean; taskType: string; label: string; total: number; processed: number; succeeded: number; failed: number; skipped: number; pendingCqtCount: number; elapsedSec: number; ratePerSec: number; etaSec: number; lastError: string; startedAt: string; finishedAt: string; syncSchedule?: TaxHubEInvoiceSyncSchedule }>('/tax-hub/einvoices/sync-progress'),
   auditEInvoiceCompliance: () =>
     api.get<{ decree: string; draftsNeedingFixCount: number; issuedWithIssuesCount: number; productionIssuedWithIssuesCount: number; sandboxIssuedWithIssuesCount: number; draftsSample: any[]; issuedWithIssues: any[] }>('/tax-hub/einvoices/compliance-audit'),
-  normalizeEInvoiceDrafts: (payload?: { dryRun?: boolean; appCode?: string; targetVatRate?: number | null }) =>
-    api.post<{ dryRun: boolean; totalScanned: number; updatedCount: number; unchangedCount: number; vatRecalculatedCount?: number }>('/tax-hub/einvoices/normalize-drafts', payload || {}),
+  normalizeEInvoiceDrafts: (payload?: { ids?: string[]; dryRun?: boolean; appCode?: string; targetVatRate?: number | null | 'keep'; itemName?: string; itemCode?: string; unit?: string; replaceGenericItems?: boolean }) =>
+    api.post<{ dryRun: boolean; totalScanned: number; updatedCount: number; unchangedCount: number; vatRecalculatedCount?: number; itemUpdatedCount?: number }>('/tax-hub/einvoices/normalize-drafts', payload || {}),
   updateSyncedEInvoice: (
     id: string,
     payload: {

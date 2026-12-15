@@ -1573,3 +1573,176 @@ test('Bank statement import deduplicates already-synced gateway and cash rows, e
   });
   assert.equal(noneRes.status, 200);
 });
+
+test('Pre-issue compliance check blocks generic IT item name without confirmation, renames drafts cleanly, and forwards custom item in batch-replace', async () => {
+  const http = await import('node:http');
+  const createdPayloads = [];
+  const replacePayloads = [];
+
+  const mockServer = http.createServer((reqNode, resNode) => {
+    const reqUrl = new URL(reqNode.url, 'http://127.0.0.1');
+    resNode.setHeader('Content-Type', 'application/json');
+    let bodyRaw = '';
+    reqNode.on('data', (c) => { bodyRaw += c; });
+    reqNode.on('end', () => {
+      if (reqNode.method === 'POST' && reqUrl.pathname === '/v1/token') {
+        resNode.end(JSON.stringify({ success: true, data: { access_token: 'mock-guard-tok', expires_in: 3600 } }));
+        return;
+      }
+      if (reqNode.method === 'GET' && reqUrl.pathname === '/v1/provider-accounts') {
+        resNode.end(JSON.stringify({ success: true, data: [{ id: 'prov-guard-1', provider: 'MatBao', active: true }] }));
+        return;
+      }
+      if (reqNode.method === 'GET' && reqUrl.pathname === '/v1/provider-accounts/prov-guard-1') {
+        resNode.end(JSON.stringify({ success: true, data: { id: 'prov-guard-1', provider: 'MatBao', templates: [{ template_code: '1', invoice_series: 'C26TKN', active: true }] } }));
+        return;
+      }
+      if (reqNode.method === 'POST' && reqUrl.pathname === '/v1/invoices/create') {
+        const parsed = bodyRaw ? JSON.parse(bodyRaw) : {};
+        createdPayloads.push(parsed);
+        resNode.end(JSON.stringify({ success: true, data: { tracking_code: `TRK-${createdPayloads.length}` } }));
+        return;
+      }
+      if (reqNode.method === 'POST' && reqUrl.pathname === '/v1/invoices/replace') {
+        const parsed = bodyRaw ? JSON.parse(bodyRaw) : {};
+        replacePayloads.push(parsed);
+        resNode.end(JSON.stringify({ success: true, data: { tracking_code: `TRK-REP-${replacePayloads.length}` } }));
+        return;
+      }
+      resNode.statusCode = 404;
+      resNode.end(JSON.stringify({ success: false }));
+    });
+  });
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const addr = mockServer.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    await req('/integrations/sepay/config', 'PUT', {
+      enabled: true,
+      webhookAuthMode: 'none',
+      einvoiceEnabled: true,
+      einvoiceEnvironment: 'production',
+      einvoiceBaseUrl: baseUrl,
+      einvoiceClientId: 'EINV-GUARD-CLIENT',
+      einvoiceClientSecret: 'GUARD-SECRET-123',
+      einvoiceProviderAccountId: 'prov-guard-1',
+      einvoiceDefaultItemName: 'Dịch vụ công nghệ thông tin',
+      einvoiceDefaultUnit: 'Lần',
+      einvoiceDefaultVatRate: null,
+    });
+
+    // Seed 6 historical CQT issued invoices with specific Cloud Server item & 10% VAT
+    await req('/tax-hub/einvoices/import-sepay-file', 'POST', {
+      csvText: [
+        'STT,Ký hiệu,Số hóa đơn,Hóa đơn gốc,Mã tham chiếu,Mẫu hóa đơn,Ngày hóa đơn,Trạng thái,Loại hóa đơn,Trạng thái CQT,Mã CQT,Tên khách hàng,Địa chỉ,Mã số thuế,Số CCCD,Email,SĐT,Hình thức TT,Loại hàng hóa,Mã hàng hóa,Tên hàng hóa,Đơn vị tính,Số lượng,Đơn giá,Tiền trước CK,% Chiết khấu,Tiền chiết khấu,Thành tiền,Thuế suất (%),Tiền thuế,Tổng tiền (có thuế),Ghi chú,Ngày tạo',
+        ...[1, 2, 3, 4, 5, 6].map((n) => `90${n},C26TKN,900${n},,KIYO-HIST-CLOUD-00${n},1,10/12/2026,Hóa đơn đã ký,Hóa đơn mới,Đã cấp mã/tiếp nhận,00900${n}CQT,Bán cho người tiêu dùng,,,,h${n}@example.com,,TM/CK,Hàng hóa/Dịch vụ,CLOUD_KMC,Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC,Lần,1,100000,100000,0,0,0,10%,10000,110000,,10:0${n}:00 10/12/2026`),
+      ].join('\n'),
+    });
+
+    const banksRes = await req('/finance/bank-accounts');
+    const mbAcc = (banksRes.data || []).find((a) => String(a.accountNumber || '').includes('6666662018'));
+    assert.ok(mbAcc);
+
+    await fetch(`${base}/integrations/sepay/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: 999992,
+        gateway: 'MBBank',
+        transactionDate: '2026-12-15 10:15:00',
+        accountNumber: '6666662018',
+        content: 'NGUYEN VAN B chuyen tien mua may chu',
+        transferType: 'in',
+        transferAmount: 55000,
+        referenceCode: 'FT26350999992',
+      }),
+    });
+
+    const cands = await req(`/tax-hub/einvoices/bank-candidates?bankAccountId=${encodeURIComponent(mbAcc.key)}&search=FT26350999992`);
+    const bankCand = cands.data.find((c) => c.referenceCode === 'FT26350999992');
+    assert.ok(bankCand);
+
+    await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
+      bankAccountId: mbAcc.key,
+      items: [{
+        bankTxId: bankCand.bankTxId,
+        referenceCode: bankCand.referenceCode,
+        amount: 55000,
+        date: '2026-12-15',
+        recipientOrPayer: 'Bán cho người tiêu dùng',
+        category: 'Thu tiền khách hàng chuyển khoản',
+        debitAccount: '1121',
+        creditAccount: '5113',
+        description: 'Thu tiền khách hàng',
+      }],
+    });
+
+    // Ensure auto-draft was created with generic default name
+    const draftLookup = await req('/tax-hub/einvoices/unified?search=FT26350999992&page=1&pageSize=10');
+    const draftRow = draftLookup.data.find((d) => d.referenceCode === 'KIYO-ERP-FT26350999992');
+    assert.ok(draftRow);
+    assert.equal(draftRow.hasGenericItemName, true);
+    assert.equal(draftRow.primaryItemName, 'Dịch vụ công nghệ thông tin');
+    assert.ok(draftLookup.warningSummary.draftGenericItemCount >= 1);
+    assert.equal(draftLookup.warningSummary.dominantSpecificItem.itemName, 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC');
+
+    // Pre-issue scan reports generic item + historical VAT difference
+    const scan = await req('/tax-hub/einvoices/pre-issue-check', 'POST', { ids: [draftRow.id] });
+    assert.equal(scan.totalCandidates, 1);
+    assert.equal(scan.genericItemCount, 1);
+    assert.equal(scan.requiresConfirmation, true);
+
+    // Direct issue & batch-issue MUST block with 422 requiresConfirmation unless confirmWarnings=true
+    const singleBlock = await req(`/tax-hub/einvoices/${encodeURIComponent(draftRow.id)}/issue`, 'POST', {}, 422);
+    assert.equal(singleBlock.requiresConfirmation, true);
+    assert.equal(singleBlock.warningCode, 'GENERIC_ITEM_NAME');
+
+    const batchBlock = await req('/tax-hub/einvoices/batch-issue', 'POST', { ids: [draftRow.id] }, 422);
+    assert.equal(batchBlock.requiresConfirmation, true);
+    assert.equal(batchBlock.warningCode, 'GENERIC_ITEM_NAME');
+    assert.equal(createdPayloads.length, 0);
+
+    // Rename draft via normalize-drafts -> generic count becomes 0, then issue succeeds cleanly without confirmWarnings
+    const normRes = await req('/tax-hub/einvoices/normalize-drafts', 'POST', {
+      ids: [draftRow.id],
+      itemName: 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC',
+      itemCode: 'CLOUD_KMC',
+      unit: 'Lần',
+      targetVatRate: 10,
+      replaceGenericItems: true,
+    });
+    assert.equal(normRes.updatedCount, 1);
+    assert.equal(normRes.itemUpdatedCount, 1);
+    assert.equal(normRes.vatRecalculatedCount, 1);
+
+    const scanAfter = await req('/tax-hub/einvoices/pre-issue-check', 'POST', { ids: [draftRow.id] });
+    assert.equal(scanAfter.genericItemCount, 0);
+    assert.equal(scanAfter.requiresConfirmation, false);
+
+    const issuedOk = await req('/tax-hub/einvoices/batch-issue', 'POST', { ids: [draftRow.id] }, 200);
+    assert.equal(issuedOk.issuedCount, 1);
+    assert.equal(createdPayloads.length, 1);
+    assert.equal(createdPayloads[0].items[0].item_name, 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC');
+    assert.equal(createdPayloads[0].items[0].tax_rate, 10);
+
+    // Verify batch-replace forwards custom itemName, itemCode, unit, and targetVatRate
+    const histRow = (await req('/tax-hub/einvoices/unified?search=KIYO-HIST-CLOUD-001&page=1&pageSize=5')).data[0];
+    const batchRep = await req('/tax-hub/einvoices/batch-replace', 'POST', {
+      ids: [histRow.id],
+      reason: 'Cap nhat ten mat hang thuc te',
+      itemName: 'Dịch vụ Cloud VPS KiyoMC 8GB',
+      itemCode: 'VPS_8G',
+      unit: 'Tháng',
+      targetVatRate: 8,
+    }, 200);
+    assert.equal(batchRep.replacedCount, 1);
+    assert.equal(replacePayloads.length, 1);
+    assert.equal(replacePayloads[0].items[0].item_name, 'Dịch vụ Cloud VPS KiyoMC 8GB');
+    assert.equal(replacePayloads[0].items[0].item_code, 'VPS_8G');
+    assert.equal(replacePayloads[0].items[0].unit, 'Tháng');
+    assert.equal(replacePayloads[0].items[0].tax_rate, 8);
+  } finally {
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
+});

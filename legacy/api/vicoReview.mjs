@@ -35,6 +35,17 @@ export const VICO_REVIEW_STATUS = {
   NO_TOOL: 'no_tool',
 };
 
+export function isGenericEInvoiceItemNameForReview(name) {
+  const norm = String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  return ['', 'dich vu cong nghe thong tin', 'hang hoa, dich vu', 'hang hoa dich vu', 'dich vu so', 'nap so du dich vu tra truoc', 'wallet_topup', 'dv01'].includes(norm);
+}
+
 function safeJsonParse(raw, fallback) {
   if (raw && typeof raw === 'object') return raw;
   if (!raw || typeof raw !== 'string') return fallback;
@@ -2334,7 +2345,7 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: 'SELECT id, invoice_series, invoice_number, reference_code, issued_date, total_amount, cqt_code, status, last_error FROM tax_hub_einvoices',
+            keysetBaseSql: 'SELECT id, invoice_series, invoice_number, reference_code, issued_date, total_amount, vat_rate, items_json, cqt_code, status, last_error FROM tax_hub_einvoices',
             keysetIdColumn: 'id',
             countSql: 'SELECT COUNT(*) AS cnt FROM tax_hub_einvoices',
           },
@@ -2361,6 +2372,55 @@ export async function runWorkspaceReview(db, {
       const conflicts = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status === 'needs_reconciliation');
       const errored = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status !== 'needs_reconciliation' && (e.status === 'error' || e.status === 'failed' || e.last_error));
       const issuedNoCqt = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status === 'issued' && !String(e.cqt_code || '').trim());
+      const draftGenericItems = drafts.filter((e) => {
+        const items = safeJsonParse(e.items_json, []);
+        const first = Array.isArray(items) && items[0] ? items[0] : {};
+        return isGenericEInvoiceItemNameForReview(first.item_name || first.name || '');
+      });
+      const issuedGenericItems = outRes.rows.filter((e) => {
+        if (!inDateRange(e.issued_date, range) || e.status !== 'issued') return false;
+        const items = safeJsonParse(e.items_json, []);
+        const first = Array.isArray(items) && items[0] ? items[0] : {};
+        return isGenericEInvoiceItemNameForReview(first.item_name || first.name || '');
+      });
+
+      if (draftGenericItems.length > 0) {
+        findings.push(makeFinding({
+          id: 'einv-draft-generic-item',
+          ruleId: 'EINV_DRAFT_GENERIC_ITEM_NAME',
+          group: meta.key,
+          severity: 'urgent',
+          title: `${draftGenericItems.length} hóa đơn nháp đang ghi tên hàng hóa mặc định chung chung`,
+          refCode: draftGenericItems.slice(0, 3).map((e) => e.reference_code || e.invoice_number).join(', '),
+          relatedCodes: draftGenericItems.slice(0, 10).map((e) => e.reference_code || e.invoice_number),
+          documentCount: draftGenericItems.length,
+          date: draftGenericItems[0]?.issued_date,
+          amountVnd: draftGenericItems.reduce((s, e) => s + Number(e.total_amount || 0), 0),
+          source: 'tax_hub_einvoices',
+          reason: 'Các bản nháp dùng tên mặc định ("Dịch vụ công nghệ thông tin" hoặc "Dịch vụ số") dễ sai mặt hàng và thuế suất khi gửi CQT.',
+          action: 'Sửa tên hàng hóa, dịch vụ đúng sản phẩm thực tế và kiểm tra lại thuế suất 8% hoặc 10% trước khi bấm Phát hành.',
+          route: '/admin/finance/e-invoice/list',
+        }));
+      }
+
+      if (issuedGenericItems.length > 0) {
+        findings.push(makeFinding({
+          id: 'einv-issued-generic-item',
+          ruleId: 'EINV_ISSUED_GENERIC_ITEM_NAME',
+          group: meta.key,
+          severity: 'urgent',
+          title: `${issuedGenericItems.length} hóa đơn đã phát hành mang tên mặc định "Dịch vụ công nghệ thông tin" cần rà soát`,
+          refCode: issuedGenericItems.slice(0, 3).map((e) => e.invoice_number || e.reference_code).join(', '),
+          relatedCodes: issuedGenericItems.slice(0, 10).map((e) => e.invoice_number || e.reference_code),
+          documentCount: issuedGenericItems.length,
+          date: issuedGenericItems[0]?.issued_date,
+          amountVnd: issuedGenericItems.reduce((s, e) => s + Number(e.total_amount || 0), 0),
+          source: 'tax_hub_einvoices',
+          reason: 'Hóa đơn đã cấp mã CQT không được sửa trực tiếp; nếu sai tên hàng hóa hoặc thuế suất cần lập hóa đơn Điều chỉnh hoặc Thay thế theo quy định.',
+          action: 'Mở danh sách Hóa đơn điện tử, kiểm tra mẫu số/thuế suất và lập Thay thế hoặc Điều chỉnh cho các hóa đơn sai tên hàng hóa.',
+          route: '/admin/finance/e-invoice/list',
+        }));
+      }
 
       if (conflicts.length > 0) {
         findings.push(makeFinding({

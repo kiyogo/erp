@@ -1414,6 +1414,170 @@ function serializeEInvoiceRow(row) {
   };
 }
 
+export const GENERIC_EINVOICE_ITEM_NAME_NORMS = new Set([
+  '',
+  'dich vu cong nghe thong tin',
+  'hang hoa, dich vu',
+  'hang hoa dich vu',
+  'dich vu so',
+  'nap so du dich vu tra truoc',
+  'wallet_topup',
+  'dv01',
+]);
+
+export function isGenericEInvoiceItemName(name) {
+  const norm = normalizePlainVi(name).replace(/\s+/g, ' ').trim();
+  return GENERIC_EINVOICE_ITEM_NAME_NORMS.has(norm);
+}
+
+export function extractPrimaryEInvoiceItem(rowOrItem) {
+  const items = Array.isArray(rowOrItem?.items)
+    ? rowOrItem.items
+    : safeJsonParse(rowOrItem?.items_json, []);
+  const first = Array.isArray(items) && items.length > 0 && items[0] && typeof items[0] === 'object' ? items[0] : {};
+  const itemName = String(first.item_name || first.name || '').trim();
+  const itemCode = String(first.item_code || first.code || '').trim();
+  const unit = String(first.unit || '').trim();
+  const vatRaw = first.tax_rate ?? first.vat_rate ?? first.vatRate ?? rowOrItem?.vatRate ?? rowOrItem?.vat_rate ?? 0;
+  const vatRate = Number.isFinite(Number(vatRaw)) ? Number(vatRaw) : 0;
+  return {
+    itemName,
+    itemCode,
+    unit,
+    vatRate,
+    itemCount: Array.isArray(items) ? items.length : 0,
+  };
+}
+
+export function buildEInvoiceItemBaselineAndSuggestions(issuedRows = [], policy = null, sepayCfg = null) {
+  const specificStats = new Map();
+  let issuedGenericCount = 0;
+  let issuedSpecificCount = 0;
+
+  for (const r of issuedRows) {
+    const status = String(r?.status || '').toLowerCase();
+    if (!['issued', 'adjusted'].includes(status)) continue;
+    const primary = extractPrimaryEInvoiceItem(r);
+    if (isGenericEInvoiceItemName(primary.itemName)) {
+      issuedGenericCount += 1;
+      continue;
+    }
+    issuedSpecificCount += 1;
+    const key = `${normalizePlainVi(primary.itemName)}::${primary.vatRate}`;
+    const existing = specificStats.get(key) || {
+      itemName: primary.itemName,
+      itemCode: primary.itemCode || 'DV1',
+      unit: primary.unit || 'Lần',
+      vatRate: primary.vatRate,
+      count: 0,
+      lastIssuedDate: '',
+    };
+    existing.count += 1;
+    const d = String(r?.issued_date || r?.issuedDate || r?.created_at || r?.createdAt || '');
+    if (d > existing.lastIssuedDate) {
+      existing.lastIssuedDate = d;
+      if (primary.itemCode) existing.itemCode = primary.itemCode;
+      if (primary.unit) existing.unit = primary.unit;
+    }
+    specificStats.set(key, existing);
+  }
+
+  const rankedSpecific = [...specificStats.values()].sort((a, b) => (b.count - a.count) || b.lastIssuedDate.localeCompare(a.lastIssuedDate));
+  const dominantSpecificItem = rankedSpecific[0] || null;
+
+  const suggestions = [];
+  const seenNames = new Set();
+  for (const s of rankedSpecific.slice(0, 10)) {
+    const norm = normalizePlainVi(s.itemName);
+    if (!norm || seenNames.has(norm)) continue;
+    seenNames.add(norm);
+    suggestions.push({ ...s, source: 'historical_issued' });
+  }
+  const catalogList = Array.isArray(policy?.serviceCatalog) ? policy.serviceCatalog : [];
+  for (const svc of catalogList) {
+    if (svc?.active === false || svc?.isPassthrough) continue;
+    const name = String(svc?.name || '').trim();
+    const norm = normalizePlainVi(name);
+    if (!name || isGenericEInvoiceItemName(name) || seenNames.has(norm)) continue;
+    seenNames.add(norm);
+    const resolved = resolveVatRateForService(svc.code, todayVietnamIso(), policy);
+    suggestions.push({
+      itemName: name,
+      itemCode: String(svc.code || 'DV1'),
+      unit: String(svc.unit || 'Lần'),
+      vatRate: Number(resolved?.vatRate ?? 10),
+      count: 0,
+      lastIssuedDate: '',
+      source: 'service_catalog',
+    });
+  }
+  const cfgName = String(sepayCfg?.einvoiceDefaultItemName || '').trim();
+  if (cfgName && !isGenericEInvoiceItemName(cfgName) && !seenNames.has(normalizePlainVi(cfgName))) {
+    suggestions.unshift({
+      itemName: cfgName,
+      itemCode: String(sepayCfg?.einvoiceDefaultItemCode || 'DV01'),
+      unit: String(sepayCfg?.einvoiceDefaultUnit || 'Lần'),
+      vatRate: sepayCfg?.einvoiceDefaultVatRate !== null && sepayCfg?.einvoiceDefaultVatRate !== undefined ? Number(sepayCfg.einvoiceDefaultVatRate) : 10,
+      count: 0,
+      lastIssuedDate: '',
+      source: 'sepay_default',
+    });
+  }
+
+  return {
+    dominantSpecificItem,
+    issuedGenericCount,
+    issuedSpecificCount,
+    suggestions,
+  };
+}
+
+export function inspectEInvoiceComplianceWarnings(rowOrItem, { historicalBaseline = null } = {}) {
+  const primary = extractPrimaryEInvoiceItem(rowOrItem);
+  const generic = isGenericEInvoiceItemName(primary.itemName);
+  const warnings = [];
+  const dom = historicalBaseline?.dominantSpecificItem || null;
+
+  if (generic) {
+    warnings.push({
+      code: 'GENERIC_ITEM_NAME',
+      severity: 'warning',
+      message: `Tên hàng hóa đang dùng giá trị mặc định chung chung ("${primary.itemName || 'Trống'}"). Cần sửa đúng tên sản phẩm, dịch vụ thực tế trước khi phát hành CQT.`,
+    });
+    if (dom && dom.itemName) {
+      warnings.push({
+        code: 'ITEM_DIFFERS_FROM_DOMINANT',
+        severity: 'warning',
+        message: `Khác với mặt hàng doanh nghiệp hay xuất gần nhất ("${dom.itemName}", VAT ${dom.vatRate}%).`,
+      });
+    }
+  }
+
+  if (dom && Number(primary.vatRate) !== Number(dom.vatRate) && ['draft', 'failed'].includes(String(rowOrItem?.status || '').toLowerCase())) {
+    warnings.push({
+      code: 'VAT_RATE_DIFFERS_FROM_HISTORICAL',
+      severity: 'warning',
+      message: `Thuế suất đang là ${primary.vatRate}%, khác với mức phổ biến gần đây (${dom.vatRate}% cho "${dom.itemName}"). Hãy kiểm tra lại theo NĐ 174/2025/NĐ-CP.`,
+    });
+  }
+
+  return {
+    primaryItemName: primary.itemName || 'Chưa có tên hàng hóa',
+    primaryItemCode: primary.itemCode,
+    primaryUnit: primary.unit,
+    primaryVatRate: primary.vatRate,
+    hasGenericItemName: generic,
+    itemWarnings: warnings,
+  };
+}
+
+async function getHistoricalIssuedBaseline(policy = null, sepayCfg = null) {
+  const rows = await db.prepare(
+    "SELECT status, vat_rate, items_json, issued_date, created_at FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC, created_at DESC LIMIT 600",
+  ).all();
+  return buildEInvoiceItemBaselineAndSuggestions(rows, policy, sepayCfg);
+}
+
 async function readRawBody(request, maxBytes = 10 * 1024 * 1024) {
   const chunks = [];
   let total = 0;
@@ -7589,10 +7753,14 @@ export async function handleTaxHubRequest({
     const dedupByRef = new Map();
     let deduplicatedCount = 0;
 
+    const sepayCfg = await getSePayConfigInternal().catch(() => null);
+    const historicalBaseline = buildEInvoiceItemBaselineAndSuggestions(thRows, policy, sepayCfg);
+
     for (const row of thRows) {
       const serialized = serializeEInvoiceRow(row);
       const ev = (serialized.eventId && eventById.get(serialized.eventId)) || eventByEinvoiceId.get(serialized.id) || null;
       const dims = deriveSyncedDimensions(serialized, ev);
+      const itemCheck = inspectEInvoiceComplianceWarnings(serialized, { historicalBaseline });
       const item = {
         ...serialized,
         canonicalId: `th:${serialized.id}`,
@@ -7601,6 +7769,7 @@ export async function handleTaxHubRequest({
         taxHubId: serialized.id,
         internalKey: '',
         ...dims,
+        ...itemCheck,
       };
       canonicalList.push(item);
       if (serialized.cqtCode) dedupByCqt.set(String(serialized.cqtCode).trim().toLowerCase(), item);
@@ -7950,6 +8119,9 @@ export async function handleTaxHubRequest({
       ? filtered.slice(offset, offset + pageSize)
       : filtered.slice(0, pageSize);
 
+    const draftGenericItemCount = canonicalList.filter((item) => ['draft', 'failed'].includes(item.status) && item.hasGenericItemName).length;
+    const issuedGenericItemCount = canonicalList.filter((item) => ['issued', 'adjusted'].includes(item.status) && item.hasGenericItemName).length;
+
     sendJson(response, 200, {
       data: pagedData,
       pagination: {
@@ -7961,6 +8133,14 @@ export async function handleTaxHubRequest({
       totals,
       filteredTotals,
       availableAppCodes,
+      warningSummary: {
+        draftGenericItemCount,
+        issuedGenericItemCount,
+        sepayDefaultIsGeneric: isGenericEInvoiceItemName(sepayCfg?.einvoiceDefaultItemName || ''),
+        sepayDefaultItemName: sepayCfg?.einvoiceDefaultItemName || '',
+        dominantSpecificItem: historicalBaseline.dominantSpecificItem,
+        suggestions: historicalBaseline.suggestions,
+      },
     });
     return true;
   }
@@ -8355,18 +8535,30 @@ export async function handleTaxHubRequest({
     const body = parseJsonOrThrow(await readRawBody(request));
     const dryRun = Boolean(body.dryRun);
     const appCode = String(body.appCode || '').trim();
-    const targetVatRate = body.targetVatRate === null || body.targetVatRate === false || body.targetVatRate === undefined
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 200) : [];
+    const targetVatRate = body.targetVatRate === null || body.targetVatRate === false || body.targetVatRate === undefined || body.targetVatRate === '' || body.targetVatRate === 'keep'
       ? null
       : (Number.isFinite(Number(body.targetVatRate)) ? Number(body.targetVatRate) : null);
+    const customItemName = String(body.itemName || '').trim();
+    const customItemCode = String(body.itemCode || '').trim();
+    const customUnit = String(body.unit || '').trim();
+    const replaceGenericItems = Boolean(body.replaceGenericItems || customItemName);
     // TUYỆT ĐỐI CHỈ chuẩn hóa bản nháp chưa phát hành (draft/failed) - không chạm hóa đơn đã phát hành hay XML đã ký.
-    const where = ["status IN ('draft', 'failed')"];
-    const params = [];
-    if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
-    const rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY created_at DESC`).all(...params);
+    let rows;
+    if (ids.length > 0) {
+      const placeholders = ids.map(() => '?').join(',');
+      rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE id IN (${placeholders}) AND status IN ('draft', 'failed') ORDER BY created_at DESC`).all(...ids);
+    } else {
+      const where = ["status IN ('draft', 'failed')"];
+      const params = [];
+      if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
+      rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY created_at DESC`).all(...params);
+    }
     const ts = nowIso();
     let updatedCount = 0;
     let unchangedCount = 0;
     let vatRecalculatedCount = 0;
+    let itemUpdatedCount = 0;
     for (const r of rows) {
       const curBuyer = safeJsonParse(r.buyer_json, {});
       const normalized = resolveCompliantEInvoiceBuyer(curBuyer, {
@@ -8382,19 +8574,30 @@ export async function handleTaxHubRequest({
       const shouldRecalcVat = targetVatRate !== null && nextVatRate !== targetVatRate && totalAmt > 0;
       if (shouldRecalcVat) {
         nextVatRate = targetVatRate;
-        nextSubtotal = Math.round(totalAmt / (1 + nextVatRate / 100));
+        nextSubtotal = nextVatRate > 0 ? Math.round(totalAmt / (1 + nextVatRate / 100)) : totalAmt;
         nextVatAmount = totalAmt - nextSubtotal;
       }
+      let rowItemChanged = false;
       const normalizedItems = Array.isArray(curItems) ? curItems.map((it) => {
         const curName = String(it?.name || it?.item_name || '').trim();
         let nextItem = { ...it };
-        if (['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP', ''].includes(curName)) {
+        if (customItemName && (replaceGenericItems ? isGenericEInvoiceItemName(curName) || ids.length > 0 : false)) {
+          nextItem = {
+            ...nextItem,
+            name: customItemName,
+            item_name: customItemName,
+            ...(customItemCode ? { item_code: customItemCode } : {}),
+            ...(customUnit ? { unit: customUnit } : {}),
+          };
+          if (curName !== customItemName) rowItemChanged = true;
+        } else if (['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP', ''].includes(curName)) {
           const betterName = curName || 'Dịch vụ công nghệ thông tin';
           nextItem = { ...nextItem, name: betterName, ...(nextItem.item_name ? { item_name: betterName } : {}) };
+          if (curName !== betterName) rowItemChanged = true;
         }
         if (shouldRecalcVat) {
           const lineTotal = curItems.length === 1 ? totalAmt : Math.round(Number(it?.total_amount ?? ((Number(it?.amount || 0)) + Number(it?.tax_amount || 0))));
-          const lineSub = curItems.length === 1 ? nextSubtotal : Math.round(lineTotal / (1 + nextVatRate / 100));
+          const lineSub = curItems.length === 1 ? nextSubtotal : (nextVatRate > 0 ? Math.round(lineTotal / (1 + nextVatRate / 100)) : lineTotal);
           const lineTax = lineTotal - lineSub;
           const qty = Math.max(1, Number(it?.quantity || 1));
           nextItem = {
@@ -8418,15 +8621,104 @@ export async function handleTaxHubRequest({
       }
       updatedCount += 1;
       if (shouldRecalcVat) vatRecalculatedCount += 1;
+      if (rowItemChanged) itemUpdatedCount += 1;
       if (!dryRun) {
         await db.prepare('UPDATE tax_hub_einvoices SET buyer_json = ?, items_json = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ? AND status IN (\'draft\', \'failed\')')
           .run(JSON.stringify(normalized), JSON.stringify(normalizedItems), nextSubtotal, nextVatRate, nextVatAmount, ts, r.id);
       }
     }
     if (!dryRun && updatedCount > 0) {
-      await recordAuditEvent(actor.id, 'tax_hub.einvoice.normalize_drafts', 'tax_hub_einvoices', appCode || 'all', { updatedCount, unchangedCount, vatRecalculatedCount, targetVatRate });
+      await recordAuditEvent(actor.id, 'tax_hub.einvoice.normalize_drafts', 'tax_hub_einvoices', appCode || 'all', {
+        updatedCount,
+        unchangedCount,
+        vatRecalculatedCount,
+        itemUpdatedCount,
+        targetVatRate,
+        customItemName: customItemName || undefined,
+      });
     }
-    sendJson(response, 200, { dryRun, totalScanned: rows.length, updatedCount, unchangedCount, vatRecalculatedCount });
+    sendJson(response, 200, { dryRun, totalScanned: rows.length, updatedCount, unchangedCount, vatRecalculatedCount, itemUpdatedCount });
+    return true;
+  }
+
+  async function runPreIssueComplianceScan({ ids = [], appCode = '', limit = 50, rowsOverride = null } = {}) {
+    const cfg = await getSePayConfigInternal();
+    const historicalBaseline = await getHistoricalIssuedBaseline(policy, cfg);
+    let rows = rowsOverride;
+    if (!rows) {
+      if (ids.length > 0) {
+        const placeholders = ids.map(() => '?').join(',');
+        rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE id IN (${placeholders}) AND status IN ('draft', 'failed') ORDER BY created_at DESC`).all(...ids);
+      } else {
+        const where = ["status IN ('draft', 'failed')"];
+        const params = [];
+        if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
+        rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`).all(...params, limit);
+      }
+    }
+    const vatCounts = new Map();
+    const itemCounts = new Map();
+    const candidateDetails = [];
+    let genericItemCount = 0;
+    let vatMismatchCount = 0;
+    const summaryWarningsMap = new Map();
+
+    for (const r of rows) {
+      const check = inspectEInvoiceComplianceWarnings(r, { historicalBaseline });
+      const buyer = safeJsonParse(r.buyer_json, {});
+      if (check.hasGenericItemName) genericItemCount += 1;
+      if (check.itemWarnings.some((w) => w.code === 'VAT_RATE_DIFFERS_FROM_HISTORICAL')) vatMismatchCount += 1;
+      for (const w of check.itemWarnings) {
+        if (!summaryWarningsMap.has(w.code)) summaryWarningsMap.set(w.code, w.message);
+      }
+      vatCounts.set(check.primaryVatRate, (vatCounts.get(check.primaryVatRate) || 0) + 1);
+      const itemKey = `${check.primaryItemName}::${check.primaryVatRate}`;
+      const existingItem = itemCounts.get(itemKey) || {
+        itemName: check.primaryItemName,
+        itemCode: check.primaryItemCode,
+        unit: check.primaryUnit,
+        vatRate: check.primaryVatRate,
+        isGeneric: check.hasGenericItemName,
+        count: 0,
+      };
+      existingItem.count += 1;
+      itemCounts.set(itemKey, existingItem);
+      candidateDetails.push({
+        id: r.id,
+        referenceCode: r.reference_code,
+        issuedDate: r.issued_date,
+        totalAmount: Number(r.total_amount || 0),
+        buyerName: String(buyer?.name || 'Bán cho người tiêu dùng'),
+        primaryItemName: check.primaryItemName,
+        primaryItemCode: check.primaryItemCode,
+        primaryUnit: check.primaryUnit,
+        primaryVatRate: check.primaryVatRate,
+        hasGenericItemName: check.hasGenericItemName,
+        warnings: check.itemWarnings,
+      });
+    }
+
+    return {
+      totalCandidates: rows.length,
+      genericItemCount,
+      vatMismatchCount,
+      requiresConfirmation: genericItemCount > 0 || vatMismatchCount > 0,
+      dominantSpecificItem: historicalBaseline.dominantSpecificItem,
+      suggestions: historicalBaseline.suggestions,
+      vatDistribution: [...vatCounts.entries()].map(([vatRate, count]) => ({ vatRate, count })).sort((a, b) => b.count - a.count),
+      itemDistribution: [...itemCounts.values()].sort((a, b) => b.count - a.count),
+      warnings: [...summaryWarningsMap.values()],
+      sampleCandidates: candidateDetails.slice(0, 20),
+    };
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/pre-issue-check') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 100) : [];
+    const appCode = String(body.appCode || '').trim();
+    const limit = Math.min(100, Math.max(1, Number(body.limit || 50)));
+    const scan = await runPreIssueComplianceScan({ ids, appCode, limit });
+    sendJson(response, 200, scan);
     return true;
   }
 
@@ -8456,6 +8748,19 @@ export async function handleTaxHubRequest({
       const params = [];
       if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
       rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`).all(...params, limit);
+    }
+    const issuableRows = rows.filter((r) => ['draft', 'failed'].includes(r.status));
+    if (!body.confirmWarnings && issuableRows.length > 0) {
+      const scan = await runPreIssueComplianceScan({ rowsOverride: issuableRows });
+      if (scan.genericItemCount > 0) {
+        sendJson(response, 422, {
+          requiresConfirmation: true,
+          warningCode: 'GENERIC_ITEM_NAME',
+          message: `Cảnh báo: Có ${scan.genericItemCount}/${issuableRows.length} hóa đơn nháp đang ghi tên hàng hóa mặc định chung chung (ví dụ "${scan.sampleCandidates.find((c) => c.hasGenericItemName)?.primaryItemName || 'Dịch vụ công nghệ thông tin'}"). Vui lòng sửa sang tên sản phẩm, dịch vụ thực tế hoặc xác nhận đồng ý trước khi phát hành CQT.`,
+          preIssueCheck: scan,
+        });
+        return true;
+      }
     }
     const ts = nowIso();
     let issuedCount = 0;
@@ -8647,7 +8952,10 @@ export async function handleTaxHubRequest({
       return true;
     }
     const reason = String(body.reason || '').trim();
-    const targetVatRate = body.targetVatRate === undefined || body.targetVatRate === null ? 10 : Number(body.targetVatRate);
+    const targetVatRate = body.targetVatRate === undefined || body.targetVatRate === null || body.targetVatRate === '' ? 10 : Number(body.targetVatRate);
+    const overrideItemName = String(body.itemName || '').trim();
+    const overrideItemCode = String(body.itemCode || '').trim();
+    const overrideUnit = String(body.unit || '').trim();
     const placeholders = ids.map(() => '?').join(',');
     const rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE id IN (${placeholders}) ORDER BY created_at ASC`).all(...ids);
     const ts = nowIso();
@@ -8664,7 +8972,19 @@ export async function handleTaxHubRequest({
           results.push({ id: row.id, referenceCode: row.reference_code, ok: false, status: 'skipped', message: 'Chỉ thay thế được hóa đơn ở trạng thái đã phát hành.' });
           continue;
         }
-        const res = await replaceTaxHubEInvoiceRow({ row, client, settings, policy, cfg, reason, targetVatRate, ts });
+        const res = await replaceTaxHubEInvoiceRow({
+          row,
+          client,
+          settings,
+          policy,
+          cfg,
+          reason,
+          targetVatRate,
+          itemName: overrideItemName,
+          itemCode: overrideItemCode,
+          unit: overrideUnit,
+          ts,
+        });
         if (res.ok) {
           replacedCount += 1;
           tickEInvoiceJob({ ok: true });
@@ -9230,6 +9550,19 @@ export async function handleTaxHubRequest({
 
     let row = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(rowId);
     if (body.issueNow) {
+      if (!body.confirmWarnings) {
+        const scan = await runPreIssueComplianceScan({ rowsOverride: [row] });
+        if (scan.genericItemCount > 0) {
+          sendJson(response, 422, {
+            requiresConfirmation: true,
+            warningCode: 'GENERIC_ITEM_NAME',
+            message: `Cảnh báo: Tên hàng hóa đang ở dạng mặc định chung chung ("${scan.sampleCandidates[0]?.primaryItemName || 'Dịch vụ công nghệ thông tin'}"). Vui lòng nhập đúng tên hàng hóa, dịch vụ hoặc xác nhận trước khi phát hành CQT.`,
+            preIssueCheck: scan,
+            invoice: serializeEInvoiceRow(row),
+          });
+          return true;
+        }
+      }
       const client = createSePayEInvoiceClient({
         environment: cfg.einvoiceEnvironment,
         clientId: cfg.einvoiceClientId,
@@ -9538,6 +9871,18 @@ export async function handleTaxHubRequest({
         sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
         return true;
       }
+      if (!body.isDraft && !body.confirmWarnings) {
+        const scan = await runPreIssueComplianceScan({ rowsOverride: [row] });
+        if (scan.genericItemCount > 0) {
+          sendJson(response, 422, {
+            requiresConfirmation: true,
+            warningCode: 'GENERIC_ITEM_NAME',
+            message: `Cảnh báo: Hóa đơn ${row.reference_code} đang dùng tên hàng hóa mặc định chung chung ("${scan.sampleCandidates[0]?.primaryItemName || 'Dịch vụ công nghệ thông tin'}"). Vui lòng sửa tên hàng hóa đúng thực tế hoặc xác nhận đồng ý trước khi phát hành CQT.`,
+            preIssueCheck: scan,
+          });
+          return true;
+        }
+      }
       const res = await issueTaxHubEInvoiceRow({
         row,
         client,
@@ -9573,6 +9918,18 @@ export async function handleTaxHubRequest({
       if (!settings.providerAccountId) {
         sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
         return true;
+      }
+      if (!body.isDraft && !body.confirmWarnings) {
+        const scan = await runPreIssueComplianceScan({ rowsOverride: [row] });
+        if (scan.genericItemCount > 0) {
+          sendJson(response, 422, {
+            requiresConfirmation: true,
+            warningCode: 'GENERIC_ITEM_NAME',
+            message: `Cảnh báo: Hóa đơn ${row.reference_code} đang dùng tên hàng hóa mặc định chung chung ("${scan.sampleCandidates[0]?.primaryItemName || 'Dịch vụ công nghệ thông tin'}"). Vui lòng sửa tên hàng hóa đúng thực tế hoặc xác nhận đồng ý trước khi phát hành CQT.`,
+            preIssueCheck: scan,
+          });
+          return true;
+        }
       }
       const targetVatRate = body.targetVatRate === undefined || body.targetVatRate === null || body.targetVatRate === ''
         ? Number(row.vat_rate ?? 10)
