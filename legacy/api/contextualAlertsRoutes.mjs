@@ -7,6 +7,10 @@ import {
   resolveOrDismissAlert,
   validateInlineContext,
 } from './contextualAlertsEngine.mjs';
+import {
+  buildAlertPrefill,
+  executeAlertQuickResolve,
+} from './alertQuickResolveEngine.mjs';
 
 async function resolveActorAlertScope(actor) {
   if (!actor) return { allowedModules: new Set(), allowedShopIds: new Set(['__none__']) };
@@ -30,14 +34,21 @@ async function resolveActorAlertScope(actor) {
       .get(String(actor.role_code).toUpperCase()).catch(() => null);
     const perms = roleRow ? safeJsonParse(roleRow.payload_json, {}).permissions || {} : {};
     if (perms.finance?.read) {
-      for (const m of ['einvoices', 'cash', 'bank', 'receivables', 'payables', 'purchasing', 'inventory', 'assets']) {
+      for (const m of ['einvoices', 'cash', 'bank', 'sales', 'receivables', 'payables', 'purchasing', 'inventory', 'assets', 'ledger', 'tax', 'loans', 'advances', 'prepaid', 'budget', 'digital_signature']) {
         allowedModules.add(m);
       }
     }
     if (perms.hr?.read) {
-      allowedModules.add('hr');
-      allowedModules.add('contracts');
+      for (const m of ['hr', 'contracts', 'attendance', 'proposals']) allowedModules.add(m);
     }
+    if (perms.crm?.read) allowedModules.add('crm');
+    if (perms.plans?.read || perms.tasks?.read) {
+      allowedModules.add('tasks');
+      allowedModules.add('plans');
+    }
+    if (perms.documents?.read) allowedModules.add('documents');
+    if (perms.workflows?.read) allowedModules.add('workflows');
+    if (perms.tickets?.read) allowedModules.add('tickets');
     if (perms.insurance?.read || perms.hr?.read) allowedModules.add('insurance');
     if (perms.finance?.read || perms.hr?.read) allowedModules.add('payroll');
     if (perms.contracts?.read || perms.documents?.read) allowedModules.add('contracts');
@@ -117,6 +128,29 @@ export async function handleContextualAlertsRequest({
     if (method === 'GET' && resource === '/alerts/exceptions') {
       const rows = await db.prepare('SELECT * FROM alert_exceptions ORDER BY created_at DESC LIMIT 200').all();
       sendJson(response, 200, { exceptions: rows });
+      return true;
+    }
+
+    const prefillMatch = /^\/alerts\/([^/]+)\/prefill$/.exec(resource);
+    if (method === 'GET' && prefillMatch) {
+      const alertId = decodeURIComponent(prefillMatch[1]);
+      const data = await buildAlertPrefill(db, alertId);
+      sendJson(response, 200, data);
+      return true;
+    }
+
+    const quickResolveMatch = /^\/alerts\/([^/]+)\/quick-resolve$/.exec(resource);
+    if (method === 'POST' && quickResolveMatch) {
+      const alertId = decodeURIComponent(quickResolveMatch[1]);
+      const body = await readJson(request).catch(() => ({}));
+      const result = await executeAlertQuickResolve(db, {
+        alertId,
+        dialogKind: body?.dialogKind || '',
+        values: body?.values || {},
+        actor,
+        recordAuditEvent,
+      });
+      sendJson(response, 200, result);
       return true;
     }
 

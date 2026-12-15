@@ -379,6 +379,19 @@ export async function evaluateContextualAlerts(dbConn = db, {
     proposalRows,
     leaveRows,
     docArchiveRows,
+    loanRows,
+    advanceRows,
+    prepaidRows,
+    budgetRows,
+    certRows,
+    depreciationRows,
+    maintenanceRows,
+    bankAccountRows,
+    ticketRows,
+    workflowReqRows,
+    milestoneRows,
+    backupRows,
+    companyProfileRow,
     existingAlerts,
   ] = await Promise.all([
     dbConn.prepare('SELECT * FROM finance_documents').all(),
@@ -391,18 +404,31 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare('SELECT * FROM finance_input_einvoices').all(),
     dbConn.prepare('SELECT * FROM contracts').all(),
     dbConn.prepare('SELECT * FROM employee_profiles').all(),
-    dbConn.prepare('SELECT id, name, email, is_active FROM users').all(),
+    dbConn.prepare('SELECT id, name, email, role, is_active FROM users').all(),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('hr_insurance', 'insurance_participants', 'insurance_records')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'payroll'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all().catch(() => []),
-    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_inventory_movements', 'finance_warehouse_movements')").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_inventory_movements', 'finance_warehouse_movements', 'finance_inventory_transactions')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []),
     dbConn.prepare('SELECT id, code, name, status, default_item_name FROM shop_sources').all().catch(() => []),
     dbConn.prepare('SELECT id, name, contact_type, tax_code, phone, email FROM crm_contacts').all().catch(() => []),
     dbConn.prepare('SELECT id, title, status, due_date, assignee_id FROM tasks').all().catch(() => []),
-    dbConn.prepare('SELECT id, title, status, created_at FROM proposals').all().catch(() => []),
-    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('attendance_leave_requests', 'attendance_overtime_requests')").all().catch(() => []),
+    dbConn.prepare('SELECT id, title, status, created_at FROM employee_proposals').all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('attendance_leave_requests', 'attendance_overtime_requests', 'attendance_overtime', 'attendance_explanations')").all().catch(() => []),
     dbConn.prepare('SELECT id, title, status FROM documents').all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_loans'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_advances'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_budgets'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_digital_signatures'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_depreciations'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_maintenances'").all().catch(() => []),
+    dbConn.prepare('SELECT id, bank_name, account_number, account_holder, ledger_account_code, status FROM finance_bank_accounts').all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('tickets', 'ticket_incidents')").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('workflow_requests', 'business_travels')").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('plan_milestones', 'plan_items')").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json, created_at FROM collection_records WHERE scope = 'admin_backups'").all().catch(() => []),
+    dbConn.prepare("SELECT value_json FROM kv_store WHERE key = 'company_profile' LIMIT 1").get().catch(() => null),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
   ]);
 
@@ -1395,6 +1421,473 @@ export async function evaluateContextualAlerts(dbConn = db, {
       actualAmount: 0,
       varianceAmount: 0,
     });
+  }
+
+  // I1. Loans overdue or due within 14 days
+  const soon14 = new Date(Date.now() + (14 * 86400000) + (7 * 3600000)).toISOString().slice(0, 10);
+  const dueLoans = (loanRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    if (st.includes('tất toán') || st.includes('hủy') || st.includes('closed')) return false;
+    const rem = toVndInt(p.remainingAmount ?? p.principal ?? p.amount ?? 0);
+    const due = String(p.maturityDate || p.dueDate || p.nextPaymentDate || '').slice(0, 10);
+    return rem > 0 && Boolean(due && /^\d{4}-\d{2}-\d{2}$/.test(due) && due <= soon14);
+  });
+  if (dueLoans.length > 0) {
+    const totalAmt = dueLoans.reduce((s, r) => {
+      const p = safeJsonParse(r.payload_json, {});
+      return s + toVndInt(p.remainingAmount ?? p.principal ?? p.amount ?? 0);
+    }, 0);
+    addDetected({
+      ruleKey: 'LOAN_OVERDUE_OR_DUE_SOON:loans',
+      alertCode: 'LOAN_OVERDUE_OR_DUE_SOON',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'loans',
+      entityType: 'workflow_summary',
+      entityId: 'loans_due',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${dueLoans.length} khoản vay quá hạn hoặc sắp đến hạn thanh toán`,
+      message: `Tổng dư nợ cần theo dõi ${totalAmt.toLocaleString('vi-VN')} đ. Hãy ghi nhận trả nợ hoặc gia hạn khế ước vay kịp thời.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/loans' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // I2. Employee advances overdue / unsettled
+  const overdueAdvances = (advanceRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    if (st.includes('đã hoàn') || st.includes('hoàn thành') || st.includes('hủy')) return false;
+    const rem = toVndInt(p.remainingAmount ?? p.amount ?? 0);
+    const due = String(p.dueDate || p.settlementDeadline || '').slice(0, 10);
+    return rem > 0 && (!due || due <= today);
+  });
+  if (overdueAdvances.length > 0) {
+    const totalAmt = overdueAdvances.reduce((s, r) => {
+      const p = safeJsonParse(r.payload_json, {});
+      return s + toVndInt(p.remainingAmount ?? p.amount ?? 0);
+    }, 0);
+    addDetected({
+      ruleKey: 'ADVANCE_OVERDUE_UNSETTLED:advances',
+      alertCode: 'ADVANCE_OVERDUE_UNSETTLED',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'advances',
+      entityType: 'workflow_summary',
+      entityId: 'advances_overdue',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${overdueAdvances.length} khoản tạm ứng nhân viên chưa hoàn ứng hoặc quá hạn`,
+      message: `Tổng số dư tạm ứng TK 141 đang treo ${totalAmt.toLocaleString('vi-VN')} đ cần làm thủ tục hoàn ứng hoặc quyết toán chứng từ.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/advances' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // I3. Prepaid expenses pending current-month allocation
+  const currentMonth = today.slice(0, 7);
+  const pendingPrepaid = (prepaidRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    if (st.includes('hết') || st.includes('hủy') || st.includes('ngừng')) return false;
+    const rem = toVndInt(p.remainingAmount ?? p.amount ?? p.totalAmount ?? 0);
+    return rem > 0 && String(p.lastAllocatedPeriod || '') !== currentMonth;
+  });
+  if (pendingPrepaid.length > 0) {
+    const totalRem = pendingPrepaid.reduce((s, r) => {
+      const p = safeJsonParse(r.payload_json, {});
+      return s + toVndInt(p.remainingAmount ?? p.amount ?? p.totalAmount ?? 0);
+    }, 0);
+    addDetected({
+      ruleKey: 'PREPAID_PENDING_ALLOCATION:prepaid',
+      alertCode: 'PREPAID_PENDING_ALLOCATION',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'prepaid',
+      entityType: 'workflow_summary',
+      entityId: 'prepaid_pending',
+      severity: 'info',
+      surfaceLevel: 'banner',
+      title: `${pendingPrepaid.length} khoản chi phí trả trước TK 242 chưa phân bổ kỳ ${currentMonth}`,
+      message: `Tổng giá trị còn lại ${totalRem.toLocaleString('vi-VN')} đ cần chạy phân bổ chi phí vào kỳ hiện tại.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/prepaid-expenses' },
+      expectedAmount: totalRem,
+      actualAmount: 0,
+      varianceAmount: totalRem,
+    });
+  }
+
+  // I4. Budget overrun
+  const overrunBudgets = (budgetRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const planned = toVndInt(p.plannedAmount ?? p.amount ?? 0);
+    const actual = toVndInt(p.actualAmount ?? p.spent ?? 0);
+    return planned > 0 && actual > planned;
+  });
+  if (overrunBudgets.length > 0) {
+    const overAmt = overrunBudgets.reduce((s, r) => {
+      const p = safeJsonParse(r.payload_json, {});
+      return s + Math.max(0, toVndInt(p.actualAmount ?? p.spent ?? 0) - toVndInt(p.plannedAmount ?? p.amount ?? 0));
+    }, 0);
+    addDetected({
+      ruleKey: 'BUDGET_OVERRUN:budget',
+      alertCode: 'BUDGET_OVERRUN',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'budget',
+      entityType: 'workflow_summary',
+      entityId: 'budget_overrun',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${overrunBudgets.length} hạng mục chi vượt hạn mức ngân sách được duyệt`,
+      message: `Tổng mức vượt ngân sách ${overAmt.toLocaleString('vi-VN')} đ. Cần rà soát cắt giảm chi phí hoặc phê duyệt điều chỉnh ngân sách.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/budget' },
+      expectedAmount: 0,
+      actualAmount: overAmt,
+      varianceAmount: overAmt,
+    });
+  }
+
+  // I5. Digital certificates expired or expiring within 30 days
+  const soon30 = new Date(Date.now() + (30 * 86400000) + (7 * 3600000)).toISOString().slice(0, 10);
+  const expiringCerts = (certRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const exp = String(p.validTo || p.expiryDate || p.expiresAt || '').slice(0, 10);
+    return Boolean(exp && /^\d{4}-\d{2}-\d{2}$/.test(exp) && exp <= soon30);
+  });
+  if (expiringCerts.length > 0) {
+    addDetected({
+      ruleKey: 'CERT_EXPIRED_OR_EXPIRING:digital_signature',
+      alertCode: 'CERT_EXPIRED_OR_EXPIRING',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'digital_signature',
+      entityType: 'workflow_summary',
+      entityId: 'cert_expiring',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${expiringCerts.length} chứng thư số đã hết hạn hoặc sắp hết hạn trong 30 ngày`,
+      message: 'Chứng thư số hết hạn sẽ làm gián đoạn ký hóa đơn điện tử, tờ khai thuế và hợp đồng số.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/digital-signature/certificates' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I6. Negative petty cash balance
+  const pettyIn = cashRows.filter((c) => c.source === 'petty' && c.transaction_type === 'Thu' && c.status !== 'Đã hủy').reduce((s, c) => s + toVndInt(c.amount), 0);
+  const pettyOut = cashRows.filter((c) => c.source === 'petty' && c.transaction_type === 'Chi' && c.status !== 'Đã hủy').reduce((s, c) => s + toVndInt(c.amount), 0);
+  if (pettyOut > pettyIn) {
+    const deficit = pettyOut - pettyIn;
+    addDetected({
+      ruleKey: 'NEGATIVE_CASH_BALANCE:cash',
+      alertCode: 'NEGATIVE_CASH_BALANCE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'cash',
+      entityType: 'workflow_summary',
+      entityId: 'negative_petty_cash',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `Quỹ tiền mặt bị âm ${deficit.toLocaleString('vi-VN')} đ`,
+      message: 'Tổng chi tiền mặt đang vượt tổng thu tiền mặt. Cần kiểm tra phiếu thu bổ sung, rút ngân hàng nhập quỹ hoặc đối chiếu kiểm kê quỹ.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/audit' },
+      expectedAmount: pettyOut,
+      actualAmount: pettyIn,
+      varianceAmount: deficit,
+    });
+  }
+
+  // I7. Fixed assets >= 30M without depreciation entry
+  const depreciatedAssetKeys = new Set((depreciationRows || []).map((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    return String(p.assetKey || p.assetId || p.assetCode || '').trim();
+  }).filter(Boolean));
+  const assetsMissingDepr = assetRows.filter((ar) => {
+    const p = safeJsonParse(ar.payload_json, {});
+    const cost = toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
+    if (cost < 30000000) return false;
+    const key = String(ar.record_key || '').trim();
+    const codeKey = String(p.code || '').trim();
+    return !depreciatedAssetKeys.has(key) && (!codeKey || !depreciatedAssetKeys.has(codeKey));
+  });
+  if (assetsMissingDepr.length > 0) {
+    addDetected({
+      ruleKey: 'ASSET_MISSING_DEPRECIATION:assets',
+      alertCode: 'ASSET_MISSING_DEPRECIATION',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'assets',
+      entityType: 'workflow_summary',
+      entityId: 'assets_no_depr',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${assetsMissingDepr.length} tài sản cố định nguyên giá từ 30 triệu chưa trích khấu hao`,
+      message: 'Tài sản cố định cần được tính và trích khấu hao định kỳ theo Thông tư 45/2013/TT-BTC để ghi nhận chi phí hợp lệ.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/assets/depreciation' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I8. Broken assets without repair/maintenance ticket
+  const repairedKeys = new Set((maintenanceRows || []).map((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    return String(p.assetKey || p.assetId || p.assetCode || '').trim();
+  }).filter(Boolean));
+  const brokenAssets = assetRows.filter((ar) => {
+    const p = safeJsonParse(ar.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    if (!st.includes('hỏng') && !st.includes('sửa') && !st.includes('broken')) return false;
+    return !repairedKeys.has(String(ar.record_key || '').trim());
+  });
+  if (brokenAssets.length > 0) {
+    addDetected({
+      ruleKey: 'ASSET_BROKEN_NO_REPAIR:assets',
+      alertCode: 'ASSET_BROKEN_NO_REPAIR',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'assets',
+      entityType: 'workflow_summary',
+      entityId: 'assets_broken',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${brokenAssets.length} tài sản đang báo hỏng nhưng chưa lập phiếu sửa chữa`,
+      message: 'Cần lập phiếu sửa chữa hoặc bảo trì để theo dõi chi phí và thời gian khôi phục thiết bị.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/assets/repairs' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I9. Approved purchase requests without Purchase Order
+  const approvedPRs = docs.filter((d) => {
+    if (d.document_type !== 'purchase') return false;
+    const sub = String(d.subtype || '').toLowerCase();
+    const st = String(d.status || '').toLowerCase();
+    return sub.includes('yêu cầu') && (st.includes('duyệt') || st.includes('approved'));
+  });
+  const poCount = docs.filter((d) => d.document_type === 'purchase' && !String(d.subtype || '').toLowerCase().includes('yêu cầu')).length;
+  if (approvedPRs.length > 0 && poCount === 0) {
+    addDetected({
+      ruleKey: 'PURCHASE_REQUEST_WITHOUT_PO:purchasing',
+      alertCode: 'PURCHASE_REQUEST_WITHOUT_PO',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'purchasing',
+      entityType: 'workflow_summary',
+      entityId: 'pr_without_po',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${approvedPRs.length} yêu cầu mua sắm đã duyệt nhưng chưa lập Đơn mua hàng`,
+      message: 'Yêu cầu mua sắm đã phê duyệt cần chuyển thành Đơn mua hàng chính thức để theo dõi giao hàng và công nợ 331.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/purchasing/orders' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I10. Incomplete Bank Account metadata
+  const incompleteBanks = (bankAccountRows || []).filter((b) => {
+    if (String(b.status || '').toLowerCase().includes('đóng') || String(b.status || '').toLowerCase().includes('ngừng')) return false;
+    return !String(b.ledger_account_code || '').trim() || !String(b.account_holder || '').trim() || !String(b.bank_name || '').trim();
+  });
+  if (incompleteBanks.length > 0) {
+    addDetected({
+      ruleKey: 'BANK_ACCOUNT_INCOMPLETE:bank',
+      alertCode: 'BANK_ACCOUNT_INCOMPLETE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'bank',
+      entityType: 'workflow_summary',
+      entityId: 'bank_incomplete',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${incompleteBanks.length} tài khoản ngân hàng thiếu Chủ tài khoản hoặc Tài khoản kế toán`,
+      message: 'Cần bổ sung đầy đủ tài khoản kế toán (1121 / 1388) và tên chủ tài khoản để đối soát Sổ cái chính xác.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/bank-accounts' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I11. Active non-admin employees without any contract
+  const contractNamesSet = new Set(contracts.map((c) => String(c.employee_name || c.party_b_name || '').trim().toLowerCase()).filter(Boolean));
+  const activeNoContract = users.filter((u) => Number(u.is_active) === 1 && String(u.role || '').toUpperCase() !== 'ADMIN' && !contractNamesSet.has(String(u.name || '').trim().toLowerCase()));
+  if (activeNoContract.length > 0) {
+    addDetected({
+      ruleKey: 'HR_ACTIVE_NO_CONTRACT:hr',
+      alertCode: 'HR_ACTIVE_NO_CONTRACT',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'hr',
+      entityType: 'workflow_summary',
+      entityId: 'hr_no_contract',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${activeNoContract.length} nhân sự đang hoạt động chưa có Hợp đồng lao động`,
+      message: 'Mọi nhân sự làm việc chính thức hoặc thử việc cần có hợp đồng lao động để hợp lệ chi phí lương khi quyết toán thuế TNDN.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/hr/contracts' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I12. Tickets overdue or unassigned
+  const attentionTickets = (ticketRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    if (st.includes('đóng') || st.includes('hoàn thành') || st.includes('đã xử lý') || st.includes('closed') || st.includes('resolved')) return false;
+    const due = String(p.dueDate || p.slaDeadline || '').slice(0, 10);
+    return !String(p.assignee || p.assigneeId || '').trim() || Boolean(due && due < today);
+  });
+  if (attentionTickets.length > 0) {
+    addDetected({
+      ruleKey: 'TICKET_OVERDUE_OR_UNASSIGNED:tickets',
+      alertCode: 'TICKET_OVERDUE_OR_UNASSIGNED',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'tickets',
+      entityType: 'workflow_summary',
+      entityId: 'tickets_attention',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${attentionTickets.length} ticket hỗ trợ / sự cố chưa phân công hoặc quá hạn SLA`,
+      message: 'Cần gán người phụ trách và phản hồi xử lý để tránh vi phạm cam kết SLA nội bộ.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/tickets' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I13. Workflow requests pending approval
+  const pendingWorkflowReqs = (workflowReqRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    return st.includes('chờ') || st === 'pending';
+  });
+  if (pendingWorkflowReqs.length > 0) {
+    addDetected({
+      ruleKey: 'WORKFLOW_PENDING_REQUESTS:workflows',
+      alertCode: 'WORKFLOW_PENDING_REQUESTS',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'workflows',
+      entityType: 'workflow_summary',
+      entityId: 'workflows_pending',
+      severity: 'info',
+      surfaceLevel: 'banner',
+      title: `${pendingWorkflowReqs.length} yêu cầu quy trình / công tác đang chờ duyệt`,
+      message: 'Cần rà soát phê duyệt các bước quy trình đang dừng chờ xử lý.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/workflows/requests' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I14. Strategic milestones overdue
+  const overdueMilestones = (milestoneRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    if (st.includes('hoàn thành') || st.includes('done') || st.includes('hủy')) return false;
+    const due = String(p.dueDate || p.targetDate || p.endDate || '').slice(0, 10);
+    return Boolean(due && /^\d{4}-\d{2}-\d{2}$/.test(due) && due < today);
+  });
+  if (overdueMilestones.length > 0) {
+    addDetected({
+      ruleKey: 'PLAN_MILESTONE_OVERDUE:plans',
+      alertCode: 'PLAN_MILESTONE_OVERDUE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'plans',
+      entityType: 'workflow_summary',
+      entityId: 'milestones_overdue',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${overdueMilestones.length} cột mốc kế hoạch đã quá hạn chưa hoàn thành`,
+      message: 'Cần cập nhật kết quả thực hiện hoặc điều chỉnh tiến độ kế hoạch chiến lược.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/plans/milestones' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I15. System backup missing or older than 7 days
+  const cutoff7 = new Date(Date.now() - (7 * 86400000)).toISOString();
+  const hasRecentBackup = (backupRows || []).some((r) => String(r.created_at || '') >= cutoff7);
+  if (!hasRecentBackup && (einvoices.length > 0 || cashRows.length > 0 || users.length > 1)) {
+    addDetected({
+      ruleKey: 'SYSTEM_BACKUP_STALE_OR_MISSING:system',
+      alertCode: 'SYSTEM_BACKUP_STALE_OR_MISSING',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'system',
+      entityType: 'workflow_summary',
+      entityId: 'system_backup_stale',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: 'Chưa có bản sao lưu dữ liệu trong 7 ngày gần nhất',
+      message: 'Hệ thống đang lưu trữ dữ liệu kế toán và nhân sự quan trọng, cần tạo bản sao lưu định kỳ để phòng ngừa rủi ro.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/system/backup' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I16. Company legal profile incomplete
+  const companyProfile = companyProfileRow ? safeJsonParse(companyProfileRow.value_json, {}) : {};
+  if (!String(companyProfile.taxCode || '').trim() || !String(companyProfile.companyName || companyProfile.name || '').trim()) {
+    if (einvoices.length > 0 || cashRows.length > 0) {
+      addDetected({
+        ruleKey: 'COMPANY_PROFILE_INCOMPLETE:system',
+        alertCode: 'COMPANY_PROFILE_INCOMPLETE',
+        companyId: '',
+        shopId: '',
+        moduleKey: 'system',
+        entityType: 'workflow_summary',
+        entityId: 'company_profile_incomplete',
+        severity: 'warning',
+        surfaceLevel: 'banner',
+        title: 'Chưa khai báo đầy đủ Tên doanh nghiệp và Mã số thuế pháp nhân',
+        message: 'Thông tin pháp nhân cần khai báo đầy đủ để đồng bộ trên hóa đơn điện tử, tờ khai thuế và hợp đồng.',
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/system/settings' },
+        expectedAmount: 0,
+        actualAmount: 0,
+        varianceAmount: 0,
+      });
+    }
   }
 
   // Persist changes in a transaction: upsert active detections & auto-close cleared alerts
