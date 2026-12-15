@@ -871,7 +871,7 @@ export const SyncedEInvoiceQueue: React.FC<{
             value={pageSize}
             style={{ width: 120 }}
             onChange={(val: number) => { setPageSize(val); setPage(1); }}
-            options={[10, 20, 50, 100].map((size) => ({ value: size, label: `${size} / trang` }))}
+            options={[10, 20, 50, 100, 200, 500, 1000, 2000].map((size) => ({ value: size, label: `${size} / trang` }))}
           />
           <Button disabled={loading || pagination.page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Trang trước</Button>
           <Button disabled={loading || pagination.page >= pagination.totalPages} onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}>Trang sau</Button>

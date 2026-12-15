@@ -294,7 +294,7 @@ export const VicoInteractiveCardDeck: React.FC<{
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <ShopOutlined style={{ color: '#009688' }} />
-                  {card.title || 'So sánh doanh thu theo Cửa hàng'}
+                  {card.title || 'So sánh doanh thu theo Nguồn thu'}
                 </span>
                 {card.route && (
                   <Button icon={<ArrowRightOutlined />} onClick={() => onOpenRoute(card.route!)}>
@@ -307,7 +307,7 @@ export const VicoInteractiveCardDeck: React.FC<{
                 rowKey="shopId"
                 pagination={false}
                 columns={[
-                  { title: 'Cửa hàng', key: 'name', render: (_: any, r: any) => `${r.code} - ${r.name}` },
+                  { title: 'Nguồn thu', key: 'name', render: (_: any, r: any) => `${r.code} - ${r.name}` },
                   { title: 'Thu quỹ/NH', dataIndex: 'cashInVnd', key: 'cashInVnd', render: (v: number) => <span style={{ color: '#16A34A' }}>{formatVnd(v)}</span> },
                   { title: 'Chi quỹ/NH', dataIndex: 'cashOutVnd', key: 'cashOutVnd', render: (v: number) => <span style={{ color: '#DC2626' }}>{formatVnd(v)}</span> },
                   { title: 'Thuần', dataIndex: 'netCashVnd', key: 'netCashVnd', render: (v: number) => formatVnd(v) },

@@ -6867,14 +6867,14 @@ export const Pagination: React.FC<PaginationProps> = ({
           onChange={handlePageSizeChange}
           disabled={disabled}
           options={(() => {
-            const defaultSizes = [10, 20, 50, 100];
+            const defaultSizes = [10, 20, 50, 100, 200, 500, 1000, 2000];
             const allSizes = pageSize && !defaultSizes.includes(pageSize)
               ? [pageSize, ...defaultSizes].sort((a, b) => a - b)
               : defaultSizes;
             const unit = typeof window !== 'undefined' && localStorage.getItem('minepanel_lang') === 'vi' ? 'trang' : 'page';
             return allSizes.map(s => ({ label: `${s} / ${unit}`, value: s }));
           })()}
-          style={{ width: 100, marginLeft: 8 }}
+          style={{ width: 124, marginLeft: 8 }}
         />
       )}
     </div>

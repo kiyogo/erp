@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   PlusOutlined,
@@ -618,6 +619,7 @@ const SalesDocumentsModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="sales" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <Segmented
           value={viewMode === 'process' ? 'process' : viewMode === 'debt' ? 'debt' : viewMode === 'pos' ? 'pos' : viewMode === 'rma' ? 'rma' : viewMode === 'deferred3387' ? 'deferred3387' : viewMode === 'pricePolicies' ? 'pricePolicies' : viewMode === 'ecommerce' ? 'ecommerce' : isQuotes ? 'quotes' : isContracts ? 'contracts' : isCharts ? 'charts' : 'orders'}

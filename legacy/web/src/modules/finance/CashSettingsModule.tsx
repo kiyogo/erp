@@ -1295,7 +1295,7 @@ export const CashSettingsModule: React.FC = () => {
           onClick={() => switchTab('shops')}
           style={activeTab === 'shops' ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
         >
-          Cửa hàng và Nguồn thu
+          Nguồn thu
         </Button>
       </div>
 

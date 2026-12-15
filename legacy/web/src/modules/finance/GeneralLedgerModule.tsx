@@ -1,4 +1,5 @@
 import { dataService } from '../../services/dataService';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -620,6 +621,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="ledger" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <Segmented
           value={isStatements ? 'statements' : isProfitLoss ? 'profit-loss' : glTab}

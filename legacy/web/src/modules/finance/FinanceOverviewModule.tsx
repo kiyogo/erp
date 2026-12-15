@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { ArrowDownOutlined, ArrowUpOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { useNavigate } from 'react-router-dom';
@@ -126,6 +127,7 @@ export const FinanceOverviewModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="all" /></div>
       <OverviewMetricDeck domain="finance" title="Chỉ số tài chính theo kỳ và công thức" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <div>

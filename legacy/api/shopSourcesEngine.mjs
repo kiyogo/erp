@@ -15,6 +15,8 @@ export function normalizeShopRow(row) {
   return {
     id: row.id,
     companyId: row.company_id || '',
+    orgUnitId: row.org_unit_id || '',
+    orgUnitName: row.org_unit_name || '',
     code: row.code,
     name: row.name,
     channelType: row.channel_type || 'web',
@@ -206,7 +208,9 @@ export async function computeShopReport(dbConn = db, {
       bucketMap.set(key, {
         shopId: key,
         code: meta.code || (key === '__unassigned__' ? 'CHUA_GAN' : key),
-        name: meta.name || (key === '__unassigned__' ? 'Chưa gắn nguồn / Shop' : key),
+        name: meta.name || (key === '__unassigned__' ? 'Chưa gắn nguồn thu' : key),
+        orgUnitId: meta.orgUnitId || '',
+        orgUnitName: meta.orgUnitName || '',
         channelType: meta.channelType || 'other',
         cashInVnd: 0,
         cashOutVnd: 0,
@@ -229,7 +233,7 @@ export async function computeShopReport(dbConn = db, {
     if (companyId && s.company_id && s.company_id !== companyId) continue;
     if (shopId && s.id !== shopId) continue;
     if (allowedShopIds instanceof Set && !allowedShopIds.has(s.id)) continue;
-    ensureBucket(s.id, { code: s.code, name: s.name, channelType: s.channel_type });
+    ensureBucket(s.id, { code: s.code, name: s.name, channelType: s.channel_type, orgUnitId: s.org_unit_id || '', orgUnitName: s.org_unit_name || '' });
   }
 
   for (const c of cashRows) {
@@ -364,13 +368,15 @@ export async function handleShopSourcesRequest({
 
       await db.prepare(`
         INSERT INTO shop_sources (
-          id, company_id, code, name, channel_type, platform, default_cash_account,
+          id, company_id, org_unit_id, org_unit_name, code, name, channel_type, platform, default_cash_account,
           default_bank_account_id, default_revenue_account, default_receivable_account,
           tax_mode, allowed_user_ids_json, status, effective_from, effective_to, notes, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         String(body?.companyId || '').trim(),
+        String(body?.orgUnitId || '').trim(),
+        String(body?.orgUnitName || '').trim(),
         code,
         name,
         channelType,
@@ -483,13 +489,15 @@ export async function handleShopSourcesRequest({
       const now = new Date().toISOString();
       await db.prepare(`
         UPDATE shop_sources
-        SET company_id = ?, code = ?, name = ?, channel_type = ?, platform = ?,
+        SET company_id = ?, org_unit_id = ?, org_unit_name = ?, code = ?, name = ?, channel_type = ?, platform = ?,
             default_cash_account = ?, default_bank_account_id = ?, default_revenue_account = ?,
             default_receivable_account = ?, tax_mode = ?, allowed_user_ids_json = ?,
             status = ?, notes = ?, updated_at = ?
         WHERE id = ?
       `).run(
         body?.companyId !== undefined ? String(body.companyId).trim() : current.company_id,
+        body?.orgUnitId !== undefined ? String(body.orgUnitId).trim() : (current.org_unit_id || ''),
+        body?.orgUnitName !== undefined ? String(body.orgUnitName).trim() : (current.org_unit_name || ''),
         nextCode,
         nextName,
         body?.channelType && SHOP_CHANNEL_TYPES.includes(body.channelType) ? body.channelType : current.channel_type,

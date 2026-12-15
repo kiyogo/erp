@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { DownloadOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { inventoryApi, inventoryProvisionApi, inventoryReconciliationApi, type InventoryProvision } from '../../api/endpoints';
 import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
@@ -657,6 +658,7 @@ export const InventoryModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="inventory" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
         <div><h2 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>{title}</h2><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 4 }}>Tồn kho và giao dịch được đồng bộ trực tiếp với máy chủ.</div></div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

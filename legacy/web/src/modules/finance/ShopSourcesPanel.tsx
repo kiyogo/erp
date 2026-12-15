@@ -3,6 +3,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, ReloadOutlined, ShopOutline
 import { Button, Form, Input, Modal, Popconfirm, Select, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { shopSourcesApi, type ShopSourceRecord, type ShopSourceReportRow } from '../../api/endpoints';
+import { DepartmentSelect } from './FinanceMasterSelects';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -22,6 +23,7 @@ export const ShopSourcesPanel: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ShopSourceRecord | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedOrgUnitName, setSelectedOrgUnitName] = useState('');
   const [form] = Form.useForm();
 
   const loadAll = async () => {
@@ -50,6 +52,7 @@ export const ShopSourcesPanel: React.FC = () => {
 
   const openCreate = () => {
     setEditing(null);
+    setSelectedOrgUnitName('');
     form.resetFields();
     form.setFieldsValue({
       channelType: 'web',
@@ -62,10 +65,12 @@ export const ShopSourcesPanel: React.FC = () => {
 
   const openEdit = (row: ShopSourceRecord) => {
     setEditing(row);
+    setSelectedOrgUnitName(row.orgUnitName || '');
     form.resetFields();
     form.setFieldsValue({
       code: row.code,
       name: row.name,
+      orgUnitId: row.orgUnitId || undefined,
       channelType: row.channelType,
       platform: row.platform,
       defaultRevenueAccount: row.defaultRevenueAccount,
@@ -82,6 +87,8 @@ export const ShopSourcesPanel: React.FC = () => {
       const payload = {
         code: String(vals.code || '').trim().toUpperCase(),
         name: String(vals.name || '').trim(),
+        orgUnitId: String(vals.orgUnitId || '').trim(),
+        orgUnitName: String(selectedOrgUnitName || '').trim(),
         channelType: vals.channelType || 'web',
         platform: String(vals.platform || '').trim(),
         defaultRevenueAccount: String(vals.defaultRevenueAccount || '511').trim(),
@@ -94,12 +101,12 @@ export const ShopSourcesPanel: React.FC = () => {
         message.success(`Đã cập nhật nguồn thu ${payload.code}.`);
       } else {
         await shopSourcesApi.create(payload);
-        message.success(`Đã tạo cửa hàng / nguồn thu ${payload.code}.`);
+        message.success(`Đã tạo nguồn thu ${payload.code}.`);
       }
       setModalOpen(false);
       await loadAll();
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thể lưu cửa hàng.');
+      message.error(err?.response?.data?.message || 'Không thể lưu nguồn thu.');
     } finally {
       setSaving(false);
     }
@@ -111,7 +118,7 @@ export const ShopSourcesPanel: React.FC = () => {
       message.success(`Đã xóa ${row.code}.`);
       await loadAll();
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thể xóa cửa hàng đang có chứng từ.');
+      message.error(err?.response?.data?.message || 'Không thể xóa nguồn thu đang có chứng từ.');
     }
   };
 
@@ -119,7 +126,7 @@ export const ShopSourcesPanel: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-          Quản lý danh mục Cửa hàng, Kênh bán và Nguồn doanh thu để gắn vào Phiếu Thu chi, Tách phân bổ nhiều shop và xem Báo cáo lãi lỗ từng nguồn.
+          Quản lý danh mục Nguồn thu để gắn vào Phiếu Thu chi, Tách phân bổ nhiều nguồn và xem Báo cáo lãi lỗ từng nguồn.
         </span>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadAll()}>
@@ -131,7 +138,7 @@ export const ShopSourcesPanel: React.FC = () => {
             onClick={openCreate}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
           >
-            Thêm cửa hàng
+            Thêm nguồn thu
           </Button>
         </div>
       </div>
@@ -140,7 +147,7 @@ export const ShopSourcesPanel: React.FC = () => {
         rowKey="id"
         dataSource={shops}
         loading={loading}
-        locale={{ emptyText: 'Chưa có cửa hàng / nguồn thu nào. Bấm Thêm cửa hàng để tạo nguồn thật.' }}
+        locale={{ emptyText: 'Chưa có nguồn thu nào. Bấm Thêm nguồn thu để tạo mới.' }}
         pagination={{ pageSize: 10 }}
         columns={[
           {
@@ -152,6 +159,13 @@ export const ShopSourcesPanel: React.FC = () => {
                 <span>{r.code} - {r.name}</span>
               </div>
             ),
+          },
+          {
+            title: 'Thuộc đơn vị',
+            dataIndex: 'orgUnitName',
+            key: 'orgUnitName',
+            width: 180,
+            render: (v: string) => v || 'Chưa gắn đơn vị',
           },
           {
             title: 'Kênh bán',
@@ -177,7 +191,7 @@ export const ShopSourcesPanel: React.FC = () => {
               <div style={{ display: 'flex', gap: 6 }}>
                 <Button icon={<EditOutlined />} onClick={() => openEdit(row)}>Sửa</Button>
                 <Popconfirm
-                  title="Xóa cửa hàng này?"
+                  title="Xóa nguồn thu này?"
                   description="Nếu đã có chứng từ phát sinh, hãy chuyển trạng thái sang Ngưng hoạt động."
                   okText="Xóa"
                   cancelText="Hủy"
@@ -193,16 +207,17 @@ export const ShopSourcesPanel: React.FC = () => {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
-          Báo cáo doanh thu và thu chi theo Cửa hàng (bao gồm phiếu tách phân bổ)
+          Báo cáo doanh thu và thu chi theo Nguồn thu (bao gồm phiếu tách phân bổ)
         </div>
         <KTable
           rowKey="shopId"
           dataSource={report}
           loading={loading}
           pagination={false}
-          locale={{ emptyText: 'Chưa có số liệu phát sinh theo shop.' }}
+          locale={{ emptyText: 'Chưa có số liệu phát sinh theo nguồn thu.' }}
           columns={[
-            { title: 'Nguồn / Shop', key: 'shop', render: (_: any, r: ShopSourceReportRow) => `${r.code} - ${r.name}` },
+            { title: 'Nguồn thu', key: 'shop', render: (_: any, r: ShopSourceReportRow) => `${r.code} - ${r.name}` },
+            { title: 'Thuộc đơn vị', dataIndex: 'orgUnitName', key: 'orgUnit', render: (v: string) => v || '-' },
             { title: 'Thực thu quỹ/NH', dataIndex: 'cashInVnd', key: 'cashIn', render: (v: number) => <span style={{ color: '#16A34A' }}>{formatVnd(v)}</span> },
             { title: 'Thực chi quỹ/NH', dataIndex: 'cashOutVnd', key: 'cashOut', render: (v: number) => <span style={{ color: '#DC2626' }}>{formatVnd(v)}</span> },
             { title: 'Thuần thu chi', dataIndex: 'netCashVnd', key: 'netCash', render: (v: number) => formatVnd(v) },
@@ -214,7 +229,7 @@ export const ShopSourcesPanel: React.FC = () => {
 
       <Modal
         open={modalOpen}
-        title={editing ? `Cập nhật nguồn thu: ${editing.code}` : 'Thêm Cửa hàng và Nguồn doanh thu'}
+        title={editing ? `Cập nhật nguồn thu: ${editing.code}` : 'Thêm Nguồn thu'}
         width={620}
         onCancel={() => setModalOpen(false)}
         footer={
@@ -233,11 +248,19 @@ export const ShopSourcesPanel: React.FC = () => {
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <Form.Item name="code" label="Mã nguồn / Shop" rules={[{ required: true, message: 'Nhập mã shop' }]}>
+            <Form.Item name="code" label="Mã nguồn thu" rules={[{ required: true, message: 'Nhập mã nguồn thu' }]}>
               <Input placeholder="Ví dụ: KISHOP" maxLength={40} />
             </Form.Item>
             <Form.Item name="name" label="Tên hiển thị" rules={[{ required: true, message: 'Nhập tên nguồn thu' }]}>
-              <Input placeholder="Ví dụ: Shop Kishop" maxLength={160} />
+              <Input placeholder="Ví dụ: Nguồn thu Kishop" maxLength={160} />
+            </Form.Item>
+            <Form.Item name="orgUnitId" label="Thuộc đơn vị">
+              <DepartmentSelect
+                valueKey="id"
+                placeholder="Chọn đơn vị trực thuộc"
+                onSelectDepartment={(unit) => setSelectedOrgUnitName(unit?.name || '')}
+                onCreated={(unit) => setSelectedOrgUnitName(unit?.name || '')}
+              />
             </Form.Item>
             <Form.Item name="channelType" label="Kênh bán" rules={[{ required: true }]}>
               <Select
@@ -261,7 +284,7 @@ export const ShopSourcesPanel: React.FC = () => {
                 ]}
               />
             </Form.Item>
-            <Form.Item name="notes" label="Ghi chú">
+            <Form.Item name="notes" label="Ghi chú" style={{ gridColumn: '1 / -1' }}>
               <Input placeholder="Ghi chú vận hành" maxLength={300} />
             </Form.Item>
           </div>

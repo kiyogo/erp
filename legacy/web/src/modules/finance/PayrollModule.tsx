@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useLocation } from 'react-router-dom';
 import {
   DownloadOutlined,
@@ -861,6 +862,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="payroll" /></div>
       {!embeddedPage && !isAttendance && <nav style={{display:'flex',gap:14,flexWrap:'wrap',marginBottom:12}}>
         {Object.entries({calculate:'Bảng lương',accounting:'Hạch toán',disburse:'Chi lương',insurance:'Chi bảo hiểm'}).map(([key,label])=>
           <a key={key} href={'/admin/finance/payroll/'+key}>{label}</a>)}

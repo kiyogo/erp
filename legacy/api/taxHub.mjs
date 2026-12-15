@@ -7477,7 +7477,7 @@ export async function handleTaxHubRequest({
     const hasPaginationParams = url.searchParams.has('page') || url.searchParams.has('pageSize');
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
     const requestedPageSize = Number(url.searchParams.get('pageSize') || url.searchParams.get('limit') || (isUnifiedEndpoint ? 25 : 100));
-    const pageSize = Math.min(500, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
+    const pageSize = Math.min(5000, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
 
     if (isUnifiedEndpoint) {
       await ensureAutoDraftsFromBankCashIfNeeded(policy);
@@ -8535,7 +8535,7 @@ export async function handleTaxHubRequest({
     const body = parseJsonOrThrow(await readRawBody(request));
     const dryRun = Boolean(body.dryRun);
     const appCode = String(body.appCode || '').trim();
-    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 200) : [];
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 2000) : [];
     const targetVatRate = body.targetVatRate === null || body.targetVatRate === false || body.targetVatRate === undefined || body.targetVatRate === '' || body.targetVatRate === 'keep'
       ? null
       : (Number.isFinite(Number(body.targetVatRate)) ? Number(body.targetVatRate) : null);
@@ -8714,9 +8714,9 @@ export async function handleTaxHubRequest({
 
   if (method === 'POST' && resource === '/tax-hub/einvoices/pre-issue-check') {
     const body = parseJsonOrThrow(await readRawBody(request));
-    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 100) : [];
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 2000) : [];
     const appCode = String(body.appCode || '').trim();
-    const limit = Math.min(100, Math.max(1, Number(body.limit || 50)));
+    const limit = Math.min(2000, Math.max(1, Number(body.limit || 50)));
     const scan = await runPreIssueComplianceScan({ ids, appCode, limit });
     sendJson(response, 200, scan);
     return true;
@@ -8736,9 +8736,9 @@ export async function handleTaxHubRequest({
       sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
       return true;
     }
-    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 100) : [];
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 2000) : [];
     const appCode = String(body.appCode || '').trim();
-    const limit = Math.min(100, Math.max(1, Number(body.limit || 20)));
+    const limit = Math.min(2000, Math.max(1, Number(body.limit || 20)));
     let rows;
     if (ids.length > 0) {
       const placeholders = ids.map(() => '?').join(',');
@@ -8946,7 +8946,7 @@ export async function handleTaxHubRequest({
       sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
       return true;
     }
-    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 50) : [];
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 2000) : [];
     if (!ids.length) {
       sendJson(response, 422, { message: 'Cần chọn ít nhất 1 hóa đơn đã phát hành để thay thế.' });
       return true;
@@ -9614,9 +9614,9 @@ export async function handleTaxHubRequest({
       baseUrl: cfg.einvoiceBaseUrl || undefined,
     });
     const body = parseJsonOrThrow(await readRawBody(request));
-    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 100) : [];
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 2000) : [];
     const appCode = String(body.appCode || '').trim();
-    const limit = Math.min(100, Math.max(1, Number(body.limit || 20)));
+    const limit = Math.min(2000, Math.max(1, Number(body.limit || 20)));
     let pullSummary = null;
     if (ids.length === 0 && cfg.einvoiceClientId && cfg.einvoiceClientSecret) {
       pullSummary = await pullAndUpsertSePayEInvoices({

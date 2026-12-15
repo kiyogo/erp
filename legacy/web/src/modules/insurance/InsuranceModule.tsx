@@ -1,4 +1,5 @@
 import { HrConnections } from '../hr/HrConnections';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
@@ -259,6 +260,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="insurance" /></div>
       <Button disabled={loadState==='loading'} onClick={()=>setRevision(n=>n+1)}>Làm mới dữ liệu</Button>
       {loadState==='loading' && <p role="status">Đang đối chiếu hồ sơ…</p>}
       {loadState==='failed' && <p role="alert">Chưa tải đủ hồ sơ nhân sự, lương hoặc bảo hiểm. Hãy thử lại.</p>}

@@ -1,4 +1,5 @@
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { TermDeposits1281Panel } from './AccountingDepthPanels';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
@@ -1152,6 +1153,7 @@ export const BankAccountsModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="bank" /></div>
       <FileUploadDialog open={statementPickerOpen} onClose={() => setStatementPickerOpen(false)} onSelect={(files) => { setStatementPickerOpen(false); void handleStatementFiles(files); }} title="Chọn sao kê ngân hàng" accept=".xlsx,.xls,.csv" confirmText="Xem trước sao kê" multiple={false} />
       <Modal
         title="Xem trước sao kê ngân hàng"

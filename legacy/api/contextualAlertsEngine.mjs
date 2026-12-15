@@ -178,8 +178,111 @@ export async function validateInlineContext(dbConn = db, { contextType = 'cash',
         field: 'shopId',
         alertCode: 'CASH_SHOP_UNASSIGNED',
         severity: 'info',
-        title: 'Chưa chọn Shop hoặc nguồn doanh thu / chi phí',
-        message: 'Có thể chọn shop/kênh bán hoặc tách tỷ lệ nhiều shop để báo cáo lãi lỗ từng shop chính xác.',
+        title: 'Chưa chọn Nguồn thu / chi phí',
+        message: 'Có thể chọn nguồn thu hoặc tách tỷ lệ nhiều nguồn để báo cáo lãi lỗ chính xác.',
+      });
+    }
+    const isRevenueThu = draft.transactionType === 'Thu'
+      && !/(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy)/i.test(noteText);
+    if (isRevenueThu && amount > 0 && !draft.sourceDocumentId && !draft.salesOrderId && !draft.invoiceId && !draft.sourceDocument) {
+      warnings.push({
+        field: 'sourceDocumentId',
+        alertCode: 'CASH_IN_WITHOUT_SALES_ORDER',
+        severity: 'warning',
+        title: 'Phiếu thu chưa gắn Đơn bán hàng hoặc Hóa đơn gốc',
+        message: 'Khoản thu doanh thu này chưa có Đơn bán hàng hoặc Hóa đơn đầu ra liên kết. Nên lập hoặc chọn chứng từ bán hàng gốc để đối chiếu công nợ 131 và doanh thu 511.',
+      });
+    }
+    const isPurchaseChi = draft.transactionType === 'Chi'
+      && amount >= nonCashThreshold
+      && !/(luong|bhxh|thue|nsnn|phi ngan hang|noi bo|chuyen quy|tam ung)/i.test(noteText);
+    if (isPurchaseChi && !draft.sourceDocumentId && !draft.purchaseOrderId && !draft.inputInvoiceId && !draft.sourceDocument) {
+      warnings.push({
+        field: 'sourceDocumentId',
+        alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
+        severity: 'warning',
+        title: 'Phiếu chi chưa gắn Đơn mua hàng hoặc Hóa đơn đầu vào gốc',
+        message: `Khoản chi từ ${nonCashThreshold.toLocaleString('vi-VN')} đ chưa có chứng từ mua hàng, đề nghị mua sắm hoặc hóa đơn đầu vào liên kết.`,
+      });
+    }
+  }
+
+  if (contextType === 'einvoice') {
+    const itemName = String(draft.itemName || draft.items?.[0]?.item_name || draft.items?.[0]?.name || '').trim();
+    if (isGenericItemNamePlain(itemName)) {
+      warnings.push({
+        field: 'itemName',
+        alertCode: 'EINVOICE_GENERIC_ITEM_NAME',
+        severity: 'error',
+        title: 'Tên hàng hóa trên hóa đơn đang dùng giá trị mặc định chung chung',
+        message: `Tên "${itemName || 'Trống'}" không phải tên hàng hóa, dịch vụ cụ thể. Cần sửa đúng mặt hàng trước khi phát hành CQT.`,
+      });
+    }
+    if (!draft.salesOrderId && !draft.sourceDocumentId && !draft.bankTxId && !draft.cashTransactionId) {
+      warnings.push({
+        field: 'sourceDocumentId',
+        alertCode: 'EINVOICE_WITHOUT_SALES_ORDER',
+        severity: 'warning',
+        title: 'Hóa đơn đầu ra chưa gắn Đơn bán hàng hoặc chứng từ thu tiền',
+        message: 'Nên liên kết hóa đơn với Đơn bán hàng hoặc phiếu Thu để tránh lệch doanh thu và công nợ.',
+      });
+    }
+  }
+
+  if (contextType === 'inventory') {
+    const moveType = String(draft.type || draft.movementType || '').toLowerCase();
+    if ((moveType.includes('out') || moveType.includes('xuất')) && !draft.salesOrderId && !draft.sourceDocumentId) {
+      warnings.push({
+        field: 'sourceDocumentId',
+        alertCode: 'STOCK_OUT_WITHOUT_SALES_ORDER',
+        severity: 'warning',
+        title: 'Phiếu xuất kho chưa gắn Đơn bán hàng hoặc lệnh xuất gốc',
+        message: 'Xuất kho không gắn đơn bán hàng hoặc chứng từ gốc sẽ khó đối chiếu giá vốn TK 632 và doanh thu TK 511.',
+      });
+    }
+    if ((moveType.includes('in') || moveType.includes('nhập')) && !draft.purchaseOrderId && !draft.inputInvoiceId && !draft.sourceDocumentId) {
+      warnings.push({
+        field: 'sourceDocumentId',
+        alertCode: 'STOCK_IN_WITHOUT_PURCHASE_ORDER',
+        severity: 'warning',
+        title: 'Phiếu nhập kho chưa gắn Đơn mua hàng hoặc Hóa đơn đầu vào',
+        message: 'Nhập kho không gắn chứng từ mua hàng sẽ khó đối chiếu công nợ TK 331 và hóa đơn đầu vào (GRNI).',
+      });
+    }
+  }
+
+  if (contextType === 'asset') {
+    const cost = toVndInt(draft.originalCost ?? draft.cost ?? amount);
+    if (cost > 0 && !draft.sourceDocumentId && !draft.inputInvoiceId && !draft.cashTransactionId) {
+      warnings.push({
+        field: 'sourceDocumentId',
+        alertCode: 'ASSET_WITHOUT_ACQUISITION_DOC',
+        severity: 'warning',
+        title: 'Ghi tăng tài sản chưa gắn Hóa đơn đầu vào hoặc Phiếu chi',
+        message: `Tài sản trị giá ${cost.toLocaleString('vi-VN')} đ chưa liên kết chứng từ mua sắm hoặc thanh toán gốc.`,
+      });
+    }
+  }
+
+  if (contextType === 'gl') {
+    const debitAcc = String(draft.debitAccount || '').trim();
+    const creditAcc = String(draft.creditAccount || '').trim();
+    if (debitAcc && creditAcc && debitAcc === creditAcc) {
+      warnings.push({
+        field: 'creditAccount',
+        alertCode: 'UNBALANCED_GL',
+        severity: 'blocker',
+        title: 'Tài khoản Nợ và Tài khoản Có không được trùng nhau',
+        message: `Bút toán đang ghi Nợ ${debitAcc} / Có ${creditAcc}.`,
+      });
+    }
+    if (amount <= 0) {
+      warnings.push({
+        field: 'amount',
+        alertCode: 'UNBALANCED_GL',
+        severity: 'blocker',
+        title: 'Số tiền hạch toán Sổ cái phải lớn hơn 0',
+        message: 'Không thể ghi sổ bút toán có số tiền bằng 0 hoặc âm.',
       });
     }
   }
@@ -267,6 +370,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
     users,
     insuranceRows,
     payrollRows,
+    glRows,
+    stockRows,
+    assetRows,
     existingAlerts,
   ] = await Promise.all([
     dbConn.prepare('SELECT * FROM finance_documents').all(),
@@ -282,6 +388,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare('SELECT id, name, email, is_active FROM users').all(),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('hr_insurance', 'insurance_participants', 'insurance_records')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'payroll'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_inventory_movements', 'finance_warehouse_movements')").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
   ]);
 
@@ -677,6 +786,261 @@ export async function evaluateContextualAlerts(dbConn = db, {
         });
       }
     }
+  }
+
+  // G. Cross-module workflow integrity checks (Thu/Chi, Bank, E-Invoice, Inventory, Assets, GL)
+  const saleDocIds = new Set(docs.filter((d) => ['sale', 'invoice'].includes(d.document_type) && d.status !== 'Đã hủy').map((d) => d.id));
+  const purchaseDocIds = new Set(docs.filter((d) => ['purchase', 'bill'].includes(d.document_type) && d.status !== 'Đã hủy').map((d) => d.id));
+
+  const hasLinkedDoc = (entityType, entityId, targetIdSet) => {
+    const srcLinks = linksBySource.get(`${entityType}:${entityId}`) || [];
+    const tgtLinks = linksByTarget.get(`${entityType}:${entityId}`) || [];
+    return [...srcLinks, ...tgtLinks].some((l) => targetIdSet.has(l.source_id) || targetIdSet.has(l.target_id));
+  };
+
+  // G1. Completed Revenue Cash-In without Sales Order / Sale Document
+  const cashInMissingSales = cashRows.filter((c) => {
+    if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Thu') return false;
+    const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
+    if (/(vốn góp|góp vốn|vay|lãi tiền gửi|hoàn ứng|thu hộ|nội bộ|chuyển quỹ|chuyển tiền|xác nhận liên kết|xác nhận ký hợp đồng)/.test(desc)) return false;
+    const hasSrcSale = Boolean(c.source_document && !String(c.source_document).startsWith('bank-tx:') && !String(c.source_document).startsWith('einvoice:'));
+    return !hasSrcSale && !hasLinkedDoc('cash_transaction', c.id, saleDocIds);
+  });
+  if (cashInMissingSales.length > 0) {
+    const totalAmt = cashInMissingSales.reduce((s, c) => s + toVndInt(c.amount), 0);
+    const sample = cashInMissingSales.slice(0, 3).map((c) => c.code || c.id).join(', ');
+    for (const modKey of ['cash', 'sales']) {
+      addDetected({
+        ruleKey: `CASH_IN_WITHOUT_SALES_ORDER:${modKey}`,
+        alertCode: 'CASH_IN_WITHOUT_SALES_ORDER',
+        companyId: '',
+        shopId: '',
+        moduleKey: modKey,
+        entityType: 'workflow_summary',
+        entityId: `cash_in_no_sales:${modKey}`,
+        severity: 'warning',
+        surfaceLevel: 'banner',
+        title: `${cashInMissingSales.length} phiếu thu doanh thu chưa có Đơn bán hàng gốc`,
+        message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) đã ghi nhận Thu tiền nhưng chưa liên kết Đơn bán hàng hoặc Chứng từ bán hàng gốc.`,
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/sales/orders' },
+        expectedAmount: totalAmt,
+        actualAmount: 0,
+        varianceAmount: totalAmt,
+      });
+    }
+  }
+
+  // G2. Issued E-Invoices without Sales Order
+  const einvMissingSales = einvoices.filter((inv) => {
+    if (!['issued', 'adjusted'].includes(inv.status)) return false;
+    return !hasLinkedDoc('tax_hub_einvoice', inv.id, saleDocIds);
+  });
+  if (einvMissingSales.length > 0) {
+    const totalAmt = einvMissingSales.reduce((s, e) => s + toVndInt(e.total_amount), 0);
+    for (const modKey of ['einvoices', 'sales']) {
+      addDetected({
+        ruleKey: `EINVOICE_WITHOUT_SALES_ORDER:${modKey}`,
+        alertCode: 'EINVOICE_WITHOUT_SALES_ORDER',
+        companyId: '',
+        shopId: '',
+        moduleKey: modKey,
+        entityType: 'workflow_summary',
+        entityId: `einv_no_sales:${modKey}`,
+        severity: 'info',
+        surfaceLevel: 'banner',
+        title: `${einvMissingSales.length} hóa đơn đầu ra đã phát hành chưa gắn Đơn bán hàng gốc`,
+        message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đã phát hành HĐĐT nhưng chưa có Đơn bán hàng liên kết trong phân hệ Bán hàng.`,
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/sales/orders' },
+        expectedAmount: totalAmt,
+        actualAmount: 0,
+        varianceAmount: totalAmt,
+      });
+    }
+  }
+
+  // G3. Unposted Bank Inflows without Cash Voucher & Sales Order
+  const unpostedBankIn = bankRows.filter((b) => {
+    if (b.transfer_type !== 'in') return false;
+    const hasCash = cashByBankTxId.has(b.id)
+      || (linksBySource.get(`bank_transaction:${b.id}`) || []).some((l) => l.link_type === 'bank_to_cash_sync');
+    return !hasCash && !b.matched_event_id;
+  });
+  if (unpostedBankIn.length > 0) {
+    const totalAmt = unpostedBankIn.reduce((s, b) => s + toVndInt(b.amount), 0);
+    addDetected({
+      ruleKey: 'BANK_IN_WITHOUT_CASH_OR_ORDER:bank',
+      alertCode: 'BANK_IN_WITHOUT_CASH_OR_ORDER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'bank',
+      entityType: 'workflow_summary',
+      entityId: 'bank_in_unposted',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${unpostedBankIn.length} giao dịch sao kê tiền vào chưa ghi Thu chi và chưa khớp Đơn bán hàng`,
+      message: `Tổng số tiền ${totalAmt.toLocaleString('vi-VN')} đ trên sao kê ngân hàng chưa được đối chiếu đơn bán hàng hoặc ghi sổ Thu chi.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/bank-accounts' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // G4. Completed Cash-Out >= 500k without Purchase Order / Input Invoice
+  const cashOutMissingPurchase = cashRows.filter((c) => {
+    if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Chi') return false;
+    if (toVndInt(c.amount) < 500_000) return false;
+    const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
+    if (/(lương|bhxh|bảo hiểm|thuế|nsnn|nội bộ|chuyển quỹ|tạm ứng|phí ngân hàng)/.test(desc)) return false;
+    const hasSrc = Boolean(c.source_document && !String(c.source_document).startsWith('bank-tx:'));
+    return !hasSrc && !hasLinkedDoc('cash_transaction', c.id, purchaseDocIds);
+  });
+  if (cashOutMissingPurchase.length > 0) {
+    const totalAmt = cashOutMissingPurchase.reduce((s, c) => s + toVndInt(c.amount), 0);
+    const sample = cashOutMissingPurchase.slice(0, 3).map((c) => c.code || c.id).join(', ');
+    for (const modKey of ['cash', 'purchasing']) {
+      addDetected({
+        ruleKey: `CASH_OUT_WITHOUT_PURCHASE_DOC:${modKey}`,
+        alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
+        companyId: '',
+        shopId: '',
+        moduleKey: modKey,
+        entityType: 'workflow_summary',
+        entityId: `cash_out_no_purchase:${modKey}`,
+        severity: 'warning',
+        surfaceLevel: 'banner',
+        title: `${cashOutMissingPurchase.length} phiếu chi từ 500.000 đ chưa có Đơn mua hàng hoặc Hóa đơn đầu vào`,
+        message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) cần đối chiếu bổ sung chứng từ mua hàng hoặc hóa đơn GTGT đầu vào.`,
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/purchasing/orders' },
+        expectedAmount: totalAmt,
+        actualAmount: 0,
+        varianceAmount: totalAmt,
+      });
+    }
+  }
+
+  // G5. Inventory movements without upstream order / invoice
+  const unlinkedStockMoves = stockRows.filter((sr) => {
+    const p = safeJsonParse(sr.payload_json, {});
+    if (String(p.status || '').toLowerCase().includes('hủy')) return false;
+    return !p.sourceDocumentId && !p.orderId && !p.invoiceId && !p.referenceCode && !p.documentCode;
+  });
+  if (unlinkedStockMoves.length > 0) {
+    addDetected({
+      ruleKey: 'STOCK_MOVEMENT_WITHOUT_ORDER:inventory',
+      alertCode: 'STOCK_MOVEMENT_WITHOUT_ORDER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'inventory',
+      entityType: 'workflow_summary',
+      entityId: 'stock_no_order',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${unlinkedStockMoves.length} phiếu nhập/xuất kho chưa gắn Đơn hàng hoặc Hóa đơn gốc`,
+      message: 'Các phiếu kho không gắn chứng từ gốc dễ gây lệch tồn kho và giá vốn TK 632.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/inventory/catalog' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // G6. Fixed Assets without acquisition voucher / input invoice
+  const assetsMissingDoc = assetRows.filter((ar) => {
+    const p = safeJsonParse(ar.payload_json, {});
+    const cost = toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
+    if (cost <= 0) return false;
+    const hasDoc = Boolean(p.invoiceCode || p.inputInvoiceId || p.sourceDocumentId || p.purchaseOrderId || p.cashTransactionId);
+    const hasLink = (linksByTarget.get(`asset:${ar.record_key}`) || []).length > 0
+      || (linksBySource.get(`asset:${ar.record_key}`) || []).length > 0;
+    return !hasDoc && !hasLink;
+  });
+  if (assetsMissingDoc.length > 0) {
+    const totalCost = assetsMissingDoc.reduce((s, ar) => {
+      const p = safeJsonParse(ar.payload_json, {});
+      return s + toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
+    }, 0);
+    addDetected({
+      ruleKey: 'ASSET_WITHOUT_ACQUISITION_DOC:assets',
+      alertCode: 'ASSET_WITHOUT_ACQUISITION_DOC',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'assets',
+      entityType: 'workflow_summary',
+      entityId: 'assets_no_doc',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${assetsMissingDoc.length} tài sản chưa gắn Hóa đơn đầu vào hoặc Phiếu chi mua sắm`,
+      message: `Tổng nguyên giá ${totalCost.toLocaleString('vi-VN')} đ cần liên kết chứng từ mua sắm gốc để đảm bảo hợp lệ khấu hao và thuế TNDN.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/assets/list' },
+      expectedAmount: totalCost,
+      actualAmount: 0,
+      varianceAmount: totalCost,
+    });
+  }
+
+  // G7. General Ledger invalid / self-offsetting entries
+  const invalidGlEntries = glRows.filter((gr) => {
+    const p = safeJsonParse(gr.payload_json, {});
+    const debit = String(p.debitAccount || '').trim();
+    const credit = String(p.creditAccount || '').trim();
+    const amt = Number(p.amount || 0);
+    return !debit || !credit || debit === credit || !Number.isFinite(amt) || amt <= 0;
+  });
+  if (invalidGlEntries.length > 0) {
+    addDetected({
+      ruleKey: 'UNBALANCED_GL:ledger',
+      alertCode: 'UNBALANCED_GL',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'ledger',
+      entityType: 'workflow_summary',
+      entityId: 'gl_invalid_entries',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${invalidGlEntries.length} bút toán Sổ cái bị trùng tài khoản Nợ/Có hoặc số tiền không hợp lệ`,
+      message: 'Cần rà soát và lập bút toán điều chỉnh trên Sổ cái tổng hợp để đảm bảo cân đối kế toán.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/general/other' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // G8. Issued E-Invoices carrying generic default item names
+  const issuedGenericEinvs = einvoices.filter((inv) => {
+    if (!['issued', 'adjusted'].includes(inv.status)) return false;
+    const items = safeJsonParse(inv.items_json, []);
+    const first = Array.isArray(items) && items[0] ? items[0] : {};
+    return isGenericItemNamePlain(first.item_name || first.name || '');
+  });
+  if (issuedGenericEinvs.length > 0) {
+    const totalAmt = issuedGenericEinvs.reduce((s, e) => s + toVndInt(e.total_amount), 0);
+    addDetected({
+      ruleKey: 'EINVOICE_ISSUED_GENERIC_ITEM_NAME:einvoices',
+      alertCode: 'EINVOICE_ISSUED_GENERIC_ITEM_NAME',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einvoices_issued_generic',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${issuedGenericEinvs.length} hóa đơn đã phát hành mang tên mặc định chung chung`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đang ghi tên mặc định ("Dịch vụ công nghệ thông tin"...) cần kiểm tra thay thế hoặc điều chỉnh nếu sai mặt hàng.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/e-invoice/list' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
   }
 
   // Persist changes in a transaction: upsert active detections & auto-close cleared alerts

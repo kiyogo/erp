@@ -2784,13 +2784,13 @@ export const taxHubApi = {
   issueEInvoice: (id: string, payload?: Record<string, unknown>) =>
     api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/issue`, payload || {}, { timeout: 60000 }),
   batchIssueEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number; confirmWarnings?: boolean }) =>
-    api.post<{ totalProcessed: number; issuedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-issue', payload, { timeout: 180000 }),
+    api.post<{ totalProcessed: number; issuedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-issue', payload, { timeout: 600000 }),
   syncEInvoice: (id: string) =>
     api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/sync`, {}, { timeout: 60000 }),
   batchSyncEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
-    api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload, { timeout: 180000 }),
+    api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload, { timeout: 600000 }),
   batchReplaceEInvoices: (payload: { ids: string[]; reason?: string; targetVatRate?: number | null; itemName?: string; itemCode?: string; unit?: string }) =>
-    api.post<{ totalProcessed: number; replacedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-replace', payload, { timeout: 180000 }),
+    api.post<{ totalProcessed: number; replacedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-replace', payload, { timeout: 600000 }),
   getEInvoiceSyncProgress: () =>
     api.get<{ active: boolean; taskType: string; label: string; total: number; processed: number; succeeded: number; failed: number; skipped: number; pendingCqtCount: number; elapsedSec: number; ratePerSec: number; etaSec: number; lastError: string; startedAt: string; finishedAt: string; syncSchedule?: TaxHubEInvoiceSyncSchedule }>('/tax-hub/einvoices/sync-progress'),
   auditEInvoiceCompliance: () =>
@@ -3053,6 +3053,8 @@ export const alertsApi = {
 export interface ShopSourceRecord {
   id: string;
   companyId: string;
+  orgUnitId?: string;
+  orgUnitName?: string;
   code: string;
   name: string;
   channelType: 'web' | 'marketplace' | 'pos' | 'b2b' | 'other';
@@ -3073,6 +3075,8 @@ export interface ShopSourceReportRow {
   shopId: string;
   code: string;
   name: string;
+  orgUnitId?: string;
+  orgUnitName?: string;
   channelType: string;
   cashInVnd: number;
   cashOutVnd: number;

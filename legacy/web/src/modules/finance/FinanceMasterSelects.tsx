@@ -1590,6 +1590,7 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
   const [loading, setLoading] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [selectedOrgUnitName, setSelectedOrgUnitName] = useState('');
   const [createForm] = Form.useForm();
 
   const loadShops = useCallback(async () => {
@@ -1615,6 +1616,8 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
       const name = safeTrim(vals.name);
       const { data } = await shopSourcesApi.create({
         companyId: companyId || '',
+        orgUnitId: safeTrim(vals.orgUnitId),
+        orgUnitName: safeTrim(selectedOrgUnitName),
         code,
         name,
         channelType: vals.channelType || 'web',
@@ -1625,10 +1628,11 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
       setShops((prev) => [...prev.filter((s) => s.id !== created.id), created]);
       onChange?.(created.id, created);
       createForm.resetFields();
+      setSelectedOrgUnitName('');
       setCreateOpen(false);
       message.success(`Đã tạo nguồn thu ${created.code} và chọn tự động.`);
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thể tạo cửa hàng / nguồn thu.');
+      message.error(err?.response?.data?.message || 'Không thể tạo nguồn thu.');
     } finally {
       setSaving(false);
     }
@@ -1652,20 +1656,21 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
           }}
           options={shops.map((s) => ({
             value: s.id,
-            label: `${s.code} - ${s.name}`,
+            label: `${s.code} - ${s.name}${s.orgUnitName ? ` (${s.orgUnitName})` : ''}`,
           }))}
         />
         {canCreate && !disabled && (
           <Button
             className="ant-btn-square-icon"
             htmlType="button"
-            aria-label="Thêm cửa hàng hoặc nguồn thu mới"
-            title="Thêm cửa hàng hoặc nguồn thu mới"
+            aria-label="Thêm nguồn thu mới"
+            title="Thêm nguồn thu mới"
             icon={<PlusOutlined />}
             onClick={(e: React.MouseEvent) => {
               e.preventDefault();
               e.stopPropagation();
               createForm.resetFields();
+              setSelectedOrgUnitName('');
               createForm.setFieldsValue({ channelType: 'web', defaultRevenueAccount: '511' });
               setCreateOpen(true);
             }}
@@ -1674,8 +1679,8 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
       </div>
       <Modal
         open={createOpen}
-        title="Thêm Cửa hàng và Nguồn doanh thu"
-        width={520}
+        title="Thêm Nguồn thu"
+        width={540}
         onCancel={() => setCreateOpen(false)}
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -1693,8 +1698,19 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
       >
         <Form form={createForm} layout="vertical" onFinish={handleQuickCreate}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <Form.Item name="code" label="Mã nguồn / Shop" rules={[{ required: true, message: 'Nhập mã shop' }]}>
+            <Form.Item name="code" label="Mã nguồn thu" rules={[{ required: true, message: 'Nhập mã nguồn thu' }]}>
               <Input placeholder="Ví dụ: KISHOP" maxLength={40} />
+            </Form.Item>
+            <Form.Item name="name" label="Tên hiển thị" rules={[{ required: true, message: 'Nhập tên nguồn thu' }]}>
+              <Input placeholder="Ví dụ: Nguồn thu Kishop" maxLength={160} />
+            </Form.Item>
+            <Form.Item name="orgUnitId" label="Thuộc đơn vị">
+              <DepartmentSelect
+                valueKey="id"
+                placeholder="Chọn đơn vị trực thuộc"
+                onSelectDepartment={(unit) => setSelectedOrgUnitName(unit?.name || '')}
+                onCreated={(unit) => setSelectedOrgUnitName(unit?.name || '')}
+              />
             </Form.Item>
             <Form.Item name="channelType" label="Kênh bán" rules={[{ required: true }]}>
               <Select
@@ -1707,16 +1723,13 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
                 ]}
               />
             </Form.Item>
-            <Form.Item name="name" label="Tên hiển thị" rules={[{ required: true, message: 'Nhập tên nguồn thu' }]}>
-              <Input placeholder="Ví dụ: Shop Kishop" maxLength={160} />
-            </Form.Item>
             <Form.Item name="platform" label="Nền tảng / Cổng">
               <Input placeholder="Web, Shopee, Game..." maxLength={80} />
             </Form.Item>
+            <Form.Item name="defaultRevenueAccount" label="Tài khoản doanh thu mặc định">
+              <Input placeholder="511" maxLength={20} />
+            </Form.Item>
           </div>
-          <Form.Item name="defaultRevenueAccount" label="Tài khoản doanh thu mặc định">
-            <Input placeholder="511" maxLength={20} />
-          </Form.Item>
         </Form>
       </Modal>
     </>
