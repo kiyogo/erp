@@ -136,6 +136,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [cashSummary, setCashSummary] = useState({ totalIncome: 0, totalExpense: 0, pendingCount: 0 });
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
+  const [reviewCategory, setReviewCategory] = useState('');
   const [categoryForm] = Form.useForm();
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [cashCategories, setCashCategories] = useState<Record<'Thu' | 'Chi', string[]>>({ Thu: [], Chi: [] });
@@ -465,6 +466,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     setModalOpen(false);
     setCategoryModalOpen(false);
     setEditingTransaction(null);
+    setReviewCategory('');
     setPartyRefValue('other');
     form.resetFields();
     categoryForm.resetFields();
@@ -479,7 +481,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     try {
       await financeCashApi.addCategory(type, name);
       setCashCategories(current => ({ ...current, [type]: [...current[type], name] }));
-      form.setFieldsValue({ category: name });
+      form.setFieldsValue({ category: name }); setReviewCategory(name);
       categoryForm.resetFields();
       setCategoryModalOpen(false);
       message.success('Đã thêm loại phiếu.');
@@ -620,6 +622,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   };
 
   const openCreateForm = () => {
+    setReviewCategory('');
     setEditingTransaction(null);
     setPartyRefValue('other');
     setSourceFilter('bank');
@@ -656,6 +659,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       || transaction.staffEmployeeCode
       || '';
     setEditingTransaction(transaction);
+    setReviewCategory(transaction.category || '');
     setDrawerOpen(false);
     setPartyRefValue(partyRef);
     setSourceFilter(transaction.source);
@@ -1628,6 +1632,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 <Form.Item name="category" rules={[{ required: true, message: 'Hãy chọn loại phiếu.' }]} style={{ flex: 1, margin: 0 }}>
                   <Select
                     showSearch
+                    onChange={(value: string) => setReviewCategory(value || '')}
                     placeholder={cashCategories[activeVoucherType].length ? 'Chọn loại phiếu' : 'Chưa có loại phiếu; bấm dấu cộng để thêm'}
                     options={Array.from(new Set([
                       ...cashCategories[activeVoucherType],
@@ -1640,6 +1645,12 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             </Form.Item>
           </div>
 
+          {activeVoucherType === 'Chi' && /linh ki[eệ]n/i.test(reviewCategory) && (
+            <div role="status" style={{ padding: 10, marginBottom: 12, borderLeft: '3px solid #d97706' }}>
+              Mua linh kiện máy tính? Kiểm tra chứng từ gốc trước khi lưu. Nếu mua để bán, đối chiếu nhập kho.
+              Nếu dùng sửa chữa hoặc nâng cấp, kiểm tra hồ sơ thiết bị. Khoản ứng trước có thể chưa có phiếu nhập.
+            </div>
+          )}
           <div style={{ marginBottom: 14, display: 'grid', gridTemplateColumns: 'minmax(230px, 1fr) minmax(300px, 2.5fr) minmax(170px, 1fr) minmax(170px, 1fr)', gridTemplateAreas: '"party name date total" "payer address voucherDate total" "staff reason documents code" "reference source account status" "department sourceDocument sourceDocument ."', columnGap: 14, rowGap: 3, alignItems: 'start' }}>
             <Form.Item label={activeVoucherType === 'Chi' ? 'Mã nhà cung cấp' : 'Mã khách hàng'} style={{ marginBottom: 6, gridArea: 'party' }}>
               <div style={{ display: 'flex', gap: 4 }}><Form.Item name="partyRef" style={{ flex: 1, minWidth: 0, marginBottom: 0 }} rules={[{ required: true, message: 'Hãy chọn đối tượng.' }]}><Select showSearch onChange={(value: string) => {

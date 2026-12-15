@@ -1627,25 +1627,9 @@ export const EInvoiceModule: React.FC = () => {
       {/* VIEW: DEFAULT (Một danh sách hóa đơn điện tử thống nhất của KIYOVN ERP) */}
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {unifiedTotals.issuedWithoutCashCount > 0 && (
-            <Alert
-              type="warning"
-              showIcon
-              message={`Có ${unifiedTotals.issuedWithoutCashCount} hóa đơn đã xuất nhưng chưa có phiếu thu chi (${(Number(unifiedTotals.issuedWithoutCashValue) || 0).toLocaleString('vi-VN')} ₫)`}
-              description={
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <span>Các hóa đơn đã phát hành qua SePay vẫn được ghi nhận đầy đủ, nhưng chưa có phiếu thu chi tương ứng trong sổ Thu chi ngân hàng.</span>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <Button onClick={() => { setListSourceFilter('all'); setLegalStatusFilter('issued_without_cash'); setUnifiedPage(1); }}>
-                      Xem hóa đơn thiếu thu chi
-                    </Button>
-                    <Button onClick={() => navigate('/admin/finance/cash/transactions')}>
-                      Đồng bộ tại Sổ Thu chi
-                    </Button>
-                  </div>
-                </div>
-              }
-            />
+          {legalStatusFilter === 'issued_without_cash' && (
+            <Alert type="info" showIcon message="Đang lọc hóa đơn chưa liên kết phiếu hoàn tất"
+              description="Đây là trạng thái liên kết. Kiểm tra công nợ, bù trừ phí sàn và đối soát trước khi lập phiếu để tránh ghi trùng." />
           )}
           {listSourceFilter === 'all' && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -1658,7 +1642,7 @@ export const EInvoiceModule: React.FC = () => {
                 options={[
                   { value: 'all', label: 'Tất cả' },
                   { value: 'issued_all', label: 'Đã phát hành' },
-                  { value: 'issued_without_cash', label: unifiedTotals.issuedWithoutCashCount > 0 ? `Thiếu thu chi (${unifiedTotals.issuedWithoutCashCount})` : 'Thiếu thu chi' },
+                  { value: 'issued_without_cash', label: unifiedTotals.issuedWithoutCashCount > 0 ? `Chưa liên kết phiếu (${unifiedTotals.issuedWithoutCashCount})` : 'Chưa liên kết phiếu' },
                   { value: 'draft', label: unifiedTotals.apiPendingDraftCount > 0 ? `Chờ phát hành (${unifiedTotals.apiPendingDraftCount})` : 'Chờ phát hành' },
                   ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: 'Lỗi phát hành' }] : []),
                   { value: 'voided_draft', label: 'Không xuất' },
@@ -1689,7 +1673,7 @@ export const EInvoiceModule: React.FC = () => {
                       { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
-                      { value: 'issued_without_cash', label: 'Đã xuất, chưa có thu chi' },
+                      { value: 'issued_without_cash', label: 'Chưa liên kết phiếu hoàn tất' },
                       { value: 'draft', label: 'Chờ phát hành' },
                       { value: 'failed', label: 'Lỗi phát hành' },
                       { value: 'voided_draft', label: 'Không xuất' },
@@ -2032,8 +2016,8 @@ export const EInvoiceModule: React.FC = () => {
                     render: (_: unknown, row: UnifiedEInvoiceRow) => {
                       const payTag = PAYMENT_STATUS_TAG[row.paymentStatus] || PAYMENT_STATUS_TAG.unpaid;
                       const postTag = POSTING_STATUS_TAG[row.postingStatus] || POSTING_STATUS_TAG.pending;
-                      const cashStatusNode = row.issuedWithoutCash ? (
-                        <Tag color="warning">Đã xuất, chưa có thu chi</Tag>
+                      const cashStatusNode = row.issuedWithoutCash && !['pending_cash_approval', 'bank_only_no_cash'].includes(row.cashSyncStatus || '') ? (
+                        <Tag color="default">Chưa liên kết phiếu hoàn tất</Tag>
                       ) : row.cashSyncStatus === 'synced' ? (
                         <Tag color="success">
                           {row.links?.cashTransactionCode ? `Đã thu chi (${row.links.cashTransactionCode})` : 'Đã đồng bộ thu chi'}
@@ -2092,7 +2076,7 @@ export const EInvoiceModule: React.FC = () => {
                         const blockedByCashGate = ['draft', 'failed'].includes(inv.status) && !row.readyToIssue;
                         return (
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                            {row.issuedWithoutCash && linkedBankTxId && (
+                            {row.cashSyncStatus === 'bank_only_no_cash' && linkedBankTxId && (
                               <Button
                                 disabled={syncedBusy}
                                 onClick={() => void handlePostBankTxForInvoice(linkedBankTxId, linkedBankId)}

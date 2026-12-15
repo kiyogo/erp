@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
+import { debtRowsSql, debtCountSql } from './overviewDocuments.mjs';
 import { decryptField } from './crypto.mjs';
 import { computeElevenPointAuditReport } from './misaGapP1Engine.mjs';
 
 export const VIETNAM_TZ = 'Asia/Ho_Chi_Minh';
-export const VICO_RULES_VERSION = '2026.08.1';
+export const VICO_RULES_VERSION = '2026.08.3';
 
 export const VICO_REVIEW_GROUPS = [
   { key: 'assets', label: 'Tài sản và Công cụ dụng cụ', route: '/admin/assets/list', employeeRoute: '/employee/assets', moduleKey: 'assets', adminOnly: false },
@@ -1145,6 +1146,11 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
 // 3. 14-GROUP PROACTIVE WORKSPACE REVIEW ENGINE (erp_review_workspace)
 // =========================================================================
 
+// Match withAdjustmentCredit in the document API. Credit documents never create their own debt.
+function reviewBalance(row) {
+  return Number(row.amount || 0) - Number(row.paid_amount || 0) - Number(row.adjustment_credit || 0);
+}
+
 export async function runWorkspaceReview(db, {
   actor,
   groups = null,
@@ -1708,7 +1714,7 @@ export async function runWorkspaceReview(db, {
     // GROUP 3: PURCHASING (PR, 151 GIT, GRNI pending, missing invoice, dup invoice, overdue AP)
     // ------------------------------------------------------------------
     else if (meta.key === 'purchasing') {
-      const [prRes, docRes, gitRes, grniRes, inInvRes] = await Promise.all([
+      const [prRes, docRes, gitRes, grniRes, inInvRes, termsRes] = await Promise.all([
         safeCollectionAll(db, 'finance_purchase_requests', colOpts, overrides),
         safeQueryAll(
           db,
@@ -1718,9 +1724,9 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status, tax_code FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'",
+            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, COALESCE((SELECT SUM(adj.amount) FROM finance_documents adj WHERE adj.adjusts_document_id = finance_documents.id AND adj.status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp')), 0) AS adjustment_credit, document_date, due_date, status, tax_code FROM finance_documents WHERE document_type = 'purchase' AND status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp') AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
             keysetIdColumn: 'id',
-            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'",
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'purchase' AND status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp') AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
           },
           overrides,
         ),
@@ -1740,8 +1746,9 @@ export async function runWorkspaceReview(db, {
           },
           overrides,
         ),
+        safeCollectionAll(db, 'finance_document_terms', colOpts, overrides),
       ]);
-      track(prRes); track(docRes); track(gitRes); track(grniRes); track(inInvRes);
+      track(prRes); track(docRes); track(gitRes); track(grniRes); track(inInvRes); track(termsRes);
 
       for (const pr of prRes.rows) {
         if (!inDateRange(pr.requestDate, range)) continue;
@@ -1806,7 +1813,12 @@ export async function runWorkspaceReview(db, {
 
       // Duplicate input invoice detection (same seller + series + number)
       const invDupMap = new Map();
-      const invByPartnerAmount = new Set();
+      const termsById = new Map(termsRes.rows.map(t => [t.key, t.terms || {}]));
+      const invoiceKeys = new Set();
+      const identity = (tax, series, number) => {
+        const parts = [tax, series, number].map(x => String(x ?? '').trim().toUpperCase());
+        return parts.every(Boolean) ? JSON.stringify(parts) : null;
+      };
       for (const inv of inInvRes.rows) {
         const sig = `${normalizeVnText(inv.seller_tax_code || inv.seller_name)}::${normalizeVnText(inv.invoice_series)}::${normalizeVnText(inv.invoice_number)}`;
         if (inv.invoice_number) {
@@ -1829,12 +1841,13 @@ export async function runWorkspaceReview(db, {
             invDupMap.set(sig, inv.id);
           }
         }
-        invByPartnerAmount.add(`${normalizeVnText(inv.seller_name)}::${Math.round(Number(inv.total_amount || 0))}`);
+        const key = identity(inv.seller_tax_code, inv.invoice_series, inv.invoice_number);
+        if (key) invoiceKeys.add(key);
       }
 
       for (const d of docRes.rows) {
         if (!inDateRange(d.document_date, range)) continue;
-        const remaining = Math.max(0, Number(d.amount || 0) - Number(d.paid_amount || 0));
+        const remaining = Math.max(0, reviewBalance(d));
         if (remaining > 0 && isOverdueInVietnam(d.due_date, now)) {
           findings.push(makeFinding({
             id: `pur-od-${d.code}`,
@@ -1854,21 +1867,25 @@ export async function runWorkspaceReview(db, {
         // Purchase doc explicitly missing input invoice (not advance/deposit/return)
         const isRegularPurchase = !/return|trả hàng|deposit|đặt cọc|advance|ứng trước/i.test(`${d.subtype || ''} ${d.description || ''}`);
         const noInvoiceFlag = /chưa có hóa đơn|thiếu hóa đơn|missing_invoice|no_invoice/i.test(`${d.status || ''} ${d.subtype || ''} ${d.description || ''}`);
-        const hasMatchingInv = invByPartnerAmount.has(`${normalizeVnText(d.partner_name)}::${Math.round(Number(d.amount || 0))}`);
-        if (isRegularPurchase && (noInvoiceFlag || (Number(d.amount || 0) >= 1_000_000 && !hasMatchingInv && /đã nhập kho|hoàn thành|đã nhận/i.test(String(d.status || ''))))) {
+        const terms = termsById.get(d.id);
+        const key = identity(d.tax_code, terms?.invoiceSymbol, terms?.invoiceNo);
+        const declared = Boolean(String(terms?.invoiceNo || '').trim());
+        const matched = key && invoiceKeys.has(key);
+        if (isRegularPurchase && !matched && (noInvoiceFlag || declared) && inInvRes.ok
+            && termsRes.ok && !inInvRes.truncated && !termsRes.truncated && !termsRes.decodeErrors?.length) {
           findings.push(makeFinding({
             id: `pur-noinv-${d.code}`,
-            ruleId: 'PUR_MISSING_INPUT_INVOICE',
+            ruleId: noInvoiceFlag ? 'PUR_MISSING_INPUT_INVOICE' : 'PUR_INVOICE_LINK_REVIEW',
             group: meta.key,
-            severity: 'missing',
+            severity: noInvoiceFlag ? 'missing' : 'suspect',
             confidence: noInvoiceFlag ? 'high' : 'medium',
             title: `Chứng từ mua hàng chưa thấy hóa đơn đầu vào tương ứng: ${d.code} - ${d.partner_name}`,
             refCode: d.code,
             date: d.document_date,
             amountVnd: Number(d.amount || 0),
             source: 'finance_documents vs finance_input_einvoices',
-            reason: 'Chứng từ mua hàng đã ghi nhận nhưng chưa thấy hóa đơn đầu vào khớp nhà cung cấp và số tiền.',
-            action: 'Kiểm tra và nhập hóa đơn đầu vào để đảm bảo chi phí hợp lệ và khấu trừ thuế GTGT.',
+            reason: declared ? 'Chưa đối chiếu được mã số thuế bên bán, ký hiệu và số hóa đơn đã khai trên chứng từ.' : 'Chứng từ mua được đánh dấu chưa có hóa đơn.',
+            action: 'Kiểm tra hóa đơn đã nhập và thông tin liên kết trước khi tạo mới để tránh ghi trùng.',
             route: '/admin/finance/purchasing/input-invoices',
           }));
         }
@@ -1879,7 +1896,7 @@ export async function runWorkspaceReview(db, {
     // GROUP 4: SALES
     // ------------------------------------------------------------------
     else if (meta.key === 'sales') {
-      const [saleRes, einvRes] = await Promise.all([
+      const [saleRes, einvRes, internalInvoices] = await Promise.all([
         safeQueryAll(
           db,
           'finance_documents:sale',
@@ -1888,9 +1905,9 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'",
+            keysetBaseSql: "SELECT id, code, subtype, partner_name, description, amount, paid_amount, COALESCE((SELECT SUM(adj.amount) FROM finance_documents adj WHERE adj.adjusts_document_id = finance_documents.id AND adj.status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp')), 0) AS adjustment_credit, document_date, due_date, status FROM finance_documents WHERE document_type = 'sale' AND status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp') AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
             keysetIdColumn: 'id',
-            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'",
+            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type = 'sale' AND status NOT IN ('Đã hủy','Hóa đơn nháp','Nháp') AND adjusts_document_id IS NULL AND subtype <> 'Báo giá'",
           },
           overrides,
         ),
@@ -1908,14 +1925,42 @@ export async function runWorkspaceReview(db, {
           },
           overrides,
         ),
+        safeCollectionAll(db, 'finance_einvoices', colOpts, overrides),
       ]);
-      track(saleRes); track(einvRes);
+      track(saleRes); track(einvRes); track(internalInvoices);
+
+      // A reference gap is not evidence of non-payment. No automatic posting.
+      if ([saleRes, einvRes, internalInvoices].every(r => r.ok && !r.truncated && !r.decodeErrors?.length)) {
+        const ref = value => String(value ?? '').trim().toUpperCase();
+        const saleIds = new Set(saleRes.rows.map(s => s.id).filter(Boolean));
+        const saleCodes = new Set(saleRes.rows.map(s => ref(s.code)).filter(Boolean));
+        const refs = new Set(saleCodes);
+        for (const invoice of internalInvoices.rows) {
+          if (/hủy|cancel|void/i.test(invoice.status || '')) continue;
+          if (invoice.sourceDocumentId ? saleIds.has(invoice.sourceDocumentId) : saleCodes.has(ref(invoice.sourceDocumentCode))) {
+            if (ref(invoice.referenceCode)) refs.add(ref(invoice.referenceCode));
+          }
+        }
+        for (const inv of einvRes.rows) {
+          if (inv.status !== 'issued' || !inDateRange(inv.issued_date, range) || refs.has(ref(inv.reference_code))) continue;
+          findings.push(makeFinding({
+            id: 'sale-invoice-link-' + inv.id,
+            ruleId: 'SALE_INVOICE_LINK_REVIEW', group: meta.key, severity: 'suspect', confidence: 'medium',
+            title: 'Kiểm tra nguồn hóa đơn đầu ra ' + (inv.invoice_number || inv.reference_code || inv.id),
+            refCode: inv.invoice_number || inv.reference_code || inv.id, date: inv.issued_date,
+            amountVnd: Number(inv.total_amount || 0), source: 'tax_hub_einvoices vs finance_documents',
+            reason: 'Chưa tìm thấy liên kết qua mã tham chiếu với chứng từ bán hàng. Có thể là bán trực tiếp, dịch vụ hoặc đơn gộp.',
+            action: 'Kiểm tra đơn, POS, bảng kê sàn và công nợ trước khi bổ sung liên kết. Không tự lập phiếu thu chi.',
+            route: '/admin/finance/sales/output-invoices',
+          }));
+        }
+      }
 
       for (const s of saleRes.rows) {
         if (!inDateRange(s.document_date, range)) continue;
         const amt = Number(s.amount || 0);
         const paid = Number(s.paid_amount || 0);
-        const rem = amt - paid;
+        const rem = reviewBalance(s);
         if (paid > amt) {
           findings.push(makeFinding({
             id: `sale-overpay-${s.code}`,
@@ -2102,7 +2147,7 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: "SELECT id, code, transaction_type, source, source_account_id, source_document, amount, transaction_date, status, note FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
+            keysetBaseSql: "SELECT id, code, transaction_type, source, source_account_id, source_document, category, amount, transaction_date, status, note FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
             keysetIdColumn: 'id',
             countSql: "SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE status <> 'Đã hủy'",
           },
@@ -2137,6 +2182,19 @@ export async function runWorkspaceReview(db, {
           source: 'tax_hub_bank_transactions vs finance_cash_transactions',
           reason: `Tiền vào chưa ghi: ${totalIn.toLocaleString('vi-VN')} đ; Tiền ra chưa ghi: ${totalOut.toLocaleString('vi-VN')} đ.`,
           action: 'Rà soát tính chất từng khoản (bán hàng, góp vốn, lãi, chi phí) rồi đối soát ghi sổ.',
+          route: '/admin/finance/cash/transactions',
+        }));
+      }
+
+      for (const entry of cashRes.rows) {
+        if (!inDateRange(entry.transaction_date, range) || !needsPartsReview(entry)) continue;
+        findings.push(makeFinding({
+          id: 'parts-source-' + entry.id, ruleId: 'PARTS_SOURCE_REVIEW', group: meta.key,
+          severity: 'suspect', refCode: entry.code, date: entry.transaction_date,
+          title: 'Kiểm tra mục đích mua linh kiện và chứng từ gốc',
+          source: 'finance_cash_transactions', amountVnd: Number(entry.amount || 0),
+          reason: 'Phiếu chi mua linh kiện chưa ghi chứng từ gốc. Có thể đã có hồ sơ ở phân hệ khác.',
+          action: 'Tìm chứng từ mua trước. Phân biệt nhập kho bán lại, sửa chữa, dùng nội bộ và ứng trước.',
           route: '/admin/finance/cash/transactions',
         }));
       }
@@ -2194,9 +2252,9 @@ export async function runWorkspaceReview(db, {
           {
             maxRows: 60000,
             deadlineMs,
-            keysetBaseSql: "SELECT id, code, document_type, partner_name, amount, paid_amount, document_date, due_date, status FROM finance_documents WHERE document_type IN ('sale', 'purchase') AND status <> 'Đã hủy'",
+            keysetBaseSql: debtRowsSql,
             keysetIdColumn: 'id',
-            countSql: "SELECT COUNT(*) AS cnt FROM finance_documents WHERE document_type IN ('sale', 'purchase') AND status <> 'Đã hủy'",
+            countSql: debtCountSql,
           },
           overrides,
         ),
@@ -2204,8 +2262,8 @@ export async function runWorkspaceReview(db, {
       ]);
       track(docRes); track(badDebtRes);
 
-      const overdueAr = docRes.rows.filter((d) => d.document_type === 'sale' && inDateRange(d.document_date, range) && Number(d.amount || 0) > Number(d.paid_amount || 0) && isOverdueInVietnam(d.due_date, now));
-      const overdueAp = docRes.rows.filter((d) => d.document_type === 'purchase' && inDateRange(d.document_date, range) && Number(d.amount || 0) > Number(d.paid_amount || 0) && isOverdueInVietnam(d.due_date, now));
+      const overdueAr = docRes.rows.filter((d) => d.document_type === 'sale' && inDateRange(d.document_date, range) && reviewBalance(d) > 0 && isOverdueInVietnam(d.due_date, now));
+      const overdueAp = docRes.rows.filter((d) => d.document_type === 'purchase' && inDateRange(d.document_date, range) && reviewBalance(d) > 0 && isOverdueInVietnam(d.due_date, now));
 
       if (overdueAr.length > 0) {
         findings.push(makeFinding({
@@ -2218,7 +2276,7 @@ export async function runWorkspaceReview(db, {
           relatedCodes: overdueAr.slice(0, 10).map((d) => d.code),
           documentCount: overdueAr.length,
           date: overdueAr[0]?.due_date,
-          amountVnd: overdueAr.reduce((s, d) => s + (Number(d.amount || 0) - Number(d.paid_amount || 0)), 0),
+          amountVnd: overdueAr.reduce((s, d) => s + (reviewBalance(d)), 0),
           source: 'finance_documents',
           reason: 'Quá ngày hạn thu theo hợp đồng/hóa đơn.',
           action: 'Gửi biên bản đối chiếu công nợ và đôn đốc thu hồi.',
@@ -2236,7 +2294,7 @@ export async function runWorkspaceReview(db, {
           relatedCodes: overdueAp.slice(0, 10).map((d) => d.code),
           documentCount: overdueAp.length,
           date: overdueAp[0]?.due_date,
-          amountVnd: overdueAp.reduce((s, d) => s + (Number(d.amount || 0) - Number(d.paid_amount || 0)), 0),
+          amountVnd: overdueAp.reduce((s, d) => s + (reviewBalance(d)), 0),
           source: 'finance_documents',
           reason: 'Quá hạn thanh toán với nhà cung cấp.',
           action: 'Sắp xếp lịch chi trả để tránh phạt chậm thanh toán.',
@@ -3161,9 +3219,19 @@ export async function runWorkspaceReview(db, {
 // 4. SEMANTIC INTENT CLASSIFIER FOR SERVER-SIDE PROACTIVE ORCHESTRATION
 // =========================================================================
 
+export function needsPartsReview(entry) {
+  return entry.transaction_type === 'Chi' && entry.status === 'Đã hoàn thành'
+    && !String(entry.source_document || '').trim()
+    && /\blinh kien\b/.test(normalizeVnText(entry.category || ''));
+}
+
 export function classifyVicoIntent(userText = '', sessionState = null) {
   const norm = normalizeVnText(userText);
   if (!norm) return { kind: 'general', runProactiveReview: false };
+
+  if (/^(?:check|kiem tra|ra soat|viec gi can lam(?: nua)?|con viec gi(?: nua)?)(?: giup(?: toi)?| nha| nhe)?[?!. ]*$/.test(norm)) {
+    return { kind: 'broad_review', runProactiveReview: true, groups: null, periodPreset: '' };
+  }
 
   // Greetings & short acknowledgments MUST NOT trigger a workspace scan!
   if (/^(chao|xin chao|hi|hello|hey|alo|cam on|thanks|thank you|ok|oke|okay|duoc roi|tot roi|da hieu)(?:\s+(?:vico|ban|nha|nhe|em|anh|chi))?[!.\s]*$/.test(norm)) {
