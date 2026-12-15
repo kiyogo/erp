@@ -8050,6 +8050,12 @@ export async function handleTaxHubRequest({
         if (!['issued_with_cqt', 'issued_pending_cqt', 'processing', 'queued', 'adjusted', 'replaced', 'cancelled'].includes(item.legalStatus)) return false;
       } else if (legalStatusParam === 'issued_without_cash') {
         if (!item.issuedWithoutCash) return false;
+      } else if (legalStatusParam === 'generic_item') {
+        const isSuperseded = ['replaced', 'cancelled', 'voided_draft'].includes(item.legalStatus) || (Array.isArray(item.links?.replacedByIds) && item.links.replacedByIds.length > 0);
+        if (!item.hasGenericItemName || isSuperseded) return false;
+      } else if (legalStatusParam === 'generic_issued') {
+        const isSuperseded = ['replaced', 'cancelled', 'voided_draft'].includes(item.legalStatus) || (Array.isArray(item.links?.replacedByIds) && item.links.replacedByIds.length > 0);
+        if (!item.hasGenericItemName || isSuperseded || !['issued', 'adjusted'].includes(item.status)) return false;
       } else if (legalStatusParam && legalStatusParam !== 'all' && item.legalStatus !== legalStatusParam) {
         return false;
       }
@@ -8119,8 +8125,14 @@ export async function handleTaxHubRequest({
       ? filtered.slice(offset, offset + pageSize)
       : filtered.slice(0, pageSize);
 
-    const draftGenericItemCount = canonicalList.filter((item) => ['draft', 'failed'].includes(item.status) && item.hasGenericItemName).length;
-    const issuedGenericItemCount = canonicalList.filter((item) => ['issued', 'adjusted'].includes(item.status) && item.hasGenericItemName).length;
+    const isActiveGeneric = (item) => {
+      if (!item.hasGenericItemName) return false;
+      if (['replaced', 'cancelled', 'voided_draft'].includes(item.legalStatus)) return false;
+      if (Array.isArray(item.links?.replacedByIds) && item.links.replacedByIds.length > 0) return false;
+      return true;
+    };
+    const draftGenericItemCount = canonicalList.filter((item) => ['draft', 'failed'].includes(item.status) && isActiveGeneric(item)).length;
+    const issuedGenericItemCount = canonicalList.filter((item) => ['issued', 'adjusted'].includes(item.status) && isActiveGeneric(item)).length;
 
     sendJson(response, 200, {
       data: pagedData,

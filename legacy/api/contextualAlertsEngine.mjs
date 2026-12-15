@@ -1014,9 +1014,11 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G8. Issued E-Invoices carrying generic default item names
+  // G8. Issued E-Invoices carrying generic default item names (exclude already replaced/cancelled)
+  const replacedParentIds = new Set(einvoices.map((e) => String(e.parent_einvoice_id || '').trim()).filter(Boolean));
   const issuedGenericEinvs = einvoices.filter((inv) => {
     if (!['issued', 'adjusted'].includes(inv.status)) return false;
+    if (replacedParentIds.has(String(inv.id || '').trim())) return false;
     const items = safeJsonParse(inv.items_json, []);
     const first = Array.isArray(items) && items[0] ? items[0] : {};
     return isGenericItemNamePlain(first.item_name || first.name || '');
@@ -1036,7 +1038,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
       title: `${issuedGenericEinvs.length} hóa đơn đã phát hành mang tên mặc định chung chung`,
       message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đang ghi tên mặc định ("Dịch vụ công nghệ thông tin"...) cần kiểm tra thay thế hoặc điều chỉnh nếu sai mặt hàng.`,
       actionType: 'open_module',
-      actionPayload: { route: '/admin/finance/e-invoice/list' },
+      actionPayload: { route: '/admin/finance/e-invoice/list?status=generic_item' },
       expectedAmount: totalAmt,
       actualAmount: 0,
       varianceAmount: totalAmt,

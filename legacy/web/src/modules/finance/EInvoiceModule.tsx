@@ -218,7 +218,7 @@ export const EInvoiceModule: React.FC = () => {
   const isTemplates = currentPath === '/finance/e-invoice/templates';
   const isLookup = currentPath === '/finance/e-invoice/lookup';
   const isReports = currentPath === '/finance/e-invoice/reports';
-  const isProviders = currentPath === '/finance/e-invoice/providers';
+  const isProviders = currentPath === '/finance/e-invoice/providers' || currentPath === '/finance/e-invoice/settings';
   const isList = !isCreate && !isTemplates && !isLookup && !isReports && !isProviders;
 
   const [data, setData] = useState<EInvoice[]>(INITIAL_INVOICES);
@@ -1914,13 +1914,27 @@ export const EInvoiceModule: React.FC = () => {
                       : 'Hãy vào Cài đặt SePay để đặt tên hàng hóa, dịch vụ và thuế suất mặc định đúng thực tế.'}
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0) && (
+                      <Button
+                        type="primary"
+                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                        onClick={() => {
+                          setListSourceFilter('all');
+                          setLegalStatusFilter('generic_item');
+                          setSelectedUnifiedKeys([]);
+                          setUnifiedPage(1);
+                        }}
+                      >
+                        Lọc {warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount} hóa đơn tên mặc định
+                      </Button>
+                    )}
                     {warningSummary.draftGenericItemCount > 0 && (
                       <Button onClick={() => openNormalizeDraftsModal()}>
                         Cập nhật tên hàng hóa bản nháp
                       </Button>
                     )}
                     {warningSummary.sepayDefaultIsGeneric && (
-                      <Button onClick={() => navigate('/admin/finance/e-invoice/settings')}>
+                      <Button onClick={() => navigate('/admin/finance/e-invoice/providers')}>
                         Sửa cấu hình mặc định SePay
                       </Button>
                     )}
@@ -1943,11 +1957,15 @@ export const EInvoiceModule: React.FC = () => {
                 value={legalStatusFilter}
                 onChange={(v: any) => {
                   setLegalStatusFilter(String(v));
+                  setSelectedUnifiedKeys([]);
                   setUnifiedPage(1);
                 }}
                 options={[
                   { value: 'all', label: 'Tất cả' },
                   { value: 'issued_all', label: 'Đã phát hành' },
+                  ...((warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount) > 0
+                    ? [{ value: 'generic_item', label: `Tên mặc định (${warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount})` }]
+                    : []),
                   { value: 'issued_without_cash', label: unifiedTotals.issuedWithoutCashCount > 0 ? `Chưa xác định thanh toán (${unifiedTotals.issuedWithoutCashCount})` : 'Chưa xác định thanh toán' },
                   { value: 'draft', label: unifiedTotals.apiPendingDraftCount > 0 ? `Chờ phát hành (${unifiedTotals.apiPendingDraftCount})` : 'Chờ phát hành' },
                   ...(unifiedTotals.failedCount > 0 ? [{ value: 'failed', label: 'Lỗi phát hành' }] : []),
@@ -1973,9 +1991,10 @@ export const EInvoiceModule: React.FC = () => {
                     aria-label="Lọc trạng thái pháp lý"
                     value={legalStatusFilter}
                     style={{ width: 255 }}
-                    onChange={(v: string) => { setLegalStatusFilter(v); setUnifiedPage(1); }}
+                    onChange={(v: string) => { setLegalStatusFilter(v); setSelectedUnifiedKeys([]); setUnifiedPage(1); }}
                     options={[
                       { value: 'all', label: 'Tất cả trạng thái' },
+                      { value: 'generic_item', label: 'Tên mặc định · cần kiểm tra' },
                       { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
@@ -2089,7 +2108,14 @@ export const EInvoiceModule: React.FC = () => {
               .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && ['draft', 'failed'].includes(r.synced.status))
               .map((r) => r.synced!.id);
             const selectedReplaceableIds = unifiedRows
-              .filter((r) => keySet.has(r.rowKey) && r.source === 'synced' && r.synced && r.synced.status === 'issued' && Boolean(r.synced.cqtCode))
+              .filter((r) => (
+                keySet.has(r.rowKey)
+                && r.source === 'synced'
+                && r.synced
+                && r.synced.status === 'issued'
+                && Boolean(r.synced.cqtCode)
+                && !(r.links?.replacedByIds && r.links.replacedByIds.length > 0)
+              ))
               .map((r) => r.synced!.id);
             return (
             <>
@@ -2188,7 +2214,9 @@ export const EInvoiceModule: React.FC = () => {
                           {row.primaryItemCode ? `${row.primaryItemCode} · ` : ''}
                           {row.primaryUnit || 'Lần'} · VAT {row.primaryVatRate === -2 ? 'KCT' : row.primaryVatRate === -1 ? 'KKKNT' : `${row.primaryVatRate}%`}
                         </div>
-                        {row.hasGenericItemName && (
+                        {row.hasGenericItemName
+                          && !['replaced', 'cancelled', 'voided_draft'].includes(row.legalStatus || '')
+                          && !(row.links?.replacedByIds && row.links.replacedByIds.length > 0) && (
                           <Tag color="warning" title={row.itemWarnings?.[0]?.message || 'Tên hàng hóa đang là mặc định chung chung'}>
                             Tên mặc định · cần kiểm tra
                           </Tag>
