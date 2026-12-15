@@ -234,7 +234,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
     ]).then(([{ data: response }, { data: transactions }]) => {
       if (!active) return;
       setPaymentAccounts(response.accounts);
-      setPaymentAccountId((current) => current || response.accounts.find((account) => account.source === 'petty')?.key || response.accounts[0]?.key || '');
+      setPaymentAccountId((current) => response.accounts.some(a => a.key === current && a.status === 'Đang hoạt động') ? current : '');
       if (isInsurance && Array.isArray(transactions.data)) { setInsuranceCashTransactions(transactions.data); setCashReady(true); }
     }).catch((error: any) => {
       if (active && (isDisburse || isInsurance)) message.error(error?.response?.data?.message || 'Không tải được danh sách tài khoản chi lương.');
@@ -555,6 +555,11 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
     const paid = currentPayments?.paid || {};
     return ['3385','3386'].includes(code) ? (paid['3385']||0)+(paid['3386']||0) : paid[code]||0;
   };
+  const changePaymentMethod = (value?: 'Tiền mặt' | 'Tiền gửi') => {
+    if (!value || value === paymentMethod) return;
+    setPaymentMethod(value);
+    setPaymentAccountId('');
+  };
   const availablePaymentAccounts = paymentAccounts.filter((account) => account.status === 'Đang hoạt động'
     && account.source === (paymentMethod === 'Tiền mặt' ? 'petty' : 'bank'));
   const loadInsuranceDue = () => {
@@ -774,11 +779,11 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
   };
 
   const handlePayOut = (record: PayrollRecord) => {
-    const source = availablePaymentAccounts.find((account) => account.key === paymentAccountId)
-      || paymentAccounts.find((account) => account.status === 'Đang hoạt động');
+    const source = availablePaymentAccounts.find((account) => account.key === paymentAccountId);
+    if (isDisburse && !source) { message.error('Chọn lại tài khoản đúng phương thức thanh toán.'); return; }
     const settlementReference = (paymentReferences[record.key] || '').trim();
     if (!source || settlementReference.length < 3) {
-      if (source && !paymentAccountId) setPaymentAccountId(source.key);
+      if (!source) setPaymentAccountId('');
       setDisburseRefInput(settlementReference || `CL-${record.employeeCode}-${selectedMonth.replace('/', '')}`);
       setDisburseTarget(record);
       return;
@@ -1027,7 +1032,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
       {isInsurance && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
-            <label>Phương thức thanh toán<Select value={paymentMethod} onChange={setPaymentMethod} options={['Tiền mặt', 'Tiền gửi'].map((value) => ({ value, label: value }))} /></label>
+            <label>Phương thức thanh toán<Select value={paymentMethod} onChange={changePaymentMethod} options={['Tiền mặt', 'Tiền gửi'].map((value) => ({ value, label: value }))} /></label>
             <label style={{ minWidth: 280 }}>Tài khoản chi<Select value={paymentAccountId || undefined} disabled={loadingPaymentAccounts} onChange={setPaymentAccountId} options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))} placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
             <label>Ngày nộp bảo hiểm<Input type="date" value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} /></label>
             <Button type="primary" onClick={loadInsuranceDue}>Lấy nghĩa vụ đã đối chiếu</Button>
@@ -1085,11 +1090,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
       {isDisburse && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
-            <label>Phương thức thanh toán<Select value={paymentMethod} onChange={(value: 'Tiền mặt' | 'Tiền gửi') => {
-              setPaymentMethod(value);
-              const source = value === 'Tiền mặt' ? 'petty' : 'bank';
-              setPaymentAccountId(paymentAccounts.find((account) => account.source === source && account.status === 'Đang hoạt động')?.key || '');
-            }} options={['Tiền mặt', 'Tiền gửi'].map((value) => ({ value, label: value }))} /></label>
+            <label>Phương thức thanh toán<Select value={paymentMethod} onChange={changePaymentMethod} options={['Tiền mặt', 'Tiền gửi'].map((value) => ({ value, label: value }))} /></label>
             <label style={{ minWidth: 280 }}>Tài khoản chi<Select value={paymentAccountId || undefined} disabled={loadingPaymentAccounts} onChange={setPaymentAccountId}
               options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))}
               placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
@@ -1492,7 +1493,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
         onCancel={() => !disbursingRow && setDisburseTarget(null)}
         onOk={async () => {
           if (!disburseTarget || disbursingRow) return;
-          if (!paymentAccountId) { message.error('Chọn tài khoản chi.'); return; }
+          if (!paymentAccounts.some(a => a.key === paymentAccountId && a.status === 'Đang hoạt động')) { message.error('Chọn tài khoản chi.'); return; }
           if (disburseRefInput.trim().length < 3) { message.error('Nhập mã chứng từ chi tối thiểu 3 ký tự.'); return; }
           setDisbursingRow(true);
           try {

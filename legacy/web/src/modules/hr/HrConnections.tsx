@@ -3,7 +3,7 @@ import api from '../../api/axios';
 import {Button} from '../../custom-ui';
 
 type Filing = {scope:'D02'|'HSB',ref:string,code:string};
-type Result = {company:string,providers:{id:string,type:string,enabled:boolean,canVerify:boolean,protocol:string}[],events:{
+type Result = {company:string,providers:{id:string,type:string,enabled:boolean,canVerify:boolean,protocol:string,format?:string}[],events:{
   partner:string,event:string,scope:string,ref:string,code:string,state:string,receipt:string,at:string
 }[]};
 const labels:Record<string,string>={rate_limited:'ERP đang giới hạn lượt nhập, chờ gửi lại',pending:'Chờ đối chiếu, chưa xác nhận',received:'Đối tác đã tiếp nhận',approved:'Đối tác báo duyệt',needs_info:'Yêu cầu bổ sung',rejected:'Từ chối',imported:'Đã nhập CV'};
@@ -29,21 +29,23 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
     finally{setBusy(false);}
   }
   const selected=filings?.find(f=>f.scope+':'+f.ref===record);
+  const xml=providers.find(p=>p.id===partner)?.format==='xml';
   async function prepare(){
     if(!selected||!data||!partner||busy)return;
     setBusy(true);setVerified(false);
     try{
       const {data:packet}=await api.post('/hr-bridge/prepare/'+encodeURIComponent(partner),{...selected,company:data.company,event:crypto.randomUUID()});
-      const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(packet.payload),c=>c.charCodeAt(0))],{type:'application/json'}));
+      const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(packet.payload),c=>c.charCodeAt(0))],{type:packet.format==='xml'?'application/xml':'application/json'}));
       const a=document.createElement('a');
-      a.download=selected.scope+'-'+selected.code+'.json';a.href=url;a.click();
+      a.download=selected.scope+'-'+selected.code+(packet.format==='xml'?'.xml':'.json');a.href=url;a.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-      setNotice('Đã tạo bản nội bộ để ký. Kiểm tra thông tin, ký CMS dạng DER đính kèm nội dung, rồi chọn tệp .p7m.');
+      setNotice(xml?'Đã tạo XML KIYOVN. Kiểm tra hồ sơ, ký bằng tiện ích PKCS#11 trên máy có thiết bị và chọn lại tệp XML đã ký.':'Đã tạo bản nội bộ để ký. Kiểm tra thông tin, ký CMS dạng DER đính kèm nội dung, rồi chọn tệp .p7m.');
     }catch{setNotice('Không tạo được bản ký. Hãy tải lại hồ sơ và kiểm tra trạng thái.');}
     finally{setBusy(false);}
   }
   async function submit(checkOnly:boolean){
     if(!selected||!data||!partner||!file||busy)return;
+    if(xml&&file.size>1048576){setNotice('XML không vượt quá 1 MB.');return;}
     if(!file.size||file.size>10485760){setNotice('Tệp phải có dữ liệu và không vượt quá 10 MB.');return;}
     if(!checkOnly&&(!verified||!window.confirm('Gửi '+file.name+' cho '+partner+' · đơn vị '+data.company+' · hồ sơ '+selected.code+'? Kiểm tra đúng người và chữ ký trước khi gửi.')))return;
     setBusy(true);
@@ -56,7 +58,7 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
       if(checkOnly){
         if(response.verified!==true)throw Error();
         setVerified(true);
-        setNotice('Chữ ký CMS hợp lệ theo cấu hình nội bộ · Hết hạn '+new Date(response.expires).toLocaleDateString('vi-VN')+' · SHA-256 '+response.fingerprint);
+        setNotice('Chữ ký '+(xml?'XML':'CMS')+' hợp lệ theo cấu hình nội bộ · Hết hạn '+new Date(response.expires).toLocaleDateString('vi-VN')+' · SHA-256 '+response.fingerprint);
         return;
       }
       setRecord('');setFile(undefined);setVerified(false);
@@ -65,7 +67,7 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
       setVerified(false);
       const reason=error?.response?.data?.error||'';
       if(reason==='signed_content_mismatch'||reason==='record_changed')setNotice('Nội dung không khớp hồ sơ hiện tại. Tải lại bản để ký.');
-      else if(checkOnly||/sign|trust|attachment/.test(reason))setNotice('Chưa xác minh được chữ ký. Kiểm tra tệp CMS, chứng thư và danh sách thu hồi.');
+      else if(checkOnly||/sign|trust|attachment/.test(reason))setNotice('Chưa xác minh được chữ ký. Kiểm tra tệp, chứng thư và danh sách thu hồi.');
       else setNotice('Chưa xác định được kết quả. Kiểm tra biên nhận và làm mới sổ giao dịch trước khi gửi lại.');}
     finally{setBusy(false);}
   }
@@ -80,16 +82,16 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
         <div>Đường dẫn nhận CV trên máy chủ API <code>/api/v1/hr-bridge/apply/{p.id}</code></div>
       </div>)}
     </div>}
-    {filings&&<p>Chỉ nhận bản KIYOVN đã ký CMS đính kèm. Đây là bước kiểm tra nội bộ trước khi chuyển qua đối tác.</p>}
+    {filings&&<p>Định dạng nội bộ KIYOVN · {xml?'XMLDSig với USB Token hoặc HSM':'CMS đính kèm'}. Đây là bước kiểm tra nội bộ trước khi chuyển qua đối tác.</p>}
     {filings&&<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
       <select aria-label="Đầu nối BHXH" disabled={busy} value={partner} onChange={e=>{setPartner(e.target.value);setVerified(false);setNotice('');setFile(undefined);}}>
-        <option value="">Chọn đầu nối</option>{providers.map(p=><option key={p.id} disabled={!p.canVerify} value={p.id}>{p.id}{!p.canVerify?' (chưa cấu hình chứng thư)':p.enabled?'':' (chỉ kiểm tra)'}</option>)}
+        <option value="">Chọn đầu nối</option>{providers.map(p=><option key={p.id} disabled={!p.canVerify} value={p.id}>{p.id} · {p.format==='xml'?'XML':'CMS'}{!p.canVerify?' (chưa cấu hình chứng thư)':p.enabled?'':' (chỉ kiểm tra)'}</option>)}
       </select>
       <select aria-label="Hồ sơ BHXH" disabled={busy} value={record} onChange={e=>{setRecord(e.target.value);setFile(undefined);setVerified(false);setNotice('');}}>
         <option value="">Chọn hồ sơ</option>{filings.map(f=><option key={f.scope+':'+f.ref} value={f.scope+':'+f.ref}>{f.scope} · {f.code}</option>)}
       </select>
       <Button disabled={busy||!selected||!partner} onClick={()=>void prepare()}>Tải bản để ký</Button>
-      <label>Tệp CMS đã ký <input accept=".p7m,.cms,.der" key={record+partner} disabled={busy||!record||!partner} type="file" onChange={e=>{setFile(e.target.files?.[0]);setVerified(false);setNotice('');}}/></label>
+      <label>Tệp {xml?'XML':'CMS'} đã ký <input accept={xml?'.xml':'.p7m,.cms,.der'} key={record+partner} disabled={busy||!record||!partner} type="file" onChange={e=>{setFile(e.target.files?.[0]);setVerified(false);setNotice('');}}/></label>
       <Button disabled={busy||!selected||!partner||!file} onClick={()=>void submit(true)}>Xác thực chữ ký</Button>
       <Button disabled={busy||!verified||!selected||!file||!providers.some(p=>p.id===partner&&p.enabled)} onClick={()=>void submit(false)}>Gửi qua đối tác</Button>
     </div>}

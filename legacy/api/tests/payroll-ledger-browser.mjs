@@ -126,6 +126,7 @@ try {
     assert.equal(selected, true, `Không tìm thấy lựa chọn ${optionText}.`);
   }
   await chooseSelect('Phương thức thanh toán', 'Tiền gửi');
+  await page.waitForFunction(() => document.body.innerText.includes('Chọn tài khoản chi'));
   await chooseSelect('Tài khoản chi', 'Ngân hàng lương giao diện');
   await clickButton('Lấy dữ liệu');
   await page.waitForSelector('input[placeholder="Nhập mã giao dịch hoặc số phiếu chi"]', { timeout: 10000 });
@@ -138,6 +139,8 @@ try {
   assert.equal(disbursement.paymentReference, 'UI-PAYROLL-TXN-01');
   assert.ok(disbursement.financeTransactionId && disbursement.ledgerEntryKey);
   const cash = (await (await fetch(`${apiUrl}/finance/cash-transactions?source=bank`, { headers })).json()).data.find((item) => item.key === disbursement.financeTransactionId);
+  assert.ok(payrollBank.key);
+  assert.equal(cash.sourceAccountId, payrollBank.key);
   assert.equal(cash.amount, 950000);
   assert.equal(cash.journalLines[0].debitAccount, 'TK 334');
   assert.equal(cash.journalLines[0].creditAccount, 'TK 112');

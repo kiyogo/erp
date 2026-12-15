@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {authority} from "./hrTestAuthority.mjs";
 import { rmSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -38,7 +38,8 @@ assert.equal(seed.status, 0, seed.stderr);
 const api = spawn(process.execPath, ['index.mjs'], { cwd: apiDir, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 const secret=randomBytes(32).toString('hex');
 const ca=authority(directory);
-const bridge=gateway({company:'demo',erp:apiUrl,file:path.join(directory,'events.db'),partners:{mock:{type:'insurance',secret:randomBytes(32).toString('hex'),enabled:false,endpoint:'https://example.invalid/submit',...ca.policy},portal:{secret,type:'cv',jobs:{qa:'job-browser-qa'}}}});
+const xml=process.env.TEST_HR_XML==='1';
+const bridge=gateway({company:'demo',erp:apiUrl,file:path.join(directory,'events.db'),partners:{mock:{format:xml?'xml':'cms',type:'insurance',secret:randomBytes(32).toString('hex'),enabled:false,endpoint:'https://example.invalid/submit',...ca.policy},portal:{secret,type:'cv',jobs:{qa:'job-browser-qa'}}}});
 await new Promise(ok=>bridge.listen(0,'127.0.0.1',ok));
 const bridgeUrl='http://127.0.0.1:'+bridge.address().port;
 const vite = spawn(process.execPath, [path.join(webDir, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(webPort), '--strictPort', '--host', '127.0.0.1'], {
@@ -138,12 +139,21 @@ try {
   const prepared=page.waitForResponse(r=>r.url().endsWith('/prepare/mock'));
   await click('Tải bản để ký');
   const packet=await (await prepared).json();
-  const signed=ca.sign(Buffer.from(packet.payload,'base64'));
-  const pathSigned=path.join(directory,'QA.p7m');
+  assert.equal(packet.format,xml?'xml':'cms');
+  const signed=xml?execFileSync(process.env.HR_PYTHON||'python3',['-c',`
+import sys
+from xml_token import sign,x509
+from cryptography.hazmat.primitives import serialization, hashes
+from cryptography.hazmat.primitives.asymmetric import padding
+cert=x509.load_pem_x509_certificate(open(sys.argv[1],'rb').read())
+key=serialization.load_pem_private_key(open(sys.argv[2],'rb').read(),password=None)
+sys.stdout.buffer.write(sign(sys.stdin.buffer.read(),cert,lambda data:key.sign(data,padding.PKCS1v15(),hashes.SHA256())))
+`,ca.policy.signerFile,path.join(path.dirname(ca.policy.signerFile),'leaf.key')],{cwd:path.join(apiDir,'hr'),input:Buffer.from(packet.payload,'base64')}):ca.sign(Buffer.from(packet.payload,'base64'));
+  const pathSigned=path.join(directory,xml?'QA.xml':'QA.p7m');
   writeFileSync(pathSigned,signed);
-  await (await page.$('input[accept*=".p7m"]')).uploadFile(pathSigned);
+  await (await page.$(xml?'input[accept=".xml"]':'input[accept*=".p7m"]')).uploadFile(pathSigned);
   await click('Xác thực chữ ký');
-  await check('Chữ ký CMS hợp lệ');
+  await check(xml?'Chữ ký XML hợp lệ':'Chữ ký CMS hợp lệ');
   assert.ok(await page.evaluate(()=>[...document.querySelectorAll('button')].some(b=>b.disabled&&b.textContent.includes('Gửi qua đối tác'))));
   page.on('dialog',dialog=>dialog.accept());
   await page.screenshot({path:path.join(directory,'insurance.png')});

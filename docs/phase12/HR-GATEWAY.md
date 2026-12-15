@@ -7,7 +7,7 @@
 | Trang tuyển dụng KIYOVN | Đọc vị trí, ứng tuyển và đính kèm tệp | API công khai hiện có |
 | Website đối tác theo giao thức bên dưới | Nhận hồ sơ, ánh xạ tin, chống trùng và xem nguồn trong Kho CV | Máy chủ đối tác ký yêu cầu và giữ khóa riêng |
 | TopCV SRP, Indeed Apply, LinkedIn Apply Connect | Có bộ nhận dữ liệu theo giao thức riêng, đã thử bằng mô phỏng | Cần kích hoạt từ tài khoản đối tác và nghiệm thu riêng |
-| VietnamWorks, CareerViet và nền tảng khác | Chưa xác minh kết nối riêng | Cần quyền API, tài liệu trường dữ liệu và bộ chuyển đổi theo hợp đồng từng bên |
+| VietnamWorks, CareerViet | Nhập từ Maildir theo tin, thử bằng thư mẫu | [Cấu hình Phase 14](../phase14/README.md). Chưa có API trực tiếp |
 | BHXH qua đơn vị trung gian | Gửi tệp do người dùng chọn và nhận phản hồi theo giao thức KIYOVN | Cần đối tác hỗ trợ hợp đồng này hoặc dịch vụ chuyển đổi riêng |
 | Cổng BHXH Việt Nam, VNPT, Viettel, EFY và các I-VAN khác | Chưa có xác nhận kết nối trực tiếp | Đối tác cấp môi trường, giao thức ký, mã đơn vị, hồ sơ mẫu và quyền dịch vụ |
 
@@ -119,7 +119,7 @@ Duy trì bộ CA và CRL từ nguồn tin cậy của tổ chức chứng thực
 3. Chọn tệp .p7m/.cms/.der và bấm Xác thực chữ ký. POST verify/{partner} xác minh cục bộ, không chuyển hồ sơ. Tệp bị thay đổi, sai nội dung, chữ ký không khớp, thiếu CRL, chứng thư không tin cậy hoặc đã thu hồi sẽ bị chặn.
 4. Chỉ khi đã thử nghiệm với đối tác chấp nhận đúng giao thức và nội dung KIYOVN mới cân nhắc bật gửi. POST submit/{partner} xác minh lại chữ ký, đọc lại hồ sơ và chỉ chuyển khi người dùng xác nhận. Hồ sơ thay đổi cần tải lại bản để ký.
 
-Đây là gói trao đổi nội bộ. Chưa sinh mẫu XML chính thức, ký XMLDSig/PAdES, tương tác USB Token/HSM hoặc gửi trực tiếp tới BHXH Việt Nam. Cần bộ chuyển đổi riêng theo hợp đồng của từng I-VAN. Không dùng file JSON nội bộ làm tờ khai chính thức.
+Đây là gói trao đổi nội bộ. Có thêm [XMLDSig và tiện ích ký PKCS#11](../phase14/README.md) cho gói KIYOVN. Chưa sinh XML chính thức của từng cổng, ký PAdES hoặc gửi trực tiếp tới BHXH Việt Nam. Cần bộ chuyển đổi riêng theo hợp đồng của từng I-VAN. Không dùng file JSON nội bộ làm tờ khai chính thức.
 
 ### Biên nhận
 
@@ -147,3 +147,7 @@ npm run typecheck && npm test && npm run build
 ```
 
 Bộ thử tạo tài khoản và dữ liệu giả trên SQLite cô lập. Kịch bản D02 và HSB dùng máy chủ đối tác mô phỏng trên loopback. Cần nghiệm thu riêng kết nối từng nhà cung cấp, PostgreSQL và chữ ký thật.
+
+## Bổ sung Phase 14
+
+[Hướng dẫn ký XML với PKCS#11 và đọc thư tuyển dụng](../phase14/README.md). Phần hướng dẫn CMS trên áp dụng khi cấu hình sử dụng CMS.

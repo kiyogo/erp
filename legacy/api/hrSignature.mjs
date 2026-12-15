@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 import {X509Certificate} from 'node:crypto';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -18,6 +19,18 @@ export function signingBytes(company,partner,scope,record){
   const values=Object.fromEntries(['employeeId','empCode','empName',...fields].map(k=>[k,record[k]??null]));
   return Buffer.from(JSON.stringify({format:'KIYOVN-HR-1',company,partner,scope,ref:record.key,values}));
 }
+export function filingBytes(p,company,id,scope,record){
+  const original=signingBytes(company,id,scope,record);
+  if(p.format!=='xml')return original;
+  const {values}=JSON.parse(original);
+  const element=(tag,value)=>{
+    const text=JSON.stringify(value);
+    if(text===undefined)reject('invalid_field');
+    return '<'+tag+'>'+text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</'+tag+'>';
+  };
+  const fields=Object.entries(values).map(([k,v])=>element(k,v)).join('');
+  return Buffer.from('<KIYOVN_HR version="1"><company>'+company+'</company><partner>'+id+'</partner><scope>'+scope+'</scope><ref>'+record.key+'</ref><values>'+fields+'</values></KIYOVN_HR>');
+}
 export async function verifyFiling(p,bytes,expected){
   if(!configured(p))reject('signature_policy_missing');
   const dir=await mkdtemp(join(tmpdir(),'kiyovn-verify-'));
@@ -31,6 +44,13 @@ export async function verifyFiling(p,bytes,expected){
     const usage=await run('x509','-in','signer.pem','-noout','-ext','keyUsage');
     if(!/Digital Signature|Non Repudiation/.test(usage.toString()))reject('signing_usage_required');
     await run('verify',...trust,'-CRLfile','crls.pem','-crl_check_all','signer.pem');
+    if(p.format==='xml'){
+      if(bytes.length>1048576)reject('signature_format');
+      await writeFile(join(dir,'expected.xml'),expected,{mode:0o600});
+      await exec(process.env.HR_PYTHON||'python3',[fileURLToPath(new URL('./hr/xml_token.py',import.meta.url)),
+        'verify','--cert','signer.pem','--input','filing.der','--expected','expected.xml'],{cwd:dir,timeout:15000,maxBuffer:8192});
+      return {format:'xml',fingerprint:cert.fingerprint256,expires:cert.validTo};
+    }
     // Require a single canonical, encapsulated DER SignedData object.
     await run('cms','-cmsout','-inform','DER','-in','filing.der','-outform','DER','-out','normalized.der');
     if(!(await readFile(join(dir,'normalized.der'))).equals(bytes))reject('signature_format');

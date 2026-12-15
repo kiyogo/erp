@@ -277,3 +277,47 @@ test('TopCV SRP: private one-time download survives a throttled upload and resta
     assert.equal(readback.prepare('SELECT count(*) AS n FROM hr_media').get().n,0);readback.close();
   }finally{await stop(g);await stop(fake);}
 });
+
+test('Maildir to ERP: two named job sources, HTML and text, quarantine and replay',async()=>{
+  const {mkdirSync,writeFileSync,readdirSync}=await import('node:fs');
+  const {execFile}=await import('node:child_process');
+  const run=(await import('node:util')).promisify(execFile);
+  const names=['VietnamWorks','CareerViet'];
+  const routes=names.map(source=>({source,partner:source,folder:path.join(directory,source),job:'dev',
+    sender:'sender@'+source.toLowerCase()+'.example.test',authenticatedDelivery:true,consentLine:'AGREED-TO-PROCESS'}));
+  const ps=Object.fromEntries(names.map(name=>[name,{type:'cv',secret:secret(),jobs:{dev:'job-test-mail'}}]));
+  const app2=gateway({...config,partners:ps,file:path.join(directory,'mail.sqlite')});
+  const localUrl=await start(app2);
+  const settings=path.join(directory,'mail.json');
+  writeFileSync(settings,JSON.stringify({partners:ps,mailboxes:routes,company:config.company,port:Number(new URL(localUrl).port)}),{mode:0o600});
+  const mime=(route,i,consent,from=route.sender)=>{
+    const lines=['Tên ứng viên: QA '+i,'Email: applicant'+i+'@example.test','Điện thoại: 090000010'+i,consent];
+    return ['From: '+from,'To: qa@example.test','MIME-Version: 1.0','Content-Type: multipart/mixed; boundary=demo','','--demo',
+      'Content-Type: text/'+(i?'html':'plain')+'; charset=utf-8','Content-Transfer-Encoding: 8bit','',
+      i?lines.map(x=>'<p>'+x+'</p>').join(''):lines.join('\r\n'),'--demo','Content-Type: application/pdf',
+      'Content-Disposition: attachment; filename="cv.pdf"','Content-Transfer-Encoding: base64','',
+      Buffer.from('%PDF-1.4\nCV-'+i+'\n%%EOF').toString('base64'),'--demo--',''].join('\r\n');
+  };
+  try{
+    await request('/collections/hr_job_openings','POST',{record:{key:'job-test-mail',jobCode:'TD-MAIL',title:'Mail QA',department:'QA',level:'Junior',headcountNeeded:2,deadline:new Date(Date.now()+864000000).toISOString().slice(0,10),status:'Đang tuyển dụng'}},201);
+    for(const [i,route] of routes.entries()){
+      const inbox=path.join(route.folder,'new');
+      mkdirSync(inbox,{recursive:true,mode:0o700});
+      writeFileSync(path.join(inbox,'valid'),mime(route,i,route.consentLine));
+      writeFileSync(path.join(inbox,'duplicate'),mime(route,i,route.consentLine));
+      writeFileSync(path.join(inbox,'unknown'),mime(route,i,'NO'));
+      writeFileSync(path.join(inbox,'bad-sender'),mime(route,i,route.consentLine,'other@example.test'));
+    }
+    const result=await run(process.env.HR_PYTHON||'python3',['hr/mail_import.py',settings],{cwd});
+    assert.deepEqual(JSON.parse(result.stdout),{accepted:4,review:4,retry:0});
+    const events=(await (await fetch(localUrl+'/api/v1/hr-bridge/status',{headers})).json()).events;
+    assert.equal(events.length,2);
+    const records=(await request('/collections/hr_recruitment_candidates')).data;
+    for(const [i,route] of routes.entries()){
+      const rows=records.filter(row=>row.email==='applicant'+i+'@example.test');
+      assert.equal(rows.length,1);assert.ok(rows[0].cvFileId);
+      assert.equal(events.find(e=>e.ref===rows[0].key).partner,route.source);
+      assert.equal(readdirSync(path.join(route.folder,'review')).length,2);
+    }
+  }finally{await stop(app2);rmSync(settings,{force:true});}
+});

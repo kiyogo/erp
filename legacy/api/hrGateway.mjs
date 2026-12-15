@@ -1,4 +1,4 @@
-import {configured,signingBytes,verifyFiling} from './hrSignature.mjs';
+import {configured,filingBytes,verifyFiling} from './hrSignature.mjs';
 import {topcvResume,application,authenticate,challenge,linkedinResume} from './hrJobProviders.mjs';
 // One instance, ERP origin, ledger and partner key set per company.
 // Partner adapters translate their native payloads to this private HTTP contract.
@@ -35,6 +35,7 @@ export function gateway({erp,company,partners,file,allowTest=false,mediaFetch}) 
       if(p.type!=='cv'||!(/^[a-f0-9]{64}$/i.test(p.cacheKey||''))||p.cacheKey===p.secret)throw Error('TopCV requires a separate private cache key');
     }else if(p.protocol&&(!['indeed','linkedin'].includes(p.protocol)||p.type!=='cv'||!valid(p.consentQuestion)||typeof p.consentValue!=='string'||!p.consentValue))throw Error('Invalid recruitment protocol');
     if(p.type==='insurance'){
+      if(p.format!==undefined&&!['xml','cms'].includes(p.format))throw Error('Unsupported filing format');
       const target=new URL(p.endpoint);
       if(target.username||target.password||target.hash||target.search||!(target.protocol==='https:'||(allowTest&&target.hostname==='127.0.0.1'&&target.protocol==='http:')))throw Error('Invalid insurance endpoint');
     }
@@ -87,7 +88,7 @@ export function gateway({erp,company,partners,file,allowTest=false,mediaFetch}) 
     if(['status','submit','prepare','verify'].includes(op)){
       const auth=req.headers.authorization;
       if(!auth?.startsWith('Bearer ')||(await local('/auth/account-overview',auth)).role!=='ADMIN')fail(403,'admin_required');
-      if(op==='status')return {company,providers:Object.entries(partners).map(([id,p])=>({id,type:p.type,protocol:p.protocol||'kiyovn',enabled:p.type==='cv'||(p.enabled===true&&configured(p)),canVerify:p.type==='insurance'&&configured(p)})),
+      if(op==='status')return {company,providers:Object.entries(partners).map(([id,p])=>({id,type:p.type,format:p.format||"cms",protocol:p.protocol||'kiyovn',enabled:p.type==='cv'||(p.enabled===true&&configured(p)),canVerify:p.type==='insurance'&&configured(p)})),
         events:db.prepare("SELECT partner,event,state,ref,scope,code,receipt,at FROM hr_events WHERE company=? AND scope IN ('D02','HSB','cv') ORDER BY at DESC LIMIT 1000").all(company)};
     }
     if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) fail(415,'content_type');
@@ -169,16 +170,16 @@ export function gateway({erp,company,partners,file,allowTest=false,mediaFetch}) 
     const code=record?.[data.scope==='D02'?'d02Code':'claimCode'];
     if(!code||code!==data.code||record.key!==data.ref||(record.companyId&&record.companyId!==company))fail(409,'record_mismatch');
     if((data.scope==='D02'?record.vssSubmissionStatus:record.approvalStatus)!==(data.scope==='D02'?'Chờ nộp':'Đang thẩm định'))fail(409,'check_existing_filing');
-    const expected=signingBytes(company,id,data.scope,record);
-    if(op==='prepare')return {payload:expected.toString('base64'),sha256:hash(expected)};
+    const expected=filingBytes(p,company,id,data.scope,record);
+    if(op==='prepare')return {format:p.format||'cms',payload:expected.toString('base64'),sha256:hash(expected)};
     const bytes=Buffer.from(String(data.signedBase64||''),'base64');
     if(!bytes.length||bytes.length>10485760||bytes.toString('base64')!==data.signedBase64||hash(bytes)!==data.sha256)fail(422,'attachment_integrity');
     const verified=await verifyFiling(p,bytes,expected);
     if(op==='verify')return {verified:true,...verified};
     const latest=await local('/collections/'+scopes[data.scope]+'/'+encodeURIComponent(data.ref),req.headers.authorization);
-    if(!latest.record||!signingBytes(company,id,data.scope,latest.record).equals(expected)
+    if(!latest.record||!filingBytes(p,company,id,data.scope,latest.record).equals(expected)
       ||record.vssSubmissionStatus!==latest.record.vssSubmissionStatus||record.approvalStatus!==latest.record.approvalStatus)fail(409,'record_changed');
-    const body=JSON.stringify({company,event:data.event,scope:data.scope,ref:data.ref,code,signedBase64:data.signedBase64,sha256:data.sha256});
+    const body=JSON.stringify({...(p.format==='xml'?{format:'KIYOVN-XML-1'}:{}),company,event:data.event,scope:data.scope,ref:data.ref,code,signedBase64:data.signedBase64,sha256:data.sha256});
     try{insert(id,data.event,digest,'pending',data.ref,data.scope,code);}catch(e){if(e.errcode===1555||e.errcode===2067)fail(409,'check_existing_filing');throw e;}
     const time=String(Math.floor(Date.now()/1000));
     const r=await fetch(p.endpoint,{...options,method:'POST',signal:AbortSignal.timeout(25000),body,
