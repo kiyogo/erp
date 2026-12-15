@@ -328,7 +328,7 @@ export const ADMIN_OS_APPS: OsAppDefinition[] = [
     subtitle: 'Người dùng, phân quyền, sao lưu và nhật ký hệ thống',
     iconId: 'admin',
     category: 'Hệ thống',
-    defaultPath: '/admin/system/overview',
+    defaultPath: '/admin/overview',
     matchPrefixes: ['/admin/system', '/admin/admin'],
     menuIds: ['admin'],
     showOnDesktop: false,

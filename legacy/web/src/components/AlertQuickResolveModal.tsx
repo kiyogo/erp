@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExportOutlined, SaveOutlined } from '@ant-design/icons';
+import { ExportOutlined, SaveOutlined, SearchOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
+  Checkbox,
   DatePicker,
   Form,
   Input,
@@ -26,6 +27,8 @@ import {
   DepartmentSelect,
   ShopSourceSelect,
 } from '../modules/finance/FinanceMasterSelects';
+import { dataService } from '../services/dataService';
+import { emitLocalDomainInvalidation } from '../services/domainEvents';
 
 export interface AlertQuickResolveModalProps {
   open: boolean;
@@ -49,27 +52,34 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [prefill, setPrefill] = useState<AlertPrefillResponse | null>(null);
-  const [selectedItemId, setSelectedItemId] = useState<string>('');
+  const [focusedItemId, setFocusedItemId] = useState<string>('');
+  const [checkedItemIds, setCheckedItemIds] = useState<string[]>([]);
+  const [itemSearch, setItemSearch] = useState<string>('');
   const [metaValues, setMetaValues] = useState<Record<string, any>>({});
   const [activeAlertId, setActiveAlertId] = useState<string>('');
   const [stepCount, setStepCount] = useState<number>(1);
   const [lastCompletedNote, setLastCompletedNote] = useState<string>('');
   const [remainingOpenCount, setRemainingOpenCount] = useState<number | null>(null);
 
+  const hydratePrefill = (data: AlertPrefillResponse) => {
+    setPrefill(data);
+    setActiveAlertId(data.alert.id);
+    setItemSearch('');
+    const firstItem = data.affectedItems?.[0];
+    setFocusedItemId(firstItem?.id || '');
+    setCheckedItemIds(firstItem?.id ? [firstItem.id] : []);
+    const init = data.initialValues || {};
+    setMetaValues(init);
+    form.resetFields();
+    form.setFieldsValue(init);
+  };
+
   const loadPrefillById = async (targetAlertId: string, aliveCheck?: () => boolean) => {
     setLoading(true);
     try {
       const res = await alertsApi.getPrefill(targetAlertId);
       if (aliveCheck && !aliveCheck()) return;
-      const data = res.data;
-      setPrefill(data);
-      setActiveAlertId(data.alert.id);
-      const firstItem = data.affectedItems?.[0];
-      setSelectedItemId(firstItem?.id || '');
-      const init = data.initialValues || {};
-      setMetaValues(init);
-      form.resetFields();
-      form.setFieldsValue(init);
+      hydratePrefill(res.data);
     } catch (err: any) {
       if (aliveCheck && !aliveCheck()) return;
       message.error(err?.response?.data?.message || 'Không tải được thông tin xử lý cảnh báo.');
@@ -81,7 +91,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   useEffect(() => {
     if (!open || (!alert?.id && !alertCode)) {
       setPrefill(null);
-      setSelectedItemId('');
+      setFocusedItemId('');
+      setCheckedItemIds([]);
+      setItemSearch('');
       setMetaValues({});
       setActiveAlertId('');
       setStepCount(1);
@@ -101,15 +113,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       void alertsApi.getPrefillByCode(alertCode)
         .then((res) => {
           if (!alive) return;
-          const data = res.data;
-          setPrefill(data);
-          setActiveAlertId(data.alert.id);
-          const firstItem = data.affectedItems?.[0];
-          setSelectedItemId(firstItem?.id || '');
-          const init = data.initialValues || {};
-          setMetaValues(init);
-          form.resetFields();
-          form.setFieldsValue(init);
+          hydratePrefill(res.data);
         })
         .catch((err: any) => {
           if (!alive) return;
@@ -123,12 +127,47 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     return () => { alive = false; };
   }, [open, alert?.id, alertCode]);
 
-  const handleSelectAffectedItem = (itemId: string) => {
-    setSelectedItemId(itemId);
-    const matched = prefill?.affectedItems?.find((it) => it.id === itemId);
+  const affectedItems = prefill?.affectedItems || [];
+  const filteredItems = useMemo(() => {
+    const q = itemSearch.trim().toLowerCase();
+    if (!q) return affectedItems;
+    return affectedItems.filter((it) => String(it.label || '').toLowerCase().includes(q));
+  }, [affectedItems, itemSearch]);
+
+  const handleFocusAffectedItem = (itemId: string) => {
+    setFocusedItemId(itemId);
+    const matched = affectedItems.find((it) => it.id === itemId);
     if (matched) {
       setMetaValues(matched.values || {});
       form.setFieldsValue(matched.values || {});
+    }
+    if (!checkedItemIds.includes(itemId)) {
+      setCheckedItemIds((prev) => [...prev, itemId]);
+    }
+  };
+
+  const toggleItemChecked = (itemId: string, checked: boolean) => {
+    if (checked) {
+      setCheckedItemIds((prev) => (prev.includes(itemId) ? prev : [...prev, itemId]));
+      const matched = affectedItems.find((it) => it.id === itemId);
+      if (matched && !focusedItemId) {
+        setFocusedItemId(itemId);
+        setMetaValues(matched.values || {});
+        form.setFieldsValue(matched.values || {});
+      }
+    } else {
+      setCheckedItemIds((prev) => prev.filter((id) => id !== itemId));
+    }
+  };
+
+  const allFilteredChecked = filteredItems.length > 0 && filteredItems.every((it) => checkedItemIds.includes(it.id));
+  const toggleSelectAllFiltered = (checked: boolean) => {
+    const filteredIds = filteredItems.map((it) => it.id);
+    if (checked) {
+      setCheckedItemIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
+    } else {
+      const removeSet = new Set(filteredIds);
+      setCheckedItemIds((prev) => prev.filter((id) => !removeSet.has(id)));
     }
   };
 
@@ -149,15 +188,22 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       openRouteTarget(prefill.route || '/admin/finance/e-invoice/list?status=generic_item');
       return;
     }
+    const effectiveSelectedIds = affectedItems.length > 1
+      ? (checkedItemIds.length > 0 ? checkedItemIds : (focusedItemId ? [focusedItemId] : []))
+      : [];
+
     setSaving(true);
     try {
       const mergedValues = { ...metaValues, ...formVals };
       const { data } = await alertsApi.quickResolve(resolvedId, {
         dialogKind: prefill.dialogKind,
         values: mergedValues,
+        selectedItemIds: effectiveSelectedIds,
       });
       const doneMsg = data?.message || 'Đã lưu và cập nhật cảnh báo thành công.';
       message.success(doneMsg);
+      void dataService.refreshNotifications();
+      emitLocalDomainInvalidation(['alerts', 'contracts', 'hr', 'einvoices', 'cash', 'bank', 'overviews']);
       onResolved();
 
       if (data?.nextAlert?.id) {
@@ -253,12 +299,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   const targetRoute = prefill?.route || alert?.actionPayload?.route || '';
   const displayTitle = prefill?.dialogTitle || alert?.title || 'Xử lý cảnh báo nghiệp vụ';
+  const batchCount = affectedItems.length > 1 ? checkedItemIds.length : 0;
+  const submitButtonText = batchCount > 1
+    ? `${prefill?.submitLabel || 'Lưu và xử lý'} (${batchCount} mục)`
+    : (prefill?.submitLabel || 'Lưu và xử lý');
 
   return (
     <Modal
       open={open}
       title={stepCount > 1 ? `Bước ${stepCount} - ${displayTitle}` : displayTitle}
-      width={680}
+      width={affectedItems.length > 1 ? 780 : 680}
       onCancel={onClose}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
@@ -284,7 +334,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               onClick={() => void form.submit()}
             >
-              {prefill?.submitLabel || 'Lưu và xử lý'}
+              {submitButtonText}
             </Button>
           </div>
         </div>
@@ -312,18 +362,83 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
             description={prefill.hint || prefill.alert.message}
           />
 
-          {prefill.affectedItems.length > 1 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                Chọn bản ghi cần xử lý ({prefill.affectedItems.length} mục phát hiện)
-              </span>
-              <Select
-                showSearch
-                value={selectedItemId || undefined}
-                onChange={(val: string) => handleSelectAffectedItem(val)}
-                options={prefill.affectedItems.map((it) => ({ value: it.id, label: it.label }))}
-                style={{ width: '100%' }}
-              />
+          {affectedItems.length > 1 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Checkbox
+                    checked={allFilteredChecked}
+                    onChange={(e: any) => toggleSelectAllFiltered(Boolean(e?.target?.checked))}
+                  >
+                    Chọn tất cả ({filteredItems.length})
+                  </Checkbox>
+                  <Tag color={checkedItemIds.length > 0 ? 'processing' : 'default'}>
+                    Đã chọn {checkedItemIds.length} / {affectedItems.length} mục
+                  </Tag>
+                </div>
+                <Input
+                  prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                  placeholder="Tìm trong danh sách cần xử lý..."
+                  value={itemSearch}
+                  onChange={(e) => setItemSearch(e.target.value)}
+                  style={{ width: 260 }}
+                  allowClear
+                />
+              </div>
+
+              <div
+                style={{
+                  maxHeight: 210,
+                  overflowY: 'auto',
+                  border: '1px solid var(--border-color, #E2E8F0)',
+                  borderRadius: 6,
+                  background: '#FFFFFF',
+                }}
+              >
+                {filteredItems.length === 0 ? (
+                  <div style={{ padding: '14px 12px', fontSize: 13, color: '#64748B', textAlign: 'center' }}>
+                    Không tìm thấy mục nào khớp từ khóa.
+                  </div>
+                ) : (
+                  filteredItems.map((it) => {
+                    const isChecked = checkedItemIds.includes(it.id);
+                    const isFocused = focusedItemId === it.id;
+                    return (
+                      <div
+                        key={it.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '7px 11px',
+                          borderBottom: '1px solid #F1F5F9',
+                          background: isFocused ? '#F0FDFA' : '#FFFFFF',
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => handleFocusAffectedItem(it.id)}
+                      >
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={isChecked}
+                            onChange={(e: any) => toggleItemChecked(it.id, Boolean(e?.target?.checked))}
+                          />
+                        </div>
+                        <span
+                          style={{
+                            flex: 1,
+                            fontSize: 13,
+                            color: isFocused ? '#0F766E' : '#1E293B',
+                            textDecoration: 'none',
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          {it.label}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
 

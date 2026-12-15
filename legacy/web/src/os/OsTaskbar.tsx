@@ -12,6 +12,7 @@ import {
 import { dataService, type AppNotification } from '../services/dataService';
 import { alertsApi, type ContextualAlertRecord } from '../api/endpoints';
 import { AlertQuickResolveModal } from '../components/AlertQuickResolveModal';
+import { groupContextualAlerts } from '../components/ContextualAlertBanner';
 import { useDomainEventInvalidation } from '../services/domainEvents';
 import { useAppearanceSettings } from '../hooks/useAppearanceSettings';
 import { OsAppIcon } from './osIcons';
@@ -94,7 +95,7 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
 
   const loadSystemAlerts = async () => {
     try {
-      const res = await alertsApi.list({ moduleKey: 'all', status: 'open', limit: 30 });
+      const res = await alertsApi.list({ moduleKey: 'all', status: 'open', limit: 200 });
       setSystemAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
     } catch {
       // Ignore transient background fetch errors
@@ -104,10 +105,13 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
   useEffect(() => {
     const load = () => setNotifications(dataService.getNotifications());
     load();
+    void dataService.refreshNotifications().then(setNotifications);
     void loadSystemAlerts();
-    const timer = window.setInterval(load, 8000);
+    const unsub = dataService.subscribe(load);
+    const timer = window.setInterval(() => void dataService.refreshNotifications().then(setNotifications), 15000);
     const alertTimer = window.setInterval(() => void loadSystemAlerts(), 30000);
     return () => {
+      unsub();
       window.clearInterval(timer);
       window.clearInterval(alertTimer);
     };
@@ -115,11 +119,14 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
 
   useDomainEventInvalidation(['alerts', 'shops', 'einvoices', 'cash', 'bank', 'hr', 'contracts', 'overviews'], () => {
     void loadSystemAlerts();
+    void dataService.refreshNotifications().then(setNotifications);
   });
 
+  const groupedSystemAlerts = useMemo(() => groupContextualAlerts(systemAlerts), [systemAlerts]);
+
   const unreadCount = useMemo(
-    () => notifications.filter((n) => n.unread).length + systemAlerts.length,
-    [notifications, systemAlerts],
+    () => notifications.filter((n) => n.unread).length + groupedSystemAlerts.length,
+    [notifications, groupedSystemAlerts],
   );
 
   const dockItems = useMemo(() => {
@@ -468,17 +475,18 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
         </div>
 
         <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 370 }}>
-          {systemAlerts.length === 0 && notifications.length === 0 ? (
+          {groupedSystemAlerts.length === 0 && notifications.length === 0 ? (
             <div style={{ padding: '28px 8px', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
               Không có thông báo hoặc cảnh báo mới.
             </div>
           ) : (
             <>
-              {systemAlerts.slice(0, 15).map((al) => {
-                const isErr = al.severity === 'error' || al.severity === 'blocker';
+              {groupedSystemAlerts.slice(0, 20).map((grp) => {
+                const al = grp.representative;
+                const isErr = grp.highestSeverity === 'error' || grp.highestSeverity === 'blocker';
                 return (
                   <button
-                    key={`alert-${al.id}`}
+                    key={`alert-${grp.alertCode}`}
                     type="button"
                     onClick={() => {
                       closeAllFlyouts();
@@ -495,11 +503,12 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 4,
+                      textDecoration: 'none',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                      <span style={{ fontSize: 12.5, color: isErr ? '#B91C1C' : '#92400E' }}>
-                        {al.title}
+                      <span style={{ fontSize: 12.5, color: isErr ? '#B91C1C' : '#92400E', textDecoration: 'none' }}>
+                        {grp.count > 1 ? `[${grp.count} mục] ` : ''}{al.title}
                       </span>
                       <span
                         style={{
@@ -507,13 +516,14 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                           color: '#009688',
                           whiteSpace: 'nowrap',
                           flexShrink: 0,
+                          textDecoration: 'none',
                         }}
                       >
                         {al.actionLabel || 'Xử lý ngay'}
                       </span>
                     </div>
                     {al.message && (
-                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.4 }}>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', lineHeight: 1.4, textDecoration: 'none' }}>
                         {al.message}
                       </div>
                     )}
@@ -641,7 +651,10 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
         open={Boolean(quickResolveAlert)}
         alert={quickResolveAlert}
         onClose={() => setQuickResolveAlert(null)}
-        onResolved={() => void loadSystemAlerts()}
+        onResolved={() => {
+          void loadSystemAlerts();
+          void dataService.refreshNotifications().then(setNotifications);
+        }}
         onOpenRoute={(route) => {
           const target = findOsAppForPath(route, apps);
           if (target) openApp(target, route);

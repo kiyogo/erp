@@ -1633,12 +1633,16 @@ class DataService {
     const previous = [...this.data.contracts];
     this.data.contracts = this.data.contracts.filter((c) => c.id !== key && c.key !== key);
     this.notify();
-    contractsApi.remove(key).catch((error: any) => {
-      this.data.contracts = previous;
-      this.notify();
-      const detail = error?.response?.data?.message || error?.message || 'Không thể xóa hợp đồng.';
-      this.saveFailureListeners.forEach((listener) => listener(detail));
-    });
+    contractsApi.remove(key)
+      .then(() => {
+        void this.refreshNotifications();
+      })
+      .catch((error: any) => {
+        this.data.contracts = previous;
+        this.notify();
+        const detail = error?.response?.data?.message || error?.message || 'Không thể xóa hợp đồng.';
+        this.saveFailureListeners.forEach((listener) => listener(detail));
+      });
   }
 
   // 4. Proposals (employeeProposalsApi)
@@ -2029,6 +2033,32 @@ class DataService {
 
   // 18. Notification Center API (notificationsApi)
   public getNotifications(): AppNotification[] {
+    return [...this.data.notifications];
+  }
+
+  public async refreshNotifications(): Promise<AppNotification[]> {
+    try {
+      const res = await notificationsApi.getAll();
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      this.data.notifications = rows.map((n: any) => {
+        const canonicalId = resolveCanonicalEntityId(n);
+        return {
+          id: canonicalId,
+          key: canonicalId,
+          title: n.title || '',
+          message: n.message || '',
+          type: n.type || 'system',
+          link: n.link || '',
+          read: Boolean(n.read ?? !n.unread),
+          unread: Boolean(n.unread ?? !n.read),
+          time: n.time || '',
+          createdAt: n.createdAt || n.created_at || '',
+        };
+      });
+      this.notify();
+    } catch {
+      // Keep current cached notifications if network fetch transiently fails
+    }
     return [...this.data.notifications];
   }
 

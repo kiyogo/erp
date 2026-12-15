@@ -2679,3 +2679,18 @@ button.ant-switch.ant-switch-checked .ant-switch-inner {
   font-size: 13px;
   text-align: center;
 }
+
+/* Global no-underline rule across the entire KIYOVN ERP web UI */
+a,
+a:hover,
+a:focus,
+a:visited,
+button,
+button:hover,
+.ant-alert,
+.ant-alert *,
+.ant-btn-link,
+.ant-btn-link:hover,
+.ant-tag {
+  text-decoration: none !important;
+}

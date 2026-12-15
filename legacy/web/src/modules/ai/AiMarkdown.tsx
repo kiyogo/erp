@@ -42,7 +42,7 @@ function renderInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[
             href={linkMatch[2]}
             target="_blank"
             rel="noopener noreferrer"
-            style={{ color: '#009688', textDecoration: 'underline' }}
+            style={{ color: '#009688', textDecoration: 'none' }}
           >
             {linkMatch[1]}
           </a>,

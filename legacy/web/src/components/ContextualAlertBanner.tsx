@@ -1,6 +1,18 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { BellOutlined, FormOutlined, LinkOutlined, SafetyCertificateOutlined, SyncOutlined, CheckOutlined } from '@ant-design/icons';
-import { Alert, Button, DatePicker, Input, Modal, Select, Tag, message } from '../custom-ui';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  BellOutlined,
+  CheckOutlined,
+  DownOutlined,
+  ExclamationCircleOutlined,
+  FormOutlined,
+  InfoCircleOutlined,
+  LinkOutlined,
+  SafetyCertificateOutlined,
+  SyncOutlined,
+  UpOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
+import { Button, DatePicker, Input, Modal, Select, Tag, message } from '../custom-ui';
 import { alertsApi, type ContextualAlertRecord, type ContextualAlertSummary } from '../api/endpoints';
 import { DocumentLinkInspectorModal } from './DocumentLinkInspectorModal';
 import { AlertQuickResolveModal } from './AlertQuickResolveModal';
@@ -32,6 +44,53 @@ export const GlobalAlertBannerHost: React.FC<{ routePath?: string; children: Rea
     </AlertBannerHostContext.Provider>
   );
 };
+
+export interface GroupedContextualAlert {
+  alertCode: string;
+  representative: ContextualAlertRecord;
+  items: ContextualAlertRecord[];
+  count: number;
+  totalVariance: number;
+  highestSeverity: 'blocker' | 'error' | 'warning' | 'info';
+}
+
+const SEVERITY_RANK: Record<string, number> = {
+  blocker: 0,
+  error: 1,
+  warning: 2,
+  info: 3,
+};
+
+export function groupContextualAlerts(list: ContextualAlertRecord[]): GroupedContextualAlert[] {
+  const byCode = new Map<string, GroupedContextualAlert>();
+  for (const item of list) {
+    const code = item.alertCode || item.id;
+    const existing = byCode.get(code);
+    if (!existing) {
+      byCode.set(code, {
+        alertCode: code,
+        representative: item,
+        items: [item],
+        count: 1,
+        totalVariance: Number(item.varianceAmount || 0),
+        highestSeverity: item.severity || 'warning',
+      });
+    } else {
+      existing.items.push(item);
+      existing.count += 1;
+      existing.totalVariance += Number(item.varianceAmount || 0);
+      if ((SEVERITY_RANK[item.severity] ?? 3) < (SEVERITY_RANK[existing.highestSeverity] ?? 3)) {
+        existing.highestSeverity = item.severity;
+        existing.representative = item;
+      }
+    }
+  }
+  return Array.from(byCode.values()).sort((a, b) => {
+    const sevDiff = (SEVERITY_RANK[a.highestSeverity] ?? 3) - (SEVERITY_RANK[b.highestSeverity] ?? 3);
+    if (sevDiff !== 0) return sevDiff;
+    return b.count - a.count;
+  });
+}
 
 export interface ContextualAlertBannerProps {
   moduleKey?: string;
@@ -81,6 +140,8 @@ const MODULE_LABELS: Record<string, string> = {
   system: 'Hệ thống và Pháp nhân',
 };
 
+const MAX_COLLAPSED_BANNER_ROWS = 4;
+
 export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   moduleKey = 'all',
   companyId = '',
@@ -98,9 +159,11 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   const [loading, setLoading] = useState(false);
   const [alerts, setAlerts] = useState<ContextualAlertRecord[]>([]);
   const [summary, setSummary] = useState<ContextualAlertSummary | null>(null);
+  const [bannerExpanded, setBannerExpanded] = useState(false);
   const [centerOpen, setCenterOpen] = useState(false);
   const [centerModule, setCenterModule] = useState(moduleKey || 'all');
   const [centerStatus, setCenterStatus] = useState('open');
+  const [centerGrouped, setCenterGrouped] = useState<'grouped' | 'detailed'>('grouped');
   const [inspectTarget, setInspectTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
   const [quickResolveTarget, setQuickResolveTarget] = useState<ContextualAlertRecord | null>(null);
   const [exceptionTarget, setExceptionTarget] = useState<ContextualAlertRecord | null>(null);
@@ -117,6 +180,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         companyId: companyId || undefined,
         shopId: shopId || undefined,
         refresh: forceRefresh ? '1' : '0',
+        limit: 200,
       });
       setAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
       setSummary(res.data?.summary || null);
@@ -137,7 +201,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     }
   }, [centerOpen, centerModule, centerStatus]);
 
-  useDomainEventInvalidation(['alerts', 'einvoices', 'cash', 'bank', 'receivables', 'payables', 'payroll', 'insurance'], () => {
+  useDomainEventInvalidation(['alerts', 'einvoices', 'cash', 'bank', 'receivables', 'payables', 'payroll', 'insurance', 'contracts', 'hr'], () => {
     void loadAlerts(false);
   });
 
@@ -182,81 +246,169 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     }
   };
 
-  const openAlerts = alerts.filter((a) => a.status === 'open');
-  const prioritizedOpenAlerts = moduleKey && moduleKey !== 'all'
-    ? [
-        ...openAlerts.filter((a) => a.moduleKey === moduleKey),
-        ...openAlerts.filter((a) => a.moduleKey !== moduleKey),
-      ]
-    : openAlerts;
-  const openCountForScope = summary?.totalOpen || prioritizedOpenAlerts.length;
+  const openAlerts = useMemo(() => alerts.filter((a) => a.status === 'open'), [alerts]);
+  const groupedOpenAlerts = useMemo(() => {
+    const grouped = groupContextualAlerts(openAlerts);
+    if (!moduleKey || moduleKey === 'all') return grouped;
+    return [
+      ...grouped.filter((g) => g.representative.moduleKey === moduleKey),
+      ...grouped.filter((g) => g.representative.moduleKey !== moduleKey),
+    ];
+  }, [openAlerts, moduleKey]);
 
-  if (openCountForScope === 0 && !centerOpen && !showCenterButton) {
+  const centerDisplayRows = useMemo(() => {
+    if (centerGrouped === 'detailed') {
+      return alerts.map((a) => ({
+        rowId: a.id,
+        record: a,
+        count: 1,
+        variance: a.varianceAmount,
+      }));
+    }
+    return groupContextualAlerts(alerts).map((g) => ({
+      rowId: `${g.alertCode}:${g.representative.id}`,
+      record: g.representative,
+      count: g.count,
+      variance: g.totalVariance || g.representative.varianceAmount,
+    }));
+  }, [alerts, centerGrouped]);
+
+  const totalOpenGroups = groupedOpenAlerts.length;
+  const totalOpenRaw = summary?.totalOpen || openAlerts.length;
+
+  if (totalOpenGroups === 0 && !centerOpen && !showCenterButton) {
     return null;
   }
 
-  const topAlert = prioritizedOpenAlerts[0];
-  const secondaryAlert = prioritizedOpenAlerts.find((a) => a.id !== topAlert?.id && a.alertCode !== topAlert?.alertCode) || null;
-  const alertType = topAlert?.severity === 'blocker' || topAlert?.severity === 'error'
-    ? 'error'
-    : topAlert?.severity === 'warning'
-      ? 'warning'
-      : 'info';
+  const visibleGroups = bannerExpanded
+    ? groupedOpenAlerts
+    : groupedOpenAlerts.slice(0, MAX_COLLAPSED_BANNER_ROWS);
+  const hiddenGroupCount = Math.max(0, groupedOpenAlerts.length - visibleGroups.length);
+  const hasCritical = groupedOpenAlerts.some((g) => g.highestSeverity === 'error' || g.highestSeverity === 'blocker');
+
+  const renderSeverityIcon = (sev: string) => {
+    if (sev === 'error' || sev === 'blocker') {
+      return <ExclamationCircleOutlined style={{ color: '#DC2626', fontSize: 15, flexShrink: 0 }} />;
+    }
+    if (sev === 'warning') {
+      return <WarningOutlined style={{ color: '#D97706', fontSize: 15, flexShrink: 0 }} />;
+    }
+    return <InfoCircleOutlined style={{ color: '#0284C7', fontSize: 15, flexShrink: 0 }} />;
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {openCountForScope > 0 && topAlert ? (
-        <Alert
-          type={alertType}
-          showIcon
-          message={
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <span
-                style={{ cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
-                title="Bấm để mở hộp thoại xử lý và điền sẵn dữ liệu"
-                onClick={() => setQuickResolveTarget(topAlert)}
-              >
-                {topAlert.moduleKey && MODULE_LABELS[topAlert.moduleKey] && topAlert.moduleKey !== moduleKey && (
-                  <Tag color={alertType === 'error' ? 'error' : 'warning'}>{MODULE_LABELS[topAlert.moduleKey]}</Tag>
-                )}
-                <span>{title || `${openCountForScope} cảnh báo cần xử lý`}: {topAlert.title}</span>
+      {totalOpenGroups > 0 ? (
+        <div
+          style={{
+            border: `1px solid ${hasCritical ? '#FECACA' : '#FDE68A'}`,
+            background: hasCritical ? '#FEF2F2' : '#FFFBEB',
+            borderRadius: 8,
+            padding: '10px 14px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {renderSeverityIcon(hasCritical ? 'error' : 'warning')}
+              <span style={{ fontSize: 14, color: hasCritical ? '#991B1B' : '#92400E', textDecoration: 'none' }}>
+                {title || `Phát hiện ${totalOpenGroups} nhóm cảnh báo nghiệp vụ (${totalOpenRaw} mục cần xử lý)`}
               </span>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Button
-                  type="primary"
-                  icon={<FormOutlined />}
-                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                  onClick={() => setQuickResolveTarget(topAlert)}
-                >
-                  {topAlert.actionLabel || 'Xử lý ngay'}
-                </Button>
-                {secondaryAlert && (
-                  <Button
-                    onClick={() => setQuickResolveTarget(secondaryAlert)}
-                  >
-                    {secondaryAlert.actionLabel || 'Xử lý tiếp'}
-                  </Button>
-                )}
-                {topAlert.actionType === 'open_link_inspector' && (
-                  <Button
-                    icon={<LinkOutlined />}
-                    onClick={() => setInspectTarget({
-                      entityType: topAlert.entityType,
-                      entityId: topAlert.entityId,
-                      title: topAlert.title,
-                    })}
-                  >
-                    Xem liên kết
-                  </Button>
-                )}
-                <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterOpen(true); }}>
-                  Tất cả cảnh báo ({openCountForScope})
-                </Button>
-              </div>
             </div>
-          }
-          description={topAlert.message}
-        />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              {groupedOpenAlerts.length > MAX_COLLAPSED_BANNER_ROWS && (
+                <Button
+                  icon={bannerExpanded ? <UpOutlined /> : <DownOutlined />}
+                  onClick={() => setBannerExpanded((prev) => !prev)}
+                >
+                  {bannerExpanded ? 'Thu gọn' : `Xem thêm ${hiddenGroupCount} nhóm`}
+                </Button>
+              )}
+              <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterOpen(true); }}>
+                Tất cả cảnh báo ({totalOpenGroups})
+              </Button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {visibleGroups.map((group) => {
+              const al = group.representative;
+              const isErr = group.highestSeverity === 'error' || group.highestSeverity === 'blocker';
+              return (
+                <div
+                  key={group.alertCode}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                    padding: '8px 10px',
+                    borderRadius: 6,
+                    background: '#FFFFFF',
+                    border: `1px solid ${isErr ? '#FEE2E2' : '#FEF3C7'}`,
+                  }}
+                >
+                  <div
+                    style={{
+                      flex: 1,
+                      minWidth: 260,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 2,
+                      cursor: 'pointer',
+                      textDecoration: 'none',
+                    }}
+                    onClick={() => setQuickResolveTarget(al)}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {renderSeverityIcon(group.highestSeverity)}
+                      {al.moduleKey && MODULE_LABELS[al.moduleKey] && (
+                        <Tag color={isErr ? 'error' : group.highestSeverity === 'warning' ? 'warning' : 'processing'}>
+                          {MODULE_LABELS[al.moduleKey]}
+                        </Tag>
+                      )}
+                      {group.count > 1 && (
+                        <Tag color="default">{group.count} mục cùng loại</Tag>
+                      )}
+                      <span style={{ fontSize: 13.5, color: '#0F172A', textDecoration: 'none' }}>
+                        {al.title}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: '#64748B', paddingLeft: 21, textDecoration: 'none' }}>
+                      {al.message}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                    <Button
+                      type="primary"
+                      icon={<FormOutlined />}
+                      style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                      onClick={() => setQuickResolveTarget(al)}
+                    >
+                      {al.actionLabel || 'Xử lý ngay'}
+                    </Button>
+                    {al.actionType === 'open_link_inspector' && (
+                      <Button
+                        icon={<LinkOutlined />}
+                        onClick={() => setInspectTarget({
+                          entityType: al.entityType,
+                          entityId: al.entityId,
+                          title: al.title,
+                        })}
+                      >
+                        Liên kết
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       ) : showCenterButton ? (
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterOpen(true); }}>
@@ -268,7 +420,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
       <Modal
         open={centerOpen}
         title="Trung tâm cảnh báo ngữ cảnh toàn hệ thống"
-        width={1060}
+        width={1100}
         onCancel={() => setCenterOpen(false)}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
@@ -294,13 +446,23 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             <Select
               aria-label="Lọc trạng thái cảnh báo"
               value={centerStatus}
-              style={{ width: 200 }}
+              style={{ width: 185 }}
               onChange={(v: string) => setCenterStatus(v)}
               options={[
                 { value: 'open', label: 'Đang mở' },
                 { value: 'excepted', label: 'Đã cấp ngoại lệ' },
                 { value: 'auto_closed', label: 'Đã tự đóng' },
                 { value: 'all', label: 'Tất cả trạng thái' },
+              ]}
+            />
+            <Select
+              aria-label="Chế độ hiển thị danh sách"
+              value={centerGrouped}
+              style={{ width: 210 }}
+              onChange={(v: any) => setCenterGrouped(v)}
+              options={[
+                { value: 'grouped', label: 'Gộp theo loại nghiệp vụ' },
+                { value: 'detailed', label: 'Xem chi tiết từng dòng' },
               ]}
             />
             {summary && (
@@ -322,110 +484,113 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           </div>
 
           <KTable
-            dataSource={alerts}
-            rowKey="id"
+            dataSource={centerDisplayRows}
+            rowKey="rowId"
             loading={loading}
             locale={{ emptyText: 'Không có cảnh báo ngữ cảnh nào trong bộ lọc hiện tại.' }}
-            pagination={{ pageSize: 10 }}
+            pagination={{ pageSize: 15 }}
             columns={[
               {
                 title: 'Mức độ',
-                dataIndex: 'severity',
                 key: 'severity',
                 width: 120,
-                render: (s: string) => {
-                  const meta = SEVERITY_TAG[s] || SEVERITY_TAG.warning;
+                render: (_: any, item: { record: ContextualAlertRecord }) => {
+                  const meta = SEVERITY_TAG[item.record.severity] || SEVERITY_TAG.warning;
                   return <Tag color={meta.color}>{meta.label}</Tag>;
                 },
               },
               {
                 title: 'Phân hệ',
-                dataIndex: 'moduleKey',
                 key: 'moduleKey',
-                width: 140,
-                render: (m: string) => MODULE_LABELS[m] || m,
+                width: 145,
+                render: (_: any, item: { record: ContextualAlertRecord }) => MODULE_LABELS[item.record.moduleKey] || item.record.moduleKey,
               },
               {
                 title: 'Nội dung cảnh báo',
                 key: 'content',
-                render: (_: any, row: ContextualAlertRecord) => (
+                render: (_: any, item: { record: ContextualAlertRecord; count: number }) => (
                   <div
-                    style={{ display: 'flex', flexDirection: 'column', gap: 4, cursor: row.status === 'open' ? 'pointer' : 'default' }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 4, cursor: item.record.status === 'open' ? 'pointer' : 'default', textDecoration: 'none' }}
                     onClick={() => {
-                      if (row.status === 'open') setQuickResolveTarget(row);
+                      if (item.record.status === 'open') setQuickResolveTarget(item.record);
                     }}
                   >
-                    <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.title}</div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{row.message}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {item.count > 1 && <Tag color="processing">{item.count} mục</Tag>}
+                      <span style={{ color: 'var(--text-primary, #0F172A)', textDecoration: 'none' }}>{item.record.title}</span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', textDecoration: 'none' }}>{item.record.message}</div>
                   </div>
                 ),
               },
               {
                 title: 'Chênh lệch / Mở',
-                dataIndex: 'varianceAmount',
                 key: 'varianceAmount',
                 width: 130,
-                render: (v: number) => (v ? `${Math.round(v).toLocaleString('vi-VN')} đ` : 'Kiểm tra'),
+                render: (_: any, item: { variance: number }) => (item.variance ? `${Math.round(item.variance).toLocaleString('vi-VN')} đ` : 'Kiểm tra'),
               },
               {
                 title: 'Thao tác',
                 key: 'actions',
                 width: 310,
-                render: (_: any, row: ContextualAlertRecord) => (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {row.status === 'open' && (
-                      <Button
-                        type="primary"
-                        icon={<FormOutlined />}
-                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                        onClick={() => setQuickResolveTarget(row)}
-                      >
-                        {row.actionLabel || 'Xử lý ngay'}
-                      </Button>
-                    )}
-                    {row.actionType === 'open_link_inspector' && (
-                      <Button
-                        icon={<LinkOutlined />}
-                        onClick={() => setInspectTarget({
-                          entityType: row.entityType,
-                          entityId: row.entityId,
-                          title: row.title,
-                        })}
-                      >
-                        Liên kết
-                      </Button>
-                    )}
-                    {row.status === 'open' && (
-                      <>
+                render: (_: any, item: { record: ContextualAlertRecord }) => {
+                  const row = item.record;
+                  return (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {row.status === 'open' && (
                         <Button
-                          icon={<SafetyCertificateOutlined />}
-                          onClick={() => {
-                            setExceptionTarget(row);
-                            setExceptionReason('');
-                            setExceptionExpiry('');
-                          }}
+                          type="primary"
+                          icon={<FormOutlined />}
+                          style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                          onClick={() => setQuickResolveTarget(row)}
                         >
-                          Ngoại lệ
+                          {row.actionLabel || 'Xử lý ngay'}
                         </Button>
+                      )}
+                      {row.actionType === 'open_link_inspector' && (
                         <Button
-                          icon={<CheckOutlined />}
-                          disabled={busy}
-                          onClick={async () => {
-                            setBusy(true);
-                            try {
-                              await alertsApi.resolve(row.id, 'Đã kiểm tra và xác nhận xử lý');
-                              await loadAlerts(false);
-                            } finally {
-                              setBusy(false);
-                            }
-                          }}
+                          icon={<LinkOutlined />}
+                          onClick={() => setInspectTarget({
+                            entityType: row.entityType,
+                            entityId: row.entityId,
+                            title: row.title,
+                          })}
                         >
-                          Đã xử lý
+                          Liên kết
                         </Button>
-                      </>
-                    )}
-                  </div>
-                ),
+                      )}
+                      {row.status === 'open' && (
+                        <>
+                          <Button
+                            icon={<SafetyCertificateOutlined />}
+                            onClick={() => {
+                              setExceptionTarget(row);
+                              setExceptionReason('');
+                              setExceptionExpiry('');
+                            }}
+                          >
+                            Ngoại lệ
+                          </Button>
+                          <Button
+                            icon={<CheckOutlined />}
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await alertsApi.resolve(row.id, 'Đã kiểm tra và xác nhận xử lý');
+                                await loadAlerts(false);
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            Đã xử lý
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  );
+                },
               },
             ]}
           />
@@ -452,7 +617,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               >
                 Phê duyệt ngoại lệ
               </Button>
-              <Button onClick={() => setExceptionTarget(null)} disabled={busy}>Hủy</Button>
+              <Button onClick={() => setExceptionTarget(null)}>Hủy</Button>
             </div>
           )}
         </div>
@@ -464,7 +629,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         entityId={inspectTarget?.entityId || ''}
         title={inspectTarget?.title}
         onClose={() => setInspectTarget(null)}
-        onChanged={() => void loadAlerts(true)}
+        onChanged={() => void loadAlerts(false)}
       />
 
       <AlertQuickResolveModal

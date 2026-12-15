@@ -3090,7 +3090,7 @@ export const alertsApi = {
     api.get<AlertPrefillResponse>(`/alerts/${encodeURIComponent(alertId)}/prefill`),
   getPrefillByCode: (alertCode: string) =>
     api.get<AlertPrefillResponse>('/alerts/prefill-by-code', { params: { alertCode } }),
-  quickResolve: (alertId: string, payload: { dialogKind: string; values: Record<string, any> }) =>
+  quickResolve: (alertId: string, payload: { dialogKind: string; values: Record<string, any>; selectedItemIds?: string[] }) =>
     api.post<{
       ok: boolean;
       message: string;

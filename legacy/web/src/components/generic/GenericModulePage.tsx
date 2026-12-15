@@ -327,7 +327,9 @@ const resolveGenericModuleView = ({
   if (currentPath === '/admin/audit-logs' || currentPath === '/admin/audit' || p === '/audit-logs' || p === '/audit') return <AdminAuditLogsModule />;
   if (currentPath === '/admin/trash' || p === '/trash') return <AdminTrashModule />;
   if (currentPath === '/admin/sessions' || p === '/sessions') return <AdminSessionsModule />;
-  if (currentPath === '/admin/backup' || p === '/backup') return <AdminBackupModule />;
+  if (currentPath === '/admin/backup' || p === '/backup' || p === '/system/backup') return <AdminBackupModule />;
+  if (p === '/system/overview') return <Navigate to={`/admin/overview${searchHash}`} replace />;
+  if (p === '/system/settings') return <Navigate to={`/admin/settings/system${searchHash}`} replace />;
   if (currentPath === '/admin/system/job-positions' || p === '/system/job-positions') return <AdminDropMenuModule positionsOnly />;
   if (currentPath === '/admin/drop-menu' || p === '/drop-menu') return <AdminDropMenuModule />;
   if (currentPath === '/admin/system/usage' || p === '/system/usage') return <AdminUsageModule />;
@@ -377,6 +379,7 @@ const resolveGenericModuleView = ({
     if (p.includes('identity')) defType = 'Xác thực danh tính';
     return <EmployeeHistoryModule defaultType={defType} />;
   }
+  if (p === '/hr/insurance' || p.startsWith('/hr/insurance/')) return <Navigate to={`/admin/insurance/overview${searchHash}`} replace />;
   if (p === '/hr') return <Navigate to="/admin/hr/overview" replace />;
 
   // 6. Attendance
@@ -393,6 +396,7 @@ const resolveGenericModuleView = ({
   if (p === '/attendance/requests/overtime' || p.startsWith('/attendance/overtime')) return <OvertimeModule />;
   if (p === '/attendance/requests/leaves') return <LeaveSummaryModule />;
   if (p === '/attendance/requests/plans') return <LeavePlansModule />;
+  if (p === '/attendance/leave/requests') return <Navigate to={`/admin/attendance/requests${searchHash}`} replace />;
   if (p.startsWith('/attendance/requests')) return <LeaveRequestsModule />;
   if (p === '/attendance') return <AttendanceOverviewModule />;
 
@@ -426,6 +430,7 @@ const resolveGenericModuleView = ({
   if (p === '/finance/payroll/timesheet' || p.startsWith('/finance/payroll/timesheet/')) return <PayrollTimesheetModule />;
   if (p.startsWith('/finance/payroll')) return <PayrollModule />;
   if (p === '/finance/e-invoice/drafts') return <Navigate to={`/admin/finance/e-invoice/list?status=draft${location.hash}`} replace />;
+  if (p === '/finance/einvoice' || p.startsWith('/finance/einvoice/')) return <Navigate to={`/admin/finance/e-invoice/list${searchHash}`} replace />;
   if (p.startsWith('/finance/e-invoice')) return <EInvoiceModule />;
   if (
     p === '/digital-signature' ||

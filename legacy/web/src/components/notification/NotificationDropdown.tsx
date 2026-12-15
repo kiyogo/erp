@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircleOutlined,
@@ -12,6 +12,7 @@ import {
 import { dataService, AppNotification } from '../../services/dataService';
 import { alertsApi, type ContextualAlertRecord } from '../../api/endpoints';
 import { AlertQuickResolveModal } from '../AlertQuickResolveModal';
+import { groupContextualAlerts } from '../ContextualAlertBanner';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
 
 export const NotificationDropdown: React.FC = () => {
@@ -28,7 +29,7 @@ export const NotificationDropdown: React.FC = () => {
 
   const loadSystemAlerts = async () => {
     try {
-      const res = await alertsApi.list({ moduleKey: 'all', status: 'open', limit: 30 });
+      const res = await alertsApi.list({ moduleKey: 'all', status: 'open', limit: 200 });
       setSystemAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
     } catch {
       // Ignore transient errors
@@ -37,10 +38,13 @@ export const NotificationDropdown: React.FC = () => {
 
   useEffect(() => {
     loadNotifications();
+    void dataService.refreshNotifications().then(setNotifications);
     void loadSystemAlerts();
-    const interval = setInterval(loadNotifications, 5000);
+    const unsub = dataService.subscribe(loadNotifications);
+    const interval = setInterval(() => void dataService.refreshNotifications().then(setNotifications), 15000);
     const alertTimer = setInterval(() => void loadSystemAlerts(), 30000);
     return () => {
+      unsub();
       clearInterval(interval);
       clearInterval(alertTimer);
     };
@@ -48,6 +52,7 @@ export const NotificationDropdown: React.FC = () => {
 
   useDomainEventInvalidation(['alerts', 'shops', 'einvoices', 'cash', 'bank', 'hr', 'contracts', 'overviews'], () => {
     void loadSystemAlerts();
+    void dataService.refreshNotifications().then(setNotifications);
   });
 
   // Close on outside click
@@ -63,7 +68,8 @@ export const NotificationDropdown: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [open]);
 
-  const unreadCount = notifications.filter((n) => n.unread).length + systemAlerts.length;
+  const groupedSystemAlerts = useMemo(() => groupContextualAlerts(systemAlerts), [systemAlerts]);
+  const unreadCount = notifications.filter((n) => n.unread).length + groupedSystemAlerts.length;
 
   const handleMarkAsRead = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -209,18 +215,19 @@ export const NotificationDropdown: React.FC = () => {
 
           {/* Notifications List */}
           <div style={{ maxHeight: 360, overflowY: 'auto' }}>
-            {systemAlerts.length === 0 && notifications.length === 0 ? (
+            {groupedSystemAlerts.length === 0 && notifications.length === 0 ? (
               <div style={{ padding: '28px 16px', textAlign: 'center', color: '#9E9E9E', fontSize: 13 }}>
                 <BellOutlined style={{ fontSize: 22, marginBottom: 6, color: '#BDBDBD', display: 'block' }} />
                 Không có thông báo nào
               </div>
             ) : (
               <>
-                {systemAlerts.slice(0, 15).map((al) => {
-                  const isErr = al.severity === 'error' || al.severity === 'blocker';
+                {groupedSystemAlerts.slice(0, 20).map((grp) => {
+                  const al = grp.representative;
+                  const isErr = grp.highestSeverity === 'error' || grp.highestSeverity === 'blocker';
                   return (
                     <div
-                      key={`sys-alert-${al.id}`}
+                      key={`sys-alert-${grp.alertCode}`}
                       onClick={() => {
                         setOpen(false);
                         setQuickResolveAlert(al);
@@ -233,15 +240,18 @@ export const NotificationDropdown: React.FC = () => {
                         display: 'flex',
                         flexDirection: 'column',
                         gap: 3,
+                        textDecoration: 'none',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 13, color: isErr ? '#B91C1C' : '#92400E' }}>{al.title}</span>
-                        <span style={{ fontSize: 12, color: '#009688', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: 13, color: isErr ? '#B91C1C' : '#92400E', textDecoration: 'none' }}>
+                          {grp.count > 1 ? `[${grp.count} mục] ` : ''}{al.title}
+                        </span>
+                        <span style={{ fontSize: 12, color: '#009688', whiteSpace: 'nowrap', textDecoration: 'none' }}>
                           {al.actionLabel || 'Xử lý ngay'}
                         </span>
                       </div>
-                      <div style={{ fontSize: 12, color: '#616161', lineHeight: 1.35 }}>{al.message}</div>
+                      <div style={{ fontSize: 12, color: '#616161', lineHeight: 1.35, textDecoration: 'none' }}>{al.message}</div>
                     </div>
                   );
                 })}
@@ -363,7 +373,7 @@ export const NotificationDropdown: React.FC = () => {
             <span
               onClick={() => {
                 setOpen(false);
-                navigate('/employee/notifications');
+                navigate(window.location.pathname.startsWith('/employee') ? '/employee/notifications' : '/admin/notifications/my');
               }}
               style={{
                 fontSize: 12,
@@ -373,6 +383,7 @@ export const NotificationDropdown: React.FC = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 4,
+                textDecoration: 'none',
               }}
             >
               Xem tất cả thông báo <RightOutlined style={{ fontSize: 10 }} />
@@ -384,7 +395,10 @@ export const NotificationDropdown: React.FC = () => {
         open={Boolean(quickResolveAlert)}
         alert={quickResolveAlert}
         onClose={() => setQuickResolveAlert(null)}
-        onResolved={() => void loadSystemAlerts()}
+        onResolved={() => {
+          void loadSystemAlerts();
+          void dataService.refreshNotifications().then(setNotifications);
+        }}
       />
     </div>
   );

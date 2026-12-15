@@ -159,7 +159,7 @@ export const Employee360Panel: React.FC<{ target: Employee360Target }> = ({ targ
         },
         {
           title: 'Đơn nghỉ phép',
-          route: target.isEmployeePortal ? '/employee/leaves' : '/admin/attendance/leave/requests',
+          route: target.isEmployeePortal ? '/employee/leaves' : '/admin/attendance/requests',
           error: leavesRes.status === 'rejected' ? 'Không tải được đơn nghỉ phép.' : undefined,
           items: leavesRes.status === 'fulfilled'
             ? leavesRes.value.filter(belongs).map((l: any) => ({

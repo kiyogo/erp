@@ -157,6 +157,24 @@ function scheduleReconnect() {
   }, delayMs);
 }
 
+let localInvalidationSeq = 0;
+
+export function emitLocalDomainInvalidation(affectedModules: string[]) {
+  localInvalidationSeq += 1;
+  notifySubscribers({
+    id: `local-${localInvalidationSeq}`,
+    cursorSeq: latestCursor,
+    eventType: 'local.invalidation',
+    entityType: 'local',
+    entityId: '',
+    companyId: '',
+    shopId: '',
+    affectedModules,
+    payload: {},
+    createdAt: new Date().toISOString(),
+  });
+}
+
 export function subscribeDomainEvents(modules: string[], handler: (evt: DomainEventPayload) => void): () => void {
   const sub: Subscriber = {
     modules: new Set(modules.length > 0 ? modules : ['*']),

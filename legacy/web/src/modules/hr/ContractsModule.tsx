@@ -24,6 +24,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Radio, Upload, Checkbox } from '../../custom-ui';
 import { ContractTemplate, dataService } from '../../services/dataService';
+import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 import { contractsApi, employeesApi, filesApi, systemApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
 
@@ -977,6 +978,8 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         try {
           await contractsApi.remove(contract.id || contract.key);
           setContracts(current => current.filter(c => (c.id || c.key) !== (contract.id || contract.key)));
+          void dataService.refreshNotifications();
+          emitLocalDomainInvalidation(['alerts', 'contracts', 'hr']);
           message.success('Đã xóa hợp đồng thành công!');
         } catch (error: any) {
           message.error(error?.response?.data?.message || 'Không thể xóa hợp đồng.');

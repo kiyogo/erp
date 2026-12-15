@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { getFreePort } from './helpers/ephemeral-postgres.mjs';
+
+const apiDir = fileURLToPath(new URL('..', import.meta.url));
+const repoRoot = path.resolve(apiDir, '../..');
+const tempDir = mkdtempSync(path.join(tmpdir(), 'kiyovn-alerts-batch-'));
+const apiPort = await getFreePort();
+const dbPath = path.join(tempDir, 'alerts-batch.sqlite');
+
+const env = {
+  ...process.env,
+  TZ: 'Asia/Ho_Chi_Minh',
+  PORT: String(apiPort),
+  HOST: '127.0.0.1',
+  USE_SQLITE: 'true',
+  DATABASE_URL: '',
+  KIYOVN_DATA_DIR: tempDir,
+  KIYOVN_DB_PATH: dbPath,
+  KIYOVN_FILES_DIR: path.join(tempDir, 'files'),
+  KIYOVN_MASTER_KEY: 'alerts-batch-test-master-key-0123456789abcdef',
+  JWT_SECRET: 'alerts-batch-test-jwt-secret-0123456789abcdef',
+  SEED_ADMIN_EMAIL: 'alertsbatchadmin@example.test',
+  SEED_ADMIN_PASSWORD: 'AlertsBatchAdmin-Safe!2026',
+  SEED_ADMIN_EMPLOYEE_CODE: 'ADM-BATCH',
+  GOOGLE_ENFORCE_LOGIN: 'false',
+  FRONTEND_ORIGIN: 'http://127.0.0.1:5173',
+};
+
+const seeded = spawnSync(process.execPath, ['index.mjs', '--seed-admin'], { cwd: apiDir, env, encoding: 'utf8', timeout: 30000 });
+assert.equal(seeded.status, 0, `seed-admin failed:\n${seeded.stdout}\n${seeded.stderr}`);
+const sqliteConn = new DatabaseSync(dbPath);
+
+const server = spawn(process.execPath, ['index.mjs'], { cwd: apiDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+let serverLogs = '';
+server.stdout.on('data', (d) => { serverLogs += d.toString(); });
+server.stderr.on('data', (d) => { serverLogs += d.toString(); });
+
+for (let i = 0; i < 120; i += 1) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${apiPort}/api/v1/health`);
+    if (res.ok) break;
+  } catch {}
+  await new Promise((r) => setTimeout(r, 150));
+}
+
+after(async () => {
+  server.kill('SIGTERM');
+  await new Promise((resolve) => {
+    const t = setTimeout(resolve, 2500);
+    server.once('exit', () => { clearTimeout(t); resolve(); });
+  });
+  try { sqliteConn.close(); } catch {}
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+async function apiJson(route, opts = {}) {
+  const res = await fetch(`http://127.0.0.1:${apiPort}/api/v1${route}`, {
+    method: opts.method || 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+    },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { data = text; }
+  return { status: res.status, data };
+}
+
+const loginRes = await apiJson('/auth/login', {
+  method: 'POST',
+  body: { email: env.SEED_ADMIN_EMAIL, password: env.SEED_ADMIN_PASSWORD },
+});
+assert.equal(loginRes.status, 200);
+const token = loginRes.data.token;
+const adminRow = sqliteConn.prepare('SELECT id FROM users WHERE email = ?').get(env.SEED_ADMIN_EMAIL);
+const adminId = adminRow.id;
+
+test('All alert routes in backend engines resolve to real frontend routes in GenericModulePage (zero 404)', () => {
+  const gmp = readFileSync(path.join(repoRoot, 'legacy/web/src/components/generic/GenericModulePage.tsx'), 'utf8');
+  const routeFiles = [
+    path.join(apiDir, 'contextualAlertsEngine.mjs'),
+    path.join(apiDir, 'alertQuickResolveEngine.mjs'),
+    path.join(apiDir, 'vicoInteractiveCards.mjs'),
+  ];
+  const prefixMatches = [
+    '/business/travel', '/hr/surveys', '/hr/certificates', '/hr/rewards', '/hr/history',
+    '/attendance/shifts', '/attendance/timesheet', '/attendance/overtime', '/attendance/requests',
+    '/finance/cash/loans', '/finance/cash/transactions', '/finance/cash/bank',
+    '/finance/payroll', '/finance/e-invoice', '/digital-signature/', '/finance/digital-signature/',
+    '/finance/tax', '/finance/budget', '/finance/costing', '/finance/fixed-assets', '/finance/depreciation',
+    '/finance/prepaid-expenses', '/finance/equity', '/finance/advances', '/finance/general',
+    '/finance/purchasing', '/finance/sales', '/finance/inventory', '/crm', '/assets', '/plans',
+    '/documents', '/files', '/workflows', '/meeting-rooms', '/services', '/reports/', '/notifications',
+  ];
+
+  const badRoutes = [];
+  for (const f of routeFiles) {
+    const txt = readFileSync(f, 'utf8');
+    for (const m of txt.matchAll(/route:\s*['"`](\/admin\/[a-zA-Z0-9_/?=&-]+)['"`]/g)) {
+      const fullRoute = m[1];
+      const pathOnly = fullRoute.split('?')[0].split('#')[0];
+      const sub = pathOnly.replace(/^\/admin/, '');
+      const exactHit = gmp.includes(`'${sub}'`) || gmp.includes(`'${pathOnly}'`);
+      const prefixHit = prefixMatches.some((px) => sub === px || sub.startsWith(`${px}/`) || sub.startsWith(px));
+      const insuranceHit = /^\/insurance\/(overview|labor|adjustments|regimes|card|voluntary|contributions|expenses)$/.test(sub);
+      if (!exactHit && !prefixHit && !insuranceHit) {
+        badRoutes.push(`${path.basename(f)} -> ${fullRoute}`);
+      }
+    }
+  }
+  assert.deepEqual(badRoutes, [], `Found 404 alert routes: ${badRoutes.join(', ')}`);
+});
+
+test('Alert banner and modal UI contain zero underline decorations', () => {
+  const bannerSrc = readFileSync(path.join(repoRoot, 'legacy/web/src/components/ContextualAlertBanner.tsx'), 'utf8');
+  const modalSrc = readFileSync(path.join(repoRoot, 'legacy/web/src/components/AlertQuickResolveModal.tsx'), 'utf8');
+  const taskbarSrc = readFileSync(path.join(repoRoot, 'legacy/web/src/os/OsTaskbar.tsx'), 'utf8');
+  const notifSrc = readFileSync(path.join(repoRoot, 'legacy/web/src/components/notification/NotificationDropdown.tsx'), 'utf8');
+  for (const [name, src] of [['ContextualAlertBanner', bannerSrc], ['AlertQuickResolveModal', modalSrc], ['OsTaskbar', taskbarSrc], ['NotificationDropdown', notifSrc]]) {
+    assert.ok(!/textDecoration:\s*['"]underline['"]/i.test(src), `${name} must not apply underline styling`);
+  }
+});
+
+test('Deleting a contract immediately purges stale notifications and closes contract alerts', async () => {
+  const now = new Date().toISOString();
+  const soonDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const contractId = randomUUID();
+  const contractCode = 'HDDV-TEST-DEL-99';
+
+  sqliteConn.prepare(`
+    INSERT INTO contracts (
+      id, code, name, contract_category, party_b_type, party_b_name, employee_code, employee_name,
+      employee_user_id, contract_type, position, department, start_date, end_date, salary, contract_value, status, created_at, updated_at
+    ) VALUES (?, ?, 'Hop dong sap het han test', 'service', 'organization', 'Doi tac Test', 'DT-99', 'Doi tac Test', ?, 'Dich vu', '', '', '2026-01-01', ?, '0', '50000000', 'Còn hiệu lực', ?, ?)
+  `).run(contractId, contractCode, adminId, soonDate, now, now);
+
+  sqliteConn.prepare(`
+    INSERT INTO notifications (id, user_id, title, message, type, link, is_read, created_at)
+    VALUES (?, ?, 'Hợp đồng sắp hết hạn', ?, 'contract', '/admin/hr/contracts', 0, ?)
+  `).run(randomUUID(), adminId, `Hợp đồng ${contractCode} của Doi tac Test hết hạn ngày ${soonDate}.`, now);
+
+  const evalBefore = await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  assert.equal(evalBefore.status, 200);
+  const openBefore = await apiJson('/alerts?status=open', { token });
+  assert.ok(openBefore.data.alerts.some((a) => a.entityId === contractId && a.alertCode === 'CONTRACT_EXPIRING_SOON'));
+
+  const delRes = await apiJson(`/contracts/${encodeURIComponent(contractId)}`, { method: 'DELETE', token });
+  assert.equal(delRes.status, 200);
+
+  const notifAfter = sqliteConn.prepare("SELECT * FROM notifications WHERE link = '/admin/hr/contracts' AND message LIKE ?").all(`%${contractCode}%`);
+  assert.equal(notifAfter.length, 0, 'Deleted contract notifications must be pruned immediately');
+
+  const openAfter = await apiJson('/alerts?status=open', { token });
+  assert.ok(!openAfter.data.alerts.some((a) => a.entityId === contractId), 'Deleted contract alert must auto-close immediately');
+});
+
+test('Company profile alert reads system_settings and clears when updated via quick-resolve', async () => {
+  const now = new Date().toISOString();
+  sqliteConn.prepare("DELETE FROM system_settings WHERE setting_key = 'company_profile'").run();
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at
+    ) VALUES (?, 'PT-COMP-CHECK', 'Thu', 'bank', 'Thu ban hang', 100000, '2026-12-15', 'Khach Test', 'MBBank', 'Đã hoàn thành', 'Check company profile', ?, ?, ?)
+  `).run(randomUUID(), adminId, now, now);
+
+  const eval1 = await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  assert.equal(eval1.status, 200);
+  const list1 = await apiJson('/alerts?status=open', { token });
+  const compAlert = list1.data.alerts.find((a) => a.alertCode === 'COMPANY_PROFILE_INCOMPLETE');
+  assert.ok(compAlert, 'Expected COMPANY_PROFILE_INCOMPLETE when system_settings has no company_profile');
+  assert.equal(compAlert.actionPayload.route, '/admin/settings/system');
+
+  const res = await apiJson(`/alerts/${encodeURIComponent(compAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'update_company_profile',
+      values: {
+        companyName: 'CONG TY CO PHAN TEST KIYOVN',
+        taxCode: '0109998887',
+        representative: 'Nguyen Van A',
+        address: 'Ha Noi',
+      },
+    },
+  });
+  assert.equal(res.status, 200);
+
+  const list2 = await apiJson('/alerts?status=open', { token });
+  assert.ok(!list2.data.alerts.some((a) => a.alertCode === 'COMPANY_PROFILE_INCOMPLETE'), 'COMPANY_PROFILE_INCOMPLETE must close after updating system_settings');
+});
+
+test('Deep business checks detect pending/duplicate cash vouchers and batch selectedItemIds resolves all in one dialog', async () => {
+  const now = new Date().toISOString();
+  const c1 = randomUUID();
+  const c2 = randomUUID();
+  const c3 = randomUUID();
+  for (const [id, code] of [[c1, 'PT-PEND-01'], [c2, 'PT-PEND-02'], [c3, 'PT-PEND-03']]) {
+    sqliteConn.prepare(`
+      INSERT INTO finance_cash_transactions (
+        id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at
+      ) VALUES (?, ?, 'Thu', 'bank', 'Thu ban hang', 250000, '2026-12-15', 'Khach Test Batch', 'MBBank', 'Chờ duyệt', 'Thu test', ?, ?, ?)
+    `).run(id, code, adminId, now, now);
+  }
+
+  const eval1 = await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  assert.equal(eval1.status, 200);
+  const list1 = await apiJson('/alerts?status=open', { token });
+  const pendingAlert = list1.data.alerts.find((a) => a.alertCode === 'CASH_VOUCHER_PENDING_APPROVAL');
+  const dupAlert = list1.data.alerts.find((a) => a.alertCode === 'CASH_DUPLICATE_VOUCHER_SUSPECT');
+  assert.ok(pendingAlert, 'Expected CASH_VOUCHER_PENDING_APPROVAL alert');
+  assert.ok(dupAlert, 'Expected CASH_DUPLICATE_VOUCHER_SUSPECT alert');
+
+  const prefillRes = await apiJson(`/alerts/${encodeURIComponent(pendingAlert.id)}/prefill`, { token });
+  assert.equal(prefillRes.status, 200);
+  assert.equal(prefillRes.data.dialogKind, 'approve_cash_vouchers');
+  assert.equal(prefillRes.data.affectedItems.length, 3);
+
+  const batchRes = await apiJson(`/alerts/${encodeURIComponent(pendingAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'approve_cash_vouchers',
+      values: { decision: 'Đã hoàn thành', note: 'Duyet hang loat 3 phieu' },
+      selectedItemIds: [c1, c2, c3],
+    },
+  });
+  assert.equal(batchRes.status, 200);
+
+  const stillPending = sqliteConn.prepare("SELECT COUNT(*) AS cnt FROM finance_cash_transactions WHERE status = 'Chờ duyệt'").get();
+  assert.equal(Number(stillPending.cnt), 0, 'All 3 checked vouchers must be approved in 1 batch request');
+
+  const list2 = await apiJson('/alerts?status=open', { token });
+  assert.ok(!list2.data.alerts.some((a) => a.alertCode === 'CASH_VOUCHER_PENDING_APPROVAL'));
+});
