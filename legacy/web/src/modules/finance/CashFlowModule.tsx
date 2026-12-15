@@ -152,7 +152,7 @@ export const CashFlowModule: React.FC = () => {
         <label style={{ display: 'grid', gap: 3, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Đối tượng giao dịch
           <Select value={counterpartyId} onChange={setCounterpartyId} showSearch options={[
             { label: 'Tất cả đối tượng', value: 'all' },
-            ...contacts.map(contact => ({ label: `${contact.name} · ${contact.code}`, value: contact.key })),
+            ...contacts.map(contact => ({ label: `${contact.name} - ${contact.code}`, value: contact.key })),
           ]} style={{ width: '100%' }} />
         </label>
       </div>

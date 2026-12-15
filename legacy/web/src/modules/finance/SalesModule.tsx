@@ -421,7 +421,7 @@ const SalesDocumentsModule: React.FC = () => {
       if (followUpErrors.length > 0) {
         message.warning(`Đã lưu ${completedSteps.join(', ')}. Còn bước cần xử lý lại: ${followUpErrors.join('; ')}.`);
       } else {
-        message.success(`Đã hoàn tất đồng bộ: ${completedSteps.join(' · ')}.`);
+        message.success(`Đã hoàn tất đồng bộ: ${completedSteps.join(' - ')}.`);
       }
       setModalOpen(false);
       setSelectedCustomerId('');
@@ -497,10 +497,10 @@ const SalesDocumentsModule: React.FC = () => {
         const isIntermediary = record.status !== 'Đã hủy' && /\b(?:vi\s+)?momo\b|dich\s+vu\s+di\s+dong\s+truc\s+tuyen|\bshopeepay\b|\bairpay\b|\bzalopay\b|cong\s+ty\s+(?:co\s+phan\s+)?zion\b|\bvnpay\b|vnpt[\s-]*(?:media|pay|money)|viettel\s*(?:pay|money)|\bpayoo\b|\bbaokim\b|\bnganluong\b|\bonepay\b|\b9pay\b|\bpay2s\b|\bsepay\b|\bnapas\b|\bthesieure\b|\bgachthe1s\b/i.test(folded);
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <div style={{ color: isIntermediary ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>{record.partnerName}{record.customerCode ? ` · ${record.customerCode}` : ''}</div>
+            <div style={{ color: isIntermediary ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>{record.partnerName}{record.customerCode ? ` - ${record.customerCode}` : ''}</div>
             {isIntermediary && (
               <div>
-                <Tag color="error">Cảnh báo đỏ · Sai khách hàng (Ví / Trung gian thanh toán)</Tag>
+                <Tag color="error">Cảnh báo đỏ - Sai khách hàng (Ví / Trung gian thanh toán)</Tag>
               </div>
             )}
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{record.description || 'Không có diễn giải'}</div>
@@ -965,13 +965,13 @@ const SalesDocumentsModule: React.FC = () => {
             <Select options={salesStatusOptions} onChange={() => setPromotionPreview(null)} />
           </Form.Item>
           <Form.Item name="promotionKeys" label="Chương trình khuyến mại">
-            <Select mode="multiple" placeholder="Chọn chương trình" options={promotions.filter((item) => item.enabled && item.promotionType === 'Chiết khấu').map((item) => ({ value: item.key, label: `${item.code} · ${item.name}` }))} onChange={(value) => { setSelectedPromotions(Array.isArray(value) ? value : []); setPromotionPreview(null); }} />
+            <Select mode="multiple" placeholder="Chọn chương trình" options={promotions.filter((item) => item.enabled && item.promotionType === 'Chiết khấu').map((item) => ({ value: item.key, label: `${item.code} - ${item.name}` }))} onChange={(value) => { setSelectedPromotions(Array.isArray(value) ? value : []); setPromotionPreview(null); }} />
           </Form.Item>
           <TradeTermsFields />
           {selectedPromotions.length > 0 && <div style={{ marginBottom: 14 }}>
             <Button onClick={() => void calculatePromotions()} loading={previewing}>Tính khuyến mại</Button>
             {promotionPreview && <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
-              {promotionPreview.applications.map((item) => <div key={item.key}>{item.code} · {item.name}: −{formatMoney(item.discount)}</div>)}
+              {promotionPreview.applications.map((item) => <div key={item.key}>{item.code} - {item.name}: −{formatMoney(item.discount)}</div>)}
               <div style={{ marginTop: 4, color: '#16A34A' }}>Tổng chiết khấu: {formatMoney(promotionPreview.discountAmount)}</div>
               <div style={{ color: 'var(--text-primary, #0F172A)' }}>Tổng tiền sau khuyến mại: {formatMoney(promotionPreview.netAmount)}</div>
             </div>}
@@ -985,7 +985,7 @@ const SalesDocumentsModule: React.FC = () => {
         </Form>
       </Modal>
       <Modal title="Nhân viên bán hàng của chứng từ" open={!!sellerTarget} onCancel={() => setSellerTarget(null)} footer={null} width={520}>
-        <div style={{ margin: '14px 0' }}>{sellerTarget?.code} · {sellerTarget?.partnerName}</div>
+        <div style={{ margin: '14px 0' }}>{sellerTarget?.code} - {sellerTarget?.partnerName}</div>
         <EmployeeSelect valueKey="id" allowClear value={sellerId} onChange={(value: string) => setSellerId(value || '')} placeholder="Chọn nhân viên bán hàng" />
         <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 8 }}>Để trống rồi lưu để bỏ nhân viên bán hàng của chứng từ.</div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 16 }}>
@@ -995,7 +995,7 @@ const SalesDocumentsModule: React.FC = () => {
       </Modal>
       <Modal title="Liên kết khách hàng với chứng từ" open={!!linkTarget} onCancel={() => setLinkTarget(null)} footer={null} width={560}>
         <Form form={linkForm} layout="vertical" onFinish={linkCustomer} style={{ marginTop: 14 }}>
-          <div style={{ marginBottom: 14 }}>{linkTarget?.code} · {linkTarget?.partnerName}</div>
+          <div style={{ marginBottom: 14 }}>{linkTarget?.code} - {linkTarget?.partnerName}</div>
           <Form.Item name="customerId" label="Khách hàng trong danh bạ" rules={[{ required: true }]}>
             <ContactSelect
               type="customer"

@@ -588,7 +588,7 @@ export const IncidentsModule: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12.5 }}>
                 <div>Thời điểm xảy ra: <span>{formatIncidentTimestamp(selectedIncident.occurredAt)}</span></div>
                 <div>Thời điểm khắc phục: <span>{formatIncidentTimestamp(selectedIncident.resolvedAt, 'Đang xử lý')}</span></div>
-                <div>Thời gian gián đoạn: <span style={{ color: '#DC2626' }}>{incidentDowntime(selectedIncident)} phút{selectedIncident.status === 'Đang xử lý khẩn cấp' ? ' · Đang theo dõi' : ''}</span></div>
+                <div>Thời gian gián đoạn: <span style={{ color: '#DC2626' }}>{incidentDowntime(selectedIncident)} phút{selectedIncident.status === 'Đang xử lý khẩn cấp' ? ' - Đang theo dõi' : ''}</span></div>
                 <div>Chỉ huy xử lý: <span style={{ color: '#009688' }}>{selectedIncident.handler}</span></div>
               </div>
             </div>
@@ -658,7 +658,7 @@ export const IncidentsModule: React.FC = () => {
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 12.5, padding: '4px 0', borderBottom: '1px dashed #DCFCE7' }}>
                     <div style={{ color: '#14532D' }}>
                       <div>{act.task}</div>
-                      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Phụ trách: {act.owner}{act.deadline ? ` · Hạn: ${act.deadline}` : ''}</div>
+                      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Phụ trách: {act.owner}{act.deadline ? ` - Hạn: ${act.deadline}` : ''}</div>
                     </div>
                     <Checkbox checked={act.status === 'Hoàn tất'} disabled={saving} onChange={() => void toggleActionItem(selectedIncident, idx)}>{act.status}</Checkbox>
                   </div>

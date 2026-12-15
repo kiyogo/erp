@@ -385,7 +385,7 @@ export const UniformsModule: React.FC = () => {
         <div>
           <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.employeeName}</div>
           <div style={{ fontSize: 12, color: '#009688' }}>
-            Mã: <code>{record.empCode || '-'}</code>{record.department ? ` · ${record.department}` : ''}
+            Mã: <code>{record.empCode || '-'}</code>{record.department ? ` - ${record.department}` : ''}
           </div>
           {record.batchName && (
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
@@ -1028,7 +1028,7 @@ export const UniformsModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phòng ban: <span>{selectedUniform.department || '-'}</span> · Mã: <code>{selectedUniform.empCode || '-'}</code>
+                Phòng ban: <span>{selectedUniform.department || '-'}</span> - Mã: <code>{selectedUniform.empCode || '-'}</code>
               </div>
               {selectedUniform.batchName && (
                 <div style={{ fontSize: 13, color: '#009688', marginTop: 4 }}>

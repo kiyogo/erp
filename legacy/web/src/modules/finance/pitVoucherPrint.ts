@@ -14,7 +14,7 @@ export function pitVoucherHtml(voucher: PitVoucher): string {
 <style>@page{size:A4;margin:15mm}body{font-family:"Times New Roman",serif;font-size:13px;color:#000}h1{text-align:center;font-size:18px;margin:8px 0 2px}
 .meta{text-align:right;font-size:12px}table{width:100%;border-collapse:collapse;margin:6px 0}td{padding:3px 4px;vertical-align:top}td:first-child{width:46%}
 h2{font-size:14px;margin:10px 0 2px}.notice{text-align:center;color:#b45309;font-weight:bold;margin:6px 0}.sign{text-align:right;margin-top:24px}</style></head><body>
-<div class="meta">Ký hiệu mẫu: ${escapeHtml(voucher.templateSymbol)} · Ký hiệu: ${escapeHtml(voucher.series)} · Số: ${escapeHtml(voucher.number)}</div>
+<div class="meta">Ký hiệu mẫu: ${escapeHtml(voucher.templateSymbol)} - Ký hiệu: ${escapeHtml(voucher.series)} - Số: ${escapeHtml(voucher.number)}</div>
 <h1>CHỨNG TỪ KHẤU TRỪ THUẾ THU NHẬP CÁ NHÂN</h1>${notice}
 <h2>I. Thông tin tổ chức trả thu nhập</h2><table>${row('Tên tổ chức', voucher.company.name)}${row('Mã số thuế', voucher.company.taxCode)}${row('Địa chỉ', voucher.company.address)}${row('Điện thoại', voucher.company.phone)}</table>
 <h2>II. Thông tin người nộp thuế</h2><table>${row('Họ và tên', voucher.person.name)}${row('Mã số thuế', voucher.person.taxCode)}${row('Số định danh cá nhân', voucher.person.identityNumber)}${row('Quốc tịch', voucher.person.nationality)}${row('Cá nhân cư trú', voucher.person.resident ? 'Có' : 'Không')}${row('Địa chỉ', voucher.person.address)}${row('Điện thoại', voucher.person.phone)}</table>

@@ -253,7 +253,7 @@ export const ShopSourcesPanel: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                 <span>{r.defaultBuyerName || DEFAULT_CONSUMER_BUYER}</span>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {r.buyerIsIntermediary && <Tag color="error">Sai người mua · Trung gian</Tag>}
+                  {r.buyerIsIntermediary && <Tag color="error">Sai người mua - Trung gian</Tag>}
                   {!r.buyerIsIntermediary && r.buyerIsCustom && <Tag color="warning">Khác mặc định</Tag>}
                   {r.buyerNameTemplate && <Tag color="processing">API: {r.buyerNameTemplate}</Tag>}
                 </div>
@@ -269,7 +269,7 @@ export const ShopSourcesPanel: React.FC = () => {
               <div>
                 <div>{v}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                  {r.defaultItemCode ? `${r.defaultItemCode} · ` : ''}{r.defaultUnit || 'Lần'} · VAT {r.defaultVatRate === -2 ? 'KCT' : r.defaultVatRate === -1 ? 'KKKNT' : `${r.defaultVatRate ?? 10}%`}
+                  {r.defaultItemCode ? `${r.defaultItemCode} - ` : ''}{r.defaultUnit || 'Lần'} - VAT {r.defaultVatRate === -2 ? 'KCT' : r.defaultVatRate === -1 ? 'KKKNT' : `${r.defaultVatRate ?? 10}%`}
                 </div>
               </div>
             ) : <Tag color="warning">Chưa khai báo mặt hàng</Tag>,

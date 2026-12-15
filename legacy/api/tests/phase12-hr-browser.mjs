@@ -127,7 +127,7 @@ try {
   await page.focus(input);
   await page.keyboard.sendCharacter('mở BHXH');
   await page.keyboard.press('Enter');
-  await check('Nhân sự · Đối chiếu BHXH');
+  await check('Nhân sự - Đối chiếu BHXH');
   await check('Làm mới dữ liệu');
   await click('Tổng quan bảo hiểm');
   await check('Tổng quan bảo hiểm xã hội');
@@ -165,7 +165,7 @@ sys.stdout.buffer.write(sign(sys.stdin.buffer.read(),cert,lambda data:key.sign(d
   await click('Kiểm tra đầu nối');
   await check('Đơn vị demo');
   await check('Đã nhập CV');
-  await check('Browser Status Regression · portal');
+  await check('Browser Status Regression - portal');
   await page.screenshot({path:path.join(directory,'inbox.png')});
   await click('Xem PDF');
   await page.waitForFunction(()=>{

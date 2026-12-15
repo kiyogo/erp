@@ -327,7 +327,7 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                 >
                   <OsAppIcon iconId={app.iconId} size={34} />
                   <span style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {win.state === 'minimized' ? 'Đang thu nhỏ · Bấm để mở' : win.currentPath}
+                    {win.state === 'minimized' ? 'Đang thu nhỏ - Bấm để mở' : win.currentPath}
                   </span>
                 </button>
               </div>
@@ -602,7 +602,7 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
           <button
             type="button"
             className={`kiyovn-os-tray-btn ${notificationsOpen ? 'is-active' : ''}`}
-            title={`${timeText} · ${dateText}`}
+            title={`${timeText} - ${dateText}`}
             onClick={toggleNotifications}
             style={{ gap: 8, padding: '0 8px' }}
           >

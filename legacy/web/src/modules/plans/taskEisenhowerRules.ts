@@ -8,10 +8,10 @@ export const EISENHOWER_QUADRANTS: ReadonlyArray<{
   title: string;
   axis: string;
 }> = [
-  { key: 'do-now', title: 'Cần làm ngay', axis: 'Quan trọng · Khẩn cấp' },
-  { key: 'schedule', title: 'Lên lịch làm sau', axis: 'Quan trọng · Không khẩn cấp' },
-  { key: 'delegate', title: 'Giao cho người phù hợp', axis: 'Không quan trọng · Khẩn cấp' },
-  { key: 'low-priority', title: 'Công việc ít ưu tiên', axis: 'Không quan trọng · Không khẩn cấp' },
+  { key: 'do-now', title: 'Cần làm ngay', axis: 'Quan trọng - Khẩn cấp' },
+  { key: 'schedule', title: 'Lên lịch làm sau', axis: 'Quan trọng - Không khẩn cấp' },
+  { key: 'delegate', title: 'Giao cho người phù hợp', axis: 'Không quan trọng - Khẩn cấp' },
+  { key: 'low-priority', title: 'Công việc ít ưu tiên', axis: 'Không quan trọng - Không khẩn cấp' },
 ];
 
 export function vietnamCalendarDate(now = new Date()): string {

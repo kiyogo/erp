@@ -565,7 +565,7 @@ export const WorkflowRequestsModule: React.FC = () => {
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.workflowName}</span>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{r.summaryDetails}</div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
-                    Người gửi: <span>{r.requester}</span> ({r.department}) · {r.submittedAt}
+                    Người gửi: <span>{r.requester}</span> ({r.department}) - {r.submittedAt}
                   </div>
                   {r.budgetAmount > 0 && (
                     <div style={{ fontSize: 12, color: '#16A34A', fontWeight: 400, marginTop: 2 }}>
@@ -686,7 +686,7 @@ export const WorkflowRequestsModule: React.FC = () => {
         {signingItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 10 }}>
             <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
-              <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>{signingItem.code} · {signingItem.workflowCode}</div>
+              <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>{signingItem.code} - {signingItem.workflowCode}</div>
               <div style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{signingItem.workflowName}</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
                 Người trình: <span>{signingItem.requester}</span> ({signingItem.department})
@@ -947,7 +947,7 @@ export const WorkflowRequestsModule: React.FC = () => {
             </div>
             {selectedFiles.length > 0 && (
               <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
-                {selectedFiles.map((file, index) => <div key={`${file.name}-${index}`} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</div>)}
+                {selectedFiles.map((file, index) => <div key={`${file.name}-${index}`} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>{file.name} - {(file.size / 1024 / 1024).toFixed(2)} MB</div>)}
               </div>
             )}
           </div>
@@ -989,7 +989,7 @@ export const WorkflowRequestsModule: React.FC = () => {
             <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.code} · {detailItem.workflowCode}</div>
+                  <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>{detailItem.code} - {detailItem.workflowCode}</div>
                   <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>{detailItem.workflowName}</div>
                 </div>
                 <Tag color={detailItem.status === 'Chờ bạn ký duyệt' ? 'error' : detailItem.status === 'Yêu cầu bổ sung' ? 'warning' : detailItem.status === 'Đã từ chối' ? 'default' : 'success'}>
@@ -997,7 +997,7 @@ export const WorkflowRequestsModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Người gửi: <span>{detailItem.requester}</span> ({detailItem.department}) · {detailItem.submittedAt}
+                Người gửi: <span>{detailItem.requester}</span> ({detailItem.department}) - {detailItem.submittedAt}
               </div>
               {detailItem.delegatedFor && <div style={{ fontSize: 12, color: '#7C3AED', marginTop: 4 }}>Bạn đang xử lý theo ủy quyền của {detailItem.delegatedFor}.</div>}
               {detailItem.budgetAmount > 0 && (
@@ -1051,7 +1051,7 @@ export const WorkflowRequestsModule: React.FC = () => {
                       <div>
                         <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{att.fileName}</div>
                         <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>
-                          Dung lượng: {att.fileSize} · Tải lên: {att.uploadTime}
+                          Dung lượng: {att.fileSize} - Tải lên: {att.uploadTime}
                         </div>
                       </div>
                     </div>
@@ -1076,7 +1076,7 @@ export const WorkflowRequestsModule: React.FC = () => {
                 <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
                   {detailItem.approvalHistory.map((event) => (
                     <div key={event.txCode} style={{ fontSize: 12, color: '#166534', lineHeight: 1.6 }}>
-                      Cấp {event.level}: <span>{event.approver}</span> · {event.decision} · {new Date(event.timestamp).toLocaleString('vi-VN')}
+                      Cấp {event.level}: <span>{event.approver}</span> - {event.decision} - {new Date(event.timestamp).toLocaleString('vi-VN')}
                       {event.comments ? <div>Ý kiến: {event.comments}</div> : null}
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted, #64748B)', wordBreak: 'break-all' }}>SHA-256: {event.sha256Hash}</div>
                     </div>

@@ -82,8 +82,8 @@ export const ContractorTaxModule: React.FC = () => {
   };
 
   const columns = [
-    { title: 'Nhà thầu', key: 'contractor', render: (_: unknown, row: ContractorTaxRecord) => <div><div>{row.contractorName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.country} · {row.contractNo}</div></div> },
-    { title: 'Ngành', key: 'type', render: (_: unknown, row: ContractorTaxRecord) => <div><div>{row.businessLabel}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>GTGT {percent(row.vatRate)} · TNDN {percent(row.citRate)}</div></div> },
+    { title: 'Nhà thầu', key: 'contractor', render: (_: unknown, row: ContractorTaxRecord) => <div><div>{row.contractorName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.country} - {row.contractNo}</div></div> },
+    { title: 'Ngành', key: 'type', render: (_: unknown, row: ContractorTaxRecord) => <div><div>{row.businessLabel}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>GTGT {percent(row.vatRate)} - TNDN {percent(row.citRate)}</div></div> },
     { title: 'Ngày thanh toán', dataIndex: 'paymentDate', key: 'paymentDate' },
     { title: 'Doanh thu tính thuế', dataIndex: 'vatRevenue', key: 'vatRevenue', render: money },
     { title: 'Thuế GTGT', dataIndex: 'vat', key: 'vat', render: money },
@@ -91,7 +91,7 @@ export const ContractorTaxModule: React.FC = () => {
     { title: 'Thực trả nhà thầu', dataIndex: 'netPayment', key: 'netPayment', render: money },
     { title: 'Hạn khai', key: 'deadline', render: (_: unknown, row: ContractorTaxRecord) => <span style={{ color: row.status !== 'Đã nộp thuế' && row.deadline < today() ? '#DC2626' : undefined }}>{row.deadline}</span> },
     { title: 'Trạng thái', key: 'status', render: (_: unknown, row: ContractorTaxRecord) => row.status === 'Đã nộp thuế'
-      ? <Tag color={row.paidLate ? 'warning' : 'success'}>{row.paidLate ? 'Nộp trễ hạn' : 'Đã nộp'} · {row.paidReference}</Tag>
+      ? <Tag color={row.paidLate ? 'warning' : 'success'}>{row.paidLate ? 'Nộp trễ hạn' : 'Đã nộp'} - {row.paidReference}</Tag>
       : <Button onClick={() => { setPaidReference(''); setPaidDate(today()); setPaying(row); }}>Ghi nhận đã nộp</Button> },
   ];
 

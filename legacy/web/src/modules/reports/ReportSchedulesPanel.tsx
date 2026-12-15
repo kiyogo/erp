@@ -146,7 +146,7 @@ export const ReportSchedulesPanel: React.FC = () => {
               value={draft.reportId}
               style={{ width: '100%' }}
               onChange={(val: string) => setDraft((p) => ({ ...p, reportId: val }))}
-              options={reportsCatalog.map((r) => ({ value: r.id, label: `${r.code} · ${r.title}` }))}
+              options={reportsCatalog.map((r) => ({ value: r.id, label: `${r.code} - ${r.title}` }))}
             />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
@@ -202,7 +202,7 @@ export const ReportSchedulesPanel: React.FC = () => {
                 try {
                   await generalLedgerApi.createReportSchedule({
                     ...draft,
-                    reportTitle: rep ? `${rep.code} · ${rep.title}` : draft.reportId,
+                    reportTitle: rep ? `${rep.code} - ${rep.title}` : draft.reportId,
                   });
                   message.success('Đã tạo lịch gửi báo cáo định kỳ.');
                   setModalOpen(false);

@@ -160,7 +160,7 @@ export const PlanReportsModule: React.FC = () => {
         return (
           <div>
             <span style={{ fontWeight: 400, color: '#009688' }}>
-              {record.completedPlans} / {record.totalPlans} kế hoạch{pct === null ? '' : ` · ${pct}%`}
+              {record.completedPlans} / {record.totalPlans} kế hoạch{pct === null ? '' : ` - ${pct}%`}
             </span>
             {pct !== null && <div style={{ width: 120, background: '#E2E8F0', height: 5, borderRadius: 3, marginTop: 4 }}>
               <div style={{ width: `${pct}%`, background: pct === 100 ? '#16A34A' : '#3B82F6', height: '100%', borderRadius: 3 }} />
@@ -401,7 +401,7 @@ export const PlanReportsModule: React.FC = () => {
                 <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Tiến độ hoàn thành kế hoạch</span>
                 <span style={{ fontWeight: 400, color: '#009688' }}>
                   {selectedItem.completedPlans} / {selectedItem.totalPlans} kế hoạch
-                  {selectedItem.totalPlans ? ` · ${Math.round((selectedItem.completedPlans / selectedItem.totalPlans) * 100)}%` : ''}
+                  {selectedItem.totalPlans ? ` - ${Math.round((selectedItem.completedPlans / selectedItem.totalPlans) * 100)}%` : ''}
                 </span>
               </div>
               <div style={{ width: '100%', background: '#E2E8F0', height: 8, borderRadius: 4, overflow: 'hidden' }}>

@@ -342,7 +342,7 @@ export const AssetMaterialsModule: React.FC = () => {
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.materialName}</span>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>{r.specifications}</div>
                   <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-                    Vị trí: <span>{r.warehouseLocation}</span> · NCC: {r.supplier}
+                    Vị trí: <span>{r.warehouseLocation}</span> - NCC: {r.supplier}
                   </div>
                 </div>
               ),
@@ -361,7 +361,7 @@ export const AssetMaterialsModule: React.FC = () => {
                         {r.stockQty} {r.unit}
                       </span>
                       <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-                        (Min: {r.minThreshold} · Max: {r.maxThreshold})
+                        (Min: {r.minThreshold} - Max: {r.maxThreshold})
                       </span>
                     </div>
                     <Progress

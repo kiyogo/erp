@@ -230,7 +230,7 @@ export const AdminOverviewModule: React.FC = () => {
                   </Tag>
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
-                  {log.user} · {log.timestamp}
+                  {log.user} - {log.timestamp}
                 </div>
                 {log.detail ? <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>{log.detail}</div> : null}
               </div>

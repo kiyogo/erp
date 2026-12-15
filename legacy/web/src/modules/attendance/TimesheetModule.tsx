@@ -276,7 +276,7 @@ export const TimesheetModule: React.FC = () => {
                 <Tag color="default">Dữ liệu đã ghi nhận</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {selectedEmp.emp.position} · {selectedEmp.emp.department}
+                {selectedEmp.emp.position} - {selectedEmp.emp.department}
               </div>
             </div>
 

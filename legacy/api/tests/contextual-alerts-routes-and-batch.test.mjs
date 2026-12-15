@@ -134,6 +134,11 @@ test('Alert banner and modal UI contain zero underline decorations', () => {
   const notifSrc = readFileSync(path.join(repoRoot, 'legacy/web/src/components/notification/NotificationDropdown.tsx'), 'utf8');
   for (const [name, src] of [['ContextualAlertBanner', bannerSrc], ['AlertQuickResolveModal', modalSrc], ['OsTaskbar', taskbarSrc], ['NotificationDropdown', notifSrc]]) {
     assert.ok(!/textDecoration:\s*['"]underline['"]/i.test(src), `${name} must not apply underline styling`);
+    assert.ok(!src.includes('\u00B7'), `${name} must not contain middle-dot (U+00B7)`);
+  }
+  for (const f of ['contextualAlertsEngine.mjs', 'alertQuickResolveEngine.mjs', 'alertComplianceGuide.mjs']) {
+    const src = readFileSync(path.join(apiDir, f), 'utf8');
+    assert.ok(!src.includes('\u00B7'), `${f} must not contain middle-dot (U+00B7)`);
   }
 });
 

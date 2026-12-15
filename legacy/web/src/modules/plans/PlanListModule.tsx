@@ -123,7 +123,7 @@ export const PlanListModule: React.FC = () => {
       render: (name: string, record: StrategicPlan) => (
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{name}</div>
-          <div style={{ fontSize: 11.5, color: '#1565C0' }}>Khối phụ trách: {record.department} · Chủ nhiệm: {record.manager}</div>
+          <div style={{ fontSize: 11.5, color: '#1565C0' }}>Khối phụ trách: {record.department} - Chủ nhiệm: {record.manager}</div>
         </div>
       ),
     },

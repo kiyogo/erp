@@ -121,7 +121,7 @@ export const CertificatesModule: React.FC = () => {
             {record.certName}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
-            Mã: <code>{record.certCode}</code> · ID: {record.credentialId}
+            Mã: <code>{record.certCode}</code> - ID: {record.credentialId}
           </div>
         </div>
       ),
@@ -141,7 +141,7 @@ export const CertificatesModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-            Mã: <code>{record.empCode}</code> · {record.department}
+            Mã: <code>{record.empCode}</code> - {record.department}
           </div>
         </div>
       ),

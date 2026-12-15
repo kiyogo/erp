@@ -204,7 +204,7 @@ export const AssetOverviewModule: React.FC = () => {
                   </Tag>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{act.action}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{act.user} · {act.timestamp}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{act.user} - {act.timestamp}</div>
                     {act.detail ? <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>{act.detail}</div> : null}
                   </div>
                 </div>

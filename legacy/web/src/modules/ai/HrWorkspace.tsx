@@ -22,7 +22,7 @@ export function HrWorkspace({page,change}:{page:HrPage,change:(value:HrPage|null
     dirty.current=false;
     change(next);
   }
-  return <Modal title={'Nhân sự · '+hrPages[page]} width={1240} open footer={null} onCancel={()=>navigate(null)}>
+  return <Modal title={'Nhân sự - '+hrPages[page]} width={1240} open footer={null} onCancel={()=>navigate(null)}>
     <nav aria-label="Nhân sự trong Vico" style={{display:'flex',flexWrap:'wrap',gap:6}}>
       {(Object.keys(hrPages) as HrPage[]).map(k=><Button key={k} type={k===page?'primary':'default'} onClick={()=>navigate(k)}>{hrPages[k]}</Button>)}
     </nav>

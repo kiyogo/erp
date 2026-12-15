@@ -168,7 +168,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
             <Form.Item name="name" label="Tên ứng dụng" rules={[{ required: true }]}><Input placeholder="Website bán hàng" /></Form.Item>
           </div>
           <Form.Item name="scopes" label="Quyền truy cập" rules={[{ required: true }]}>
-            <Select mode="multiple" options={scopes.map((s) => ({ value: s, label: `${s} · ${SCOPE_LABELS[s] || s}` }))} />
+            <Select mode="multiple" options={scopes.map((s) => ({ value: s, label: `${s} - ${SCOPE_LABELS[s] || s}` }))} />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="defaultServiceCode" label="Mã dịch vụ mặc định"><Input placeholder="HOSTING_SERVER" /></Form.Item>

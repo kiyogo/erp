@@ -315,7 +315,7 @@ export const TaxModule: React.FC = () => {
     { label: 'Quyết toán thuế TNDN', value: 'Quyết toán thuế TNDN' },
     { label: 'Thuế TNCN khấu trừ', value: 'Thuế TNCN khấu trừ' },
     { label: 'Lệ phí Môn bài', value: 'Lệ phí Môn bài' },
-    ...taxTypes.filter(item => item.status === 'Đang theo dõi').map(item => ({ label: `${item.taxName} · ${item.taxCode}`, value: item.taxName })),
+    ...taxTypes.filter(item => item.status === 'Đang theo dõi').map(item => ({ label: `${item.taxName} - ${item.taxCode}`, value: item.taxName })),
   ];
   const deadlineRows = data.filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.deadline || '')).sort((a, b) => a.deadline.localeCompare(b.deadline));
 
@@ -632,7 +632,7 @@ export const TaxModule: React.FC = () => {
                   <span style={{ color: '#DC2626', fontSize: 14 }}>Hạn: {item.deadline}</span>
                   <Tag color={days < 0 ? 'error' : days <= 7 ? 'warning' : 'processing'}>{days < 0 ? `Quá hạn ${Math.abs(days)} ngày` : days === 0 ? 'Đến hạn hôm nay' : `Còn ${days} ngày`}</Tag>
                 </div>
-                <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>{item.taxType} · {item.period}</div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>{item.taxType} - {item.period}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hạn do người dùng khai báo; chưa đồng bộ với CQT.</div>
               </Card>;
             })}
@@ -654,7 +654,7 @@ export const TaxModule: React.FC = () => {
               dataSource={payments}
               columns={[
                 { title: 'Mã đề nghị', dataIndex: 'code', key: 'code', render: (code: string) => <span>{code}</span> },
-                { title: 'Loại thuế và kỳ', key: 'tax', render: (_: unknown, payment: FinancePaymentRequest) => <span>{payment.taxType} · {payment.taxPeriod}</span> },
+                { title: 'Loại thuế và kỳ', key: 'tax', render: (_: unknown, payment: FinancePaymentRequest) => <span>{payment.taxType} - {payment.taxPeriod}</span> },
                 { title: 'Cơ quan thuế', dataIndex: 'taxAuthority', key: 'authority', render: (value: string) => value || 'Chưa khai báo' },
                 { title: 'Số tiền', dataIndex: 'amount', key: 'amount', render: (value: number) => `${Number(value).toLocaleString('vi-VN')} ₫` },
                 { title: 'Mã giao dịch', dataIndex: 'settlementReference', key: 'reference', render: (value: string) => value || 'Chưa ghi nhận' },
@@ -693,7 +693,7 @@ export const TaxModule: React.FC = () => {
               dataSource={taxSupplierReviews.filter(review => !reviewSearch || `${review.supplierName} ${review.taxCode} ${review.sourceName} ${review.sourceCode} ${review.invoiceReference || ''}`.toLocaleLowerCase('vi-VN').includes(reviewSearch.trim().toLocaleLowerCase('vi-VN')))}
               columns={[
                 { title: 'Nhà cung cấp và MST', key: 'supplier', render: (_: unknown, review: TaxSupplierReview) => <div>{review.supplierName}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>MST: {review.taxCode}</div></div> },
-                { title: 'Nguồn thông tin', key: 'source', render: (_: unknown, review: TaxSupplierReview) => <div>{review.sourceName}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{review.sourceCode} · {review.sourceReference}</div></div> },
+                { title: 'Nguồn thông tin', key: 'source', render: (_: unknown, review: TaxSupplierReview) => <div>{review.sourceName}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{review.sourceCode} - {review.sourceReference}</div></div> },
                 { title: 'Ngày rà soát', dataIndex: 'verifiedAt', key: 'verifiedAt' },
                 { title: 'Trạng thái rà soát', dataIndex: 'verificationStatus', key: 'verificationStatus', render: (status: string) => <Tag color={status === 'Đã rà soát nguồn' ? 'processing' : 'warning'}>{status}</Tag> },
                 { title: 'Dấu hiệu và hóa đơn', key: 'indicators', render: (_: unknown, review: TaxSupplierReview) => <div>{review.riskIndicators || 'Chưa ghi nhận'}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Hóa đơn: {review.invoiceReference || 'Chưa liên kết'}</div></div> },
@@ -761,7 +761,7 @@ export const TaxModule: React.FC = () => {
                   title: 'Kỳ kê khai',
                   dataIndex: 'period',
                   key: 'period',
-                  render: (period: string, record: TaxFiling) => <div>{period}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{[record.filingMethod, record.taxYear, record.periodStart && record.periodEnd ? `${record.periodStart} – ${record.periodEnd}` : ''].filter(Boolean).join(' · ')}</div></div>,
+                  render: (period: string, record: TaxFiling) => <div>{period}<div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{[record.filingMethod, record.taxYear, record.periodStart && record.periodEnd ? `${record.periodStart} – ${record.periodEnd}` : ''].filter(Boolean).join(' - ')}</div></div>,
                 },
                 {
                   title: 'Đơn vị và người phụ trách',

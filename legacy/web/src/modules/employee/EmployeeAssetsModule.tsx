@@ -342,7 +342,7 @@ export const EmployeeAssetsModule: React.FC = () => {
                 {selectedAsset.name}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phân nhóm: <span>{selectedAsset.category}</span> · Serial: <span>{selectedAsset.serial}</span>
+                Phân nhóm: <span>{selectedAsset.category}</span> - Serial: <span>{selectedAsset.serial}</span>
               </div>
             </div>
 

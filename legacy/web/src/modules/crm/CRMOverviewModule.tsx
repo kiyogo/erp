@@ -608,7 +608,7 @@ export const CRMOverviewModule: React.FC = () => {
           {byKind.length ? <BarList rows={byKind.map((row) => ({ label: row.label, value: row.value, note: money(row.value) }))} /> : undefined}
         </ChartCard>)}
         {showWidget('Khách hàng có doanh số cao nhất') && (<ChartCard title="Khách hàng có doanh số cao nhất" timestamp={timestamp} onReload={() => void loadDashboardData()} emptyType="doc" emptyText="Chưa có doanh số trong kỳ">
-          {top.length ? <BarList rows={top.map((row) => ({ label: row.label, value: row.value, note: `${money(row.value)} · ${row.count} chứng từ` }))} /> : undefined}
+          {top.length ? <BarList rows={top.map((row) => ({ label: row.label, value: row.value, note: `${money(row.value)} - ${row.count} chứng từ` }))} /> : undefined}
         </ChartCard>)}
       </div>
 
@@ -622,12 +622,12 @@ export const CRMOverviewModule: React.FC = () => {
             ].map(([label, item]: any) => (
               <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
                 <span style={{ color: 'var(--text-secondary, #475569)' }}>{label}</span>
-                <span style={{ color: 'var(--text-primary, #0F172A)' }}>{item.count} chứng từ · {money(item.value)}</span>
+                <span style={{ color: 'var(--text-primary, #0F172A)' }}>{item.count} chứng từ - {money(item.value)}</span>
               </div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
               <span style={{ color: 'var(--text-secondary, #475569)' }}>Công nợ quá hạn</span>
-              <span style={{ color: overdue.count ? '#DC2626' : 'var(--text-primary, #0F172A)' }}>{overdue.count} chứng từ · {money(overdue.value)}</span>
+              <span style={{ color: overdue.count ? '#DC2626' : 'var(--text-primary, #0F172A)' }}>{overdue.count} chứng từ - {money(overdue.value)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color, #F1F5F9)' }}>
               <span style={{ color: 'var(--text-secondary, #475569)' }}>Khách hàng trong danh bạ</span>
@@ -648,13 +648,13 @@ export const CRMOverviewModule: React.FC = () => {
           ) : undefined}
         </ChartCard>)}
         {showWidget('Doanh số theo nhân viên bán hàng') && (<ChartCard title="Doanh số theo nhân viên bán hàng" timestamp={timestamp} onReload={() => void loadDashboardData()} emptyType="bar" emptyText="Chưa có doanh số trong kỳ">
-          {bySeller.length ? <BarList rows={bySeller.map((row) => ({ label: row.label, value: row.value, note: `${money(row.value)} · ${row.count} chứng từ` }))} /> : undefined}
+          {bySeller.length ? <BarList rows={bySeller.map((row) => ({ label: row.label, value: row.value, note: `${money(row.value)} - ${row.count} chứng từ` }))} /> : undefined}
         </ChartCard>)}
         {showWidget('Doanh số theo đơn vị') && (<ChartCard title="Doanh số theo đơn vị" timestamp={timestamp} onReload={() => void loadDashboardData()} emptyType="bar" emptyText="Chưa có doanh số trong kỳ">
           {byDepartment.length ? <BarList rows={byDepartment.map((row) => ({ label: row.label, value: row.value, note: money(row.value) }))} /> : undefined}
         </ChartCard>)}
         {showWidget('Doanh số theo hàng hóa') && (<ChartCard title="Doanh số theo hàng hóa" subtitle="Chưa thuế GTGT" timestamp={timestamp} onReload={() => void loadDashboardData()} emptyType="bar" emptyText="Chưa có doanh số trong kỳ">
-          {byItem.length ? <BarList rows={byItem.map((row) => ({ label: row.label, value: row.value, note: `${money(row.value)}${row.quantity ? ` · ${(Number(row.quantity) || 0).toLocaleString('vi-VN')}${row.unit ? ` ${row.unit}` : ''}` : ''} · ${row.count} chứng từ` }))} /> : undefined}
+          {byItem.length ? <BarList rows={byItem.map((row) => ({ label: row.label, value: row.value, note: `${money(row.value)}${row.quantity ? ` - ${(Number(row.quantity) || 0).toLocaleString('vi-VN')}${row.unit ? ` ${row.unit}` : ''}` : ''} - ${row.count} chứng từ` }))} /> : undefined}
         </ChartCard>)}
       </div>
 

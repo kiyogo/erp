@@ -1530,7 +1530,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       actor,
       entryDate: receiptDate,
       voucherCode: code,
-      description: `Nhập kho hàng về trước hóa đơn về sau (${itemName} · NCC ${supplierName})`,
+      description: `Nhập kho hàng về trước hóa đơn về sau (${itemName} - NCC ${supplierName})`,
       glLines: [
         { account: inventoryAccount, debit: provisionalAmountVnd, credit: 0, note: `Tạm nhập kho theo giá tạm tính (${quantity})` },
         { account: '3311', debit: 0, credit: provisionalAmountVnd, note: `Phải trả tạm tính NCC ${supplierName}` },
@@ -1882,7 +1882,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       actor,
       entryDate: leaseStartDate,
       voucherCode: code,
-      description: `Ghi nhận hợp đồng thuê tài chính ${code} (${assetName} · ${lessorName})`,
+      description: `Ghi nhận hợp đồng thuê tài chính ${code} (${assetName} - ${lessorName})`,
       glLines,
       sourceModule: 'asset_finance_lease_212',
       sourceReference: key,

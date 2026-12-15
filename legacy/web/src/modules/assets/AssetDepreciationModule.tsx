@@ -562,7 +562,7 @@ export const AssetDepreciationModule: React.FC = () => {
                 <div>
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.assetName}</span>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                    Nhóm: <span>{r.category}</span> · Đơn vị: <span style={{ color: '#009688' }}>{r.department}</span>
+                    Nhóm: <span>{r.category}</span> - Đơn vị: <span style={{ color: '#009688' }}>{r.department}</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: '#B45309', marginTop: 2 }}>
                     Phương pháp: {r.depreciationMethod} ({r.lifeMonths} tháng)
@@ -673,7 +673,7 @@ export const AssetDepreciationModule: React.FC = () => {
                 placeholder={eligibleAssets.length ? 'Chọn tài sản...' : 'Không có tài sản đủ điều kiện'}
                 options={eligibleAssets.map((asset) => ({
                   value: String(asset.key || asset.id),
-                  label: `${asset.code || asset.assetCode} - ${asset.name || asset.assetName}${Number(asset.accumulatedDepreciation || 0) > 0 ? ` · Lũy kế ${Number(asset.accumulatedDepreciation).toLocaleString('vi-VN')} ₫` : ''}`,
+                  label: `${asset.code || asset.assetCode} - ${asset.name || asset.assetName}${Number(asset.accumulatedDepreciation || 0) > 0 ? ` - Lũy kế ${Number(asset.accumulatedDepreciation).toLocaleString('vi-VN')} ₫` : ''}`,
                 }))}
                 onChange={handleSelectAsset}
               />
@@ -806,7 +806,7 @@ export const AssetDepreciationModule: React.FC = () => {
                 <Tag color={detailItem.status === 'Đang trích khấu hao' ? 'success' : 'warning'}>{detailItem.status}</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Đơn vị: <span>{detailItem.department}</span> · Phương pháp: <span>{detailItem.depreciationMethod}</span>
+                Đơn vị: <span>{detailItem.department}</span> - Phương pháp: <span>{detailItem.depreciationMethod}</span>
               </div>
             </div>
 
@@ -847,7 +847,7 @@ export const AssetDepreciationModule: React.FC = () => {
                 type="info"
                 showIcon
                 message={`Đã nhập số dư đầu kỳ đến ${detailItem.openingBalanceImport.throughPeriod}`}
-                description={`${(Number(detailItem.openingBalanceImport.accumulatedDepreciation) || 0).toLocaleString('vi-VN')} ₫ · ${detailItem.openingBalanceImport.depreciatedMonths} tháng · Người nhập ${detailItem.openingBalanceImport.importedBy}. Bút toán các kỳ trước không được tạo lại.`}
+                description={`${(Number(detailItem.openingBalanceImport.accumulatedDepreciation) || 0).toLocaleString('vi-VN')} ₫ - ${detailItem.openingBalanceImport.depreciatedMonths} tháng - Người nhập ${detailItem.openingBalanceImport.importedBy}. Bút toán các kỳ trước không được tạo lại.`}
               />
             )}
 
@@ -946,7 +946,7 @@ export const AssetDepreciationModule: React.FC = () => {
                 <span>Nhập sản lượng thực tế kỳ {currentPeriod}:</span>
                 {productionItemsToRun.map((item) => (
                   <div key={item.key} style={{ display: 'grid', gridTemplateColumns: '1fr 150px', gap: 8, alignItems: 'center', padding: '5px 0' }}>
-                    <span>{item.assetCode} · {item.assetName} (còn công suất {Math.max(0, Number(item.productionCapacity || 0) - Object.values(item.productionByPeriod || {}).reduce((sum, quantity) => sum + Number(quantity || 0), 0)).toLocaleString('vi-VN')})</span>
+                    <span>{item.assetCode} - {item.assetName} (còn công suất {Math.max(0, Number(item.productionCapacity || 0) - Object.values(item.productionByPeriod || {}).reduce((sum, quantity) => sum + Number(quantity || 0), 0)).toLocaleString('vi-VN')})</span>
                     <Input type="number" min={0} step={1} value={runProductionUnits[item.key] || ''} placeholder="Sản lượng kỳ này" onChange={(event) => setRunProductionUnits((current) => ({ ...current, [item.key]: event.target.value }))} />
                   </div>
                 ))}

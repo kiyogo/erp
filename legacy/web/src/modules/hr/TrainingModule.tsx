@@ -117,7 +117,7 @@ export const TrainingModule: React.FC = () => {
             {r.courseName}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
-            Mã: <code>{r.courseCode}</code> · Nhóm: {r.category}
+            Mã: <code>{r.courseCode}</code> - Nhóm: {r.category}
           </div>
         </div>
       ),
@@ -372,7 +372,7 @@ export const TrainingModule: React.FC = () => {
                 {selectedCourse.courseName}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Chuyên ngành: <span>{selectedCourse.category}</span> · <Tag color="processing">{selectedCourse.status}</Tag>
+                Chuyên ngành: <span>{selectedCourse.category}</span> - <Tag color="processing">{selectedCourse.status}</Tag>
               </div>
             </div>
 

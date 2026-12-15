@@ -170,7 +170,7 @@ export const TimesheetSummaryModule: React.FC = () => {
         <div>
           <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.employeeName}</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Mã: <code>{record.employeeCode}</code> · {record.position}
+            Mã: <code>{record.employeeCode}</code> - {record.position}
           </div>
         </div>
       ),
@@ -450,7 +450,7 @@ export const TimesheetSummaryModule: React.FC = () => {
                 <Tag color={selectedSummary.status === 'Đã khóa công' ? 'success' : 'warning'}>{selectedSummary.status}</Tag>
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {selectedSummary.position} · {selectedSummary.department}
+                {selectedSummary.position} - {selectedSummary.department}
               </div>
             </div>
 

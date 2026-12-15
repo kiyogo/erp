@@ -13,13 +13,13 @@ interface AccountingCodesAndDimensionsPanelProps {
 const fmtVnd = (n: number) => `${Math.round(Number(n || 0)).toLocaleString('vi-VN')} ₫`;
 
 const VOUCHER_TYPE_OPTIONS = [
-  { value: 'PT', label: 'PT · Phiếu thu' },
-  { value: 'PC', label: 'PC · Phiếu chi' },
-  { value: 'BC', label: 'BC · Báo có ngân hàng' },
-  { value: 'BN', label: 'BN · Báo nợ ngân hàng' },
-  { value: 'PK', label: 'PK · Chứng từ nghiệp vụ khác' },
-  { value: 'BH', label: 'BH · Bán hàng' },
-  { value: 'MH', label: 'MH · Mua hàng' },
+  { value: 'PT', label: 'PT - Phiếu thu' },
+  { value: 'PC', label: 'PC - Phiếu chi' },
+  { value: 'BC', label: 'BC - Báo có ngân hàng' },
+  { value: 'BN', label: 'BN - Báo nợ ngân hàng' },
+  { value: 'PK', label: 'PK - Chứng từ nghiệp vụ khác' },
+  { value: 'BH', label: 'BH - Bán hàng' },
+  { value: 'MH', label: 'MH - Mua hàng' },
 ];
 
 export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimensionsPanelProps> = ({ mode }) => {

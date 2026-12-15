@@ -807,7 +807,7 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12 }}>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tồn cuối kỳ ngoại tệ và Tỷ giá BQ</div>
                 <div style={{ fontSize: 18, color: '#009688', marginTop: 4 }}>
-                  {Number(outflowResult.summary?.closingForeign || 0).toLocaleString('vi-VN')} {outflowCurrency} · {fmtVnd(outflowResult.summary?.closingVnd || 0)}
+                  {Number(outflowResult.summary?.closingForeign || 0).toLocaleString('vi-VN')} {outflowCurrency} - {fmtVnd(outflowResult.summary?.closingVnd || 0)}
                 </div>
               </div>
             </div>

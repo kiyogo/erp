@@ -343,8 +343,8 @@ export const CashForecastModule: React.FC = () => {
       </Modal>
 
       <Drawer title={selectedScenario ? `Kịch bản ${selectedScenario.scenarioName}` : 'Chi tiết nguồn dòng tiền dự báo'} open={drawerOpen} onClose={() => setDrawerOpen(false)} width={820}>
-        {selectedScenario && <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Điều kiện: {selectedScenario.condition || 'Không ghi điều kiện bổ sung.'} · Số dư đầu kỳ: {formatMoney(selectedScenario.openingBalance)}{selectedScenario.receivableProbabilityPct !== undefined ? ` · Xác suất thu phải thu: ${selectedScenario.receivableProbabilityPct}%` : ''}</div>}
-        {selectedPeriod && <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{selectedPeriod.startDate} – {selectedPeriod.endDate} · Số dư cuối kỳ: {formatMoney(selectedPeriod.closingBalance)}</div>}
+        {selectedScenario && <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Điều kiện: {selectedScenario.condition || 'Không ghi điều kiện bổ sung.'} - Số dư đầu kỳ: {formatMoney(selectedScenario.openingBalance)}{selectedScenario.receivableProbabilityPct !== undefined ? ` - Xác suất thu phải thu: ${selectedScenario.receivableProbabilityPct}%` : ''}</div>}
+        {selectedPeriod && <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{selectedPeriod.startDate} – {selectedPeriod.endDate} - Số dư cuối kỳ: {formatMoney(selectedPeriod.closingBalance)}</div>}
         {renderFlows(selectedScenario?.sourceFlows || selectedPeriod?.flows || [])}
         {selectedScenario?.sourceFlows.some(flow => flow.source === 'loan' && flow.note?.includes('chưa có lịch trả nợ')) && <div style={{ marginTop: 10, color: '#8A4B08', fontSize: 12 }}>Một số lịch vay chưa có lịch trả lãi; dự báo chỉ cộng phần gốc còn lại đã ghi nhận.</div>}
         <div style={{ marginTop: 12, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Các con số trong trang này là dự báo nội bộ, không phải xác nhận thanh toán hoặc bút toán sổ cái.</div>

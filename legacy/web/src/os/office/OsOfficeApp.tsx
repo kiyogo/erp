@@ -861,7 +861,7 @@ export const OsOfficeApp: React.FC<OsOfficeAppProps> = ({ initialPayload }) => {
                       {file.name}
                     </div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                      {formatFileSize(file.sizeBytes || 0)} · {file.modified || ''}
+                      {formatFileSize(file.sizeBytes || 0)} - {file.modified || ''}
                     </div>
                   </div>
                 </button>

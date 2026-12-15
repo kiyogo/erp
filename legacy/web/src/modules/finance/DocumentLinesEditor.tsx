@@ -95,7 +95,7 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
     <div style={{ marginBottom: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
         <span style={{ color: 'var(--text-primary, #0F172A)' }}>Dòng hàng hóa, dịch vụ</span>
-        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hỗ trợ gõ tắt 15tr, 250k, 100*1.1 · Ctrl+D nhân bản dòng · Ctrl+Z hoàn tác</span>
+        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hỗ trợ gõ tắt 15tr, 250k, 100*1.1 - Ctrl+D nhân bản dòng - Ctrl+Z hoàn tác</span>
       </div>
       {value.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 6, fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>
@@ -205,7 +205,7 @@ export const DocumentLinesModal: React.FC<{ document: FinanceDocument | null; on
             return (
               <tr key={index} style={{ borderTop: '1px solid var(--border-color, #E2E8F0)' }}>
                 <td style={{ padding: 6 }}>{index + 1}</td>
-                <td style={{ padding: 6 }}>{line.sku ? `${line.sku} · ` : ''}{line.name}</td>
+                <td style={{ padding: 6 }}>{line.sku ? `${line.sku} - ` : ''}{line.name}</td>
                 <td style={{ padding: 6 }}>{line.unit}</td>
                 <td style={{ padding: 6, textAlign: 'right' }}>{(Number(line.quantity) || 0).toLocaleString('vi-VN')}</td>
                 <td style={{ padding: 6, textAlign: 'right' }}>{money(line.unitPrice)}</td>

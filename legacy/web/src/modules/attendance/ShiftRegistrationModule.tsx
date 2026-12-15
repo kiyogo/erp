@@ -281,7 +281,7 @@ export const ShiftRegistrationModule: React.FC = () => {
           <div>
             <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.name}</div>
             <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>
-              Mã: <code>{record.code}</code> · Đợt {record.periodType.toLowerCase()}
+              Mã: <code>{record.code}</code> - Đợt {record.periodType.toLowerCase()}
             </div>
           </div>
         </div>
@@ -682,7 +682,7 @@ export const ShiftRegistrationModule: React.FC = () => {
                 {selectedCampaign.name}
               </div>
               <div style={{ fontSize: 12.5, color: '#009688', fontWeight: 400, marginTop: 4 }}>
-                Mã đợt: <code>{selectedCampaign.code}</code> · Trạng thái: <Tag color={selectedCampaign.status === 'Đang mở' ? 'success' : 'default'}>{selectedCampaign.status}</Tag>
+                Mã đợt: <code>{selectedCampaign.code}</code> - Trạng thái: <Tag color={selectedCampaign.status === 'Đang mở' ? 'success' : 'default'}>{selectedCampaign.status}</Tag>
               </div>
             </div>
 
@@ -731,7 +731,7 @@ export const ShiftRegistrationModule: React.FC = () => {
                   >
                     <div>
                       <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{emp.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{emp.code || emp.employeeCode} · {emp.department}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{emp.code || emp.employeeCode} - {emp.department}</div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <Tag color="success">Đã đăng ký HC</Tag>

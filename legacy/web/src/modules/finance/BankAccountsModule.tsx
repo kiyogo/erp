@@ -837,7 +837,7 @@ export const BankAccountsModule: React.FC = () => {
             lines: statementPreview.lines.map((line) => ({ ...line, currency: statementCurrency })),
             importedAt: new Date().toISOString(),
             importedBy: '',
-            status: 'Đã nhập · chưa đối soát',
+            status: 'Đã nhập - chưa đối soát',
           });
         } catch (stmtErr: any) {
           if (stmtErr?.response?.status !== 409) throw stmtErr;
@@ -981,7 +981,7 @@ export const BankAccountsModule: React.FC = () => {
       generateValidXlsxBlob([
         ['BÁO CÁO ĐỐI SOÁT SAO KÊ'],
         ['Tệp sao kê', statement.fileName],
-        ['Tài khoản', account ? `${account.bankName} · ${account.accountNumber}` : statement.bankAccountId],
+        ['Tài khoản', account ? `${account.bankName} - ${account.accountNumber}` : statement.bankAccountId],
         ['Ngày đầu kỳ giao dịch', firstDate],
         ['Ngày cuối kỳ giao dịch', lastDate],
         ['Số dư đầu kỳ', statement.openingBalance ?? ''],
@@ -1239,7 +1239,7 @@ export const BankAccountsModule: React.FC = () => {
                   }}
                   placeholder="Chọn tài khoản"
                   options={data.filter((account) => account.status === 'Đang hoạt động').map((account) => ({
-                    label: <BankOptionLabel name={account.bankName} extra={`· ${account.accountNumber}`} />,
+                    label: <BankOptionLabel name={account.bankName} extra={`- ${account.accountNumber}`} />,
                     value: account.key,
                   }))}
                   style={{ width: '100%' }}
@@ -1269,11 +1269,11 @@ export const BankAccountsModule: React.FC = () => {
               </div>
             </div>
             <div style={{ color: 'var(--text-muted, #64748B)' }}>
-              Tệp: {statementPreview.fileName} · {(Number(statementPreview.lines.length) || 0).toLocaleString('vi-VN')} giao dịch
+              Tệp: {statementPreview.fileName} - {(Number(statementPreview.lines.length) || 0).toLocaleString('vi-VN')} giao dịch
               {statementSyncCheck
-                ? ` · ${(Number(statementSyncCheck.skippedAlreadySyncedCount) || 0).toLocaleString('vi-VN')} dòng trùng / đã đồng bộ · ${(Number(statementSyncCheck.newBankCount) || 0).toLocaleString('vi-VN')} dòng mới`
-                : ` · ${(Number(statementPreview.lines.filter((line) => line.duplicate).length) || 0).toLocaleString('vi-VN')} dòng trùng`}
-              {` · Số dư dự kiến sau đồng bộ: ${(Number(estimatedFinalBalance) || 0).toLocaleString('vi-VN')} ₫`}
+                ? ` - ${(Number(statementSyncCheck.skippedAlreadySyncedCount) || 0).toLocaleString('vi-VN')} dòng trùng / đã đồng bộ - ${(Number(statementSyncCheck.newBankCount) || 0).toLocaleString('vi-VN')} dòng mới`
+                : ` - ${(Number(statementPreview.lines.filter((line) => line.duplicate).length) || 0).toLocaleString('vi-VN')} dòng trùng`}
+              {` - Số dư dự kiến sau đồng bộ: ${(Number(estimatedFinalBalance) || 0).toLocaleString('vi-VN')} ₫`}
             </div>
             <div className="transparent-table-card">
               <KTable
@@ -1317,16 +1317,16 @@ export const BankAccountsModule: React.FC = () => {
                     render: (value: boolean, record: ImportedBankStatementLine) => {
                       const st = statementSyncCheck?.lineStatuses?.[record.key];
                       if (st?.status === 'already_synced' || (st?.alreadySynced && st?.alreadyPostedCash)) {
-                        return <Tag color="warning">Đã đồng bộ · bỏ qua</Tag>;
+                        return <Tag color="warning">Đã đồng bộ - bỏ qua</Tag>;
                       }
                       if (st?.status === 'duplicate_in_file') {
                         return <Tag color="default">Trùng trong tệp</Tag>;
                       }
                       if (st?.status === 'new_bank_cash_exists') {
-                        return <Tag color="processing">Mới ở NH · đã có Thu chi</Tag>;
+                        return <Tag color="processing">Mới ở NH - đã có Thu chi</Tag>;
                       }
                       if (st?.status === 'new') {
-                        return <Tag color="success">Mới · sẽ đồng bộ</Tag>;
+                        return <Tag color="success">Mới - sẽ đồng bộ</Tag>;
                       }
                       return <Tag color={value ? 'warning' : 'default'}>{value ? 'Đã đồng bộ / Trùng' : 'Mới'}</Tag>;
                     },
@@ -1498,7 +1498,7 @@ export const BankAccountsModule: React.FC = () => {
                           <Select
                             value={selectedVoucherByLine[selectionKey] || undefined}
                             placeholder={candidates.length ? 'Chọn phiếu đã ghi sổ' : 'Không có phiếu khớp chính xác'}
-                            options={candidates.map((transaction) => ({ label: `${transaction.code} · ${transaction.date} · ${transaction.recipientOrPayer}`, value: transaction.key }))}
+                            options={candidates.map((transaction) => ({ label: `${transaction.code} - ${transaction.date} - ${transaction.recipientOrPayer}`, value: transaction.key }))}
                             style={{ width: 300 }}
                             onChange={(value) => setSelectedVoucherByLine((current) => ({ ...current, [selectionKey]: value }))}
                             showSearch
@@ -1526,7 +1526,7 @@ export const BankAccountsModule: React.FC = () => {
           const rule = postingClassification ? STATEMENT_POSTING_RULES[postingClassification] : undefined;
           return (
             <Form form={postForm} layout="vertical" onFinish={submitPostLine} style={{ marginTop: 14 }}>
-              <Alert type="info" showIcon message={`${line.transactionDate} · ${line.direction === 'Thu' ? 'Tiền vào' : 'Tiền ra'} ${(Number(line.amount) || 0).toLocaleString('vi-VN')} ₫${line.description ? ` · ${line.description}` : ''}`}
+              <Alert type="info" showIcon message={`${line.transactionDate} - ${line.direction === 'Thu' ? 'Tiền vào' : 'Tiền ra'} ${(Number(line.amount) || 0).toLocaleString('vi-VN')} ₫${line.description ? ` - ${line.description}` : ''}`}
                 description={`Hệ thống lập ${line.direction === 'Thu' ? 'phiếu thu Nợ 112 Có tài khoản đối ứng' : 'phiếu chi Nợ tài khoản đối ứng Có 112'} đã ghi sổ cái theo số liệu ngân hàng và ghép với dòng này.`} />
               <Form.Item name="classification" label="Phân loại" rules={[{ required: true, message: 'Chọn phân loại' }]} style={{ marginTop: 12 }}>
                 <Select
@@ -1539,7 +1539,7 @@ export const BankAccountsModule: React.FC = () => {
                 />
               </Form.Item>
               <Form.Item name="counterAccount" label="Tài khoản đối ứng" rules={[{ required: true, message: 'Chọn tài khoản chi tiết' }]}>
-                <Select showSearch options={options.map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` }))} placeholder="Chọn tài khoản chi tiết" />
+                <Select showSearch options={options.map((account) => ({ value: account.code, label: `${account.code} - ${account.name}` }))} placeholder="Chọn tài khoản chi tiết" />
               </Form.Item>
               {postingClassification === 'Khác' && <Alert type="warning" showIcon message="Khoản chưa rõ nguyên nhân: ghi tạm vào 1388 (tiền ra) hoặc 3388 (tiền vào), xác định nguyên nhân rồi lập bút toán xử lý sau." />}
               {rule && postingClassification === 'Phí ngân hàng' && <Alert type="warning" showIcon message="Phí có hóa đơn GTGT thì thuế đầu vào chưa được tách ở đây; lập phiếu chi tay ở Thu chi nếu cần khấu trừ thuế." />}
@@ -1558,7 +1558,7 @@ export const BankAccountsModule: React.FC = () => {
         <div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số dư tiền gửi tất cả tài khoản ngân hàng</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
-            {[...totalBalanceByCurrency].map(([currency, amount]) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)).join(' · ')}
+            {[...totalBalanceByCurrency].map(([currency, amount]) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)).join(' - ')}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -2034,7 +2034,7 @@ export const BankAccountsModule: React.FC = () => {
             </div>
             <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 8, padding: 16 }}>
               <div style={{ fontSize: 12.5, color: '#166534', fontWeight: 400 }}>Sao kê đã nhập</div>
-              <div style={{ fontSize: 20, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{statementImports.length} tệp · {importedStatementLines} giao dịch</div>
+              <div style={{ fontSize: 20, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{statementImports.length} tệp - {importedStatementLines} giao dịch</div>
             </div>
             <div style={{ background: 'var(--color-accent-soft, #E0F2F1)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
               <div style={{ fontSize: 12.5, color: '#009688', fontWeight: 400 }}>Tiến độ đối soát</div>
@@ -2056,7 +2056,7 @@ export const BankAccountsModule: React.FC = () => {
             <KTable
               dataSource={statementImports.map((statement) => ({ ...statement, key: statement.key }))}
               columns={[
-                { title: 'Tài khoản ngân hàng', dataIndex: 'bankAccountId', key: 'bankAccountId', render: (value: string) => { const account = data.find((item) => item.key === value); return account ? `${account.bankName} · ${account.accountNumber}` : 'Tài khoản không còn hoạt động'; } },
+                { title: 'Tài khoản ngân hàng', dataIndex: 'bankAccountId', key: 'bankAccountId', render: (value: string) => { const account = data.find((item) => item.key === value); return account ? `${account.bankName} - ${account.accountNumber}` : 'Tài khoản không còn hoạt động'; } },
                 { title: 'Tệp sao kê', dataIndex: 'fileName', key: 'fileName' },
                 { title: 'Giao dịch', dataIndex: 'lines', key: 'lineCount', render: (lines: FinanceBankStatement['lines']) => (Number(lines.length) || 0).toLocaleString('vi-VN') },
                 { title: 'Dòng trùng', dataIndex: 'lines', key: 'duplicates', render: (lines: FinanceBankStatement['lines']) => (Number(lines.filter((line) => line.duplicate).length) || 0).toLocaleString('vi-VN') },

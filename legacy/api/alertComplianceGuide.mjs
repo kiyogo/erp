@@ -442,7 +442,7 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
   if (!item || typeof item !== 'object') return item;
   const vals = item.values || {};
   const label = String(item.label || '');
-  const parts = label.split(/\s*(?:·|-)\s*/).map((s) => s.trim()).filter(Boolean);
+  const parts = label.split(/\s*(?:\u00b7|-)\s*/).map((s) => s.trim()).filter(Boolean);
 
   const code = String(
     item.code

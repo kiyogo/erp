@@ -28,7 +28,7 @@ export function exportMatrixToCsv(baseName: string, matrix: TableExportMatrix): 
 export function exportMatrixToPdf(baseName: string, title: string, matrix: TableExportMatrix): void {
   const safe = sanitizeExportFilename(baseName);
   const todayStr = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-  const subtitle = `Ngày xuất: ${todayStr} · Tổng số dòng: ${(Number(matrix.rows.length) || 0).toLocaleString('vi-VN')}`;
+  const subtitle = `Ngày xuất: ${todayStr} - Tổng số dòng: ${(Number(matrix.rows.length) || 0).toLocaleString('vi-VN')}`;
   const pdfLines: string[] = [
     matrix.headers.join(' | '),
     ...matrix.rows.slice(0, 500).map((row, idx) => `${idx + 1}. ${row.map((cell) => String(cell ?? '')).join(' | ')}`),

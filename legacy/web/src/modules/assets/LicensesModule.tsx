@@ -344,10 +344,10 @@ export const LicensesModule: React.FC = () => {
                   <div>
                     <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.softwareName}</span>
                     <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                      Hãng: <span style={{ color: '#009688' }}>{r.vendor}</span> · Loại: <span>{r.licenseType}</span>
+                      Hãng: <span style={{ color: '#009688' }}>{r.vendor}</span> - Loại: <span>{r.licenseType}</span>
                     </div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
-                      Phòng ban: <span>{r.assignedDepartment}</span> · Quản trị: <em>{r.assignedAdmin}</em>
+                      Phòng ban: <span>{r.assignedDepartment}</span> - Quản trị: <em>{r.assignedAdmin}</em>
                     </div>
                   </div>
                 </div>
@@ -576,7 +576,7 @@ export const LicensesModule: React.FC = () => {
                 <Tag color={detailItem.status === 'Sắp hết hạn' ? 'warning' : 'success'}>{detailItem.status}</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Hãng: <span>{detailItem.vendor}</span> · Hình thức: <span>{detailItem.licenseType}</span>
+                Hãng: <span>{detailItem.vendor}</span> - Hình thức: <span>{detailItem.licenseType}</span>
               </div>
             </div>
 

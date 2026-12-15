@@ -459,7 +459,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Select value={selectedYear} style={{ width: 130 }} onChange={(yr: string) => setSelectedYear(yr)} options={yearOptions} />
           <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
-            Khóa mềm: Kế toán trưởng/Quản trị viên sửa có nhật ký · Khóa cứng: Chặn toàn bộ (dùng Mở khóa tạm khi cần điều chỉnh).
+            Khóa mềm: Kế toán trưởng/Quản trị viên sửa có nhật ký - Khóa cứng: Chặn toàn bộ (dùng Mở khóa tạm khi cần điều chỉnh).
           </span>
         </div>
         <Button icon={<ReloadOutlined />} loading={locksLoading} onClick={() => void loadLocks(selectedYear)}>Làm mới</Button>
@@ -495,7 +495,7 @@ export const PeriodLockAndAuditPanel: React.FC<{
               key: 'info',
               render: (_: unknown, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12.5 }}>
-                  <span>{r.lockedBy ? `${r.lockedBy} · ${String(r.lockedAt || '').replace('T', ' ').slice(0, 16)}` : 'Chưa khóa sổ'}</span>
+                  <span>{r.lockedBy ? `${r.lockedBy} - ${String(r.lockedAt || '').replace('T', ' ').slice(0, 16)}` : 'Chưa khóa sổ'}</span>
                   {r.note && <span style={{ color: 'var(--text-muted, #64748B)' }}>{r.note}</span>}
                   {r.tempUnlockActive && r.tempUnlockReason && (
                     <span style={{ color: '#0369A1' }}>Mở tạm: {r.tempUnlockReason} ({r.tempUnlockBy})</span>

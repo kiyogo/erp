@@ -212,7 +212,7 @@ try {
   assert.ok(reportText.includes(today.slice(0, 7)), 'Creation trend must group real task creation dates by month.');
   await chooseReport('Tình hình lùi hạn công việc');
   reportText = await page.$eval('[data-testid="task-reports"]', element => element.innerText);
-  assert.ok(reportText.includes(`${createdTasks[0].taskCode} · ${createdTasks[0].taskTitle}`));
+  assert.ok(reportText.includes(`${createdTasks[0].taskCode} - ${createdTasks[0].taskTitle}`));
   assert.ok(reportText.includes(`${cases[0].dueDate} → ${postponedDate}`));
   assert.ok(reportText.includes(admin.user.name));
 

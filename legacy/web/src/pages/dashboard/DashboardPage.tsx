@@ -160,7 +160,7 @@ export const DashboardPage: React.FC = () => {
               Tổng quan vận hành ngày {new Date().toISOString().slice(0, 10)}
             </div>
             <div style={{ fontSize: 12, color: '#E0F2F1', whiteSpace: 'normal', wordBreak: 'break-word', marginTop: 2 }}>
-              {serverStats?.activeUsers ?? 0} tài khoản hoạt động · {pendingCount} hồ sơ chờ xử lý · Thu tháng {formatMoney(revenue)}
+              {serverStats?.activeUsers ?? 0} tài khoản hoạt động - {pendingCount} hồ sơ chờ xử lý - Thu tháng {formatMoney(revenue)}
             </div>
           </div>
         </div>
@@ -289,7 +289,7 @@ export const DashboardPage: React.FC = () => {
               >
                 <div>
                   <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{wf.title} ({wf.code || 'HS'})</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Người lập: {wf.requester || 'Nhân sự'} · {wf.department || 'Doanh nghiệp'}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Người lập: {wf.requester || 'Nhân sự'} - {wf.department || 'Doanh nghiệp'}</div>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <Button type="primary" onClick={() => openWorkflowQueue(wf)} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
@@ -393,7 +393,7 @@ export const DashboardPage: React.FC = () => {
                       {log.action}
                     </div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-                      Bởi <span style={{ color: 'var(--text-primary, #0F172A)' }}>{log.user}</span> · Phân hệ {log.type}
+                      Bởi <span style={{ color: 'var(--text-primary, #0F172A)' }}>{log.user}</span> - Phân hệ {log.type}
                     </div>
                   </div>
                   <span

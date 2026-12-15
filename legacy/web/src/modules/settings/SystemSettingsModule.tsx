@@ -368,7 +368,7 @@ export const SystemSettingsModule: React.FC = () => {
               </div>
               <div>
                 <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)', display: 'block', marginBottom: 6 }}>Tài khoản ngân hàng mặc định</label>
-                <Select value={profile.bankAccountId} onChange={value => changeProfile('bankAccountId', value)} options={[{ value: '', label: 'Chưa chọn tài khoản' }, ...bankAccounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ value: account.key, label: `${account.bankName} · ${account.accountNumber}` }))]} />
+                <Select value={profile.bankAccountId} onChange={value => changeProfile('bankAccountId', value)} options={[{ value: '', label: 'Chưa chọn tài khoản' }, ...bankAccounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ value: account.key, label: `${account.bankName} - ${account.accountNumber}` }))]} />
                 <div style={{ marginTop: 8, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Thiết lập hiển thị được lưu riêng. Sổ quỹ hiện ghi bằng VNĐ và chưa tự quy đổi ngoại tệ.</div>
               </div>
             </div>

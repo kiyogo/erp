@@ -107,7 +107,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Phát thông báo mới'));
   await page.waitForFunction(() => {
     const row = [...document.querySelectorAll('tbody tr')].find(item => item.innerText.includes('Bản tin cũ cần giữ lại'));
-    return row?.innerText.includes('Bản cũ · chưa xác minh')
+    return row?.innerText.includes('Bản cũ - chưa xác minh')
       && [...row.querySelectorAll('button')].slice(1).every(button => button.disabled)
       && document.body.innerText.includes('Có 1 bản tin từ dữ liệu cũ');
   }, { timeout: 15000 });

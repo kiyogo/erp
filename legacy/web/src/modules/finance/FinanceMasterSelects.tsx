@@ -171,7 +171,7 @@ export const BankAccountSelect: React.FC<BankSelectProps> = ({
       .filter((a) => !/ngừng|đóng|khóa/i.test(String(a.status || '')) || a.key === value)
       .map((a) => ({
         value: a.key,
-        label: `${a.bankName} · ${a.accountNumber}${a.accountHolder ? ` (${a.accountHolder})` : ''}`,
+        label: `${a.bankName} - ${a.accountNumber}${a.accountHolder ? ` (${a.accountHolder})` : ''}`,
       }));
     if (value && !base.some((o) => o.value === value) && !(includePettyCash && value === 'petty:Quỹ tiền mặt')) {
       base.unshift({ value, label: value });
@@ -356,10 +356,10 @@ export const InventoryItemSelect: React.FC<InventorySelectProps> = ({
   const options = useMemo(() => {
     const base = items.map((item) => ({
       value: pickVal(item),
-      label: `${item.sku ? `${item.sku} · ` : ''}${item.name}${item.unit ? ` (${item.unit})` : ''}`,
+      label: `${item.sku ? `${item.sku} - ` : ''}${item.name}${item.unit ? ` (${item.unit})` : ''}`,
     }));
     if (allowWildcard) {
-      base.unshift({ value: '*', label: '* · Toàn bộ hàng hóa, dịch vụ' });
+      base.unshift({ value: '*', label: '* - Toàn bộ hàng hóa, dịch vụ' });
     }
     if (value && !base.some((o) => o.value === value)) {
       base.unshift({ value, label: value });
@@ -553,7 +553,7 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
         const optVal = valueKey === 'id' ? u.key : title;
         return {
           value: optVal,
-          label: u.code ? `${u.code} · ${title}` : title,
+          label: u.code ? `${u.code} - ${title}` : title,
         };
       });
     for (const v of selectedValues) {
@@ -726,7 +726,7 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
       .filter((p) => p.isActive !== false && safeTrim(p.name))
       .map((p) => ({
         value: safeTrim(p.name),
-        label: p.code ? `${p.code} · ${safeTrim(p.name)}` : safeTrim(p.name),
+        label: p.code ? `${p.code} - ${safeTrim(p.name)}` : safeTrim(p.name),
       }));
     for (const v of selectedValues) {
       if (!base.some((o) => o.value === v)) base.unshift({ value: v, label: v });
@@ -1130,7 +1130,7 @@ export const AssetSelect: React.FC<AssetSelectProps> = ({
     const visible = filter ? assets.filter((a) => filter(a) || pickVal(a) === value) : assets;
     const base = visible.map((a) => ({
       value: pickVal(a),
-      label: `${a.code ? `${a.code} · ` : ''}${a.name || a.key}${a.department ? ` (${a.department})` : ''}`,
+      label: `${a.code ? `${a.code} - ` : ''}${a.name || a.key}${a.department ? ` (${a.department})` : ''}`,
     }));
     if (value && !base.some((o) => o.value === value)) {
       base.unshift({ value, label: value });
@@ -1315,7 +1315,7 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
   const options = useMemo(() => {
     const base = projects.map((p) => ({
       value: pickVal(p),
-      label: `${p.code ? `${p.code} · ` : ''}${p.projectName || p.name || p.key}`,
+      label: `${p.code ? `${p.code} - ` : ''}${p.projectName || p.name || p.key}`,
     }));
     if (value && !base.some((o) => o.value === value)) {
       base.unshift({ value, label: value });

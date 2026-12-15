@@ -141,3 +141,21 @@ test('Zero em-dash (U+2014) characters anywhere in legacy/web/src', () => {
   walk(path.join(webRoot, 'src'));
   assert.deepEqual(violations, [], `Em-dash (U+2014) is forbidden in src: ${violations.join(', ')}`);
 });
+
+test('Zero middle-dot (U+00B7) characters anywhere in legacy/web/src', () => {
+  const violations = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|jsx|mjs|css)$/.test(entry.name)) {
+        const content = readFileSync(full, 'utf8');
+        if (content.includes('\u00B7')) {
+          violations.push(path.relative(webRoot, full));
+        }
+      }
+    }
+  };
+  walk(path.join(webRoot, 'src'));
+  assert.deepEqual(violations, [], `Middle-dot (U+00B7) is forbidden in src: ${violations.join(', ')}`);
+});

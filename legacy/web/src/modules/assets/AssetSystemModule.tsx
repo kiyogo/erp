@@ -442,7 +442,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.name}</span>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{r.details}</div>
                   <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-                    Phạm vi: <span>{r.scope}</span> · Chức danh: <span>{r.allocatedRole}</span>
+                    Phạm vi: <span>{r.scope}</span> - Chức danh: <span>{r.allocatedRole}</span>
                   </div>
                   {r.prefixPattern && (
                     <div style={{ fontSize: 11, color: '#009688', marginTop: 2 }}>
@@ -611,7 +611,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
                 <Tag color={detailItem.status === 'Đang áp dụng' ? 'success' : 'default'}>{detailItem.status}</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phân loại: <span>{detailItem.category}</span> · Phạm vi: <span>{detailItem.scope}</span>
+                Phân loại: <span>{detailItem.category}</span> - Phạm vi: <span>{detailItem.scope}</span>
               </div>
             </div>
 

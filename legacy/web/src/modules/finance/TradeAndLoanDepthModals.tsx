@@ -161,7 +161,7 @@ export const LoanMaturityAndAccrualBar: React.FC<{
               value={accrueLoanKey || undefined}
               onChange={(v) => setAccrueLoanKey(String(v || ''))}
               placeholder="Chọn khế ước vay"
-              options={loans.map((l) => ({ value: l.key, label: `${l.contractCode} · ${l.counterpartyName || l.bankName || ''}` }))}
+              options={loans.map((l) => ({ value: l.key, label: `${l.contractCode} - ${l.counterpartyName || l.bankName || ''}` }))}
               style={{ width: '100%' }}
             />
           </div>
@@ -374,8 +374,8 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
           discount: l.discount || 0,
         }));
         setOptions([
-          { optionId: 'PA-1', title: 'Phương án 1 · Tiêu chuẩn', optionDiscountPct: 0, vatRate: doc.vatRate ?? 8, lines: baseLines.length ? baseLines : [{ name: doc.description || 'Gói dịch vụ', quantity: 1, unitPrice: Math.max(0, doc.amount - (doc.vatAmount || 0)), discount: 0 }] },
-          { optionId: 'PA-2', title: 'Phương án 2 · Ưu đãi thanh toán sớm', optionDiscountPct: 5, vatRate: doc.vatRate ?? 8, lines: baseLines.length ? baseLines : [{ name: doc.description || 'Gói dịch vụ', quantity: 1, unitPrice: Math.max(0, doc.amount - (doc.vatAmount || 0)), discount: 0 }] },
+          { optionId: 'PA-1', title: 'Phương án 1 - Tiêu chuẩn', optionDiscountPct: 0, vatRate: doc.vatRate ?? 8, lines: baseLines.length ? baseLines : [{ name: doc.description || 'Gói dịch vụ', quantity: 1, unitPrice: Math.max(0, doc.amount - (doc.vatAmount || 0)), discount: 0 }] },
+          { optionId: 'PA-2', title: 'Phương án 2 - Ưu đãi thanh toán sớm', optionDiscountPct: 5, vatRate: doc.vatRate ?? 8, lines: baseLines.length ? baseLines : [{ name: doc.description || 'Gói dịch vụ', quantity: 1, unitPrice: Math.max(0, doc.amount - (doc.vatAmount || 0)), discount: 0 }] },
         ]);
       }
     }).catch(() => {
@@ -429,7 +429,7 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
   return (
     <>
       <Modal
-        title={doc ? `Phương án báo giá, Bàn giao và Bảo hành · ${doc.code}` : 'Phương án báo giá'}
+        title={doc ? `Phương án báo giá, Bàn giao và Bảo hành - ${doc.code}` : 'Phương án báo giá'}
         open={Boolean(doc)}
         onCancel={onClose}
         footer={null}
@@ -440,7 +440,7 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
-                Khách hàng: {doc.partnerName} · So sánh nhiều phương án chiết khấu và in nhanh Biên bản bàn giao hoặc Phiếu bảo hành.
+                Khách hàng: {doc.partnerName} - So sánh nhiều phương án chiết khấu và in nhanh Biên bản bàn giao hoặc Phiếu bảo hành.
               </span>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <Button icon={<FileDoneOutlined />} onClick={() => openHandoverOrWarranty('handover')}>In Biên bản bàn giao</Button>
@@ -604,9 +604,9 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
               value={creditAccount}
               onChange={(v: any) => setCreditAccount(String(v))}
               options={[
-                { value: '331', label: '331 · Phải trả người bán' },
-                { value: '1121', label: '1121 · Tiền gửi ngân hàng' },
-                { value: '1111', label: '1111 · Tiền mặt' },
+                { value: '331', label: '331 - Phải trả người bán' },
+                { value: '1121', label: '1121 - Tiền gửi ngân hàng' },
+                { value: '1111', label: '1111 - Tiền mặt' },
               ]}
               style={{ width: '100%' }}
             />
@@ -646,7 +646,7 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
             <Alert
               type="info"
               showIcon
-              message={`Kết quả phân bổ: Ghi tăng tồn kho TK 1562: ${fmtVnd(preview.inventory156Total)} · Ghi giá vốn hàng đã bán TK 632: ${fmtVnd(preview.cogs632Total)} · Tổng khớp: ${fmtVnd(preview.totalExtraCost)}`}
+              message={`Kết quả phân bổ: Ghi tăng tồn kho TK 1562: ${fmtVnd(preview.inventory156Total)} - Ghi giá vốn hàng đã bán TK 632: ${fmtVnd(preview.cogs632Total)} - Tổng khớp: ${fmtVnd(preview.totalExtraCost)}`}
             />
             <KTable
               rowKey="name"
@@ -655,7 +655,7 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
               disableCache
               columns={[
                 { title: 'Mặt hàng', dataIndex: 'name', key: 'name' },
-                { title: 'SL tồn / Đã bán', key: 'qty', render: (_: any, r: any) => `${r.remainingQuantity} tồn · ${r.soldQuantity} đã bán` },
+                { title: 'SL tồn / Đã bán', key: 'qty', render: (_: any, r: any) => `${r.remainingQuantity} tồn - ${r.soldQuantity} đã bán` },
                 { title: 'Tổng phân bổ', dataIndex: 'allocatedCost', key: 'allocatedCost', render: (v: number) => fmtVnd(v) },
                 { title: 'Vào TK 1562 (Tồn kho)', dataIndex: 'toInventory156', key: 'toInventory156', render: (v: number) => fmtVnd(v) },
                 { title: 'Vào TK 632 (Giá vốn)', dataIndex: 'toCogs632', key: 'toCogs632', render: (v: number) => fmtVnd(v) },
@@ -842,7 +842,7 @@ export const ExcelMigrationBundleCard: React.FC<{ onCommitted?: () => void }> = 
               type={preview.valid ? 'success' : 'error'}
               showIcon
               message={preview.valid
-                ? `Tệp ${bundlePayload?.fileName} hợp lệ · ${preview.counts.openingBalanceLines} dòng số dư (Nợ ${fmtVnd(preview.openingTotals.debitVnd)} = Có ${fmtVnd(preview.openingTotals.creditVnd)}), ${preview.counts.catalogs} danh mục, ${preview.counts.fixedAssets} TSCĐ, ${preview.counts.prepaidExpenses} CPTT.`
+                ? `Tệp ${bundlePayload?.fileName} hợp lệ - ${preview.counts.openingBalanceLines} dòng số dư (Nợ ${fmtVnd(preview.openingTotals.debitVnd)} = Có ${fmtVnd(preview.openingTotals.creditVnd)}), ${preview.counts.catalogs} danh mục, ${preview.counts.fixedAssets} TSCĐ, ${preview.counts.prepaidExpenses} CPTT.`
                 : `Phát hiện ${preview.errors.length} lỗi cần sửa trước khi nhập: ${preview.errors[0]}`}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

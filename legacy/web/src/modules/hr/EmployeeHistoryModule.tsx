@@ -577,7 +577,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
   const deleteHistory = (record: HistoryRecord) => {
     Modal.confirm({
-      title: 'Xóa bản ghi biến động nhân sự?', content: `${record.code} · ${record.employeeName} · ${record.type}`, okText: 'Xóa', cancelText: 'Hủy',
+      title: 'Xóa bản ghi biến động nhân sự?', content: `${record.code} - ${record.employeeName} - ${record.type}`, okText: 'Xóa', cancelText: 'Hủy',
       onOk: async () => {
         setHistorySaving(true);
         try {
@@ -1028,7 +1028,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         <div>
           <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.employeeName}</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Mã: <code>{record.employeeCode || '-'}</code> · {record.department}
+            Mã: <code>{record.employeeCode || '-'}</code> - {record.department}
           </div>
         </div>
       ),
@@ -1654,7 +1654,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
         <Form form={form} layout="vertical" onFinish={handleCreateHistory} style={{ marginTop: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="employeeId" label="Nhân viên" rules={[{ required: true }]}>
-              <Select showSearch placeholder="Chọn nhân viên" options={historyEmployees.map(employee => ({ value: employee.key, label: `${employee.code} · ${employee.name}` }))} onChange={employeeId => { const employee = historyEmployees.find(item => item.key === employeeId); form.setFieldsValue({ employeeName: employee?.name || '' }); }} />
+              <Select showSearch placeholder="Chọn nhân viên" options={historyEmployees.map(employee => ({ value: employee.key, label: `${employee.code} - ${employee.name}` }))} onChange={employeeId => { const employee = historyEmployees.find(item => item.key === employeeId); form.setFieldsValue({ employeeName: employee?.name || '' }); }} />
             </Form.Item>
             <Form.Item name="employeeName" label="Họ và tên" rules={[{ required: true }]}>
               <Input readOnly placeholder="Theo nhân viên đã chọn" />
@@ -1764,7 +1764,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
       <Modal title="Chi tiết biến động nhân sự" open={!!viewingHistory} onCancel={() => setViewingHistory(null)} footer={<Button onClick={() => setViewingHistory(null)}>Đóng</Button>} width={560}>
         {viewingHistory && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12 }}>{[
-          ['Mã hồ sơ', viewingHistory.code], ['Nhân viên', `${viewingHistory.employeeCode} · ${viewingHistory.employeeName}`], ['Loại biến động', viewingHistory.type], ['Ngày hiệu lực', viewingHistory.eventDate],
+          ['Mã hồ sơ', viewingHistory.code], ['Nhân viên', `${viewingHistory.employeeCode} - ${viewingHistory.employeeName}`], ['Loại biến động', viewingHistory.type], ['Ngày hiệu lực', viewingHistory.eventDate],
           ['Giá trị cũ', viewingHistory.oldValue], ['Giá trị mới', viewingHistory.newValue], ['Số quyết định', viewingHistory.decisionNumber], ['Người ký quyết định', viewingHistory.signer], ['Ghi chú', viewingHistory.note],
         ].map(([label, value]) => <div key={label}><span style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{label}</span><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value || '-'}</div></div>)}</div>}
         {viewingHistory && viewingHistory.disciplineAssessment && viewingHistory.discipline && (

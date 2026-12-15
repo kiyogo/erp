@@ -182,7 +182,7 @@ export const PerformanceReviewModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.employeeName}</div>
           <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>
-            Mã: <code>{r.code}</code> · {r.position} ({r.department})
+            Mã: <code>{r.code}</code> - {r.position} ({r.department})
           </div>
         </div>
       ),
@@ -456,7 +456,7 @@ export const PerformanceReviewModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                Chức danh: <span>{selectedReview.position}</span> · Phòng ban: <span>{selectedReview.department}</span> · Kỳ: <Tag color="blue">{selectedReview.period}</Tag>
+                Chức danh: <span>{selectedReview.position}</span> - Phòng ban: <span>{selectedReview.department}</span> - Kỳ: <Tag color="blue">{selectedReview.period}</Tag>
               </div>
             </div>
 
@@ -533,7 +533,7 @@ export const PerformanceReviewModule: React.FC = () => {
                 Phê duyệt điểm đánh giá
               </Button>
             )}
-            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Người duyệt: {selectedReview.approvedBy || 'Chưa ghi nhận'} · {selectedReview.approvedAt || ''}. Thưởng là đề xuất, chưa ghi vào bảng lương hoặc chứng từ chi.</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Người duyệt: {selectedReview.approvedBy || 'Chưa ghi nhận'} - {selectedReview.approvedAt || ''}. Thưởng là đề xuất, chưa ghi vào bảng lương hoặc chứng từ chi.</div>
             <Button icon={<DownloadOutlined />} onClick={() => printReview(selectedReview)}>Xuất phiếu PDF</Button>
           </div>
         )}

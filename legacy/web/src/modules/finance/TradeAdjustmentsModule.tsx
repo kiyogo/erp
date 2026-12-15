@@ -181,7 +181,7 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
             <Select
               showSearch
               placeholder="Chọn chứng từ đã ghi nhận"
-              options={originals.map((item) => ({ value: item.document.key, label: `${item.document.code} · ${item.document.partnerName} · còn điều chỉnh được ${formatMoney(item.room)}` }))}
+              options={originals.map((item) => ({ value: item.document.key, label: `${item.document.code} - ${item.document.partnerName} - còn điều chỉnh được ${formatMoney(item.room)}` }))}
               onChange={(value: string) => { setOriginalKey(value); setReturnQty({}); }}
             />
           </Form.Item>
@@ -199,7 +199,7 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
                 const quantity = Number(String(returnQty[index] ?? '').replace(',', '.')) || 0;
                 return (
                   <div key={index} style={{ display: 'grid', gridTemplateColumns: '2fr 0.8fr 0.9fr 0.9fr 1fr 1fr', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-                    <span>{line.sku ? `${line.sku} · ` : ''}{line.name}</span>
+                    <span>{line.sku ? `${line.sku} - ` : ''}{line.name}</span>
                     <span>{line.unit || '-'}</span>
                     <span style={{ textAlign: 'right' }}>{(Number(line.quantity) || 0).toLocaleString('vi-VN')}</span>
                     <span style={{ textAlign: 'right' }}>{(Number(remaining) || 0).toLocaleString('vi-VN')}</span>

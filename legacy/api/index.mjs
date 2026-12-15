@@ -3194,7 +3194,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     if (record.templateKey) {
       const templateRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_einvoice_templates' AND record_key = ?").get(record.templateKey);
       const template = templateRow ? parseJsonObject(templateRow.payload_json) : null;
-      if (!template || template.status !== 'Nháp nội bộ · chưa xác minh') throw new HttpError(422, 'Chọn hồ sơ mẫu nội bộ còn tồn tại và chưa xác minh.');
+      if (!template || !['Nháp nội bộ - chưa xác minh', 'Nháp nội bộ \u00b7 chưa xác minh'].includes(template.status)) throw new HttpError(422, 'Chọn hồ sơ mẫu nội bộ còn tồn tại và chưa xác minh.');
       record.templateType = requiredText(template.templateType, 'Loại mẫu tham chiếu', 120);
       record.templateCode = template.templateCode;
       record.symbol = template.symbol;
@@ -3309,7 +3309,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     record.effectiveTo = record.effectiveTo ? requiredIsoDate(record.effectiveTo, 'Ngày áp dụng đến') : '';
     if (record.effectiveFrom && record.effectiveTo && record.effectiveTo < record.effectiveFrom) throw new HttpError(422, 'Ngày áp dụng đến không được trước ngày áp dụng từ.');
     record.internalNote = optionalText(record.internalNote, 'Ghi chú nội bộ', 1000);
-    record.status = 'Nháp nội bộ · chưa xác minh';
+    record.status = 'Nháp nội bộ - chưa xác minh';
     record.externalStatus = 'Chưa gửi nhà cung cấp';
     const duplicate = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_einvoice_templates' AND json_extract(payload_json, '$.providerTaxId') = ? AND LOWER(json_extract(payload_json, '$.templateCode')) = LOWER(?) AND LOWER(json_extract(payload_json, '$.symbol')) = LOWER(?) AND record_key <> ? LIMIT 1")
       .get(record.providerTaxId, record.templateCode, record.symbol, String(current?.key || ''));
@@ -3381,7 +3381,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       fingerprints.add(fingerprint);
       return { ...line, duplicate };
     });
-    record.status = 'Đã nhập · chưa đối soát';
+    record.status = 'Đã nhập - chưa đối soát';
     record.importedAt = now();
     record.importedBy = actor.name;
     record.importedById = actor.id;
@@ -3711,7 +3711,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
           actor: actor.name,
           actorId: actor.id,
           at,
-          detail: `${supplier.code} · ${supplier.name}`,
+          detail: `${supplier.code} - ${supplier.name}`,
         }],
       };
       return { record: updated, recordKey: current.key, serialized: JSON.stringify(updated) };
@@ -9234,7 +9234,7 @@ async function runAssetDepreciationBatch(request) {
         netBookValue: currentRowWithProduction.remainingAmount,
         history: [...(Array.isArray(asset.history) ? asset.history : []), {
           key: randomUUID(), date: businessDate, action: 'Ghi nhận khấu hao tài sản', actor: actor.name,
-          note: `Kỳ ${period} · ${depreciation.assetCode} · ${amount.toLocaleString('vi-VN')} VNĐ`,
+          note: `Kỳ ${period} - ${depreciation.assetCode} - ${amount.toLocaleString('vi-VN')} VNĐ`,
         }],
       };
       const depreciationUpdate = await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ? AND payload_json = ?')
@@ -13454,7 +13454,7 @@ async function handleRequest(request, response) {
       key: glKey,
       voucherCode,
       entryDate,
-      description: String(payload.description || `Trích trước chi phí lãi vay kỳ ${period} · ${loan.contractCode || loanKey}`).trim(),
+      description: String(payload.description || `Trích trước chi phí lãi vay kỳ ${period} - ${loan.contractCode || loanKey}`).trim(),
       amount,
       lines: [
         { account: debitAcc, debit: amount, credit: 0 },
@@ -14072,7 +14072,7 @@ async function handleRequest(request, response) {
       key: glKey,
       voucherCode,
       entryDate: offsetDate,
-      description: note || `Bù trừ công nợ đòi hãng bảo hành (TK 1388) với phải trả nhà cung cấp (TK 331) · ${partnerName}`,
+      description: note || `Bù trừ công nợ đòi hãng bảo hành (TK 1388) với phải trả nhà cung cấp (TK 331) - ${partnerName}`,
       amount,
       lines: [
         { account: '331', debit: amount, credit: 0 },
@@ -14250,7 +14250,7 @@ async function handleRequest(request, response) {
         glEntries: glRows.map((r) => parseJsonObject(r.payload_json)),
       });
       rows = [
-        ['Cổng HĐĐT / XML', Number(rec.layers?.portal?.outputVat || 0), Number(rec.layers?.portal?.inputVat || 0), `${rec.layers?.portal?.outputCount || 0} HĐ ra · ${rec.layers?.portal?.inputCount || 0} HĐ vào`],
+        ['Cổng HĐĐT / XML', Number(rec.layers?.portal?.outputVat || 0), Number(rec.layers?.portal?.inputVat || 0), `${rec.layers?.portal?.outputCount || 0} HĐ ra - ${rec.layers?.portal?.inputCount || 0} HĐ vào`],
         ['Bảng kê Tờ khai 01/GTGT', Number(rec.layers?.register?.outputVat || 0), Number(rec.layers?.register?.inputVat || 0), 'Tổng hợp tờ khai kỳ'],
         ['Sổ Cái TK 33311 và TK 1331', Number(rec.layers?.ledger?.outputVat || 0), Number(rec.layers?.ledger?.inputVat || 0), 'Số liệu hạch toán Sổ Cái'],
       ];
@@ -14590,7 +14590,7 @@ async function handleRequest(request, response) {
             key: glKey,
             voucherCode,
             entryDate: effectiveDate,
-            description: `Ghi giảm ${cur.code || recordKey} (${disposeReasonType}): phân bổ nốt giá trị còn lại vào chi phí · ${reason}`,
+            description: `Ghi giảm ${cur.code || recordKey} (${disposeReasonType}): phân bổ nốt giá trị còn lại vào chi phí - ${reason}`,
             amount: remaining,
             lines: [
               { account: expenseAcc, debit: remaining, credit: 0 },
@@ -15009,7 +15009,7 @@ async function handleRequest(request, response) {
       key: glKey,
       voucherCode,
       entryDate,
-      description: `Phân bổ doanh thu nhận trước kỳ ${period} (${cur.code || recordKey} · ${cur.name || ''})`,
+      description: `Phân bổ doanh thu nhận trước kỳ ${period} (${cur.code || recordKey} - ${cur.name || ''})`,
       amount: calc.amount,
       lines: calc.lines,
       author: actor.name,
@@ -15743,7 +15743,7 @@ async function handleRequest(request, response) {
           key: glKey,
           voucherCode,
           entryDate: effectiveDate,
-          description: `${actionType === 'lease_to_owned' ? 'Chuyển TSCĐ thuê tài chính (212) thành sở hữu (211)' : 'Đánh giá lại Tài sản cố định (TK 412)'} · ${cur.code || assetKey} · ${reason}`,
+          description: `${actionType === 'lease_to_owned' ? 'Chuyển TSCĐ thuê tài chính (212) thành sở hữu (211)' : 'Đánh giá lại Tài sản cố định (TK 412)'} - ${cur.code || assetKey} - ${reason}`,
           amount: totalDr,
           lines: calc.lines,
           author: actor.name,
@@ -16065,7 +16065,7 @@ async function handleRequest(request, response) {
     };
     await db.prepare('INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(randomUUID(), 'finance_costing_six_runs', key, actor.id, JSON.stringify(record), ts, ts);
-    await writeAudit(actor, 'finance.costing.six_methods.save', code, `${methodMeta?.label || method} · ${calc.totalFinishedCostVnd} VND`);
+    await writeAudit(actor, 'finance.costing.six_methods.save', code, `${methodMeta?.label || method} - ${calc.totalFinishedCostVnd} VND`);
     sendJson(response, 201, { item: record, glRecord });
     return;
   }
@@ -16156,7 +16156,7 @@ async function handleRequest(request, response) {
     };
     await db.prepare('INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(randomUUID(), 'finance_customs_vouchers', key, actor.id, JSON.stringify(record), ts, ts);
-    await writeAudit(actor, 'finance.trade.customs.create', declarationNo, `${direction} · Tổng thuế ${calc.totalTaxesVnd} VND`);
+    await writeAudit(actor, 'finance.trade.customs.create', declarationNo, `${direction} - Tổng thuế ${calc.totalTaxesVnd} VND`);
     sendJson(response, 201, { item: record, glRecord });
     return;
   }
@@ -16462,7 +16462,7 @@ async function handleRequest(request, response) {
           key: glKey,
           voucherCode: code,
           entryDate: settlementDate,
-          description: `Đối soát doanh thu và phí sàn ${channel} (${calc.orderCount} đơn · Thực nhận ${calc.summary.netPayoutTotalVnd.toLocaleString('vi-VN')} VND)`,
+          description: `Đối soát doanh thu và phí sàn ${channel} (${calc.orderCount} đơn - Thực nhận ${calc.summary.netPayoutTotalVnd.toLocaleString('vi-VN')} VND)`,
           debitAccount: '1388',
           creditAccount: '5111',
           amount: calc.summary.grossTotalVnd,
@@ -16488,7 +16488,7 @@ async function handleRequest(request, response) {
       };
       await db.prepare('INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(randomUUID(), 'finance_ecommerce_settlements', key, actor.id, JSON.stringify(record), ts, ts);
-      await writeAudit(actor, 'finance.ecommerce.reconcile', code, `${channel} · ${calc.orderCount} đơn · Gộp ${calc.summary.grossTotalVnd} VND`);
+      await writeAudit(actor, 'finance.ecommerce.reconcile', code, `${channel} - ${calc.orderCount} đơn - Gộp ${calc.summary.grossTotalVnd} VND`);
     });
     sendJson(response, replayed ? 200 : 201, { item: record, glRecord, replayed });
     return;
@@ -16979,7 +16979,7 @@ async function handleRequest(request, response) {
         if (!Object.keys(patch).length || Object.keys(patch).some(field => !editableFields.has(field))) {
           throw new HttpError(422, 'Chỉ được sửa thông tin hồ sơ mẫu nội bộ; trạng thái xác minh được hệ thống quản lý.');
         }
-        if (publicCollectionRecord(existing)?.status !== 'Nháp nội bộ · chưa xác minh') {
+        if (!['Nháp nội bộ - chưa xác minh', 'Nháp nội bộ \u00b7 chưa xác minh'].includes(publicCollectionRecord(existing)?.status)) {
           throw new HttpError(409, 'Chỉ được sửa hồ sơ mẫu nội bộ chưa xác minh.');
         }
       }
@@ -17251,7 +17251,7 @@ async function handleRequest(request, response) {
             ...asset,
             history: [...(Array.isArray(asset.history) ? asset.history : []), {
               key: randomUUID(), date: completed.completedAt, action: 'Hoàn tất bảo dưỡng định kỳ', actor: actor.name,
-              note: `${item.record.maintCode} · ${item.record.assetCodes} · ${completed.date} · Chi phí ${completed.actualCost}`,
+              note: `${item.record.maintCode} - ${item.record.assetCodes} - ${completed.date} - Chi phí ${completed.actualCost}`,
             }],
           };
           await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
@@ -17275,7 +17275,7 @@ async function handleRequest(request, response) {
               date: timestamp,
               action: approving ? 'Đưa vào xử lý thanh lý' : 'Hoàn tất xử lý thanh lý',
               actor: actor.name,
-              note: `${item.record.disposalCode} · ${item.record.disposalMethod}${approving ? '' : ` · ${item.record.status}`}`,
+              note: `${item.record.disposalCode} - ${item.record.disposalMethod}${approving ? '' : ` - ${item.record.status}`}`,
             }],
           };
           await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
@@ -17326,7 +17326,7 @@ async function handleRequest(request, response) {
         if (scope === 'finance_einvoices' && publicCollectionRecord(fresh)?.status !== 'Hóa đơn nháp') {
           throw new HttpError(409, 'Chỉ được xóa hóa đơn còn ở trạng thái nháp.');
         }
-        if (scope === 'finance_einvoice_templates' && publicCollectionRecord(fresh)?.status !== 'Nháp nội bộ · chưa xác minh') {
+        if (scope === 'finance_einvoice_templates' && !['Nháp nội bộ - chưa xác minh', 'Nháp nội bộ \u00b7 chưa xác minh'].includes(publicCollectionRecord(fresh)?.status)) {
           throw new HttpError(409, 'Chỉ được xóa hồ sơ mẫu nội bộ chưa xác minh.');
         }
         if (scope === 'finance_einvoice_templates' && await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_einvoices' AND json_extract(payload_json, '$.templateKey') = ? LIMIT 1").get(fresh.record_key)) {

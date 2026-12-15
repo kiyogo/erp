@@ -177,7 +177,7 @@ export const AdminPermissionsModule: React.FC = () => {
             onChange={(value: string) => setSelectedCode(value)}
             style={{ width: 320 }}
             placeholder="Chưa có vai trò nào"
-            options={overview.roles.map((item) => ({ label: `${item.name} · ${item.roleCode}`, value: item.roleCode }))}
+            options={overview.roles.map((item) => ({ label: `${item.name} - ${item.roleCode}`, value: item.roleCode }))}
           />
           {role?.system && <Tag color="default">Vai trò của hệ thống, không chỉnh sửa</Tag>}
         </div>

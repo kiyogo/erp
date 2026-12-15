@@ -224,7 +224,7 @@ export const DocumentArchivesModule: React.FC = () => {
             Đối tác / Cơ quan: <span>{record.partner}</span>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-            Người phụ trách: <span>{record.receiverOrAuthor}</span> · ({record.pageCount == null ? 'Chưa ghi số trang' : `${record.pageCount} trang`})
+            Người phụ trách: <span>{record.receiverOrAuthor}</span> - ({record.pageCount == null ? 'Chưa ghi số trang' : `${record.pageCount} trang`})
           </div>
         </div>
       ),
@@ -547,7 +547,7 @@ export const DocumentArchivesModule: React.FC = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>
-                    {selectedRecord.bookNumber} · [{selectedRecord.originalCode}]
+                    {selectedRecord.bookNumber} - [{selectedRecord.originalCode}]
                   </div>
                   <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                     {selectedRecord.subject}
@@ -625,7 +625,7 @@ export const DocumentArchivesModule: React.FC = () => {
                   <FilePdfOutlined style={{ color: '#DC2626', fontSize: 22 }} />
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedRecord.fileNodeId ? selectedRecord.fileScan : 'Chưa có tệp scan gốc được lưu'}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{selectedRecord.fileNodeId ? `Dung lượng: ${selectedRecord.fileSize}` : 'Có thể bổ sung tệp gốc qua Chỉnh sửa hồ sơ.'} · Chữ ký số chưa kiểm thực</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>{selectedRecord.fileNodeId ? `Dung lượng: ${selectedRecord.fileSize}` : 'Có thể bổ sung tệp gốc qua Chỉnh sửa hồ sơ.'} - Chữ ký số chưa kiểm thực</div>
                   </div>
                 </div>
                 <Button icon={<DownloadOutlined />} onClick={() => handleDownloadOriginal(selectedRecord)}>
@@ -654,7 +654,7 @@ export const DocumentArchivesModule: React.FC = () => {
               </Button>
             </div>
             {selectedRecord.forwardNote && <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>Ghi nhận chuyển xử lý: {selectedRecord.forwardNote}</div>}
-            {!!selectedRecord.history?.length && <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}><div style={{ fontWeight: 400, marginBottom: 8 }}>Lịch sử xử lý đã ghi nhận</div>{selectedRecord.history.map((entry, index) => <div key={`${entry.at}-${index}`} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', padding: '5px 0' }}>{new Date(entry.at).toLocaleString('vi-VN')} · {entry.actor} · {entry.status}{entry.receiverOrAuthor ? ` · ${entry.receiverOrAuthor}` : ''}</div>)}</div>}
+            {!!selectedRecord.history?.length && <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}><div style={{ fontWeight: 400, marginBottom: 8 }}>Lịch sử xử lý đã ghi nhận</div>{selectedRecord.history.map((entry, index) => <div key={`${entry.at}-${index}`} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', padding: '5px 0' }}>{new Date(entry.at).toLocaleString('vi-VN')} - {entry.actor} - {entry.status}{entry.receiverOrAuthor ? ` - ${entry.receiverOrAuthor}` : ''}</div>)}</div>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button onClick={() => { setEditingRecord(selectedRecord); setScanFile(null); setUploadedScan(null); setFileInputKey((value) => value + 1); form.resetFields(); form.setFieldsValue(selectedRecord); setModalOpen(true); }}>Chỉnh sửa hồ sơ</Button>
               <Button icon={<PaperClipOutlined />} onClick={async () => { try { await navigator.clipboard.writeText(`${selectedRecord.bookNumber} | ${selectedRecord.originalCode}\n${selectedRecord.subject}\nNgười xử lý: ${selectedRecord.receiverOrAuthor}\nTrạng thái: ${displayStatus(selectedRecord)}`); message.success('Đã sao chép trích yếu hồ sơ.'); } catch { message.error('Trình duyệt chưa cho phép sao chép vào bộ nhớ tạm.'); } }}>Sao chép trích yếu</Button>

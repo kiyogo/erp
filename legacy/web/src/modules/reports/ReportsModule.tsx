@@ -275,7 +275,7 @@ export const ReportsModule: React.FC = () => {
       render: (_: any, record: EnterpriseReportItem) => (
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.title}</div>
-          <div style={{ fontSize: 11.5, color: '#009688' }}>Phân hệ: {record.type} · Dung lượng: {record.fileSize}</div>
+          <div style={{ fontSize: 11.5, color: '#009688' }}>Phân hệ: {record.type} - Dung lượng: {record.fileSize}</div>
         </div>
       ),
     },
@@ -541,10 +541,10 @@ export const ReportsModule: React.FC = () => {
                 <Tag color="success">{selectedReport.status}</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Kỳ báo cáo: <span>{selectedReport.period}</span> · Người lập: <span>{selectedReport.author}</span>
+                Kỳ báo cáo: <span>{selectedReport.period}</span> - Người lập: <span>{selectedReport.author}</span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                Nguồn: <span>{selectedReport.sourceLabel || 'Không lưu nguồn'}</span> · Hồ sơ trong kỳ: <span>{selectedReport.rowCount ?? '-'}</span> · Tệp đã lưu: <span>{selectedReport.files?.length ?? 0}</span>
+                Nguồn: <span>{selectedReport.sourceLabel || 'Không lưu nguồn'}</span> - Hồ sơ trong kỳ: <span>{selectedReport.rowCount ?? '-'}</span> - Tệp đã lưu: <span>{selectedReport.files?.length ?? 0}</span>
               </div>
             </div>
 

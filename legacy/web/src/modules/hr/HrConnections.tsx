@@ -47,7 +47,7 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
     if(!selected||!data||!partner||!file||busy)return;
     if(xml&&file.size>1048576){setNotice('XML không vượt quá 1 MB.');return;}
     if(!file.size||file.size>10485760){setNotice('Tệp phải có dữ liệu và không vượt quá 10 MB.');return;}
-    if(!checkOnly&&(!verified||!window.confirm('Gửi '+file.name+' cho '+partner+' · đơn vị '+data.company+' · hồ sơ '+selected.code+'? Kiểm tra đúng người và chữ ký trước khi gửi.')))return;
+    if(!checkOnly&&(!verified||!window.confirm('Gửi '+file.name+' cho '+partner+' - đơn vị '+data.company+' - hồ sơ '+selected.code+'? Kiểm tra đúng người và chữ ký trước khi gửi.')))return;
     setBusy(true);
     try{
       const bytes=new Uint8Array(await file.arrayBuffer());
@@ -58,7 +58,7 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
       if(checkOnly){
         if(response.verified!==true)throw Error();
         setVerified(true);
-        setNotice('Chữ ký '+(xml?'XML':'CMS')+' hợp lệ theo cấu hình nội bộ · Hết hạn '+new Date(response.expires).toLocaleDateString('vi-VN')+' · SHA-256 '+response.fingerprint);
+        setNotice('Chữ ký '+(xml?'XML':'CMS')+' hợp lệ theo cấu hình nội bộ - Hết hạn '+new Date(response.expires).toLocaleDateString('vi-VN')+' - SHA-256 '+response.fingerprint);
         return;
       }
       setRecord('');setFile(undefined);setVerified(false);
@@ -75,20 +75,20 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
     <summary>{filings?'Kết nối BHXH và biên nhận':'Đồng bộ từ website tuyển dụng'}</summary>
     <Button disabled={busy} onClick={()=>void refresh()}>Kiểm tra đầu nối</Button>
     <p role="status" style={{overflowWrap:"anywhere"}}>{notice}</p>
-    {data&&<><p>Đơn vị {data.company} · {providers.map(p=>p.id+' ('+p.protocol+')').join(', ')||'Chưa cấu hình đối tác'}</p>
+    {data&&<><p>Đơn vị {data.company} - {providers.map(p=>p.id+' ('+p.protocol+')').join(', ')||'Chưa cấu hình đối tác'}</p>
     {!filings&&providers.length>0&&<div style={{display:'grid',gap:8,marginBottom:12}}>
       {providers.map(p=><div key={p.id} style={{overflowWrap:'anywhere'}}>
-        <b>{p.id}</b> · {p.protocol==='topcv'?'TopCV SRP · Secret-Key':p.protocol==='indeed'?'Indeed Apply · X-Indeed-Signature':p.protocol==='linkedin'?'LinkedIn Apply Connect · X-LI-Signature':'KIYOVN · HMAC-SHA256'}
+        <b>{p.id}</b> - {p.protocol==='topcv'?'TopCV SRP - Secret-Key':p.protocol==='indeed'?'Indeed Apply - X-Indeed-Signature':p.protocol==='linkedin'?'LinkedIn Apply Connect - X-LI-Signature':'KIYOVN - HMAC-SHA256'}
         <div>Đường dẫn nhận CV trên máy chủ API <code>/api/v1/hr-bridge/apply/{p.id}</code></div>
       </div>)}
     </div>}
-    {filings&&<p>Định dạng nội bộ KIYOVN · {xml?'XMLDSig với USB Token hoặc HSM':'CMS đính kèm'}. Đây là bước kiểm tra nội bộ trước khi chuyển qua đối tác.</p>}
+    {filings&&<p>Định dạng nội bộ KIYOVN - {xml?'XMLDSig với USB Token hoặc HSM':'CMS đính kèm'}. Đây là bước kiểm tra nội bộ trước khi chuyển qua đối tác.</p>}
     {filings&&<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
       <select aria-label="Đầu nối BHXH" disabled={busy} value={partner} onChange={e=>{setPartner(e.target.value);setVerified(false);setNotice('');setFile(undefined);}}>
-        <option value="">Chọn đầu nối</option>{providers.map(p=><option key={p.id} disabled={!p.canVerify} value={p.id}>{p.id} · {p.format==='xml'?'XML':'CMS'}{!p.canVerify?' (chưa cấu hình chứng thư)':p.enabled?'':' (chỉ kiểm tra)'}</option>)}
+        <option value="">Chọn đầu nối</option>{providers.map(p=><option key={p.id} disabled={!p.canVerify} value={p.id}>{p.id} - {p.format==='xml'?'XML':'CMS'}{!p.canVerify?' (chưa cấu hình chứng thư)':p.enabled?'':' (chỉ kiểm tra)'}</option>)}
       </select>
       <select aria-label="Hồ sơ BHXH" disabled={busy} value={record} onChange={e=>{setRecord(e.target.value);setFile(undefined);setVerified(false);setNotice('');}}>
-        <option value="">Chọn hồ sơ</option>{filings.map(f=><option key={f.scope+':'+f.ref} value={f.scope+':'+f.ref}>{f.scope} · {f.code}</option>)}
+        <option value="">Chọn hồ sơ</option>{filings.map(f=><option key={f.scope+':'+f.ref} value={f.scope+':'+f.ref}>{f.scope} - {f.code}</option>)}
       </select>
       <Button disabled={busy||!selected||!partner} onClick={()=>void prepare()}>Tải bản để ký</Button>
       <label>Tệp {xml?'XML':'CMS'} đã ký <input accept={xml?'.xml':'.p7m,.cms,.der'} key={record+partner} disabled={busy||!record||!partner} type="file" onChange={e=>{setFile(e.target.files?.[0]);setVerified(false);setNotice('');}}/></label>
@@ -97,7 +97,7 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
     </div>}
     <p>Giao dịch gần nhất (tối đa 1.000 giao dịch cho cả hai nhóm)</p>
     <div style={{maxHeight:240,overflow:'auto'}}>{events.map(e=><div key={e.partner+'/'+e.event}>
-      {new Date(e.at).toLocaleString('vi-VN')} · {e.partner} · {e.code} · {labels[e.state]||e.state} · {e.receipt||e.event}
+      {new Date(e.at).toLocaleString('vi-VN')} - {e.partner} - {e.code} - {labels[e.state]||e.state} - {e.receipt||e.event}
     </div>)}</div></>}
   </details>;
 }

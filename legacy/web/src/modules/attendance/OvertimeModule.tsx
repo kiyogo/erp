@@ -157,7 +157,7 @@ export const OvertimeModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-            Mã: <code>{record.empCode}</code> · {record.department}
+            Mã: <code>{record.empCode}</code> - {record.department}
           </div>
         </div>
       ),
@@ -460,7 +460,7 @@ export const OvertimeModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {selectedRecord.position} · {selectedRecord.department} (Mã: {selectedRecord.empCode})
+                {selectedRecord.position} - {selectedRecord.department} (Mã: {selectedRecord.empCode})
               </div>
             </div>
 

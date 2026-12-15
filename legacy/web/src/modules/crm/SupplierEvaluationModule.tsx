@@ -169,9 +169,9 @@ export const SupplierEvaluationModule: React.FC = () => {
       width: 250,
       render: (_: any, record: EnterpriseSupplierEval) => (
         <div style={{ fontSize: 12 }}>
-          <span>CL: <span style={{ color: '#16A34A' }}>{record.qualityScore}</span>/40</span> ·{' '}
-          <span>TĐ: <span style={{ color: '#009688' }}>{record.deliveryScore}</span>/30</span> ·{' '}
-          <span>Giá: <span style={{ color: '#D97706' }}>{record.priceScore}</span>/20</span> ·{' '}
+          <span>CL: <span style={{ color: '#16A34A' }}>{record.qualityScore}</span>/40</span> -{' '}
+          <span>TĐ: <span style={{ color: '#009688' }}>{record.deliveryScore}</span>/30</span> -{' '}
+          <span>Giá: <span style={{ color: '#D97706' }}>{record.priceScore}</span>/20</span> -{' '}
           <span>DV: <span style={{ color: '#7C3AED' }}>{record.serviceScore}</span>/10</span>
         </div>
       ),
@@ -417,7 +417,7 @@ export const SupplierEvaluationModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Lĩnh vực: {selectedEval.category} · Kỳ đánh giá: {selectedEval.evalPeriod}
+                Lĩnh vực: {selectedEval.category} - Kỳ đánh giá: {selectedEval.evalPeriod}
               </div>
             </div>
 

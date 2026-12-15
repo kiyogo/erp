@@ -63,7 +63,7 @@ export const CasualIncomeModule: React.FC = () => {
 
   const columns = [
     { title: 'Ngày chi trả', dataIndex: 'paymentDate', key: 'paymentDate' },
-    { title: 'Người nhận', key: 'payee', render: (_: unknown, row: CasualIncomeRecord) => <div><div>{row.payeeName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.taxCode || row.identityNumber || 'Chưa có mã số thuế'} · {row.residency === 'resident' ? 'Cư trú' : 'Không cư trú'}</div></div> },
+    { title: 'Người nhận', key: 'payee', render: (_: unknown, row: CasualIncomeRecord) => <div><div>{row.payeeName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.taxCode || row.identityNumber || 'Chưa có mã số thuế'} - {row.residency === 'resident' ? 'Cư trú' : 'Không cư trú'}</div></div> },
     { title: 'Nội dung', dataIndex: 'description', key: 'description' },
     { title: 'Số tiền', dataIndex: 'amount', key: 'amount', render: money },
     { title: 'Thuế khấu trừ', key: 'tax', render: (_: unknown, row: CasualIncomeRecord) => <div>{money(row.tax)}<div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.basis}</div></div> },
@@ -77,7 +77,7 @@ export const CasualIncomeModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 14 }}>
         {months.map((item) => (
           <div key={item.month} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '10px 14px', fontSize: 12.5 }}>
-            <div style={{ color: 'var(--text-muted, #64748B)' }}>Tháng {item.month.slice(5)}/{item.month.slice(0, 4)} · {item.payments} lần</div>
+            <div style={{ color: 'var(--text-muted, #64748B)' }}>Tháng {item.month.slice(5)}/{item.month.slice(0, 4)} - {item.payments} lần</div>
             <div>Đã trả {money(item.amount)}</div>
             <div style={{ color: '#0F766E' }}>Thuế khấu trừ {money(item.tax)}</div>
           </div>
@@ -127,7 +127,7 @@ export const CasualIncomeModule: React.FC = () => {
           {preview && (
             <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, fontSize: 12.5, marginTop: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span>{preview.basis}</span>
-              <span>Thuế khấu trừ: {money(preview.tax)} · Thực chi: {money(preview.netPayment)}</span>
+              <span>Thuế khấu trừ: {money(preview.tax)} - Thực chi: {money(preview.netPayment)}</span>
               <span style={{ color: 'var(--text-muted, #64748B)' }}>Bút toán gợi ý: {preview.journal.map((line) => `${line.debit ? 'Nợ' : 'Có'} ${line.account} ${money(line.debit || line.credit)}`).join('; ')}</span>
               {preview.warnings.map((warning) => <span key={warning} style={{ color: '#B45309' }}>{warning}</span>)}
             </div>

@@ -460,7 +460,7 @@ export const EmployeeFilesModule: React.FC = () => {
           </Form.Item>
           <div style={{ marginTop: -12, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Button icon={<UploadOutlined />} onClick={() => setFilePickerOpen(true)}>Chọn tệp</Button>
-            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedUploadFile ? `${selectedUploadFile.name} · ${formatStoredSize(selectedUploadFile.size)}` : 'Chưa chọn tệp từ thiết bị'}</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedUploadFile ? `${selectedUploadFile.name} - ${formatStoredSize(selectedUploadFile.size)}` : 'Chưa chọn tệp từ thiết bị'}</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

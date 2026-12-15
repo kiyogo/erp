@@ -512,7 +512,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
                       style={{ width: '100%' }}
                       options={catalogItems.map((it) => ({
                         value: String(it.sku || it.key),
-                        label: `${it.sku || ''} · ${it.name || ''}`,
+                        label: `${it.sku || ''} - ${it.name || ''}`,
                       }))}
                       onChange={(skuVal: string) => {
                         const hit = catalogItems.find((it) => String(it.sku || it.key) === skuVal);
@@ -612,7 +612,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
                   </div>
                   <img src={qrDataUrl} alt="VietQR thanh toán POS" style={{ width: 164, height: 164, borderRadius: 4 }} />
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', textAlign: 'center' }}>
-                    {selectedBank ? `${selectedBank.bankName} · ${selectedBank.accountNumber}` : 'Tài khoản nhận tiền doanh nghiệp'}
+                    {selectedBank ? `${selectedBank.bankName} - ${selectedBank.accountNumber}` : 'Tài khoản nhận tiền doanh nghiệp'}
                   </div>
                   <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{fmtVnd(cartTotal)}</div>
                 </div>
@@ -712,7 +712,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
         </Modal>
 
         <Modal
-          title={`Đóng ca và kiểm két · ${closeShiftTarget?.shiftCode || ''}`}
+          title={`Đóng ca và kiểm két - ${closeShiftTarget?.shiftCode || ''}`}
           open={Boolean(closeShiftTarget)}
           onCancel={() => setCloseShiftTarget(null)}
           footer={null}
@@ -865,7 +865,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
                 <div>
                   <div>{row.productName}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                    {row.customerName}{row.customerPhone ? ` · ${row.customerPhone}` : ''}{row.serialNumber ? ` · SN: ${row.serialNumber}` : ''}
+                    {row.customerName}{row.customerPhone ? ` - ${row.customerPhone}` : ''}{row.serialNumber ? ` - SN: ${row.serialNumber}` : ''}
                   </div>
                 </div>
               ),
@@ -981,7 +981,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
       </Modal>
 
       <Modal
-        title={`Xử lý phiếu bảo hành · ${actionTicket?.ticketCode || ''}`}
+        title={`Xử lý phiếu bảo hành - ${actionTicket?.ticketCode || ''}`}
         open={Boolean(actionTicket)}
         onCancel={() => setActionTicket(null)}
         footer={null}
@@ -992,8 +992,8 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
             <Alert
               type="info"
               showIcon
-              message={`${actionTicket.productName} · Khách hàng: ${actionTicket.customerName}`}
-              description={`Trạng thái hiện tại: ${actionTicket.status}${actionTicket.serialNumber ? ` · Serial: ${actionTicket.serialNumber}` : ''}${actionTicket.serialVerified ? ' (Đã xác minh)' : ''}`}
+              message={`${actionTicket.productName} - Khách hàng: ${actionTicket.customerName}`}
+              description={`Trạng thái hiện tại: ${actionTicket.status}${actionTicket.serialNumber ? ` - Serial: ${actionTicket.serialNumber}` : ''}${actionTicket.serialVerified ? ' (Đã xác minh)' : ''}`}
             />
 
             <div>
@@ -1081,7 +1081,7 @@ export const PosAndWarrantyRmaPanel: React.FC<{ mode: 'pos' | 'rma' }> = ({ mode
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Nhật ký xử lý gần nhất:</div>
                 {actionTicket.history.slice(-5).map((h: any, idx: number) => (
                   <div key={idx} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>
-                    {String(h.at || '').slice(0, 16)} · {h.actor} · {h.note || h.action}
+                    {String(h.at || '').slice(0, 16)} - {h.actor} - {h.note || h.action}
                   </div>
                 ))}
               </div>

@@ -368,7 +368,7 @@ export const WorkflowsModule: React.FC = () => {
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.workflowName}</span>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{r.description}</div>
                   <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-                    Phạm vi: <span>{r.scope}</span> · Người thiết kế: <em>{r.createdBy}</em>
+                    Phạm vi: <span>{r.scope}</span> - Người thiết kế: <em>{r.createdBy}</em>
                   </div>
                 </div>
               ),
@@ -506,7 +506,7 @@ export const WorkflowsModule: React.FC = () => {
                     value={approverId || undefined}
                     onChange={(value: string) => setAssignedApproverIds((ids) => ids.map((id, itemIndex) => itemIndex === index ? value : id))}
                     placeholder="Chọn tài khoản phê duyệt"
-                    options={approvers.map((person) => ({ value: person.id, label: `${person.name} · ${person.role}` }))}
+                    options={approvers.map((person) => ({ value: person.id, label: `${person.name} - ${person.role}` }))}
                     disabled={!approvers.length}
                   />
                   <Select
@@ -640,7 +640,7 @@ export const WorkflowsModule: React.FC = () => {
                 <Tag color={detailItem.status === 'Đang áp dụng' ? 'success' : 'default'}>{detailItem.status}</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phân nhóm: <span>{detailItem.category}</span> · Phiên bản: <span>{detailItem.version}</span>
+                Phân nhóm: <span>{detailItem.category}</span> - Phiên bản: <span>{detailItem.version}</span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 4 }}>
                 {detailItem.description}

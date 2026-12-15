@@ -266,7 +266,7 @@ export const DocumentOverviewModule: React.FC = () => {
                     {item.title}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                    Nguồn: <span>{item.issuingDept}</span> · Phụ trách: <span>{item.signer}</span> ({item.issuedDate})
+                    Nguồn: <span>{item.issuingDept}</span> - Phụ trách: <span>{item.signer}</span> ({item.issuedDate})
                   </div>
                 </div>
 
@@ -357,7 +357,7 @@ export const DocumentOverviewModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phân loại: <span>{detailItem.docType}</span> · Mức độ: <span>{detailItem.securityLevel}</span>
+                Phân loại: <span>{detailItem.docType}</span> - Mức độ: <span>{detailItem.securityLevel}</span>
               </div>
             </div>
 
@@ -396,7 +396,7 @@ export const DocumentOverviewModule: React.FC = () => {
                   <FilePdfOutlined style={{ color: '#DC2626', fontSize: 22 }} />
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{detailItem.fileName}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Bản ghi liên kết: {detailItem.fileCount} · Dung lượng: {detailItem.fileSize}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Bản ghi liên kết: {detailItem.fileCount} - Dung lượng: {detailItem.fileSize}</div>
                   </div>
                 </div>
                 <Button icon={<DownloadOutlined />} onClick={() => exportRecordToPdf(`Van_ban_${detailItem.docNumber || detailItem.key}`, `THONG TIN VAN BAN ${detailItem.docNumber}`, [['Tiêu đề', detailItem.title], ['Loại', detailItem.docType], ['Đơn vị ban hành', detailItem.issuingDept], ['Người ký', detailItem.signer], ['Chức vụ người ký', detailItem.signerRole], ['Ngày ban hành', detailItem.issuedDate], ['Ngày hiệu lực', detailItem.effectiveDate], ['Mức bảo mật', detailItem.securityLevel], ['Trạng thái', detailItem.status], ['Tệp đính kèm', `${detailItem.fileName} (${detailItem.fileSize})`], ['Tóm tắt', detailItem.summary]])}>

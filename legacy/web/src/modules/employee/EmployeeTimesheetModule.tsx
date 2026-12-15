@@ -222,7 +222,7 @@ export const EmployeeTimesheetModule: React.FC = () => {
           <div>
             <div style={{ fontSize: 18, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{currentTime}</div>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', display: 'flex', alignItems: 'center', gap: 4 }}>
-              <EnvironmentOutlined style={{ color: '#009688' }} /> Chấm công trực tuyến · Chưa xác minh vị trí
+              <EnvironmentOutlined style={{ color: '#009688' }} /> Chấm công trực tuyến - Chưa xác minh vị trí
             </div>
           </div>
         </div>

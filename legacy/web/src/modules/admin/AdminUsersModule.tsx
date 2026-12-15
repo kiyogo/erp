@@ -576,7 +576,7 @@ export const AdminUsersModule: React.FC = () => {
                 <Select
                   allowClear
                   placeholder="Không gán vai trò nghiệp vụ"
-                  options={businessRoles.map((item) => ({ label: `${item.name} · ${item.roleCode}${item.status === 'Kích hoạt' ? '' : ' · tạm khóa'}`, value: item.roleCode }))}
+                  options={businessRoles.map((item) => ({ label: `${item.name} - ${item.roleCode}${item.status === 'Kích hoạt' ? '' : ' - tạm khóa'}`, value: item.roleCode }))}
                 />
               </Form.Item>
               <Form.Item name="email" label="Email công ty" rules={[{ required: true, type: 'email' }]}>
@@ -700,7 +700,7 @@ export const AdminUsersModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phòng ban: <span>{selectedUser.department}</span> · Vai trò: <span>{selectedUser.role}</span>
+                Phòng ban: <span>{selectedUser.department}</span> - Vai trò: <span>{selectedUser.role}</span>
               </div>
             </div>
 

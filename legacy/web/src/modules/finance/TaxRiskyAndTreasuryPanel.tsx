@@ -109,7 +109,7 @@ export const TaxRiskyAndTreasuryPanel: React.FC<{ mode: 'treasury' | 'riskyScan'
             columns={[
               { title: 'Số CT', dataIndex: 'voucherCode', key: 'voucherCode', width: 150 },
               { title: 'Ngày nộp', dataIndex: 'paymentDate', key: 'paymentDate', width: 105 },
-              { title: 'Chương / Tiểu mục', key: 'nsnn', width: 150, render: (_: unknown, r: any) => <Tag color="cyan">{`C.${r.chapter} · TM.${r.subItem}`}</Tag> },
+              { title: 'Chương / Tiểu mục', key: 'nsnn', width: 150, render: (_: unknown, r: any) => <Tag color="cyan">{`C.${r.chapter} - TM.${r.subItem}`}</Tag> },
               { title: 'Nội dung sắc thuế', dataIndex: 'subItemLabel', key: 'subItemLabel' },
               { title: 'Kỳ thuế', dataIndex: 'taxPeriod', key: 'taxPeriod', width: 95 },
               { title: 'Định khoản', key: 'gl', width: 130, render: (_: unknown, r: any) => `Nợ ${r.taxAccount} / Có ${r.creditAccount}` },
@@ -138,7 +138,7 @@ export const TaxRiskyAndTreasuryPanel: React.FC<{ mode: 'treasury' | 'riskyScan'
                   }}
                   options={subItems.map((s) => ({
                     value: s.subItem,
-                    label: `${s.subItem} · ${s.label} (TK ${s.account})`,
+                    label: `${s.subItem} - ${s.label} (TK ${s.account})`,
                   }))}
                 />
               </div>
@@ -307,7 +307,7 @@ export const TaxRiskyAndTreasuryPanel: React.FC<{ mode: 'treasury' | 'riskyScan'
               ? `Phát hiện ${exposure.matchedCount} chứng từ hoặc hóa đơn đầu vào liên quan tới NCC thuộc danh sách theo dõi rủi ro`
               : `Chưa phát hiện chứng từ mua hàng hoặc HĐĐT đầu vào nào trùng MST/tên với ${exposure.riskyCount} hồ sơ NCC đang theo dõi`
           }
-          description={`Tổng giá trị giao dịch liên quan: ${fmtVnd(exposure.totalExposureVnd)} · Thuế GTGT cần rà soát điều kiện khấu trừ: ${fmtVnd(exposure.totalVatAtRiskVnd)}.`}
+          description={`Tổng giá trị giao dịch liên quan: ${fmtVnd(exposure.totalExposureVnd)} - Thuế GTGT cần rà soát điều kiện khấu trừ: ${fmtVnd(exposure.totalVatAtRiskVnd)}.`}
         />
       )}
 

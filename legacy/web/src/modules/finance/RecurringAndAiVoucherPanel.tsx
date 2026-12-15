@@ -447,7 +447,7 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
       </div>
 
       <Modal
-        title={assetActionModal?.actionType === 'revalue' ? `Đánh giá lại TSCĐ (TK 412) · ${assetActionModal.asset.code || ''}` : `Chuyển TSCĐ thuê tài chính (TK 212 sang 211) · ${assetActionModal?.asset.code || ''}`}
+        title={assetActionModal?.actionType === 'revalue' ? `Đánh giá lại TSCĐ (TK 412) - ${assetActionModal.asset.code || ''}` : `Chuyển TSCĐ thuê tài chính (TK 212 sang 211) - ${assetActionModal?.asset.code || ''}`}
         open={Boolean(assetActionModal)}
         onCancel={() => setAssetActionModal(null)}
         footer={null}

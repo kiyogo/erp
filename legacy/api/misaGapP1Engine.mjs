@@ -421,7 +421,7 @@ export function computeElevenPointAuditReport({
         pettyNet < 0n
           ? `Quỹ tiền mặt âm ${Number(pettyNet).toLocaleString('vi-VN')} đ; ${pendingCash.length} phiếu thu chi chưa hoàn tất.`
           : `Đã rà soát ${periodCash.length} phiếu thu chi và ${bankAccounts.length} tài khoản ngân hàng (${pendingCash.length} phiếu chờ duyệt).`,
-      samples: pendingCash.slice(0, 5).map((c) => ({ ref: c.code || c.id, detail: `${c.type} ${Number(c.amount || 0).toLocaleString('vi-VN')} đ · ${c.status}` })),
+      samples: pendingCash.slice(0, 5).map((c) => ({ ref: c.code || c.id, detail: `${c.type} ${Number(c.amount || 0).toLocaleString('vi-VN')} đ - ${c.status}` })),
     },
     {
       groupNo: 3,
@@ -487,7 +487,7 @@ export function computeElevenPointAuditReport({
       status: salesWithoutInvoice.length > 0 ? 'warn' : 'passed',
       issueCount: salesWithoutInvoice.length,
       summary: `${periodSales.length} chứng từ bán hàng, ${periodInvIssues.length} phiếu xuất kho, ${periodOutInv.length} HĐĐT đã phát hành (${salesWithoutInvoice.length} chứng từ bán hàng chưa gắn số hóa đơn).`,
-      samples: salesWithoutInvoice.slice(0, 5).map((d) => ({ ref: d.code, detail: `${d.partnerName} · ${Number(d.amount || 0).toLocaleString('vi-VN')} đ chưa gắn số HĐ` })),
+      samples: salesWithoutInvoice.slice(0, 5).map((d) => ({ ref: d.code, detail: `${d.partnerName} - ${Number(d.amount || 0).toLocaleString('vi-VN')} đ chưa gắn số HĐ` })),
     },
     {
       groupNo: 9,
@@ -504,7 +504,7 @@ export function computeElevenPointAuditReport({
       title: '10. Kiểm tra Bảng cân đối phát sinh (Tổng Nợ = Tổng Có)',
       status: trialBalanceDiff !== 0n ? 'error' : 'passed',
       issueCount: trialBalanceDiff !== 0n ? 1 : 0,
-      summary: `Tổng phát sinh Nợ: ${Number(totalGlDebit).toLocaleString('vi-VN')} đ · Tổng phát sinh Có: ${Number(totalGlCredit).toLocaleString('vi-VN')} đ · Chênh lệch: ${Number(trialBalanceDiff).toLocaleString('vi-VN')} đ.`,
+      summary: `Tổng phát sinh Nợ: ${Number(totalGlDebit).toLocaleString('vi-VN')} đ - Tổng phát sinh Có: ${Number(totalGlCredit).toLocaleString('vi-VN')} đ - Chênh lệch: ${Number(trialBalanceDiff).toLocaleString('vi-VN')} đ.`,
       samples: trialBalanceDiff !== 0n ? [{ ref: 'F01-CDPS', detail: `Lệch cân đối phát sinh ${Number(trialBalanceDiff).toLocaleString('vi-VN')} đ` }] : [],
     },
     {

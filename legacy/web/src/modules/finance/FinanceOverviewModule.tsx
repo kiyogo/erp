@@ -165,7 +165,7 @@ export const FinanceOverviewModule: React.FC = () => {
       {loading ? <div role="status">Đang cập nhật dữ liệu tài chính…</div> : loadFailed ?
         <div role="alert">Không tải được số liệu. Kiểm tra lại kỳ đã chọn hoặc bấm Làm mới.</div> : <>
       <div style={{ marginBottom: 12, fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-        Cập nhật lúc {updatedAt} · Thu chi theo kỳ đã chọn · Công nợ và tồn kho hiện tại
+        Cập nhật lúc {updatedAt} - Thu chi theo kỳ đã chọn - Công nợ và tồn kho hiện tại
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 12, marginBottom: 18 }}>
         {[
@@ -176,7 +176,7 @@ export const FinanceOverviewModule: React.FC = () => {
             style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'var(--text-primary, #0F172A)', padding: 16, borderRadius: 8, background: 'var(--bg-surface, #FFF)', border: '1px solid var(--border-color, #E2E8F0)' }}>
             <span>{label}</span>
             <strong style={{ display: 'block', fontSize: 20, margin: '6px 0', color: late > 0 ? '#B45309' : 'inherit' }}>{formatMoney(late)}</strong>
-            <span>{total > 0 ? (late / total).toLocaleString('vi-VN', { style: 'percent', maximumFractionDigits: 2 }) + ' số dư' : 'Không có dư nợ'} · Xem đối chiếu</span>
+            <span>{total > 0 ? (late / total).toLocaleString('vi-VN', { style: 'percent', maximumFractionDigits: 2 }) + ' số dư' : 'Không có dư nợ'} - Xem đối chiếu</span>
           </button>
         ))}
       </div>
@@ -250,7 +250,7 @@ export const FinanceOverviewModule: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, monthlyCash.length)}, minmax(20px, 1fr))`, alignItems: 'end', gap: 8, height: 180, borderBottom: '1px solid #CBD5E1', paddingTop: 12 }}>
             {monthlyCash.map(month => {
               const ceiling = Math.max(1, ...monthlyCash.flatMap(item => [item.income, item.expense]));
-              return <div key={month.label} title={`${month.label}: Thu ${formatMoney(month.income)} · Chi ${formatMoney(month.expense)}`} style={{ height: '100%', display: 'flex', alignItems: 'end', justifyContent: 'center', gap: 3 }}>
+              return <div key={month.label} title={`${month.label}: Thu ${formatMoney(month.income)} - Chi ${formatMoney(month.expense)}`} style={{ height: '100%', display: 'flex', alignItems: 'end', justifyContent: 'center', gap: 3 }}>
                 <div style={{ width: '38%', minHeight: month.income ? 2 : 0, height: `${month.income / ceiling * 100}%`, background: '#10B981', borderRadius: '3px 3px 0 0' }} />
                 <div style={{ width: '38%', minHeight: month.expense ? 2 : 0, height: `${month.expense / ceiling * 100}%`, background: '#FB923C', borderRadius: '3px 3px 0 0' }} />
               </div>;
@@ -262,7 +262,7 @@ export const FinanceOverviewModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Hàng hóa tồn kho</div>
           <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>{inventoryFailed ? 'Chưa tải được tồn kho' : formatMoney(inventoryValue)}</div>
-          {inventoryRows.slice(0, 5).map(item => <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontSize: 12 }}><span>{item.name}</span><span>{Number(item.stockQty).toLocaleString('vi-VN')} · {formatMoney(item.value)}</span></div>)}
+          {inventoryRows.slice(0, 5).map(item => <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)', fontSize: 12 }}><span>{item.name}</span><span>{Number(item.stockQty).toLocaleString('vi-VN')} - {formatMoney(item.value)}</span></div>)}
           {!inventoryFailed && !inventoryRows.length && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Chưa có hàng tồn kho.</div>}
           <Button type="link" onClick={() => navigate('/admin/finance/inventory')} style={{ paddingLeft: 0, marginTop: 8 }}>Mở kho hàng</Button>
         </div>

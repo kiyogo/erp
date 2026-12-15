@@ -353,7 +353,7 @@ const FinanceInvoiceRegister: React.FC<{ typeFilterDefault: InvoiceTypeFilter }>
             <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
               <div style={{ fontSize: 13, color: '#009688' }}>{selectedInvoice.code}</div>
               <div style={{ fontSize: 17, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{selectedInvoice.partnerName}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Ngày: {selectedInvoice.documentDate} · MST: {selectedInvoice.taxCode || 'Chưa nhập'}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>Ngày: {selectedInvoice.documentDate} - MST: {selectedInvoice.taxCode || 'Chưa nhập'}</div>
               <DocumentLinesLink document={selectedInvoice} onOpen={setLinesTarget} />
             </div>
             <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>

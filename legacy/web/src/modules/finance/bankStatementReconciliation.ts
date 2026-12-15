@@ -127,7 +127,7 @@ export function summarizeBankStatementReconciliation(
   if (!eligibleLines.length) status = 'Không có dòng đủ điều kiện';
   else if (unmatchedLines.length || outstandingVouchers.length) status = 'Còn giao dịch chưa khớp';
   else if (balanceDifference !== null && Math.abs(balanceDifference) >= 0.005) status = 'Lệch số dư sao kê';
-  else if (balanceDifference === null) status = 'Đã khớp chứng từ · thiếu số dư';
+  else if (balanceDifference === null) status = 'Đã khớp chứng từ - thiếu số dư';
   return {
     matchedLineCount: matchedLines.length,
     unmatchedLineCount: unmatchedLines.length,

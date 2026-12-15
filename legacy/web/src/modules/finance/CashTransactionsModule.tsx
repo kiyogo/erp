@@ -445,14 +445,14 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           || (type === 'Thu' ? contactHasRole(contact, 'customer') : contactHasRole(contact, 'supplier'))
           || contact.key === editingContactId)
         .map(contact => ({
-          label: `${contactRoles(contact).map(roleLabel).join(', ')} · ${contact.name} (${contact.code})`,
+          label: `${contactRoles(contact).map(roleLabel).join(', ')} - ${contact.name} (${contact.code})`,
           value: `contact:${contact.key}`,
         })),
       ...employees.map(employee => ({
-        label: `Nhân viên · ${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`,
+        label: `Nhân viên - ${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`,
         value: `employee:${employee.id}`,
       })),
-      { label: 'Khác · Nhập tên người nộp hoặc nhận', value: 'other' },
+      { label: 'Khác - Nhập tên người nộp hoặc nhận', value: 'other' },
     ];
     if (partyRefValue && partyRefValue !== 'other' && !opts.some(opt => opt.value === partyRefValue)) {
       opts.unshift({ label: `${editingTransaction?.recipientOrPayer || partyRefValue} (hồ sơ đã lưu)`, value: partyRefValue });
@@ -805,7 +805,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     && account.status === 'Đang sử dụng'
     && !chartAccounts.some(child => child.accountingRegime === accountingRegime && child.parentCode === account.code),
   );
-  const postingAccountOptions = activePostingAccounts.map(account => ({ value: account.code, label: `${account.code} · ${account.name}` }));
+  const postingAccountOptions = activePostingAccounts.map(account => ({ value: account.code, label: `${account.code} - ${account.name}` }));
   const journalColumns = [
     { title: '#', key: 'lineNumber', width: 44, render: (_: any, record: any) => record.lineIndex + 1 },
     { title: 'Diễn giải', key: 'description', render: (_: any, record: any) => <Input aria-label={`Diễn giải hạch toán dòng ${record.lineIndex + 1}`} value={record.description} onChange={event => updateJournalLine(record.lineIndex, 'description', event.target.value)} maxLength={500} /> },
@@ -853,7 +853,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             </div>
             {isIntermediary && (
               <div>
-                <Tag color="error">Cảnh báo đỏ · Sai đối tượng (Ví / Trung gian thanh toán)</Tag>
+                <Tag color="error">Cảnh báo đỏ - Sai đối tượng (Ví / Trung gian thanh toán)</Tag>
               </div>
             )}
           </div>
@@ -964,7 +964,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           ],
         };
       }),
-      totalSummary: `Tổng thu: ${(Number(totalIn) || 0).toLocaleString('vi-VN')} ₫ · Tổng chi: ${(Number(totalOut) || 0).toLocaleString('vi-VN')} ₫ · Chênh lệch: ${(Number((totalIn - totalOut)) || 0).toLocaleString('vi-VN')} ₫`,
+      totalSummary: `Tổng thu: ${(Number(totalIn) || 0).toLocaleString('vi-VN')} ₫ - Tổng chi: ${(Number(totalOut) || 0).toLocaleString('vi-VN')} ₫ - Chênh lệch: ${(Number((totalIn - totalOut)) || 0).toLocaleString('vi-VN')} ₫`,
     });
   };
 
@@ -1629,7 +1629,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           { label: 'Ngân hàng', value: 'bank' },
           { label: 'Quỹ tiền mặt', value: 'petty' },
         ]} />
-        <Select aria-label="Tài khoản quỹ hoặc ngân hàng" value={accountFilter || undefined} onChange={value => { setAccountFilter(String(value || '')); setCurrentPage(1); }} allowClear showSearch optionFilterProp="label" placeholder="Mọi tài khoản" style={{ width: 240 }} options={cashAccounts.map(account => ({ label: `${account.name} · ${account.source === 'petty' ? 'Quỹ' : 'Ngân hàng'}`, value: account.key }))} />
+        <Select aria-label="Tài khoản quỹ hoặc ngân hàng" value={accountFilter || undefined} onChange={value => { setAccountFilter(String(value || '')); setCurrentPage(1); }} allowClear showSearch optionFilterProp="label" placeholder="Mọi tài khoản" style={{ width: 240 }} options={cashAccounts.map(account => ({ label: `${account.name} - ${account.source === 'petty' ? 'Quỹ' : 'Ngân hàng'}`, value: account.key }))} />
         <Select aria-label="Đối tượng giao dịch" value={counterpartyFilter || undefined} onChange={value => { setCounterpartyFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi đối tượng" showSearch style={{ width: 220 }} options={contacts.filter(contact => ['customer', 'supplier', 'partner'].includes(contact.type)).map(contact => ({ label: `${contact.name} (${contact.code})`, value: contact.key }))} />
         <Select aria-label="Nhân viên liên quan" value={employeeFilter || undefined} onChange={value => { setEmployeeFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi nhân viên" showSearch style={{ width: 220 }} options={employees.map(employee => ({ label: `${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`, value: employee.id }))} />
         <Select aria-label="Phòng ban" value={departmentFilter || undefined} onChange={value => { setDepartmentFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi phòng ban" showSearch style={{ width: 200 }} options={orgUnitOptions} />
@@ -1757,7 +1757,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   }}
                 />
               ) : (
-                <Select showSearch optionFilterProp="label" placeholder={activeCashAccounts.length ? 'Chọn tài khoản' : 'Chưa có tài khoản'} options={activeCashAccounts.map(account => ({ value: account.key, label: `${account.name} · ${Number(account.balance).toLocaleString('vi-VN')} ₫` }))} />
+                <Select showSearch optionFilterProp="label" placeholder={activeCashAccounts.length ? 'Chọn tài khoản' : 'Chưa có tài khoản'} options={activeCashAccounts.map(account => ({ value: account.key, label: `${account.name} - ${Number(account.balance).toLocaleString('vi-VN')} ₫` }))} />
               )}
             </Form.Item>
             <Form.Item label="Kèm theo" style={{ marginBottom: 6, gridArea: 'documents' }}><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Form.Item name="attachmentCount" style={{ flex: 1, minWidth: 0, marginBottom: 0 }}><Input type="number" min={0} step={1} placeholder="Số lượng" /></Form.Item><span style={{ whiteSpace: 'nowrap' }}>chứng từ gốc</span></div></Form.Item>
@@ -1897,7 +1897,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           </div>
 
           <div style={{ margin: '12px 0 18px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: 'var(--text-secondary, #475569)', fontSize: 13 }}><PaperClipOutlined /> <span style={{ color: 'var(--text-primary, #0F172A)' }}>Đính kèm</span><span>Dung lượng tổng tối đa 5 MB · {savedAttachments.length + attachmentFiles.length} tệp</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: 'var(--text-secondary, #475569)', fontSize: 13 }}><PaperClipOutlined /> <span style={{ color: 'var(--text-primary, #0F172A)' }}>Đính kèm</span><span>Dung lượng tổng tối đa 5 MB - {savedAttachments.length + attachmentFiles.length} tệp</span></div>
             <input ref={attachmentInputRef} type="file" multiple style={{ display: 'none' }} onChange={event => {
               const incoming = Array.from(event.target.files || []);
               const totalSize = savedAttachments.reduce((sum, file) => sum + Number(file.size || 0), 0) + attachmentFiles.reduce((sum, file) => sum + file.size, 0) + incoming.reduce((sum, file) => sum + file.size, 0);
@@ -1915,7 +1915,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             }} style={{ border: '1px dashed #D9D9D9', borderRadius: 6, padding: '16px 20px', color: 'var(--text-muted, #64748B)', cursor: 'pointer', maxWidth: 500, textAlign: 'center' }}>Kéo/thả tệp vào đây hoặc bấm để chọn</div>
             {[...savedAttachments.map(file => ({ ...file, stored: true as const, file: undefined as File | undefined })), ...attachmentFiles.map(file => ({ id: `local-${file.name}-${file.lastModified}`, name: file.name, size: file.size, stored: false as const, file }))].map(item => {
               const lastModified = item.file?.lastModified;
-              return <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 12 }}><PaperClipOutlined /><span>{item.name} · {(item.size / 1024).toFixed(0)} KB</span><Button aria-label={`Bỏ tệp ${item.name}`} onClick={() => item.stored ? setSavedAttachments(current => current.filter(file => file.id !== item.id)) : setAttachmentFiles(current => current.filter(file => !(file.name === item.name && file.lastModified === lastModified)))}>Bỏ</Button></div>;
+              return <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 12 }}><PaperClipOutlined /><span>{item.name} - {(item.size / 1024).toFixed(0)} KB</span><Button aria-label={`Bỏ tệp ${item.name}`} onClick={() => item.stored ? setSavedAttachments(current => current.filter(file => file.id !== item.id)) : setAttachmentFiles(current => current.filter(file => !(file.name === item.name && file.lastModified === lastModified)))}>Bỏ</Button></div>;
             })}
           </div>
 
@@ -1998,7 +1998,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                Ngày lập phiếu: <span style={{ color: 'var(--text-primary, #0F172A)' }}>{selectedTransaction.date}</span> · Nguồn: {selectedTransaction.source === 'petty' ? 'Quỹ tiền mặt' : 'Tiền gửi ngân hàng'} · {selectedTransaction.account}
+                Ngày lập phiếu: <span style={{ color: 'var(--text-primary, #0F172A)' }}>{selectedTransaction.date}</span> - Nguồn: {selectedTransaction.source === 'petty' ? 'Quỹ tiền mặt' : 'Tiền gửi ngân hàng'} - {selectedTransaction.account}
               </div>
             </div>
 
@@ -2056,7 +2056,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 {tx360.glEntries.length === 0 ? (
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Chưa ghi bút toán sổ cái riêng</span>
                 ) : tx360.glEntries.map((gl: any) => (
-                  <Tag key={gl.key || gl.id || gl.code} color="cyan">{gl.code || gl.reference} · {gl.status || 'Đã ghi sổ cái'}</Tag>
+                  <Tag key={gl.key || gl.id || gl.code} color="cyan">{gl.code || gl.reference} - {gl.status || 'Đã ghi sổ cái'}</Tag>
                 ))}
               </div>
               <div>
@@ -2064,7 +2064,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 {tx360.linkedDocs.length === 0 ? (
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Không có chứng từ gốc liên kết</span>
                 ) : tx360.linkedDocs.map((doc: any) => (
-                  <Tag key={doc.id || doc.code} color="blue">{doc.code} · {Number(doc.amount || 0).toLocaleString('vi-VN')} ₫</Tag>
+                  <Tag key={doc.id || doc.code} color="blue">{doc.code} - {Number(doc.amount || 0).toLocaleString('vi-VN')} ₫</Tag>
                 ))}
               </div>
               {Array.isArray(selectedTransaction.journalLines) && selectedTransaction.journalLines.length > 0 && (
@@ -2072,7 +2072,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <div style={{ color: 'var(--text-muted, #64748B)' }}>Chi tiết định khoản ({selectedTransaction.journalLines.length} dòng):</div>
                   {selectedTransaction.journalLines.map((line: any, idx: number) => (
                     <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 4 }}>
-                      <span>Nợ {line.debitAccount || '-'} / Có {line.creditAccount || '-'} · {line.description || ''}</span>
+                      <span>Nợ {line.debitAccount || '-'} / Có {line.creditAccount || '-'} - {line.description || ''}</span>
                       <span>{Number(line.amount || 0).toLocaleString('vi-VN')} ₫</span>
                     </div>
                   ))}
@@ -2115,7 +2115,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       </Drawer>
 
       <Modal
-        title={`Lập và đồng bộ thu chi từ ngân hàng${autoSyncBankInfo ? ` · ${autoSyncBankInfo.displayName}` : ''}`}
+        title={`Lập và đồng bộ thu chi từ ngân hàng${autoSyncBankInfo ? ` - ${autoSyncBankInfo.displayName}` : ''}`}
         className="cash-voucher-dialog"
         open={autoSyncOpen}
         loading={autoSyncLoading}
@@ -2149,7 +2149,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           const validOptions = (autoSyncAccountingCtx?.validPostingOptions?.length
             ? autoSyncAccountingCtx.validPostingOptions
             : activePostingAccounts.map((a) => ({ code: a.code, name: a.name }))
-          ).map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` }));
+          ).map((a) => ({ value: a.code, label: `${a.code} - ${a.name}` }));
 
           const cashPrefix = autoSyncAccountingCtx?.regime === 'TT132' ? '1112' : '112';
           const cashAccountOptions = validOptions.filter((o) => String(o.value).startsWith(cashPrefix));
@@ -2353,7 +2353,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   {row.matchedBy === 'external_web' ? (
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
                       <Tag color={row.externalAmountMismatch ? 'error' : 'cyan'}>
-                        {`Web: ${row.externalIntegrationName || 'Web tích hợp'}${row.externalOrderCode ? ` · ${row.externalOrderCode}` : ''}`}
+                        {`Web: ${row.externalIntegrationName || 'Web tích hợp'}${row.externalOrderCode ? ` - ${row.externalOrderCode}` : ''}`}
                       </Tag>
                       {row.externalServiceName ? (
                         <span style={{ fontSize: 11.5, color: '#0F766E' }}>{row.externalServiceName}</span>
@@ -2460,7 +2460,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     }}
                     options={bankSyncSummaries.map((bank) => ({
                       value: bank.id,
-                      label: `${bank.bankName} - ${bank.accountNumber}${bank.accountHolder ? ` · ${bank.accountHolder}` : ''}${bank.unpostedCount > 0 ? ` (${(Number(bank.unpostedCount) || 0).toLocaleString('vi-VN')} chờ ghi)` : ''}`,
+                      label: `${bank.bankName} - ${bank.accountNumber}${bank.accountHolder ? ` - ${bank.accountHolder}` : ''}${bank.unpostedCount > 0 ? ` (${(Number(bank.unpostedCount) || 0).toLocaleString('vi-VN')} chờ ghi)` : ''}`,
                     }))}
                   />
                   <Select
@@ -2746,7 +2746,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chế độ kế toán và số dư hiện tại</span>
                   <Input
                     disabled
-                    value={`${autoSyncAccountingCtx?.regime || 'TT99'} · Số dư ${Number(autoSyncBankInfo?.currentBalance || 0).toLocaleString('vi-VN')} ₫`}
+                    value={`${autoSyncAccountingCtx?.regime || 'TT99'} - Số dư ${Number(autoSyncBankInfo?.currentBalance || 0).toLocaleString('vi-VN')} ₫`}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

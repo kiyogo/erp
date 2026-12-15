@@ -68,7 +68,7 @@ export const DocumentSettingsModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
-        {card(`Văn bản vào sổ năm ${year}`, books.reduce((sum, book) => sum + book.count, 0), books.map((book) => `${book.dispatchType.replace('Văn bản ', '')}: ${book.count}`).join(' · '), '#009688')}
+        {card(`Văn bản vào sổ năm ${year}`, books.reduce((sum, book) => sum + book.count, 0), books.map((book) => `${book.dispatchType.replace('Văn bản ', '')}: ${book.count}`).join(' - '), '#009688')}
         {card('Chứng thư số còn hiệu lực', activeCerts.length, certs.length ? `Trên tổng ${certs.length} chứng thư trong sổ` : 'Chưa có chứng thư trong sổ Chữ ký số', '#2563EB')}
         {card('Văn bản mang độ mật nhà nước', secretCount, 'Tuyệt mật, Tối mật, Mật trong sổ văn thư', secretCount ? '#DC2626' : '#7C3AED')}
       </div>

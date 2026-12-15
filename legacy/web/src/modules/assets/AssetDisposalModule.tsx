@@ -421,7 +421,7 @@ export const AssetDisposalModule: React.FC = () => {
                 <div>
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.assetName}</span>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-                    Mã: <span style={{ color: '#009688' }}>{r.assetCode}</span> · SN: <code>{r.serialNo}</code>
+                    Mã: <span style={{ color: '#009688' }}>{r.assetCode}</span> - SN: <code>{r.serialNo}</code>
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>{r.reason}</div>
                 </div>
@@ -558,8 +558,8 @@ export const AssetDisposalModule: React.FC = () => {
             <Alert
               type="info"
               showIcon
-              message={`${selectedCreateAsset.code} · ${selectedCreateAsset.name} · ${selectedCreateAsset.category || 'Chưa phân loại'}`}
-              description={`Nguyên giá: ${Number(selectedCreateAsset.originalPrice || 0).toLocaleString('vi-VN')} ₫ · Khấu hao lũy kế: ${Number(selectedCreateAsset.accumulatedDepreciation || 0).toLocaleString('vi-VN')} ₫ · Trạng thái: ${selectedCreateAsset.status}. Giá trị được chụp lại từ danh mục trên máy chủ khi lưu.`}
+              message={`${selectedCreateAsset.code} - ${selectedCreateAsset.name} - ${selectedCreateAsset.category || 'Chưa phân loại'}`}
+              description={`Nguyên giá: ${Number(selectedCreateAsset.originalPrice || 0).toLocaleString('vi-VN')} ₫ - Khấu hao lũy kế: ${Number(selectedCreateAsset.accumulatedDepreciation || 0).toLocaleString('vi-VN')} ₫ - Trạng thái: ${selectedCreateAsset.status}. Giá trị được chụp lại từ danh mục trên máy chủ khi lưu.`}
             />
           )}
 
@@ -620,7 +620,7 @@ export const AssetDisposalModule: React.FC = () => {
                 BIÊN BẢN THANH LÝ TÀI SẢN CỐ ĐỊNH
               </div>
               <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>
-                Số: {detailItem.disposalCode} / BBTL-TSCĐ · Ngày: {detailItem.disposalDate}
+                Số: {detailItem.disposalCode} / BBTL-TSCĐ - Ngày: {detailItem.disposalDate}
               </div>
             </div>
 
@@ -793,7 +793,7 @@ export const AssetDisposalModule: React.FC = () => {
       <Modal title={`Ghi nhận kết quả xử lý ${finalizeTarget?.disposalCode || ''}`} open={finalizeModalOpen} onCancel={() => setFinalizeModalOpen(false)} footer={null} width={620}>
         {finalizeTarget && (
           <Form form={finalizeForm} layout="vertical" onFinish={handleFinalize} style={{ marginTop: 14 }}>
-            <Alert type="info" showIcon message={`Tài sản ${finalizeTarget.assetCode} · Giá trị còn lại ${Number(finalizeTarget.netBookValue || 0).toLocaleString('vi-VN')} ₫`} description="Chỉ nhập số tiền, bên nhận và thao tác thực tế đã có bằng chứng. Kết quả chỉ được ghi trong hồ sơ nội bộ; chưa tự tạo hóa đơn hoặc xác nhận dòng tiền; bút toán sổ cái được ghi riêng ở phần chi tiết." />
+            <Alert type="info" showIcon message={`Tài sản ${finalizeTarget.assetCode} - Giá trị còn lại ${Number(finalizeTarget.netBookValue || 0).toLocaleString('vi-VN')} ₫`} description="Chỉ nhập số tiền, bên nhận và thao tác thực tế đã có bằng chứng. Kết quả chỉ được ghi trong hồ sơ nội bộ; chưa tự tạo hóa đơn hoặc xác nhận dòng tiền; bút toán sổ cái được ghi riêng ở phần chi tiết." />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
               <Form.Item name="actualDisposalPrice" label={finalizeTarget.disposalMethod.startsWith('Bán') ? 'Giá bán chưa thuế (VNĐ)' : 'Số tiền thu thực tế (VNĐ)'} rules={[{ required: true }]}>
                 <Input type="number" min={0} step={1} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setFinalPrice(Number(event.target.value) || 0)} />

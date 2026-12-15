@@ -71,8 +71,8 @@ export const PitVouchersModule: React.FC = () => {
   };
 
   const columns = [
-    { title: 'Số chứng từ', key: 'number', render: (_: unknown, row: PitVoucher) => <div><div style={{ color: '#0F766E' }}>{row.series}-{row.number}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.templateSymbol} · {new Date(row.issuedAt).toLocaleDateString('vi-VN')}</div></div> },
-    { title: 'Người nộp thuế', key: 'person', render: (_: unknown, row: PitVoucher) => <div><div>{row.person.name}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{[row.person.employeeCode || (row.source === 'casual' ? 'Vãng lai' : ''), row.person.taxCode || row.person.identityNumber || 'Chưa có mã số thuế'].filter(Boolean).join(' · ')}</div></div> },
+    { title: 'Số chứng từ', key: 'number', render: (_: unknown, row: PitVoucher) => <div><div style={{ color: '#0F766E' }}>{row.series}-{row.number}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.templateSymbol} - {new Date(row.issuedAt).toLocaleDateString('vi-VN')}</div></div> },
+    { title: 'Người nộp thuế', key: 'person', render: (_: unknown, row: PitVoucher) => <div><div>{row.person.name}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{[row.person.employeeCode || (row.source === 'casual' ? 'Vãng lai' : ''), row.person.taxCode || row.person.identityNumber || 'Chưa có mã số thuế'].filter(Boolean).join(' - ')}</div></div> },
     { title: 'Kỳ trả thu nhập', dataIndex: 'paymentPeriod', key: 'paymentPeriod' },
     { title: 'Thu nhập chịu thuế', dataIndex: 'taxableIncome', key: 'taxableIncome', render: money },
     { title: 'Bảo hiểm', dataIndex: 'insurance', key: 'insurance', render: money },
@@ -106,7 +106,7 @@ export const PitVouchersModule: React.FC = () => {
           {source === 'payroll'
             ? <Form.Item name="employeeId" label="Người lao động" rules={[{ required: true, message: 'Chọn người lao động' }]}><EmployeeSelect valueKey="id" /></Form.Item>
             : <Form.Item name="payeeKey" label="Người nhận thu nhập vãng lai" rules={[{ required: true, message: 'Chọn người nhận' }]}>
-                <Select showSearch placeholder={payees.length ? 'Chọn người nhận' : 'Năm đã chọn chưa có lần chi trả vãng lai'} options={payees.map((payee) => ({ value: payee.key, label: `${payee.name} · ${payee.taxCode || payee.identityNumber || 'chưa có mã số thuế'}` }))} />
+                <Select showSearch placeholder={payees.length ? 'Chọn người nhận' : 'Năm đã chọn chưa có lần chi trả vãng lai'} options={payees.map((payee) => ({ value: payee.key, label: `${payee.name} - ${payee.taxCode || payee.identityNumber || 'chưa có mã số thuế'}` }))} />
               </Form.Item>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="year" label="Năm" rules={[{ required: true }]}><Select options={PIT_YEAR_OPTIONS} onChange={(value) => { if (source === 'casual') void loadPayees(Number(value)); }} /></Form.Item>

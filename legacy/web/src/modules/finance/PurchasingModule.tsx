@@ -322,7 +322,7 @@ const PurchasingDocumentsModule: React.FC = () => {
       if (followUpErrors.length > 0) {
         message.warning(`Đã lưu ${completedSteps.join(', ')}. Còn bước cần xử lý lại: ${followUpErrors.join('; ')}.`);
       } else {
-        message.success(`Đã hoàn tất đồng bộ: ${completedSteps.join(' · ')}.`);
+        message.success(`Đã hoàn tất đồng bộ: ${completedSteps.join(' - ')}.`);
       }
       setModalOpen(false);
       setSupplierId('');

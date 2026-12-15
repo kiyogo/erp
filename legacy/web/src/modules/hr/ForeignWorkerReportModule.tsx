@@ -33,7 +33,7 @@ export const ForeignWorkerReportModule: React.FC = () => {
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <Select value={period} options={PERIOD_OPTIONS} onChange={(value) => setPeriod(String(value))} style={{ width: 220 }} />
-          {report && <Tag color="processing">{report.total} người nước ngoài · hạn báo cáo {dateText(report.deadline)}</Tag>}
+          {report && <Tag color="processing">{report.total} người nước ngoài - hạn báo cáo {dateText(report.deadline)}</Tag>}
         </div>
         <Button icon={<DownloadOutlined />} disabled={!report?.rows.length} onClick={() => {
           if (!report) return;
@@ -55,10 +55,10 @@ export const ForeignWorkerReportModule: React.FC = () => {
       </div>
       <div className="transparent-table-card">
         <KTable dataSource={report?.rows || []} rowKey="employeeCode" pagination={{ pageSize: 10 }} columns={[
-          { title: 'Người lao động', key: 'name', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div><div>{row.name}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.employeeCode} · {row.nationality} · {row.passportNumber || 'chưa có hộ chiếu'}</div></div> },
+          { title: 'Người lao động', key: 'name', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div><div>{row.name}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.employeeCode} - {row.nationality} - {row.passportNumber || 'chưa có hộ chiếu'}</div></div> },
           { title: 'Vị trí', key: 'job', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div><div>{row.jobCategory}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.position}</div></div> },
-          { title: 'Giấy phép', key: 'permit', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div><div>{row.permitStatus}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.workPermitNumber} {row.permitExpiryDate ? `· hết hạn ${dateText(row.permitExpiryDate)}` : ''}</div></div> },
-          { title: 'Thị thực, tạm trú', key: 'immigration', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div style={{ fontSize: 12.5 }}>{row.visa && <div>Thị thực {row.visa} · {dateText(row.visaExpiryDate)}</div>}{row.residenceCard && <div>Thẻ tạm trú {row.residenceCard} · {dateText(row.residenceCardExpiryDate)}</div>}{!row.visa && !row.residenceCard && '-'}</div> },
+          { title: 'Giấy phép', key: 'permit', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div><div>{row.permitStatus}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.workPermitNumber} {row.permitExpiryDate ? `- hết hạn ${dateText(row.permitExpiryDate)}` : ''}</div></div> },
+          { title: 'Thị thực, tạm trú', key: 'immigration', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => <div style={{ fontSize: 12.5 }}>{row.visa && <div>Thị thực {row.visa} - {dateText(row.visaExpiryDate)}</div>}{row.residenceCard && <div>Thẻ tạm trú {row.residenceCard} - {dateText(row.residenceCardExpiryDate)}</div>}{!row.visa && !row.residenceCard && '-'}</div> },
           { title: 'Hợp đồng', key: 'contract', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => (row.contractCode ? `${row.contractCode}: ${dateText(row.contractStart)} – ${dateText(row.contractEnd)}` : 'Chưa có hợp đồng') },
           { title: 'Cần xử lý', key: 'issues', render: (_: unknown, row: ForeignWorkerReport['rows'][number]) => (row.issues.length ? row.issues.map((issue) => <Tag key={issue} color="warning">{issue}</Tag>) : <Tag color="success">Đủ hồ sơ</Tag>) },
         ]} />

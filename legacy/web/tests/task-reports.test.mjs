@@ -25,8 +25,8 @@ test('task reports aggregate by status, assignee, project, and valid creation mo
   ]);
   assert.deepEqual(buildTaskReport(sampleTasks, 'my-created'), []);
   assert.deepEqual(buildTaskReport(sampleTasks, 'postponed'), [{
-    label: 'TASK-1 · Cập nhật kế hoạch', count: 1, percentage: 100, averageProgress: 25,
-    details: '2026-10-10 → 2026-10-20 · Admin · 2026-10-09T08:00:00.000Z',
+    label: 'TASK-1 - Cập nhật kế hoạch', count: 1, percentage: 100, averageProgress: 25,
+    details: '2026-10-10 → 2026-10-20 - Admin - 2026-10-09T08:00:00.000Z',
   }]);
 });
 
@@ -36,7 +36,7 @@ test('task report leaves empty data empty and exports the displayed aggregates',
     'Đang thực hiện', 2, 67, 63,
   ]);
   assert.deepEqual(taskReportExportRows('postponed', buildTaskReport(sampleTasks, 'postponed'))[2], [
-    'TASK-1 · Cập nhật kế hoạch', 1, 100, 25, '2026-10-10 → 2026-10-20 · Admin · 2026-10-09T08:00:00.000Z',
+    'TASK-1 - Cập nhật kế hoạch', 1, 100, 25, '2026-10-10 → 2026-10-20 - Admin - 2026-10-09T08:00:00.000Z',
   ]);
 });
 

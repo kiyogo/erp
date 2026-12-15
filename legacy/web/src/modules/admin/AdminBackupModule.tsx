@@ -208,7 +208,7 @@ export const AdminBackupModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.name}</div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-            Loại: <span>{record.type}</span> · Vị trí: {record.location}
+            Loại: <span>{record.type}</span> - Vị trí: {record.location}
           </div>
         </div>
       ),
@@ -479,7 +479,7 @@ export const AdminBackupModule: React.FC = () => {
                 <Tag color={selectedBackup.status === 'Đã xác minh SHA-256' ? 'success' : 'error'}>{selectedBackup.status}</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Thời điểm tạo: <span>{selectedBackup.createdAt}</span> · Bởi: <span>{selectedBackup.creator}</span>
+                Thời điểm tạo: <span>{selectedBackup.createdAt}</span> - Bởi: <span>{selectedBackup.creator}</span>
               </div>
             </div>
 
@@ -505,7 +505,7 @@ export const AdminBackupModule: React.FC = () => {
                 {selectedBackup.checksumSha256}
               </div>
               <div style={{ fontSize: 11.5, color: '#16A34A', marginTop: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <CheckCircleOutlined /> Xác minh gần nhất: {selectedBackup.verifiedAt || 'Chưa có'} · {selectedBackup.status}
+                <CheckCircleOutlined /> Xác minh gần nhất: {selectedBackup.verifiedAt || 'Chưa có'} - {selectedBackup.status}
               </div>
             </div>
 

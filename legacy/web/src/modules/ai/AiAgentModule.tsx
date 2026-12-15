@@ -553,7 +553,7 @@ const WorkspaceReviewCard: React.FC<{
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
-          Kết quả rà soát {groups.length} phân hệ KIYOVN ERP ({review.periodApplied?.label || 'GMT+7'}) · Tổng thực: {totalFindingsCount} mục ({review.summary?.urgentCount || 0} khẩn cấp, {review.summary?.missingCount || 0} thiếu, {review.summary?.suspectCount || 0} xác minh)
+          Kết quả rà soát {groups.length} phân hệ KIYOVN ERP ({review.periodApplied?.label || 'GMT+7'}) - Tổng thực: {totalFindingsCount} mục ({review.summary?.urgentCount || 0} khẩn cấp, {review.summary?.missingCount || 0} thiếu, {review.summary?.suspectCount || 0} xác minh)
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <Select
@@ -671,7 +671,7 @@ const WorkspaceReviewCard: React.FC<{
                   </Tag>{' '}
                   {f.title}
                   {f.refCode ? ` [${f.refCode}]` : ''}
-                  {f.amountVnd !== null && f.amountVnd !== undefined ? ` · ${(Number(f.amountVnd) || 0).toLocaleString('vi-VN')} ${f.currency || '₫'}` : ''}
+                  {f.amountVnd !== null && f.amountVnd !== undefined ? ` - ${(Number(f.amountVnd) || 0).toLocaleString('vi-VN')} ${f.currency || '₫'}` : ''}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
                   {f.reason}
@@ -1138,7 +1138,7 @@ export const AiAgentModule: React.FC = () => {
         const displayModel = mName || mId;
         list.push({
           value: key,
-          label: activeConns.length > 1 ? `${displayModel} · ${conn.name}` : displayModel,
+          label: activeConns.length > 1 ? `${displayModel} - ${conn.name}` : displayModel,
         });
       });
     }
@@ -2127,7 +2127,7 @@ export const AiAgentModule: React.FC = () => {
       title: 'Ưu tiên và Lượt dùng',
       key: 'priority',
       render: (_: any, row: AiProviderConnection) => (
-        <span style={{ color: 'var(--text-secondary, #475569)' }}>{`#${row.priority} · ${row.usageCount} lượt`}</span>
+        <span style={{ color: 'var(--text-secondary, #475569)' }}>{`#${row.priority} - ${row.usageCount} lượt`}</span>
       ),
     },
     {
@@ -3053,7 +3053,7 @@ export const AiAgentModule: React.FC = () => {
 
       {/* MODAL: ADD / EDIT AI CONNECTION */}
       <Modal
-        title={editingConn ? `Cập nhật kết nối AI · ${editingConn.name}` : 'Thêm kết nối AI'}
+        title={editingConn ? `Cập nhật kết nối AI - ${editingConn.name}` : 'Thêm kết nối AI'}
         open={connModalOpen}
         confirmLoading={connSubmitting}
         onCancel={() => { stopDevicePolling(); setConnModalOpen(false); }}
@@ -3236,7 +3236,7 @@ export const AiAgentModule: React.FC = () => {
 
       {/* MODAL: RUN MCP TOOL TEST */}
       <Modal
-        title={testToolModal ? `Chạy thử MCP Tool · ${testToolModal.name}` : 'Chạy thử MCP Tool'}
+        title={testToolModal ? `Chạy thử MCP Tool - ${testToolModal.name}` : 'Chạy thử MCP Tool'}
         open={Boolean(testToolModal)}
         confirmLoading={testToolRunning}
         onCancel={() => setTestToolModal(null)}

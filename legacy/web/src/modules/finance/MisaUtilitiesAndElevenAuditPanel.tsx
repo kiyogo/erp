@@ -156,7 +156,7 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
                     <div>{row.summary}</div>
                     {Array.isArray(row.samples) && row.samples.length > 0 && (
                       <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                        {row.samples.map((sp: any) => `[${sp.ref}] ${sp.detail}`).join(' · ')}
+                        {row.samples.map((sp: any) => `[${sp.ref}] ${sp.detail}`).join(' - ')}
                       </div>
                     )}
                   </div>
@@ -289,7 +289,7 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
               onChange={(val: string) => setSourceKey(val)}
               options={mergeItems.map((it) => ({
                 value: String(it.key || it.id),
-                label: `${it.code || it.sku || ''} · ${it.name || ''}`,
+                label: `${it.code || it.sku || ''} - ${it.name || ''}`,
               }))}
             />
           </div>
@@ -305,7 +305,7 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
                 .filter((it) => String(it.key || it.id) !== sourceKey)
                 .map((it) => ({
                   value: String(it.key || it.id),
-                  label: `${it.code || it.sku || ''} · ${it.name || ''}`,
+                  label: `${it.code || it.sku || ''} - ${it.name || ''}`,
                 }))}
             />
           </div>

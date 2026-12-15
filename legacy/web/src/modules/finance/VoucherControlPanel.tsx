@@ -9,13 +9,13 @@ const money = (v: number) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN
 const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 const RENUMBER_TYPE_OPTIONS = [
-  { value: 'PT', label: 'PT · Phiếu thu tiền mặt' },
-  { value: 'PC', label: 'PC · Phiếu chi tiền mặt' },
-  { value: 'BC', label: 'BC · Giấy báo Có ngân hàng' },
-  { value: 'BN', label: 'BN · Giấy báo Nợ ngân hàng' },
-  { value: 'CT', label: 'CT · Chuyển tiền nội bộ' },
-  { value: 'KK', label: 'KK · Kiểm kê tiền mặt' },
-  { value: 'PK', label: 'PK · Phiếu kế toán tổng hợp' },
+  { value: 'PT', label: 'PT - Phiếu thu tiền mặt' },
+  { value: 'PC', label: 'PC - Phiếu chi tiền mặt' },
+  { value: 'BC', label: 'BC - Giấy báo Có ngân hàng' },
+  { value: 'BN', label: 'BN - Giấy báo Nợ ngân hàng' },
+  { value: 'CT', label: 'CT - Chuyển tiền nội bộ' },
+  { value: 'KK', label: 'KK - Kiểm kê tiền mặt' },
+  { value: 'PK', label: 'PK - Phiếu kế toán tổng hợp' },
 ];
 
 export const VoucherControlPanel: React.FC<{
@@ -179,11 +179,11 @@ export const VoucherControlPanel: React.FC<{
               options={[
                 { value: 'ALL', label: 'Tất cả loại chứng từ' },
                 ...RENUMBER_TYPE_OPTIONS,
-                { value: 'BH', label: 'BH · Bán hàng' },
-                { value: 'MH', label: 'MH · Mua hàng' },
-                { value: 'PN', label: 'PN · Nhập kho' },
-                { value: 'PX', label: 'PX · Xuất kho' },
-                { value: 'BT', label: 'BT · Bù trừ công nợ' },
+                { value: 'BH', label: 'BH - Bán hàng' },
+                { value: 'MH', label: 'MH - Mua hàng' },
+                { value: 'PN', label: 'PN - Nhập kho' },
+                { value: 'PX', label: 'PX - Xuất kho' },
+                { value: 'BT', label: 'BT - Bù trừ công nợ' },
               ]}
             />
             <Input
@@ -195,7 +195,7 @@ export const VoucherControlPanel: React.FC<{
             />
             <Button icon={<ReloadOutlined />} loading={trashLoading} onClick={() => void loadTrash(trashType, trashSearch)}>Tải lại</Button>
           </div>
-          <Tag color="default">Lưu giữ 1 năm (365 ngày) · Bảo toàn {preservedNumbers.length} số chứng từ đã cấp</Tag>
+          <Tag color="default">Lưu giữ 1 năm (365 ngày) - Bảo toàn {preservedNumbers.length} số chứng từ đã cấp</Tag>
         </div>
 
         <div className="transparent-table-card">
@@ -250,7 +250,7 @@ export const VoucherControlPanel: React.FC<{
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
-              Chứng từ: {actionModal?.item?.voucherCode} ({actionModal?.item?.voucherType}) · {money(actionModal?.item?.amount || 0)}
+              Chứng từ: {actionModal?.item?.voucherCode} ({actionModal?.item?.voucherType}) - {money(actionModal?.item?.amount || 0)}
             </div>
             {actionModal?.kind === 'purge' && (
               <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
@@ -386,7 +386,7 @@ export const VoucherControlPanel: React.FC<{
       </div>
 
       <Modal
-        title={editRule ? `Cài đặt đánh số · ${editRule.name}` : 'Cài đặt đánh số'}
+        title={editRule ? `Cài đặt đánh số - ${editRule.name}` : 'Cài đặt đánh số'}
         open={Boolean(editRule)}
         onCancel={() => !ruleSaving && setEditRule(null)}
         footer={

@@ -323,7 +323,7 @@ export const CloudDriveModule: React.FC = () => {
           </Form.Item>
           <div style={{ marginTop: -12, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Button icon={<CloudUploadOutlined />} onClick={() => setFilePickerOpen(true)}>Chọn tệp</Button>
-            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedUploadFile ? `${selectedUploadFile.name} · ${formatFileSize(selectedUploadFile.size)}` : 'Chưa chọn tệp từ thiết bị'}</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedUploadFile ? `${selectedUploadFile.name} - ${formatFileSize(selectedUploadFile.size)}` : 'Chưa chọn tệp từ thiết bị'}</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -386,7 +386,7 @@ export const CloudDriveModule: React.FC = () => {
                     {selectedFile.fileName}
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                    Dung lượng: <span>{selectedFile.fileSize}</span> · Thư mục: <span>{selectedFile.folder}</span>
+                    Dung lượng: <span>{selectedFile.fileSize}</span> - Thư mục: <span>{selectedFile.folder}</span>
                   </div>
                 </div>
               </div>

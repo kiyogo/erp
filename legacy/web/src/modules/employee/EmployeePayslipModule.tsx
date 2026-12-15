@@ -282,8 +282,8 @@ export const EmployeePayslipModule: React.FC = () => {
           {(vouchers || []).map((voucher) => (
             <div key={voucher.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '8px 12px' }}>
               <div>
-                <div>{voucher.series}-{voucher.number} · {voucher.paymentPeriod}</div>
-                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Thu nhập chịu thuế {(Number(voucher.taxableIncome) || 0).toLocaleString('vi-VN')} ₫ · Thuế đã khấu trừ {(Number(voucher.taxWithheld) || 0).toLocaleString('vi-VN')} ₫ · {voucher.status}</div>
+                <div>{voucher.series}-{voucher.number} - {voucher.paymentPeriod}</div>
+                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Thu nhập chịu thuế {(Number(voucher.taxableIncome) || 0).toLocaleString('vi-VN')} ₫ - Thuế đã khấu trừ {(Number(voucher.taxWithheld) || 0).toLocaleString('vi-VN')} ₫ - {voucher.status}</div>
               </div>
               <Button onClick={() => { if (!printPitVoucher(voucher)) message.error('Trình duyệt chặn cửa sổ in.'); }}>In</Button>
             </div>

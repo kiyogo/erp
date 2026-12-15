@@ -401,7 +401,7 @@ export const ShiftDetailModule: React.FC = () => {
           <div>
             <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.name}</div>
             <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400 }}>
-              Mã: <code>{record.code}</code> · Lặp {record.repeatCycle} {record.repeatType.toLowerCase()}
+              Mã: <code>{record.code}</code> - Lặp {record.repeatCycle} {record.repeatType.toLowerCase()}
             </div>
           </div>
         </div>
@@ -1069,7 +1069,7 @@ export const ShiftDetailModule: React.FC = () => {
                 {selectedPlan.name}
               </div>
               <div style={{ fontSize: 12.5, color: '#009688', fontWeight: 400, marginTop: 4 }}>
-                Mã bảng: <code>{selectedPlan.code}</code> · Trạng thái: <Tag color={selectedPlan.status === 'Đang áp dụng' ? 'success' : 'default'}>{selectedPlan.status}</Tag>
+                Mã bảng: <code>{selectedPlan.code}</code> - Trạng thái: <Tag color={selectedPlan.status === 'Đang áp dụng' ? 'success' : 'default'}>{selectedPlan.status}</Tag>
               </div>
             </div>
 

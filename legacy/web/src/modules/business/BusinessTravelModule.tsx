@@ -320,7 +320,7 @@ export const BusinessTravelModule: React.FC = () => {
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>{record.purpose}</div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
-            <CalendarOutlined /> {record.startDate} ➔ {record.endDate} ({record.daysCount} ngày) · {record.hotelName}
+            <CalendarOutlined /> {record.startDate} ➔ {record.endDate} ({record.daysCount} ngày) - {record.hotelName}
           </div>
         </div>
       ),
@@ -617,7 +617,7 @@ export const BusinessTravelModule: React.FC = () => {
                 <div>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Chức danh / Phòng ban:</span>
                   <div style={{ fontWeight: 400, color: '#009688' }}>
-                    {selectedTravel.position} · {selectedTravel.department}
+                    {selectedTravel.position} - {selectedTravel.department}
                   </div>
                 </div>
                 <div>
@@ -686,7 +686,7 @@ export const BusinessTravelModule: React.FC = () => {
                   catch (error: any) { message.error(error?.response?.data?.message || 'Không tải được tệp chứng từ.'); }
                 }}>Tải {selectedTravel.invoiceFileName || 'chứng từ'}</Button>}
               </div>
-              {selectedTravel.settlementRecordedAt && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 6 }}>Cập nhật bởi {selectedTravel.settlementRecordedBy || '-'} lúc {new Date(selectedTravel.settlementRecordedAt).toLocaleString('vi-VN')}{selectedTravel.settlementNote ? ` · ${selectedTravel.settlementNote}` : ''}</div>}
+              {selectedTravel.settlementRecordedAt && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 6 }}>Cập nhật bởi {selectedTravel.settlementRecordedBy || '-'} lúc {new Date(selectedTravel.settlementRecordedAt).toLocaleString('vi-VN')}{selectedTravel.settlementNote ? ` - ${selectedTravel.settlementNote}` : ''}</div>}
             </div>
 
             {/* Action Buttons */}

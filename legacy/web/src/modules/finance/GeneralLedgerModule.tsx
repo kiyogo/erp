@@ -306,7 +306,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
 
   const deleteChartAccount = (account: ChartAccount) => Modal.confirm({
     title: 'Xóa tài khoản',
-    content: `Xóa ${account.code} · ${account.name}? Tài khoản đã dùng trong bút toán hoặc còn tài khoản cấp dưới sẽ được giữ lại.`,
+    content: `Xóa ${account.code} - ${account.name}? Tài khoản đã dùng trong bút toán hoặc còn tài khoản cấp dưới sẽ được giữ lại.`,
     okText: 'Xóa',
     cancelText: 'Hủy',
     onOk: async () => {
@@ -349,7 +349,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
     const serial = currentFiscalYear * 4 + currentFiscalQuarter - 1 - (7 - index);
     const year = Math.floor(serial / 4);
     const quarter = serial % 4 + 1;
-    return { label: `Quý ${quarter} · Năm tài chính bắt đầu ${year}`, value: `${year}-Q${quarter}` };
+    return { label: `Quý ${quarter} - Năm tài chính bắt đầu ${year}`, value: `${year}-Q${quarter}` };
   });
 
   const handleCreate = async (values: any) => {
@@ -468,7 +468,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const exportAccountReport = (account: string) => {
     const entries = quarterLedgerData.filter((item) => getLines(item).some(line => line.account === account));
     const lines = entries.flatMap((item) => getLines(item).filter(line => line.account === account).map(line => `${item.entryDate} | ${item.voucherCode} | ${item.description} | No ${Number(line.debit).toLocaleString('vi-VN')} | Co ${Number(line.credit).toLocaleString('vi-VN')} VND`));
-    downloadFile(`so_tai_khoan_${account.replace(/[^a-z0-9]+/gi, '_')}.pdf`, generateValidPdfBlob(`PHAT SINH TAI KHOAN ${account}`, `Quy ${quarterText}/${yearText} · ${quarterSummary.startDate} - ${quarterSummary.endDate}`, lines.length ? lines : ['Khong co but toan phat sinh tai khoan trong ky.']));
+    downloadFile(`so_tai_khoan_${account.replace(/[^a-z0-9]+/gi, '_')}.pdf`, generateValidPdfBlob(`PHAT SINH TAI KHOAN ${account}`, `Quy ${quarterText}/${yearText} - ${quarterSummary.startDate} - ${quarterSummary.endDate}`, lines.length ? lines : ['Khong co but toan phat sinh tai khoan trong ky.']));
   };
 
   const exportFinancialReport = (code: string) => {
@@ -481,10 +481,10 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       ? cashMovements.map((item) => `${item.account}: No ${(Number(item.debit) || 0).toLocaleString('vi-VN')} VND / Co ${(Number(item.credit) || 0).toLocaleString('vi-VN')} VND`)
       : quarterLedgerData.flatMap((item) => getLines(item).map(line => `${item.entryDate} | ${item.voucherCode} | ${item.description} | ${line.account} | No ${Number(line.debit).toLocaleString('vi-VN')} | Co ${Number(line.credit).toLocaleString('vi-VN')} VND`));
     const titles: Record<string, string> = {
-      'account-movements': `Bảng tổng hợp phát sinh theo tài khoản · Quý ${quarterText}/${yearText}`,
+      'account-movements': `Bảng tổng hợp phát sinh theo tài khoản - Quý ${quarterText}/${yearText}`,
       'quarter-result': `Kết quả sơ bộ quý ${quarterText}/${yearText}`,
-      'cash-accounts': `Phát sinh các tài khoản tiền · Quý ${quarterText}/${yearText}`,
-      'general-journal': `Nhật ký chung · Quý ${quarterText}/${yearText}`,
+      'cash-accounts': `Phát sinh các tài khoản tiền - Quý ${quarterText}/${yearText}`,
+      'general-journal': `Nhật ký chung - Quý ${quarterText}/${yearText}`,
     };
     const title = titles[code] || 'Báo cáo Sổ Cái';
     downloadFile(`bao_cao_${code.replace(/[^a-z0-9]+/gi, '_')}.pdf`, generateValidPdfBlob(title, 'Báo cáo nội bộ từ các bút toán đã ghi Sổ Cái; chưa thay thế biểu mẫu pháp định hoặc xác nhận số dư đầu kỳ.', reportLines.length ? reportLines : ['Chưa có bút toán đã ghi sổ trong phạm vi báo cáo.']));
@@ -554,7 +554,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       title: 'Định khoản Nợ, Có',
       key: 'acc',
       render: (_: any, r: LedgerEntry) => (
-        <div style={{ fontSize: 12 }}>{getLines(r).map((line, index) => <div key={`${r.key}-${index}`}>{line.account} · Nợ {Number(line.debit).toLocaleString('vi-VN')} · Có {Number(line.credit).toLocaleString('vi-VN')}</div>)}</div>
+        <div style={{ fontSize: 12 }}>{getLines(r).map((line, index) => <div key={`${r.key}-${index}`}>{line.account} - Nợ {Number(line.debit).toLocaleString('vi-VN')} - Có {Number(line.credit).toLocaleString('vi-VN')}</div>)}</div>
       ),
     },
     {
@@ -603,7 +603,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
     const totalAmt = filteredData.reduce((s, r) => s + Number(r.amount || 0), 0);
     setGlPrintDoc({
       documentTitle: 'SỔ NHẬT KÝ CHUNG VÀ SỔ CÁI TỔNG HỢP',
-      subtitle: `Chế độ kế toán: ${accountingRegime || 'TT99'} · ${filteredData.length} bút toán`,
+      subtitle: `Chế độ kế toán: ${accountingRegime || 'TT99'} - ${filteredData.length} bút toán`,
       voucherDate: vietnamToday(),
       columns: ['Số chứng từ', 'Ngày', 'Diễn giải', 'TK Nợ / Có', 'Số tiền'],
       rows: filteredData.map((r) => ({
@@ -687,10 +687,10 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
             {[
-              { code: 'account-movements', name: 'Bảng tổng hợp phát sinh theo tài khoản', value: `${accountSummary.length} tài khoản · Nợ ${(Number(quarterDebits) || 0).toLocaleString('vi-VN')} ₫ · Có ${(Number(quarterCredits) || 0).toLocaleString('vi-VN')} ₫`, status: quarterLedgerData.length ? 'Bút toán đã ghi sổ' : 'Chưa có dữ liệu kỳ này' },
-              { code: 'quarter-result', name: 'Kết quả sơ bộ theo quý', value: `Quý ${quarterText}/${yearText} · ${(Number(netResult) || 0).toLocaleString('vi-VN')} ₫`, status: quarterLedgerData.length ? 'Bút toán đã ghi sổ' : 'Chưa có dữ liệu kỳ này' },
+              { code: 'account-movements', name: 'Bảng tổng hợp phát sinh theo tài khoản', value: `${accountSummary.length} tài khoản - Nợ ${(Number(quarterDebits) || 0).toLocaleString('vi-VN')} ₫ - Có ${(Number(quarterCredits) || 0).toLocaleString('vi-VN')} ₫`, status: quarterLedgerData.length ? 'Bút toán đã ghi sổ' : 'Chưa có dữ liệu kỳ này' },
+              { code: 'quarter-result', name: 'Kết quả sơ bộ theo quý', value: `Quý ${quarterText}/${yearText} - ${(Number(netResult) || 0).toLocaleString('vi-VN')} ₫`, status: quarterLedgerData.length ? 'Bút toán đã ghi sổ' : 'Chưa có dữ liệu kỳ này' },
               { code: 'cash-accounts', name: 'Phát sinh các tài khoản tiền', value: `${accountSummary.filter((item) => /(?:TK\s*)?11[12]/i.test(item.account)).length} tài khoản 111/112 có phát sinh`, status: quarterLedgerData.length ? 'Chưa phân loại dòng tiền' : 'Chưa có dữ liệu kỳ này' },
-              { code: 'general-journal', name: 'Nhật ký chung', value: `${quarterLedgerData.length} bút toán đã ghi sổ · ${accountSummary.length} tài khoản`, status: quarterLedgerData.length ? 'Dữ liệu Sổ Cái' : 'Chưa có dữ liệu kỳ này' },
+              { code: 'general-journal', name: 'Nhật ký chung', value: `${quarterLedgerData.length} bút toán đã ghi sổ - ${accountSummary.length} tài khoản`, status: quarterLedgerData.length ? 'Dữ liệu Sổ Cái' : 'Chưa có dữ liệu kỳ này' },
             ].map((st) => (
               <Card key={st.code} style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -804,7 +804,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                         const statusText = unbalanced === 0 && (totals?.errorGroups ?? 0) === 0
                           ? 'Cân đối Nợ = Có'
                           : `Phát hiện lệch ${unbalanced.toLocaleString('vi-VN')} ₫ hoặc ${totals?.errorGroups ?? 0} nhóm lỗi`;
-                        message.info(`Đối chiếu máy chủ: ${totals?.passedGroups ?? 0}/${totals?.totalGroups ?? 11} nhóm đạt, ${totals?.warnGroups ?? 0} cảnh báo, ${totals?.errorGroups ?? 0} lỗi · Quý ${quarterText}/${yearText}: ${quarterLedgerData.length} bút toán (${statusText})`);
+                        message.info(`Đối chiếu máy chủ: ${totals?.passedGroups ?? 0}/${totals?.totalGroups ?? 11} nhóm đạt, ${totals?.warnGroups ?? 0} cảnh báo, ${totals?.errorGroups ?? 0} lỗi - Quý ${quarterText}/${yearText}: ${quarterLedgerData.length} bút toán (${statusText})`);
                       } catch (err: any) {
                         message.error(err?.response?.data?.message || 'Không chạy được kiểm tra đối chiếu số dư trên máy chủ.');
                       }
@@ -1068,7 +1068,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                 allowClear
                 placeholder="Chọn nhanh định khoản mẫu"
                 value={selectedTxCode || undefined}
-                options={txCodesCatalog.filter((t) => t.active !== false).map((t) => ({ value: t.code, label: `${t.code} · ${t.name}` }))}
+                options={txCodesCatalog.filter((t) => t.active !== false).map((t) => ({ value: t.code, label: `${t.code} - ${t.name}` }))}
                 onChange={(val) => {
                   const code = String(val || '');
                   setSelectedTxCode(code);
@@ -1108,7 +1108,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                       allowClear
                       placeholder={`Chọn ${dim.label.toLowerCase()}`}
                       value={entryStatCodes[dim.key] || undefined}
-                      options={opts.map((o) => ({ value: o.code, label: `${o.code} · ${o.name}` }))}
+                      options={opts.map((o) => ({ value: o.code, label: `${o.code} - ${o.name}` }))}
                       onChange={(val) => setEntryStatCodes((prev) => ({ ...prev, [dim.key]: String(val || '') }))}
                       style={{ width: '100%' }}
                     />
@@ -1131,7 +1131,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                 dataSource={journalLines.map((line, index) => ({ ...line, lineIndex: index }))}
                 columns={[
                   { title: 'Tài khoản', key: 'account', render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => activeChart.length
-                    ? <Select aria-label={`Tài khoản dòng ${line.lineIndex + 1}`} value={line.account || undefined} placeholder="Chọn tài khoản" options={activeChart.filter((account) => account.status === 'Đang sử dụng' && !activeChart.some((child) => child.parentCode === account.code)).map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` }))} onChange={(value) => setJournalLines(current => current.map((row) => row.rowId === line.rowId ? { ...row, account: value } : row))} />
+                    ? <Select aria-label={`Tài khoản dòng ${line.lineIndex + 1}`} value={line.account || undefined} placeholder="Chọn tài khoản" options={activeChart.filter((account) => account.status === 'Đang sử dụng' && !activeChart.some((child) => child.parentCode === account.code)).map((account) => ({ value: account.code, label: `${account.code} - ${account.name}` }))} onChange={(value) => setJournalLines(current => current.map((row) => row.rowId === line.rowId ? { ...row, account: value } : row))} />
                     : <Input aria-label={`Tài khoản dòng ${line.lineIndex + 1}`} disabled maxLength={24} value={line.account} placeholder="Khai báo danh mục trước" /> },
                   { title: 'Phát sinh Nợ', key: 'debit', render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => <Input aria-label={`Phát sinh Nợ dòng ${line.lineIndex + 1}`} type="number" min={0} step="0.01" value={line.debit || ''} onChange={event => setJournalLines(current => current.map((row) => row.rowId === line.rowId ? { ...row, debit: Number(event.target.value) || 0 } : row))} /> },
                   { title: 'Phát sinh Có', key: 'credit', render: (_: unknown, line: JournalLineDraft & { lineIndex: number }) => <Input aria-label={`Phát sinh Có dòng ${line.lineIndex + 1}`} type="number" min={0} step="0.01" value={line.credit || ''} onChange={event => setJournalLines(current => current.map((row) => row.rowId === line.rowId ? { ...row, credit: Number(event.target.value) || 0 } : row))} /> },
@@ -1155,7 +1155,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         </Form>
       </Modal>
       <Modal
-        title={`Danh mục tài khoản${accountingRegime ? ` · ${accountingRegime}` : ''}`}
+        title={`Danh mục tài khoản${accountingRegime ? ` - ${accountingRegime}` : ''}`}
         open={chartModalOpen}
         onCancel={() => { setChartModalOpen(false); setEditingAccount(null); chartForm.resetFields(); }}
         footer={null}
@@ -1166,9 +1166,9 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             <div>Danh mục tài khoản ở đây chỉ phục vụ theo dõi nội bộ. Sổ theo Thông tư 58 được xác định theo phương pháp thuế GTGT và TNDN:</div>
             {tt58Books ? <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
               <span>Sổ bắt buộc theo hồ sơ thuế:</span>
-              {tt58Books.map(book => <Tag key={book.code}>{book.code} · {book.name}</Tag>)}
+              {tt58Books.map(book => <Tag key={book.code}>{book.code} - {book.name}</Tag>)}
               <span>Sổ chi tiết có thể mở theo nhu cầu:</span>
-              {tt58OptionalBooks.map(book => <Tag key={book.code}>{book.code} · {book.name}</Tag>)}
+              {tt58OptionalBooks.map(book => <Tag key={book.code}>{book.code} - {book.name}</Tag>)}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                 <Button icon={<FileSyncOutlined />} loading={transitionLoading} onClick={() => void loadTT58TransitionPreview()}>
                   Đối chiếu số dư TT132
@@ -1176,7 +1176,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                 <span>Bản xem trước chỉ đọc số dư đã ghi sổ trước ngày hiệu lực; chưa tạo bút toán đầu kỳ và chưa lưu sổ chi tiết.</span>
               </div>
               {transitionPreview && <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
-                <span>Ngày mở sổ {transitionPreview.openingDate} · {transitionPreview.sourceEntryCount} bút toán nguồn · Nợ {formatTransitionAmount(transitionPreview.totalDebitCents)} · Có {formatTransitionAmount(transitionPreview.totalCreditCents)}</span>
+                <span>Ngày mở sổ {transitionPreview.openingDate} - {transitionPreview.sourceEntryCount} bút toán nguồn - Nợ {formatTransitionAmount(transitionPreview.totalDebitCents)} - Có {formatTransitionAmount(transitionPreview.totalCreditCents)}</span>
                 {!transitionPreview.balanced && <Tag color="red">Tổng số dư chưa cân bằng, cần xử lý trước khi chuyển sổ</Tag>}
                 {!transitionPreview.accounts.length && <span>Không có số dư TT132 đã ghi sổ trước ngày mở sổ.</span>}
                 {!!transitionPreview.accounts.length && <KTable
@@ -1204,7 +1204,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(140px, 1fr))', gap: 10 }}>
             <Form.Item name="code" label="Mã tài khoản" rules={[{ required: true }]}><Input maxLength={20} placeholder="Ví dụ: 111" /></Form.Item>
             <Form.Item name="name" label="Tên tài khoản" rules={[{ required: true }]}><Input maxLength={200} /></Form.Item>
-            <Form.Item name="parentCode" label="Tài khoản cấp trên"><Select allowClear placeholder="Không có" options={activeChart.filter((item) => item.key !== editingAccount?.key).map((item) => ({ value: item.code, label: `${item.code} · ${item.name}` }))} /></Form.Item>
+            <Form.Item name="parentCode" label="Tài khoản cấp trên"><Select allowClear placeholder="Không có" options={activeChart.filter((item) => item.key !== editingAccount?.key).map((item) => ({ value: item.code, label: `${item.code} - ${item.name}` }))} /></Form.Item>
             <Form.Item name="accountType" label="Loại tài khoản" rules={[{ required: true }]}><Select options={['Tài sản', 'Nợ phải trả', 'Vốn chủ sở hữu', 'Doanh thu', 'Chi phí', 'Thu nhập khác', 'Chi phí khác', 'Xác định kết quả'].map((value) => ({ value, label: value }))} /></Form.Item>
             <Form.Item name="balanceNature" label="Tính chất số dư" initialValue="Chưa xác định" rules={[{ required: true }]}><Select options={['Dư Nợ', 'Dư Có', 'Lưỡng tính', 'Chưa xác định'].map((value) => ({ value, label: value }))} /></Form.Item>
             <Form.Item name="effectiveDate" label="Ngày hiệu lực" rules={[{ required: true }]}><Input type="date" /></Form.Item>

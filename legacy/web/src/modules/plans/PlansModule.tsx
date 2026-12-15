@@ -339,7 +339,7 @@ export const PlansModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Đơn vị: <span>{selectedPlan.department}</span> · Quản lý: <span>{selectedPlan.manager}</span>
+                Đơn vị: <span>{selectedPlan.department}</span> - Quản lý: <span>{selectedPlan.manager}</span>
               </div>
             </div>
 

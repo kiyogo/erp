@@ -442,11 +442,11 @@ export const CashSettingsModule: React.FC = () => {
       { value: 'other', label: 'Tự động từ giao dịch hoặc nhập tay' },
       ...contacts.map((c) => ({
         value: `contact:${c.key}`,
-        label: `${roleLabel(c.type)} · ${c.name}${c.code ? ` (${c.code})` : ''}`,
+        label: `${roleLabel(c.type)} - ${c.name}${c.code ? ` (${c.code})` : ''}`,
       })),
       ...employees.map((e) => ({
         value: `employee:${e.id}`,
-        label: `Nhân viên · ${e.name || e.fullName}${e.employeeCode || e.code ? ` (${e.employeeCode || e.code})` : ''}`,
+        label: `Nhân viên - ${e.name || e.fullName}${e.employeeCode || e.code ? ` (${e.employeeCode || e.code})` : ''}`,
       })),
     ];
     if (currentRef && currentRef !== 'other' && !opts.some((o) => o.value === currentRef)) {
@@ -1109,7 +1109,7 @@ export const CashSettingsModule: React.FC = () => {
             </Tag>
           </div>
           <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            {`${MATCH_FIELD_LABELS[row.matchField] || row.matchField} · ${MATCH_MODE_LABELS[row.matchMode] || row.matchMode}: ${row.keywords || 'Mọi giao dịch'}`}
+            {`${MATCH_FIELD_LABELS[row.matchField] || row.matchField} - ${MATCH_MODE_LABELS[row.matchMode] || row.matchMode}: ${row.keywords || 'Mọi giao dịch'}`}
           </span>
           {row.bankAccountName ? (
             <span style={{ fontSize: 12, color: '#0F766E' }}>Ngân hàng: {row.bankAccountName}</span>
@@ -1128,7 +1128,7 @@ export const CashSettingsModule: React.FC = () => {
             <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{row.category}</span>
             <span style={{ color: 'var(--text-secondary, #475569)' }}>
               {vd.debitAccountCode || vd.creditAccountCode
-                ? `TK Nợ: ${vd.debitAccountCode || 'Tự động'} · TK Có: ${vd.creditAccountCode || 'Tự động'}`
+                ? `TK Nợ: ${vd.debitAccountCode || 'Tự động'} - TK Có: ${vd.creditAccountCode || 'Tự động'}`
                 : `TK đối ứng: ${row.counterAccountCode || 'Mặc định'}`}
             </span>
             {vd.counterpartyName || row.counterpartyTemplate ? (

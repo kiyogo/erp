@@ -320,7 +320,7 @@ export const AssetTransferModule: React.FC = () => {
                 <div>
                   <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{r.assetName}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                    Mã TS: <span style={{ color: '#009688' }}>{r.assetCode}</span> · Serial: <code>{r.serialNo}</code>
+                    Mã TS: <span style={{ color: '#009688' }}>{r.assetCode}</span> - Serial: <code>{r.serialNo}</code>
                   </div>
                 </div>
               ),
@@ -550,7 +550,7 @@ export const AssetTransferModule: React.FC = () => {
                 LỆNH ĐIỀU CHUYỂN TÀI SẢN NỘI BỘ
               </div>
               <div style={{ fontSize: 13, color: '#009688' }}>
-                Mã số: {detailItem.transferCode} · Ngày lập: {detailItem.transferDate}
+                Mã số: {detailItem.transferCode} - Ngày lập: {detailItem.transferDate}
               </div>
             </div>
 
@@ -575,7 +575,7 @@ export const AssetTransferModule: React.FC = () => {
                   },
                   {
                     title: 'Đang vận chuyển liên tỉnh',
-                    description: `${detailItem.carrierName} · Vận đơn: ${detailItem.trackingCode} (Dự kiến đến: ${detailItem.expectedDeliveryDate})`,
+                    description: `${detailItem.carrierName} - Vận đơn: ${detailItem.trackingCode} (Dự kiến đến: ${detailItem.expectedDeliveryDate})`,
                   },
                   {
                     title: 'Tiếp nhận và nghiệm thu tại điểm đến',

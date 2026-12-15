@@ -40,7 +40,7 @@ export function application(p,d,company){
       (!validTime(d.personal_data_agreement_file_effective_at)||accepted<d.personal_data_agreement_file_effective_at)))fail(422,'consent_required');
     const event=createHash('sha256').update(JSON.stringify([d.job_id,d.candidate_email.trim().toLowerCase(),d.apply_at])).digest('hex');
     return {company,event,job:String(d.job_id),name:d.candidate_name,email:d.candidate_email,phone:d.candidate_phone,
-      message:'TopCV SRP · Ứng tuyển '+d.apply_at+' · Đồng ý xử lý hồ sơ '+accepted,media:d.download_url,dataConsent:true};
+      message:'TopCV SRP - Ứng tuyển '+d.apply_at+' - Đồng ý xử lý hồ sơ '+accepted,media:d.download_url,dataConsent:true};
   }
   if(p.protocol==='indeed'){
     const list=d?.screenerQuestionsAndAnswers?.questionsAndAnswers;

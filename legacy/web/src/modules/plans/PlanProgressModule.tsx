@@ -123,7 +123,7 @@ export const PlanProgressModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.taskTitle}</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Thuộc kế hoạch: <span>{record.planName}</span> · Tỷ trọng: {record.weightPercent}%
+            Thuộc kế hoạch: <span>{record.planName}</span> - Tỷ trọng: {record.weightPercent}%
           </div>
         </div>
       ),

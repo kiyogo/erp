@@ -481,7 +481,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
             {r.title}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2, fontWeight: 400 }}>
-            Mã: <code>{r.jobCode}</code> · Cấp bậc: <Tag color="blue" style={{ fontSize: 10.5 }}>{r.level}</Tag> · {r.department}
+            Mã: <code>{r.jobCode}</code> - Cấp bậc: <Tag color="blue" style={{ fontSize: 10.5 }}>{r.level}</Tag> - {r.department}
           </div>
         </div>
       ),
@@ -500,7 +500,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
             </div>
             <Progress percent={percent} size="small" strokeColor="#009688" showInfo={false} />
             <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
-              {r.candidatesApplied} CV nộp · {r.interviewedCount} Phỏng vấn
+              {r.candidatesApplied} CV nộp - {r.interviewedCount} Phỏng vấn
             </div>
           </div>
         );
@@ -571,7 +571,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng lượng hồ sơ CV tiếp nhận</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {metrics.applied} ứng viên · {totalCVs} CV
+            {metrics.applied} ứng viên - {totalCVs} CV
           </div>
         </div>
 
@@ -750,7 +750,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
                 {currentJob.title}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phòng ban: <span>{currentJob.department}</span> · Cấp bậc: <Tag color="blue">{currentJob.level}</Tag>
+                Phòng ban: <span>{currentJob.department}</span> - Cấp bậc: <Tag color="blue">{currentJob.level}</Tag>
               </div>
               <div style={{ marginTop: 10 }}><Select value={currentJob.status} disabled={saving} onChange={(status) => void changeJobStatus(status)} options={['Đang tuyển dụng', 'Tạm dừng', 'Đã đóng', 'Đã đóng (Đủ định biên)', 'Đã đủ chỉ tiêu'].map(status => ({ value: status, label: status }))} /></div>
               <Button style={{ marginTop: 10 }} disabled={saving} onClick={() => { setEditingJob(currentJob); form.resetFields(); form.setFieldsValue(currentJob); setModalOpen(true); }}>Chỉnh sửa tin tuyển dụng</Button>
@@ -817,7 +817,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
         )}
       </Drawer>
 
-      <Modal title={`Hồ sơ ứng viên · ${currentJob?.title || ''}`} open={candidateListOpen} onCancel={() => setCandidateListOpen(false)} footer={null} width={900}>
+      <Modal title={`Hồ sơ ứng viên - ${currentJob?.title || ''}`} open={candidateListOpen} onCancel={() => setCandidateListOpen(false)} footer={null} width={900}>
         <div style={{ display: 'flex', gap: 8, margin: '14px 0', flexWrap: 'wrap' }}>
           <Input prefix={<SearchOutlined />} value={candidateSearch} onChange={event => setCandidateSearch(event.target.value)} placeholder="Tìm tên, email, địa điểm, tài khoản cá nhân, nguồn..." style={{ flex: 1, minWidth: 220 }} />
           <Select value={candidateStage} onChange={setCandidateStage} options={[{ value: 'all', label: 'Tất cả giai đoạn' }, ...recruitmentStages]} style={{ width: 170 }} />
@@ -826,7 +826,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
         <KTable dataSource={visibleCandidates} columns={candidateColumns} pagination={{ pageSize: 8, showSizeChanger: true }} disableCache />
       </Modal>
 
-      <Modal title={`Kho CV · ${results.length}/${candidates.length} hồ sơ`} width={1120} open={inbox} footer={null}
+      <Modal title={`Kho CV - ${results.length}/${candidates.length} hồ sơ`} width={1120} open={inbox} footer={null}
         onCancel={()=>{ sequence.current++; setInbox(false); setPreview(''); }}>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,175px),1fr))',gap:8,marginBottom:12}}>
           <Input placeholder="Tên, email, điện thoại, tệp CV" value={query} onChange={(e:any)=>setQuery(e.target.value)} />
@@ -842,7 +842,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
         </details>
         {loading ? <p>Đang tải hồ sơ…</p> : loadError ? <p role="alert">Không tải được hồ sơ.</p> :
         <KTable dataSource={results} pagination={{pageSize:8}} disableCache columns={[
-          {title:'Vị trí / nguồn',key:'job',render:(_:unknown,c:RecruitmentCandidate)=><div>{jobs.find(j=>j.key===c.jobKey)?.title || 'Thiếu vị trí'} · {c.source || 'Chưa rõ nguồn'}
+          {title:'Vị trí / nguồn',key:'job',render:(_:unknown,c:RecruitmentCandidate)=><div>{jobs.find(j=>j.key===c.jobKey)?.title || 'Thiếu vị trí'} - {c.source || 'Chưa rõ nguồn'}
             {duplicates.has(c.key) && <div>Kiểm tra trùng liên hệ</div>}</div>},
           ...candidateColumns.slice(0,2),
           {title:'Tệp / hồ sơ',key:'cv',render:(_:unknown,c:RecruitmentCandidate)=><div>
@@ -855,7 +855,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
       <Modal title="Xem CV" open={!!preview} footer={null} width={900} onCancel={()=>setPreview('')}>
         {preview && <CvPreview key={preview} url={preview}/>}
       </Modal>
-      <Modal title={`Kho tiềm năng · ${talentPoolCandidates.length} ứng viên`} open={talentPoolOpen} onCancel={() => setTalentPoolOpen(false)} footer={null} width={900}>
+      <Modal title={`Kho tiềm năng - ${talentPoolCandidates.length} ứng viên`} open={talentPoolOpen} onCancel={() => setTalentPoolOpen(false)} footer={null} width={900}>
         <div style={{ display: 'flex', gap: 8, margin: '14px 0', flexWrap: 'wrap' }}>
           <Input prefix={<SearchOutlined />} value={talentPoolSearch} onChange={event => setTalentPoolSearch(event.target.value)} placeholder="Tìm tên, email, địa điểm, tài khoản cá nhân, nguồn..." style={{ flex: 1, minWidth: 220 }} allowClear />
         </div>
@@ -889,14 +889,14 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
           <span>{new Date(`${calendarDate}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
           {selectedAppointments.length === 0 ? <div style={{ padding: '14px 0', color: 'var(--text-muted, #64748B)' }}>Không có lịch phỏng vấn trong ngày này.</div> : <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
             {selectedAppointments.map(candidate => <div key={candidate.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
-              <div><span>{candidate.interviewAt.slice(11, 16) || 'Cả ngày'} · {candidate.name}</span><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{jobs.find(job => job.key === candidate.jobKey)?.title || 'Vị trí không còn hoạt động'} · Người phỏng vấn: {candidate.interviewer || 'Chưa phân công'} · {recruitmentStages.find(stage => stage.value === candidate.status)?.label || candidate.status}</div></div>
-              <Button onClick={() => { setCalendarOpen(false); openCandidate(candidate); }}>Mở hồ sơ · {candidate.name}</Button>
+              <div><span>{candidate.interviewAt.slice(11, 16) || 'Cả ngày'} - {candidate.name}</span><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{jobs.find(job => job.key === candidate.jobKey)?.title || 'Vị trí không còn hoạt động'} - Người phỏng vấn: {candidate.interviewer || 'Chưa phân công'} - {recruitmentStages.find(stage => stage.value === candidate.status)?.label || candidate.status}</div></div>
+              <Button onClick={() => { setCalendarOpen(false); openCandidate(candidate); }}>Mở hồ sơ - {candidate.name}</Button>
             </div>)}
           </div>}
         </div>
       </Modal>
 
-      <Modal title={editingCandidate ? `Cập nhật hồ sơ · ${editingCandidate.name}` : 'Tiếp nhận hồ sơ ứng viên'} open={candidateModalOpen} onCancel={() => { if (!saving) setCandidateModalOpen(false); }} footer={null} width={640}>
+      <Modal title={editingCandidate ? `Cập nhật hồ sơ - ${editingCandidate.name}` : 'Tiếp nhận hồ sơ ứng viên'} open={candidateModalOpen} onCancel={() => { if (!saving) setCandidateModalOpen(false); }} footer={null} width={640}>
         <Form form={candidateForm} layout="vertical" onFinish={saveCandidate} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="name" label="Họ tên ứng viên" rules={[{ required: true }]}><Input maxLength={160} /></Form.Item>
@@ -972,7 +972,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
             <div key={conn.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 12px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
               <div>
                 <div style={{ fontSize: 13.5 }}>{conn.providerName} <Tag color={conn.mode === 'mock' ? 'orange' : 'blue'}>{conn.mode}</Tag></div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Cursor: {conn.syncCursor || '0'} · Lần cuối: {conn.lastSyncAt || 'Chưa đồng bộ'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Cursor: {conn.syncCursor || '0'} - Lần cuối: {conn.lastSyncAt || 'Chưa đồng bộ'}</div>
               </div>
               <Button
                 onClick={async () => {
@@ -996,7 +996,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
             <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Nhật ký đồng bộ gần nhất</div>
             {atsLogs.slice(0, 6).map((log) => (
               <div key={log.id} style={{ fontSize: 12.5, padding: '6px 10px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
-                {log.createdAt} · Chế độ {log.mode} · Trạng thái {log.status} · Nhập {log.importedCount} · Trùng {log.duplicateCount} · Cursor {log.cursorBefore || '0'} -&gt; {log.cursorAfter || '0'}
+                {log.createdAt} - Chế độ {log.mode} - Trạng thái {log.status} - Nhập {log.importedCount} - Trùng {log.duplicateCount} - Cursor {log.cursorBefore || '0'} -&gt; {log.cursorAfter || '0'}
               </div>
             ))}
           </div>

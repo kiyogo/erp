@@ -471,7 +471,7 @@ export const CustomerFeedbackModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Người gửi: <span>{selectedFeedback.contactPerson || 'Chưa cung cấp'}</span> · Điện thoại: {selectedFeedback.phone || 'Chưa cung cấp'} · Ngày: {selectedFeedback.receivedDate}
+                Người gửi: <span>{selectedFeedback.contactPerson || 'Chưa cung cấp'}</span> - Điện thoại: {selectedFeedback.phone || 'Chưa cung cấp'} - Ngày: {selectedFeedback.receivedDate}
               </div>
             </div>
 
@@ -489,7 +489,7 @@ export const CustomerFeedbackModule: React.FC = () => {
                 </span>
               </div>
               <div style={{ marginTop: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
-                Dịch vụ liên quan: <span>{selectedFeedback.serviceName}</span> · Độ ưu tiên: <Tag color={selectedFeedback.priority === 'Khẩn cấp' ? 'error' : 'warning'}>{selectedFeedback.priority}</Tag>
+                Dịch vụ liên quan: <span>{selectedFeedback.serviceName}</span> - Độ ưu tiên: <Tag color={selectedFeedback.priority === 'Khẩn cấp' ? 'error' : 'warning'}>{selectedFeedback.priority}</Tag>
               </div>
             </div>
 
@@ -513,8 +513,8 @@ export const CustomerFeedbackModule: React.FC = () => {
               </div>
               <div style={{ fontSize: 12, color: '#166534', marginTop: 6 }}>
                 Cán bộ phụ trách: <span>{selectedFeedback.assignedStaff}</span>
-                {selectedFeedback.resolvedDate && <span> · Ngày đóng hồ sơ: {selectedFeedback.resolvedDate}</span>}
-                {selectedFeedback.resolvedBy && <span> · Người đóng hồ sơ: {selectedFeedback.resolvedBy}</span>}
+                {selectedFeedback.resolvedDate && <span> - Ngày đóng hồ sơ: {selectedFeedback.resolvedDate}</span>}
+                {selectedFeedback.resolvedBy && <span> - Người đóng hồ sơ: {selectedFeedback.resolvedBy}</span>}
               </div>
             </div>
 

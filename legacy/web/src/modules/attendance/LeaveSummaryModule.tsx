@@ -176,7 +176,7 @@ export const LeaveSummaryModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.employeeName}</div>
           <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
-            Mã: <code>{record.employeeCode}</code> · Năm {record.year || new Date().getFullYear()}{record.position ? ` · ${record.position}` : ''}
+            Mã: <code>{record.employeeCode}</code> - Năm {record.year || new Date().getFullYear()}{record.position ? ` - ${record.position}` : ''}
           </div>
         </div>
       ),
@@ -476,7 +476,7 @@ export const LeaveSummaryModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {selectedSummary.position} · {selectedSummary.department}
+                {selectedSummary.position} - {selectedSummary.department}
               </div>
             </div>
 

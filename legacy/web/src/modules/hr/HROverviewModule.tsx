@@ -184,7 +184,7 @@ export const HROverviewModule: React.FC = () => {
             {stats.officialEmployees} / {stats.totalEmployees}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            {stats.officialRate.toFixed(1)}% chính thức · {stats.probationEmployees} thử việc
+            {stats.officialRate.toFixed(1)}% chính thức - {stats.probationEmployees} thử việc
           </div>
         </div>
 
@@ -204,7 +204,7 @@ export const HROverviewModule: React.FC = () => {
             {stats.soonExpiringContracts + stats.pendingSignContracts}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            {stats.soonExpiringContracts} sắp hết hạn · {stats.pendingSignContracts} chờ ký
+            {stats.soonExpiringContracts} sắp hết hạn - {stats.pendingSignContracts} chờ ký
           </div>
         </div>
       </div>

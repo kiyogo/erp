@@ -802,8 +802,8 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
               <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Dung lượng tối đa 5 MB</div>
               <input ref={fileInputRef} type="file" multiple style={{ display: 'none' }} onChange={event => { processFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
               <div role="button" tabIndex={0} onClick={() => fileInputRef.current?.click()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') fileInputRef.current?.click(); }} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); processFiles(Array.from(event.dataTransfer.files)); }} style={{ minHeight: 56, display: 'grid', placeItems: 'center', border: '1px dashed #94A3B8', borderRadius: 6, color: 'var(--text-muted, #64748B)', cursor: 'pointer' }}><span><UploadOutlined /> Kéo/thả tệp vào đây hoặc bấm vào đây</span></div>
-              {[...savedAttachments.map(file => ({ ...file, saved: true })), ...pendingFiles.map((file, index) => ({ id: `pending-${index}`, name: file.name, size: file.size, saved: false }))].map(file => <div key={file.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span>{file.name} · {(file.size / 1024).toFixed(0)} KB</span><div style={{ display: 'flex', gap: 6 }}>{file.saved && <Button onClick={() => void downloadAttachment(file)}>Tải xuống</Button>}<Button onClick={() => { if (file.saved) { setSavedAttachments(current => current.filter(item => item.id !== file.id)); setRemovedAttachments(current => [...current, file]); } else setPendingFiles(current => current.filter((_, index) => `pending-${index}` !== file.id)); }}>Xóa</Button></div></div>)}
-              <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{[...savedAttachments, ...pendingFiles].length} tệp · {([...savedAttachments, ...pendingFiles].reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(2)} MB / 5 MB</div>
+              {[...savedAttachments.map(file => ({ ...file, saved: true })), ...pendingFiles.map((file, index) => ({ id: `pending-${index}`, name: file.name, size: file.size, saved: false }))].map(file => <div key={file.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span>{file.name} - {(file.size / 1024).toFixed(0)} KB</span><div style={{ display: 'flex', gap: 6 }}>{file.saved && <Button onClick={() => void downloadAttachment(file)}>Tải xuống</Button>}<Button onClick={() => { if (file.saved) { setSavedAttachments(current => current.filter(item => item.id !== file.id)); setRemovedAttachments(current => [...current, file]); } else setPendingFiles(current => current.filter((_, index) => `pending-${index}` !== file.id)); }}>Xóa</Button></div></div>)}
+              <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{[...savedAttachments, ...pendingFiles].length} tệp - {([...savedAttachments, ...pendingFiles].reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(2)} MB / 5 MB</div>
             </div> },
           ]} />
 
@@ -811,7 +811,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
       </Modal>
 
       <Modal
-        title={`${eventType === 'disbursement' ? 'Ghi nhận giải ngân' : 'Ghi nhận trả hoặc thu nợ'}${eventLoan ? ` · ${eventLoan.contractCode}` : ''}`}
+        title={`${eventType === 'disbursement' ? 'Ghi nhận giải ngân' : 'Ghi nhận trả hoặc thu nợ'}${eventLoan ? ` - ${eventLoan.contractCode}` : ''}`}
         open={eventModalOpen}
         onCancel={closeLoanEvent}
         footer={[
@@ -836,7 +836,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
                 return remaining.principalAmount > 0 || remaining.interestAmount > 0;
               }).map(schedule => {
                 const remaining = loanScheduleRemaining(eventLoan.key, schedule);
-                return { value: schedule.key, label: `${schedule.dueDate} · Gốc ${money(remaining.principalAmount)} · Lãi ${money(remaining.interestAmount)}` };
+                return { value: schedule.key, label: `${schedule.dueDate} - Gốc ${money(remaining.principalAmount)} - Lãi ${money(remaining.interestAmount)}` };
               })} placeholder="Chọn kỳ trả nợ" onChange={(key: string) => {
                 const schedule = eventLoan.loanSchedules?.find(item => item.key === key);
                 if (schedule) eventForm.setFieldsValue({ ...loanScheduleRemaining(eventLoan.key, schedule) });
@@ -854,22 +854,22 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
 
       <Drawer title="Chi tiết khế ước" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={560}>
         {selectedLoan && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div><span>{selectedLoan.contractCode}</span> · {loanDirectionOf(selectedLoan) === 'borrow' ? 'Khế ước đi vay' : 'Khế ước cho vay'}</div>
+          <div><span>{selectedLoan.contractCode}</span> - {loanDirectionOf(selectedLoan) === 'borrow' ? 'Khế ước đi vay' : 'Khế ước cho vay'}</div>
           <div>{loanDirectionOf(selectedLoan) === 'lend' ? 'Đối tượng vay' : 'Đối tượng cho vay'}: {loanCounterparty(selectedLoan)}</div>
           <div>Hợp đồng tín dụng: {selectedLoan.creditContract || '-'}</div>
           <div>Mục đích vay: {selectedLoan.purpose || '-'}</div>
-          <div>Giá trị khoản vay: {money(selectedLoan.principalAmount)} · {selectedLoan.currency || 'VND'}</div>
+          <div>Giá trị khoản vay: {money(selectedLoan.principalAmount)} - {selectedLoan.currency || 'VND'}</div>
           <div>Thời hạn: {Number(selectedLoan.termMonths) || 0} tháng</div>
-          <div>Ngày giải ngân: {selectedLoan.disbursedDate} · Đáo hạn: {selectedLoan.dueDate}</div>
+          <div>Ngày giải ngân: {selectedLoan.disbursedDate} - Đáo hạn: {selectedLoan.dueDate}</div>
           <div>Phương thức giải ngân: {selectedLoan.disbursementMethod || '-'}</div>
-          <div>TK nợ gốc: {selectedLoan.principalAccount || '-'} · TK lãi: {selectedLoan.interestAccount || '-'}</div>
+          <div>TK nợ gốc: {selectedLoan.principalAccount || '-'} - TK lãi: {selectedLoan.interestAccount || '-'}</div>
           {selectedLoan.loanSchedules?.length ? <div style={{ display: 'grid', gap: 6 }}>
             <div>Lịch gốc và lãi theo hợp đồng</div>
             {drawerSchedulesPager.pageItems.map(schedule => {
               const remaining = loanScheduleRemaining(selectedLoan.key, schedule);
               return <div key={schedule.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span>{schedule.dueDate} · {schedule.note || 'Theo lịch hợp đồng'}</span>
-                <span>Còn gốc {money(remaining.principalAmount)} · lãi {money(remaining.interestAmount)}</span>
+                <span>{schedule.dueDate} - {schedule.note || 'Theo lịch hợp đồng'}</span>
+                <span>Còn gốc {money(remaining.principalAmount)} - lãi {money(remaining.interestAmount)}</span>
               </div>;
             })}
             <DialogPaginationBar current={drawerSchedulesPager.page} pageSize={drawerSchedulesPager.pageSize} total={drawerSchedulesPager.total} unitLabel="kỳ" onChange={drawerSchedulesPager.onChange} />
@@ -877,7 +877,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
           {selectedLoan.loanScheduleAdjustments?.length ? <div style={{ display: 'grid', gap: 6 }}>
             <div>Lịch sử điều chỉnh lịch trả nợ</div>
             {selectedLoan.loanScheduleAdjustments.map(adjustment => <div key={adjustment.key}>
-              {adjustment.effectiveDate} · {adjustment.reason} · {adjustment.createdBy} · {adjustment.createdAt}
+              {adjustment.effectiveDate} - {adjustment.reason} - {adjustment.createdBy} - {adjustment.createdAt}
               <div>Thay đổi {adjustment.previousSchedules.length} kỳ thành {adjustment.newSchedules.length} kỳ</div>
             </div>)}
           </div> : null}
@@ -893,7 +893,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
           </div>
           <div style={{ color: 'var(--text-secondary, #475569)' }}>Giao dịch khoản vay: {selectedLoanEvents.length}</div>
           {drawerEventsPager.pageItems.map(event => <div key={event.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <span>{event.eventDate} · {event.eventType === 'disbursement' ? 'Giải ngân' : 'Trả hoặc thu nợ'} · {event.reference} · {event.cashVoucherCode}</span>
+            <span>{event.eventDate} - {event.eventType === 'disbursement' ? 'Giải ngân' : 'Trả hoặc thu nợ'} - {event.reference} - {event.cashVoucherCode}</span>
             <span>{money(Number(event.principalAmount) + Number(event.interestAmount))}</span>
           </div>)}
           <DialogPaginationBar current={drawerEventsPager.page} pageSize={drawerEventsPager.pageSize} total={drawerEventsPager.total} unitLabel="giao dịch" onChange={drawerEventsPager.onChange} />

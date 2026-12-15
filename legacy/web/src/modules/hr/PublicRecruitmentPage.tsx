@@ -109,7 +109,7 @@ const PublicRecruitmentPage: React.FC = () => {
       <main style={{ maxWidth: 1120, margin: '0 auto', padding: '30px 22px 60px' }}>
         {jobKey && <button type="button" onClick={() => navigate('/careers')} style={{ border: 0, padding: 0, marginBottom: 16, color: '#00796B', background: 'transparent', cursor: 'pointer', font: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 7 }}><ArrowLeftOutlined /> Tất cả vị trí</button>}
         {!jobKey && <section style={{ ...panelStyle, padding: '30px 32px', marginBottom: 18, background: 'linear-gradient(115deg, #E0F2F1 0%, #FFFFFF 70%)' }}>
-          <div style={{ color: '#00796B', fontSize: 12, fontWeight: 400, letterSpacing: 1 }}>KIYOVN · TUYỂN DỤNG</div>
+          <div style={{ color: '#00796B', fontSize: 12, fontWeight: 400, letterSpacing: 1 }}>KIYOVN - TUYỂN DỤNG</div>
           <h1 style={{ margin: '8px 0', fontSize: 'clamp(26px, 4vw, 38px)' }}>Cùng xây dựng những điều có ích</h1>
           <p style={{ maxWidth: 650, margin: 0, color: 'var(--text-secondary, #475569)', lineHeight: 1.7 }}>Khám phá vị trí đang tuyển và gửi hồ sơ trực tiếp đến đội ngũ tuyển dụng KIYOVN.</p>
         </section>}
@@ -120,14 +120,14 @@ const PublicRecruitmentPage: React.FC = () => {
         {!loading && !error && !jobKey && <section aria-label="Vị trí đang tuyển" style={{ display: 'grid', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}><h2 style={{ margin: '8px 0', fontSize: 21 }}>Vị trí đang tuyển</h2><span style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{jobs.length} vị trí</span></div>
           {jobs.length === 0 ? <div style={{ ...panelStyle, padding: 28, textAlign: 'center', color: 'var(--text-muted, #64748B)' }}>Hiện chưa có vị trí nào đang nhận hồ sơ.</div> : jobs.map(item => <article key={item.key} style={{ ...panelStyle, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
-            <div style={{ minWidth: 240, flex: 1 }}><div style={{ color: '#00796B', fontSize: 12, fontWeight: 400 }}>{item.jobCode} · {item.department}</div><h3 style={{ margin: '5px 0 9px', fontSize: 18 }}>{item.title}</h3><div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', color: 'var(--text-muted, #64748B)', fontSize: 13 }}><span>{item.level}</span>{item.salaryRange && <span>{item.salaryRange}</span>}<span><CalendarOutlined /> Hạn nhận: {dateText(item.deadline)}</span></div></div>
+            <div style={{ minWidth: 240, flex: 1 }}><div style={{ color: '#00796B', fontSize: 12, fontWeight: 400 }}>{item.jobCode} - {item.department}</div><h3 style={{ margin: '5px 0 9px', fontSize: 18 }}>{item.title}</h3><div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', color: 'var(--text-muted, #64748B)', fontSize: 13 }}><span>{item.level}</span>{item.salaryRange && <span>{item.salaryRange}</span>}<span><CalendarOutlined /> Hạn nhận: {dateText(item.deadline)}</span></div></div>
             <button type="button" onClick={() => navigate(`/careers/${encodeURIComponent(item.key)}`)} style={{ border: 0, borderRadius: 6, padding: '10px 16px', background: '#009688', color: '#FFFFFF', cursor: 'pointer', fontWeight: 400 }}>Xem vị trí</button>
           </article>)}
         </section>}
 
         {!loading && !error && jobKey && job && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 18, alignItems: 'start' }}>
           <section style={{ ...panelStyle, padding: 24 }}>
-            <div style={{ color: '#00796B', fontSize: 12, fontWeight: 400 }}>{job.jobCode} · {job.department}</div>
+            <div style={{ color: '#00796B', fontSize: 12, fontWeight: 400 }}>{job.jobCode} - {job.department}</div>
             <h1 style={{ margin: '8px 0 14px', fontSize: 28, lineHeight: 1.25 }}>{job.title}</h1>
             <div style={{ display: 'grid', gap: 10, color: 'var(--text-secondary, #475569)', fontSize: 14 }}>
               <div><span>Cấp bậc:</span> {job.level}</div>

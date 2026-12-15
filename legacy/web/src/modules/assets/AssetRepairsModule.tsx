@@ -399,7 +399,7 @@ export const AssetRepairsModule: React.FC = () => {
               render: (_: any, r: RepairItem) => (
                 <div>
                   <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{r.assetName}</div>
-                  <div style={{ fontSize: 12, color: '#009688' }}>Mã: {r.assetCode} · SN: {r.serialNo}</div>
+                  <div style={{ fontSize: 12, color: '#009688' }}>Mã: {r.assetCode} - SN: {r.serialNo}</div>
                   <div style={{ fontSize: 12, color: '#DC2626', marginTop: 2 }}><WarningOutlined /> {r.issueDescription}</div>
                 </div>
               ),
@@ -657,7 +657,7 @@ export const AssetRepairsModule: React.FC = () => {
                 <Tag color={detailItem.severity.includes('P1') ? 'error' : 'orange'}>{detailItem.severity}</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Mã TS: <span>{detailItem.assetCode}</span> · Serial: <code>{detailItem.serialNo}</code>
+                Mã TS: <span>{detailItem.assetCode}</span> - Serial: <code>{detailItem.serialNo}</code>
               </div>
             </div>
 

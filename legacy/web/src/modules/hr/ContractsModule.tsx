@@ -234,7 +234,7 @@ const activeCompanyCertOptions = () => {
   return (dataService.getGenericData('finance_digital_signatures') as any[])
     .filter((cert) => cert && !['revoked', 'suspended'].includes(cert.lifecycle) && (!cert.validTo || String(cert.validTo).slice(0, 10) >= today))
     .map((cert) => {
-      const label = [cert.subjectName, cert.provider, cert.certNumber && `Serial ${cert.certNumber}`, cert.validTo && `hiệu lực đến ${String(cert.validTo).slice(0, 10)}`].filter(Boolean).join(' · ');
+      const label = [cert.subjectName, cert.provider, cert.certNumber && `Serial ${cert.certNumber}`, cert.validTo && `hiệu lực đến ${String(cert.validTo).slice(0, 10)}`].filter(Boolean).join(' - ');
       return { value: label, label };
     });
 };
@@ -1095,9 +1095,9 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
             {record.partyBTaxCode ? (
-              <span>MST: <span style={{ color: '#009688' }}>{record.partyBTaxCode}</span> · ĐD: {record.partyBRepresentative}</span>
+              <span>MST: <span style={{ color: '#009688' }}>{record.partyBTaxCode}</span> - ĐD: {record.partyBRepresentative}</span>
             ) : (
-              <span>Mã: <span style={{ color: '#009688' }}>{record.employeeCode}</span> {record.partyBIdNumber || record.employeeIdNumber ? `· CCCD: ${record.partyBIdNumber || record.employeeIdNumber}` : ''}</span>
+              <span>Mã: <span style={{ color: '#009688' }}>{record.employeeCode}</span> {record.partyBIdNumber || record.employeeIdNumber ? `- CCCD: ${record.partyBIdNumber || record.employeeIdNumber}` : ''}</span>
             )}
           </div>
         </div>

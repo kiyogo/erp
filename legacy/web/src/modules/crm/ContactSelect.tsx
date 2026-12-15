@@ -80,7 +80,7 @@ export function formatContactRoles(roles: readonly CrmContactType[]): string {
 export function formatContactOptionLabel(contact: CrmContact): string {
   const roles = getContactRoles(contact);
   const taxPart = String(contact.taxCode || '').trim();
-  const base = `${contact.code} · ${contact.name}${taxPart ? ` · MST ${taxPart}` : ''}`;
+  const base = `${contact.code} - ${contact.name}${taxPart ? ` - MST ${taxPart}` : ''}`;
   const extras: string[] = [];
   if (roles.length > 1) extras.push(formatContactRoles(roles));
   if (!isActiveContact(contact)) extras.push('Ngừng hoạt động');
@@ -568,12 +568,12 @@ export const ContactSelect: React.FC<Props> = ({
                     >
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                         <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
-                          {match.code} · {match.name}
+                          {match.code} - {match.name}
                         </span>
                         <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                           {DUPLICATE_REASON_LABELS[match.matchedBy]}
-                          {match.taxCode ? ` · MST ${match.taxCode}` : ''}
-                          {` · Vai trò: ${formatContactRoles(matchRoles)}`}
+                          {match.taxCode ? ` - MST ${match.taxCode}` : ''}
+                          {` - Vai trò: ${formatContactRoles(matchRoles)}`}
                         </span>
                       </div>
                       <Button

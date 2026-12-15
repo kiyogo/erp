@@ -26,7 +26,7 @@ const formatTime = (iso?: string) => {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('vi-VN', { hour12: false });
 };
 
-const sessionNote = (session: AccountSessionInfo | null) => (session ? [session.ip && `IP ${session.ip}`, session.method === 'passkey' ? 'khóa truy cập' : session.mfaVerified ? 'có xác minh 2 bước' : ''].filter(Boolean).join(' · ') : '');
+const sessionNote = (session: AccountSessionInfo | null) => (session ? [session.ip && `IP ${session.ip}`, session.method === 'passkey' ? 'khóa truy cập' : session.mfaVerified ? 'có xác minh 2 bước' : ''].filter(Boolean).join(' - ') : '');
 
 // Trang Cài đặt tài khoản dùng chung cho quản trị viên và nhân viên. Mọi số liệu lấy từ máy chủ (/auth/profile, /auth/account-overview, /auth/activity);
 // trước đây trang hiện cấp bảo mật, vai trò, chứng thư số, lần đăng nhập và nhật ký cố định không đúng với tài khoản.
@@ -165,7 +165,7 @@ export const AccountSettingsModule: React.FC = () => {
             {activity.map((item) => (
               <div key={item.key} style={{ padding: '10px 14px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
                 <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{item.action}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{[item.timestamp, item.module, item.detail].filter(Boolean).join(' · ')}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>{[item.timestamp, item.module, item.detail].filter(Boolean).join(' - ')}</div>
               </div>
             ))}
             <div>

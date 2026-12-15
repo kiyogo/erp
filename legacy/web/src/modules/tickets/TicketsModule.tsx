@@ -407,7 +407,7 @@ export const TicketsModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 8 }}>
-                Người gửi: <span>{selectedTicket.requester}</span> · Phòng ban: <span>{selectedTicket.department}</span>
+                Người gửi: <span>{selectedTicket.requester}</span> - Phòng ban: <span>{selectedTicket.department}</span>
               </div>
               <div style={{ marginTop: 10, color: 'var(--text-secondary, #475569)', whiteSpace: 'pre-wrap' }}>{selectedTicket.description || 'Chưa có mô tả chi tiết.'}</div>
             </div>
@@ -431,7 +431,7 @@ export const TicketsModule: React.FC = () => {
                 {(selectedTicket.history || []).map((entry, index) => (
                   <div key={`${entry.at}-${index}`} style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 8, fontSize: 12.5 }}>
                     <span style={{ color: '#009688' }}>{formatHelpdeskTimestamp(entry.at)}</span>
-                    <span>{entry.action} · {entry.actor}</span>
+                    <span>{entry.action} - {entry.actor}</span>
                   </div>
                 ))}
               </div>

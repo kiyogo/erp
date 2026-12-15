@@ -139,7 +139,7 @@ export const HeadcountModule: React.FC = () => {
             {r.position}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
-            Mã: <code>{r.positionCode}</code> · {r.department}
+            Mã: <code>{r.positionCode}</code> - {r.department}
           </div>
         </div>
       ),
@@ -382,7 +382,7 @@ export const HeadcountModule: React.FC = () => {
                 {selectedQuota.position}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Khối: <span>{selectedQuota.department}</span> · <Tag color="processing">{selectedQuota.status}</Tag>
+                Khối: <span>{selectedQuota.department}</span> - <Tag color="processing">{selectedQuota.status}</Tag>
               </div>
             </div>
 

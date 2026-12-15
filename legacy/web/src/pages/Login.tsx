@@ -209,7 +209,7 @@ const Login: React.FC = () => {
         </div>
 
         <Text style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, display: 'block', marginBottom: 20 }}>
-          {mfaChallenge ? `Xác minh đăng nhập${mfaUser?.email ? ` · ${mfaUser.email}` : ''}` : 'Hệ thống Quản lý Doanh nghiệp KIYOVN'}
+          {mfaChallenge ? `Xác minh đăng nhập${mfaUser?.email ? ` - ${mfaUser.email}` : ''}` : 'Hệ thống Quản lý Doanh nghiệp KIYOVN'}
         </Text>
 
         {error && (
@@ -383,7 +383,7 @@ const Login: React.FC = () => {
         </button>}
 
         <Text style={{ display: 'block', textAlign: 'center', marginTop: 20, color: '#9CA3AF', fontSize: 12 }}>
-          KIYOVN Enterprise v2.0 · © 2026
+          KIYOVN Enterprise v2.0 - © 2026
         </Text>
       </div>
     </div>

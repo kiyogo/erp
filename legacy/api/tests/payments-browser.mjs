@@ -168,7 +168,7 @@ try {
     await clickButton('Lập phiếu chi mới');
     await page.waitForSelector('.ant-modal-root form');
     await fill('Đơn vị / Người nhận tiền', beneficiary);
-    await fill('Thông tin tài khoản nhận tiền', 'Vietcombank · 1234567890');
+    await fill('Thông tin tài khoản nhận tiền', 'Vietcombank - 1234567890');
     await fill('Nội dung chi thanh toán chi tiết', category);
     await fill('Số tiền thanh toán', '1250000');
     assert.equal(await page.$eval('.ant-modal-root input[type="number"]', input => input.checkValidity()), true, 'A valid VND amount should pass browser validation.');

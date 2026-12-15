@@ -166,7 +166,7 @@ export const InternalTransferModule: React.FC = () => {
             <SwapOutlined /> {record.transferCode}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-            {record.transferDate} ({record.time}) · {record.transferMethod}
+            {record.transferDate} ({record.time}) - {record.transferMethod}
           </div>
         </div>
       ),
@@ -426,7 +426,7 @@ export const InternalTransferModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {selectedTransfer.transferMethod} · Thời gian: {selectedTransfer.transferDate} {selectedTransfer.time}
+                {selectedTransfer.transferMethod} - Thời gian: {selectedTransfer.transferDate} {selectedTransfer.time}
               </div>
             </div>
 

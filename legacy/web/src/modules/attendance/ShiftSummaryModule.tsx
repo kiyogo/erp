@@ -544,7 +544,7 @@ export const ShiftSummaryModule: React.FC = () => {
                       {roster.name}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>
-                      <code>{roster.empCode}</code> · {roster.department}
+                      <code>{roster.empCode}</code> - {roster.department}
                     </div>
                   </td>
 
@@ -648,10 +648,10 @@ export const ShiftSummaryModule: React.FC = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
               {[
-                { code: 'HC', label: 'Ca hành chính chuẩn (HC)', desc: '08:00 - 17:30 · 1 công', color: '#00796B', bg: '#E0F2F1' },
-                { code: 'SANG', label: 'Ca sáng (S)', desc: '06:00 - 14:00 · 1 công', color: '#009688', bg: '#DBEAFE' },
-                { code: 'CHIEU', label: 'Ca chiều (C)', desc: '14:00 - 22:00 · 1 công', color: '#7E22CE', bg: '#F3E8FF' },
-                { code: 'DEM', label: 'Ca đêm (Đ)', desc: '22:00 - 06:00 · 1.3 công', color: '#B45309', bg: '#FEF3C7' },
+                { code: 'HC', label: 'Ca hành chính chuẩn (HC)', desc: '08:00 - 17:30 - 1 công', color: '#00796B', bg: '#E0F2F1' },
+                { code: 'SANG', label: 'Ca sáng (S)', desc: '06:00 - 14:00 - 1 công', color: '#009688', bg: '#DBEAFE' },
+                { code: 'CHIEU', label: 'Ca chiều (C)', desc: '14:00 - 22:00 - 1 công', color: '#7E22CE', bg: '#F3E8FF' },
+                { code: 'DEM', label: 'Ca đêm (Đ)', desc: '22:00 - 06:00 - 1.3 công', color: '#B45309', bg: '#FEF3C7' },
                 { code: 'OFF', label: 'Nghỉ ca (OFF)', desc: 'Nghỉ tuần hoặc nghỉ bù', color: 'var(--text-muted, #64748B)', bg: '#F1F5F9' },
               ].map((opt) => (
                 <button

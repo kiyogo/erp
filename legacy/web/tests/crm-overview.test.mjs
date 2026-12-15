@@ -84,7 +84,7 @@ test('doanh số chưa thuế theo hàng hóa: chia doanh số chứng từ theo
   ];
   assert.equal(preTaxSaleNet(lineDocs[0]), 800_000);
   assert.deepEqual(salesByItem(lineDocs), [
-    { label: 'A4 · Giấy A4', value: 760_000, quantity: 12.5, unit: 'Ram', count: 2 },
+    { label: 'A4 - Giấy A4', value: 760_000, quantity: 12.5, unit: 'Ram', count: 2 },
     { label: NO_LINES, value: 500_000, quantity: 0, unit: '', count: 1 },
     { label: 'Lắp đặt', value: 240_000, quantity: 1.5, unit: '', count: 1 },
   ]);

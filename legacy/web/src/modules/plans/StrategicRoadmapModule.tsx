@@ -129,7 +129,7 @@ export const StrategicRoadmapModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.title}</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Trụ cột: <span>{record.pillar}</span> · Người phụ trách: <span>{record.owner}</span>
+            Trụ cột: <span>{record.pillar}</span> - Người phụ trách: <span>{record.owner}</span>
           </div>
         </div>
       ),
@@ -383,7 +383,7 @@ export const StrategicRoadmapModule: React.FC = () => {
                 {selectedOkr.title}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Trụ cột: <span>{selectedOkr.pillar}</span> · Thời hạn: <span>{selectedOkr.deadline}</span>
+                Trụ cột: <span>{selectedOkr.pillar}</span> - Thời hạn: <span>{selectedOkr.deadline}</span>
               </div>
             </div>
 

@@ -318,7 +318,7 @@ export const AdminSessionsModule: React.FC = () => {
                 <div>
                   <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedSession.user}</div>
                   <div style={{ fontSize: 12, color: '#009688', marginTop: 4 }}>
-                    Mã nhân viên: <span>{selectedSession.empCode}</span> · Vai trò: <span>{selectedSession.role}</span>
+                    Mã nhân viên: <span>{selectedSession.empCode}</span> - Vai trò: <span>{selectedSession.role}</span>
                   </div>
                 </div>
                 <Tag color={selectedSession.status.includes('Đang hoạt động') ? 'success' : 'warning'}>
@@ -354,7 +354,7 @@ export const AdminSessionsModule: React.FC = () => {
                 <div>Hết hạn: <span>{selectedSession.expiresAt}</span></div>
                 <div>Phương thức đăng nhập: <span>{selectedSession.method}</span></div>
                 <div>User-Agent khai báo: <span>{selectedSession.userAgent || 'Chưa có'}</span></div>
-                {selectedSession.revokedAt && <div>Thu hồi: <span>{selectedSession.revokedAt}</span> · {selectedSession.revokeReason}</div>}
+                {selectedSession.revokedAt && <div>Thu hồi: <span>{selectedSession.revokedAt}</span> - {selectedSession.revokeReason}</div>}
               </div>
             </div>
 

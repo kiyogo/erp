@@ -35,22 +35,22 @@ const createRow = (account = '', debit = 0, credit = 0): OpeningDraftRow => ({
 });
 
 const DEFAULT_OPENING_ACCOUNTS = [
-  { value: '1111', label: '1111 · Tiền Việt Nam (Tiền mặt)' },
-  { value: '1121', label: '1121 · Tiền Việt Nam (Ngân hàng)' },
-  { value: '131', label: '131 · Phải thu của khách hàng' },
-  { value: '1331', label: '1331 · Thuế GTGT được khấu trừ' },
-  { value: '141', label: '141 · Tạm ứng nhân viên' },
-  { value: '1561', label: '1561 · Hàng hóa tồn kho' },
-  { value: '211', label: '211 · Tài sản cố định hữu hình' },
-  { value: '214', label: '214 · Hao mòn tài sản cố định' },
-  { value: '242', label: '242 · Chi phí trả trước' },
-  { value: '331', label: '331 · Phải trả cho người bán' },
-  { value: '33311', label: '33311 · Thuế GTGT đầu ra phải nộp' },
-  { value: '334', label: '334 · Phải trả người lao động' },
-  { value: '3387', label: '3387 · Doanh thu chưa thực hiện' },
-  { value: '3388', label: '3388 · Phải trả hộ, phải nộp khác' },
-  { value: '4111', label: '4111 · Vốn góp của chủ sở hữu' },
-  { value: '4211', label: '4211 · Lợi nhuận sau thuế chưa phân phối năm trước' },
+  { value: '1111', label: '1111 - Tiền Việt Nam (Tiền mặt)' },
+  { value: '1121', label: '1121 - Tiền Việt Nam (Ngân hàng)' },
+  { value: '131', label: '131 - Phải thu của khách hàng' },
+  { value: '1331', label: '1331 - Thuế GTGT được khấu trừ' },
+  { value: '141', label: '141 - Tạm ứng nhân viên' },
+  { value: '1561', label: '1561 - Hàng hóa tồn kho' },
+  { value: '211', label: '211 - Tài sản cố định hữu hình' },
+  { value: '214', label: '214 - Hao mòn tài sản cố định' },
+  { value: '242', label: '242 - Chi phí trả trước' },
+  { value: '331', label: '331 - Phải trả cho người bán' },
+  { value: '33311', label: '33311 - Thuế GTGT đầu ra phải nộp' },
+  { value: '334', label: '334 - Phải trả người lao động' },
+  { value: '3387', label: '3387 - Doanh thu chưa thực hiện' },
+  { value: '3388', label: '3388 - Phải trả hộ, phải nộp khác' },
+  { value: '4111', label: '4111 - Vốn góp của chủ sở hữu' },
+  { value: '4211', label: '4211 - Lợi nhuận sau thuế chưa phân phối năm trước' },
 ];
 
 export const OpeningBalancesTab: React.FC<{
@@ -140,7 +140,7 @@ export const OpeningBalancesTab: React.FC<{
     const map = new Map<string, string>();
     for (const def of DEFAULT_OPENING_ACCOUNTS) map.set(def.value, def.label);
     for (const acc of chartAccounts) {
-      if (acc.code) map.set(acc.code, `${acc.code} · ${acc.name}`);
+      if (acc.code) map.set(acc.code, `${acc.code} - ${acc.name}`);
     }
     return Array.from(map.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
@@ -216,8 +216,8 @@ export const OpeningBalancesTab: React.FC<{
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
             <Tag color={check.diff === 0 && check.totalDebit > 0 ? 'success' : 'warning'}>
-              Tổng Nợ {formatMoney(check.totalDebit)} · Tổng Có {formatMoney(check.totalCredit)}
-              {check.diff !== 0 ? ` · Lệch ${formatMoney(Math.abs(check.diff))}` : ''}
+              Tổng Nợ {formatMoney(check.totalDebit)} - Tổng Có {formatMoney(check.totalCredit)}
+              {check.diff !== 0 ? ` - Lệch ${formatMoney(Math.abs(check.diff))}` : ''}
             </Tag>
             <Button icon={<PlusOutlined />} onClick={() => setRows((prev) => [...prev, createRow()])}>Thêm tài khoản</Button>
             <Button
@@ -528,7 +528,7 @@ export const SubLedgerReconciliationTab: React.FC<{
               render: (_: unknown, row: any) => (
                 <div>
                   <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.label}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.accounts} · {row.note}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.accounts} - {row.note}</div>
                 </div>
               ),
             },

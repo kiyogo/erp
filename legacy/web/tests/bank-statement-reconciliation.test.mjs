@@ -5,7 +5,7 @@ import { STATEMENT_POSTING_RULES as API_RULES } from '../../api/bankStatementRul
 
 const statement = {
   key: 'statement-1', bankAccountId: 'bank-1', fileHash: 'hash', fileName: 'statement.csv', currency: 'VND',
-  lines: [], importedAt: '', importedBy: '', status: 'Đã nhập · chưa đối soát',
+  lines: [], importedAt: '', importedBy: '', status: 'Đã nhập - chưa đối soát',
 };
 const line = {
   key: 'line-1', rowNumber: 2, transactionDate: '2026-11-02', valueDate: '', direction: 'Chi', amount: 250000,
@@ -95,7 +95,7 @@ test('balance mismatch and missing opening or closing balances are not reported 
 
   const withoutBalances = summarizeBankStatementReconciliation({ ...statementRecord, openingBalance: undefined, closingBalance: undefined }, [transaction], [match]);
   assert.equal(withoutBalances.balanceDifference, null);
-  assert.equal(withoutBalances.status, 'Đã khớp chứng từ · thiếu số dư');
+  assert.equal(withoutBalances.status, 'Đã khớp chứng từ - thiếu số dư');
   assert.equal(withoutBalances.reconciled, false);
 });
 

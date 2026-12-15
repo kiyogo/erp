@@ -285,7 +285,7 @@ const mapApprovalRequest = (item: ApprovalWorkflowRequest, nowMs: number): LiveR
     budgetAmount: Number(item.budgetAmount || 0),
     timeline: [
       { stepName: 'Gửi hồ sơ', approver: item.requester, actionTime: item.submittedAt, status: 'completed' },
-      ...history.map((event) => ({ stepName: `Cấp ${event.level}`, approver: event.approver, actionTime: event.timestamp, status: 'completed' as const, note: `${event.decision}${event.comments ? ` · ${event.comments}` : ''}` })),
+      ...history.map((event) => ({ stepName: `Cấp ${event.level}`, approver: event.approver, actionTime: event.timestamp, status: 'completed' as const, note: `${event.decision}${event.comments ? ` - ${event.comments}` : ''}` })),
       ...(item.status === 'Yêu cầu bổ sung' ? [{ stepName: 'Người gửi bổ sung hồ sơ', approver: item.requester, actionTime: 'Đang chờ bổ sung', status: 'in_progress' as const }] : []),
       ...(!done && !rejected && item.status !== 'Yêu cầu bổ sung' ? [{ stepName: `Cấp ${item.currentLevel}: ${item.roleRequirement}`, approver: item.roleRequirement, actionTime: 'Đang chờ xử lý', status: 'in_progress' as const }] : []),
     ],
@@ -486,7 +486,7 @@ export const WorkflowOverviewModule: React.FC = () => {
                 <div>
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.title}</span>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                    Nhóm: <span style={{ color: '#009688' }}>{r.category}</span> · Đơn vị: <span>{r.department}</span>
+                    Nhóm: <span style={{ color: '#009688' }}>{r.category}</span> - Đơn vị: <span>{r.department}</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
                     Người tạo: <span>{r.requester}</span> ({r.submittedDate || 'Chưa có ngày tạo'})
@@ -621,7 +621,7 @@ export const WorkflowOverviewModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Nguồn: <span>{detailItem.source}</span> · Đơn vị: <span>{detailItem.department}</span>
+                Nguồn: <span>{detailItem.source}</span> - Đơn vị: <span>{detailItem.department}</span>
               </div>
               {detailItem.budgetAmount ? (
                 <div style={{ fontSize: 13, color: '#16A34A', fontWeight: 400, marginTop: 4 }}>

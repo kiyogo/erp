@@ -554,7 +554,7 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
               }}
             />
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6, display: 'flex', justifyContent: 'space-between' }}>
-              <span>Tổng số: {orgUnitsTotal} đơn vị · Đã chọn: {selectedUnits.length}</span>
+              <span>Tổng số: {orgUnitsTotal} đơn vị - Đã chọn: {selectedUnits.length}</span>
               {payroll && (
                 <span>
                   Bản ghi đã khóa sẽ chốt: <Tag color={matchedLockedSummaries.length > 0 ? 'success' : 'warning'}>{matchedLockedSummaries.length} nhân sự</Tag>

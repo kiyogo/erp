@@ -7,7 +7,6 @@ import {
   FileTextOutlined,
   LinkOutlined,
   PaperClipOutlined,
-  SafetyCertificateOutlined,
   SaveOutlined,
   SearchOutlined,
   UploadOutlined,
@@ -315,7 +314,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       return;
     }
     if (requiresEvidence && !hasValidEvidence) {
-      message.error('Nghiệp vụ kế toán này bắt buộc phải tải lên tệp bằng chứng (PDF/XML/Ảnh/Excel) hoặc chọn chứng từ gốc có sẵn trong hệ thống theo Luật Kế toán 88/2015/QH13.');
+      message.error('Cần tải tệp hóa đơn hoặc chọn chứng từ đã lưu trước khi lưu.');
       return;
     }
     if (affectedItems.length > 0 && checkedItemIds.length === 0) {
@@ -465,32 +464,38 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       render: (v: string) => <span style={{ fontSize: 12.5, color: '#475569' }}>{v || '-'}</span>,
     },
     {
-      title: 'Đối tượng và Khách hàng',
+      title: 'Khách hàng / Đối tác',
       key: 'party',
       width: 220,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const badInter = isIntermediaryClient(row.party || '');
         return (
-          <span style={{ color: badInter || row.severity === 'error' ? '#B91C1C' : '#0F172A', fontSize: 13 }}>
+          <span style={{ color: badInter ? '#B91C1C' : '#0F172A', fontSize: 13 }}>
             {row.party || '-'}
           </span>
         );
       },
     },
     {
-      title: 'Nội dung và Cảnh báo',
+      title: 'Nội dung',
       key: 'summary',
       render: (_: any, row: AlertPrefillAffectedItem) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={{ fontSize: 13, color: '#1E293B' }}>{row.summary || row.label}</span>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {row.warningTag && (
-              <Tag color={row.severity === 'error' || row.severity === 'blocker' ? 'error' : 'warning'}>
-                {row.warningTag}
-              </Tag>
-            )}
-            {row.status && <Tag color="default">{row.status}</Tag>}
-          </div>
+          {(row.warningTag || row.status) && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {row.warningTag && (
+                <span style={{ fontSize: 12, color: row.severity === 'error' || row.severity === 'blocker' ? '#B91C1C' : '#64748B' }}>
+                  {row.warningTag}
+                </span>
+              )}
+              {row.status && (
+                <span style={{ fontSize: 12, color: '#64748B' }}>
+                  {row.warningTag ? `- ${row.status}` : row.status}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       ),
     },
@@ -552,7 +557,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 type="primary"
                 icon={<SaveOutlined />}
                 loading={saving}
-                disabled={loading || !prefill || (!isNavOnly && requiresEvidence && !hasValidEvidence) || (!isNavOnly && Boolean(buyerFieldWarning))}
+                disabled={loading || !prefill || (!isNavOnly && Boolean(buyerFieldWarning))}
                 style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                 onClick={() => void form.submit()}
               >
@@ -569,87 +574,36 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         ) : prefill ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {lastCompletedNote && (
-              <Alert
-                type="success"
-                showIcon
-                message={`Hoàn tất bước ${stepCount - 1}: ${lastCompletedNote}`}
-                description="Hệ thống đã rà soát lại dữ liệu thực tế và chuyển sang bước tiếp theo."
-              />
+              <div style={{ fontSize: 13, color: '#0F766E' }}>
+                Xong bước {stepCount - 1}: {lastCompletedNote}
+              </div>
             )}
 
-            <Alert
-              type={prefill.alert.severity === 'error' || prefill.alert.severity === 'blocker' ? 'error' : prefill.alert.severity === 'info' ? 'info' : 'warning'}
-              showIcon
-              message={prefill.alert.title}
-              description={prefill.hint || prefill.alert.message}
-            />
-
-            {guide && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <SafetyCertificateOutlined style={{ color: requiresEvidence ? '#B91C1C' : '#0F766E' }} />
-                  <Tag color={requiresEvidence ? 'error' : 'success'}>
-                    {requiresEvidence ? 'Bắt buộc có bằng chứng đối chiếu theo luật VN' : 'Không cần tệp bằng chứng · Cập nhật trực tiếp'}
-                  </Tag>
-                  <span style={{ fontSize: 12.5, color: '#475569' }}>
-                    Căn cứ: {guide.legalBasis}
-                  </span>
-                </div>
-                {guide.steps.length > 0 && (
-                  <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(guide.steps.length, 3)}, minmax(0, 1fr))`, gap: 10 }}>
-                    {guide.steps.map((st) => (
-                      <div key={st.step} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span style={{ fontSize: 13, color: '#0F766E' }}>
-                          Bước {st.step}: {st.title}
-                        </span>
-                        <span style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.45 }}>
-                          {st.detail}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {guide.requiredDocuments.length > 0 && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12.5, color: '#64748B' }}>Hồ sơ cần chuẩn bị:</span>
-                    {guide.requiredDocuments.map((doc, idx) => (
-                      <Tag key={idx} color="processing">{doc}</Tag>
-                    ))}
-                  </div>
-                )}
+            {(prefill.hint || prefill.alert.message) && (
+              <div style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
+                {prefill.hint || prefill.alert.message}
               </div>
             )}
 
             {affectedItems.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <Button onClick={toggleSelectAllFiltered}>
                       {allFilteredChecked ? `Bỏ chọn tất cả (${filteredItems.length})` : `Chọn tất cả (${filteredItems.length})`}
                     </Button>
-                    <Tag color={checkedItemIds.length > 0 ? 'processing' : 'default'}>
-                      Đã chọn {checkedItemIds.length} / {totalAffectedCount} mục chưa xử lý
-                    </Tag>
-                    {totalAffectedCount > affectedItems.length && (
-                      <Tag color="warning">Đang nạp {affectedItems.length} mục mới nhất · Xử lý xong hệ thống tự nạp tiếp</Tag>
-                    )}
+                    <span style={{ fontSize: 13, color: '#475569' }}>
+                      Đã chọn {checkedItemIds.length} / {totalAffectedCount}
+                    </span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <Input
-                      prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-                      placeholder="Tìm mã chứng từ, khách hàng, nội dung..."
-                      value={itemSearch}
-                      onChange={(e) => { setItemSearch(e.target.value); setTablePage(1); }}
-                      style={{ width: 300 }}
-                      allowClear
-                    />
-                    <Select
-                      value={tablePageSize}
-                      style={{ width: 132 }}
-                      onChange={(val: number) => { setTablePageSize(Number(val || 20)); setTablePage(1); }}
-                      options={[10, 20, 50, 100, 200, 500].map((n) => ({ value: n, label: `${n} / trang` }))}
-                    />
-                  </div>
+                  <Input
+                    prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                    placeholder="Tìm mã, khách hàng, nội dung..."
+                    value={itemSearch}
+                    onChange={(e) => { setItemSearch(e.target.value); setTablePage(1); }}
+                    style={{ width: 300 }}
+                    allowClear
+                  />
                 </div>
 
                 <div className="transparent-table-card">
@@ -658,6 +612,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                     dataSource={pagedItems}
                     columns={tableColumns}
                     pagination={false}
+                    enableFloatingActionBar={false}
+                    enableExport={false}
                     rowSelection={{
                       selectedRowKeys: checkedItemIds,
                       onChange: (keys) => {
@@ -666,18 +622,29 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                         setCheckedItemIds(Array.from(new Set([...keptOutsidePage, ...keys.map(String)])));
                       },
                     }}
-                    locale={{ emptyText: 'Không có mục nào khớp từ khóa tìm kiếm.' }}
+                    locale={{ emptyText: 'Không có mục nào khớp.' }}
                   />
                 </div>
 
-                {totalPages > 1 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: '#64748B' }}>
+                {filteredItems.length > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#64748B' }}>
                     <span>
-                      Hiển thị {(safePage - 1) * tablePageSize + 1} - {Math.min(safePage * tablePageSize, filteredItems.length)} / {filteredItems.length} mục (Trang {safePage} / {totalPages})
+                      {(safePage - 1) * tablePageSize + 1} - {Math.min(safePage * tablePageSize, filteredItems.length)} / {filteredItems.length} (Trang {safePage} / {totalPages})
                     </span>
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <Button disabled={safePage <= 1} onClick={() => setTablePage((p) => Math.max(1, p - 1))}>Trang trước</Button>
                       <Button disabled={safePage >= totalPages} onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}>Trang sau</Button>
+                      <Select
+                        value={tablePageSize}
+                        style={{ width: 140 }}
+                        onChange={(val: number) => {
+                          const next = Number(val);
+                          if (!Number.isFinite(next) || next <= 0) return;
+                          setTablePageSize(next);
+                          setTablePage(1);
+                        }}
+                        options={[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((n) => ({ value: n, label: `${n} / trang` }))}
+                      />
                     </div>
                   </div>
                 )}
@@ -686,22 +653,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
             {requiresEvidence && !isNavOnly && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontSize: 13.5, color: '#0F766E' }}>
-                  Bằng chứng đối chiếu bắt buộc (tải tệp gốc hoặc chọn chứng từ có sẵn trong hệ thống)
+                <div style={{ fontSize: 13.5, color: '#0F172A' }}>
+                  Hóa đơn / Chứng từ đính kèm
                 </div>
-
-                {!hasValidEvidence && (
-                  <Alert
-                    type="error"
-                    showIcon
-                    message="Chưa có bằng chứng đối chiếu"
-                    description="Hãy tải lên ít nhất 1 tệp bằng chứng (Hóa đơn đầu vào XML/PDF, Sao kê ngân hàng, Ủy nhiệm chi, Hợp đồng, Bảng kê 01/TNDN...) hoặc chọn chứng từ gốc có sẵn bên dưới để được phép ghi nhận."
-                  />
-                )}
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Tải tệp bằng chứng từ máy tính</span>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Tải ảnh hoặc file hóa đơn</span>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                       <input
                         ref={evidenceFileInputRef}
@@ -716,41 +674,41 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                         loading={uploadingEvidence}
                         onClick={() => evidenceFileInputRef.current?.click()}
                       >
-                        Tải tệp bằng chứng
+                        Chọn tệp tải lên
                       </Button>
                       <span style={{ fontSize: 12, color: '#64748B' }}>
-                        PDF, XML, PNG, JPG, Excel, Word (tối đa 10 MB)
+                        PDF, XML, ảnh, Excel (tối đa 10 MB)
                       </span>
                     </div>
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn chứng từ gốc đã có trong hệ thống</span>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn hóa đơn đã lưu</span>
                     <Select
                       allowClear
                       showSearch
                       optionFilterProp="label"
                       value={linkedEvidenceId || undefined}
-                      placeholder={existingEvidenceOptions.length > 0 ? 'Chọn hóa đơn đầu vào / sao kê / chứng từ khớp' : 'Chưa có chứng từ gốc sẵn, hãy tải tệp bên trái'}
+                      placeholder={existingEvidenceOptions.length > 0 ? 'Chọn hóa đơn đã có' : 'Chưa có sẵn, tải tệp bên trái'}
                       options={existingEvidenceOptions}
                       onChange={(val: string) => setLinkedEvidenceId(val || '')}
                     />
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Số chứng từ gốc đối chiếu</span>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Số hóa đơn</span>
                     <Input
                       value={evidenceDocumentNumber}
-                      placeholder="Ví dụ: Số hóa đơn đầu vào, Số hợp đồng, Mã UNC..."
+                      placeholder="Nhập số hóa đơn (nếu có)"
                       onChange={(e) => setEvidenceDocumentNumber(e.target.value)}
                     />
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Ghi chú kiểm tra bằng chứng</span>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Ghi chú</span>
                     <Input
                       value={evidenceNote}
-                      placeholder="Ghi chú ngắn gọn kết quả đối chiếu chứng từ gốc"
+                      placeholder="Ghi chú ngắn gọn"
                       onChange={(e) => setEvidenceNote(e.target.value)}
                     />
                   </div>
@@ -768,7 +726,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                           gap: 10,
                           padding: '6px 10px',
                           borderRadius: 6,
-                          border: '1px solid #CBD5E1',
+                          border: '1px solid #E2E8F0',
                           background: '#FFFFFF',
                         }}
                       >
@@ -777,16 +735,14 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                           <span style={{ fontSize: 13, color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {att.fileName}
                           </span>
-                          <Tag color="success">{formatFileSize(att.fileSize)}</Tag>
+                          <span style={{ fontSize: 12, color: '#64748B' }}>{formatFileSize(att.fileSize)}</span>
                         </div>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <Button
-                            icon={<DeleteOutlined />}
-                            danger
-                            aria-label={`Xóa tệp ${att.fileName}`}
-                            onClick={() => void handleRemoveEvidence(att.id)}
-                          />
-                        </div>
+                        <Button
+                          icon={<DeleteOutlined />}
+                          danger
+                          aria-label={`Xóa tệp ${att.fileName}`}
+                          onClick={() => void handleRemoveEvidence(att.id)}
+                        />
                       </div>
                     ))}
                   </div>
@@ -798,8 +754,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               <Alert
                 type="error"
                 showIcon
-                message={`Cảnh báo đỏ: Không được dùng tên ví điện tử hoặc trung gian thanh toán ("${buyerFieldWarning}") làm khách hàng`}
-                description='Vui lòng đổi thành "Bán cho người tiêu dùng" hoặc nhập đúng tên khách hàng thực tế.'
+                message={`Không dùng tên ví thanh toán ("${buyerFieldWarning}") làm khách hàng`}
+                description='Đổi thành "Bán cho người tiêu dùng" hoặc tên khách hàng thật.'
               />
             )}
 
@@ -864,12 +820,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         {viewingItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {viewingItem.warningTag && (
-              <Alert
-                type={viewingItem.severity === 'error' || viewingItem.severity === 'blocker' ? 'error' : 'warning'}
-                showIcon
-                message={viewingItem.warningTag}
-                description={viewingItem.summary || viewingItem.label}
-              />
+              <div style={{ fontSize: 13, color: viewingItem.severity === 'error' || viewingItem.severity === 'blocker' ? '#B91C1C' : '#475569' }}>
+                {viewingItem.warningTag}
+              </div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               {(viewingItem.details || []).map((d, idx) => (

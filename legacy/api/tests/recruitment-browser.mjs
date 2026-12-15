@@ -258,15 +258,15 @@ try {
   assert.equal(candidateListClosedForPool, true);
   await page.waitForFunction(() => ![...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Tất cả giai đoạn')));
   await clickButton('Kho tiềm năng', true);
-  await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Kho tiềm năng · 1 ứng viên') && root.innerText.includes('Ứng viên E2E')));
+  await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Kho tiềm năng - 1 ứng viên') && root.innerText.includes('Ứng viên E2E')));
   const poolClosed = await page.evaluate(() => {
-    const root = [...document.querySelectorAll('.ant-modal-root')].find(item => item.getBoundingClientRect().width > 0 && item.innerText.includes('Kho tiềm năng ·'));
+    const root = [...document.querySelectorAll('.ant-modal-root')].find(item => item.getBoundingClientRect().width > 0 && item.innerText.includes('Kho tiềm năng -'));
     const button = root?.querySelector('button[aria-label="Close"]');
     button?.click();
     return !!button;
   });
   assert.equal(poolClosed, true, 'The persisted applicant should be discoverable in the talent pool.');
-  await page.waitForFunction(() => ![...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Kho tiềm năng ·')));
+  await page.waitForFunction(() => ![...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Kho tiềm năng -')));
   await clickButton('Xem Hồ Sơ Ứng Viên', true);
   await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Tất cả giai đoạn')));
 
@@ -277,7 +277,7 @@ try {
     return !!button;
   });
   assert.equal(candidateRowOpened, true, 'The persisted candidate should be editable from the list.');
-  await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Cập nhật hồ sơ · Ứng viên E2E')));
+  await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Cập nhật hồ sơ - Ứng viên E2E')));
   await chooseLabel('Giai đoạn', 'Sàng lọc');
   await clickButton('Lưu hồ sơ');
   await page.waitForFunction(email => document.body.innerText.includes(email) && document.body.innerText.includes('Sàng lọc'), { timeout: 20000 }, `candidate-${suffix.toLowerCase()}@example.test`);
@@ -288,7 +288,7 @@ try {
     return !!button;
   });
   assert.equal(candidateReopenedForInterview, true, 'The screened candidate should be editable for interview scheduling.');
-  await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Cập nhật hồ sơ · Ứng viên E2E')));
+  await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Cập nhật hồ sơ - Ứng viên E2E')));
   await chooseLabel('Giai đoạn', 'Phỏng vấn');
   const interviewAt = await page.evaluate(() => {
     const date = new Date(Date.now() + 30 * 60000);
@@ -314,8 +314,8 @@ try {
   await page.waitForFunction(() => ![...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Tất cả giai đoạn')));
   await clickButton('Lịch phỏng vấn');
   await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Lịch phỏng vấn') && root.innerText.includes('Quản lý tuyển dụng')));
-  await clickButton('Mở hồ sơ · Ứng viên E2E');
-  await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Cập nhật hồ sơ · Ứng viên E2E')));
+  await clickButton('Mở hồ sơ - Ứng viên E2E');
+  await page.waitForFunction(() => [...document.querySelectorAll('.ant-modal-root')].some(root => root.getBoundingClientRect().width > 0 && root.innerText.includes('Cập nhật hồ sơ - Ứng viên E2E')));
   await chooseLabel('Giai đoạn', 'Không tiếp tục');
   await clickButton('Lưu hồ sơ');
   let rejectedCandidate;

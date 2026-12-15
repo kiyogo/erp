@@ -26,7 +26,7 @@ function reportLabel(task: ReportTask, kind: TaskReportKind): string {
   if (kind === 'status' || kind === 'assigned-to-me' || kind === 'my-created') return task.status?.trim() || 'Chưa cập nhật';
   if (kind === 'assignee') return task.assignee?.trim() || 'Chưa phân công';
   if (kind === 'project') return task.projectName?.trim() || 'Chưa thuộc dự án / đơn vị';
-  if (kind === 'postponed') return `${task.taskCode} · ${task.taskTitle}`;
+  if (kind === 'postponed') return `${task.taskCode} - ${task.taskTitle}`;
 
   const date = String(task.createdAt || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Không rõ ngày tạo';
@@ -80,7 +80,7 @@ export function buildTaskReport<T extends ReportTask>(tasks: T[], kind: TaskRepo
       percentage: totalEvents ? Math.round((count / totalEvents) * 100) : 0,
       averageProgress: Number.isFinite(Number(task.progress)) ? Math.min(100, Math.max(0, Math.round(Number(task.progress)))) : null,
       details: events.length
-        ? events.map(event => `${event.previousDueDate} → ${event.newDueDate} · ${event.actor} · ${event.changedAt}`).join('\n')
+        ? events.map(event => `${event.previousDueDate} → ${event.newDueDate} - ${event.actor} - ${event.changedAt}`).join('\n')
         : `Hạn hiện tại: ${task.dueDate}`,
     })).sort((left, right) => right.count - left.count || left.label.localeCompare(right.label, 'vi'));
   }

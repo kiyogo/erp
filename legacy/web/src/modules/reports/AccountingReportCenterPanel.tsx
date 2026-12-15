@@ -265,7 +265,7 @@ export const AccountingReportCenterPanel: React.FC = () => {
                   {reportData?.title || activeReport?.title || 'Chọn báo cáo ở danh sách bên trái'}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                  Kỳ dữ liệu: {dateFrom} đến {dateTo} · Tổng số dòng thực tế: {(reportData?.totalCount ?? 0).toLocaleString('vi-VN')}
+                  Kỳ dữ liệu: {dateFrom} đến {dateTo} - Tổng số dòng thực tế: {(reportData?.totalCount ?? 0).toLocaleString('vi-VN')}
                 </div>
               </div>
             </div>

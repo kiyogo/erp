@@ -347,7 +347,7 @@ export const WorkflowHistoryModule: React.FC = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ fontSize: 12, color: '#009688', fontWeight: 400 }}>
-                    MÃ AUDIT: {detailItem.txCode} · HỒ SƠ: {detailItem.requestCode}
+                    MÃ AUDIT: {detailItem.txCode} - HỒ SƠ: {detailItem.requestCode}
                   </div>
                   <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
                     {detailItem.workflowName}

@@ -183,7 +183,7 @@ export const FinancialStatementsPanel: React.FC<{
       {
         id: 'sec5',
         title: 'V. Chi tiết Doanh thu, Giá vốn và Chi phí (TK 511, 515, 632, 641, 642, 711, 811, 821)',
-        description: `Doanh thu thuần: ${formatMoney(bundle.b02Summary.netRevenue)} · Lợi nhuận trước thuế: ${formatMoney(bundle.b02Summary.profitBeforeTax)} · Lợi nhuận sau thuế: ${formatMoney(bundle.b02Summary.profitAfterTax)}.`,
+        description: `Doanh thu thuần: ${formatMoney(bundle.b02Summary.netRevenue)} - Lợi nhuận trước thuế: ${formatMoney(bundle.b02Summary.profitBeforeTax)} - Lợi nhuận sau thuế: ${formatMoney(bundle.b02Summary.profitAfterTax)}.`,
         rows: mapAccounts(byAccPrefix(['511', '515', '521', '632', '635', '641', '642', '711', '811', '821'])),
       },
     ];
@@ -772,7 +772,7 @@ export const FinancialStatementsPanel: React.FC<{
                         render: (_: unknown, r: any) => (
                           <Button
                             icon={<EyeOutlined />}
-                            onClick={() => setDrillTarget({ title: `${sec.title} · ${r.item}`, code: r.accounts, accountsSpec: r.accounts, scopeMode: 'cumulative' })}
+                            onClick={() => setDrillTarget({ title: `${sec.title} - ${r.item}`, code: r.accounts, accountsSpec: r.accounts, scopeMode: 'cumulative' })}
                           >
                             Sổ
                           </Button>
@@ -796,7 +796,7 @@ export const FinancialStatementsPanel: React.FC<{
                 : `Phát sinh Nợ ${formatMoney(bundle.trialTotals.periodDebit)} khác Có ${formatMoney(bundle.trialTotals.periodCredit)}`}
             </Tag>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
-              Cuối kỳ Nợ: {formatMoney(bundle.trialTotals.closingDebit)} · Cuối kỳ Có: {formatMoney(bundle.trialTotals.closingCredit)}
+              Cuối kỳ Nợ: {formatMoney(bundle.trialTotals.closingDebit)} - Cuối kỳ Có: {formatMoney(bundle.trialTotals.closingCredit)}
             </div>
           </div>
 
@@ -844,10 +844,10 @@ export const FinancialStatementsPanel: React.FC<{
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
               <span>
-                Tài khoản đối chiếu: {drillTarget.accountsSpec} · Phạm vi: {drillTarget.scopeMode === 'period' ? `${fromDate} đến ${toDate}` : `Lũy kế đến ${toDate}`}
+                Tài khoản đối chiếu: {drillTarget.accountsSpec} - Phạm vi: {drillTarget.scopeMode === 'period' ? `${fromDate} đến ${toDate}` : `Lũy kế đến ${toDate}`}
               </span>
               <span>
-                {drillRows.length} dòng · Tổng Nợ {formatMoney(drillRows.reduce((s, r) => s + r.debit, 0))} · Tổng Có {formatMoney(drillRows.reduce((s, r) => s + r.credit, 0))}
+                {drillRows.length} dòng - Tổng Nợ {formatMoney(drillRows.reduce((s, r) => s + r.debit, 0))} - Tổng Có {formatMoney(drillRows.reduce((s, r) => s + r.credit, 0))}
               </span>
             </div>
             <div className="transparent-table-card">

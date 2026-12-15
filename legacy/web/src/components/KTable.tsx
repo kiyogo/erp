@@ -94,12 +94,18 @@ export function KTable<T extends object>({
   onCellChange,
   exportFileName,
   exportTitle,
-  enableExport = true,
+  enableExport,
 
   ...rest
 }: KTableProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [isInsideModal, setIsInsideModal] = useState(false);
   const sourceRows = dataSource || [];
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    setIsInsideModal(Boolean(containerRef.current.closest('.ant-modal, .ant-modal-root, .ant-drawer')));
+  }, []);
 
   // ================= 1. PAGINATION & MOBILE =================
   const paginationConfig = typeof pagination === 'object' && pagination !== null ? pagination : null;
@@ -495,11 +501,13 @@ export function KTable<T extends object>({
     return 'kiyovn_du_lieu';
   }, [exportFileName, viewKeyPrefix]);
 
+  const effectiveEnableExport = enableExport !== undefined ? enableExport : !isInsideModal;
+
   const canAutoExport = useMemo(() => {
-    if (!enableExport || sourceRows.length === 0) return false;
+    if (!effectiveEnableExport || sourceRows.length === 0) return false;
     const sample = extractTableExportMatrix(rawColumns, sourceRows.slice(0, 1));
     return sample.headers.length >= 2;
-  }, [enableExport, rawColumns, sourceRows]);
+  }, [effectiveEnableExport, rawColumns, sourceRows]);
 
   return (
     <div
@@ -508,7 +516,7 @@ export function KTable<T extends object>({
       style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', position: 'relative' }}
     >
       {canAutoExport && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 12 }}>
           <ExportMenuButton
             label={selectedCount > 0 ? `Xuất (${selectedCount} dòng)` : 'Xuất'}
             fileName={autoExportName}
@@ -517,7 +525,7 @@ export function KTable<T extends object>({
             extraActions={selectedCount > 0 ? [
               {
                 key: 'export-all-xlsx',
-                label: `Xuất toàn bộ (${sourceRows.length} dòng · Excel)`,
+                label: `Xuất toàn bộ (${sourceRows.length} dòng - Excel)`,
                 onClick: () => exportMatrixToExcel(autoExportName, extractTableExportMatrix(rawColumns, sourceRows)),
               },
             ] : undefined}
@@ -559,8 +567,8 @@ export function KTable<T extends object>({
         </div>
       )}
 
-      {/* Floating Bulk Action Bar: Tự động trượt lên khi có ít nhất 1 dòng được chọn */}
-      {enableFloatingActionBar && (
+      {/* Floating Bulk Action Bar: Chỉ hiển thị ngoài Modal/Drawer để không đè lên nút footer và dropdown */}
+      {enableFloatingActionBar && !isInsideModal && (
         <SmartTableFloatingActionBar
           selectedCount={selectedCount}
           onClearSelection={() => {

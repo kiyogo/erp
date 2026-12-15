@@ -154,7 +154,7 @@ export const SLAModule: React.FC = () => {
           <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
             <SafetyCertificateOutlined style={{ color: '#009688', fontSize: 16 }} /> {record.serviceName}
           </div>
-          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Mã {record.slaCode} · Hạng {record.clientTier}</div>
+          <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>Mã {record.slaCode} - Hạng {record.clientTier}</div>
         </div>
       ),
     },

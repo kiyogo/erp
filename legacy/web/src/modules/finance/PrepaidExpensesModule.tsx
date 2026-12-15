@@ -130,7 +130,7 @@ export const PrepaidExpensesModule: React.FC = () => {
             <CalendarOutlined /> {record.code}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
-            {record.accountCode} · {record.category}
+            {record.accountCode} - {record.category}
           </div>
         </div>
       ),
@@ -142,7 +142,7 @@ export const PrepaidExpensesModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.name}</div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-            Bộ phận: <span>{record.department}</span> · Từ: {record.startDate}
+            Bộ phận: <span>{record.department}</span> - Từ: {record.startDate}
           </div>
         </div>
       ),
@@ -461,10 +461,10 @@ export const PrepaidExpensesModule: React.FC = () => {
       <Modal
         title={
           actionTarget?.mode === 'transfer'
-            ? `Điều chuyển bộ phận sử dụng CCDC và CPTT · ${actionTarget.item.code}`
+            ? `Điều chuyển bộ phận sử dụng CCDC và CPTT - ${actionTarget.item.code}`
             : actionTarget?.mode === 'adjust'
-              ? `Điều chỉnh giá trị và số kỳ phân bổ TK 242 · ${actionTarget.item.code}`
-              : `Ghi giảm CCDC và Chi phí trả trước · ${actionTarget?.item.code || ''}`
+              ? `Điều chỉnh giá trị và số kỳ phân bổ TK 242 - ${actionTarget.item.code}`
+              : `Ghi giảm CCDC và Chi phí trả trước - ${actionTarget?.item.code || ''}`
         }
         open={Boolean(actionTarget)}
         onCancel={() => !actionSubmitting && setActionTarget(null)}
@@ -474,7 +474,7 @@ export const PrepaidExpensesModule: React.FC = () => {
         {actionTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-              Khoản mục: {actionTarget.item.name} · Bộ phận hiện tại: {actionTarget.item.department} · Giá trị còn lại: {(Number(actionTarget.item.remainingAmount) || 0).toLocaleString('vi-VN')} ₫
+              Khoản mục: {actionTarget.item.name} - Bộ phận hiện tại: {actionTarget.item.department} - Giá trị còn lại: {(Number(actionTarget.item.remainingAmount) || 0).toLocaleString('vi-VN')} ₫
             </div>
             {actionTarget.mode === 'adjust' ? (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
@@ -624,7 +624,7 @@ export const PrepaidExpensesModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {selectedExpense.accountCode} · Bộ phận: <span>{selectedExpense.department}</span>
+                {selectedExpense.accountCode} - Bộ phận: <span>{selectedExpense.department}</span>
               </div>
             </div>
 

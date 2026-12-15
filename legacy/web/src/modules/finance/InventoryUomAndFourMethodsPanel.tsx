@@ -83,7 +83,7 @@ export const InventoryUomAndFourMethodsPanel: React.FC<{ products: Array<{ key: 
             value={selectedItemKey || undefined}
             style={{ width: 250 }}
             onChange={(val: string) => setSelectedItemKey(val || '')}
-            options={products.map((p) => ({ value: p.key, label: `${p.sku} · ${p.name}` }))}
+            options={products.map((p) => ({ value: p.key, label: `${p.sku} - ${p.name}` }))}
           />
           <Select
             value={method}
@@ -246,7 +246,7 @@ export const InventoryUomAndFourMethodsPanel: React.FC<{ products: Array<{ key: 
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Mã quy cách (Màu sắc, Size, Số khung...)</div>
-              <Input value={uomDraft.variantSpec} onChange={(e: any) => setUomDraft((p) => ({ ...p, variantSpec: e.target.value }))} placeholder="Màu Đen · Size L" />
+              <Input value={uomDraft.variantSpec} onChange={(e: any) => setUomDraft((p) => ({ ...p, variantSpec: e.target.value }))} placeholder="Màu Đen - Size L" />
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

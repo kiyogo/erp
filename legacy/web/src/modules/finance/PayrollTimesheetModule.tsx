@@ -215,7 +215,7 @@ const PayrollTimesheetView: React.FC<{
                     {row.lockedAt && (
                       <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                         Chốt lúc: {new Date(row.lockedAt).toLocaleString('vi-VN')}
-                        {row.sourceFingerprint ? ` · Mã kiểm chứng: ${row.sourceFingerprint}` : ''}
+                        {row.sourceFingerprint ? ` - Mã kiểm chứng: ${row.sourceFingerprint}` : ''}
                       </div>
                     )}
                   </div>
@@ -352,7 +352,7 @@ const PayrollTimesheetView: React.FC<{
                   <div>
                     <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.employeeName}</div>
                     <div style={{ fontSize: 12, color: '#009688' }}>
-                      Mã: <code>{row.employeeCode}</code>{row.position ? ` · ${row.position}` : ''}
+                      Mã: <code>{row.employeeCode}</code>{row.position ? ` - ${row.position}` : ''}
                     </div>
                   </div>
                 ),
@@ -375,7 +375,7 @@ const PayrollTimesheetView: React.FC<{
                 key: 'leaves',
                 width: 130,
                 render: (_: unknown, row: PayrollTimesheetSnapshotRow) => (
-                  <span>{row.paidLeaveDays} phép{Number(row.holidayDays) > 0 ? ` · ${row.holidayDays} lễ` : ''}</span>
+                  <span>{row.paidLeaveDays} phép{Number(row.holidayDays) > 0 ? ` - ${row.holidayDays} lễ` : ''}</span>
                 ),
               },
               {
@@ -424,10 +424,10 @@ const PayrollTimesheetView: React.FC<{
                 </Tag>
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                Kỳ công: {selectedSnapshot.period || `${selectedSnapshot.year}-${selectedSnapshot.month}`} · Nguồn: {selectedSnapshot.sourceScope === 'attendance_timesheet_summary' ? 'Bảng công đã khóa' : 'Bản ghi lịch sử'}
+                Kỳ công: {selectedSnapshot.period || `${selectedSnapshot.year}-${selectedSnapshot.month}`} - Nguồn: {selectedSnapshot.sourceScope === 'attendance_timesheet_summary' ? 'Bảng công đã khóa' : 'Bản ghi lịch sử'}
               </div>
               <div style={{ fontSize: 13, color: '#009688', marginTop: 4 }}>
-                Tổng nhân sự: {selectedSnapshot.lockedEmployeeCount ?? selectedSnapshot.snapshotRows?.length ?? 0} · Tổng công tính lương: {selectedSnapshot.totalPayDays ?? 0} · Tổng giờ OT: {selectedSnapshot.totalOtHours ?? 0}
+                Tổng nhân sự: {selectedSnapshot.lockedEmployeeCount ?? selectedSnapshot.snapshotRows?.length ?? 0} - Tổng công tính lương: {selectedSnapshot.totalPayDays ?? 0} - Tổng giờ OT: {selectedSnapshot.totalOtHours ?? 0}
               </div>
             </div>
 

@@ -271,10 +271,10 @@ export const OsFilesApp: React.FC = () => {
                         <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                           {quotaBytes
                             ? `Đã dùng ${formatFileSize(usedBytes)} / ${quota?.quotaGB} GB (${usagePercent}%)`
-                            : `Đang lưu ${formatFileSize(usedBytes)} · Không giới hạn dung lượng`}
+                            : `Đang lưu ${formatFileSize(usedBytes)} - Không giới hạn dung lượng`}
                         </div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-                          {stats.folders.length} thư mục · {stats.files.length} tệp tại thư mục gốc
+                          {stats.folders.length} thư mục - {stats.files.length} tệp tại thư mục gốc
                         </div>
                       </div>
                     </button>
@@ -293,7 +293,7 @@ export const OsFilesApp: React.FC = () => {
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Desktop</div>
                           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {desktopCtx.items.length} mục · {desktopCtx.desktopPath}
+                            {desktopCtx.items.length} mục - {desktopCtx.desktopPath}
                           </div>
                         </div>
                       </button>

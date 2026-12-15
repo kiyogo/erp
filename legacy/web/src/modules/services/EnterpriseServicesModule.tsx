@@ -456,8 +456,8 @@ export const EnterpriseServicesModule: React.FC = () => {
               <span>{r.name}</span>
             </div>
             <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-              Mã: <code>{r.code}</code> · Phân loại: {r.category}
-              {matchedCatalog ? ` · Tax Hub: ${matchedCatalog.code}` : ''}
+              Mã: <code>{r.code}</code> - Phân loại: {r.category}
+              {matchedCatalog ? ` - Tax Hub: ${matchedCatalog.code}` : ''}
             </div>
           </div>
         );
@@ -712,8 +712,8 @@ export const EnterpriseServicesModule: React.FC = () => {
 
                   <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 12 }}>{svc.name}</div>
                   <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-                    {svc.code} · {svc.category}
-                    {matchedCatalog ? ` · Tax Hub: ${matchedCatalog.code}` : ''}
+                    {svc.code} - {svc.category}
+                    {matchedCatalog ? ` - Tax Hub: ${matchedCatalog.code}` : ''}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.45 }}>{svc.description}</div>
 
@@ -858,15 +858,15 @@ export const EnterpriseServicesModule: React.FC = () => {
               <div style={{ fontSize: 13, color: '#009688' }}>{selectedService.code}</div>
               <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{selectedService.name}</div>
               <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phân loại: {selectedService.category} · SLA:{' '}
+                Phân loại: {selectedService.category} - SLA:{' '}
                 <Tag color="green">{selectedService.slaTarget || 'Chưa khai báo'}</Tag>
               </div>
               {selectedServiceCatalog && (
                 <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 8 }}>
-                  Danh mục Tax Hub: {selectedServiceCatalog.code} · Đơn vị: {selectedServiceCatalog.unit} · VAT:{' '}
-                  {formatVatMode(selectedServiceCatalog)} · TK doanh thu: {selectedServiceCatalog.revenueAccount}
+                  Danh mục Tax Hub: {selectedServiceCatalog.code} - Đơn vị: {selectedServiceCatalog.unit} - VAT:{' '}
+                  {formatVatMode(selectedServiceCatalog)} - TK doanh thu: {selectedServiceCatalog.revenueAccount}
                   {selectedServiceCatalog.deferredAccount
-                    ? ` · TK chưa thực hiện: ${selectedServiceCatalog.deferredAccount}`
+                    ? ` - TK chưa thực hiện: ${selectedServiceCatalog.deferredAccount}`
                     : ''}
                 </div>
               )}
@@ -1004,10 +1004,10 @@ export const EnterpriseServicesModule: React.FC = () => {
                 background: 'var(--bg-surface, #FFFFFF)',
               }}
             >
-              Chính sách thuế Tax Hub: Mã {selectedCatalogItem.code} · Đơn vị {selectedCatalogItem.unit} · VAT{' '}
-              {formatVatMode(selectedCatalogItem)} · TK doanh thu {selectedCatalogItem.revenueAccount}
+              Chính sách thuế Tax Hub: Mã {selectedCatalogItem.code} - Đơn vị {selectedCatalogItem.unit} - VAT{' '}
+              {formatVatMode(selectedCatalogItem)} - TK doanh thu {selectedCatalogItem.revenueAccount}
               {selectedCatalogItem.deferredAccount
-                ? ` · TK doanh thu chưa thực hiện ${selectedCatalogItem.deferredAccount}`
+                ? ` - TK doanh thu chưa thực hiện ${selectedCatalogItem.deferredAccount}`
                 : ''}
             </div>
           )}

@@ -197,7 +197,7 @@ export const AppLauncher: React.FC<AppLauncherProps> = ({ items, userKey, isDark
                       <button
                         type="button"
                         onClick={() => openEntry(entry.path)}
-                        title={entry.parentTitle ? `${entry.parentTitle} · ${entry.title}` : entry.title}
+                        title={entry.parentTitle ? `${entry.parentTitle} - ${entry.title}` : entry.title}
                         style={{
                           width: '100%',
                           minHeight: 82,

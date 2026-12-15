@@ -225,7 +225,7 @@ export const RewardsModule: React.FC = () => {
             {r.employeeName}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
-            Mã: <code>{r.rewardCode}</code> · {r.department}
+            Mã: <code>{r.rewardCode}</code> - {r.department}
           </div>
         </div>
       ),
@@ -237,7 +237,7 @@ export const RewardsModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: '#B45309', fontSize: 13 }}>{r.title}</div>
           <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-            {r.decisionNo} · Ngày ban hành: {r.date}
+            {r.decisionNo} - Ngày ban hành: {r.date}
           </div>
         </div>
       ),
@@ -512,7 +512,7 @@ export const RewardsModule: React.FC = () => {
                   <Tag color={isRewardAwarded(selectedReward.status) ? 'success' : canAwardReward(selectedReward.status) ? 'processing' : 'warning'}>{selectedReward.status}</Tag>
                 </div>
                 {selectedReward.approvedAt && <div>Phê duyệt: {new Date(selectedReward.approvedAt).toLocaleString('vi-VN')}</div>}
-                {selectedReward.awardedAt && <div>Trao thưởng: {new Date(selectedReward.awardedAt).toLocaleString('vi-VN')} · {selectedReward.awardedBy}</div>}
+                {selectedReward.awardedAt && <div>Trao thưởng: {new Date(selectedReward.awardedAt).toLocaleString('vi-VN')} - {selectedReward.awardedBy}</div>}
                 <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Trạng thái ký quyết định ghi nhận phê duyệt nội bộ trên hệ thống.</div>
               </div>
             </div>

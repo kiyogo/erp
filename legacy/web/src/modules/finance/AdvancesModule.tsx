@@ -101,7 +101,7 @@ export const AdvancesModule: React.FC = () => {
     }
   };
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const cashOptions = cashAccounts.map((account) => ({ value: account.key, label: `${account.name} · số dư ${Number(account.balance).toLocaleString('vi-VN')} ₫` }));
+  const cashOptions = cashAccounts.map((account) => ({ value: account.key, label: `${account.name} - số dư ${Number(account.balance).toLocaleString('vi-VN')} ₫` }));
 
   const loadData = async () => {
     try {
@@ -246,7 +246,7 @@ export const AdvancesModule: React.FC = () => {
         <div>
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.employeeName}</div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-            Mã: <code>{record.empCode}</code> · {record.department}
+            Mã: <code>{record.empCode}</code> - {record.department}
           </div>
         </div>
       ),
@@ -502,7 +502,7 @@ export const AdvancesModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {selectedAdvance.department} (Mã: {selectedAdvance.empCode}) · Hạn quyết toán: {selectedAdvance.settleDeadline}
+                {selectedAdvance.department} (Mã: {selectedAdvance.empCode}) - Hạn quyết toán: {selectedAdvance.settleDeadline}
               </div>
             </div>
 

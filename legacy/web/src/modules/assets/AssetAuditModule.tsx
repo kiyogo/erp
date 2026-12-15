@@ -663,7 +663,7 @@ export const AssetAuditModule: React.FC = () => {
                 BIÊN BẢN KIỂM KÊ TÀI SẢN CỐ ĐỊNH VÀ CCDC
               </div>
               <div style={{ fontSize: 13, color: '#009688' }}>
-                Mã đợt: {detailItem.auditCode} · Thời điểm: {detailItem.endDate}
+                Mã đợt: {detailItem.auditCode} - Thời điểm: {detailItem.endDate}
               </div>
             </div>
 

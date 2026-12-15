@@ -111,7 +111,7 @@ export const InputEInvoicePanel: React.FC = () => {
         files.push({ fileName: f.name, xmlText: text });
       }
       const { data } = await inputEInvoicesApi.importXml(files);
-      const errNote = data.errors?.length ? ` · ${data.errors.length} tệp lỗi` : '';
+      const errNote = data.errors?.length ? ` - ${data.errors.length} tệp lỗi` : '';
       message.success(`Đã nhập ${data.createdCount}/${data.totalFiles} hóa đơn XML (bỏ qua trùng ${data.skippedCount}, tự khớp ngân hàng ${data.matchedBankCount}${errNote}).`);
       if (data.errors?.length) {
         message.warning(data.errors.slice(0, 3).map((e) => `${e.fileName}: ${e.error}`).join(' | '));
@@ -313,7 +313,7 @@ export const InputEInvoicePanel: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng hóa đơn đầu vào</div>
-          <div style={{ fontSize: 20, marginTop: 4 }}>{summary.totalCount} HĐ · {money(summary.totalAmount)}</div>
+          <div style={{ fontSize: 20, marginTop: 4 }}>{summary.totalCount} HĐ - {money(summary.totalAmount)}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Thuế GTGT đủ điều kiện khấu trừ</div>
@@ -400,8 +400,8 @@ export const InputEInvoicePanel: React.FC = () => {
               width: 175,
               render: (_: unknown, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span>{r.invoiceSeries ? `${r.invoiceSeries} · ` : ''}{r.invoiceNumber}</span>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.invoiceDate}{r.cqtCode ? ` · Có mã CQT` : ''}</span>
+                  <span>{r.invoiceSeries ? `${r.invoiceSeries} - ` : ''}{r.invoiceNumber}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.invoiceDate}{r.cqtCode ? ` - Có mã CQT` : ''}</span>
                 </div>
               ),
             },
@@ -423,7 +423,7 @@ export const InputEInvoicePanel: React.FC = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span>Tổng: {money(r.totalAmount)}</span>
                   <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                    Chưa thuế {money(r.subtotalAmount)} · VAT {r.vatRate >= 0 ? `${r.vatRate}%` : 'KCT'} ({money(r.vatAmount)})
+                    Chưa thuế {money(r.subtotalAmount)} - VAT {r.vatRate >= 0 ? `${r.vatRate}%` : 'KCT'} ({money(r.vatAmount)})
                   </span>
                 </div>
               ),
@@ -600,7 +600,7 @@ export const InputEInvoicePanel: React.FC = () => {
               onChange={(val: string) => setSelectedBankTxId(val || '')}
               options={bankOutCandidates.map((b) => ({
                 value: b.id,
-                label: `${b.date} · ${money(b.amount)} · ${String(b.content || b.referenceCode || '').slice(0, 65)}`,
+                label: `${b.date} - ${money(b.amount)} - ${String(b.content || b.referenceCode || '').slice(0, 65)}`,
               }))}
             />
           </div>
@@ -633,13 +633,13 @@ export const InputEInvoicePanel: React.FC = () => {
                   style={{ width: '100%' }}
                   onChange={(val: string) => setPostExpenseAccount(val)}
                   options={[
-                    { value: '6427', label: '6427 · Dịch vụ mua ngoài' },
-                    { value: '6428', label: '6428 · Chi phí bằng tiền khác' },
-                    { value: '641', label: '641 · Chi phí bán hàng' },
-                    { value: '1561', label: '1561 · Hàng hóa' },
-                    { value: '153', label: '153 · Công cụ dụng cụ' },
-                    { value: '242', label: '242 · Chi phí trả trước' },
-                    { value: '211', label: '211 · Tài sản cố định' },
+                    { value: '6427', label: '6427 - Dịch vụ mua ngoài' },
+                    { value: '6428', label: '6428 - Chi phí bằng tiền khác' },
+                    { value: '641', label: '641 - Chi phí bán hàng' },
+                    { value: '1561', label: '1561 - Hàng hóa' },
+                    { value: '153', label: '153 - Công cụ dụng cụ' },
+                    { value: '242', label: '242 - Chi phí trả trước' },
+                    { value: '211', label: '211 - Tài sản cố định' },
                   ]}
                 />
               </div>
@@ -650,9 +650,9 @@ export const InputEInvoicePanel: React.FC = () => {
                   style={{ width: '100%' }}
                   onChange={(val: string) => setPostPayableAccount(val)}
                   options={[
-                    { value: '331', label: '331 · Phải trả người bán' },
-                    { value: '1121', label: '1121 · Tiền gửi ngân hàng' },
-                    { value: '1111', label: '1111 · Tiền mặt' },
+                    { value: '331', label: '331 - Phải trả người bán' },
+                    { value: '1121', label: '1121 - Tiền gửi ngân hàng' },
+                    { value: '1111', label: '1111 - Tiền mặt' },
                   ]}
                 />
               </div>

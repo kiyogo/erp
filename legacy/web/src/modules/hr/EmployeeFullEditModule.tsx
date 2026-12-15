@@ -5417,7 +5417,7 @@ export const EmployeeFullEditModule: React.FC = () => {
                 <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 12, marginBottom: 4 }}>Hồ sơ liên kết</span>
                 <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{targetEmpName}</span>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                  {formData.position || 'Chưa cập nhật chức danh'} · {formData.workUnit || 'Chưa cập nhật đơn vị'}
+                  {formData.position || 'Chưa cập nhật chức danh'} - {formData.workUnit || 'Chưa cập nhật đơn vị'}
                 </div>
               </div>
 

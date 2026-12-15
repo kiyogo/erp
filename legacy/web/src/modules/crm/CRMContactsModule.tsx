@@ -386,7 +386,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
         <div>
           <div style={{ color: 'var(--text-primary, #0F172A)' }}>{record.name}</div>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            {record.contactPerson || 'Chưa có người liên hệ'} · {record.phone || 'Chưa có SĐT'}
+            {record.contactPerson || 'Chưa có người liên hệ'} - {record.phone || 'Chưa có SĐT'}
           </div>
         </div>
       ),
@@ -530,7 +530,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                     {duplicateMatches.map((match) => (
                       <div key={match.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span>
-                          {match.code} · {match.name} · Vai trò: {(match.roles?.length ? match.roles : [match.type]).map((r) => typeMeta[r].label).join(', ')} · Trùng {match.matchedBy === 'taxCode' ? 'MST' : 'CCCD'}
+                          {match.code} - {match.name} - Vai trò: {(match.roles?.length ? match.roles : [match.type]).map((r) => typeMeta[r].label).join(', ')} - Trùng {match.matchedBy === 'taxCode' ? 'MST' : 'CCCD'}
                         </span>
                         <Button onClick={() => void openExistingMatchForRoles(match.id || match.key)}>
                           Mở hồ sơ hiện có để thêm vai trò
@@ -593,7 +593,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
               <div><Form.Item name={['details', 'dataConsentPurposes']} label="Mục đích đã đồng ý"><Input placeholder="Ví dụ: chăm sóc khách hàng, giao hàng" /></Form.Item><Form.Item name={['details', 'marketingOptIn']} valuePropName="checked"><Checkbox>Đồng ý nhận tin quảng cáo, khuyến mại</Checkbox></Form.Item></div>
             </div> },
             { key: 'payment', label: 'Điều khoản thanh toán', children: <div className="crm-contact-tab-panel crm-contact-payment-grid">
-              <Form.Item label="Điều khoản thanh toán"><div style={{ display: 'flex', gap: 4 }}><Form.Item name={['details', 'paymentTerm']} style={{ flex: 1, marginBottom: 0 }}><Select showSearch placeholder="Chọn điều khoản" options={paymentTerms.map(term => ({ value: term.code, label: `${term.code} · ${term.name}` }))} onChange={(value: string) => { const term = paymentTerms.find(item => item.code === value); if (term) form.setFieldsValue({ details: { ...form.getFieldValue('details'), creditDays: term.creditDays } }); }} /></Form.Item><Button aria-label="Thêm điều khoản thanh toán" icon={<PlusOutlined />} onClick={() => { paymentTermForm.resetFields(); setPaymentTermOpen(true); }} /></div></Form.Item>
+              <Form.Item label="Điều khoản thanh toán"><div style={{ display: 'flex', gap: 4 }}><Form.Item name={['details', 'paymentTerm']} style={{ flex: 1, marginBottom: 0 }}><Select showSearch placeholder="Chọn điều khoản" options={paymentTerms.map(term => ({ value: term.code, label: `${term.code} - ${term.name}` }))} onChange={(value: string) => { const term = paymentTerms.find(item => item.code === value); if (term) form.setFieldsValue({ details: { ...form.getFieldValue('details'), creditDays: term.creditDays } }); }} /></Form.Item><Button aria-label="Thêm điều khoản thanh toán" icon={<PlusOutlined />} onClick={() => { paymentTermForm.resetFields(); setPaymentTermOpen(true); }} /></div></Form.Item>
               <Form.Item name={['details', 'creditDays']} label="Số ngày được nợ"><Input type="number" min={0} /></Form.Item>
               <Form.Item name={['details', 'maxDebt']} label="Số nợ tối đa"><Input type="number" min={0} /></Form.Item>
               <Form.Item name={['details', 'receivableAccount']} label="Tài khoản công nợ phải thu"><CoaAccountSelect placeholder="131" /></Form.Item>
@@ -680,8 +680,8 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                       ) : contact360.documents.slice(0, 12).map((doc: any) => (
                         <div key={doc.id || doc.key || doc.code} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <div>
-                            <div style={{ color: '#009688' }}>{doc.code} · {doc.subtype}</div>
-                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{doc.documentDate} · {doc.status}</div>
+                            <div style={{ color: '#009688' }}>{doc.code} - {doc.subtype}</div>
+                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{doc.documentDate} - {doc.status}</div>
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <div>{formatMoney(Number(doc.amount || 0))}</div>
@@ -696,7 +696,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                         <div key={inv.canonicalId || inv.id} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <div>
                             <div style={{ color: 'var(--text-primary, #0F172A)' }}>{inv.invoiceNumber || inv.referenceCode}</div>
-                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{inv.issuedDate || 'Chưa cấp'} · {inv.cqtCode ? `CQT: ${inv.cqtCode}` : inv.legalStatus}</div>
+                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{inv.issuedDate || 'Chưa cấp'} - {inv.cqtCode ? `CQT: ${inv.cqtCode}` : inv.legalStatus}</div>
                           </div>
                           <div>{formatMoney(Number(inv.totalAmount || 0))}</div>
                         </div>
@@ -715,8 +715,8 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                       ) : contact360.cashTxs.slice(0, 15).map((tx: any) => (
                         <div key={tx.id || tx.key || tx.code} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <div>
-                            <div style={{ color: 'var(--text-primary, #0F172A)' }}>{tx.code} · {tx.category}</div>
-                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{tx.date} · {tx.status}</div>
+                            <div style={{ color: 'var(--text-primary, #0F172A)' }}>{tx.code} - {tx.category}</div>
+                            <div style={{ color: 'var(--text-muted, #64748B)' }}>{tx.date} - {tx.status}</div>
                           </div>
                           <div style={{ color: tx.type === 'Thu' ? '#16A34A' : '#DC2626' }}>
                             {tx.type === 'Thu' ? '+' : '-'}{formatMoney(Number(tx.amount || 0))}
@@ -736,8 +736,8 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                         <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có hợp đồng liên kết.</div>
                       ) : contact360.contracts.slice(0, 10).map((c: any) => (
                         <div key={c.id || c.code} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
-                          <div style={{ color: '#009688' }}>{c.code} · {c.title || c.name}</div>
-                          <div style={{ color: 'var(--text-muted, #64748B)' }}>{c.status} · Giá trị: {formatMoney(Number(c.value || c.totalValue || 0))}</div>
+                          <div style={{ color: '#009688' }}>{c.code} - {c.title || c.name}</div>
+                          <div style={{ color: 'var(--text-muted, #64748B)' }}>{c.status} - Giá trị: {formatMoney(Number(c.value || c.totalValue || 0))}</div>
                         </div>
                       ))}
                       <div style={{ color: 'var(--text-primary, #0F172A)', marginTop: 6 }}>Yêu cầu hỗ trợ / SLA</div>
@@ -745,8 +745,8 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
                         <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có phiếu hỗ trợ liên kết.</div>
                       ) : contact360.tickets.slice(0, 10).map((t: any) => (
                         <div key={t.id || t.key} style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>
-                          <div style={{ color: 'var(--text-primary, #0F172A)' }}>{t.code || t.key} · {t.title || t.subject}</div>
-                          <div style={{ color: 'var(--text-muted, #64748B)' }}>{t.status} · {t.priority || ''}</div>
+                          <div style={{ color: 'var(--text-primary, #0F172A)' }}>{t.code || t.key} - {t.title || t.subject}</div>
+                          <div style={{ color: 'var(--text-muted, #64748B)' }}>{t.status} - {t.priority || ''}</div>
                         </div>
                       ))}
                     </div>

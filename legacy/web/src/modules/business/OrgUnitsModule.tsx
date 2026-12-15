@@ -485,7 +485,7 @@ export const OrgUnitsModule: React.FC = () => {
             {record.name}
           </div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-            Mã: <code>{record.code}</code> · Trực thuộc: <code>{record.parentUnit || 'Cấp cao nhất'}</code>
+            Mã: <code>{record.code}</code> - Trực thuộc: <code>{record.parentUnit || 'Cấp cao nhất'}</code>
           </div>
         </div>
       ),
@@ -759,7 +759,7 @@ export const OrgUnitsModule: React.FC = () => {
                 <Tag color={selectedUnit.status === 'Đang hoạt động' ? 'success' : 'warning'}>{selectedUnit.status}</Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
-                Trực thuộc: {selectedUnit.parentUnit || 'Cấp cao nhất'} · Ngày thành lập: {selectedUnit.establishedDate || 'Chưa cập nhật'}
+                Trực thuộc: {selectedUnit.parentUnit || 'Cấp cao nhất'} - Ngày thành lập: {selectedUnit.establishedDate || 'Chưa cập nhật'}
               </div>
             </div>
 
@@ -820,7 +820,7 @@ export const OrgUnitsModule: React.FC = () => {
                       <div>
                         <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{emp.name}</div>
                         <div style={{ fontSize: 12, color: '#009688' }}>
-                          <code>{emp.employeeCode || emp.code}</code> · {getEmployeePositions(emp).join(', ') || 'Nhân viên'}
+                          <code>{emp.employeeCode || emp.code}</code> - {getEmployeePositions(emp).join(', ') || 'Nhân viên'}
                         </div>
                       </div>
                       <Tag color={emp.status === 'Chính thức' ? 'success' : emp.status === 'Thử việc' ? 'warning' : 'default'}>

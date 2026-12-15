@@ -125,7 +125,7 @@ export const SalesCommissionModule: React.FC = () => {
         {card('Tổng hoa hồng tháng', money(result?.totalCommission || 0), result?.closed ? `Đã chốt bởi ${result.closedBy || ''}` : 'Đang tính thử, chưa chốt', '#009688')}
         {card('Nhân viên hưởng hoa hồng', result?.rows.length || 0, 'Theo nhân viên bán hàng ghi trên chứng từ', '#2563EB')}
         {card('Doanh số tính hoa hồng', money(revenue), 'Chưa gồm thuế GTGT, đã trừ hàng trả lại', '#7C3AED')}
-        {card('Chứng từ chưa tính', (result?.unassigned.length || 0) + (result?.noPolicy.length || 0), `${result?.unassigned.length || 0} chưa gán nhân viên · ${result?.noPolicy.length || 0} chưa có chính sách`, '#D97706')}
+        {card('Chứng từ chưa tính', (result?.unassigned.length || 0) + (result?.noPolicy.length || 0), `${result?.unassigned.length || 0} chưa gán nhân viên - ${result?.noPolicy.length || 0} chưa có chính sách`, '#D97706')}
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>

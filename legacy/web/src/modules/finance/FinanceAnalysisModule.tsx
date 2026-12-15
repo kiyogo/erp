@@ -86,7 +86,7 @@ export const FinanceAnalysisModule: React.FC = () => {
           <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Kết quả kế toán lấy từ Sổ Cái đã ghi sổ; dòng tiền lấy từ phiếu thu chi đã hoàn thành.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <Select value={selectedQuarter} options={quarters.map(value => ({ value, label: `Quý ${value.slice(-1)} · ${value.slice(0, 4)}` }))} onChange={setSelectedQuarter} style={{ width: 190 }} />
+          <Select value={selectedQuarter} options={quarters.map(value => ({ value, label: `Quý ${value.slice(-1)} - ${value.slice(0, 4)}` }))} onChange={setSelectedQuarter} style={{ width: 190 }} />
           <ExportMenuButton
             label="Xuất"
             fileName={`Phan_tich_tai_chinh_${selectedQuarter}`}
@@ -113,7 +113,7 @@ export const FinanceAnalysisModule: React.FC = () => {
       </div>
 
       <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginBottom: 14 }}>
-        Kỳ trước để so sánh: {previousQuarter ? `Quý ${previousQuarter.slice(-1)} · ${previousQuarter.slice(0, 4)}` : 'chưa có kỳ trước trong danh sách'}.
+        Kỳ trước để so sánh: {previousQuarter ? `Quý ${previousQuarter.slice(-1)} - ${previousQuarter.slice(0, 4)}` : 'chưa có kỳ trước trong danh sách'}.
       </div>
       {!accountingProfileComplete && <div role="status" style={{ color: '#92400E', background: '#FFFBEB', borderRadius: 6, padding: '9px 12px', marginBottom: 14, fontSize: 13 }}>{fiscalStartConfigured ? 'Hồ sơ kế toán chưa hoàn tất. Hãy kiểm tra thiết lập kế toán trước khi dùng các số liệu này để chốt báo cáo.' : 'Chưa có ngày bắt đầu năm tài chính hợp lệ; kỳ đang dùng mốc năm dương lịch mặc định. Hãy hoàn thiện hồ sơ kế toán để đối chiếu đúng kỳ của doanh nghiệp.'}</div>}
 
@@ -166,7 +166,7 @@ export const FinanceAnalysisModule: React.FC = () => {
           ? <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginTop: 8 }}>{outstanding ? 'Chưa có chứng từ phải thu còn số dư.' : 'Chưa tải được dữ liệu công nợ.'}</div>
           : <div style={{ marginTop: 6 }}>
             {outstanding.receivablesByPartner.slice(0, 5).map(item => <div key={item.partner} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 1fr) auto auto', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)', color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
-              <span>{item.partner} · {item.count} chứng từ</span><span>{money(item.amount)}</span><span style={{ color: 'var(--text-muted, #64748B)' }}>Quá hạn {money(item.overdue)}</span>
+              <span>{item.partner} - {item.count} chứng từ</span><span>{money(item.amount)}</span><span style={{ color: 'var(--text-muted, #64748B)' }}>Quá hạn {money(item.overdue)}</span>
             </div>)}
           </div>}
       </section>

@@ -438,7 +438,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     .filter((b) => inRange(b.transaction_date) && !postedBankIds.has(String(b.id || '')))
     .map((b) => ({
       ref: b.reference_code || b.provider_tx_id || String(b.id || '').slice(0, 10),
-      detail: `${String(b.transaction_date || '').slice(0, 10)} · ${b.transfer_type === 'out' ? 'Chi' : 'Thu'} ${Math.round(Number(b.amount || 0)).toLocaleString('vi-VN')} ₫`,
+      detail: `${String(b.transaction_date || '').slice(0, 10)} - ${b.transfer_type === 'out' ? 'Chi' : 'Thu'} ${Math.round(Number(b.amount || 0)).toLocaleString('vi-VN')} ₫`,
     }));
   pushRule({
     code: 'R09_BANK_UNPOSTED_TX',
@@ -465,7 +465,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     })
     .map((c) => ({
       ref: c.code || String(c.id || '').slice(0, 10),
-      detail: `${String(c.transaction_date || '').slice(0, 10)} · ${c.type} ${Math.round(Number(c.amount || 0)).toLocaleString('vi-VN')} ₫ chưa thấy bút toán Sổ Cái`,
+      detail: `${String(c.transaction_date || '').slice(0, 10)} - ${c.type} ${Math.round(Number(c.amount || 0)).toLocaleString('vi-VN')} ₫ chưa thấy bút toán Sổ Cái`,
     }));
   pushRule({
     code: 'R10_CASH_UNPOSTED_GL',
@@ -484,7 +484,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     .map((inv) => ({ ref: inv.invoice_number || inv.reference_code, detail: `Đã phát hành ${Math.round(Number(inv.total_amount || 0)).toLocaleString('vi-VN')} ₫ nhưng chưa gắn phiếu Thu chi` }));
   const r12 = periodEinv
     .filter((inv) => ['draft', 'failed'].includes(inv.status))
-    .map((inv) => ({ ref: inv.reference_code, detail: `${inv.status === 'failed' ? 'Lỗi phát hành' : 'Bản nháp chờ xuất'} · ${Math.round(Number(inv.total_amount || 0)).toLocaleString('vi-VN')} ₫` }));
+    .map((inv) => ({ ref: inv.reference_code, detail: `${inv.status === 'failed' ? 'Lỗi phát hành' : 'Bản nháp chờ xuất'} - ${Math.round(Number(inv.total_amount || 0)).toLocaleString('vi-VN')} ₫` }));
   const r13 = periodEinv
     .filter((inv) => inv.status === 'issued' && !String(inv.cqt_code || '').trim())
     .map((inv) => ({ ref: inv.invoice_number || inv.reference_code, detail: 'Đã phát hành nhưng chưa có mã CQT' }));
@@ -506,7 +506,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     const total = Number(doc.finalAmount ?? doc.totalAmount ?? 0);
     const vat = Number(doc.vatAmount ?? 0);
     if (total >= threshold && vat > 0 && !isNonCashPaymentMethod(doc.paymentMethod) && !doc.bankVoucherId) {
-      r15.push({ ref: doc.documentNumber || doc.code || doc._key, detail: `${dIso} · ${total.toLocaleString('vi-VN')} ₫ (ngưỡng ${threshold.toLocaleString('vi-VN')} ₫) chưa có chứng từ thanh toán ngân hàng` });
+      r15.push({ ref: doc.documentNumber || doc.code || doc._key, detail: `${dIso} - ${total.toLocaleString('vi-VN')} ₫ (ngưỡng ${threshold.toLocaleString('vi-VN')} ₫) chưa có chứng từ thanh toán ngân hàng` });
     }
   }
   for (const inv of inputEinvoicesAll) {
@@ -516,7 +516,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     const total = Number(inv.total_amount || 0);
     const vat = Number(inv.vat_amount || 0);
     if (total >= threshold && vat > 0 && !inv.bank_tx_id && !inv.cash_transaction_id && !isNonCashPaymentMethod(inv.payment_method)) {
-      r15.push({ ref: `${inv.invoice_series || ''}-${inv.invoice_number || inv.id}`, detail: `HĐ đầu vào ${dIso} · ${total.toLocaleString('vi-VN')} ₫ chờ chứng từ thanh toán qua ngân hàng` });
+      r15.push({ ref: `${inv.invoice_series || ''}-${inv.invoice_number || inv.id}`, detail: `HĐ đầu vào ${dIso} - ${total.toLocaleString('vi-VN')} ₫ chờ chứng từ thanh toán qua ngân hàng` });
     }
   }
   pushRule({
@@ -535,7 +535,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     .reduce((sum, c) => sum + (c.type === 'Thu' ? Number(c.amount || 0) : -Number(c.amount || 0)), 0);
   const glCashBank = bal111 + bal112;
   const r16 = (cashTxTable.length > 0 && cumulativeGl.length > 0 && Math.abs(Math.round(cashNet) - glCashBank) > 1000)
-    ? [{ ref: 'TK 111 + 112', detail: `Sổ Thu chi: ${Math.round(cashNet).toLocaleString('vi-VN')} ₫ · Sổ Cái 111+112: ${glCashBank.toLocaleString('vi-VN')} ₫ (lệch ${Math.abs(Math.round(cashNet) - glCashBank).toLocaleString('vi-VN')} ₫)` }]
+    ? [{ ref: 'TK 111 + 112', detail: `Sổ Thu chi: ${Math.round(cashNet).toLocaleString('vi-VN')} ₫ - Sổ Cái 111+112: ${glCashBank.toLocaleString('vi-VN')} ₫ (lệch ${Math.abs(Math.round(cashNet) - glCashBank).toLocaleString('vi-VN')} ₫)` }]
     : [];
   pushRule({ code: 'R16_CASH_GL_RECONCILE', title: 'Chênh lệch giữa Sổ Thu chi và Sổ Cái TK 111, 112', category: 'Đối chiếu phân hệ', severity: 'warn', issues: r16, linkPath: '/admin/finance/general/ledger?tab=reconcile', guidance: 'Kiểm tra số dư đầu kỳ và đối chiếu các phiếu thu chi chưa hạch toán Sổ Cái.' });
 
@@ -554,7 +554,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     category: 'Đối chiếu phân hệ',
     severity: 'warn',
     issues: salesDocsAll.length > 0 && Math.abs(Math.round(sub131) - gl131) > 1000
-      ? [{ ref: 'TK 131', detail: `Phân hệ Bán hàng: ${Math.round(sub131).toLocaleString('vi-VN')} ₫ · Sổ Cái 131: ${gl131.toLocaleString('vi-VN')} ₫` }]
+      ? [{ ref: 'TK 131', detail: `Phân hệ Bán hàng: ${Math.round(sub131).toLocaleString('vi-VN')} ₫ - Sổ Cái 131: ${gl131.toLocaleString('vi-VN')} ₫` }]
       : [],
     linkPath: '/admin/finance/general/ledger?tab=reconcile',
     guidance: 'Đối chiếu chứng từ bán hàng, phiếu thu nợ và bút toán bù trừ công nợ TK 131.',
@@ -565,7 +565,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     category: 'Đối chiếu phân hệ',
     severity: 'warn',
     issues: purchaseDocsAll.length > 0 && Math.abs(Math.round(sub331) - gl331) > 1000
-      ? [{ ref: 'TK 331', detail: `Phân hệ Mua hàng: ${Math.round(sub331).toLocaleString('vi-VN')} ₫ · Sổ Cái 331: ${gl331.toLocaleString('vi-VN')} ₫` }]
+      ? [{ ref: 'TK 331', detail: `Phân hệ Mua hàng: ${Math.round(sub331).toLocaleString('vi-VN')} ₫ - Sổ Cái 331: ${gl331.toLocaleString('vi-VN')} ₫` }]
       : [],
     linkPath: '/admin/finance/general/ledger?tab=reconcile',
     guidance: 'Đối chiếu chứng từ mua hàng, phiếu thanh toán NCC và bút toán bù trừ TK 331.',
@@ -585,7 +585,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     category: 'Kho hàng',
     severity: 'warn',
     issues: inventoryProducts.length > 0 && Math.abs(Math.round(subInvValue) - glInvValue) > 1000
-      ? [{ ref: 'TK 152-156', detail: `Sổ kho: ${Math.round(subInvValue).toLocaleString('vi-VN')} ₫ · Sổ Cái: ${glInvValue.toLocaleString('vi-VN')} ₫` }]
+      ? [{ ref: 'TK 152-156', detail: `Sổ kho: ${Math.round(subInvValue).toLocaleString('vi-VN')} ₫ - Sổ Cái: ${glInvValue.toLocaleString('vi-VN')} ₫` }]
       : [],
     linkPath: '/admin/finance/inventory/costing',
     guidance: 'Chạy tính giá xuất kho cuối kỳ và đối chiếu chứng từ nhập xuất kho chưa ghi sổ cái.',
@@ -594,10 +594,10 @@ export async function runAccountingBooksAudit(db, opts = {}) {
   // R21 & R22: Overdue AR / AP
   const r21 = salesDocsAll
     .filter((d) => d.status !== 'Đã hủy' && d.dueDate && String(d.dueDate).slice(0, 10) < to && Number(d.remainingAmount || 0) > 0)
-    .map((d) => ({ ref: d.documentNumber || d.code || d._key, detail: `Quá hạn từ ${String(d.dueDate).slice(0, 10)} · còn phải thu ${Number(d.remainingAmount || 0).toLocaleString('vi-VN')} ₫` }));
+    .map((d) => ({ ref: d.documentNumber || d.code || d._key, detail: `Quá hạn từ ${String(d.dueDate).slice(0, 10)} - còn phải thu ${Number(d.remainingAmount || 0).toLocaleString('vi-VN')} ₫` }));
   const r22 = purchaseDocsAll
     .filter((d) => d.status !== 'Đã hủy' && d.dueDate && String(d.dueDate).slice(0, 10) < to && Number(d.remainingAmount || 0) > 0)
-    .map((d) => ({ ref: d.documentNumber || d.code || d._key, detail: `Quá hạn từ ${String(d.dueDate).slice(0, 10)} · còn phải trả ${Number(d.remainingAmount || 0).toLocaleString('vi-VN')} ₫` }));
+    .map((d) => ({ ref: d.documentNumber || d.code || d._key, detail: `Quá hạn từ ${String(d.dueDate).slice(0, 10)} - còn phải trả ${Number(d.remainingAmount || 0).toLocaleString('vi-VN')} ₫` }));
   pushRule({ code: 'R21_UNPAID_OVERDUE_AR', title: 'Công nợ phải thu quá hạn thanh toán', category: 'Công nợ', severity: 'warn', issues: r21, linkPath: '/admin/finance/sales/orders', guidance: 'Đôn đốc thu hồi công nợ hoặc đánh giá trích lập dự phòng phải thu khó đòi TK 2293.' });
   pushRule({ code: 'R22_UNPAID_OVERDUE_AP', title: 'Công nợ phải trả quá hạn thanh toán', category: 'Công nợ', severity: 'warn', issues: r22, linkPath: '/admin/finance/purchasing/orders', guidance: 'Rà soát lịch thanh toán nhà cung cấp hoặc thực hiện bù trừ công nợ.' });
 

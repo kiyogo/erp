@@ -116,7 +116,7 @@ export const TimesheetRawDataModule: React.FC = () => {
       render: (_: any, record: EnterpriseRawLogItem) => (
         <div>
           <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.terminalName}</div>
-          <div style={{ fontSize: 12, color: '#009688' }}>IP: {record.terminalIp} · UID: {record.cardUid}</div>
+          <div style={{ fontSize: 12, color: '#009688' }}>IP: {record.terminalIp} - UID: {record.cardUid}</div>
         </div>
       ),
     },
@@ -128,7 +128,7 @@ export const TimesheetRawDataModule: React.FC = () => {
         <div>
           <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.employeeName}</div>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-            Mã: <code>{record.employeeCode}</code> · {record.department}
+            Mã: <code>{record.employeeCode}</code> - {record.department}
           </div>
         </div>
       ),
@@ -146,7 +146,7 @@ export const TimesheetRawDataModule: React.FC = () => {
             {record.verifyMode}
           </div>
           <div style={{ fontSize: 12, color: '#16A34A' }}>
-            Điểm khớp ghi nhận: {record.matchScore}% {record.temperature && `· Nhiệt độ: ${record.temperature}`}
+            Điểm khớp ghi nhận: {record.matchScore}% {record.temperature && `- Nhiệt độ: ${record.temperature}`}
           </div>
         </div>
       ),
@@ -290,7 +290,7 @@ export const TimesheetRawDataModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Mã: <code>{selectedLog.employeeCode}</code> · {selectedLog.department}
+                Mã: <code>{selectedLog.employeeCode}</code> - {selectedLog.department}
               </div>
             </div>
 

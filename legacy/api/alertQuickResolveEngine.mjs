@@ -692,11 +692,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           summary: normalizeText(pr.description || 'Đề nghị mua sắm'),
           amount: amt,
           status: pr.status || 'Chờ lập ĐMH',
-          warningTag: amt >= 5_000_000 ? 'Từ 5 triệu · Bắt buộc HĐ GTGT + UNC' : 'Thiếu Đơn mua hàng',
+          warningTag: amt >= 5_000_000 ? 'Từ 5 triệu - Bắt buộc HĐ GTGT + UNC' : 'Thiếu Đơn mua hàng',
           severity: amt >= 5_000_000 ? 'error' : 'warning',
           entityType: 'finance_document',
           entityId: pr.id,
-          label: `${pr.code} · ${amt.toLocaleString('vi-VN')} đ · ${pr.partner_name || 'Nhà cung cấp'}`,
+          label: `${pr.code} - ${amt.toLocaleString('vi-VN')} đ - ${pr.partner_name || 'Nhà cung cấp'}`,
           values: {
             sourceEntityType: 'finance_document',
             sourceEntityId: pr.id,
@@ -844,7 +844,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             shopId: b.shop_id || '',
             description: normalizeText(b.content || `Thu tiền từ sao kê ${b.reference_code || ''}`),
           };
-          label = `${b.reference_code || b.id.slice(0, 8)} · ${amt.toLocaleString('vi-VN')} đ · ${itemInit.transactionDate} · ${String(b.content || '').slice(0, 48)}`;
+          label = `${b.reference_code || b.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ - ${itemInit.transactionDate} - ${String(b.content || '').slice(0, 48)}`;
         }
       } else if (sRow.entity_type === 'tax_hub_einvoice') {
         const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(sRow.entity_id).catch(() => null);
@@ -862,7 +862,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             shopId: e.shop_id || '',
             description: `Thu tiền hóa đơn ${e.invoice_number || e.reference_code}`,
           };
-          label = `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code} · ${amt.toLocaleString('vi-VN')} đ · ${rawBuyer}`;
+          label = `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code} - ${amt.toLocaleString('vi-VN')} đ - ${rawBuyer}`;
         }
       } else if (sRow.entity_type === 'finance_document') {
         const d = await dbConn.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(sRow.entity_id).catch(() => null);
@@ -878,7 +878,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             shopId: d.shop_id || '',
             description: `${isPayable ? 'Chi thanh toán' : 'Thu công nợ'} chứng từ ${d.code}`,
           };
-          label = `${d.code} · ${rem.toLocaleString('vi-VN')} đ · ${itemInit.counterparty || 'Đối tác'}`;
+          label = `${d.code} - ${rem.toLocaleString('vi-VN')} đ - ${itemInit.counterparty || 'Đối tác'}`;
         }
       }
       affectedItems.push({
@@ -902,7 +902,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const recentBankTxs = await dbConn.prepare("SELECT id, reference_code, transaction_date, transfer_type, amount, content FROM tax_hub_bank_transactions ORDER BY transaction_date DESC LIMIT 25").all().catch(() => []);
     const existingEvidenceOptions = recentBankTxs.map((b) => ({
       value: `bank_transaction:${b.id}`,
-      label: `Sao kê NH ${b.reference_code || b.id.slice(0, 8)} · ${String(b.transfer_type || '').toLowerCase() === 'out' ? 'Chi' : 'Thu'} ${toVndInt(b.amount).toLocaleString('vi-VN')} đ · ${String(b.transaction_date || '').slice(0, 10)} · ${String(b.content || '').slice(0, 45)}`,
+      label: `Sao kê NH ${b.reference_code || b.id.slice(0, 8)} - ${String(b.transfer_type || '').toLowerCase() === 'out' ? 'Chi' : 'Thu'} ${toVndInt(b.amount).toLocaleString('vi-VN')} đ - ${String(b.transaction_date || '').slice(0, 10)} - ${String(b.content || '').slice(0, 45)}`,
     }));
     return {
       alert: baseAlert,
@@ -959,7 +959,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (!isGenericItemName(curName)) continue;
         affectedItems.push({
           id: inv.id,
-          label: `${inv.reference_code || inv.id.slice(0, 8)} · ${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ · "${curName || 'Trống'}"`,
+          label: `${inv.reference_code || inv.id.slice(0, 8)} - ${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ - "${curName || 'Trống'}"`,
           values: {
             entityId: inv.id,
             itemName: topItem?.itemName || '',
@@ -1020,7 +1020,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (cost <= 0) continue;
         affectedItems.push({
           id: a.record_key,
-          label: `${p.code || a.record_key} · ${p.name || 'Tài sản'} · ${cost.toLocaleString('vi-VN')} đ`,
+          label: `${p.code || a.record_key} - ${p.name || 'Tài sản'} - ${cost.toLocaleString('vi-VN')} đ`,
           values: {
             assetKey: a.record_key,
             invoiceNumber: p.invoiceCode || '',
@@ -1039,7 +1039,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       for (const ie of invs) {
         affectedItems.push({
           id: ie.id,
-          label: `HĐ ${ie.invoice_number || ie.id.slice(0, 8)} · ${ie.seller_name || 'NCC'} · ${toVndInt(ie.total_amount).toLocaleString('vi-VN')} đ`,
+          label: `HĐ ${ie.invoice_number || ie.id.slice(0, 8)} - ${ie.seller_name || 'NCC'} - ${toVndInt(ie.total_amount).toLocaleString('vi-VN')} đ`,
           values: {
             inputEinvoiceId: ie.id,
             invoiceNumber: ie.invoice_number || '',
@@ -1203,7 +1203,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (!needsFix) continue;
         affectedItems.push({
           id: c.id,
-          label: `${c.code} · ${c.party_b_name || c.employee_name} · ${c.status} (${endDate || 'KTH'})`,
+          label: `${c.code} - ${c.party_b_name || c.employee_name} - ${c.status} (${endDate || 'KTH'})`,
           values: {
             mode: 'update',
             contractId: c.id,
@@ -1384,7 +1384,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (!due || due >= today) continue;
         affectedItems.push({
           id: t.id,
-          label: `${t.title} · Hạn ${due} (${t.status || 'Đang mở'})`,
+          label: `${t.title} - Hạn ${due} (${t.status || 'Đang mở'})`,
           values: {
             kind: 'task',
             id: t.id,
@@ -1404,7 +1404,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (!due || due >= today) continue;
         affectedItems.push({
           id: m.record_key,
-          label: `${p.title || p.name || m.record_key} · Hạn ${due}`,
+          label: `${p.title || p.name || m.record_key} - Hạn ${due}`,
           values: {
             kind: 'milestone',
             id: m.record_key,
@@ -1452,7 +1452,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (!st.includes('chờ') && st !== 'pending') continue;
         affectedItems.push({
           id: pr.id,
-          label: `${pr.title || pr.proposal_type || pr.id.slice(0, 8)} · ${pr.status}`,
+          label: `${pr.title || pr.proposal_type || pr.id.slice(0, 8)} - ${pr.status}`,
           values: { kind: 'proposal', id: pr.id, title: pr.title || '', decision: 'Đã duyệt', note: '' },
         });
       }
@@ -1464,7 +1464,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (!st.includes('chờ') && st !== 'pending') continue;
         affectedItems.push({
           id: `${r.scope}:${r.record_key}`,
-          label: `${p.employeeName || p.employee || 'Nhân sự'} · ${p.type || p.reason || r.scope} · ${p.startDate || p.date || ''}`,
+          label: `${p.employeeName || p.employee || 'Nhân sự'} - ${p.type || p.reason || r.scope} - ${p.startDate || p.date || ''}`,
           values: { kind: 'collection', scope: r.scope, id: r.record_key, title: p.reason || p.type || r.record_key, decision: 'Đã duyệt', note: '' },
         });
       }
@@ -1476,7 +1476,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (!st.includes('chờ') && st !== 'pending') continue;
         affectedItems.push({
           id: `${r.scope}:${r.record_key}`,
-          label: `${p.title || p.name || r.record_key} · ${p.status || 'Chờ duyệt'}`,
+          label: `${p.title || p.name || r.record_key} - ${p.status || 'Chờ duyệt'}`,
           values: { kind: 'collection', scope: r.scope, id: r.record_key, title: p.title || p.name || r.record_key, decision: 'Đã duyệt', note: '' },
         });
       }
@@ -1516,7 +1516,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       const months = Math.max(12, Number(p.usefulLifeMonths || 36));
       return {
         id: a.record_key,
-        label: `${p.code || a.record_key} · ${p.name || 'Tài sản'} (${cost.toLocaleString('vi-VN')} đ)`,
+        label: `${p.code || a.record_key} - ${p.name || 'Tài sản'} (${cost.toLocaleString('vi-VN')} đ)`,
         values: {
           assetKey: a.record_key,
           assetCode: p.code || a.record_key,
@@ -1562,7 +1562,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       const amt = toVndInt(p.remainingAmount ?? p.amount ?? p.plannedAmount ?? p.principal ?? 0);
       return {
         id: r.record_key,
-        label: `${p.code || r.record_key} · ${p.name || p.title || p.employeeName || p.lender || 'Khoản mục'} · ${amt.toLocaleString('vi-VN')} đ`,
+        label: `${p.code || r.record_key} - ${p.name || p.title || p.employeeName || p.lender || 'Khoản mục'} - ${amt.toLocaleString('vi-VN')} đ`,
         values: {
           scope: meta.scope,
           recordKey: r.record_key,
@@ -1630,7 +1630,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       const p = safeJsonParse(r.payload_json, {});
       return {
         id: `${r.scope}:${r.record_key}`,
-        label: `${p.code || r.record_key} · ${p.title || p.subject || 'Yêu cầu hỗ trợ'}`,
+        label: `${p.code || r.record_key} - ${p.title || p.subject || 'Yêu cầu hỗ trợ'}`,
         values: { scope: r.scope, recordKey: r.record_key, title: p.title || p.subject || '', status: 'Đang xử lý', note: '' },
       };
     });
@@ -1718,7 +1718,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const p = safeJsonParse(r.payload_json, {});
         return {
           id: `${r.scope}:${r.record_key}`,
-          label: `${p.name || p.title || p.period || r.record_key} · ${p.status || 'Nháp'}`,
+          label: `${p.name || p.title || p.period || r.record_key} - ${p.status || 'Nháp'}`,
           values: { scope: r.scope, recordKey: r.record_key, title: p.name || p.title || p.period || r.record_key, status: 'Đã chốt', note: '' },
         };
       });
@@ -1763,7 +1763,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const minQty = Math.max(10, Number(p.minStock ?? p.minThreshold ?? 10));
         return {
           id: r.record_key,
-          label: `${p.code || r.record_key} · ${p.name || 'Hàng hóa'} (Tồn: ${curQty})`,
+          label: `${p.code || r.record_key} - ${p.name || 'Hàng hóa'} (Tồn: ${curQty})`,
           values: {
             recordKey: r.record_key,
             itemName: p.name || r.record_key,
@@ -1823,7 +1823,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const p = safeJsonParse(r.payload_json, {});
         return {
           id: r.record_key,
-          label: `${p.taxType || p.name || r.record_key} · ${toVndInt(p.amount).toLocaleString('vi-VN')} đ · Hạn ${p.dueDate || p.deadline || ''}`,
+          label: `${p.taxType || p.name || r.record_key} - ${toVndInt(p.amount).toLocaleString('vi-VN')} đ - Hạn ${p.dueDate || p.deadline || ''}`,
           values: {
             recordKey: r.record_key,
             taxName: p.taxType || p.name || r.record_key,
@@ -1897,7 +1897,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status = 'Chờ duyệt' ORDER BY transaction_date DESC LIMIT 100").all().catch(() => []);
     const affectedItems = rows.map((c) => ({
       id: c.id,
-      label: `${c.code || c.id.slice(0, 8)} · ${c.transaction_type} ${toVndInt(c.amount).toLocaleString('vi-VN')} đ · ${String(c.transaction_date || '').slice(0, 10)} · ${c.counterparty || 'Đối tượng'}`,
+      label: `${c.code || c.id.slice(0, 8)} - ${c.transaction_type} ${toVndInt(c.amount).toLocaleString('vi-VN')} đ - ${String(c.transaction_date || '').slice(0, 10)} - ${c.counterparty || 'Đối tượng'}`,
       values: {
         cashId: c.id,
         code: c.code || '',
@@ -1986,7 +1986,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       if (Math.abs((sub + vat) - tot) > 5 || (rate > 0 && Math.abs(expectedVat - vat) > 200)) {
         affectedItems.push({
           id: e.id,
-          label: `${e.invoice_number || e.reference_code} · Tổng ${tot.toLocaleString('vi-VN')} đ (Trước thuế ${sub.toLocaleString('vi-VN')} + VAT ${vat.toLocaleString('vi-VN')}) · ${e.status}`,
+          label: `${e.invoice_number || e.reference_code} - Tổng ${tot.toLocaleString('vi-VN')} đ (Trước thuế ${sub.toLocaleString('vi-VN')} + VAT ${vat.toLocaleString('vi-VN')}) - ${e.status}`,
           values: {
             einvoiceId: e.id,
             referenceCode: e.invoice_number || e.reference_code || '',
@@ -2032,7 +2032,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       .slice(0, 100)
       .map((e) => ({
         id: e.id,
-        label: `HĐ ${e.invoice_number || e.reference_code} · Ngày lập ${String(e.issued_date || '').slice(0, 10)} · ${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ`,
+        label: `HĐ ${e.invoice_number || e.reference_code} - Ngày lập ${String(e.issued_date || '').slice(0, 10)} - ${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ`,
         values: { einvoiceId: e.id, referenceCode: e.invoice_number || e.reference_code || '', issuedDate: today },
       }));
     return {
@@ -2055,7 +2055,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const rows = await dbConn.prepare('SELECT * FROM finance_documents WHERE paid_amount > amount AND amount > 0 ORDER BY document_date DESC LIMIT 100').all().catch(() => []);
     const affectedItems = rows.map((d) => ({
       id: d.id,
-      label: `${d.code} · ${d.partner_name || 'Đối tác'} · Đã thu/chi ${toVndInt(d.paid_amount).toLocaleString('vi-VN')} / ${toVndInt(d.amount).toLocaleString('vi-VN')} đ`,
+      label: `${d.code} - ${d.partner_name || 'Đối tác'} - Đã thu/chi ${toVndInt(d.paid_amount).toLocaleString('vi-VN')} / ${toVndInt(d.amount).toLocaleString('vi-VN')} đ`,
       values: { docId: d.id, code: d.code, amount: toVndInt(d.amount), paidAmount: toVndInt(d.amount) },
     }));
     return {
@@ -2088,7 +2088,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
     const affectedItems = matched.slice(0, 100).map((c) => ({
       id: c.id,
-      label: `${c.code} · ${c.party_b_name || c.employee_name || ''} · ${c.start_date || ''} -> ${c.end_date || 'KTH'}`,
+      label: `${c.code} - ${c.party_b_name || c.employee_name || ''} - ${c.start_date || ''} -> ${c.end_date || 'KTH'}`,
       values: {
         mode: 'update',
         contractId: c.id,
@@ -2143,7 +2143,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const u = uMap.get(String(ep.user_id)) || {};
         affectedItems.push({
           id: String(ep.user_id),
-          label: `${u.employee_code || 'NV'} - ${u.name || u.email || ep.user_id} · SĐT trùng: ${ep.phone || ph}`,
+          label: `${u.employee_code || 'NV'} - ${u.name || u.email || ep.user_id} - SĐT trùng: ${ep.phone || ph}`,
           values: { userId: String(ep.user_id), fullName: u.name || u.email || '', phone: ep.phone || '' },
         });
       }
@@ -2168,7 +2168,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const rows = await dbConn.prepare('SELECT * FROM crm_contacts WHERE credit_limit > 0 AND debt_balance > credit_limit ORDER BY debt_balance DESC LIMIT 100').all().catch(() => []);
     const affectedItems = rows.map((c) => ({
       id: c.id,
-      label: `${c.name} · Dư nợ ${toVndInt(c.debt_balance).toLocaleString('vi-VN')} đ / Hạn mức ${toVndInt(c.credit_limit).toLocaleString('vi-VN')} đ`,
+      label: `${c.name} - Dư nợ ${toVndInt(c.debt_balance).toLocaleString('vi-VN')} đ / Hạn mức ${toVndInt(c.credit_limit).toLocaleString('vi-VN')} đ`,
       values: { partnerId: c.id, name: c.name, creditLimit: toVndInt(c.debt_balance) },
     }));
     return {
@@ -2199,7 +2199,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const p = safeJsonParse(r.payload_json, {});
         return {
           id: `${r.scope}:${r.record_key}`,
-          label: `${p.code || r.record_key} · ${p.name || 'Tài sản cố định'} · Nguyên giá ${toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice).toLocaleString('vi-VN')} đ`,
+          label: `${p.code || r.record_key} - ${p.name || 'Tài sản cố định'} - Nguyên giá ${toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice).toLocaleString('vi-VN')} đ`,
           values: { scope: r.scope, recordKey: r.record_key, assetName: p.name || r.record_key, usefulLifeMonths: 36 },
         };
       });
@@ -2232,7 +2232,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const p = safeJsonParse(r.payload_json, {});
         return {
           id: r.record_key,
-          label: `${p.voucherCode || r.record_key} · Nợ ${p.debitAccount || '?'} / Có ${p.creditAccount || '?'} · Ngày cũ: ${p.entryDate || p.date || 'Trống'}`,
+          label: `${p.voucherCode || r.record_key} - Nợ ${p.debitAccount || '?'} / Có ${p.creditAccount || '?'} - Ngày cũ: ${p.entryDate || p.date || 'Trống'}`,
           values: { recordKey: r.record_key, voucherCode: p.voucherCode || r.record_key, entryDate: today },
         };
       });
@@ -2261,7 +2261,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       })
       .map((d) => ({
         id: d.id,
-        label: `${d.code || d.id.slice(0, 8)} · ${d.title || 'Văn bản'} · ${d.status || 'Chờ duyệt'}`,
+        label: `${d.code || d.id.slice(0, 8)} - ${d.title || 'Văn bản'} - ${d.status || 'Chờ duyệt'}`,
         values: { docId: d.id, title: d.title || '', status: 'Đã ban hành' },
       }));
     return {
@@ -2296,7 +2296,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       const p = safeJsonParse(r.payload_json, {});
       return {
         id: r.record_key,
-        label: `${p.name || p.subject || r.record_key} · Hết hạn ${String(p.validTo || p.expiryDate || '').slice(0, 10) || 'Chưa rõ'}`,
+        label: `${p.name || p.subject || r.record_key} - Hết hạn ${String(p.validTo || p.expiryDate || '').slice(0, 10) || 'Chưa rõ'}`,
         values: { recordKey: r.record_key, certName: p.name || p.subject || r.record_key, validTo: addDaysIso(today, 365), status: 'Đang hoạt động' },
       };
     });
@@ -2638,7 +2638,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         code: c.code || c.id.slice(0, 8),
         date: String(c.created_at || '').slice(0, 10),
         party: c.name,
-        summary: `Phân loại hiện tại: Khách hàng · Nhận diện: ${inter.matchedProvider}`,
+        summary: `Phân loại hiện tại: Khách hàng - Nhận diện: ${inter.matchedProvider}`,
         status: 'Khách hàng (nhầm ví/cổng TT)',
         warningTag: inter.matchedProvider,
         severity: 'warning',
@@ -2680,7 +2680,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       .filter((s) => isCustomNonDefaultBuyerName(s.default_buyer_name))
       .map((s) => ({
         id: s.id,
-        label: `${s.code} - ${s.name} · Đang ghi: "${s.default_buyer_name}"`,
+        label: `${s.code} - ${s.name} - Đang ghi: "${s.default_buyer_name}"`,
         values: {
           shopId: s.id,
           defaultBuyerName: DEFAULT_CONSUMER_BUYER_NAME,
@@ -3030,7 +3030,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
           targetId: srcId,
           linkType: isSale ? 'sales_order_settlement' : 'purchase_order_settlement',
           allocatedAmount: amount,
-          note: `Đối chiếu kèm bằng chứng (${docCode}${evidenceDocumentNumber ? ` · Gốc: ${evidenceDocumentNumber}` : ''})`,
+          note: `Đối chiếu kèm bằng chứng (${docCode}${evidenceDocumentNumber ? ` - Gốc: ${evidenceDocumentNumber}` : ''})`,
           actorId,
           now,
         });

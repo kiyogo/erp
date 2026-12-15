@@ -277,7 +277,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
             <div>
               <h1 className="kiyovn-overview-title">Tổng quan bảo hiểm xã hội</h1>
               <div className="kiyovn-overview-subtitle">
-                Theo dõi bảng lương, lao động tham gia BHXH, BHYT, BHTN và đối soát phiếu chi bảo hiểm kỳ {currentContribution?.period || 'hiện tại'} · Tách riêng BHXH 25,5% (DN 17,5%, NLĐ 8%), BHYT 4,5% (DN 3%, NLĐ 1,5%), BHTN 2% (DN 1%, NLĐ 1%) và KPCĐ 2% phần doanh nghiệp
+                Theo dõi bảng lương, lao động tham gia BHXH, BHYT, BHTN và đối soát phiếu chi bảo hiểm kỳ {currentContribution?.period || 'hiện tại'} - Tách riêng BHXH 25,5% (DN 17,5%, NLĐ 8%), BHYT 4,5% (DN 3%, NLĐ 1,5%), BHTN 2% (DN 1%, NLĐ 1%) và KPCĐ 2% phần doanh nghiệp
               </div>
             </div>
             <div className="kiyovn-overview-actions">
@@ -335,7 +335,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
               </div>
               <div className="kiyovn-kpi-sub">
                 {hasContributionData
-                  ? `${currentContribution?.period} · ${currentContribution?.state}`
+                  ? `${currentContribution?.period} - ${currentContribution?.state}`
                   : 'Chưa có dữ liệu bảng lương để tính kỳ đóng bảo hiểm'}
               </div>
             </div>
@@ -362,7 +362,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
               <div className="kiyovn-panel-header">
                 <h3 className="kiyovn-panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <SafetyCertificateOutlined style={{ color: '#009688' }} />
-                  <span>Cơ cấu số phải nộp · {currentContribution?.period || "Chưa có kỳ"}</span>
+                  <span>Cơ cấu số phải nộp - {currentContribution?.period || "Chưa có kỳ"}</span>
                 </h3>
               </div>
 
@@ -371,11 +371,11 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 {label:'BHYT',amount:currentContribution?.healthInsAmt},
                 {label:'BHTN',amount:currentContribution?.unempInsAmt}
               ].map(({label,amount})=><div key={label} style={{marginBottom:12}}>
-                <div>{label} · {moneyLabel(amount)}</div>
+                <div>{label} - {moneyLabel(amount)}</div>
                 {amount!=null && !!currentMonthPayable && <Progress percent={Math.round(amount/currentMonthPayable*1000)/10} strokeColor="#009688" size="small"/>}
               </div>)}
-              <p>Đã ghi phiếu chi · {moneyLabel(currentContribution?.paidAmount)}</p>
-              <p>{currentContribution?.state} · Chưa xác minh C12</p>
+              <p>Đã ghi phiếu chi - {moneyLabel(currentContribution?.paidAmount)}</p>
+              <p>{currentContribution?.state} - Chưa xác minh C12</p>
               <div style={{ marginTop: 14, padding: 12, background: 'var(--color-accent-soft, #E0F2F1)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                 {hasInsuranceData
                   ? 'Tổng quan đang phản ánh dữ liệu hiện có từ hồ sơ nhân sự, hợp đồng và bảng lương đã phát sinh.'
@@ -427,7 +427,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 render: (_: any, r: InsuranceLaborItem) => (
                   <div>
                     <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.fullName}</span>
-                    <div style={{ fontSize: 11.5, color: '#009688' }}>{r.empCode} · {r.dept}</div>
+                    <div style={{ fontSize: 11.5, color: '#009688' }}>{r.empCode} - {r.dept}</div>
                   </div>
                 ),
               },
@@ -713,7 +713,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 render: (_: unknown, record: InsuranceLaborItem) => (
                   <div>
                     <span style={{ color: 'var(--text-primary, #0F172A)' }}>{record.fullName}</span>
-                    <div style={{ marginTop: 2, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{record.empCode} · {record.dept}</div>
+                    <div style={{ marginTop: 2, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>{record.empCode} - {record.dept}</div>
                   </div>
                 ),
               },
@@ -910,7 +910,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: 16, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{selectedLabor.fullName}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedLabor.empCode} · {selectedLabor.position}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{selectedLabor.empCode} - {selectedLabor.position}</div>
                 </div>
                 <Tag color="success">{selectedLabor.status}</Tag>
               </div>

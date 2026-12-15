@@ -381,10 +381,10 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                   <div>
                     <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.taskTitle}</span>
                     <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                      Nhóm: <span style={{ color: '#009688' }}>{r.taskCategory}</span> · Vị trí: <span>{r.location}</span>
+                      Nhóm: <span style={{ color: '#009688' }}>{r.taskCategory}</span> - Vị trí: <span>{r.location}</span>
                     </div>
                     <div style={{ fontSize: 11.5, color: '#009688', marginTop: 2 }}>
-                      Tài sản: <code>{r.relatedAssetCode}</code> · Yêu cầu bởi: <em>{r.requester}</em>
+                      Tài sản: <code>{r.relatedAssetCode}</code> - Yêu cầu bởi: <em>{r.requester}</em>
                     </div>
                   </div>
                 ),
@@ -684,7 +684,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phân loại: <span>{detailItem.taskCategory}</span> · Vị trí: <span>{detailItem.location}</span>
+                Phân loại: <span>{detailItem.taskCategory}</span> - Vị trí: <span>{detailItem.location}</span>
               </div>
             </div>
 

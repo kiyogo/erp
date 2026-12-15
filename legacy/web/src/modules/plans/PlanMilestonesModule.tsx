@@ -380,7 +380,7 @@ export const PlanMilestonesModule: React.FC = () => {
                 {selectedMilestone.name}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Kỳ: <span>{selectedMilestone.quarter}</span> · Hạn chót: <span>{selectedMilestone.deadline}</span>
+                Kỳ: <span>{selectedMilestone.quarter}</span> - Hạn chót: <span>{selectedMilestone.deadline}</span>
               </div>
             </div>
 

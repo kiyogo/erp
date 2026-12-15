@@ -214,7 +214,7 @@ export const DigitalSignatureModule: React.FC = () => {
                       {verifyResults.documentIntegrity === 'VALID' ? <CheckCircleOutlined style={{ color: '#059669', fontSize: 28 }} /> : <InfoCircleOutlined style={{ color: '#B45309', fontSize: 28 }} />}
                       <div>
                         <div style={{ fontWeight: 400, color: verifyResults.documentIntegrity === 'VALID' ? '#065F46' : '#92400E', fontSize: 15 }}>
-                          {verifyResults.documentIntegrity === 'VALID' ? 'VĂN BẢN HỢP LỆ' : 'ĐÃ PHÁT HIỆN THÔNG TIN CHỮ KÝ – CHƯA XÁC THỰC'} · {verifyResults.totalSignatures} CHỮ KÝ SỐ ĐIỆN TỬ
+                          {verifyResults.documentIntegrity === 'VALID' ? 'VĂN BẢN HỢP LỆ' : 'ĐÃ PHÁT HIỆN THÔNG TIN CHỮ KÝ – CHƯA XÁC THỰC'} - {verifyResults.totalSignatures} CHỮ KÝ SỐ ĐIỆN TỬ
                         </div>
                         <div style={{ fontSize: 12.5, color: verifyResults.documentIntegrity === 'VALID' ? '#047857' : '#A16207', marginTop: 3 }}>
                           Tệp: <span>{verifyResults.fileName}</span> ({verifyResults.fileSize}) - Định dạng: <span>{verifyResults.fileType}</span> - Trình duyệt chỉ đọc metadata; không thay thế kiểm tra CMS/XMLDSig, OCSP/CRL của nhà cung cấp.

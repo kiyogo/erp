@@ -497,7 +497,7 @@ export const EmployeesModule: React.FC = () => {
           <div>
             <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record?.name || 'Chưa đặt tên'}</div>
             <div style={{ fontSize: 12, color: '#009688' }}>
-              Mã: <code>{record?.code || record?.employeeCode || 'NV'}</code>{record?.email ? ` · ${record.email}` : ''}
+              Mã: <code>{record?.code || record?.employeeCode || 'NV'}</code>{record?.email ? ` - ${record.email}` : ''}
             </div>
           </div>
         </div>
@@ -816,7 +816,7 @@ export const EmployeesModule: React.FC = () => {
               <div>
                 <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{selectedEmp?.name || 'Chưa đặt tên'}</div>
                 <div style={{ fontSize: 13, color: '#009688' }}>
-                  Mã NV: <code>{selectedEmp?.code || selectedEmp?.employeeCode || 'NV'}</code> · <Tag color="success">{selectedEmp?.status || 'Chính thức'}</Tag>
+                  Mã NV: <code>{selectedEmp?.code || selectedEmp?.employeeCode || 'NV'}</code> - <Tag color="success">{selectedEmp?.status || 'Chính thức'}</Tag>
                 </div>
               </div>
             </div>
@@ -943,7 +943,7 @@ export const EmployeesModule: React.FC = () => {
                 <Tag color="blue">{targetEmpForEmail.email || 'Chưa có email'}</Tag>
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phòng ban: <span>{targetEmpForEmail.department || 'Chưa phân bổ'}</span> · Chức danh: <span>{targetEmpForEmail.position || 'Chưa cập nhật'}</span>
+                Phòng ban: <span>{targetEmpForEmail.department || 'Chưa phân bổ'}</span> - Chức danh: <span>{targetEmpForEmail.position || 'Chưa cập nhật'}</span>
               </div>
             </div>
 

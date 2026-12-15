@@ -1091,7 +1091,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                   }}
                   type="button"
                   className={`kiyovn-os-desktop-icon ${isSelected ? 'is-selected' : ''}`}
-                  title={`${app.title} · Nhấp đúp để mở`}
+                  title={`${app.title} - Nhấp đúp để mở`}
                   onClick={(e) => {
                     e.stopPropagation();
                     setContextMenu(null);
@@ -1155,7 +1155,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
                     outline: isDropTarget ? '1px dashed rgba(255,255,255,0.9)' : undefined,
                     background: isDropTarget ? 'rgba(0, 150, 136, 0.35)' : undefined,
                   }}
-                  title={`${node.name} · ${desktopCtx?.desktopPath || '/System/Desktop'}`}
+                  title={`${node.name} - ${desktopCtx?.desktopPath || '/System/Desktop'}`}
                   onDragStart={(e) => {
                     e.dataTransfer.setData('application/x-kiyovn-desktop-node', node.id);
                     e.dataTransfer.effectAllowed = 'move';

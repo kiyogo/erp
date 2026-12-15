@@ -664,7 +664,7 @@ export const OnboardingModule: React.FC = () => {
                 {record.employeeName}
               </div>
               <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
-                Mã: <code>{record.empCode || '-'}</code>{record.position ? ` · ${record.position}` : ''}
+                Mã: <code>{record.empCode || '-'}</code>{record.position ? ` - ${record.position}` : ''}
               </div>
             </div>
           </div>

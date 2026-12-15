@@ -119,7 +119,7 @@ export const LoyaltyModule: React.FC = () => {
   ];
   const entryColumns = [
     { title: 'Thời gian', dataIndex: 'createdAt', key: 'createdAt', width: 160, render: (value: string) => new Date(value).toLocaleString('vi-VN') },
-    { title: 'Khách hàng', key: 'customer', render: (_: unknown, row: CrmLoyaltyEntry) => <span>{row.customerCode} · {row.customerName}</span> },
+    { title: 'Khách hàng', key: 'customer', render: (_: unknown, row: CrmLoyaltyEntry) => <span>{row.customerCode} - {row.customerName}</span> },
     { title: 'Loại', dataIndex: 'type', key: 'type', width: 140, render: (value: CrmLoyaltyEntry['type']) => typeNames[value] },
     { title: 'Điểm', dataIndex: 'delta', key: 'delta', width: 100, render: (value: number) => <span style={{ color: value < 0 ? '#DC2626' : '#16A34A' }}>{value > 0 ? '+' : ''}{(Number(value) || 0).toLocaleString('vi-VN')}</span> },
     { title: 'Tham chiếu', dataIndex: 'reference', key: 'reference', width: 160 },
@@ -187,7 +187,7 @@ export const LoyaltyModule: React.FC = () => {
           />
         </Form.Item>
         {entryType === 'earn' && <Form.Item name="saleId" label="Chứng từ bán hàng">
-          <Select allowClear showSearch placeholder="Chọn chứng từ đã bàn giao" options={sales.filter((sale) => sale.customerId === selectedCustomerId && !entries.some((item) => item.type === 'earn' && item.saleId === sale.key && item.status !== 'Đã hủy')).map((sale) => ({ value: sale.key, label: `${sale.code} · ${sale.documentDate} · ${Number(sale.amount).toLocaleString('vi-VN')} ₫` }))} onChange={(value) => {
+          <Select allowClear showSearch placeholder="Chọn chứng từ đã bàn giao" options={sales.filter((sale) => sale.customerId === selectedCustomerId && !entries.some((item) => item.type === 'earn' && item.saleId === sale.key && item.status !== 'Đã hủy')).map((sale) => ({ value: sale.key, label: `${sale.code} - ${sale.documentDate} - ${Number(sale.amount).toLocaleString('vi-VN')} ₫` }))} onChange={(value) => {
             const id = String(value || '');
             setSelectedSaleId(id);
             entryForm.setFieldsValue({ reference: sales.find((sale) => sale.key === id)?.code || '' });
@@ -207,7 +207,7 @@ export const LoyaltyModule: React.FC = () => {
     </Modal>
     <Modal title={action === 'fulfill' ? 'Xác nhận trao thưởng' : 'Hủy giao dịch điểm'} open={!!action} onCancel={() => { setAction(null); setTarget(null); }} footer={null} width={540}>
       <Form form={actionForm} layout="vertical" onFinish={saveAction} style={{ marginTop: 14 }}>
-        <div style={{ marginBottom: 14 }}>{target?.customerName} · {target?.reference} · {(Number(target?.points) || 0).toLocaleString('vi-VN')} điểm</div>
+        <div style={{ marginBottom: 14 }}>{target?.customerName} - {target?.reference} - {(Number(target?.points) || 0).toLocaleString('vi-VN')} điểm</div>
         <Form.Item name="detail" label={action === 'fulfill' ? 'Mã xác nhận trao thưởng' : 'Lý do hủy'} rules={[{ required: true, whitespace: true }]}><Input maxLength={500} /></Form.Item>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14 }}>
           <Button onClick={() => { setAction(null); setTarget(null); }}>Đóng</Button>

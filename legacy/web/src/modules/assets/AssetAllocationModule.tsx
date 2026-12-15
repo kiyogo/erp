@@ -357,7 +357,7 @@ export const AssetAllocationModule: React.FC = () => {
                 <div>
                   <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{r.assetName}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                    Mã TS: <span style={{ color: '#009688' }}>{r.assetCode}</span> · Serial: <code>{r.serialNo}</code>
+                    Mã TS: <span style={{ color: '#009688' }}>{r.assetCode}</span> - Serial: <code>{r.serialNo}</code>
                   </div>
                 </div>
               ),
@@ -370,7 +370,7 @@ export const AssetAllocationModule: React.FC = () => {
                   <div style={{ color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <UserOutlined style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }} /> {r.employeeName}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.position} · {r.department}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.position} - {r.department}</div>
                 </div>
               ),
             },
@@ -532,7 +532,7 @@ export const AssetAllocationModule: React.FC = () => {
               type={quotaOverLimit ? 'warning' : 'info'}
               showIcon
               message={`Định mức áp dụng cho ${allocationQuota.allocatedRole}`}
-              description={`Gói tiêu chuẩn: ${allocationQuota.standardPackage || 'Chưa cấu hình'} · Hạn mức: ${Number(allocationQuota.budgetLimit || 0) > 0 ? `${Number(allocationQuota.budgetLimit).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}${quotaOverLimit ? ' · Giá gốc tài sản vượt hạn mức, cần đối chiếu ngoại lệ trước khi bàn giao.' : ''}`}
+              description={`Gói tiêu chuẩn: ${allocationQuota.standardPackage || 'Chưa cấu hình'} - Hạn mức: ${Number(allocationQuota.budgetLimit || 0) > 0 ? `${Number(allocationQuota.budgetLimit).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}${quotaOverLimit ? ' - Giá gốc tài sản vượt hạn mức, cần đối chiếu ngoại lệ trước khi bàn giao.' : ''}`}
               style={{ marginBottom: 12 }}
             />
           )}

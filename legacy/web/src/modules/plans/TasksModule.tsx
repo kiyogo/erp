@@ -1147,8 +1147,8 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
                         {group.tasks.map(task => (
                           <button key={task.key} type="button" onClick={() => void openTask(task.key)} style={{ width: '100%', textAlign: 'left', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, background: 'var(--bg-surface, #FFFFFF)', padding: '10px 11px', cursor: 'pointer', color: 'var(--text-primary, #0F172A)' }}>
                             <span style={{ display: 'block', overflowWrap: 'anywhere' }}>{task.taskTitle}</span>
-                            <span style={{ display: 'block', color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 5, overflowWrap: 'anywhere' }}>{task.taskCode} · Hạn {task.dueDate || 'Chưa có hạn'}</span>
-                            <span style={{ display: 'block', color: 'var(--text-secondary, #475569)', fontSize: 12, marginTop: 3 }}>{task.assignee || 'Chưa có người thực hiện'} · {task.priority}</span>
+                            <span style={{ display: 'block', color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 5, overflowWrap: 'anywhere' }}>{task.taskCode} - Hạn {task.dueDate || 'Chưa có hạn'}</span>
+                            <span style={{ display: 'block', color: 'var(--text-secondary, #475569)', fontSize: 12, marginTop: 3 }}>{task.assignee || 'Chưa có người thực hiện'} - {task.priority}</span>
                           </button>
                         ))}
                       </div>
@@ -1320,7 +1320,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
               <Tag color={statusColor(selectedTask.status)}>{selectedTask.status}</Tag>
             </div>
             <div style={{ marginTop: 8, color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
-              {[selectedTask.projectName, selectedTask.assignee, `Hạn ${selectedTask.dueDate}`].filter(Boolean).join(' · ')}
+              {[selectedTask.projectName, selectedTask.assignee, `Hạn ${selectedTask.dueDate}`].filter(Boolean).join(' - ')}
             </div>
             {selectedTask.description && (
               <div style={{ marginTop: 10, color: 'var(--text-secondary, #475569)', whiteSpace: 'pre-wrap', fontSize: 14 }}>

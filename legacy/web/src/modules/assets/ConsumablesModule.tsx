@@ -338,10 +338,10 @@ export const ConsumablesModule: React.FC = () => {
                 <div>
                   <span style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{r.itemName}</span>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-                    Vị trí: <span style={{ color: '#009688' }}>{r.location}</span> · ĐVT: <span>{r.unit}</span>
+                    Vị trí: <span style={{ color: '#009688' }}>{r.location}</span> - ĐVT: <span>{r.unit}</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary, #475569)', marginTop: 2 }}>
-                    Nhà cung cấp: <em>{r.supplier}</em> · Tiêu hao: ~{r.monthlyUsageAvg} {r.unit}/tháng
+                    Nhà cung cấp: <em>{r.supplier}</em> - Tiêu hao: ~{r.monthlyUsageAvg} {r.unit}/tháng
                   </div>
                 </div>
               ),
@@ -576,7 +576,7 @@ export const ConsumablesModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Phân nhóm: <span>{detailItem.category}</span> · Vị trí: <span>{detailItem.location}</span>
+                Phân nhóm: <span>{detailItem.category}</span> - Vị trí: <span>{detailItem.location}</span>
               </div>
             </div>
 

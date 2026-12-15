@@ -317,7 +317,7 @@ export const PurchaseRequestsModule: React.FC = () => {
             <span style={{ display: 'block', marginBottom: 8 }}>Lịch sử xử lý</span>
             {selectedRequest.history.map((entry, index) => (
               <div key={`${entry.at}-${index}`} style={{ padding: '7px 0', borderTop: '1px solid var(--border-color, #E2E8F0)', fontSize: 13 }}>
-                <span>{entry.action}</span> · {entry.actor} · {new Date(entry.at).toLocaleString('vi-VN')}{entry.detail ? ` · ${entry.detail}` : ''}
+                <span>{entry.action}</span> - {entry.actor} - {new Date(entry.at).toLocaleString('vi-VN')}{entry.detail ? ` - ${entry.detail}` : ''}
               </div>
             ))}
           </div>
@@ -386,7 +386,7 @@ export const PurchaseRequestsModule: React.FC = () => {
         </Form>
       </Modal>
 
-      <Modal title={`Xác định nhà cung cấp · ${supplierTarget?.requestNumber || ''}`} open={!!supplierTarget} onCancel={() => setSupplierTarget(null)} footer={null} width={520}>
+      <Modal title={`Xác định nhà cung cấp - ${supplierTarget?.requestNumber || ''}`} open={!!supplierTarget} onCancel={() => setSupplierTarget(null)} footer={null} width={520}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div style={{ color: 'var(--text-muted, #64748B)' }}>Chọn nhà cung cấp đang hoạt động từ danh bạ để lưu kết quả tổng hợp yêu cầu.</div>
           <ContactSelect type="supplier" value={supplierKey || undefined} onChange={(key) => setSupplierKey(String(key || ''))}

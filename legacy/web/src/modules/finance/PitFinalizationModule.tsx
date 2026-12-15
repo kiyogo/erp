@@ -74,7 +74,7 @@ export const PitFinalizationModule: React.FC = () => {
   useEffect(() => { void load(); }, [year]);
 
   const columns = [
-    { title: 'Nhân viên', key: 'employee', render: (_: unknown, row: PitFinalizationRow) => <div><div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.employeeName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.employeeCode} · {row.months} tháng lương</div></div> },
+    { title: 'Nhân viên', key: 'employee', render: (_: unknown, row: PitFinalizationRow) => <div><div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.employeeName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.employeeCode} - {row.months} tháng lương</div></div> },
     { title: 'Tổng thu nhập', dataIndex: 'totalIncome', key: 'totalIncome', render: money },
     { title: 'Giảm trừ', key: 'deduction', render: (_: unknown, row: PitFinalizationRow) => <div>{money(row.personalDeduction + row.dependentDeduction + row.insurance)}<div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.dependentMonths} tháng người phụ thuộc</div></div> },
     { title: 'Thu nhập tính thuế', dataIndex: 'taxableIncome', key: 'taxableIncome', render: money },

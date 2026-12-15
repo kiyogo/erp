@@ -324,7 +324,7 @@ export const DebtReconciliationPanel: React.FC<{
                 <div>
                   <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.partnerName}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                    {row.taxCode ? `MST: ${row.taxCode} · ` : ''}{row.documentCount} chứng từ
+                    {row.taxCode ? `MST: ${row.taxCode} - ` : ''}{row.documentCount} chứng từ
                   </div>
                 </div>
               ),
@@ -351,7 +351,7 @@ export const DebtReconciliationPanel: React.FC<{
       </div>
 
       <Modal
-        title={`Chi tiết đối chiếu công nợ · ${detailRow?.partnerName || ''}`}
+        title={`Chi tiết đối chiếu công nợ - ${detailRow?.partnerName || ''}`}
         open={Boolean(detailRow)}
         onCancel={() => setDetailRow(null)}
         footer={null}
@@ -361,7 +361,7 @@ export const DebtReconciliationPanel: React.FC<{
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                {detailRow.taxCode ? `MST: ${detailRow.taxCode} · ` : ''}Ngày chốt: {asOfDate} · Tổng phát sinh {formatMoney(detailRow.totalAmount)} · Đã thanh toán {formatMoney(detailRow.totalPaid)} · Còn lại <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(detailRow.totalRemaining)}</span>
+                {detailRow.taxCode ? `MST: ${detailRow.taxCode} - ` : ''}Ngày chốt: {asOfDate} - Tổng phát sinh {formatMoney(detailRow.totalAmount)} - Đã thanh toán {formatMoney(detailRow.totalPaid)} - Còn lại <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(detailRow.totalRemaining)}</span>
               </div>
               <Button
                 type="primary"
@@ -509,7 +509,7 @@ export const DebtReconciliationPanel: React.FC<{
                     }}
                     options={offsetCandidates.map((c) => ({
                       value: c.partnerKey,
-                      label: `${c.partnerName}${c.taxCode ? ` (${c.taxCode})` : ''} · Tối đa ${formatMoney(c.maxOffsetAmount)}`,
+                      label: `${c.partnerName}${c.taxCode ? ` (${c.taxCode})` : ''} - Tối đa ${formatMoney(c.maxOffsetAmount)}`,
                     }))}
                   />
                 </div>

@@ -64,7 +64,7 @@ export const TwoStepVerificationModule: React.FC = () => {
   const loadDevices = () => authApi.getSessions().then((response) => setDevices(response.data.data.map((session) => ({
     id: session.key,
     name: `${session.browser} trên ${session.device}${session.current ? ' (thiết bị này)' : ''}`,
-    location: [session.ip && `IP ${session.ip}`, session.loginTime && `đăng nhập ${new Date(session.loginTime).toLocaleString('vi-VN', { hour12: false })}`].filter(Boolean).join(' · '),
+    location: [session.ip && `IP ${session.ip}`, session.loginTime && `đăng nhập ${new Date(session.loginTime).toLocaleString('vi-VN', { hour12: false })}`].filter(Boolean).join(' - '),
     status: session.status,
     iconType: /Android|iOS/.test(session.device) ? 'mobile' : 'desktop',
     current: session.current,
@@ -552,7 +552,7 @@ export const TwoStepVerificationModule: React.FC = () => {
                 >
                   <div>
                     <div style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{k.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thêm ngày {new Date(k.createdAt).toLocaleDateString('vi-VN')}{k.lastUsedAt ? ` · Dùng lần cuối ${new Date(k.lastUsedAt).toLocaleDateString('vi-VN')}` : ' · Chưa dùng lần nào'}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>Thêm ngày {new Date(k.createdAt).toLocaleDateString('vi-VN')}{k.lastUsedAt ? ` - Dùng lần cuối ${new Date(k.lastUsedAt).toLocaleDateString('vi-VN')}` : ' - Chưa dùng lần nào'}</div>
                   </div>
                   <Button
                     danger

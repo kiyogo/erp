@@ -215,7 +215,7 @@ function EInvoiceItemsEditor({
               <Select
                 value={line.productKey || undefined}
                 placeholder="Chọn hàng hóa trong danh mục hoặc nhập dịch vụ"
-                options={products.map(product => ({ value: product.key, label: `${product.sku} · ${product.name}` }))}
+                options={products.map(product => ({ value: product.key, label: `${product.sku} - ${product.name}` }))}
                 onChange={value => {
                   const product = products.find(item => item.key === value);
                   onChange(line.key, product
@@ -235,7 +235,7 @@ function EInvoiceItemsEditor({
               <Select value={line.vatRate === '' ? undefined : Number(line.vatRate)} placeholder="Thuế suất" options={vatRateOptions(issueDate)} onChange={value => onChange(line.key, { vatRate: String(value) })} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', color: 'var(--text-muted, #64748B)', fontSize: 12 }}>
-              Tiền hàng {(Number(amount) || 0).toLocaleString('vi-VN')} ₫ · thuế tạm tính {(Number(vatAmount) || 0).toLocaleString('vi-VN')} ₫ · tổng { (Number((amount + vatAmount)) || 0).toLocaleString('vi-VN') } ₫
+              Tiền hàng {(Number(amount) || 0).toLocaleString('vi-VN')} ₫ - thuế tạm tính {(Number(vatAmount) || 0).toLocaleString('vi-VN')} ₫ - tổng { (Number((amount + vatAmount)) || 0).toLocaleString('vi-VN') } ₫
             </div>
           </div>
         );
@@ -607,7 +607,7 @@ export const EInvoiceModule: React.FC = () => {
       quickCustomerForm.resetFields();
       setQuickCustomerOpen(false);
       setQuickCustomerTargetForm(null);
-      message.warning(`Mã số thuế ${taxCode} đã thuộc hồ sơ ${duplicate.code} · ${duplicate.name}; hệ thống đã chọn hồ sơ hiện có.`);
+      message.warning(`Mã số thuế ${taxCode} đã thuộc hồ sơ ${duplicate.code} - ${duplicate.name}; hệ thống đã chọn hồ sơ hiện có.`);
       return;
     }
     setQuickCustomerSaving(true);
@@ -962,7 +962,7 @@ export const EInvoiceModule: React.FC = () => {
       ? `CQT: ${inv.cqtCode}`
       : inv.source === 'internal'
         ? ([inv.templateCode, inv.invoiceSeries].filter(Boolean).join(' - ') || 'Chưa gắn ký hiệu')
-        : `${inv.appCode || 'API'} · ${inv.referenceCode}`,
+        : `${inv.appCode || 'API'} - ${inv.referenceCode}`,
     buyerName: inv.buyer?.name || inv.internal?.buyerName || 'Bán cho người tiêu dùng',
     buyerTaxCode: inv.buyer?.taxCode || inv.internal?.buyerTaxCode || '',
     primaryItemName: String(inv.primaryItemName || inv.items?.[0]?.item_name || inv.items?.[0]?.name || inv.internal?.items?.[0]?.name || 'Chưa có tên hàng hóa'),
@@ -1548,7 +1548,7 @@ export const EInvoiceModule: React.FC = () => {
   ]));
   const exportInvoicePdf = (invoice: EInvoice) => downloadFile(`ban_nhap_hoa_don_${invoice.invoiceNumber.replace(/[^a-z0-9_-]/gi, '_')}.pdf`, generateValidPdfBlob(
     `BẢN NHÁP HÓA ĐƠN ${invoice.invoiceNumber}`,
-    'Dữ liệu nội bộ · chưa ký số · chưa gửi cơ quan thuế',
+    'Dữ liệu nội bộ - chưa ký số - chưa gửi cơ quan thuế',
     [`Người mua: ${invoice.buyerName}`, `Đơn vị: ${invoice.buyerEntityName || ''}`, `Mã số thuế hoặc mã định danh: ${invoice.buyerTaxCode || 'Chưa khai báo'}`, `Địa chỉ: ${invoice.buyerAddress || ''}`, `Email: ${invoice.buyerEmail || ''}`, `Điện thoại: ${invoice.buyerPhone || ''}`, `Ngày lập nháp: ${invoice.issueDate}`, `Tiền trước thuế: ${Number(invoice.totalAmount).toLocaleString('vi-VN')} VND`, `Thuế GTGT: ${Number(invoice.vatAmount).toLocaleString('vi-VN')} VND`, `Tổng thanh toán: ${Number(invoice.finalAmount).toLocaleString('vi-VN')} VND`],
   ));
   const visibleProviders = providerCatalog.filter((provider) =>
@@ -1584,7 +1584,7 @@ export const EInvoiceModule: React.FC = () => {
         effectiveFrom: values.effectiveFrom || '',
         effectiveTo: values.effectiveTo || '',
         internalNote: String(values.internalNote || '').trim(),
-        status: 'Nháp nội bộ · chưa xác minh',
+        status: 'Nháp nội bộ - chưa xác minh',
         externalStatus: 'Chưa gửi nhà cung cấp',
       };
       if (editingTemplate) await dataService.updateGenericRecord('finance_einvoice_templates', {
@@ -1900,7 +1900,7 @@ export const EInvoiceModule: React.FC = () => {
                       </div>
                     ),
                   },
-                  { title: 'Loại và phiên bản', key: 'type', render: (_: any, row: EInvoiceTemplate) => `${row.templateType} · ${row.version}` },
+                  { title: 'Loại và phiên bản', key: 'type', render: (_: any, row: EInvoiceTemplate) => `${row.templateType} - ${row.version}` },
                   { title: 'Mẫu số / Ký hiệu', key: 'code', render: (_: any, row: EInvoiceTemplate) => `${row.templateCode} / ${row.symbol}` },
                   { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: () => <Tag color="warning">Mẫu nội bộ</Tag> },
                   { title: 'Thao tác', key: 'actions', render: (_: any, row: EInvoiceTemplate) => <div style={{ display: 'flex', gap: 6 }}><Button icon={<EyeOutlined />} onClick={() => setPreviewTemplate(row)}>Xem</Button>{user?.role === 'ADMIN' && <><Button icon={<EditOutlined />} onClick={() => openTemplateForm(row)}>Sửa</Button><Button danger icon={<DeleteOutlined />} onClick={() => void deleteTemplate(row)} /></>}</div> },
@@ -1935,7 +1935,7 @@ export const EInvoiceModule: React.FC = () => {
             </div>
           </div>
           <Alert message="Báo cáo từ bản ghi hóa đơn nội bộ" description="Bảng và tệp xuất phản ánh dữ liệu đã lưu trong ERP, gồm cả bản nháp. Đây không phải báo cáo theo mẫu CQT và không xác nhận hóa đơn đã phát hành." type="warning" showIcon />
-          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{invoiceReportData.length} bản ghi · Tổng thanh toán bản nháp {(Number(invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0)) || 0).toLocaleString('vi-VN')} ₫ · Thuế GTGT ghi trên bản nháp {(Number(invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.vatAmount || 0), 0)) || 0).toLocaleString('vi-VN')} ₫</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{invoiceReportData.length} bản ghi - Tổng thanh toán bản nháp {(Number(invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0)) || 0).toLocaleString('vi-VN')} ₫ - Thuế GTGT ghi trên bản nháp {(Number(invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.vatAmount || 0), 0)) || 0).toLocaleString('vi-VN')} ₫</div>
           <div className="transparent-table-card">
             <KTable
               dataSource={invoiceReportData}
@@ -2103,7 +2103,7 @@ export const EInvoiceModule: React.FC = () => {
                   { value: 'all', label: 'Tất cả' },
                   { value: 'issued_all', label: 'Đã phát hành' },
                   ...(((warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)) > 0
-                    ? [{ value: 'intermediary_buyer', label: `Sai người mua · Ví/Trung gian (${(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)})` }]
+                    ? [{ value: 'intermediary_buyer', label: `Sai người mua - Ví/Trung gian (${(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)})` }]
                     : []),
                   ...((warningSummary.nonDefaultBuyerCount || 0) > 0
                     ? [{ value: 'non_default_buyer', label: `Người mua khác mặc định (${warningSummary.nonDefaultBuyerCount})` }]
@@ -2139,9 +2139,9 @@ export const EInvoiceModule: React.FC = () => {
                     onChange={(v: string) => { setLegalStatusFilter(v); setSelectedUnifiedKeys([]); setUnifiedPage(1); }}
                     options={[
                       { value: 'all', label: 'Tất cả trạng thái' },
-                      { value: 'intermediary_buyer', label: 'Sai người mua · Ví / Trung gian thanh toán' },
+                      { value: 'intermediary_buyer', label: 'Sai người mua - Ví / Trung gian thanh toán' },
                       { value: 'non_default_buyer', label: 'Người mua khác mặc định' },
-                      { value: 'generic_item', label: 'Tên mặc định · cần kiểm tra' },
+                      { value: 'generic_item', label: 'Tên mặc định - cần kiểm tra' },
                       { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
                       { value: 'issued_pending_cqt', label: 'Đã cấp số, chờ mã CQT' },
@@ -2347,13 +2347,13 @@ export const EInvoiceModule: React.FC = () => {
                           </div>
                           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                             MST: {row.buyerTaxCode || 'Không có'}
-                            {row.synced?.buyer?.internalUsername ? ` · Tài khoản đối soát: ${row.synced.buyer.internalUsername}` : ''}
-                            {row.links?.crmCustomerCode ? ` · CRM: ${row.links.crmCustomerCode}` : ''}
+                            {row.synced?.buyer?.internalUsername ? ` - Tài khoản đối soát: ${row.synced.buyer.internalUsername}` : ''}
+                            {row.links?.crmCustomerCode ? ` - CRM: ${row.links.crmCustomerCode}` : ''}
                           </div>
                           {isActive && row.hasIntermediaryBuyer && (
                             <div>
                               <Tag color="error" title="Tên người mua đang ghi là ví điện tử hoặc đơn vị trung gian thanh toán">
-                                Cảnh báo đỏ · {row.intermediaryProvider || 'Trung gian thanh toán'}
+                                Cảnh báo đỏ - {row.intermediaryProvider || 'Trung gian thanh toán'}
                               </Tag>
                             </div>
                           )}
@@ -2378,14 +2378,14 @@ export const EInvoiceModule: React.FC = () => {
                           {row.primaryItemName}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                          {row.primaryItemCode ? `${row.primaryItemCode} · ` : ''}
-                          {row.primaryUnit || 'Lần'} · VAT {row.primaryVatRate === -2 ? 'KCT' : row.primaryVatRate === -1 ? 'KKKNT' : `${row.primaryVatRate}%`}
+                          {row.primaryItemCode ? `${row.primaryItemCode} - ` : ''}
+                          {row.primaryUnit || 'Lần'} - VAT {row.primaryVatRate === -2 ? 'KCT' : row.primaryVatRate === -1 ? 'KKKNT' : `${row.primaryVatRate}%`}
                         </div>
                         {row.hasGenericItemName
                           && !['replaced', 'cancelled', 'voided_draft'].includes(row.legalStatus || '')
                           && !(row.links?.replacedByIds && row.links.replacedByIds.length > 0) && (
                           <Tag color="warning" title={row.itemWarnings?.[0]?.message || 'Tên hàng hóa đang là mặc định chung chung'}>
-                            Tên mặc định · cần kiểm tra
+                            Tên mặc định - cần kiểm tra
                           </Tag>
                         )}
                       </div>
@@ -2460,8 +2460,8 @@ export const EInvoiceModule: React.FC = () => {
                             : inv.status === 'Đã hủy'
                               ? <Tag color="error">Đã hủy nội bộ</Tag>
                               : inv.status.includes('phát hành')
-                                ? <Tag color="warning">Dữ liệu cũ · Chưa xác minh CQT</Tag>
-                                : <Tag color="warning">Nháp nội bộ · Chưa phát hành</Tag>}
+                                ? <Tag color="warning">Dữ liệu cũ - Chưa xác minh CQT</Tag>
+                                : <Tag color="warning">Nháp nội bộ - Chưa phát hành</Tag>}
                           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                             {cashStatusNode}
                             {showSeparatePayTag && <Tag color={payTag.color}>{payTag.label}</Tag>}
@@ -2588,14 +2588,14 @@ export const EInvoiceModule: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
               <span>
                 Hiển thị {unifiedRows.length} / {unifiedPagination.total} hóa đơn hợp nhất (Trang {unifiedPagination.page} / {unifiedPagination.totalPages})
-                {unifiedTotals.deduplicatedCount > 0 ? ` · Đã khử trùng ${unifiedTotals.deduplicatedCount} bản ghi giữa Tax Hub và sổ nội bộ` : ''}
+                {unifiedTotals.deduplicatedCount > 0 ? ` - Đã khử trùng ${unifiedTotals.deduplicatedCount} bản ghi giữa Tax Hub và sổ nội bộ` : ''}
               </span>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <Select
                   value={unifiedPageSize}
                   style={{ width: 138 }}
                   onChange={(val: number) => { setUnifiedPageSize(val); setUnifiedPage(1); }}
-                  options={[10, 20, 50, 100, 200, 500, 1000, 2000].map((size) => ({ value: size, label: `${size} / trang` }))}
+                  options={[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((size) => ({ value: size, label: `${size} / trang` }))}
                 />
                 <Button disabled={unifiedLoading || unifiedPagination.page <= 1} onClick={() => setUnifiedPage((p) => Math.max(1, p - 1))}>Trang trước</Button>
                 <Button disabled={unifiedLoading || unifiedPagination.page >= unifiedPagination.totalPages} onClick={() => setUnifiedPage((p) => Math.min(unifiedPagination.totalPages, p + 1))}>Trang sau</Button>
@@ -2640,7 +2640,7 @@ export const EInvoiceModule: React.FC = () => {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                           <div style={{ color: interProv ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>{r.buyerName}</div>
                           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>MST: {r.buyerTaxCode || 'Chưa khai báo'}</div>
-                          {interProv && <div><Tag color="error">Cảnh báo đỏ · {interProv}</Tag></div>}
+                          {interProv && <div><Tag color="error">Cảnh báo đỏ - {interProv}</Tag></div>}
                           {nonDef && <div><Tag color="warning">Người mua khác mặc định</Tag></div>}
                         </div>
                       );
@@ -2664,7 +2664,7 @@ export const EInvoiceModule: React.FC = () => {
                     key: 'status',
                     render: (status: string, record: EInvoice) => (
                       <Tag color={record.externalStatus === 'CQT đã cấp mã' ? 'success' : status === 'Đã hủy' ? 'error' : 'warning'}>
-                        {record.externalStatus === 'CQT đã cấp mã' ? 'CQT đã xác nhận' : status.includes('phát hành') ? 'Dữ liệu cũ · Chưa xác minh CQT' : status === 'Hóa đơn nháp' ? 'Nháp nội bộ · Chưa phát hành' : status}
+                        {record.externalStatus === 'CQT đã cấp mã' ? 'CQT đã xác nhận' : status.includes('phát hành') ? 'Dữ liệu cũ - Chưa xác minh CQT' : status === 'Hóa đơn nháp' ? 'Nháp nội bộ - Chưa phát hành' : status}
                       </Tag>
                     ),
                   },
@@ -2854,7 +2854,7 @@ export const EInvoiceModule: React.FC = () => {
                           <span style={{ color: c.hasIntermediaryBuyer ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>
                             {c.buyerName || DEFAULT_CONSUMER_BUYER_NAME}
                           </span>
-                          {c.hasIntermediaryBuyer && <Tag color="error">Sai người mua · {c.intermediaryProvider || 'Trung gian'}</Tag>}
+                          {c.hasIntermediaryBuyer && <Tag color="error">Sai người mua - {c.intermediaryProvider || 'Trung gian'}</Tag>}
                           {!c.hasIntermediaryBuyer && c.hasNonDefaultBuyerName && <Tag color="warning">Khác mặc định</Tag>}
                         </div>
                       ),
@@ -2942,7 +2942,7 @@ export const EInvoiceModule: React.FC = () => {
                 style={{ width: '100%' }}
                 options={warningSummary.suggestions.map((s) => ({
                   value: `${s.itemName}:::${s.itemCode}:::${s.unit}:::${s.vatRate}`,
-                  label: `${s.itemName} (${s.itemCode} · ${s.unit} · VAT ${s.vatRate}%${s.count > 0 ? ` · ${s.count} HĐ` : ''})`,
+                  label: `${s.itemName} (${s.itemCode} - ${s.unit} - VAT ${s.vatRate}%${s.count > 0 ? ` - ${s.count} HĐ` : ''})`,
                 }))}
                 onChange={(val: string) => {
                   if (!val) return;
@@ -3040,7 +3040,7 @@ export const EInvoiceModule: React.FC = () => {
                 style={{ width: '100%' }}
                 options={warningSummary.suggestions.map((s) => ({
                   value: `${s.itemName}:::${s.itemCode}:::${s.unit}:::${s.vatRate}`,
-                  label: `${s.itemName} (${s.itemCode} · ${s.unit} · VAT ${s.vatRate}%)`,
+                  label: `${s.itemName} (${s.itemCode} - ${s.unit} - VAT ${s.vatRate}%)`,
                 }))}
                 onChange={(val: string) => {
                   if (!val) return;
@@ -3203,7 +3203,7 @@ export const EInvoiceModule: React.FC = () => {
                   { value: '', label: 'Tất cả tài khoản ngân hàng' },
                   ...bankAccountsForIssue.map((b) => ({
                     value: b.id,
-                    label: b.displayName || `${b.bankName}${b.accountNumber ? ` · ${b.accountNumber}` : ''}`,
+                    label: b.displayName || `${b.bankName}${b.accountNumber ? ` - ${b.accountNumber}` : ''}`,
                   })),
                 ]}
               />
@@ -3211,7 +3211,7 @@ export const EInvoiceModule: React.FC = () => {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                {`Giao dịch ngân hàng chưa xuất hóa đơn (Trang ${bankCandidatesPage}/${bankCandidatesTotalPages} · Tổng ${bankCandidatesTotal.toLocaleString('vi-VN')})`}
+                {`Giao dịch ngân hàng chưa xuất hóa đơn (Trang ${bankCandidatesPage}/${bankCandidatesTotalPages} - Tổng ${bankCandidatesTotal.toLocaleString('vi-VN')})`}
               </span>
               <Select
                 showSearch
@@ -3232,7 +3232,7 @@ export const EInvoiceModule: React.FC = () => {
                   ...bankCandidates,
                 ].map((c) => ({
                   value: c.bankTxId,
-                  label: `${c.transactionDate} · +${Number(c.amount || 0).toLocaleString('vi-VN')} ₫ · ${c.paymentCode || c.bankTxId.slice(0, 8)} · ${c.cashSynced ? `Đã thu chi (${c.cashTransactionCode})` : 'Chưa thu chi'}${c.invoiceStatus === 'draft' ? ' · Nháp chờ xuất' : ''}`,
+                  label: `${c.transactionDate} - +${Number(c.amount || 0).toLocaleString('vi-VN')} ₫ - ${c.paymentCode || c.bankTxId.slice(0, 8)} - ${c.cashSynced ? `Đã thu chi (${c.cashTransactionCode})` : 'Chưa thu chi'}${c.invoiceStatus === 'draft' ? ' - Nháp chờ xuất' : ''}`,
                 }))}
               />
             </div>
@@ -3292,7 +3292,7 @@ export const EInvoiceModule: React.FC = () => {
           {selectedBankCandidate && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                <Tag color="cyan">{selectedBankCandidate.bankAccountName}{selectedBankCandidate.accountNumber ? ` · ${selectedBankCandidate.accountNumber}` : ''}</Tag>
+                <Tag color="cyan">{selectedBankCandidate.bankAccountName}{selectedBankCandidate.accountNumber ? ` - ${selectedBankCandidate.accountNumber}` : ''}</Tag>
                 <span>Số tiền: {Number(selectedBankCandidate.amount || 0).toLocaleString('vi-VN')} ₫</span>
                 <span>Ngày: {selectedBankCandidate.transactionDate}</span>
                 {selectedBankCandidate.cashSynced ? (
@@ -3426,7 +3426,7 @@ export const EInvoiceModule: React.FC = () => {
             <Input />
           </Form.Item>
           <Form.Item name="templateKey" label="Mẫu tham chiếu nội bộ">
-            <Select allowClear placeholder="Chọn hồ sơ mẫu đã lưu" options={templates.map(template => ({ value: template.key, label: `${template.templateName} · ${template.templateType} · ${template.providerName}` }))} />
+            <Select allowClear placeholder="Chọn hồ sơ mẫu đã lưu" options={templates.map(template => ({ value: template.key, label: `${template.templateName} - ${template.templateType} - ${template.providerName}` }))} />
           </Form.Item>
           <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 12 }}>Mẫu được chọn chỉ dùng làm tham chiếu nội bộ; chưa xác nhận đăng ký với nhà cung cấp hoặc cơ quan thuế.</div>
           {renderBuyerCustomerField(form)}
@@ -3469,7 +3469,7 @@ export const EInvoiceModule: React.FC = () => {
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Địa chỉ:</span> {previewRecord.buyerAddress || 'Chưa khai báo'}</div>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Email:</span> {previewRecord.buyerEmail || 'Chưa khai báo'}</div>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Điện thoại:</span> {previewRecord.buyerPhone || 'Chưa khai báo'}</div>
-          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Người bán:</span> {previewRecord.sellerName || 'Chưa khai báo'}{previewRecord.sellerTaxCode ? ` · MST ${previewRecord.sellerTaxCode}` : ''}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Người bán:</span> {previewRecord.sellerName || 'Chưa khai báo'}{previewRecord.sellerTaxCode ? ` - MST ${previewRecord.sellerTaxCode}` : ''}</div>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Địa chỉ người bán:</span> {previewRecord.sellerAddress || 'Chưa khai báo'}</div>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Hình thức thanh toán:</span> {previewRecord.paymentMethod || 'Chưa chọn'}</div>
           {previewRecord.note && <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Ghi chú:</span> {previewRecord.note}</div>}
@@ -3532,7 +3532,7 @@ export const EInvoiceModule: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 14, rowGap: 3 }}>
             <Form.Item name="templateName" label="Tên hồ sơ mẫu" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item>
             <Form.Item name="providerTaxId" label="Nhà cung cấp hóa đơn điện tử" rules={[{ required: true, message: 'Chọn nhà cung cấp.' }]}>
-              <Select showSearch placeholder="Tìm theo tên hoặc mã số thuế" options={[...new Map(providerCatalog.map(provider => [provider.taxId, provider])).values()].map(provider => ({ value: provider.taxId, label: `${provider.name} · ${provider.taxId}` }))} />
+              <Select showSearch placeholder="Tìm theo tên hoặc mã số thuế" options={[...new Map(providerCatalog.map(provider => [provider.taxId, provider])).values()].map(provider => ({ value: provider.taxId, label: `${provider.name} - ${provider.taxId}` }))} />
             </Form.Item>
             <Form.Item name="templateType" label="Loại mẫu" rules={[{ required: true, whitespace: true }]}><Input placeholder="Ghi theo thông tin nhà cung cấp" /></Form.Item>
             <Form.Item name="version" label="Phiên bản" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item>
@@ -3649,12 +3649,12 @@ export const EInvoiceModule: React.FC = () => {
       <Modal title="Chi tiết hồ sơ mẫu nội bộ" open={Boolean(previewTemplate)} onCancel={() => setPreviewTemplate(null)} footer={null} width={600}>
         {previewTemplate && <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Tên hồ sơ:</span> {previewTemplate.templateName}</div>
-          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Nhà cung cấp:</span> {previewTemplate.providerName} · MST {previewTemplate.providerTaxId}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Nhà cung cấp:</span> {previewTemplate.providerName} - MST {previewTemplate.providerTaxId}</div>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Loại mẫu:</span> {previewTemplate.templateType}</div>
-          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Mẫu số, ký hiệu, phiên bản:</span> {previewTemplate.templateCode} · {previewTemplate.symbol} · {previewTemplate.version}</div>
+          <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Mẫu số, ký hiệu, phiên bản:</span> {previewTemplate.templateCode} - {previewTemplate.symbol} - {previewTemplate.version}</div>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Thời hạn ghi nhận:</span> {previewTemplate.effectiveFrom || 'Chưa ghi nhận'} – {previewTemplate.effectiveTo || 'Chưa ghi nhận'}</div>
           <div><span style={{ color: 'var(--text-muted, #64748B)' }}>Ghi chú:</span> {previewTemplate.internalNote || 'Không có'}</div>
-          <Tag color="warning">Nháp nội bộ · chưa xác minh</Tag>
+          <Tag color="warning">Nháp nội bộ - chưa xác minh</Tag>
           <div style={{ color: 'var(--text-muted, #64748B)' }}>Không dùng hồ sơ này để phát hành hóa đơn.</div>
         </div>}
       </Modal>

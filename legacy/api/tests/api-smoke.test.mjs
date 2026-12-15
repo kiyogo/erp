@@ -156,14 +156,14 @@ test('e-invoice template records remain internal drafts and enforce uniqueness a
     status: 'Đã đăng ký', externalStatus: 'CQT đã chấp thuận',
   };
   const created = (await request('/collections/finance_einvoice_templates', 'POST', { record }, 201)).record;
-  assert.equal(created.status, 'Nháp nội bộ · chưa xác minh');
+  assert.equal(created.status, 'Nháp nội bộ - chưa xác minh');
   assert.equal(created.externalStatus, 'Chưa gửi nhà cung cấp');
   assert.equal((await request('/collections/finance_einvoice_templates')).data.some(item => item.key === key), true);
   await request('/collections/finance_einvoice_templates', 'POST', { record: { ...record, key: `${key}-duplicate` } }, 409);
   await request(`/collections/finance_einvoice_templates/${key}`, 'PATCH', { patch: { status: 'Đã xác minh' } }, 422);
   const updated = (await request(`/collections/finance_einvoice_templates/${key}`, 'PATCH', { patch: { version: '1.1' } })).record;
   assert.equal(updated.version, '1.1');
-  assert.equal(updated.status, 'Nháp nội bộ · chưa xác minh');
+  assert.equal(updated.status, 'Nháp nội bộ - chưa xác minh');
   const invoiceKey = `einvoice-template-reference-${stamp}`;
   const invoice = (await request('/collections/finance_einvoices', 'POST', { record: {
     key: invoiceKey, invoiceNumber: invoiceKey, templateKey: key, buyerName: 'Người mua thử', issueDate: '2026-11-04', totalAmount: 10000, vatRate: 0,

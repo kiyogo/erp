@@ -187,7 +187,7 @@ export function salesByItem(docs: LineDoc[], allDocs: LineDoc[] = docs): Array<{
       const name = String(line.name || '').trim();
       const unit = String(line.unit || '').trim();
       const key = line.itemKey ? `item:${line.itemKey}` : `name:${name.toLocaleLowerCase('vi-VN')}|${unit.toLocaleLowerCase('vi-VN')}`;
-      add(key, line.sku ? `${line.sku} · ${name}` : name, unit, value, Number(line.quantity) || 0, doc.key);
+      add(key, line.sku ? `${line.sku} - ${name}` : name, unit, value, Number(line.quantity) || 0, doc.key);
     });
   }
   return [...totals.values()]

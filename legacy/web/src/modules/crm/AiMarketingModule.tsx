@@ -120,7 +120,7 @@ export const AiMarketingModule: React.FC = () => {
       <div style={{ maxWidth: 920, margin: '0 auto', padding: '24px 16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
           <div>
-            <div style={{ color: '#009688', fontSize: 13, letterSpacing: '.04em' }}>KIYOVN · aiMarketing</div>
+            <div style={{ color: '#009688', fontSize: 13, letterSpacing: '.04em' }}>KIYOVN - aiMarketing</div>
             <h1 style={{ margin: '6px 0', fontSize: 24, color: 'var(--text-primary, #0F172A)' }}>Mục tiêu marketing của bạn</h1>
             <p style={{ margin: 0, color: 'var(--text-muted, #64748B)' }}>Thiết lập đã lưu trên hệ thống và sẵn sàng để bạn tiếp tục khám phá.</p>
           </div>
@@ -151,7 +151,7 @@ export const AiMarketingModule: React.FC = () => {
     <div style={{ maxWidth: 1000, margin: '0 auto', padding: '24px 16px 36px' }}>
       <div style={{ textAlign: 'center', margin: '8px auto 24px', maxWidth: 700 }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, borderRadius: 13, color: '#FFFFFF', background: 'linear-gradient(135deg, #009688, #2563EB)', fontSize: 22 }}>K</div>
-        <div style={{ marginTop: 12, color: '#009688', fontSize: 13, letterSpacing: '.04em' }}>KIYOVN · aiMarketing</div>
+        <div style={{ marginTop: 12, color: '#009688', fontSize: 13, letterSpacing: '.04em' }}>KIYOVN - aiMarketing</div>
         <h1 style={{ margin: '8px 0', fontSize: 26, color: 'var(--text-primary, #0F172A)' }}>Bạn muốn đạt được điều gì?</h1>
         <p style={{ margin: 0, color: 'var(--text-muted, #64748B)', lineHeight: 1.6 }}>Chọn mục tiêu chính để bắt đầu khám phá các công cụ marketing phù hợp.</p>
       </div>

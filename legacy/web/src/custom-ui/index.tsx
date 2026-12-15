@@ -1975,11 +1975,13 @@ export const Select: React.FC<SelectProps> = ({
       bottom = Math.max(6, bounds.bottom - rect.top + 4);
     }
 
+    const dropWidth = Math.max(rect.width, className.includes('ant-pagination-size-changer') ? 144 : rect.width);
+
     setDropdownCoords({
       top,
       bottom,
-      left: Math.max(6, Math.min(rect.left - bounds.left, bounds.width - rect.width - 6)),
-      width: rect.width,
+      left: Math.max(6, Math.min(rect.left - bounds.left, bounds.width - dropWidth - 6)),
+      width: dropWidth,
       placement: computedPlacement,
       maxHeight: computedMaxHeight,
     });
@@ -2078,7 +2080,9 @@ export const Select: React.FC<SelectProps> = ({
     } else {
       const isAlreadySelected = values.some(v => String(v) === String(val));
       if (isAlreadySelected) {
-        onChange && onChange(undefined);
+        if (allowClear) {
+          onChange && onChange(undefined);
+        }
       } else {
         onChange && onChange(val);
       }
@@ -2409,16 +2413,15 @@ export const Select: React.FC<SelectProps> = ({
             maxWidth: portalContainer ? `min(${dropdownCoords.width}px, calc(100% - 12px))` : dropdownCoords.width,
             maxHeight: dropdownCoords.maxHeight || dropdownMaxHeight,
             overflowY: 'auto',
-            scrollbarWidth: 'none' as any,
-            msOverflowStyle: 'none' as any,
+            scrollbarWidth: 'thin' as any,
             zIndex: 100050,
             background: '#FFFFFF',
             backgroundColor: '#FFFFFF',
-            border: '1px solid #D9D9D9',
-            borderRadius: 8,
-            boxShadow: '0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05)',
+            border: '1px solid #E2E8F0',
+            borderRadius: 6,
+            boxShadow: '0 6px 16px 0 rgba(15, 23, 42, 0.08), 0 3px 6px -4px rgba(15, 23, 42, 0.12)',
             boxSizing: 'border-box',
-            padding: 0,
+            padding: 4,
             pointerEvents: 'auto',
           }}
           onMouseDown={(e) => e.stopPropagation()}
@@ -2428,10 +2431,8 @@ export const Select: React.FC<SelectProps> = ({
               Không có dữ liệu
             </div>
           ) : (
-            displayedOptions.map((opt, idx) => {
+            displayedOptions.map((opt) => {
               const isSelected = values.some(v => String(v) === String(opt.value));
-              const isFirst = idx === 0;
-              const isLast = idx === displayedOptions.length - 1;
               return (
                 <div
                   key={String(opt.value)}
@@ -2444,12 +2445,9 @@ export const Select: React.FC<SelectProps> = ({
                     height: itemHeight,
                     minHeight: itemHeight,
                     fontSize: size === 'small' ? '12px' : '14px',
-                    padding: size === 'small' ? '0 8px' : '0 12px',
+                    padding: size === 'small' ? '0 8px' : '0 10px',
                     margin: 0,
-                    borderTopLeftRadius: isFirst ? 5 : 0,
-                    borderTopRightRadius: isFirst ? 5 : 0,
-                    borderBottomLeftRadius: isLast ? 5 : 0,
-                    borderBottomRightRadius: isLast ? 5 : 0,
+                    borderRadius: 4,
                     boxSizing: 'border-box',
                     cursor: 'pointer',
                     color: isSelected ? 'var(--antd-primary, #009688)' : 'var(--antd-text, #000000e0)',
@@ -6751,6 +6749,7 @@ export const Pagination: React.FC<PaginationProps> = ({
   const handlePageSizeChange = (val: any) => {
     if (disabled) return;
     const newPageSize = Number(val);
+    if (!Number.isFinite(newPageSize) || newPageSize <= 0) return;
     onChange && onChange(1, newPageSize);
   };
 
@@ -6867,14 +6866,14 @@ export const Pagination: React.FC<PaginationProps> = ({
           onChange={handlePageSizeChange}
           disabled={disabled}
           options={(() => {
-            const defaultSizes = [10, 20, 50, 100, 200, 500, 1000, 2000];
+            const defaultSizes = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
             const allSizes = pageSize && !defaultSizes.includes(pageSize)
               ? [pageSize, ...defaultSizes].sort((a, b) => a - b)
               : defaultSizes;
-            const unit = typeof window !== 'undefined' && localStorage.getItem('minepanel_lang') === 'vi' ? 'trang' : 'page';
+            const unit = typeof window !== 'undefined' && localStorage.getItem('minepanel_lang') === 'en' ? 'page' : 'trang';
             return allSizes.map(s => ({ label: `${s} / ${unit}`, value: s }));
           })()}
-          style={{ width: 124, marginLeft: 8 }}
+          style={{ width: 144 }}
         />
       )}
     </div>

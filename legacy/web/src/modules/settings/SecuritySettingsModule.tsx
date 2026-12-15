@@ -269,10 +269,10 @@ export const SecuritySettingsModule: React.FC = () => {
               <div style={{ color: 'var(--text-primary, #0F172A)' }}>
                 {typeof navigator !== 'undefined'
                   ? (/Windows/i.test(navigator.userAgent) ? 'Windows' : /Mac OS X/i.test(navigator.userAgent) ? 'macOS' : /Linux/i.test(navigator.userAgent) ? 'Linux' : /Android/i.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/i.test(navigator.userAgent) ? 'iOS' : 'Trình duyệt hiện tại')
-                    + ' · ' + (/Edg\//i.test(navigator.userAgent) ? 'Microsoft Edge' : /Chrome\//i.test(navigator.userAgent) ? 'Chrome' : /Firefox\//i.test(navigator.userAgent) ? 'Firefox' : /Safari\//i.test(navigator.userAgent) ? 'Safari' : 'Web')
+                    + ' - ' + (/Edg\//i.test(navigator.userAgent) ? 'Microsoft Edge' : /Chrome\//i.test(navigator.userAgent) ? 'Chrome' : /Firefox\//i.test(navigator.userAgent) ? 'Firefox' : /Safari\//i.test(navigator.userAgent) ? 'Safari' : 'Web')
                   : 'Trình duyệt hiện tại'}
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phiên đăng nhập hiện tại · Đang hoạt động</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phiên đăng nhập hiện tại - Đang hoạt động</div>
             </div>
             <span style={{ color: '#2E7D32', fontSize: 12 }}>Thiết bị này</span>
           </div>

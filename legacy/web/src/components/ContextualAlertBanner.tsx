@@ -347,7 +347,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', textDecoration: 'none' }}>
-                {title || `Cảnh báo nghiệp vụ (${totalOpenGroups} nhóm · ${totalOpenRaw} mục)`}
+                {title || `Cảnh báo nghiệp vụ (${totalOpenGroups} nhóm, ${totalOpenRaw} mục)`}
               </span>
               {redGroupCount > 0 && <Tag color="error">Nghiêm trọng: {redGroupCount}</Tag>}
               {amberGroupCount > 0 && <Tag color="warning">Cảnh báo: {amberGroupCount}</Tag>}
@@ -526,7 +526,9 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             dataSource={centerDisplayRows}
             rowKey="rowId"
             loading={loading}
-            locale={{ emptyText: 'Không có cảnh báo ngữ cảnh nào trong bộ lọc hiện tại.' }}
+            enableFloatingActionBar={false}
+            enableExport={false}
+            locale={{ emptyText: 'Không có cảnh báo nào trong bộ lọc hiện tại.' }}
             pagination={{ pageSize: 15 }}
             columns={[
               {

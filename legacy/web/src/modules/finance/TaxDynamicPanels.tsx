@@ -178,7 +178,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             <Select
               placeholder="Bản cũ"
               style={{ width: 135 }}
-              options={versions.map((v) => ({ value: v.version, label: `v${v.version} · ${String(v.updatedAt || '').slice(0, 10)}` }))}
+              options={versions.map((v) => ({ value: v.version, label: `v${v.version} - ${String(v.updatedAt || '').slice(0, 10)}` }))}
               onChange={(ver: any) => {
                 if (!ver) return;
                 void taxHubApi.restorePolicyVersion(Number(ver)).then(({ data }) => {
@@ -688,7 +688,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       const registeredApps = Array.isArray(appsRes.data?.data) ? appsRes.data.data : [];
       const seenCodes = new Map<string, string>();
       for (const a of registeredApps) {
-        if (a?.appCode) seenCodes.set(String(a.appCode), a.name ? `${a.appCode} · ${a.name}` : String(a.appCode));
+        if (a?.appCode) seenCodes.set(String(a.appCode), a.name ? `${a.appCode} - ${a.name}` : String(a.appCode));
       }
       for (const row of Array.isArray(sumRes.data?.byApp) ? sumRes.data.byApp : []) {
         if (row?.appCode && !seenCodes.has(String(row.appCode))) seenCodes.set(String(row.appCode), String(row.appCode));
@@ -707,7 +707,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   }, []);
 
   const serviceOptions = useMemo(
-    () => (policy?.serviceCatalog || []).map((s) => ({ value: s.code, label: `${s.code} · ${s.name}` })),
+    () => (policy?.serviceCatalog || []).map((s) => ({ value: s.code, label: `${s.code} - ${s.name}` })),
     [policy]
   );
 
@@ -946,7 +946,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             ]}
           />
           {activeReturnLock ? (
-            <Button onClick={() => { setUnlockReason(''); setUnlockModalOpen(true); }}>Đã chốt kỳ {currentPeriodKey} · Mở khóa</Button>
+            <Button onClick={() => { setUnlockReason(''); setUnlockModalOpen(true); }}>Đã chốt kỳ {currentPeriodKey} - Mở khóa</Button>
           ) : (
             <Button onClick={() => void handleLockCurrentReturn()}>Chốt tờ khai</Button>
           )}
@@ -971,7 +971,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>GTGT đầu vào đủ ĐK khấu trừ</div>
           <div style={{ fontSize: 16, color: '#16A34A', marginTop: 2 }}>{money(summary.totals?.eligibleDeductibleInputVat ?? summary.totals?.deductibleInputVat ?? 0)}</div>
           <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
-            Tạm tính: {money(summary.totals?.estimatedInputVat ?? summary.totals?.deductibleInputVat ?? 0)} · Kê khai: {money(summary.totals?.declaredInputVat ?? summary.totals?.deductibleInputVat ?? 0)}
+            Tạm tính: {money(summary.totals?.estimatedInputVat ?? summary.totals?.deductibleInputVat ?? 0)} - Kê khai: {money(summary.totals?.declaredInputVat ?? summary.totals?.deductibleInputVat ?? 0)}
           </div>
         </div>
         <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
@@ -986,9 +986,9 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           )}
         </div>
         <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phí trung gian · Thu hộ sàn</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phí trung gian - Thu hộ sàn</div>
           <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
-            {money(summary.totals?.gatewayFees || 0)} · {money(summary.totals?.passthroughAmount || 0)}
+            {money(summary.totals?.gatewayFees || 0)} - {money(summary.totals?.passthroughAmount || 0)}
           </div>
         </div>
         <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
@@ -999,11 +999,11 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             </Tag>
           </div>
           <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
-            {summary.citProjection?.smeExempt ? '0 ₫ · Miễn NQ 198' : `${money(summary.citProjection?.payableCit || 0)} · ${pct(summary.citProjection?.baseRate || 0.2)}`}
+            {summary.citProjection?.smeExempt ? '0 ₫ - Miễn NQ 198' : `${money(summary.citProjection?.payableCit || 0)} - ${pct(summary.citProjection?.baseRate || 0.2)}`}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             LNTT: {money(summary.citProjection?.preTaxAccountingProfit ?? summary.citProjection?.profitBeforeTax ?? 0)}
-            {summary.citProjection?.basis ? ` · ${summary.citProjection.basis}` : ''}
+            {summary.citProjection?.basis ? ` - ${summary.citProjection.basis}` : ''}
           </div>
         </div>
       </div>
@@ -1017,7 +1017,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
               {summary.inputVatAnalysis.reasonSummary.map((r: any) => (
                 <div key={r.code}>
-                  [{r.code}] {r.count} chứng từ · {money(r.vatAmount)}: {r.message} ({r.legalBasis})
+                  [{r.code}] {r.count} chứng từ - {money(r.vatAmount)}: {r.message} ({r.legalBasis})
                 </div>
               ))}
             </div>
@@ -1160,7 +1160,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       </Modal>
 
       <Modal
-        title={`Quyết toán Thuế TNDN mẫu 03/TNDN · Năm ${citYear}`}
+        title={`Quyết toán Thuế TNDN mẫu 03/TNDN - Năm ${citYear}`}
         open={citModalOpen}
         onCancel={() => !citSaving && setCitModalOpen(false)}
         footer={null}
@@ -1329,7 +1329,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                     register: vatReconcileData.output?.register?.vatAmount || 0,
                     ledger: vatReconcileData.output?.ledger?.vatAmount || 0,
                     diffRegGl: vatReconcileData.output?.diffs?.registerVsLedger || 0,
-                    note: `HĐ chưa ghi Sổ cái: ${vatReconcileData.output?.unpostedCount || 0} · Bút toán chỉ có ở Sổ cái: ${vatReconcileData.output?.glOnlyCount || 0}`,
+                    note: `HĐ chưa ghi Sổ cái: ${vatReconcileData.output?.unpostedCount || 0} - Bút toán chỉ có ở Sổ cái: ${vatReconcileData.output?.glOnlyCount || 0}`,
                   },
                   {
                     rowKey: 'in',
@@ -1338,7 +1338,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                     register: vatReconcileData.input?.register?.vatAmount || 0,
                     ledger: vatReconcileData.input?.ledger?.vatAmount || 0,
                     diffRegGl: vatReconcileData.input?.diffs?.registerVsLedger || 0,
-                    note: `HĐ chưa đủ ĐK 5 triệu: ${vatReconcileData.input?.ineligibleCount || 0} · HĐ XML chưa ghi sổ: ${vatReconcileData.input?.unpostedCount || 0}`,
+                    note: `HĐ chưa đủ ĐK 5 triệu: ${vatReconcileData.input?.ineligibleCount || 0} - HĐ XML chưa ghi sổ: ${vatReconcileData.input?.unpostedCount || 0}`,
                   },
                 ]}
                 columns={[

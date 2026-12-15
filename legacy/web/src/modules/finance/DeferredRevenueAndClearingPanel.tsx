@@ -221,7 +221,7 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
               }}
               options={availableVouchers.map((v) => ({
                 value: v.voucherId,
-                label: `${v.code} · ${v.transactionDate} · ${v.partnerName || 'Đối tác'} · Còn ${fmtVnd(v.availableAmount)}`,
+                label: `${v.code} - ${v.transactionDate} - ${v.partnerName || 'Đối tác'} - Còn ${fmtVnd(v.availableAmount)}`,
               }))}
             />
           </div>
@@ -238,7 +238,7 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
         {activeVoucher && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-              Số dư chưa đối trừ của phiếu <span style={{ color: '#009688' }}>{activeVoucher.code}</span>: {fmtVnd(activeVoucher.availableAmount)} · Đang phân bổ: <span style={{ color: totalAllocated > activeVoucher.availableAmount ? '#DC2626' : '#16A34A' }}>{fmtVnd(totalAllocated)}</span>
+              Số dư chưa đối trừ của phiếu <span style={{ color: '#009688' }}>{activeVoucher.code}</span>: {fmtVnd(activeVoucher.availableAmount)} - Đang phân bổ: <span style={{ color: totalAllocated > activeVoucher.availableAmount ? '#DC2626' : '#16A34A' }}>{fmtVnd(totalAllocated)}</span>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <Button onClick={handleAutoAllocate}>Phân bổ tự động theo hạn nợ</Button>
@@ -497,11 +497,11 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
           </div>
         </Modal>
 
-        <Modal title={`Phân bổ doanh thu TK 3387 sang TK 511 · ${recognizeTarget?.code || ''}`} open={Boolean(recognizeTarget)} onCancel={() => setRecognizeTarget(null)} footer={null} width={540}>
+        <Modal title={`Phân bổ doanh thu TK 3387 sang TK 511 - ${recognizeTarget?.code || ''}`} open={Boolean(recognizeTarget)} onCancel={() => setRecognizeTarget(null)} footer={null} width={540}>
           {recognizeTarget && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
               <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                Khoản mục: {recognizeTarget.name} · Còn lại TK 3387: {fmtVnd(recognizeTarget.remainingAmount)}
+                Khoản mục: {recognizeTarget.name} - Còn lại TK 3387: {fmtVnd(recognizeTarget.remainingAmount)}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
@@ -530,7 +530,7 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
                         entryDate: recognizeDate,
                         recognizeAllRemaining: recognizeAll,
                       });
-                      message.success(`Đã kết chuyển ${fmtVnd(data.glRecord.amount)} (Nợ 3387 / Có 511 · ${data.glRecord.voucherCode}).`);
+                      message.success(`Đã kết chuyển ${fmtVnd(data.glRecord.amount)} (Nợ 3387 / Có 511 - ${data.glRecord.voucherCode}).`);
                       setRecognizeTarget(null);
                       await loadDeferred();
                     } catch (err: any) {

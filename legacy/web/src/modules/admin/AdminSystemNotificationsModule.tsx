@@ -421,7 +421,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
   };
 
   const getStatusTag = (status: string) => {
-    if (status === 'Chưa xác minh') return <Tag color="default" style={{ whiteSpace: 'nowrap' }}>Bản cũ · chưa xác minh</Tag>;
+    if (status === 'Chưa xác minh') return <Tag color="default" style={{ whiteSpace: 'nowrap' }}>Bản cũ - chưa xác minh</Tag>;
     const color = status === 'Đã gửi' ? 'success' : status === 'Gửi một phần' ? 'warning' : status === 'Gửi thất bại' ? 'error' : 'default';
     return <Tag color={color} style={{ whiteSpace: 'nowrap' }}>{status || 'Chưa có trạng thái'}</Tag>;
   };

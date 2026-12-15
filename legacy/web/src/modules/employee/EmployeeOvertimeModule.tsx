@@ -335,7 +335,7 @@ export const EmployeeOvertimeModule: React.FC = () => {
                 Dự án: {selectedOT.project}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                Thời gian: <span>{selectedOT.date || selectedOT.otDate}</span> · Số giờ: <span>{selectedOT.hours ?? selectedOT.totalHours} giờ</span> (Hệ số đề nghị / phê duyệt: {displayedMultiplier(selectedOT)})
+                Thời gian: <span>{selectedOT.date || selectedOT.otDate}</span> - Số giờ: <span>{selectedOT.hours ?? selectedOT.totalHours} giờ</span> (Hệ số đề nghị / phê duyệt: {displayedMultiplier(selectedOT)})
               </div>
             </div>
 

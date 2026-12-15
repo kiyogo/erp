@@ -176,10 +176,10 @@ export const PromotionsModule: React.FC = () => {
   const exportFiltered = () => downloadFile('Danh_sach_chuong_trinh_khuyen_mai.xlsx', generateValidXlsxBlob(promotionExportRows(filtered, today)));
 
   const promotionOptions = records.filter((item) => item.enabled && item.key !== editing?.key)
-    .map((item) => ({ value: item.key, label: `${item.code} · ${item.name}` }));
-  const customerOptions = customers.map((item) => ({ value: item.key, label: `${item.code} · ${item.name}` }));
-  const employeeOptions = employees.map((item) => ({ value: item.id, label: `${item.employeeCode || item.code} · ${item.name}` }));
-  const orgOptions = orgUnits.map((item) => ({ value: item.key, label: `${item.code ? `${item.code} · ` : ''}${item.name}` }));
+    .map((item) => ({ value: item.key, label: `${item.code} - ${item.name}` }));
+  const customerOptions = customers.map((item) => ({ value: item.key, label: `${item.code} - ${item.name}` }));
+  const employeeOptions = employees.map((item) => ({ value: item.id, label: `${item.employeeCode || item.code} - ${item.name}` }));
+  const orgOptions = orgUnits.map((item) => ({ value: item.key, label: `${item.code ? `${item.code} - ` : ''}${item.name}` }));
 
   return <div aria-busy={loading} style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
@@ -271,15 +271,15 @@ export const PromotionsModule: React.FC = () => {
           <Tag color={statusColor[derivePromotionStatus(selected, today)]}>{derivePromotionStatus(selected, today)}</Tag>
         </div>
         <div><span>Thời gian:</span> {selected.startDate} → {selected.endDate}</div>
-        <div><span>Loại:</span> {selected.promotionType} · <span>Đối tượng:</span> {selected.target}</div>
-        <div><span>Giá trị:</span> {selected.discountValue}{selected.discountKind === 'Phần trăm' ? '%' : ' ₫'} · <span>Ngưỡng:</span> {money(selected.minimumSubtotal)}</div>
-        <div><span>Căn cứ:</span> {selected.amountBasis} · <span>Điều kiện thuế:</span> {selected.taxCondition}</div>
+        <div><span>Loại:</span> {selected.promotionType} - <span>Đối tượng:</span> {selected.target}</div>
+        <div><span>Giá trị:</span> {selected.discountValue}{selected.discountKind === 'Phần trăm' ? '%' : ' ₫'} - <span>Ngưỡng:</span> {money(selected.minimumSubtotal)}</div>
+        <div><span>Căn cứ:</span> {selected.amountBasis} - <span>Điều kiện thuế:</span> {selected.taxCondition}</div>
         <div><span>Hàng hóa:</span> {selected.eligibleItemCodes.join(', ') || 'Tất cả hàng hóa'}</div>
         <div><span>Khách hàng:</span> {selected.customerKeys.map((key) => customers.find((item) => item.key === key)?.name || key).join(', ') || 'Theo đối tượng đã cấu hình'}</div>
         <div><span>Đơn vị áp dụng:</span> {selected.orgUnitKeys.map((key) => orgUnits.find((item) => item.key === key)?.name || key).join(', ') || 'Toàn tổ chức'}</div>
         <div><span>Nhân viên áp dụng:</span> {selected.employeeIds.map((id) => employees.find((item) => item.id === id)?.name || id).join(', ') || 'Tất cả nhân viên'}</div>
         <div><span>Chủ sở hữu:</span> {selected.owner}</div>
-        <div><span>Áp dụng đồng thời:</span> {selected.allowConcurrent ? 'Có' : 'Không'} · <span>Chỉ áp dụng một lần:</span> {selected.applyOnce ? 'Có' : 'Không'}</div>
+        <div><span>Áp dụng đồng thời:</span> {selected.allowConcurrent ? 'Có' : 'Không'} - <span>Chỉ áp dụng một lần:</span> {selected.applyOnce ? 'Có' : 'Không'}</div>
         <Button icon={<EditOutlined />} onClick={() => { setDetailOpen(false); openEdit(selected); }}>Chỉnh sửa chương trình</Button>
       </div>}
     </Drawer>

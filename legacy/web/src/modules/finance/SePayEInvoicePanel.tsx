@@ -708,9 +708,9 @@ export const SyncedEInvoiceQueue: React.FC<{
                     <div style={{ color: isIntermediary ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>{buyerName}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                       MST: {r.buyer?.taxCode || 'Không có'}
-                      {r.buyer?.internalUsername ? ` · Đối soát: ${r.buyer.internalUsername}` : ''}
+                      {r.buyer?.internalUsername ? ` - Đối soát: ${r.buyer.internalUsername}` : ''}
                     </div>
-                    {isIntermediary && <div><Tag color="error">Cảnh báo đỏ · Trung gian thanh toán</Tag></div>}
+                    {isIntermediary && <div><Tag color="error">Cảnh báo đỏ - Trung gian thanh toán</Tag></div>}
                     {isNonDefault && <div><Tag color="warning">Người mua khác mặc định</Tag></div>}
                   </div>
                 );
@@ -728,7 +728,7 @@ export const SyncedEInvoiceQueue: React.FC<{
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{itemName}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>VAT {Number(first.tax_rate ?? r.vatRate ?? 0)}%</div>
-                    {isGeneric && <Tag color="warning">Tên mặc định · cần kiểm tra</Tag>}
+                    {isGeneric && <Tag color="warning">Tên mặc định - cần kiểm tra</Tag>}
                   </div>
                 );
               },
@@ -758,7 +758,7 @@ export const SyncedEInvoiceQueue: React.FC<{
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <Tag color={tag.color}>{tag.label}</Tag>
                     {r.issuedWithoutCash && (
-                      <Tag color="error">Đã xuất · Chưa có thu chi</Tag>
+                      <Tag color="error">Đã xuất - Chưa có thu chi</Tag>
                     )}
                     {!r.issuedWithoutCash && r.cashSyncStatus === 'synced' && (
                       <Tag color="success">Thu chi: {r.links?.cashTransactionCode || 'Đã ghi'}</Tag>
@@ -858,7 +858,7 @@ export const SyncedEInvoiceQueue: React.FC<{
             value={pageSize}
             style={{ width: 120 }}
             onChange={(val: number) => { setPageSize(val); setPage(1); }}
-            options={[10, 20, 50, 100, 200, 500, 1000, 2000].map((size) => ({ value: size, label: `${size} / trang` }))}
+            options={[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((size) => ({ value: size, label: `${size} / trang` }))}
           />
           <Button disabled={loading || pagination.page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Trang trước</Button>
           <Button disabled={loading || pagination.page >= pagination.totalPages} onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}>Trang sau</Button>

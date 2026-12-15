@@ -376,7 +376,7 @@ export const ShiftsModule: React.FC = () => {
             <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 14 }}>{record.shiftName}</div>
             <div style={{ fontSize: 12, color: '#009688' }}>
               Nhóm: <span>{record.shiftCategory || record.shiftType || 'Hành chính'}</span>
-              {record.applicableTo ? ` · ${record.applicableTo}` : ''}
+              {record.applicableTo ? ` - ${record.applicableTo}` : ''}
             </div>
           </div>
         </div>

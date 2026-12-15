@@ -620,7 +620,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
         status: 'Đã hoàn thành', sourceDocument: 'insurance:' + calcPeriod, note: `Nộp bảo hiểm kỳ ${selectedMonth}; mã chứng từ ${insurancePaymentReference.trim()}`,
         sourceAccountId: source.key, counterpartyType: 'other',
         journalLines: allocations.filter((row) => row.amount > 0).map((row) => ({
-          description: `Nộp bảo hiểm kỳ ${selectedMonth} · ${row.name}`,
+          description: `Nộp bảo hiểm kỳ ${selectedMonth} - ${row.name}`,
           debitAccount: `TK ${row.code}`, creditAccount: accountingRegime === 'TT133'
             ? source.source === 'petty' ? 'TK 1111' : 'TK 1121'
             : source.source === 'petty' ? 'TK 111' : 'TK 112', amount: row.amount,
@@ -868,9 +868,9 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
           <a key={key} href={'/admin/finance/payroll/'+key}>{label}</a>)}
       </nav>}
       {!isAttendance && periodData.length>0 && <section style={{marginBottom:12}}>
-        Chờ duyệt {review.waiting} · Chưa chi {review.pending} phiếu · Thực lĩnh chưa chi {review.outstanding===null?'cần kiểm tra':review.outstanding.toLocaleString('vi-VN')+' ₫'}
+        Chờ duyệt {review.waiting} - Chưa chi {review.pending} phiếu - Thực lĩnh chưa chi {review.outstanding===null?'cần kiểm tra':review.outstanding.toLocaleString('vi-VN')+' ₫'}
         {review.issues.length>0 && <details><summary>Kiểm tra {review.issues.length} phiếu lương</summary>
-          {review.issues.map(({row,reason})=><div key={row.key}>{row.employeeCode} · {row.employeeName} · {reason}</div>)}
+          {review.issues.map(({row,reason})=><div key={row.key}>{row.employeeCode} - {row.employeeName} - {reason}</div>)}
         </details>}
       </section>}
       {isInsurance && cashBlocked && <div role="alert">{!payrollReady?'Chưa tải đủ bảng lương.':!cashReady?'Chưa tải đủ phiếu chi.':'Kiểm tra kỳ và phân bổ phiếu '+problems.join(', ')}
@@ -953,7 +953,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
             },
           }}
         />
-        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>Tổng số: {sheetOrgUnitsTotal} bản ghi · Đã chọn: {selectedUnits.length}</div>
+        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>Tổng số: {sheetOrgUnitsTotal} bản ghi - Đã chọn: {selectedUnits.length}</div>
       </Modal>
       <Modal title="Tính lương tự động" open={calcOpen} onCancel={() => !calcSaving && setCalcOpen(false)} onOk={saveCalculation} okText="Tạo phiếu lương" cancelText="Hủy" confirmLoading={calcSaving} okButtonProps={{ disabled: calcNewRows.length === 0 || isPeriodImmutable || (calcBasis === 'attendance' && !activeSnapshot) }} width="min(1100px, 95vw)">
         {isPeriodImmutable && (
@@ -988,7 +988,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
               placeholder={periodSnapshots.length > 0 ? 'Chọn phiên bản bản chụp bảng công' : 'Chưa có bản chụp bảng công đã chốt'}
               options={periodSnapshots.map((snap: any) => ({
                 value: String(snap.key || snap.id),
-                label: `${snap.snapshotVersionLabel || 'v1'} · ${snap.name} (${snap.lockedEmployeeCount ?? snap.snapshotRows?.length ?? 0} NV)`,
+                label: `${snap.snapshotVersionLabel || 'v1'} - ${snap.name} (${snap.lockedEmployeeCount ?? snap.snapshotRows?.length ?? 0} NV)`,
               }))}
             />
           )}
@@ -1001,7 +1001,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
               showIcon
               style={{ marginBottom: 12 }}
               message={`Xác minh bản chụp bảng công máy chủ: ${calcResult.timesheetSnapshot.snapshotVersionId || calcPeriod}`}
-              description={`Đã khóa công: ${calcResult.timesheetSnapshot.lockedCount}/${calcResult.timesheetSnapshot.totalSummaryRows} bản ghi${calcResult.timesheetSnapshot.unlockedCount > 0 ? ` · Chưa khóa: ${calcResult.timesheetSnapshot.unlockedCount}` : ''}${calcResult.timesheetSnapshot.missingActiveEmployees.length > 0 ? ` · Thiếu bảng công: ${calcResult.timesheetSnapshot.missingActiveEmployees.length} nhân sự hoạt động` : ''}.${calcResult.timesheetSnapshot.periodLocked ? ' Kỳ lương đã khóa trên Sổ Cái.' : ''}`}
+              description={`Đã khóa công: ${calcResult.timesheetSnapshot.lockedCount}/${calcResult.timesheetSnapshot.totalSummaryRows} bản ghi${calcResult.timesheetSnapshot.unlockedCount > 0 ? ` - Chưa khóa: ${calcResult.timesheetSnapshot.unlockedCount}` : ''}${calcResult.timesheetSnapshot.missingActiveEmployees.length > 0 ? ` - Thiếu bảng công: ${calcResult.timesheetSnapshot.missingActiveEmployees.length} nhân sự hoạt động` : ''}.${calcResult.timesheetSnapshot.periodLocked ? ' Kỳ lương đã khóa trên Sổ Cái.' : ''}`}
             />
           )}
           <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginBottom: 14 }}>
@@ -1098,7 +1098,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
             <label>Phương thức thanh toán<Select value={paymentMethod} onChange={changePaymentMethod} options={['Tiền mặt', 'Tiền gửi'].map((value) => ({ value, label: value }))} /></label>
-            <label style={{ minWidth: 280 }}>Tài khoản chi<Select value={paymentAccountId || undefined} disabled={loadingPaymentAccounts} onChange={setPaymentAccountId} options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))} placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
+            <label style={{ minWidth: 280 }}>Tài khoản chi<Select value={paymentAccountId || undefined} disabled={loadingPaymentAccounts} onChange={setPaymentAccountId} options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} - Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))} placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
             <label>Ngày nộp bảo hiểm<Input type="date" value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} /></label>
             <Button type="primary" onClick={loadInsuranceDue}>Lấy nghĩa vụ đã đối chiếu</Button>
           </div>
@@ -1157,7 +1157,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
           <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
             <label>Phương thức thanh toán<Select value={paymentMethod} onChange={changePaymentMethod} options={['Tiền mặt', 'Tiền gửi'].map((value) => ({ value, label: value }))} /></label>
             <label style={{ minWidth: 280 }}>Tài khoản chi<Select value={paymentAccountId || undefined} disabled={loadingPaymentAccounts} onChange={setPaymentAccountId}
-              options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))}
+              options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} - Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))}
               placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
             <label>Ngày trả lương<Input type="date" value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} /></label>
             <Button type="primary" onClick={() => setPaymentRows(periodData.filter((row) => getPayrollRemainingAmount(row) > 0 && row.status !== 'Đã chi trả'))}>Lấy dữ liệu</Button>
@@ -1229,7 +1229,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
                 <div style={{ marginBottom: 8, color: 'var(--text-muted, #64748B)' }}>Nhập số liệu đã đối chiếu với bảng lương và bảng kê bảo hiểm. Phần mềm không tự suy tính tỷ lệ đóng.</div>
                 {payrollCostAccounts.length ? (
                   <label style={{ display: 'block', marginBottom: 10 }}>Tài khoản chi phí lương
-                    <Select value={costAccount || undefined} onChange={setCostAccount} options={payrollCostAccounts.map((account) => ({ value: account.code, label: `${account.code} · ${account.name}` }))} placeholder="Chọn tài khoản chi tiết theo bộ phận" />
+                    <Select value={costAccount || undefined} onChange={setCostAccount} options={payrollCostAccounts.map((account) => ({ value: account.code, label: `${account.code} - ${account.name}` }))} placeholder="Chọn tài khoản chi tiết theo bộ phận" />
                   </label>
                 ) : <div style={{ marginBottom: 10, color: '#B45309' }}>Chưa có tài khoản chi phí TT99. Hãy nạp mẫu tại Tổng hợp / Hệ thống tài khoản.</div>}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
@@ -1269,7 +1269,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
                 <span style={{ color: 'var(--text-primary, #0F172A)' }}>Liên kết bảng công kỳ {calcPeriod}:</span>
                 {activeSnapshot ? (
                   <Tag color="cyan">
-                    Bản chụp {activeSnapshot.snapshotVersionLabel || `v${activeSnapshot.snapshotVersion || 1}`} · {activeSnapshot.lockedEmployeeCount ?? activeSnapshot.snapshotRows?.length ?? 0} NV
+                    Bản chụp {activeSnapshot.snapshotVersionLabel || `v${activeSnapshot.snapshotVersion || 1}`} - {activeSnapshot.lockedEmployeeCount ?? activeSnapshot.snapshotRows?.length ?? 0} NV
                   </Tag>
                 ) : (
                   <Tag color="warning">Chưa chốt bản chụp bảng công</Tag>
@@ -1357,7 +1357,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
                   placeholder="Chọn bản chụp bảng công đã chốt mới nhất"
                   options={periodSnapshots.map((snap: any) => ({
                     value: String(snap.key || snap.id),
-                    label: `${snap.snapshotVersionLabel || 'v1'} · ${snap.name} (${snap.lockedEmployeeCount ?? snap.snapshotRows?.length ?? 0} NV)`,
+                    label: `${snap.snapshotVersionLabel || 'v1'} - ${snap.name} (${snap.lockedEmployeeCount ?? snap.snapshotRows?.length ?? 0} NV)`,
                   }))}
                 />
               </label>
@@ -1447,7 +1447,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
                         </div>
                         {paid > 0 && (
                           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-                            Đã chi: {paid.toLocaleString('vi-VN')} ₫ · Còn lại: {rem.toLocaleString('vi-VN')} ₫
+                            Đã chi: {paid.toLocaleString('vi-VN')} ₫ - Còn lại: {rem.toLocaleString('vi-VN')} ₫
                           </div>
                         )}
                       </div>
@@ -1595,7 +1595,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
       >
         {disburseTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>Số tiền thực lĩnh: {(Number(disburseTarget.netSalary) || 0).toLocaleString('vi-VN')} ₫ · Đã chi: {getPayrollPaidAmount(disburseTarget).toLocaleString('vi-VN')} ₫ · Còn phải trả: {getPayrollRemainingAmount(disburseTarget).toLocaleString('vi-VN')} ₫</div>
+            <div>Số tiền thực lĩnh: {(Number(disburseTarget.netSalary) || 0).toLocaleString('vi-VN')} ₫ - Đã chi: {getPayrollPaidAmount(disburseTarget).toLocaleString('vi-VN')} ₫ - Còn phải trả: {getPayrollRemainingAmount(disburseTarget).toLocaleString('vi-VN')} ₫</div>
             <label>Số tiền chi đợt này (VNĐ)
               <Input
                 type="number"
@@ -1615,7 +1615,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
                 onChange={setPaymentAccountId}
                 options={paymentAccounts.filter((a) => a.status === 'Đang hoạt động').map((a) => ({
                   value: a.key,
-                  label: `${a.name} · Số dư ${(Number(a.balance) || 0).toLocaleString('vi-VN')} ₫`,
+                  label: `${a.name} - Số dư ${(Number(a.balance) || 0).toLocaleString('vi-VN')} ₫`,
                 }))}
               />
             </label>

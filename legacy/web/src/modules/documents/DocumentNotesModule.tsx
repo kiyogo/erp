@@ -376,7 +376,7 @@ export const DocumentNotesModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Chỉ đạo khẩn cấp P1 &amp; Ghim ưu tiên</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#DC2626', marginTop: 4 }}>
-            {pinnedCount} ghim · {p1Count} P1
+            {pinnedCount} ghim - {p1Count} P1
           </div>
         </div>
 

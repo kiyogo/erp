@@ -149,7 +149,7 @@ export const ShiftAssignmentModule: React.FC = () => {
             {record.employeeName}
           </div>
           <div style={{ fontSize: 11.5, color: '#009688', fontWeight: 400, marginTop: 2 }}>
-            Mã: <code>{record.empCode}</code> · Phiếu: <span>{record.code}</span>
+            Mã: <code>{record.empCode}</code> - Phiếu: <span>{record.code}</span>
           </div>
         </div>
       ),
@@ -421,7 +421,7 @@ export const ShiftAssignmentModule: React.FC = () => {
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {selectedAssignment.position} · {selectedAssignment.department} (Mã: {selectedAssignment.empCode})
+                {selectedAssignment.position} - {selectedAssignment.department} (Mã: {selectedAssignment.empCode})
               </div>
             </div>
 

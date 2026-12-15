@@ -398,7 +398,7 @@ export const MeetingRoomsModule: React.FC = () => {
                       </Tag>
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                      {room.location} · Sức chứa {room.capacity} người
+                      {room.location} - Sức chứa {room.capacity} người
                     </div>
 
                     <div style={{ marginTop: 12 }}>
@@ -689,7 +689,7 @@ export const MeetingRoomsModule: React.FC = () => {
         <Form form={form} layout="vertical" onFinish={handleCreateBooking} style={{ marginTop: 16 }}>
           <Form.Item name="roomKey" label="Chọn phòng họp" rules={[{ required: true, message: 'Chọn phòng họp' }]}>
             <Select
-              options={rooms.filter((room) => !['Bảo trì', 'Tạm ngưng'].includes(room.status)).map((room) => ({ label: `${room.name} · ${room.capacity} chỗ · ${room.location}`, value: room.key }))}
+              options={rooms.filter((room) => !['Bảo trì', 'Tạm ngưng'].includes(room.status)).map((room) => ({ label: `${room.name} - ${room.capacity} chỗ - ${room.location}`, value: room.key }))}
             />
           </Form.Item>
           <Form.Item name="meetingTitle" label="Tiêu đề cuộc họp" rules={[{ required: true, message: 'Nhập tiêu đề' }]}>
