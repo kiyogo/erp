@@ -1,18 +1,17 @@
-# Tiến độ Thực thi Phase 15-24 - KIYOVN ERP
+# Tien do Thuc hien KIYOVN ERP Phase 15-24
 
-- Nhánh làm việc: `phase15-24-kiyovn-integration`
-- Trạng thái production: Không tác động dữ liệu thật, không triển khai production, chưa merge `main`.
+Nhanh lam viec co lap: `phase15-24-kiyovn-integration` (khong merge `main`, khong tac dong production `gp.kiyovn.fun` / `appdnt`).
 
-| Giai đoạn | Trạng thái | Tóm tắt thực hiện | Bằng chứng / Commit |
+| Giai doan | Noi dung chinh | Trang thai | Bang chung / Commit |
 |---|---|---|---|
-| Bước 0: Hợp nhất chức năng | ĐẠT | Hợp nhất `96080ab` và `1298a6b`, giữ đủ 5 tệp giao nhau, cài `pdfjs-dist`, baseline SQLite + HR Gateway + Web 303/303 đạt | Commit Step 0 (hiện tại) |
-| Phase 15: Một nguồn đối chiếu hóa đơn và thanh toán | ĐANG LÀM | Đang kiểm tra đa công ty, `/admin/finance/sales/output-invoices`, P15-075 + P15-875, `issuedWithoutCash`, đồng bộ liên tab SSE | Đang triển khai |
-| Phase 16: Shop, nguồn thu chi và đối soát sàn | CHƯA CHẠY | Phân bổ đa shop, chặn xóa khi dùng trong `allocations_json`, lệch 999/1000/1001, P&L shop | - |
-| Phase 17: Cảnh báo theo ngữ cảnh toàn web | CHƯA CHẠY | Ma trận cảnh báo, mua RAM đa mục đích, kiểm tra `source_document`, ngoại lệ và cấm miễn lỗi cân đối | - |
-| Phase 18: Nghiệm thu 133 nghiệp vụ và pháp lý | CHƯA CHẠY | `parity.csv`, `legal.csv`, 5 ô ngoại lệ Phase 5, 22 ca chuyên sâu Phụ lục C | - |
-| Phase 19: Lương, BHXH, tuyển dụng, CV và nhận việc | CHƯA CHẠY | Chi lương 2 đợt (4tr + 6tr), ca 950.000đ tài khoản chi rõ ràng, BHXH, ATS + Maildir + chuyển nhân sự | - |
-| Phase 20: Vico và MCP toàn web | CHƯA CHẠY | 5 lỗi lịch sử Vico (openTickets slice, 37 findings phân trang, 5001 dòng, companyId, route), 14 nhóm quy tắc, 7 ca nghiệm thu | - |
-| Phase 21: Kiểm kê từng ô nhập, dropdown, dialog và nút + | CHƯA CHẠY | `inventory.csv` từ AST + runtime, chuẩn nút `+`, `EmployeeQuickCreateDialog`, 10+ trường nhân sự cụ thể | - |
-| Phase 22: Nâng cấp 9 trang tổng quan | CHƯA CHẠY | Đối chiếu 40 chỉ số Phụ lục D, sửa công thức lệch, kiểm tra route `/admin/finance/cash/transactions` | - |
-| Phase 23: Kết nối đối tác, XML và ký số | CHƯA CHẠY | `providers.csv`, SoftHSM XMLDSig/PKCS#11 (`phase14-token.e2e.mjs`), phân tách mock/sandbox/thật | - |
-| Phase 24: Kiểm thử trình duyệt thật và bàn giao | CHƯA CHẠY | `finance-133.csv`, `routes-65.csv`, `browser-cases.jsonl`, `results.json`, validator, `handover.md` | - |
+| Buoc 0 | Tich hop nhanh `96080ab` + `1298a6b`, giai quyet xung dot `InsuranceModule.tsx`, xac minh nen | DAT | Commit `c5315f6`; Web 303/303, HR Gateway 9/9, Guardrails 4/4, Phase 10 11/11 |
+| Phase 15 | Hop nhat hoa don `#75` (`4.000 d`, `KIYO-KISHOP-XD394H5FB-TT1`), anti-hardcode `#875`, GL + chuoi thay the + SSE | DAT | Commit `457dbb9`; `phase15-17-core.test.mjs` (SQLite + PG 18.6) + `BR-P15-075` Chromium |
+| Phase 16 | Danh muc Cua hang / Nguon thu (`KISHOP`, `KIYOMC`), hieu luc ngay, phan bo da shop, loai chuyen noi bo, bien 999/1000/1001 | DAT | Commit `457dbb9`; `phase15-17-core.test.mjs` (SQLite + PG 18.6) + `BR-P16-SHOP-UI` Chromium |
+| Phase 17 | Canh bao ngu canh, chan ngoai le loi cung `blocker` (HTTP 409), kiem tra 9 muc dich mua thiet bi RAM/SSD/PC | DAT | Commit `457dbb9`; `phase15-17-core.test.mjs` (SQLite + PG 18.6) + `BR-P17-VICO-SAFE` Chromium |
+| Phase 18 | Doi chieu 133 nghiep vu ke toan va 22 ca chuyen sau + 6 luong E2E xuyen phan he | DAT (API+DB+Ma tran; 11/133 co ca tuong tac UI rieng) | Commit `971ddeb`; 20/20 PASS (`accounting-all-133-matrix`, `accounting-133-depth`, `phase7-accounting-22-priority-and-e2e`) |
+| Phase 19 | Sua loi 500 `POST /finance/payroll/:key/disburse` (`DEF-P19-001`), chi luong 2 dot (4M + 6M = 10M), 950k TK ngan hang | DAT | Commit `971ddeb`; `phase19-payroll-two-tranche.test.mjs` (SQLite + PG 18.6) + `BR-P19-PAYROLL-UI` Chromium |
+| Phase 20 | Kiem thu Vico AI Agent (51 ca hoi thoai, 5 loi lich su S1.1-S1.5, benchmark 50.000 dong 83ms, an toan khong tu ghi) | DAT | Commit `971ddeb`; 31/31 PASS + `BR-P17-VICO-SAFE` Chromium |
+| Phase 21 | Kiem ke AST toan bo giao dien (1.567 dong: 219 route + 1.348 truong / 203 file `.tsx`), sua SSE `reloadTick` BHXH (`DEF-P21-001`) | DAT | Commit `dae1b5e`; `inventory.csv`, `parity.csv`, `phase12-hr-browser.mjs` PASS |
+| Phase 22 | Sua toan bo duong dan drilldown va cong thuc trong `overviewMetricsEngine.mjs` (`DEF-P22-001`), co lap Cong nhan vien | DAT | Commit `971ddeb` + `dae1b5e`; `phase10-overviews.test.mjs` + `BR-P22-OVERVIEWS` + `BR-P22-EMPLOYEE-RBAC` |
+| Phase 23 | Doi chieu phap ly (`legal.csv`), doi tac (`providers.csv`), ky so CMS OpenSSL 9/9 PASS; SoftHSM XMLDSig ghi nhan `BI_CHAN` | DAT MOT PHAN (SoftHSM BI_CHAN) | Commit `dae1b5e`; `phase12-hr-gateway.test.mjs` 9/9 PASS; `phase14-token.e2e.mjs` `BI_CHAN` |
+| Phase 24 | Kiem thu Chromium that (144 ca x 2 DB = 288/288 PASS: 65/65 tuyen Desktop & Mobile tren SQLite 3.54.1 & PG 18.6), sua `DEF-P24-001`, sinh `results.json` + validator + `handover.md` | DAT (Firefox/WebKit CHUA_CHAY; SoftHSM BI_CHAN) | `phase24-browser-suite.mjs` 288/288 PASS + `phase24-evidence-validator.mjs` PASS |

@@ -1,0 +1,66 @@
+route_id,operation_id,menu_label,url,rendered_heading,desktop_sqlite,mobile_sqlite,desktop_postgres,mobile_postgres,commit
+ROUTE-01,OP-086,Tổng quan,/admin/finance/overview,Tổng quan tài chính,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-02,OP-035,Tổng quan dòng tiền,/admin/finance/cash/flow,Tổng quan dòng tiền,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-03,OP-031,"Thu, chi tiền",/admin/finance/cash/transactions,"Thu, chi tiền",DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-04,OP-038,Tài khoản ngân hàng,/admin/finance/cash/bank/accounts,Tài khoản ngân hàng,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-05,OP-034,Chuyển tiền nội bộ,/admin/finance/cash/transfer,Chuyển tiền nội bộ,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-06,OP-033,Kiểm kê quỹ,/admin/finance/cash/audit,Kiểm kê quỹ,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-07,OP-039,Khoản vay,/admin/finance/cash/loans,Khoản vay,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-08,OP-001,Cài đặt tiền,/admin/finance/cash/settings,Cài đặt Tiền và Ngân hàng,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-09,OP-006,Đề nghị mua sắm,/admin/finance/purchasing/requests,Yêu cầu mua sắm,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-10,OP-007,Chứng từ mua hàng,/admin/finance/purchasing/orders,Chứng từ mua hàng,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-11,OP-074,Hóa đơn đầu vào,/admin/finance/purchasing/input-invoices,Hóa đơn đầu vào,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-12,OP-107,Xuất Nhập Khẩu và Thuế TTĐB,/admin/finance/purchasing/customs,Xuất Nhập Khẩu và Thuế TTĐB,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-13,OP-044,Đối trừ công nợ 331,/admin/finance/purchasing/debt,Đối trừ công nợ 331,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-14,OP-015,Chứng từ bán hàng,/admin/finance/sales/orders,Chứng từ bán hàng,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-15,OP-071,Hóa đơn đầu ra,/admin/finance/sales/output-invoices,Hóa đơn đầu ra,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-16,OP-022,Chính sách giá bán,/admin/finance/sales/price-policies,Chính sách giá bán,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-17,OP-023,Doanh thu nhận trước 3387,/admin/finance/sales/deferred-revenue,Doanh thu nhận trước 3387,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-18,OP-018,Bán quầy POS,/admin/finance/sales/pos,Bán quầy POS,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-19,OP-020,Sàn TMĐT Shopee và TikTok,/admin/finance/sales/ecommerce,Sàn TMĐT Shopee và TikTok,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-20,OP-017,Bảo hành RMA và 1388,/admin/finance/sales/rma,Bảo hành RMA và 1388,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-21,OP-043,Đối trừ công nợ 131 và Nhắc nợ,/admin/finance/sales/debt,Đối trừ công nợ 131 và Nhắc nợ,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-22,OP-071,Hóa đơn điện tử,/admin/finance/e-invoice/list,Hóa đơn điện tử,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-23,OP-072,Hóa đơn kế toán,/admin/finance/invoices,Hóa đơn kế toán,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-24,OP-071,Mẫu hóa đơn,/admin/finance/e-invoice/templates,Mẫu hóa đơn đã đăng ký,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-25,OP-071,Tra cứu hóa đơn,/admin/finance/e-invoice/lookup,Tra cứu hóa đơn,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-26,OP-024,Danh mục hàng hóa,/admin/finance/inventory/catalog,Danh mục hàng hóa,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-27,OP-025,"Nhập, Xuất và Chuyển kho",/admin/finance/inventory/import,Phiếu nhập kho,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-28,OP-027,Tính giá xuất kho 4 phương pháp,/admin/finance/inventory/costing,Tính giá xuất kho,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-29,OP-026,Sơ đồ kho và Giao hàng,/admin/finance/inventory/map,Sơ đồ kho,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-30,OP-055,Bảng công chuyển lương,/admin/finance/payroll/timesheet,Bản chụp bảng công tổng hợp chuyển tính lương,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-31,OP-056,Bảng lương và Chi trả,/admin/finance/payroll/calculate,Bảng lương và Chi trả,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-32,OP-054,Chi phí trả trước 242,/admin/finance/prepaid-expenses,Chi phí trả trước 242,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-33,OP-041,Tạm ứng,/admin/finance/advances,Tạm ứng,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-34,OP-064,Giá thành giản đơn và Hệ số,/admin/finance/costing,Giá thành giản đơn và Hệ số,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-35,OP-064,Giá thành 6 phương pháp,/admin/finance/costing/six-methods,Giá thành 6 phương pháp,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-36,OP-049,Khấu hao tài sản cố định,/admin/finance/depreciation,Khấu hao tài sản cố định,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-37,OP-050,"Đánh giá lại TSCĐ 412, 212 và Kiểm kê",/admin/finance/general/asset-depth,"Đánh giá lại TSCĐ 412, 212 và Kiểm kê",DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-38,OP-075,Khai thuế và HTKK,/admin/finance/tax/declaration,Khai thuế và HTKK,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-39,OP-076,Giấy nộp tiền NSNN C1-02/NS,/admin/finance/tax/orders,Đề nghị nộp thuế qua quy trình thanh toán,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-40,OP-074,NCC rủi ro về thuế,/admin/finance/tax/risky,Rà soát nhà cung cấp thuế,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-41,OP-080,Quyết toán và Chứng từ TNCN,/admin/finance/tax/pit-declaration,Quyết toán và Chứng từ TNCN,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-42,OP-081,Thuế nhà thầu và Vãng lai,/admin/finance/tax/contractor,Thuế nhà thầu và Vãng lai,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-43,OP-083,Sổ Cái và Chứng từ khác,/admin/finance/general/other,Sổ Cái và Chứng từ khác,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-44,OP-085,Kết chuyển và Khóa sổ kỳ,/admin/finance/general/profit-loss,Kết chuyển và Khóa sổ kỳ,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-45,OP-084,Kiểm tra đối chiếu 11 nhóm,/admin/finance/general/eleven-audit,Kiểm tra đối chiếu 11 nhóm,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-46,OP-083,Ghi sổ lô và Gộp mã trùng,/admin/finance/general/batch-merge,Ghi sổ lô và Gộp mã trùng,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-47,OP-068,Tỷ giá 4131 và Xuất quỹ ngoại tệ,/admin/finance/general/fx-revaluation,Tỷ giá 4131 và Xuất quỹ ngoại tệ,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-48,OP-083,Bút toán định kỳ và AI bóc tách,/admin/finance/general/recurring-ai,Bút toán định kỳ và AI bóc tách,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-49,OP-089,"2 Sổ, Trường mở rộng và Hợp nhất",/admin/finance/general/dual-book-branch,"2 Sổ, Trường mở rộng và Hợp nhất",DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-50,OP-085,"Đánh lại số, 30 loại CT và Thùng rác",/admin/finance/general/voucher-control,"Đánh lại số, 30 loại CT và Thùng rác",DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-51,OP-001,"Mã giao dịch, Thống kê và Nhập liệu",/admin/finance/general/accounting-codes,"Mã giao dịch, Thống kê và Nhập liệu",DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-52,OP-001,Mã tự động 9 danh mục và Kiểm mã,/admin/finance/general/catalog-codes,Mã tự động 9 danh mục và Kiểm mã,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-53,OP-126,Vốn góp cổ đông,/admin/finance/equity,Vốn góp cổ đông,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-54,OP-086,Trung tâm 46 Báo cáo Kế toán,/admin/finance/reports/center,Trung tâm 46 Báo cáo Kế toán,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-55,OP-086,Lịch gửi báo cáo tự động,/admin/finance/reports/schedules,Lịch gửi báo cáo tự động,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-56,OP-087,Báo cáo tài chính,/admin/finance/general/statements,Sổ và bảng phát sinh nhanh theo quý,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-57,OP-086,Phân tích tài chính,/admin/finance/analysis,Phân tích tài chính,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-58,OP-035,Dự báo dòng tiền,/admin/finance/cash/forecast,Dự báo dòng tiền,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-59,OP-086,Ngân sách,/admin/finance/budget/plans,Bảng kế hoạch và hạng mục dự toán chi phí chi tiết,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-60,OP-025,Báo cáo kho và Hóa đơn,/admin/finance/inventory/reports,Báo cáo giao dịch kho,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-61,OP-001,Hệ thống tài khoản và Số dư,/admin/finance/general/ledger?tab=opening,Hệ thống tài khoản và Số dư,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-62,OP-073,Chính sách thuế và Loại thuế,/admin/finance/tax/types,Danh mục sắc thuế,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-63,OP-071,Cấu hình HĐĐT,/admin/finance/settings,Cấu hình HĐĐT,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-64,OP-071,Chữ ký số,/admin/finance/digital-signature,Chữ ký số,DAT,DAT,DAT,DAT,dae1b5e
+ROUTE-65,OP-024,Cấu hình kho,/admin/finance/inventory/settings,Cấu hình kho hàng,DAT,DAT,DAT,DAT,dae1b5e
