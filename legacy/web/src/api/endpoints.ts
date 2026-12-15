@@ -2098,13 +2098,29 @@ export const softwareLicensesApi = {
 };
 
 export const payrollLedgerApi = {
+  legalParameters: (params?: { period?: string; region?: string }) =>
+    api.get<{ data: Record<string, any> }>('/finance/payroll/legal-parameters', { params }),
   postedPeriods: () => api.get<{ periods: string[] }>('/finance/payroll/posted-periods'),
-  disburse: (key: string, data: { sourceAccountId: string; paymentDate: string; settlementReference: string }) =>
+  disburse: (key: string, data: { sourceAccountId: string; paymentDate: string; settlementReference: string; amount?: number }) =>
     api.post<{ payroll: Record<string, unknown>; transaction: FinanceCashTransaction; ledgerEntry: Record<string, unknown> }>(`/finance/payroll/${encodeURIComponent(key)}/disburse`, data),
   preview: (data: { period: string; employerInsurance: number; insuranceBreakdown?: Record<string, number>; costAccount?: string }) => api.post<{ period: string; employeeCount: number; fingerprint: string; lines: Array<{ description: string; debitAccount: string; creditAccount: string; amount: number }> }>('/finance/payroll/ledger-preview', data),
   post: (data: { period: string; employerInsurance: number; insuranceBreakdown?: Record<string, number>; costAccount?: string; fingerprint: string }) => api.post<{ lines: Array<{ amount: number }> }>('/finance/payroll/ledger-post', data),
   previewAdjustment: (data: { period: string; employerInsurance: number; insuranceBreakdown?: Record<string, number>; costAccount?: string }) => api.post<{ period: string; sequence: number; employeeCount: number; fingerprint: string; lines: Array<{ description: string; debitAccount: string; creditAccount: string; amount: number }> }>('/finance/payroll/adjustment-preview', data),
   postAdjustment: (data: { period: string; employerInsurance: number; insuranceBreakdown?: Record<string, number>; costAccount?: string; fingerprint: string }) => api.post<{ lines: Array<{ amount: number }> }>('/finance/payroll/adjustment-post', data),
+};
+
+export const recruitmentAtsApi = {
+  listApplicants: () => api.get<{ data: any[] }>('/hr/recruitment/applicants'),
+  upsertApplicant: (data: Record<string, unknown>) => api.post<{ applicant: any; created: boolean; duplicateSignals: any[] }>('/hr/recruitment/applicants', data),
+  purgeApplicant: (id: string, reason = '') => api.post<{ data: any }>(`/hr/recruitment/applicants/${encodeURIComponent(id)}/purge`, { reason }),
+  checkInterviewConflict: (data: { interviewAt: string; durationMinutes?: number; roomName?: string; interviewer?: string; excludeCandidateKey?: string }) =>
+    api.post<{ data: { hasConflict: boolean; conflicts: any[] } }>('/hr/recruitment/interviews/check-conflict', data),
+  listConnections: () => api.get<{ data: any[] }>('/hr/recruitment/ats-connections'),
+  createConnection: (data: Record<string, unknown>) => api.post<{ data: any }>('/hr/recruitment/ats-connections', data),
+  syncConnection: (id: string, data: Record<string, unknown> = {}) => api.post<{ data: any }>(`/hr/recruitment/ats-connections/${encodeURIComponent(id)}/sync`, data),
+  listLogs: (id: string) => api.get<{ data: any[] }>(`/hr/recruitment/ats-connections/${encodeURIComponent(id)}/logs`),
+  transferToEmployee: (candidateKey: string, data: Record<string, unknown> = {}) =>
+    api.post<{ data: any }>(`/hr/recruitment/candidates/${encodeURIComponent(candidateKey)}/transfer-to-employee`, data),
 };
 
 export const assetTransfersApi = {

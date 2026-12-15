@@ -1571,6 +1571,58 @@ export async function initDatabaseSchema() {
       revoked_at TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS alert_exceptions_rule_idx ON alert_exceptions(rule_key, status, expires_at);
+
+    CREATE TABLE IF NOT EXISTS hr_applicants (
+      id TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      cccd TEXT NOT NULL DEFAULT '',
+      skills_json TEXT NOT NULL DEFAULT '[]',
+      experience_summary TEXT NOT NULL DEFAULT '',
+      education_summary TEXT NOT NULL DEFAULT '',
+      consent_basis TEXT NOT NULL DEFAULT '',
+      consent_at TEXT NOT NULL DEFAULT '',
+      retention_until TEXT NOT NULL DEFAULT '',
+      purged_at TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS hr_applicants_email_idx ON hr_applicants(email);
+    CREATE INDEX IF NOT EXISTS hr_applicants_phone_idx ON hr_applicants(phone);
+
+    CREATE TABLE IF NOT EXISTS ats_connections (
+      id TEXT PRIMARY KEY,
+      provider_code TEXT NOT NULL,
+      provider_name TEXT NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'mock' CHECK (mode IN ('mock', 'sandbox', 'live')),
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'error')),
+      config_json TEXT NOT NULL DEFAULT '{}',
+      field_mapping_json TEXT NOT NULL DEFAULT '{}',
+      webhook_secret TEXT NOT NULL DEFAULT '',
+      sync_cursor TEXT NOT NULL DEFAULT '',
+      last_sync_at TEXT NOT NULL DEFAULT '',
+      last_error TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ats_sync_logs (
+      id TEXT PRIMARY KEY,
+      connection_id TEXT NOT NULL,
+      trigger_type TEXT NOT NULL DEFAULT 'manual' CHECK (trigger_type IN ('manual', 'webhook', 'poll')),
+      mode TEXT NOT NULL DEFAULT 'mock',
+      status TEXT NOT NULL DEFAULT 'success' CHECK (status IN ('success', 'partial', 'error')),
+      imported_count INTEGER NOT NULL DEFAULT 0,
+      duplicate_count INTEGER NOT NULL DEFAULT 0,
+      error_count INTEGER NOT NULL DEFAULT 0,
+      cursor_before TEXT NOT NULL DEFAULT '',
+      cursor_after TEXT NOT NULL DEFAULT '',
+      details_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ats_sync_logs_conn_idx ON ats_sync_logs(connection_id, created_at DESC);
   `);
 
   const bankTxColumnNames = new Set(isPg

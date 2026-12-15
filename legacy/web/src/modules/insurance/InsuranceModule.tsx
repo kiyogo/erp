@@ -28,6 +28,7 @@ import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 import { collectionsApi, contractsApi, employeesApi, type ContractPayload, type EnterpriseEmployee } from '../../api/endpoints';
 import { dataService, type PayrollRecord } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 
 export interface InsuranceLaborItem {
   key: string;
@@ -131,9 +132,15 @@ export const InsuranceModule: React.FC = () => {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedLabor, setSelectedLabor] = useState<InsuranceLaborItem | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  useDomainEventInvalidation(['payroll.disbursed', 'recruitment.transferred_to_employee'], () => {
+    setReloadTick((t) => t + 1);
+  });
 
   useEffect(() => {
     const loadInsuranceData = async () => {
+      void reloadTick;
       try {
         const [employeeRes, contractRes, payrollRes] = await Promise.all([
           employeesApi.getAll(),
@@ -299,7 +306,7 @@ export const InsuranceModule: React.FC = () => {
             <div>
               <h1 className="kiyovn-overview-title">Tổng quan bảo hiểm xã hội</h1>
               <div className="kiyovn-overview-subtitle">
-                Theo dõi lao động tham gia BHXH, BHYT, BHTN và đối soát thông báo C12-TS kỳ {currentContribution?.period || 'hiện tại'}
+                Theo dõi lao động tham gia BHXH, BHYT, BHTN và đối soát thông báo C12-TS kỳ {currentContribution?.period || 'hiện tại'} · Tách riêng BHXH 25,5% (DN 17,5%, NLĐ 8%), BHYT 4,5% (DN 3%, NLĐ 1,5%), BHTN 2% (DN 1%, NLĐ 1%) và KPCĐ 2% phần doanh nghiệp
               </div>
             </div>
             <div className="kiyovn-overview-actions">

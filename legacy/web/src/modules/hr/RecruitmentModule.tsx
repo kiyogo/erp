@@ -22,7 +22,8 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Progress, Drawer, Checkbox } from '../../custom-ui';
 import { useSearchParams } from 'react-router-dom';
-import { collectionsApi, filesApi } from '../../api/endpoints';
+import { collectionsApi, filesApi, recruitmentAtsApi } from '../../api/endpoints';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 import { dataService } from '../../services/dataService';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 
@@ -153,6 +154,36 @@ export const RecruitmentModule: React.FC = () => {
   const [editingCandidate, setEditingCandidate] = useState<RecruitmentCandidate | null>(null);
   const [candidateForm] = Form.useForm();
   const [cvFile, setCvFile] = useState<File | null>(null);
+  const [atsOpen, setAtsOpen] = useState(false);
+  const [atsConnections, setAtsConnections] = useState<any[]>([]);
+  const [atsLogs, setAtsLogs] = useState<any[]>([]);
+  const [atsLoading, setAtsLoading] = useState(false);
+  const [transferCandidate, setTransferCandidate] = useState<RecruitmentCandidate | null>(null);
+  const [transferJoinDate, setTransferJoinDate] = useState(() => localDateKey(new Date()));
+  const [transferSaving, setTransferSaving] = useState(false);
+
+  const loadAtsData = async () => {
+    setAtsLoading(true);
+    try {
+      const res = await recruitmentAtsApi.listConnections();
+      const list = res.data?.data || [];
+      setAtsConnections(list);
+      if (list[0]?.id) {
+        const logRes = await recruitmentAtsApi.listLogs(list[0].id);
+        setAtsLogs(logRes.data?.data || []);
+      } else {
+        setAtsLogs([]);
+      }
+    } catch {
+      setAtsConnections([]);
+    } finally {
+      setAtsLoading(false);
+    }
+  };
+
+  useDomainEventInvalidation(['recruitment.ats_synced', 'recruitment.transferred_to_employee'], () => {
+    void loadData();
+  });
   const [candidateStatus, setCandidateStatus] = useState<RecruitmentStage>('applied');
   const metrics = useMemo(() => recruitmentMetrics(candidates), [candidates]);
   const jobs = useMemo(() => data.map(job => {
@@ -515,7 +546,7 @@ export const RecruitmentModule: React.FC = () => {
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Nhân sự đã tuyển &amp; Nhận việc</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Nhân sự đã tuyển và Nhận việc</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {totalHired} Ứng viên đỗ
           </div>
@@ -565,6 +596,10 @@ export const RecruitmentModule: React.FC = () => {
 
           <Button icon={<CalendarOutlined />} onClick={openInterviewCalendar} disabled={loading || !!loadError}>
             Lịch phỏng vấn
+          </Button>
+
+          <Button onClick={() => { setAtsOpen(true); void loadAtsData(); }} disabled={loading || !!loadError}>
+            Kết nối ATS
           </Button>
 
           <Button icon={<UsergroupAddOutlined />} onClick={() => setTalentPoolOpen(true)} disabled={loading || !!loadError}>
@@ -835,8 +870,126 @@ export const RecruitmentModule: React.FC = () => {
             {editingCandidate?.cvFileId && <Button onClick={() => void downloadCv(editingCandidate)}>Tải CV hiện tại: {editingCandidate.cvFileName}</Button>}
           </div>
           {editingCandidate?.history?.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>Lịch sử: {editingCandidate.history.map(item => `${recruitmentStages.find(stage => stage.value === item.status)?.label || item.status} (${new Date(item.at).toLocaleString('vi-VN')})`).join(' - ')}</div>}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button disabled={saving} onClick={() => setCandidateModalOpen(false)}>Hủy</Button><Button type="primary" htmlType="submit" loading={saving}>Lưu hồ sơ</Button></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div>
+              {editingCandidate?.status === 'hired' && !(editingCandidate as any).transferredEmployeeId && (
+                <Button onClick={() => { setTransferCandidate(editingCandidate); setTransferJoinDate(editingCandidate.hiredDate || localDateKey(new Date())); }}>
+                  Chuyển sang Nhân sự
+                </Button>
+              )}
+              {(editingCandidate as any)?.transferredEmployeeCode && (
+                <Tag color="green">Đã chuyển nhân sự: {(editingCandidate as any).transferredEmployeeCode}</Tag>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}><Button disabled={saving} onClick={() => setCandidateModalOpen(false)}>Hủy</Button><Button type="primary" htmlType="submit" loading={saving}>Lưu hồ sơ</Button></div>
+          </div>
         </Form>
+      </Modal>
+
+      <Modal title="Kết nối ATS và đồng bộ CV" open={atsOpen} onCancel={() => setAtsOpen(false)} footer={null} width={780}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chế độ Mock dùng dữ liệu giả lập cục bộ phục vụ kiểm thử, không kết nối máy chủ ngoài.</span>
+          <Button
+            type="primary"
+            onClick={async () => {
+              try {
+                await recruitmentAtsApi.createConnection({ providerCode: 'mock_ats', providerName: 'Bộ giả lập ATS cục bộ (Mock)', mode: 'mock', defaultJobKey: data[0]?.key || '' });
+                message.success('Đã thêm kết nối ATS giả lập (Mock).');
+                void loadAtsData();
+              } catch (err: any) {
+                message.error(err?.response?.data?.message || 'Không tạo được kết nối ATS.');
+              }
+            }}
+          >
+            Tạo adapter Mock
+          </Button>
+        </div>
+        <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
+          {atsConnections.length === 0 && !atsLoading && (
+            <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có cấu hình kết nối ATS nào.</div>
+          )}
+          {atsConnections.map((conn) => (
+            <div key={conn.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 12px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
+              <div>
+                <div style={{ fontSize: 13.5 }}>{conn.providerName} <Tag color={conn.mode === 'mock' ? 'orange' : 'blue'}>{conn.mode}</Tag></div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Cursor: {conn.syncCursor || '0'} · Lần cuối: {conn.lastSyncAt || 'Chưa đồng bộ'}</div>
+              </div>
+              <Button
+                onClick={async () => {
+                  try {
+                    const res = await recruitmentAtsApi.syncConnection(conn.id);
+                    message.success(`Đồng bộ xong (${res.data?.data?.mode}): nhập ${res.data?.data?.importedCount || 0} hồ sơ, bỏ qua trùng ${res.data?.data?.duplicateCount || 0}.`);
+                    void loadAtsData();
+                    void loadData();
+                  } catch (err: any) {
+                    message.error(err?.response?.data?.message || 'Đồng bộ ATS thất bại.');
+                  }
+                }}
+              >
+                Đồng bộ ngay
+              </Button>
+            </div>
+          ))}
+        </div>
+        {atsLogs.length > 0 && (
+          <div style={{ display: 'grid', gap: 6 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Nhật ký đồng bộ gần nhất</div>
+            {atsLogs.slice(0, 6).map((log) => (
+              <div key={log.id} style={{ fontSize: 12.5, padding: '6px 10px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6 }}>
+                {log.createdAt} · Chế độ {log.mode} · Trạng thái {log.status} · Nhập {log.importedCount} · Trùng {log.duplicateCount} · Cursor {log.cursorBefore || '0'} -&gt; {log.cursorAfter || '0'}
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        title="Chuyển ứng viên sang hồ sơ nhân sự"
+        open={Boolean(transferCandidate)}
+        onCancel={() => { if (!transferSaving) setTransferCandidate(null); }}
+        okText="Xác nhận chuyển nhân sự"
+        cancelText="Hủy"
+        confirmLoading={transferSaving}
+        onOk={async () => {
+          if (!transferCandidate) return;
+          setTransferSaving(true);
+          try {
+            const job = data.find((j) => j.key === transferCandidate.jobKey);
+            const res = await recruitmentAtsApi.transferToEmployee(transferCandidate.key, {
+              fullName: transferCandidate.name,
+              email: transferCandidate.email,
+              phone: transferCandidate.phone,
+              department: job?.department || '',
+              position: job?.title || '',
+              joinDate: transferJoinDate,
+              salaryBase: transferCandidate.offerSalary || 0,
+            });
+            const created = res.data?.data;
+            message.success(`Đã chuyển sang nhân sự (${created?.employeeCode})${created?.effectiveAccessDeferred ? '. Tài khoản chờ kích hoạt đúng ngày nhận việc.' : '.'}`);
+            setTransferCandidate(null);
+            setCandidateModalOpen(false);
+            void loadData();
+          } catch (err: any) {
+            message.error(err?.response?.data?.message || 'Không chuyển được sang nhân sự.');
+          } finally {
+            setTransferSaving(false);
+          }
+        }}
+        width={520}
+      >
+        {transferCandidate && (
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div>Ứng viên: {transferCandidate.name} ({transferCandidate.email})</div>
+            <div>Lương đề nghị: {(transferCandidate.offerSalary || 0).toLocaleString('vi-VN')} ₫</div>
+            <label>
+              Ngày hiệu lực nhận việc
+              <Input type="date" value={transferJoinDate} onChange={(e: any) => setTransferJoinDate(e.target.value)} />
+            </label>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+              Nếu ngày nhận việc nằm ở tương lai, hệ thống tự giữ tài khoản ở trạng thái Chờ nhận việc để không cấp quyền hoặc tính lương sớm.
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

@@ -49,7 +49,18 @@ import { holidayOverrides, holidaysOf, isHoliday, isWeeklyRestDay, setHolidayOve
 import { monthCalendar, overtimeBreakdown } from './timesheetRules.mjs';
 import { DECLARATION_LABELS, buildPitDeclaration, declarationPeriod } from './pitDeclarationRules.mjs';
 import { buildForeignWorkerReport, foreignContractProblem, immigrationExpiries, isForeignNationality, permitExpiryDate, taxResidency, workPermitProblem } from './foreignWorkerRules.mjs';
-import { ADJUST_TYPES, REGIME_TYPES, adjustmentSalaryCheck, normalizeInsuranceMonth, regimeDaysProblem } from './insuranceRules.mjs';
+import { ADJUST_TYPES, REGIME_TYPES, adjustmentSalaryCheck, normalizeInsuranceMonth, regimeDaysProblem, validateInsuranceIntervals } from './insuranceRules.mjs';
+import {
+  findDuplicateApplicantSignals,
+  upsertApplicantMaster,
+  purgeApplicantPrivacy,
+  checkInterviewConflicts,
+  createAtsConnection,
+  listAtsConnections,
+  listAtsSyncLogs,
+  syncAtsConnection,
+  transferHiredCandidateToEmployee,
+} from './recruitmentAtsEngine.mjs';
 import { COUNTERPARTY_TYPES, loanRateProblem, loanWarnings, shareholderProblem, shareholderWarnings } from './loanEquityRules.mjs';
 import { dependentClaimConflict, identityProblems, normalizeFamilyMembers } from './employeeRules.mjs';
 import { ARCHIVE_SECURITY_LEVELS, ARCHIVE_URGENCY_LEVELS, archiveDateIssues, docNumberWarnings, secretDocumentWarnings } from './documentRules.mjs';
@@ -5956,6 +5967,19 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     }
     try { record = normalizeAdvance(record, current, { today: todayInVietnam() }); } catch (error) { throw new HttpError(422, error.message); }
   }
+  // Hồ sơ tham gia BHXH theo employeeId: cấm chồng lấn khoảng hiệu lực cho cùng một nhân viên.
+  if (scope === 'insurance_labor') {
+    const startVal = String(record.effectiveFrom || record.startDate || '').slice(0, 10);
+    if (startVal) {
+      const existingLabor = (await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'insurance_labor'").all())
+        .map((row) => ({ key: row.record_key, ...parseJsonObject(row.payload_json) }));
+      const intervalCheck = validateInsuranceIntervals(existingLabor, {
+        ...record,
+        key: String(current?.key ?? record.key ?? recordKey),
+      });
+      if (!intervalCheck.valid) throw new HttpError(409, intervalCheck.error, 'INSURANCE_INTERVAL_OVERLAP');
+    }
+  }
   // Hồ sơ bảo hiểm (insuranceRules.mjs): gắn nhân viên thật, mức lương đóng theo lương tối thiểu vùng và trần, số ngày hưởng chế độ.
   if (scope === 'insurance_adjustments' || scope === 'insurance_regimes') {
     if (!current || record.employeeId) {
@@ -6056,7 +6080,31 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       requiredIsoDate(date.slice(0, 10), 'Ngày phỏng vấn');
       if (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(date)) throw new HttpError(422, 'Thời gian phỏng vấn không hợp lệ.');
       if (date.slice(0, 10) < record.appliedAt) throw new HttpError(422, 'Ngày phỏng vấn không được trước ngày ứng tuyển.');
+      const conflictCheck = await checkInterviewConflicts(db, {
+        interviewAt: date,
+        durationMinutes: Number(record.interviewDurationMinutes) || 60,
+        roomName: String(record.interviewRoom || ''),
+        interviewer: String(record.interviewer || ''),
+        excludeCandidateKey: recordKey,
+      });
+      if (conflictCheck.hasConflict) {
+        throw new HttpError(409, conflictCheck.conflicts.map((c) => c.message).join(' '), 'INTERVIEW_CONFLICT', { conflicts: conflictCheck.conflicts });
+      }
     }
+    const { applicant, duplicateSignals } = await upsertApplicantMaster(db, {
+      applicantId: record.applicantId || current?.applicantId || '',
+      fullName: record.name,
+      email: record.email,
+      phone: record.phone,
+      cccd: record.cccd || '',
+      skills: Array.isArray(record.skills) ? record.skills : [],
+      experienceSummary: record.experienceSummary || '',
+      educationSummary: record.educationSummary || '',
+      consentBasis: record.dataConsent ? 'Ứng viên đồng ý xử lý dữ liệu xét tuyển' : '',
+      consentAt: record.dataConsentAt || '',
+    });
+    record.applicantId = applicant.id;
+    record.duplicateSignals = duplicateSignals;
     for (const field of ['offerDate', 'hiredDate']) {
       if (record[field]) { record[field] = requiredIsoDate(record[field], 'Ngày tuyển dụng'); if (record[field] < record.appliedAt) throw new HttpError(422, 'Ngày tuyển dụng không được trước ngày ứng tuyển.'); }
     }
@@ -20020,6 +20068,19 @@ async function handleRequest(request, response) {
     }
   }
 
+  if (request.method === 'GET' && resource === '/finance/payroll/legal-parameters') {
+    await requireUser(request);
+    const period = String(url.searchParams.get('period') || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).format(new Date()));
+    const region = String(url.searchParams.get('region') || 'I');
+    try {
+      const params = payrollParameters(period, region);
+      sendJson(response, 200, { data: params });
+    } catch (error) {
+      throw new HttpError(422, error.message);
+    }
+    return;
+  }
+
   if (request.method === 'GET' && resource === '/finance/payroll/posted-periods') {
     await requireAdmin(request);
     const rows = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_payroll_postings' ORDER BY record_key").all();
@@ -20049,7 +20110,7 @@ async function handleRequest(request, response) {
       const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'payroll' AND record_key = ? ORDER BY updated_at DESC LIMIT 1").get(payrollKey);
       if (!row) throw new HttpError(404, 'Không tìm thấy phiếu lương.');
       const payroll = publicCollectionRecord(row);
-      if (payroll.status !== 'Chưa chi trả') throw new HttpError(409, 'Chỉ có thể chi trả phiếu lương đang ở trạng thái chưa chi trả.');
+      if (!['Chưa chi trả', 'Chi trả một phần'].includes(payroll.status)) throw new HttpError(409, 'Chỉ có thể chi trả phiếu lương đang ở trạng thái chưa chi trả hoặc chi trả một phần.');
       const period = payrollMonth(payroll.month);
       if (!period) throw new HttpError(422, 'Phiếu lương chưa có kỳ lương hợp lệ.');
 
@@ -20067,24 +20128,35 @@ async function handleRequest(request, response) {
 
       const source = (await internalTransferAccounts()).find(account => account.key === sourceAccountId);
       if (!source || source.status !== 'Đang hoạt động') throw new HttpError(422, 'Tài khoản chi không tồn tại hoặc đã ngừng hoạt động.');
-      const amount = requiredAmount(payroll.netSalary, 'Số tiền thực lĩnh');
+      const netSalaryTotal = requiredAmount(payroll.netSalary, 'Số tiền thực lĩnh');
+      const alreadyPaid = Math.max(0, Math.round(Number(payroll.paidAmount || 0)));
+      const remainingBefore = Math.max(0, netSalaryTotal - alreadyPaid);
+      if (remainingBefore <= 0) throw new HttpError(409, 'Phiếu lương đã được chi trả đủ.');
+      const amount = input.amount !== undefined && input.amount !== null && input.amount !== ''
+        ? requiredAmount(input.amount, 'Số tiền chi trả đợt này')
+        : remainingBefore;
+      if (amount > remainingBefore) {
+        throw new HttpError(422, `Số tiền chi trả (${amount.toLocaleString('vi-VN')}đ) vượt số còn phải trả (${remainingBefore.toLocaleString('vi-VN')}đ).`);
+      }
       if (!Number.isSafeInteger(source.balance) || source.balance < amount) throw new HttpError(422, 'Số dư tài khoản chi không đủ.');
       await requireOpenLedgerPeriod(paymentDate, profile);
       if (await db.prepare("SELECT id FROM finance_cash_transactions WHERE reference = ? AND status <> 'Đã hủy' LIMIT 1").get(settlementReference)) {
         throw new HttpError(409, 'Mã giao dịch hoặc số chứng từ chi đã được ghi nhận.');
       }
 
-      const ledgerKey = `payroll:payout:${createHash('sha256').update(payroll.key).digest('hex')}`;
+      const prevDisbursements = Array.isArray(payroll.disbursements) ? payroll.disbursements : [];
+      const trancheIndex = prevDisbursements.length + 1;
+      const ledgerKey = `payroll:payout:${createHash('sha256').update(`${payroll.key}:${trancheIndex}:${settlementReference}`).digest('hex')}`;
       const transactionId = randomUUID();
       const transactionCode = `BL-${period.replace('/', '')}-CT-${transactionId.slice(0, 8).toUpperCase()}`;
       const salaryPayableAccount = profile.accountingRegime === 'TT132' ? 'TK 3311' : 'TK 334';
       const creditAccount = `TK ${ledgerCashAccount(profile, source.source)}`;
-      const journalLine = { description: `Chi lương ${period} - ${payroll.employeeName}`, debitAccount: salaryPayableAccount, creditAccount, amount };
+      const journalLine = { description: `Chi lương đợt ${trancheIndex} kỳ ${period} - ${payroll.employeeName}`, debitAccount: salaryPayableAccount, creditAccount, amount };
       const duplicateLedger = await db.prepare(`SELECT record_key FROM collection_records
         WHERE scope = 'finance_general_ledger'
           AND (record_key = ? OR json_extract(payload_json, '$.sourceReference') = ? OR LOWER(json_extract(payload_json, '$.voucherCode')) = LOWER(?))
         LIMIT 1`).get(ledgerKey, ledgerKey, transactionCode);
-      if (duplicateLedger) throw new HttpError(409, 'Phiếu lương đã có bút toán chi; cần đối chiếu trước khi thao tác lại.');
+      if (duplicateLedger) throw new HttpError(409, 'Phiếu lương đã có bút toán chi tương ứng; cần đối chiếu trước khi thao tác lại.');
 
       const timestamp = now();
       await db.prepare(`INSERT INTO finance_cash_transactions (
@@ -20093,14 +20165,14 @@ async function handleRequest(request, response) {
         counterparty_type, created_by, created_at, updated_at
       ) VALUES (?, ?, 'Chi', ?, 'Chi lương', ?, ?, ?, ?, 'Đã hoàn thành', ?, ?, ?, ?, ?, 'employee', ?, ?, ?)`)
         .run(transactionId, transactionCode, source.source, amount, paymentDate, payroll.employeeName, source.name,
-          `Chi lương kỳ ${period}; mã giao dịch: ${settlementReference}`.slice(0, 1_000), JSON.stringify([journalLine]), settlementReference,
+          `Chi lương đợt ${trancheIndex} kỳ ${period}; mã giao dịch: ${settlementReference}`.slice(0, 1_000), JSON.stringify([journalLine]), settlementReference,
           payroll.employeeCode || null, source.key, actor.id, timestamp, timestamp);
 
       const ledgerEntry = {
         key: ledgerKey,
         voucherCode: transactionCode,
         entryDate: paymentDate,
-        description: `Chi lương kỳ ${period} cho ${payroll.employeeName}`,
+        description: `Chi lương đợt ${trancheIndex} kỳ ${period} cho ${payroll.employeeName}`,
         debitAccount: salaryPayableAccount,
         creditAccount,
         amount,
@@ -20117,9 +20189,28 @@ async function handleRequest(request, response) {
         VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`)
         .run(randomUUID(), ledgerKey, actor.id, JSON.stringify(ledgerEntry), timestamp, timestamp);
 
+      const nextPaidAmount = alreadyPaid + amount;
+      const nextRemaining = Math.max(0, netSalaryTotal - nextPaidAmount);
+      const nextStatus = nextRemaining === 0 ? 'Đã chi trả' : 'Chi trả một phần';
+      const disbursementItem = {
+        tranche: trancheIndex,
+        amount,
+        paymentDate,
+        settlementReference,
+        sourceAccountId: source.key,
+        sourceAccount: source.name,
+        financeTransactionId: transactionId,
+        ledgerEntryKey: ledgerKey,
+        paidBy: actor.name,
+        paidById: actor.id,
+        paidAt: timestamp,
+      };
       const updatedPayroll = {
         ...payroll,
-        status: 'Đã chi trả',
+        status: nextStatus,
+        paidAmount: nextPaidAmount,
+        remainingAmount: nextRemaining,
+        disbursements: [...prevDisbursements, disbursementItem],
         paymentMethod: source.source === 'petty' ? 'Tiền mặt' : 'Tiền gửi',
         paymentDate,
         paymentReference: settlementReference,
@@ -20131,7 +20222,8 @@ async function handleRequest(request, response) {
         paidById: actor.id,
         paidAt: timestamp,
         history: [...(Array.isArray(payroll.history) ? payroll.history : []), {
-          action: 'Ghi nhận chi trả lương', status: 'Đã chi trả', actor: actor.name, actorId: actor.id,
+          action: nextRemaining === 0 ? 'Ghi nhận chi trả lương đủ' : `Ghi nhận chi trả lương đợt ${trancheIndex}`,
+          status: nextStatus, actor: actor.name, actorId: actor.id, amount,
           at: timestamp, reference: settlementReference, sourceAccount: source.name,
           financeTransactionId: transactionId, ledgerEntryKey: ledgerKey,
         }],
@@ -20139,10 +20231,22 @@ async function handleRequest(request, response) {
       const updated = await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ? AND payload_json = ?')
         .run(JSON.stringify(updatedPayroll), timestamp, row.id, row.payload_json);
       if (!updated.changes) throw new HttpError(409, 'Phiếu lương vừa được cập nhật ở nơi khác. Hãy tải lại danh sách.');
+      await db.prepare(`INSERT INTO document_links (
+        id, company_id, shop_id, source_type, source_id, target_type, target_id,
+        link_type, direction, allocated_amount, currency, fx_rate, allocated_amount_vnd,
+        status, confidence, reason, created_by, created_at, updated_at
+      ) VALUES (?, ?, '', 'finance_cash_transaction', ?, 'payroll_payslip', ?, 'payslip_disbursement', 'out', ?, 'VND', 1, ?, 'confirmed', 100, ?, ?, ?, ?)`)
+        .run(randomUUID(), String(profile.taxCode || ''), transactionId, payroll.key, amount, amount, `Chi lương đợt ${trancheIndex} kỳ ${period}`, actor.id, timestamp, timestamp);
       await recordAuditEvent(actor.id, 'disburse_payroll', 'finance_general_ledger', ledgerKey, {
-        period, employeeCode: payroll.employeeCode, amount, sourceAccountId: source.key, transactionId,
+        period, employeeCode: payroll.employeeCode, amount, trancheIndex, remainingAfter: nextRemaining, sourceAccountId: source.key, transactionId,
       });
       result = { payroll: updatedPayroll, transaction: publicCashTransaction(await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(transactionId)), ledgerEntry };
+    });
+    await emitDomainEvent(db, {
+      eventType: 'payroll.disbursed',
+      entityType: 'payroll_payslip',
+      entityId: payrollKey,
+      payload: { status: result.payroll.status, paidAmount: result.payroll.paidAmount, remainingAmount: result.payroll.remainingAmount },
     });
     sendJson(response, 201, result);
     return;
@@ -22542,6 +22646,98 @@ async function handleRequest(request, response) {
   }
 
   // Báo cáo tình hình sử dụng người lao động nước ngoài (foreignWorkerRules.mjs): người nước ngoài làm việc trong kỳ, giấy phép, hợp đồng, thống kê.
+  if (request.method === 'GET' && resource === '/hr/recruitment/applicants') {
+    await requireAdmin(request);
+    const rows = await db.prepare("SELECT * FROM hr_applicants WHERE purged_at = '' ORDER BY updated_at DESC").all();
+    sendJson(response, 200, {
+      data: rows.map((row) => ({
+        id: row.id,
+        fullName: row.full_name,
+        email: row.email,
+        phone: row.phone,
+        cccd: row.cccd,
+        skills: parseJsonObject(row.skills_json) || [],
+        experienceSummary: row.experience_summary,
+        educationSummary: row.education_summary,
+        consentBasis: row.consent_basis,
+        consentAt: row.consent_at,
+        retentionUntil: row.retention_until,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      })),
+    });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/hr/recruitment/applicants') {
+    await requireAdmin(request);
+    const body = await readJson(request);
+    const res = await upsertApplicantMaster(db, body);
+    sendJson(response, res.created ? 201 : 200, res);
+    return;
+  }
+
+  const purgeApplicantMatch = /^\/hr\/recruitment\/applicants\/([^/]+)\/purge$/.exec(resource);
+  if (request.method === 'POST' && purgeApplicantMatch) {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request);
+    const res = await purgeApplicantPrivacy(db, decodeURIComponent(purgeApplicantMatch[1]), { actor, reason: body.reason });
+    sendJson(response, 200, { data: res });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/hr/recruitment/interviews/check-conflict') {
+    await requireAdmin(request);
+    const body = await readJson(request);
+    const res = await checkInterviewConflicts(db, body);
+    sendJson(response, 200, { data: res });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/hr/recruitment/ats-connections') {
+    await requireAdmin(request);
+    sendJson(response, 200, { data: await listAtsConnections(db) });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/hr/recruitment/ats-connections') {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request);
+    const created = await createAtsConnection(db, body, actor);
+    sendJson(response, 201, { data: created });
+    return;
+  }
+
+  const syncAtsMatch = /^\/hr\/recruitment\/ats-connections\/([^/]+)\/sync$/.exec(resource);
+  if (request.method === 'POST' && syncAtsMatch) {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request);
+    const res = await syncAtsConnection(db, decodeURIComponent(syncAtsMatch[1]), {
+      actor,
+      triggerType: body.triggerType || 'manual',
+      mockItems: Array.isArray(body.mockItems) ? body.mockItems : null,
+    });
+    sendJson(response, 200, { data: res });
+    return;
+  }
+
+  const logsAtsMatch = /^\/hr\/recruitment\/ats-connections\/([^/]+)\/logs$/.exec(resource);
+  if (request.method === 'GET' && logsAtsMatch) {
+    await requireAdmin(request);
+    const logs = await listAtsSyncLogs(db, decodeURIComponent(logsAtsMatch[1]), Number(url.searchParams.get('limit') || 50));
+    sendJson(response, 200, { data: logs });
+    return;
+  }
+
+  const transferCandidateMatch = /^\/hr\/recruitment\/candidates\/([^/]+)\/transfer-to-employee$/.exec(resource);
+  if (request.method === 'POST' && transferCandidateMatch) {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request);
+    const res = await transferHiredCandidateToEmployee(db, decodeURIComponent(transferCandidateMatch[1]), body, { actor, hashPassword });
+    sendJson(response, 201, { data: res });
+    return;
+  }
+
   if (request.method === 'GET' && resource === '/hr/foreign-workers/report') {
     await requireAdmin(request);
     const rows = await db.prepare(`SELECT u.id, u.name, u.employee_code, p.position, p.join_date, p.employment_status, p.details_json FROM users u

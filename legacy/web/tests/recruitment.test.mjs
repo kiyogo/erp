@@ -14,6 +14,7 @@ const imports = {
   'react-router-dom': 'globalThis.__recruitmentTest.router',
   '../../api/endpoints': 'globalThis.__recruitmentTest.api',
   '../../services/dataService': 'globalThis.__recruitmentTest.services',
+  '../../services/domainEvents': 'globalThis.__recruitmentTest.services',
   '../../utils/fileExporter': 'globalThis.__recruitmentTest.exporter',
 };
 const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['"];?/g, (_, names, path) => {
@@ -88,7 +89,7 @@ test('recruitment saves real candidate records, preserves logical keys, exports 
   globalThis.__recruitmentTest = {
     react, ui, icons,
     router: { useSearchParams: () => [query, next => { query = next; }] },
-    services: { dataService: { refreshGenericData: async scope => scope === 'hr_job_openings' ? [job] : [], fetchOrgUnitsList: async () => [], fetchDropdownOptions: async () => [] } },
+    services: { useDomainEventInvalidation: () => {}, dataService: { refreshGenericData: async scope => scope === 'hr_job_openings' ? [job] : [], fetchOrgUnitsList: async () => [], fetchDropdownOptions: async () => [] } },
     api: {
       collectionsApi: {
         create: async (scope, record) => { if (failSave) throw new Error('offline'); writes.push({ scope, record: structuredClone(record) }); return { data: { record } }; },

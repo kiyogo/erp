@@ -50,3 +50,39 @@ export function regimeDaysProblem({ regimeType, leaveDays, childrenCount = 1, si
   if (regimeType === 'Ốm đau ngắn ngày' && sickDaysThisYear + leaveDays > SICK_DAYS_YEARLY_CEILING) return `Tổng ngày hưởng ốm đau trong năm vượt ${SICK_DAYS_YEARLY_CEILING} ngày (mức cao nhất khi đã đóng từ 30 năm).`;
   return '';
 }
+
+/**
+ * Kiểm tra khoảng thời gian hiệu lực tham gia BHXH của cùng một employeeId không được chồng lấn.
+ * Cho phép khoảng liền kề (ví dụ 2026-01-01..2026-06-30 và 2026-07-01..).
+ */
+export function validateInsuranceIntervals(existingIntervals, candidateInterval) {
+  const empId = String(candidateInterval?.employeeId || candidateInterval?.empCode || '').trim();
+  const start = String(candidateInterval?.effectiveFrom || candidateInterval?.startDate || '').slice(0, 10);
+  const end = String(candidateInterval?.effectiveTo || candidateInterval?.endDate || '').slice(0, 10) || '9999-12-31';
+  const currentKey = String(candidateInterval?.key || candidateInterval?.id || '').trim();
+  if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) {
+    return { valid: false, error: 'Ngày bắt đầu hiệu lực bảo hiểm phải có dạng YYYY-MM-DD.' };
+  }
+  if (end !== '9999-12-31' && (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start)) {
+    return { valid: false, error: 'Ngày kết thúc hiệu lực bảo hiểm không được trước ngày bắt đầu.' };
+  }
+  for (const item of (Array.isArray(existingIntervals) ? existingIntervals : [])) {
+    if (!item) continue;
+    const itemKey = String(item.key || item.id || '').trim();
+    if (currentKey && itemKey && itemKey === currentKey) continue;
+    const itemEmpId = String(item.employeeId || item.empCode || '').trim();
+    if (!empId || itemEmpId !== empId) continue;
+    if (String(item.status || '') === 'Đã hủy') continue;
+    const itemStart = String(item.effectiveFrom || item.startDate || '').slice(0, 10);
+    const itemEnd = String(item.effectiveTo || item.endDate || '').slice(0, 10) || '9999-12-31';
+    if (!itemStart) continue;
+    if (start <= itemEnd && itemStart <= end) {
+      return {
+        valid: false,
+        conflictKey: itemKey,
+        error: `Khoảng hiệu lực bảo hiểm (${start} đến ${end === '9999-12-31' ? 'hiện tại' : end}) bị chồng lấn với hồ sơ đã có (${itemStart} đến ${itemEnd === '9999-12-31' ? 'hiện tại' : itemEnd}).`,
+      };
+    }
+  }
+  return { valid: true, error: '' };
+}

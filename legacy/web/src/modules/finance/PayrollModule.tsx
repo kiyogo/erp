@@ -14,6 +14,7 @@ import { collectionsApi, employeesApi, EnterpriseEmployee, financeCashApi, finan
 import { computeTimesheetSnapshotFingerprint, fetchAllCollectionRows } from '../attendance/TimesheetBoardDialog';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { filterPayrollForMonth, normalizePayrollMonth, payrollBankRows, payrollReportRows } from './payrollExports';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 
 export const PayrollModule: React.FC = () => {
   const location = useLocation();
@@ -81,6 +82,22 @@ export const PayrollModule: React.FC = () => {
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustSnapshotId, setAdjustSnapshotId] = useState('');
   const [creatingAdjustment, setCreatingAdjustment] = useState(false);
+  const [legalParams, setLegalParams] = useState<any>(null);
+
+  useEffect(() => {
+    let active = true;
+    const periodParam = normalizePayrollMonth(selectedMonth);
+    payrollLedgerApi.legalParameters({ period: periodParam || undefined, region: calcRegion }).then((res) => {
+      if (active) setLegalParams(res.data?.data || null);
+    }).catch(() => {
+      if (active) setLegalParams(null);
+    });
+    return () => { active = false; };
+  }, [selectedMonth, calcRegion]);
+
+  useDomainEventInvalidation(['payroll.disbursed', 'link.confirmed', 'link.unlinked'], () => {
+    void payrollLedgerApi.postedPeriods().then((res) => setPostedPeriods(res.data?.periods || [])).catch(() => {});
+  });
 
   useEffect(() => {
     if (!sheetDialog) return;
@@ -796,6 +813,16 @@ export const PayrollModule: React.FC = () => {
         <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Kỳ lương:</span>
         <Select value={selectedMonth} onChange={(month) => { setSelectedMonth(month); setEmployerCharge(''); setInsuranceBreakdown({ employerSocial: '', employerHealth: '', employerUnemployment: '', employeeSocial: '', employeeHealth: '', employeeUnemployment: '' }); setInsuranceLoaded(false); setInsuranceAllocations({ '3383': '', '3384': '', '3385': '', '3386': '' }); setInsurancePaymentReference(''); }} options={availableMonths} style={{ width: 160 }} />
       </div>
+      {legalParams && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', fontSize: 12.5, color: 'var(--text-muted, #475569)', marginBottom: 12, padding: '8px 12px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, background: 'var(--bg-surface, #FFFFFF)' }}>
+          <span>Căn cứ kỳ {legalParams.period} (Vùng {legalParams.region}):</span>
+          <span>Lương tối thiểu vùng: {Number(legalParams.regionalMinimumWage || 0).toLocaleString('vi-VN')} ₫</span>
+          <span>Trần BHXH/BHYT: {Number(legalParams.socialHealthCap || 0).toLocaleString('vi-VN')} ₫</span>
+          <span>Trần BHTN: {Number(legalParams.unemploymentCap || 0).toLocaleString('vi-VN')} ₫</span>
+          <span>Giảm trừ bản thân: {Number(legalParams.pit?.personalDeduction || 0).toLocaleString('vi-VN')} ₫</span>
+          <span>KPCĐ 2% doanh nghiệp tách riêng, không trừ lương người lao động</span>
+        </div>
+      )}
       <Modal title="Thêm bảng lương" open={sheetDialog} onCancel={() => setSheetDialog(false)} onOk={async () => {
         if (!sheetName.trim() || selectedUnits.length === 0) { message.error('Nhập tên bảng lương và chọn ít nhất một đơn vị.'); return; }
         if (!sheetStartDate || !sheetEndDate || sheetEndDate < sheetStartDate) { message.error('Chọn khoảng ngày hợp lệ cho bảng lương.'); return; }

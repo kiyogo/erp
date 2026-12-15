@@ -17,6 +17,9 @@ const PIT_PARAMETER_SETS = [
       { upTo: Infinity, rate: 0.35 },
     ],
     basis: 'Luật Thuế TNCN 04/2007/QH12 (sửa đổi), Nghị quyết 954/2020/UBTVQH14',
+    officialUrl: 'https://vanban.chinhphu.vn/?pageid=27160&docid=200138',
+    clause: 'Điều 1 Nghị quyết 954/2020/UBTVQH14; Điều 22 Luật Thuế TNCN 04/2007/QH12',
+    scope: 'Cá nhân cư trú có thu nhập từ tiền lương, tiền công từ kỳ 07/2020 đến 12/2025',
   },
   {
     from: '2026-01',
@@ -27,25 +30,59 @@ const PIT_PARAMETER_SETS = [
       { upTo: 100_000_000, rate: 0.30 }, { upTo: Infinity, rate: 0.35 },
     ],
     basis: 'Luật Thuế TNCN 109/2025/QH15 (Điều 9), Nghị quyết 110/2025/UBTVQH15 (kỳ tính thuế 2026)',
+    officialUrl: 'https://vanban.chinhphu.vn',
+    clause: 'Điều 9 Luật Thuế TNCN 109/2025/QH15; Nghị quyết 110/2025/UBTVQH15',
+    scope: 'Cá nhân cư trú từ kỳ tính thuế 01/2026',
   },
 ];
 
 // Mức lương cơ sở. Mức tham chiếu của Luật BHXH 2024 bằng mức lương cơ sở khi chưa bãi bỏ lương cơ sở.
 const BASE_SALARY_SETS = [
-  { from: '2024-07', amount: 2_340_000, basis: 'Nghị định 73/2024/NĐ-CP' },
-  { from: '2026-07', amount: 2_530_000, basis: 'Nghị định 161/2026/NĐ-CP' },
+  {
+    from: '2024-07',
+    amount: 2_340_000,
+    basis: 'Nghị định 73/2024/NĐ-CP',
+    officialUrl: 'https://vanban.chinhphu.vn/?pageid=27160&docid=210506',
+    clause: 'Điều 3 Nghị định 73/2024/NĐ-CP; Điều 7 và Điều 31 Luật BHXH 41/2024/QH15',
+    scope: 'Mức lương cơ sở / mức tham chiếu tính trần 20 lần đóng BHXH, BHYT từ 01/07/2024',
+  },
+  {
+    from: '2026-07',
+    amount: 2_530_000,
+    basis: 'Nghị định 161/2026/NĐ-CP',
+    officialUrl: 'https://vanban.chinhphu.vn',
+    clause: 'Nghị định 161/2026/NĐ-CP; Điều 7 và Điều 31 Luật BHXH 41/2024/QH15',
+    scope: 'Mức tham chiếu tính trần 20 lần đóng BHXH, BHYT từ 01/07/2026',
+  },
 ];
 
 // Lương tối thiểu tháng theo vùng, dùng làm trần đóng bảo hiểm thất nghiệp (20 lần).
 const REGIONAL_MINIMUM_WAGE_SETS = [
-  { from: '2024-07', amounts: { I: 4_960_000, II: 4_410_000, III: 3_860_000, IV: 3_450_000 }, basis: 'Nghị định 74/2024/NĐ-CP' },
-  { from: '2026-01', amounts: { I: 5_310_000, II: 4_730_000, III: 4_140_000, IV: 3_700_000 }, basis: 'Nghị định 293/2025/NĐ-CP' },
+  {
+    from: '2024-07',
+    amounts: { I: 4_960_000, II: 4_410_000, III: 3_860_000, IV: 3_450_000 },
+    basis: 'Nghị định 74/2024/NĐ-CP',
+    officialUrl: 'https://vanban.chinhphu.vn/?pageid=27160&docid=210507',
+    clause: 'Điều 3 Nghị định 74/2024/NĐ-CP; Điều 58 Luật Việc làm',
+    scope: 'Lương tối thiểu vùng I-IV và trần 20 lần đóng BHTN từ 01/07/2024',
+  },
+  {
+    from: '2026-01',
+    amounts: { I: 5_310_000, II: 4_730_000, III: 4_140_000, IV: 3_700_000 },
+    basis: 'Nghị định 293/2025/NĐ-CP',
+    officialUrl: 'https://vanban.chinhphu.vn',
+    clause: 'Nghị định 293/2025/NĐ-CP; Điều 58 Luật Việc làm',
+    scope: 'Lương tối thiểu vùng I-IV và trần 20 lần đóng BHTN từ 01/01/2026',
+  },
 ];
 
 export const INSURANCE_RATES = {
   employee: { social: 0.08, health: 0.015, unemployment: 0.01 },
-  employer: { social: 0.175, health: 0.03, unemployment: 0.01 },
-  basis: 'Luật BHXH 41/2024/QH15, Luật BHYT, Luật Việc làm; tỷ lệ BHXH của doanh nghiệp gồm 0,5% tai nạn lao động, bệnh nghề nghiệp',
+  employer: { social: 0.175, health: 0.03, unemployment: 0.01, unionFee: 0.02 },
+  basis: 'Luật BHXH 41/2024/QH15, Luật BHYT, Luật Việc làm, Luật Công đoàn 50/2024/QH15; tỷ lệ BHXH của doanh nghiệp gồm 0,5% tai nạn lao động, bệnh nghề nghiệp; kinh phí công đoàn 2% chỉ tính chi phí doanh nghiệp, không trừ lương người lao động',
+  officialUrl: 'https://vanban.chinhphu.vn/?pageid=27160&docid=210617',
+  clause: 'Điều 32 và Điều 33 Luật BHXH 41/2024/QH15; Điều 29 Luật Công đoàn 50/2024/QH15',
+  scope: 'Người lao động làm việc theo hợp đồng lao động từ đủ 1 tháng trở lên',
 };
 
 export const INSURANCE_CAP_MULTIPLIER = 20;
@@ -81,6 +118,13 @@ export function payrollParameters(periodInput, region) {
     regionalMinimumWage: minimumWage.amounts[region],
     unemploymentCap: INSURANCE_CAP_MULTIPLIER * minimumWage.amounts[region],
     legalBasis: [pit.basis, baseSalary.basis, minimumWage.basis, INSURANCE_RATES.basis],
+    legalReferences: [
+      { key: 'pit', effectiveFrom: pit.from, basis: pit.basis, clause: pit.clause, scope: pit.scope, officialUrl: pit.officialUrl },
+      { key: 'reference_salary', effectiveFrom: baseSalary.from, basis: baseSalary.basis, clause: baseSalary.clause, scope: baseSalary.scope, officialUrl: baseSalary.officialUrl },
+      { key: 'regional_minimum_wage', effectiveFrom: minimumWage.from, basis: minimumWage.basis, clause: minimumWage.clause, scope: minimumWage.scope, officialUrl: minimumWage.officialUrl },
+      { key: 'insurance_rates', effectiveFrom: '2025-07', basis: INSURANCE_RATES.basis, clause: INSURANCE_RATES.clause, scope: INSURANCE_RATES.scope, officialUrl: INSURANCE_RATES.officialUrl },
+    ],
+    rates: INSURANCE_RATES,
   };
 }
 
@@ -226,32 +270,83 @@ export function calculatePayslip(input) {
     health: Math.round(socialBase * INSURANCE_RATES.employee.health),
     unemployment: Math.round(unemploymentBase * INSURANCE_RATES.employee.unemployment),
   };
+  const advanceDeduction = readAmount(input.advanceDeduction, 'Tạm ứng lương');
+  const otherDeduction = readAmount(input.otherDeduction, 'Khấu trừ khác');
+  const includeUnionFee = input.includeUnionFee === true;
   const employer = {
     social: Math.round(socialBase * INSURANCE_RATES.employer.social),
     health: Math.round(socialBase * INSURANCE_RATES.employer.health),
     unemployment: Math.round(unemploymentBase * INSURANCE_RATES.employer.unemployment),
+    unionFee: includeUnionFee ? Math.round(socialBase * INSURANCE_RATES.employer.unionFee) : 0,
   };
   const employeeInsurance = employee.social + employee.health + employee.unemployment;
   const employerInsurance = employer.social + employer.health + employer.unemployment;
+  const employerTotalCost = gross + employerInsurance + employer.unionFee;
 
   // Cá nhân không cư trú (residency = 'non_resident'): thuế 20% trên thu nhập chịu thuế từ tiền lương, không giảm trừ gia cảnh, bảo hiểm (Luật Thuế TNCN Điều 25).
   const nonResident = input.residency === 'non_resident';
   const familyDeduction = nonResident ? 0 : params.pit.personalDeduction + dependents * params.pit.dependentDeduction;
   const taxableIncome = nonResident ? Math.max(0, gross - exemptIncome) : Math.max(0, gross - exemptIncome - employeeInsurance - familyDeduction);
   const tax = nonResident ? Math.round(taxableIncome * 0.2) : progressiveTax(taxableIncome, params.pit.brackets);
+  const netSalary = gross - employeeInsurance - tax - advanceDeduction - otherDeduction;
   const warnings = [];
   if (insuranceSalary > 0 && insuranceSalary < params.regionalMinimumWage) {
     warnings.push(`Lương đóng bảo hiểm thấp hơn lương tối thiểu vùng ${params.region} (${params.regionalMinimumWage.toLocaleString('vi-VN')} đồng).`);
   }
   if (insuranceSalary === 0) warnings.push('Lương đóng bảo hiểm bằng 0, không phát sinh bảo hiểm bắt buộc.');
+  const formulaLines = [
+    { code: 'BASE', label: 'Lương cơ bản kỳ tính lương', category: 'income', formula: 'Theo hợp đồng lao động và ngày công hưởng lương', source: 'Hợp đồng / Bảng công đã khóa', amount: baseSalary },
+    { code: 'ALLOWANCE', label: 'Phụ cấp', category: 'income', formula: 'Tổng phụ cấp kỳ lương', source: 'Hồ sơ lương / Bảng tính', amount: allowance },
+    { code: 'BONUS', label: 'Thưởng và hoa hồng', category: 'income', formula: 'Thưởng + hoa hồng đã chốt trong kỳ', source: 'Khen thưởng / Hoa hồng', amount: bonus },
+    { code: 'OVERTIME', label: 'Tiền làm thêm và làm đêm', category: 'income', formula: 'Lương giờ x số giờ x tỷ lệ theo BLLĐ 2019 Điều 98', source: 'Bảng công đã khóa', amount: overtimePay },
+    { code: 'GROSS', label: 'Tổng thu nhập gộp (Gross)', category: 'income', formula: 'Lương cơ bản + Phụ cấp + Thưởng + Làm thêm', source: 'Tổng hợp thu nhập', amount: gross },
+    { code: 'EMP_BHXH', label: 'BHXH người lao động (8%)', category: 'employee_deduction', formula: `min(${insuranceSalary.toLocaleString('vi-VN')}, ${params.socialHealthCap.toLocaleString('vi-VN')}) x 8%`, source: 'Luật BHXH 41/2024/QH15', amount: employee.social },
+    { code: 'EMP_BHYT', label: 'BHYT người lao động (1,5%)', category: 'employee_deduction', formula: `min(${insuranceSalary.toLocaleString('vi-VN')}, ${params.socialHealthCap.toLocaleString('vi-VN')}) x 1,5%`, source: 'Luật BHYT', amount: employee.health },
+    { code: 'EMP_BHTN', label: 'BHTN người lao động (1%)', category: 'employee_deduction', formula: input.unemploymentInsured === false ? 'Không thuộc đối tượng BHTN (0đ)' : `min(${insuranceSalary.toLocaleString('vi-VN')}, ${params.unemploymentCap.toLocaleString('vi-VN')}) x 1%`, source: 'Luật Việc làm', amount: employee.unemployment },
+    { code: 'PIT', label: nonResident ? 'Thuế TNCN không cư trú (20%)' : 'Thuế TNCN lũy tiến từng phần', category: 'tax', formula: nonResident ? `(${gross.toLocaleString('vi-VN')} - ${exemptIncome.toLocaleString('vi-VN')}) x 20%` : `Thu nhập tính thuế ${taxableIncome.toLocaleString('vi-VN')}đ (giảm trừ ${familyDeduction.toLocaleString('vi-VN')}đ, ${dependents} NPT)`, source: params.pit.basis, amount: tax },
+    ...(advanceDeduction > 0 ? [{ code: 'ADVANCE', label: 'Khấu trừ tạm ứng lương', category: 'employee_deduction', formula: 'Theo phiếu tạm ứng đã duyệt', source: 'Sổ tạm ứng', amount: advanceDeduction }] : []),
+    ...(otherDeduction > 0 ? [{ code: 'OTHER_DED', label: 'Khấu trừ khác', category: 'employee_deduction', formula: 'Theo quyết định khấu trừ', source: 'Bảng lương', amount: otherDeduction }] : []),
+    { code: 'NET', label: 'Thực lĩnh (Net)', category: 'net', formula: 'Gross - BH NLĐ - Thuế TNCN - Tạm ứng - Khấu trừ khác', source: 'Phiếu lương', amount: netSalary },
+    { code: 'COMP_BHXH', label: 'BHXH doanh nghiệp (17,5%)', category: 'employer_cost', formula: `${socialBase.toLocaleString('vi-VN')} x 17,5% (không trừ lương NLĐ)`, source: 'Luật BHXH 41/2024/QH15', amount: employer.social },
+    { code: 'COMP_BHYT', label: 'BHYT doanh nghiệp (3%)', category: 'employer_cost', formula: `${socialBase.toLocaleString('vi-VN')} x 3% (không trừ lương NLĐ)`, source: 'Luật BHYT', amount: employer.health },
+    { code: 'COMP_BHTN', label: 'BHTN doanh nghiệp (1%)', category: 'employer_cost', formula: `${unemploymentBase.toLocaleString('vi-VN')} x 1% (không trừ lương NLĐ)`, source: 'Luật Việc làm', amount: employer.unemployment },
+    ...(includeUnionFee ? [{ code: 'COMP_KPCD', label: 'Kinh phí công đoàn doanh nghiệp (2%)', category: 'employer_cost', formula: `${socialBase.toLocaleString('vi-VN')} x 2% (không trừ lương NLĐ)`, source: 'Luật Công đoàn 50/2024/QH15', amount: employer.unionFee }] : []),
+  ];
   return {
     period: params.period, region: params.region, gross, baseSalary, allowance, bonus, overtimePay, exemptIncome,
     insuranceSalary, socialHealthBase: socialBase, unemploymentBase,
     employeeInsurance: { ...employee, total: employeeInsurance },
-    employerInsurance: { ...employer, total: employerInsurance },
+    employerInsurance: { ...employer, total: employerInsurance, totalWithUnion: employerInsurance + employer.unionFee },
+    employerTotalCost,
     dependents, familyDeduction, taxableIncome, tax, residency: nonResident ? 'non_resident' : 'resident',
+    advanceDeduction, otherDeduction,
     insuranceDeduction: employeeInsurance, taxDeduction: tax,
-    netSalary: gross - employeeInsurance - tax,
-    warnings, legalBasis: params.legalBasis,
+    netSalary,
+    formulaLines,
+    warnings, legalBasis: params.legalBasis, legalReferences: params.legalReferences,
+  };
+}
+
+export function validatePayrollReadiness({ period, region, employee, basis = 'fixed', timesheet = null }) {
+  const missingFields = [];
+  try {
+    normalizePeriod(period);
+  } catch {
+    missingFields.push('period');
+  }
+  if (!REGIONS.includes(String(region || ''))) missingFields.push('region');
+  if (!employee?.id && !employee?.employeeCode) missingFields.push('employeeId');
+  const baseSalary = Number(employee?.salaryBase ?? employee?.baseSalary ?? 0);
+  if (!Number.isFinite(baseSalary) || baseSalary <= 0) missingFields.push('baseSalary');
+  if (basis === 'attendance') {
+    if (!timesheet) missingFields.push('lockedTimesheet');
+    else if (timesheet.status !== 'Đã khóa công') missingFields.push('timesheetLockStatus');
+  }
+  return {
+    ready: missingFields.length === 0,
+    missingFields,
+    message: missingFields.length
+      ? `Thiếu yếu tố bắt buộc để chốt lương: ${missingFields.join(', ')}.`
+      : 'Đủ điều kiện tính và chốt lương.',
   };
 }
