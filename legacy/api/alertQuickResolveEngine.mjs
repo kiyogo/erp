@@ -322,7 +322,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
   if (['CASH_IN_WITHOUT_SALES_ORDER', 'EINVOICE_WITHOUT_SALES_ORDER', 'BANK_IN_WITHOUT_CASH_OR_ORDER', 'STOCK_MOVEMENT_WITHOUT_ORDER'].includes(code)) {
     const affectedItems = [];
     if (code === 'CASH_IN_WITHOUT_SALES_ORDER') {
-      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' ORDER BY transaction_date DESC LIMIT 25").all().catch(() => []);
+      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' ORDER BY transaction_date DESC LIMIT 100").all().catch(() => []);
       for (const c of rows) {
         const amt = toVndInt(c.amount);
         affectedItems.push({
@@ -341,7 +341,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
         });
       }
     } else if (code === 'EINVOICE_WITHOUT_SALES_ORDER') {
-      const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC LIMIT 25").all().catch(() => []);
+      const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC LIMIT 100").all().catch(() => []);
       for (const e of rows) {
         const buyer = safeJsonParse(e.buyer_json, {});
         const items = safeJsonParse(e.items_json, []);
@@ -363,7 +363,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
         });
       }
     } else if (code === 'BANK_IN_WITHOUT_CASH_OR_ORDER') {
-      const rows = await dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' ORDER BY transaction_date DESC LIMIT 25").all().catch(() => []);
+      const rows = await dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' ORDER BY transaction_date DESC LIMIT 100").all().catch(() => []);
       for (const b of rows) {
         const amt = toVndInt(b.amount);
         affectedItems.push({
@@ -417,7 +417,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
   if (['CASH_OUT_WITHOUT_PURCHASE_DOC', 'PURCHASE_REQUEST_WITHOUT_PO', 'PURCHASE_PURPOSE_MISSING'].includes(code)) {
     const affectedItems = [];
     if (code === 'PURCHASE_REQUEST_WITHOUT_PO') {
-      const prs = await dbConn.prepare("SELECT * FROM finance_documents WHERE document_type = 'purchase' AND LOWER(subtype) LIKE '%yêu cầu%' ORDER BY document_date DESC LIMIT 20").all().catch(() => []);
+      const prs = await dbConn.prepare("SELECT * FROM finance_documents WHERE document_type = 'purchase' AND LOWER(subtype) LIKE '%yêu cầu%' ORDER BY document_date DESC LIMIT 100").all().catch(() => []);
       for (const pr of prs) {
         affectedItems.push({
           id: `finance_document:${pr.id}`,
@@ -435,7 +435,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
         });
       }
     } else {
-      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy' ORDER BY transaction_date DESC LIMIT 25").all().catch(() => []);
+      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy' ORDER BY transaction_date DESC LIMIT 100").all().catch(() => []);
       for (const c of rows) {
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
@@ -493,7 +493,82 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
 
   // 5. Create Cash Voucher (Bank unclassified, eInvoice undetermined payment, AR/AP open/overdue, Platform netting)
   if (['BANK_INFLOW_UNCLASSIFIED', 'EINVOICE_UNDETERMINED_PAYMENT', 'AR_PARTIAL_OPEN', 'DEBT_OVERDUE', 'PLATFORM_NET_MISMATCH'].includes(code)) {
-    let init = {
+    const affectedItems = [];
+    const siblingAlerts = await dbConn.prepare("SELECT * FROM contextual_alerts WHERE alert_code = ? AND status = 'open' ORDER BY updated_at DESC LIMIT 100").all(code).catch(() => []);
+    const orderedSiblings = [
+      alertRow,
+      ...siblingAlerts.filter((s) => s.id !== alertRow.id),
+    ];
+    for (const sRow of orderedSiblings) {
+      let itemInit = {
+        type: 'Thu',
+        transactionDate: today,
+        amount: Math.max(1000, toVndInt(sRow.variance_amount || sRow.expected_amount || 0)),
+        counterparty: '',
+        paymentMethod: 'Chuyển khoản',
+        bankAccountId: '',
+        shopId: sRow.shop_id || '',
+        description: sRow.title,
+        sourceEntityType: sRow.entity_type,
+        sourceEntityId: sRow.entity_id,
+      };
+      let label = sRow.title;
+      if (sRow.entity_type === 'bank_transaction') {
+        const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(sRow.entity_id).catch(() => null);
+        if (b) {
+          const amt = Math.max(1, toVndInt(b.amount));
+          itemInit = {
+            ...itemInit,
+            type: String(b.transfer_type || 'in').toLowerCase() === 'out' ? 'Chi' : 'Thu',
+            transactionDate: String(b.transaction_date || today).slice(0, 10),
+            amount: amt,
+            counterparty: normalizeText(b.counterparty_name || 'Khách hàng chuyển khoản'),
+            bankAccountId: b.bank_account_id || '',
+            shopId: b.shop_id || '',
+            description: normalizeText(b.content || `Thu tiền từ sao kê ${b.reference_code || ''}`),
+          };
+          label = `${b.reference_code || b.id.slice(0, 8)} · ${amt.toLocaleString('vi-VN')} đ · ${itemInit.transactionDate} · ${String(b.content || '').slice(0, 48)}`;
+        }
+      } else if (sRow.entity_type === 'tax_hub_einvoice') {
+        const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(sRow.entity_id).catch(() => null);
+        if (e) {
+          const buyer = safeJsonParse(e.buyer_json, {});
+          const amt = Math.max(1, toVndInt(e.total_amount));
+          itemInit = {
+            ...itemInit,
+            type: 'Thu',
+            transactionDate: String(e.issued_date || today).slice(0, 10),
+            amount: amt,
+            counterparty: normalizeText(buyer.name || 'Khách lẻ'),
+            shopId: e.shop_id || '',
+            description: `Thu tiền hóa đơn ${e.invoice_number || e.reference_code}`,
+          };
+          label = `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code} · ${amt.toLocaleString('vi-VN')} đ · ${itemInit.counterparty}`;
+        }
+      } else if (sRow.entity_type === 'finance_document') {
+        const d = await dbConn.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(sRow.entity_id).catch(() => null);
+        if (d) {
+          const isPayable = d.document_type === 'purchase';
+          const rem = Math.max(1, toVndInt(d.amount) - toVndInt(d.paid_amount));
+          itemInit = {
+            ...itemInit,
+            type: isPayable ? 'Chi' : 'Thu',
+            transactionDate: today,
+            amount: rem,
+            counterparty: normalizeText(d.partner_name || ''),
+            shopId: d.shop_id || '',
+            description: `${isPayable ? 'Chi thanh toán' : 'Thu công nợ'} chứng từ ${d.code}`,
+          };
+          label = `${d.code} · ${rem.toLocaleString('vi-VN')} đ · ${itemInit.counterparty || 'Đối tác'}`;
+        }
+      }
+      affectedItems.push({
+        id: `${itemInit.sourceEntityType}:${itemInit.sourceEntityId}`,
+        label,
+        values: itemInit,
+      });
+    }
+    const init = affectedItems[0]?.values || {
       type: 'Thu',
       transactionDate: today,
       amount: Math.max(1000, toVndInt(alertRow.variance_amount || alertRow.expected_amount || 0)),
@@ -505,57 +580,14 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
       sourceEntityType: alertRow.entity_type,
       sourceEntityId: alertRow.entity_id,
     };
-    if (alertRow.entity_type === 'bank_transaction') {
-      const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(alertRow.entity_id).catch(() => null);
-      if (b) {
-        init = {
-          ...init,
-          type: String(b.transfer_type || 'in').toLowerCase() === 'out' ? 'Chi' : 'Thu',
-          transactionDate: String(b.transaction_date || today).slice(0, 10),
-          amount: Math.max(1, toVndInt(b.amount)),
-          counterparty: normalizeText(b.counterparty_name || 'Khách hàng chuyển khoản'),
-          bankAccountId: b.bank_account_id || '',
-          shopId: b.shop_id || '',
-          description: normalizeText(b.content || `Thu tiền từ sao kê ${b.reference_code || ''}`),
-        };
-      }
-    } else if (alertRow.entity_type === 'tax_hub_einvoice') {
-      const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(alertRow.entity_id).catch(() => null);
-      if (e) {
-        const buyer = safeJsonParse(e.buyer_json, {});
-        init = {
-          ...init,
-          type: 'Thu',
-          transactionDate: String(e.issued_date || today).slice(0, 10),
-          amount: Math.max(1, toVndInt(e.total_amount)),
-          counterparty: normalizeText(buyer.name || 'Khách lẻ'),
-          shopId: e.shop_id || '',
-          description: `Thu tiền hóa đơn ${e.invoice_number || e.reference_code}`,
-        };
-      }
-    } else if (alertRow.entity_type === 'finance_document') {
-      const d = await dbConn.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(alertRow.entity_id).catch(() => null);
-      if (d) {
-        const isPayable = d.document_type === 'purchase';
-        init = {
-          ...init,
-          type: isPayable ? 'Chi' : 'Thu',
-          transactionDate: today,
-          amount: Math.max(1, toVndInt(d.amount) - toVndInt(d.paid_amount)),
-          counterparty: normalizeText(d.partner_name || ''),
-          shopId: d.shop_id || '',
-          description: `${isPayable ? 'Chi thanh toán' : 'Thu công nợ'} chứng từ ${d.code}`,
-        };
-      }
-    }
     return {
       alert: baseAlert,
       dialogKind: 'create_cash_voucher',
       dialogTitle: init.type === 'Chi' ? 'Lập Phiếu chi thanh toán' : 'Lập Phiếu thu và đối chiếu chứng từ',
       submitLabel: init.type === 'Chi' ? 'Lưu Phiếu chi' : 'Lưu Phiếu thu',
-      hint: 'Số tiền, ngày và đối tượng đã được lấy tự động từ chứng từ phát sinh. Bạn có thể chỉnh sửa trước khi ghi sổ.',
+      hint: 'Chọn một hoặc nhiều chứng từ cùng loại trong danh sách bên trên để lập phiếu thu chi tự động và đối chiếu ngay trong một lần thao tác.',
       route: '/admin/finance/cash/transactions',
-      affectedItems: [],
+      affectedItems,
       initialValues: init,
       fields: [
         {
@@ -591,17 +623,38 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
   if (code === 'EINVOICE_GENERIC_ITEM_NAME' || code === 'EINVOICE_ISSUED_GENERIC_ITEM_NAME') {
     const { topItem } = await detectDominantRealItem(dbConn);
     const isDraft = code === 'EINVOICE_GENERIC_ITEM_NAME';
+    const affectedItems = [];
+    if (isDraft) {
+      const drafts = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('draft', 'failed') ORDER BY created_at DESC LIMIT 100").all().catch(() => []);
+      for (const inv of drafts) {
+        const items = safeJsonParse(inv.items_json, []);
+        const first = Array.isArray(items) && items[0] ? items[0] : {};
+        const curName = normalizeText(first.item_name || first.name || '');
+        if (!isGenericItemName(curName)) continue;
+        affectedItems.push({
+          id: inv.id,
+          label: `${inv.reference_code || inv.id.slice(0, 8)} · ${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ · "${curName || 'Trống'}"`,
+          values: {
+            entityId: inv.id,
+            itemName: topItem?.itemName || '',
+            itemCode: topItem?.itemCode || 'DV1',
+            unit: topItem?.unit || 'Lần',
+            vatRate: String(topItem?.vatRate ?? 10),
+          },
+        });
+      }
+    }
     return {
       alert: baseAlert,
       dialogKind: isDraft ? 'fix_einvoice_draft_item' : 'navigate_generic_issued',
       dialogTitle: isDraft ? 'Cập nhật tên hàng hóa trên bản nháp HĐĐT' : 'Rà soát thay thế hóa đơn tên mặc định',
-      submitLabel: isDraft ? 'Cập nhật bản nháp' : 'Mở danh sách đã lọc để thay thế',
+      submitLabel: isDraft ? 'Cập nhật bản nháp đã chọn' : 'Mở danh sách đã lọc để thay thế',
       hint: isDraft
-        ? 'Cập nhật ngay tên hàng hóa, đơn vị tính và thuế suất GTGT cho bản nháp trước khi phát hành CQT.'
+        ? 'Cập nhật ngay tên hàng hóa, đơn vị tính và thuế suất GTGT cho một hoặc toàn bộ bản nháp trước khi phát hành CQT.'
         : 'Hóa đơn đã cấp mã CQT cần thực hiện quy trình Thay thế hóa đơn điện tử. Bấm xác nhận để mở thẳng danh sách đã lọc đúng các hóa đơn cần thay thế.',
       route: '/admin/finance/e-invoice/list?status=generic_item',
-      affectedItems: [],
-      initialValues: {
+      affectedItems,
+      initialValues: affectedItems[0]?.values || {
         entityId: alertRow.entity_id,
         itemName: topItem?.itemName || '',
         itemCode: topItem?.itemCode || 'DV1',
@@ -752,7 +805,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
     const pMap = new Map(profiles.map((p) => [String(p.user_id), p]));
     const affectedItems = users
       .filter((u) => !normalizeText(pMap.get(String(u.id))?.department))
-      .slice(0, 30)
+      .slice(0, 100)
       .map((u) => {
         const p = pMap.get(String(u.id)) || {};
         return {
@@ -815,10 +868,11 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
         });
       }
     } else {
-      const contracts = await dbConn.prepare('SELECT * FROM contracts ORDER BY end_date ASC LIMIT 25').all().catch(() => []);
+      const contracts = await dbConn.prepare('SELECT * FROM contracts ORDER BY end_date ASC LIMIT 100').all().catch(() => []);
       for (const c of contracts) {
         const endDate = String(c.end_date || '').slice(0, 10);
         const st = normalizeText(c.status).toLowerCase();
+        if (st.includes('hủy') || st.includes('thanh lý') || st.includes('chấm dứt')) continue;
         const needsFix = st.includes('chờ ký') || (endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate) && endDate <= addDaysIso(today, 30));
         if (!needsFix) continue;
         affectedItems.push({
@@ -883,30 +937,66 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
     };
   }
 
-  // 11. Insurance unenrolled
+  // 11. Insurance unenrolled (grouped list of ALL active official employees not enrolled)
   if (code === 'BHXH_UNENROLLED_ACTIVE') {
-    const u = await dbConn.prepare('SELECT id, name, email, employee_code FROM users WHERE id = ? LIMIT 1').get(payload.employeeId || alertRow.entity_id).catch(() => null);
-    const p = u ? await dbConn.prepare('SELECT * FROM employee_profiles WHERE user_id = ? LIMIT 1').get(u.id).catch(() => null) : null;
+    const [users, profiles, insRows] = await Promise.all([
+      dbConn.prepare('SELECT id, name, email, employee_code FROM users WHERE is_active = 1 ORDER BY name ASC').all().catch(() => []),
+      dbConn.prepare('SELECT * FROM employee_profiles').all().catch(() => []),
+      dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'hr_insurance'").all().catch(() => []),
+    ]);
+    const pMap = new Map(profiles.map((p) => [String(p.user_id), p]));
+    const insuredIds = new Set();
+    for (const r of insRows) {
+      const p = safeJsonParse(r.payload_json, {});
+      const st = normalizeText(p.status).toLowerCase();
+      if (st.includes('giảm') || st.includes('dừng') || st.includes('nghỉ')) continue;
+      if (p.userId) insuredIds.add(String(p.userId));
+      if (p.employeeId) insuredIds.add(String(p.employeeId));
+    }
+    const affectedItems = users
+      .filter((u) => {
+        const ep = pMap.get(String(u.id));
+        if (!ep) return false;
+        const st = normalizeText(ep.employment_status).toLowerCase();
+        return st.includes('chính thức') && !insuredIds.has(String(u.id));
+      })
+      .slice(0, 100)
+      .map((u) => {
+        const ep = pMap.get(String(u.id)) || {};
+        return {
+          id: String(u.id),
+          label: `${u.employee_code || 'NV'} - ${u.name || u.email}${ep.department ? ` (${ep.department})` : ''}`,
+          values: {
+            employeeId: String(u.id),
+            employeeName: u.name || u.email,
+            employeeCode: u.employee_code || '',
+            department: ep.department || '',
+            startMonth: today.slice(0, 7),
+            salaryBase: Math.max(5000000, Number(ep.salary_base || 0)),
+            status: 'Đang tham gia',
+          },
+        };
+      });
     return {
       alert: baseAlert,
       dialogKind: 'enroll_insurance',
-      dialogTitle: 'Đăng ký tham gia Bảo hiểm xã hội',
+      dialogTitle: 'Đăng ký tham gia Bảo hiểm xã hội hàng loạt',
       submitLabel: 'Lưu hồ sơ BHXH',
-      hint: 'Tạo hồ sơ tham gia BHXH, BHYT, BHTN cho nhân sự chính thức đang hoạt động.',
+      hint: 'Chọn một hoặc nhiều nhân sự chính thức đang hoạt động để lập hồ sơ tham gia BHXH, BHYT, BHTN trong một lần thao tác.',
       route: '/admin/insurance/overview',
-      affectedItems: [],
-      initialValues: {
-        employeeId: u?.id || alertRow.entity_id,
-        employeeName: u?.name || alertRow.title,
-        employeeCode: u?.employee_code || '',
-        department: p?.department || '',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || {
+        employeeId: payload.employeeId || alertRow.entity_id,
+        employeeName: '',
+        employeeCode: '',
+        department: '',
         startMonth: today.slice(0, 7),
-        salaryBase: Number(p?.salary_base || 5000000),
+        salaryBase: 5000000,
         status: 'Đang tham gia',
       },
       fields: [
-        { name: 'employeeName', label: 'Nhân sự', type: 'text', required: true },
-        { name: 'employeeCode', label: 'Mã nhân viên', type: 'text' },
+        { name: 'employeeName', label: 'Nhân sự đang chọn', type: 'text', disabled: true },
+        { name: 'employeeCode', label: 'Mã nhân viên', type: 'text', disabled: true },
         { name: 'startMonth', label: 'Tháng bắt đầu đóng', type: 'text', required: true, placeholder: 'YYYY-MM' },
         { name: 'salaryBase', label: 'Mức lương đóng BHXH (VND)', type: 'number', required: true },
         {
@@ -1252,7 +1342,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
       dialogTitle: 'Tạo điểm sao lưu dữ liệu hệ thống',
       submitLabel: 'Tạo bản sao lưu ngay',
       hint: 'Ghi nhận điểm sao lưu mới cho hệ thống ERP để đảm bảo an toàn dữ liệu.',
-      route: '/admin/system/backup',
+      route: '/admin/backup',
       affectedItems: [],
       initialValues: {
         name: `Sao lưu định kỳ ${today}`,
@@ -1266,7 +1356,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
   }
 
   if (code === 'COMPANY_PROFILE_INCOMPLETE') {
-    const kv = await dbConn.prepare("SELECT value_json FROM kv_store WHERE key = 'company_profile' LIMIT 1").get().catch(() => null);
+    const kv = await dbConn.prepare("SELECT setting_value AS value_json FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
     const cur = kv ? safeJsonParse(kv.value_json, {}) : {};
     return {
       alert: baseAlert,
@@ -1274,7 +1364,7 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
       dialogTitle: 'Hoàn thiện Thông tin pháp nhân Doanh nghiệp',
       submitLabel: 'Lưu thông tin doanh nghiệp',
       hint: 'Thông tin pháp nhân và mã số thuế được dùng chung trên toàn bộ hóa đơn điện tử, hợp đồng và tờ khai thuế.',
-      route: '/admin/system/settings',
+      route: '/admin/settings/system',
       affectedItems: [],
       initialValues: {
         companyName: cur.companyName || cur.name || '',
@@ -1476,6 +1566,425 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
     };
   }
 
+  // 19. Deep business & accounting audit alerts (J1..J11 + Documents & Digital Certs)
+  if (code === 'CASH_VOUCHER_PENDING_APPROVAL') {
+    const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status = 'Chờ duyệt' ORDER BY transaction_date DESC LIMIT 100").all().catch(() => []);
+    const affectedItems = rows.map((c) => ({
+      id: c.id,
+      label: `${c.code || c.id.slice(0, 8)} · ${c.transaction_type} ${toVndInt(c.amount).toLocaleString('vi-VN')} đ · ${String(c.transaction_date || '').slice(0, 10)} · ${c.counterparty || 'Đối tượng'}`,
+      values: {
+        cashId: c.id,
+        code: c.code || '',
+        decision: 'Đã hoàn thành',
+        note: 'Đã kiểm tra và duyệt ghi sổ',
+      },
+    }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'approve_cash_vouchers',
+      dialogTitle: 'Phê duyệt hàng loạt Phiếu thu chi chờ duyệt',
+      submitLabel: 'Áp dụng cho phiếu đã chọn',
+      hint: 'Đánh dấu chọn một hoặc toàn bộ phiếu thu chi đang Chờ duyệt để hoàn tất ghi sổ ngay trong một lần thao tác.',
+      route: '/admin/finance/cash/transactions',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { cashId: '', code: '', decision: 'Đã hoàn thành', note: '' },
+      fields: [
+        { name: 'code', label: 'Mã phiếu đang xem', type: 'text', disabled: true },
+        {
+          name: 'decision',
+          label: 'Trạng thái áp dụng',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'Đã hoàn thành', label: 'Phê duyệt (Đã hoàn thành)' },
+            { value: 'Đã hủy', label: 'Hủy phiếu' },
+          ],
+        },
+        { name: 'note', label: 'Ghi chú phê duyệt', type: 'text', span: 2 },
+      ],
+    };
+  }
+
+  if (code === 'CASH_DUPLICATE_VOUCHER_SUSPECT') {
+    const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status <> 'Đã hủy' ORDER BY transaction_date DESC LIMIT 1000").all().catch(() => []);
+    const buckets = new Map();
+    for (const c of rows) {
+      if (!c.counterparty || toVndInt(c.amount) < 100000) continue;
+      const key = `${String(c.transaction_date || '').slice(0, 10)}|${c.transaction_type}|${toVndInt(c.amount)}|${normalizeText(c.counterparty).toLowerCase()}`;
+      const arr = buckets.get(key) || [];
+      arr.push(c);
+      buckets.set(key, arr);
+    }
+    const affectedItems = [];
+    for (const arr of buckets.values()) {
+      if (arr.length <= 1) continue;
+      for (const c of arr.slice(1)) {
+        affectedItems.push({
+          id: c.id,
+          label: `Nghi trùng: ${c.code || c.id.slice(0, 8)} · ${c.transaction_type} ${toVndInt(c.amount).toLocaleString('vi-VN')} đ · ${String(c.transaction_date || '').slice(0, 10)} · ${c.counterparty}`,
+          values: { cashId: c.id, code: c.code || '', note: 'Hủy do trùng chứng từ thu chi' },
+        });
+      }
+    }
+    return {
+      alert: baseAlert,
+      dialogKind: 'cancel_duplicate_vouchers',
+      dialogTitle: 'Rà soát và hủy Phiếu thu chi bị ghi trùng',
+      submitLabel: 'Hủy các phiếu trùng đã chọn',
+      hint: 'Danh sách hiển thị các phiếu lặp lại cùng ngày, đối tượng và số tiền (bản gốc đầu tiên đã được giữ lại). Chọn các phiếu trùng cần hủy.',
+      route: '/admin/finance/cash/transactions',
+      affectedItems: affectedItems.slice(0, 100),
+      initialValues: affectedItems[0]?.values || { cashId: '', code: '', note: 'Hủy do trùng chứng từ thu chi' },
+      fields: [
+        { name: 'code', label: 'Mã phiếu đang xem', type: 'text', disabled: true },
+        { name: 'note', label: 'Lý do hủy phiếu trùng', type: 'text', required: true, span: 2 },
+      ],
+    };
+  }
+
+  if (code === 'EINVOICE_VAT_MATH_MISMATCH') {
+    const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC LIMIT 500").all().catch(() => []);
+    const affectedItems = [];
+    for (const e of rows) {
+      const sub = toVndInt(e.subtotal_amount);
+      const vat = toVndInt(e.vat_amount);
+      const tot = toVndInt(e.total_amount);
+      if (tot <= 0) continue;
+      const rate = Number(e.vat_rate || 0);
+      const expectedVat = rate > 0 ? Math.round(sub * rate / 100) : 0;
+      if (Math.abs((sub + vat) - tot) > 5 || (rate > 0 && Math.abs(expectedVat - vat) > 200)) {
+        affectedItems.push({
+          id: e.id,
+          label: `${e.invoice_number || e.reference_code} · Tổng ${tot.toLocaleString('vi-VN')} đ (Trước thuế ${sub.toLocaleString('vi-VN')} + VAT ${vat.toLocaleString('vi-VN')}) · ${e.status}`,
+          values: {
+            einvoiceId: e.id,
+            referenceCode: e.invoice_number || e.reference_code || '',
+            vatRate: String(rate || 10),
+          },
+        });
+      }
+    }
+    return {
+      alert: baseAlert,
+      dialogKind: 'fix_einvoice_vat_math',
+      dialogTitle: 'Tính lại tiền trước thuế và thuế GTGT hóa đơn',
+      submitLabel: 'Chuẩn hóa công thức thuế GTGT',
+      hint: 'Tính lại chính xác Tiền trước thuế và Tiền thuế GTGT theo Tổng thanh toán và Thuế suất cho các hóa đơn đã chọn.',
+      route: '/admin/finance/e-invoice/list',
+      affectedItems: affectedItems.slice(0, 100),
+      initialValues: affectedItems[0]?.values || { einvoiceId: '', referenceCode: '', vatRate: '10' },
+      fields: [
+        { name: 'referenceCode', label: 'Số hóa đơn / Mã tham chiếu', type: 'text', disabled: true },
+        {
+          name: 'vatRate',
+          label: 'Thuế suất GTGT áp dụng',
+          type: 'select',
+          required: true,
+          options: [
+            { value: '10', label: '10%' },
+            { value: '8', label: '8%' },
+            { value: '5', label: '5%' },
+            { value: '0', label: '0%' },
+          ],
+        },
+      ],
+    };
+  }
+
+  if (code === 'EINVOICE_FUTURE_DATE') {
+    const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC LIMIT 500").all().catch(() => []);
+    const affectedItems = rows
+      .filter((e) => {
+        const d = String(e.issued_date || '').slice(0, 10);
+        return Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d > today);
+      })
+      .slice(0, 100)
+      .map((e) => ({
+        id: e.id,
+        label: `HĐ ${e.invoice_number || e.reference_code} · Ngày lập ${String(e.issued_date || '').slice(0, 10)} · ${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ`,
+        values: { einvoiceId: e.id, referenceCode: e.invoice_number || e.reference_code || '', issuedDate: today },
+      }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'fix_einvoice_future_date',
+      dialogTitle: 'Điều chỉnh ngày lập hóa đơn vượt tương lai',
+      submitLabel: 'Cập nhật ngày lập hợp lệ',
+      hint: 'Chỉnh ngày lập về ngày hiện tại hoặc ngày phát sinh giao dịch thực tế.',
+      route: '/admin/finance/e-invoice/list',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { einvoiceId: '', referenceCode: '', issuedDate: today },
+      fields: [
+        { name: 'referenceCode', label: 'Số hóa đơn', type: 'text', disabled: true },
+        { name: 'issuedDate', label: 'Ngày lập hóa đơn hợp lệ', type: 'date', required: true },
+      ],
+    };
+  }
+
+  if (code === 'FINANCE_DOC_OVERPAID') {
+    const rows = await dbConn.prepare('SELECT * FROM finance_documents WHERE paid_amount > amount AND amount > 0 ORDER BY document_date DESC LIMIT 100').all().catch(() => []);
+    const affectedItems = rows.map((d) => ({
+      id: d.id,
+      label: `${d.code} · ${d.partner_name || 'Đối tác'} · Đã thu/chi ${toVndInt(d.paid_amount).toLocaleString('vi-VN')} / ${toVndInt(d.amount).toLocaleString('vi-VN')} đ`,
+      values: { docId: d.id, code: d.code, amount: toVndInt(d.amount), paidAmount: toVndInt(d.amount) },
+    }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'fix_overpaid_doc',
+      dialogTitle: 'Chuẩn hóa số tiền đã thanh toán trên chứng từ',
+      submitLabel: 'Cân bằng bằng giá trị chứng từ',
+      hint: 'Điều chỉnh số tiền đã thu/chi về đúng giá trị chứng từ gốc cho các chứng từ bị ghi vượt.',
+      route: '/admin/finance/sales/orders',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { docId: '', code: '', amount: 0, paidAmount: 0 },
+      fields: [
+        { name: 'code', label: 'Mã chứng từ', type: 'text', disabled: true },
+        { name: 'paidAmount', label: 'Số tiền thanh toán chuẩn (VND)', type: 'number', required: true },
+      ],
+    };
+  }
+
+  if (code === 'CONTRACT_INVALID_DATE_RANGE' || code === 'CONTRACT_ZERO_VALUE_ACTIVE') {
+    const allC = await dbConn.prepare('SELECT * FROM contracts ORDER BY created_at DESC LIMIT 200').all().catch(() => []);
+    const matched = code === 'CONTRACT_INVALID_DATE_RANGE'
+      ? allC.filter((c) => {
+          const s = String(c.start_date || '').slice(0, 10);
+          const e = String(c.end_date || '').slice(0, 10);
+          return Boolean(/^\d{4}-\d{2}-\d{2}$/.test(s) && /^\d{4}-\d{2}-\d{2}$/.test(e) && s > e);
+        })
+      : allC.filter((c) => {
+          const st = normalizeText(c.status).toLowerCase();
+          return st.includes('hiệu lực') && normalizeText(c.contract_category).toLowerCase() !== 'nda' && toVndInt(c.salary) <= 0 && toVndInt(c.contract_value) <= 0;
+        });
+    const affectedItems = matched.slice(0, 100).map((c) => ({
+      id: c.id,
+      label: `${c.code} · ${c.party_b_name || c.employee_name || ''} · ${c.start_date || ''} -> ${c.end_date || 'KTH'}`,
+      values: {
+        mode: 'update',
+        contractId: c.id,
+        code: c.code,
+        name: c.name,
+        employeeName: c.party_b_name || c.employee_name || '',
+        department: c.department || '',
+        startDate: String(c.start_date || today).slice(0, 10),
+        endDate: addDaysIso(String(c.start_date || today).slice(0, 10), 365),
+        salary: Math.max(5000000, toVndInt(c.salary || c.contract_value || 0)),
+        status: c.status || 'Còn hiệu lực',
+      },
+    }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'create_or_update_contract',
+      dialogTitle: code === 'CONTRACT_INVALID_DATE_RANGE' ? 'Sửa khoảng ngày hiệu lực Hợp đồng' : 'Bổ sung mức lương hoặc giá trị Hợp đồng',
+      submitLabel: 'Cập nhật Hợp đồng',
+      hint: 'Chỉnh sửa ngày bắt đầu, ngày kết thúc hoặc mức lương/giá trị hợp đồng để đồng bộ bảng lương và pháp lý.',
+      route: '/admin/hr/contracts',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { mode: 'update', contractId: '', code: '', name: '', employeeName: '', startDate: today, endDate: addDaysIso(today, 365), salary: 5000000, status: 'Còn hiệu lực' },
+      fields: [
+        { name: 'code', label: 'Số hợp đồng', type: 'text', disabled: true },
+        { name: 'employeeName', label: 'Người lao động / Đối tác', type: 'text', disabled: true },
+        { name: 'startDate', label: 'Ngày bắt đầu', type: 'date', required: true },
+        { name: 'endDate', label: 'Ngày kết thúc', type: 'date' },
+        { name: 'salary', label: 'Mức lương / Giá trị (VND)', type: 'number', required: true },
+        { name: 'status', label: 'Trạng thái', type: 'text' },
+      ],
+    };
+  }
+
+  if (code === 'EMPLOYEE_DUPLICATE_IDENTITY') {
+    const [users, profiles] = await Promise.all([
+      dbConn.prepare('SELECT id, name, email, employee_code FROM users').all().catch(() => []),
+      dbConn.prepare('SELECT * FROM employee_profiles').all().catch(() => []),
+    ]);
+    const uMap = new Map(users.map((u) => [String(u.id), u]));
+    const phoneBuckets = new Map();
+    for (const ep of profiles) {
+      const ph = String(ep.phone || '').replace(/\D/g, '');
+      if (ph.length < 9) continue;
+      const arr = phoneBuckets.get(ph) || [];
+      arr.push(ep);
+      phoneBuckets.set(ph, arr);
+    }
+    const affectedItems = [];
+    for (const [ph, arr] of phoneBuckets.entries()) {
+      if (arr.length <= 1) continue;
+      for (const ep of arr) {
+        const u = uMap.get(String(ep.user_id)) || {};
+        affectedItems.push({
+          id: String(ep.user_id),
+          label: `${u.employee_code || 'NV'} - ${u.name || u.email || ep.user_id} · SĐT trùng: ${ep.phone || ph}`,
+          values: { userId: String(ep.user_id), fullName: u.name || u.email || '', phone: ep.phone || '' },
+        });
+      }
+    }
+    return {
+      alert: baseAlert,
+      dialogKind: 'fix_duplicate_employee_phone',
+      dialogTitle: 'Cập nhật số điện thoại bị trùng giữa hồ sơ nhân sự',
+      submitLabel: 'Lưu số điện thoại mới',
+      hint: 'Chọn hồ sơ nhân sự bị nhập nhầm số điện thoại để sửa lại cho đúng từng người.',
+      route: '/admin/hr/employees',
+      affectedItems: affectedItems.slice(0, 100),
+      initialValues: affectedItems[0]?.values || { userId: '', fullName: '', phone: '' },
+      fields: [
+        { name: 'fullName', label: 'Nhân sự', type: 'text', disabled: true, span: 2 },
+        { name: 'phone', label: 'Số điện thoại mới', type: 'text', required: true, span: 2 },
+      ],
+    };
+  }
+
+  if (code === 'CRM_DEBT_EXCEEDS_CREDIT_LIMIT') {
+    const rows = await dbConn.prepare('SELECT * FROM crm_contacts WHERE credit_limit > 0 AND debt_balance > credit_limit ORDER BY debt_balance DESC LIMIT 100').all().catch(() => []);
+    const affectedItems = rows.map((c) => ({
+      id: c.id,
+      label: `${c.name} · Dư nợ ${toVndInt(c.debt_balance).toLocaleString('vi-VN')} đ / Hạn mức ${toVndInt(c.credit_limit).toLocaleString('vi-VN')} đ`,
+      values: { partnerId: c.id, name: c.name, creditLimit: toVndInt(c.debt_balance) },
+    }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'update_crm_credit_limit',
+      dialogTitle: 'Điều chỉnh Hạn mức công nợ Khách hàng',
+      submitLabel: 'Cập nhật Hạn mức tín dụng',
+      hint: 'Điều chỉnh hạn mức công nợ phù hợp hoặc kiểm tra thu hồi công nợ khách hàng quá hạn mức.',
+      route: '/admin/crm/customers',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { partnerId: '', name: '', creditLimit: 0 },
+      fields: [
+        { name: 'name', label: 'Khách hàng', type: 'text', disabled: true, span: 2 },
+        { name: 'creditLimit', label: 'Hạn mức tín dụng mới (VND)', type: 'number', required: true, span: 2 },
+      ],
+    };
+  }
+
+  if (code === 'ASSET_ZERO_USEFUL_LIFE') {
+    const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items') LIMIT 200").all().catch(() => []);
+    const affectedItems = rows
+      .filter((r) => {
+        const p = safeJsonParse(r.payload_json, {});
+        return toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0) >= 30000000 && Number(p.usefulLifeMonths ?? p.depreciationMonths ?? 0) <= 0;
+      })
+      .slice(0, 100)
+      .map((r) => {
+        const p = safeJsonParse(r.payload_json, {});
+        return {
+          id: `${r.scope}:${r.record_key}`,
+          label: `${p.code || r.record_key} · ${p.name || 'Tài sản cố định'} · Nguyên giá ${toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice).toLocaleString('vi-VN')} đ`,
+          values: { scope: r.scope, recordKey: r.record_key, assetName: p.name || r.record_key, usefulLifeMonths: 36 },
+        };
+      });
+    return {
+      alert: baseAlert,
+      dialogKind: 'update_asset_useful_life',
+      dialogTitle: 'Khai báo số tháng sử dụng hữu ích Tài sản cố định',
+      submitLabel: 'Lưu thời gian khấu hao',
+      hint: 'Thiết lập số tháng trích khấu hao (ví dụ 36 hoặc 60 tháng) theo Thông tư 45/2013/TT-BTC cho các tài sản đã chọn.',
+      route: '/admin/assets/depreciation',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { scope: 'finance_fixed_assets', recordKey: '', assetName: '', usefulLifeMonths: 36 },
+      fields: [
+        { name: 'assetName', label: 'Tài sản cố định', type: 'text', disabled: true, span: 2 },
+        { name: 'usefulLifeMonths', label: 'Thời gian khấu hao (tháng)', type: 'number', required: true },
+      ],
+    };
+  }
+
+  if (code === 'GL_FUTURE_OR_MISSING_DATE') {
+    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' LIMIT 500").all().catch(() => []);
+    const affectedItems = rows
+      .filter((r) => {
+        const p = safeJsonParse(r.payload_json, {});
+        const d = String(p.entryDate || p.date || '').slice(0, 10);
+        return !d || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today;
+      })
+      .slice(0, 100)
+      .map((r) => {
+        const p = safeJsonParse(r.payload_json, {});
+        return {
+          id: r.record_key,
+          label: `${p.voucherCode || r.record_key} · Nợ ${p.debitAccount || '?'} / Có ${p.creditAccount || '?'} · Ngày cũ: ${p.entryDate || p.date || 'Trống'}`,
+          values: { recordKey: r.record_key, voucherCode: p.voucherCode || r.record_key, entryDate: today },
+        };
+      });
+    return {
+      alert: baseAlert,
+      dialogKind: 'fix_gl_entry_date',
+      dialogTitle: 'Cập nhật ngày hạch toán cho bút toán Sổ cái',
+      submitLabel: 'Áp dụng ngày hạch toán',
+      hint: 'Điều chỉnh ngày hạch toán hợp lệ cho một hoặc nhiều bút toán Sổ cái bị thiếu hoặc ghi sai ngày tương lai.',
+      route: '/admin/finance/general/other',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { recordKey: '', voucherCode: '', entryDate: today },
+      fields: [
+        { name: 'voucherCode', label: 'Số chứng từ', type: 'text', disabled: true },
+        { name: 'entryDate', label: 'Ngày hạch toán hợp lệ', type: 'date', required: true },
+      ],
+    };
+  }
+
+  if (code === 'DOCUMENT_PENDING_REVIEW') {
+    const rows = await dbConn.prepare('SELECT * FROM documents ORDER BY created_at DESC LIMIT 100').all().catch(() => []);
+    const affectedItems = rows
+      .filter((d) => {
+        const st = normalizeText(d.status).toLowerCase();
+        return st.includes('chờ') || st === 'pending' || st === 'draft' || st.includes('nháp');
+      })
+      .map((d) => ({
+        id: d.id,
+        label: `${d.code || d.id.slice(0, 8)} · ${d.title || 'Văn bản'} · ${d.status || 'Chờ duyệt'}`,
+        values: { docId: d.id, title: d.title || '', status: 'Đã ban hành' },
+      }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'approve_pending_documents',
+      dialogTitle: 'Phê duyệt và ban hành Văn bản hành chính',
+      submitLabel: 'Cập nhật trạng thái văn bản',
+      hint: 'Chọn một hoặc nhiều văn bản đang chờ duyệt để ban hành chính thức.',
+      route: '/admin/documents/overview',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { docId: '', title: '', status: 'Đã ban hành' },
+      fields: [
+        { name: 'title', label: 'Tiêu đề văn bản', type: 'text', disabled: true, span: 2 },
+        {
+          name: 'status',
+          label: 'Trạng thái mới',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'Đã ban hành', label: 'Đã ban hành' },
+            { value: 'Đã duyệt', label: 'Đã duyệt' },
+            { value: 'Từ chối', label: 'Từ chối' },
+          ],
+        },
+      ],
+    };
+  }
+
+  if (code === 'CERT_EXPIRED_OR_EXPIRING') {
+    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_digital_signatures' LIMIT 100").all().catch(() => []);
+    const affectedItems = rows.map((r) => {
+      const p = safeJsonParse(r.payload_json, {});
+      return {
+        id: r.record_key,
+        label: `${p.name || p.subject || r.record_key} · Hết hạn ${String(p.validTo || p.expiryDate || '').slice(0, 10) || 'Chưa rõ'}`,
+        values: { recordKey: r.record_key, certName: p.name || p.subject || r.record_key, validTo: addDaysIso(today, 365), status: 'Đang hoạt động' },
+      };
+    });
+    return {
+      alert: baseAlert,
+      dialogKind: 'update_digital_cert',
+      dialogTitle: 'Gia hạn thời hạn Chứng thư số',
+      submitLabel: 'Lưu gia hạn chứng thư số',
+      hint: 'Cập nhật ngày hết hạn mới sau khi đã gia hạn USB Token hoặc chữ ký số từ xa.',
+      route: '/admin/digital-signature/certificates',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { recordKey: '', certName: '', validTo: addDaysIso(today, 365), status: 'Đang hoạt động' },
+      fields: [
+        { name: 'certName', label: 'Chứng thư số', type: 'text', disabled: true, span: 2 },
+        { name: 'validTo', label: 'Ngày hết hạn mới', type: 'date', required: true },
+      ],
+    };
+  }
+
   return {
     alert: baseAlert,
     dialogKind: 'generic_resolve',
@@ -1511,6 +2020,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
   alertId,
   dialogKind = '',
   values = {},
+  selectedItemIds = [],
   actor = { id: 'system', name: 'Admin' },
   recordAuditEvent,
 } = {}) {
@@ -1521,6 +2031,9 @@ export async function executeAlertQuickResolve(dbConn = db, {
 
   const now = new Date().toISOString();
   const actorId = await resolveValidUserId(dbConn, actor?.id);
+  const batchIds = Array.isArray(selectedItemIds)
+    ? [...new Set(selectedItemIds.map((x) => normalizeText(x)).filter(Boolean))]
+    : [];
   let resultMessage = 'Đã xử lý cảnh báo thành công.';
   let affectedModules = ['alerts', alertRow.module_key, 'overviews'];
 
@@ -1566,27 +2079,44 @@ export async function executeAlertQuickResolve(dbConn = db, {
     affectedModules = ['alerts', 'shops', 'einvoices', 'bank', 'cash', 'sales', 'ledger', 'overviews'];
     resultMessage = `Đã tạo Nguồn thu ${code} - ${name}${values.autoAssignUnassigned === 'yes' ? ' và tự động gắn cho các chứng từ chưa có nguồn' : ''}.`;
   } else if (dialogKind === 'update_shop_item') {
-    const sid = normalizeText(values.shopId);
+    const targetShopIds = batchIds.length > 0 ? batchIds : (normalizeText(values.shopId) ? [normalizeText(values.shopId)] : []);
     const defaultItemName = normalizeText(values.defaultItemName);
-    if (!sid || !defaultItemName) throw createLinkError(422, 'Cần chọn Nguồn thu và nhập Tên hàng hóa, dịch vụ.');
+    if (targetShopIds.length === 0 || !defaultItemName) throw createLinkError(422, 'Cần chọn Nguồn thu và nhập Tên hàng hóa, dịch vụ.');
     const vatNum = Number.isFinite(Number(values.defaultVatRate)) ? Number(values.defaultVatRate) : 10;
-    await dbConn.prepare(`
-      UPDATE shop_sources
-      SET name = ?, org_unit_id = ?, org_unit_name = ?, default_item_name = ?, default_item_code = ?, default_unit = ?, default_vat_rate = ?, updated_at = ?
-      WHERE id = ?
-    `).run(
-      normalizeText(values.name),
-      normalizeText(values.orgUnitId),
-      normalizeText(values.orgUnitName),
-      defaultItemName,
-      normalizeText(values.defaultItemCode) || 'DV1',
-      normalizeText(values.defaultUnit) || 'Lần',
-      vatNum,
-      now,
-      sid,
-    );
+    for (const sid of targetShopIds) {
+      if (targetShopIds.length === 1 && normalizeText(values.name)) {
+        await dbConn.prepare(`
+          UPDATE shop_sources
+          SET name = ?, org_unit_id = ?, org_unit_name = ?, default_item_name = ?, default_item_code = ?, default_unit = ?, default_vat_rate = ?, updated_at = ?
+          WHERE id = ?
+        `).run(
+          normalizeText(values.name),
+          normalizeText(values.orgUnitId),
+          normalizeText(values.orgUnitName),
+          defaultItemName,
+          normalizeText(values.defaultItemCode) || 'DV1',
+          normalizeText(values.defaultUnit) || 'Lần',
+          vatNum,
+          now,
+          sid,
+        );
+      } else {
+        await dbConn.prepare(`
+          UPDATE shop_sources
+          SET default_item_name = ?, default_item_code = ?, default_unit = ?, default_vat_rate = ?, updated_at = ?
+          WHERE id = ?
+        `).run(
+          defaultItemName,
+          normalizeText(values.defaultItemCode) || 'DV1',
+          normalizeText(values.defaultUnit) || 'Lần',
+          vatNum,
+          now,
+          sid,
+        );
+      }
+    }
     affectedModules = ['alerts', 'shops', 'einvoices', 'cash', 'overviews'];
-    resultMessage = `Đã cập nhật mặt hàng "${defaultItemName}" cho Nguồn thu.`;
+    resultMessage = `Đã cập nhật mặt hàng "${defaultItemName}" cho ${targetShopIds.length} Nguồn thu.`;
   } else if (dialogKind === 'assign_shop_source') {
     const sid = normalizeText(values.shopId);
     if (!sid) throw createLinkError(422, 'Vui lòng chọn Nguồn thu.');
@@ -1604,136 +2134,244 @@ export async function executeAlertQuickResolve(dbConn = db, {
     resultMessage = 'Đã gắn Nguồn thu hàng loạt cho các chứng từ chưa có nguồn.';
   } else if (dialogKind === 'create_sales_order' || dialogKind === 'create_purchase_order') {
     const isSale = dialogKind === 'create_sales_order';
-    const docId = randomUUID();
-    const docCode = normalizeText(values.code) || `${isSale ? 'DBH' : 'DMH'}-${todayIsoVn().replace(/-/g, '')}-${shortToken()}`;
-    const docDate = normalizeText(values.docDate) || todayIsoVn();
-    const amount = Math.max(1, toVndInt(values.amount));
-    const partnerName = normalizeText(values.partnerName) || (isSale ? 'Khách lẻ' : 'Nhà cung cấp');
-    await dbConn.prepare(`
-      INSERT INTO finance_documents (
-        id, document_type, code, subtype, partner_name, description,
-        amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount,
-        shop_id, created_by, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã duyệt', '', 0, 0, ?, ?, ?, ?)
-    `).run(
-      docId,
-      isSale ? 'sale' : 'purchase',
-      docCode,
-      isSale ? 'Đơn đặt hàng' : 'Đơn mua hàng',
-      partnerName,
-      normalizeText(values.description),
-      amount,
-      amount,
-      docDate,
-      docDate,
-      normalizeText(values.shopId),
-      actorId,
-      now,
-      now,
-    );
-    const srcType = normalizeText(values.sourceEntityType);
-    const srcId = normalizeText(values.sourceEntityId);
-    if (srcType && srcId) {
-      await insertDocLink(dbConn, {
-        shopId: normalizeText(values.shopId),
-        direction: isSale ? 'in' : 'out',
-        sourceType: 'finance_document',
-        sourceId: docId,
-        targetType: srcType,
-        targetId: srcId,
-        linkType: isSale ? 'sales_order_settlement' : 'purchase_order_settlement',
-        allocatedAmount: amount,
-        note: `Liên kết tự động từ xử lý cảnh báo (${docCode})`,
+    const itemsToProcess = batchIds.length > 1 ? batchIds : [null];
+    let createdCount = 0;
+    let lastCode = '';
+    for (const itemKey of itemsToProcess) {
+      let srcType = normalizeText(values.sourceEntityType);
+      let srcId = normalizeText(values.sourceEntityId);
+      let docDate = normalizeText(values.docDate) || todayIsoVn();
+      let amount = Math.max(1, toVndInt(values.amount));
+      let partnerName = normalizeText(values.partnerName) || (isSale ? 'Khách lẻ' : 'Nhà cung cấp');
+      let shopIdVal = normalizeText(values.shopId);
+      let descVal = normalizeText(values.description);
+      let docCode = itemsToProcess.length === 1 && normalizeText(values.code)
+        ? normalizeText(values.code)
+        : `${isSale ? 'DBH' : 'DMH'}-${todayIsoVn().replace(/-/g, '')}-${shortToken()}`;
+
+      if (itemKey && itemKey.includes(':')) {
+        const sep = itemKey.indexOf(':');
+        srcType = itemKey.slice(0, sep);
+        srcId = itemKey.slice(sep + 1);
+        if (srcType === 'cash_transaction') {
+          const c = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+          if (!c) continue;
+          docDate = String(c.transaction_date || todayIsoVn()).slice(0, 10);
+          amount = Math.max(1, toVndInt(c.amount));
+          partnerName = normalizeText(c.counterparty || c.payer_name || (isSale ? 'Khách lẻ' : 'Nhà cung cấp'));
+          shopIdVal = c.shop_id || shopIdVal;
+          descVal = normalizeText(c.note || `${isSale ? 'Đơn bán hàng' : 'Đơn mua hàng'} đối ứng ${c.code || ''}`);
+        } else if (srcType === 'tax_hub_einvoice') {
+          const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+          if (!e) continue;
+          const buyer = safeJsonParse(e.buyer_json, {});
+          const eItems = safeJsonParse(e.items_json, []);
+          docDate = String(e.issued_date || todayIsoVn()).slice(0, 10);
+          amount = Math.max(1, toVndInt(e.total_amount));
+          partnerName = normalizeText(buyer.name || 'Khách lẻ');
+          shopIdVal = e.shop_id || shopIdVal;
+          descVal = normalizeText(eItems[0]?.item_name || eItems[0]?.name || `Đơn bán hàng hóa đơn ${e.invoice_number || e.reference_code}`);
+        } else if (srcType === 'bank_transaction') {
+          const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+          if (!b) continue;
+          docDate = String(b.transaction_date || todayIsoVn()).slice(0, 10);
+          amount = Math.max(1, toVndInt(b.amount));
+          partnerName = normalizeText(b.counterparty_name || 'Khách hàng chuyển khoản');
+          shopIdVal = b.shop_id || shopIdVal;
+          descVal = normalizeText(b.content || `Đơn bán hàng sao kê ${b.reference_code || ''}`);
+        } else if (srcType === 'finance_document') {
+          const d = await dbConn.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+          if (!d) continue;
+          docDate = String(d.document_date || todayIsoVn()).slice(0, 10);
+          amount = Math.max(1, toVndInt(d.amount));
+          partnerName = normalizeText(d.partner_name || 'Nhà cung cấp');
+          descVal = normalizeText(d.description || `Đơn mua hàng từ ${d.code}`);
+        }
+      }
+
+      const docId = randomUUID();
+      await dbConn.prepare(`
+        INSERT INTO finance_documents (
+          id, document_type, code, subtype, partner_name, description,
+          amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount,
+          shop_id, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã duyệt', '', 0, 0, ?, ?, ?, ?)
+      `).run(
+        docId,
+        isSale ? 'sale' : 'purchase',
+        docCode,
+        isSale ? 'Đơn đặt hàng' : 'Đơn mua hàng',
+        partnerName,
+        descVal,
+        amount,
+        amount,
+        docDate,
+        docDate,
+        shopIdVal,
         actorId,
         now,
-      });
-      if (!isSale && srcType === 'cash_transaction' && values.purpose) {
-        await dbConn.prepare('UPDATE finance_cash_transactions SET purchase_purpose = ?, updated_at = ? WHERE id = ?')
-          .run(normalizeText(values.purpose), now, srcId).catch(() => {});
+        now,
+      );
+      if (srcType && srcId) {
+        await insertDocLink(dbConn, {
+          shopId: shopIdVal,
+          direction: isSale ? 'in' : 'out',
+          sourceType: 'finance_document',
+          sourceId: docId,
+          targetType: srcType,
+          targetId: srcId,
+          linkType: isSale ? 'sales_order_settlement' : 'purchase_order_settlement',
+          allocatedAmount: amount,
+          note: `Liên kết tự động từ xử lý cảnh báo (${docCode})`,
+          actorId,
+          now,
+        });
+        if (!isSale && srcType === 'cash_transaction' && values.purpose) {
+          await dbConn.prepare('UPDATE finance_cash_transactions SET purchase_purpose = ?, updated_at = ? WHERE id = ?')
+            .run(normalizeText(values.purpose), now, srcId).catch(() => {});
+        }
       }
+      createdCount += 1;
+      lastCode = docCode;
     }
     affectedModules = ['alerts', 'sales', 'purchasing', 'cash', 'bank', 'einvoices', 'overviews'];
-    resultMessage = `Đã lập ${isSale ? 'Đơn bán hàng' : 'Đơn mua hàng'} ${docCode} và liên kết chứng từ gốc.`;
+    resultMessage = createdCount > 1
+      ? `Đã lập hàng loạt ${createdCount} ${isSale ? 'Đơn bán hàng' : 'Đơn mua hàng'} và liên kết chứng từ gốc.`
+      : `Đã lập ${isSale ? 'Đơn bán hàng' : 'Đơn mua hàng'} ${lastCode} và liên kết chứng từ gốc.`;
   } else if (dialogKind === 'create_cash_voucher') {
-    const txId = randomUUID();
-    const txType = values.type === 'Chi' ? 'Chi' : 'Thu';
-    const txCode = `${txType === 'Thu' ? 'PT' : 'PC'}-${todayIsoVn().replace(/-/g, '')}-${shortToken()}`;
-    const amount = Math.max(1, toVndInt(values.amount));
-    const txDate = normalizeText(values.transactionDate) || todayIsoVn();
+    const itemsToProcess = batchIds.length > 1 ? batchIds : [null];
+    let createdCount = 0;
+    let lastSummary = '';
     const isBank = normalizeText(values.paymentMethod) !== 'Tiền mặt';
-    await dbConn.prepare(`
-      INSERT INTO finance_cash_transactions (
-        id, code, transaction_type, source, category, amount, transaction_date,
-        counterparty, account_name, status, note, source_document, shop_id, created_by, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã hoàn thành', ?, ?, ?, ?, ?, ?)
-    `).run(
-      txId,
-      txCode,
-      txType,
-      isBank ? 'bank' : 'petty',
-      txType === 'Thu' ? 'Thu tiền bán hàng' : 'Chi thanh toán',
-      amount,
-      txDate,
-      normalizeText(values.counterparty) || 'Đối tượng thu chi',
-      isBank ? 'Tiền gửi ngân hàng' : 'Tiền mặt tại quỹ',
-      normalizeText(values.description),
-      values.sourceEntityType === 'bank_transaction' && values.sourceEntityId ? `bank-tx:${values.sourceEntityId}` : '',
-      normalizeText(values.shopId),
-      actorId,
-      now,
-      now,
-    );
-    if (values.sourceEntityType && values.sourceEntityId) {
-      await insertDocLink(dbConn, {
-        shopId: normalizeText(values.shopId),
-        direction: txType === 'Thu' ? 'in' : 'out',
-        sourceType: 'cash_transaction',
-        sourceId: txId,
-        targetType: normalizeText(values.sourceEntityType),
-        targetId: normalizeText(values.sourceEntityId),
-        linkType: values.sourceEntityType === 'bank_transaction' ? 'bank_to_cash_sync' : 'payment_settlement',
-        allocatedAmount: amount,
-        note: `Tạo từ xử lý cảnh báo (${txCode})`,
+    for (const itemKey of itemsToProcess) {
+      let srcType = normalizeText(values.sourceEntityType);
+      let srcId = normalizeText(values.sourceEntityId);
+      let txType = values.type === 'Chi' ? 'Chi' : 'Thu';
+      let amount = Math.max(1, toVndInt(values.amount));
+      let txDate = normalizeText(values.transactionDate) || todayIsoVn();
+      let counterparty = normalizeText(values.counterparty) || 'Đối tượng thu chi';
+      let shopIdVal = normalizeText(values.shopId);
+      let descVal = normalizeText(values.description);
+
+      if (itemKey && itemKey.includes(':')) {
+        const sep = itemKey.indexOf(':');
+        srcType = itemKey.slice(0, sep);
+        srcId = itemKey.slice(sep + 1);
+        if (srcType === 'bank_transaction') {
+          const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+          if (!b) continue;
+          txType = String(b.transfer_type || 'in').toLowerCase() === 'out' ? 'Chi' : 'Thu';
+          txDate = String(b.transaction_date || todayIsoVn()).slice(0, 10);
+          amount = Math.max(1, toVndInt(b.amount));
+          counterparty = normalizeText(b.counterparty_name || 'Khách hàng chuyển khoản');
+          shopIdVal = b.shop_id || shopIdVal;
+          descVal = normalizeText(b.content || `Thu chi từ sao kê ${b.reference_code || ''}`);
+        } else if (srcType === 'tax_hub_einvoice') {
+          const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+          if (!e) continue;
+          const buyer = safeJsonParse(e.buyer_json, {});
+          txType = 'Thu';
+          txDate = String(e.issued_date || todayIsoVn()).slice(0, 10);
+          amount = Math.max(1, toVndInt(e.total_amount));
+          counterparty = normalizeText(buyer.name || 'Khách lẻ');
+          shopIdVal = e.shop_id || shopIdVal;
+          descVal = `Thu tiền hóa đơn ${e.invoice_number || e.reference_code}`;
+        } else if (srcType === 'finance_document') {
+          const d = await dbConn.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+          if (!d) continue;
+          txType = d.document_type === 'purchase' ? 'Chi' : 'Thu';
+          amount = Math.max(1, toVndInt(d.amount) - toVndInt(d.paid_amount));
+          counterparty = normalizeText(d.partner_name || 'Đối tác');
+          shopIdVal = d.shop_id || shopIdVal;
+          descVal = `${txType === 'Chi' ? 'Chi thanh toán' : 'Thu công nợ'} chứng từ ${d.code}`;
+        }
+      }
+
+      const txId = randomUUID();
+      const txCode = `${txType === 'Thu' ? 'PT' : 'PC'}-${todayIsoVn().replace(/-/g, '')}-${shortToken()}`;
+      await dbConn.prepare(`
+        INSERT INTO finance_cash_transactions (
+          id, code, transaction_type, source, category, amount, transaction_date,
+          counterparty, account_name, status, note, source_document, shop_id, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã hoàn thành', ?, ?, ?, ?, ?, ?)
+      `).run(
+        txId,
+        txCode,
+        txType,
+        isBank ? 'bank' : 'petty',
+        txType === 'Thu' ? 'Thu tiền bán hàng' : 'Chi thanh toán',
+        amount,
+        txDate,
+        counterparty,
+        isBank ? 'Tiền gửi ngân hàng' : 'Tiền mặt tại quỹ',
+        descVal,
+        srcType === 'bank_transaction' && srcId ? `bank-tx:${srcId}` : '',
+        shopIdVal,
         actorId,
         now,
-      });
-      if (values.sourceEntityType === 'finance_document') {
-        await dbConn.prepare('UPDATE finance_documents SET paid_amount = COALESCE(paid_amount, 0) + ?, updated_at = ? WHERE id = ?')
-          .run(amount, now, values.sourceEntityId).catch(() => {});
+        now,
+      );
+      if (srcType && srcId) {
+        await insertDocLink(dbConn, {
+          shopId: shopIdVal,
+          direction: txType === 'Thu' ? 'in' : 'out',
+          sourceType: 'cash_transaction',
+          sourceId: txId,
+          targetType: srcType,
+          targetId: srcId,
+          linkType: srcType === 'bank_transaction' ? 'bank_to_cash_sync' : 'payment_settlement',
+          allocatedAmount: amount,
+          note: `Tạo từ xử lý cảnh báo (${txCode})`,
+          actorId,
+          now,
+        });
+        if (srcType === 'finance_document') {
+          await dbConn.prepare('UPDATE finance_documents SET paid_amount = COALESCE(paid_amount, 0) + ?, updated_at = ? WHERE id = ?')
+            .run(amount, now, srcId).catch(() => {});
+        }
       }
+      createdCount += 1;
+      lastSummary = `phiếu ${txType} ${txCode} (${amount.toLocaleString('vi-VN')} đ)`;
     }
     affectedModules = ['alerts', 'cash', 'bank', 'einvoices', 'receivables', 'payables', 'overviews'];
-    resultMessage = `Đã lập phiếu ${txType} ${txCode} (${amount.toLocaleString('vi-VN')} đ) và đối chiếu chứng từ.`;
+    resultMessage = createdCount > 1
+      ? `Đã lập hàng loạt ${createdCount} phiếu thu chi và đối chiếu chứng từ gốc.`
+      : `Đã lập ${lastSummary} và đối chiếu chứng từ.`;
   } else if (dialogKind === 'fix_einvoice_draft_item') {
     const itemName = normalizeText(values.itemName);
     if (!itemName) throw createLinkError(422, 'Vui lòng nhập Tên hàng hóa, dịch vụ.');
     const vatRate = Number.isFinite(Number(values.vatRate)) ? Number(values.vatRate) : 10;
     const itemCode = normalizeText(values.itemCode) || 'DV1';
     const unit = normalizeText(values.unit) || 'Lần';
-    const target = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(values.entityId || alertRow.entity_id);
-    if (target && ['draft', 'failed'].includes(target.status)) {
-      const total = toVndInt(target.total_amount);
-      const sub = vatRate > 0 ? Math.round(total / (1 + vatRate / 100)) : total;
-      const vatAmt = total - sub;
-      const nextItems = [{
-        line_number: 1,
-        line_type: 1,
-        item_code: itemCode,
-        item_name: itemName,
-        name: itemName,
-        unit,
-        quantity: 1,
-        unit_price: sub,
-        amount: sub,
-        tax_rate: vatRate,
-        tax_amount: vatAmt,
-        total_amount: total,
-      }];
-      await dbConn.prepare('UPDATE tax_hub_einvoices SET items_json = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ?')
-        .run(JSON.stringify(nextItems), sub, vatRate, vatAmt, now, target.id);
+    const targetIds = batchIds.length > 0 ? batchIds : [normalizeText(values.entityId || alertRow.entity_id)].filter(Boolean);
+    let updatedCount = 0;
+    for (const eid of targetIds) {
+      const target = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(eid);
+      if (target && ['draft', 'failed'].includes(target.status)) {
+        const total = toVndInt(target.total_amount);
+        const sub = vatRate > 0 ? Math.round(total / (1 + vatRate / 100)) : total;
+        const vatAmt = total - sub;
+        const nextItems = [{
+          line_number: 1,
+          line_type: 1,
+          item_code: itemCode,
+          item_name: itemName,
+          name: itemName,
+          unit,
+          quantity: 1,
+          unit_price: sub,
+          amount: sub,
+          tax_rate: vatRate,
+          tax_amount: vatAmt,
+          total_amount: total,
+        }];
+        await dbConn.prepare('UPDATE tax_hub_einvoices SET items_json = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify(nextItems), sub, vatRate, vatAmt, now, target.id);
+        updatedCount += 1;
+      }
     }
     affectedModules = ['alerts', 'einvoices', 'overviews'];
-    resultMessage = `Đã cập nhật tên hàng hóa bản nháp thành "${itemName}" (VAT ${vatRate}%).`;
+    resultMessage = `Đã cập nhật tên hàng hóa thành "${itemName}" (VAT ${vatRate}%) cho ${updatedCount || 1} bản nháp.`;
   } else if (dialogKind === 'create_or_post_input_invoice') {
     const total = Math.max(0, toVndInt(values.totalAmount));
     const vatRate = Number.isFinite(Number(values.vatRate)) ? Number(values.vatRate) : 10;
@@ -1818,76 +2456,134 @@ export async function executeAlertQuickResolve(dbConn = db, {
     affectedModules = ['alerts', 'ledger', 'cash', 'overviews'];
     resultMessage = `Đã ghi sổ bút toán điều chỉnh Nợ ${debit} / Có ${credit} (${amount.toLocaleString('vi-VN')} đ).`;
   } else if (dialogKind === 'update_employee_dept') {
-    const userId = normalizeText(values.userId);
+    const targetUserIds = batchIds.length > 0 ? batchIds : (normalizeText(values.userId) ? [normalizeText(values.userId)] : []);
     const dept = normalizeText(values.department);
-    if (!userId || !dept) throw createLinkError(422, 'Cần chọn nhân sự và phòng ban.');
-    const existing = await dbConn.prepare('SELECT user_id FROM employee_profiles WHERE user_id = ? LIMIT 1').get(userId);
-    if (existing) {
-      await dbConn.prepare("UPDATE employee_profiles SET department = ?, position = COALESCE(NULLIF(?, ''), position), updated_at = ? WHERE user_id = ?")
-        .run(dept, normalizeText(values.position), now, userId);
-    } else {
-      await dbConn.prepare('INSERT INTO employee_profiles (user_id, department, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-        .run(userId, dept, normalizeText(values.position) || 'Nhân viên', now, now);
+    if (targetUserIds.length === 0 || !dept) throw createLinkError(422, 'Cần chọn nhân sự và phòng ban.');
+    for (const uid of targetUserIds) {
+      const existing = await dbConn.prepare('SELECT user_id FROM employee_profiles WHERE user_id = ? LIMIT 1').get(uid);
+      if (existing) {
+        await dbConn.prepare("UPDATE employee_profiles SET department = ?, position = COALESCE(NULLIF(?, ''), position), updated_at = ? WHERE user_id = ?")
+          .run(dept, normalizeText(values.position), now, uid);
+      } else {
+        await dbConn.prepare('INSERT INTO employee_profiles (user_id, department, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+          .run(uid, dept, normalizeText(values.position) || 'Nhân viên', now, now);
+      }
     }
     affectedModules = ['alerts', 'hr', 'payroll', 'overviews'];
-    resultMessage = `Đã gắn phòng ban "${dept}" cho nhân sự.`;
+    resultMessage = `Đã gắn phòng ban "${dept}" cho ${targetUserIds.length} nhân sự.`;
   } else if (dialogKind === 'create_or_update_contract') {
-    if (values.mode === 'update' && values.contractId) {
-      await dbConn.prepare('UPDATE contracts SET name = ?, department = ?, start_date = ?, end_date = ?, salary = ?, status = ?, updated_at = ? WHERE id = ?')
-        .run(
-          normalizeText(values.name),
-          normalizeText(values.department),
-          normalizeText(values.startDate),
+    if (values.mode === 'update') {
+      const targetCIds = batchIds.length > 0 ? batchIds : (normalizeText(values.contractId) ? [normalizeText(values.contractId)] : []);
+      if (targetCIds.length === 0) throw createLinkError(422, 'Cần chọn hợp đồng cần cập nhật.');
+      for (const cid of targetCIds) {
+        if (targetCIds.length === 1) {
+          await dbConn.prepare('UPDATE contracts SET name = COALESCE(NULLIF(?, \'\'), name), department = COALESCE(NULLIF(?, \'\'), department), start_date = COALESCE(NULLIF(?, \'\'), start_date), end_date = ?, salary = ?, status = ?, updated_at = ? WHERE id = ?')
+            .run(
+              normalizeText(values.name),
+              normalizeText(values.department),
+              normalizeText(values.startDate),
+              normalizeText(values.endDate),
+              String(toVndInt(values.salary)),
+              normalizeText(values.status) || 'Còn hiệu lực',
+              now,
+              cid,
+            );
+        } else {
+          const curC = await dbConn.prepare('SELECT * FROM contracts WHERE id = ? LIMIT 1').get(cid).catch(() => null);
+          if (!curC) continue;
+          const nextStart = normalizeText(values.startDate) || curC.start_date || todayIsoVn();
+          const nextEnd = normalizeText(values.endDate) || addDaysIso(nextStart, 365);
+          const nextSal = toVndInt(values.salary) > 0 ? String(toVndInt(values.salary)) : String(curC.salary || 0);
+          await dbConn.prepare('UPDATE contracts SET start_date = ?, end_date = ?, salary = ?, status = ?, updated_at = ? WHERE id = ?')
+            .run(nextStart, nextEnd, nextSal, normalizeText(values.status) || 'Còn hiệu lực', now, cid);
+        }
+      }
+      resultMessage = targetCIds.length > 1 ? `Đã cập nhật hàng loạt ${targetCIds.length} hợp đồng.` : `Đã cập nhật hợp đồng ${values.code || ''}.`;
+    } else {
+      const targetUIds = batchIds.length > 1 ? batchIds : [null];
+      let createdCount = 0;
+      for (const uid of targetUIds) {
+        let empName = normalizeText(values.employeeName);
+        let empCode = normalizeText(values.employeeCode);
+        let empDept = normalizeText(values.department);
+        let empPos = normalizeText(values.position) || 'Nhân viên';
+        let empUserId = normalizeText(values.userId) || actorId;
+        let cCode = targetUIds.length === 1 && normalizeText(values.code) ? normalizeText(values.code) : `HDLD-${todayIsoVn().slice(0, 4)}-${shortToken()}`;
+        if (uid) {
+          const u = await dbConn.prepare('SELECT id, name, email, employee_code FROM users WHERE id = ? LIMIT 1').get(uid).catch(() => null);
+          if (!u) continue;
+          const ep = await dbConn.prepare('SELECT * FROM employee_profiles WHERE user_id = ? LIMIT 1').get(uid).catch(() => null);
+          empName = u.name || u.email;
+          empCode = u.employee_code || '';
+          empDept = ep?.department || empDept;
+          empPos = ep?.position || empPos;
+          empUserId = u.id;
+          cCode = `HDLD-${todayIsoVn().slice(0, 4)}-${String(u.employee_code || shortToken()).replace(/[^A-Z0-9]/gi, '').toUpperCase()}`;
+        }
+        const cId = randomUUID();
+        await dbConn.prepare(`
+          INSERT INTO contracts (
+            id, code, name, contract_category, party_b_type, party_b_name, employee_code, employee_name,
+            employee_user_id, contract_type, position, department, start_date, end_date, salary, status, created_at, updated_at
+          ) VALUES (?, ?, ?, 'labor', 'employee', ?, ?, ?, ?, 'Hợp đồng lao động', ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          cId,
+          cCode,
+          normalizeText(values.name) || 'Hợp đồng lao động xác định thời hạn',
+          empName,
+          empCode,
+          empName,
+          empUserId,
+          empPos,
+          empDept,
+          normalizeText(values.startDate) || todayIsoVn(),
           normalizeText(values.endDate),
           String(toVndInt(values.salary)),
           normalizeText(values.status) || 'Còn hiệu lực',
           now,
-          values.contractId,
+          now,
         );
-      resultMessage = `Đã cập nhật hợp đồng ${values.code || ''}.`;
-    } else {
-      const cId = randomUUID();
-      await dbConn.prepare(`
-        INSERT INTO contracts (
-          id, code, name, contract_category, party_b_type, party_b_name, employee_code, employee_name,
-          employee_user_id, contract_type, position, department, start_date, end_date, salary, status, created_at, updated_at
-        ) VALUES (?, ?, ?, 'labor', 'employee', ?, ?, ?, ?, 'Hợp đồng lao động', ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        cId,
-        normalizeText(values.code),
-        normalizeText(values.name),
-        normalizeText(values.employeeName),
-        normalizeText(values.employeeCode),
-        normalizeText(values.employeeName),
-        normalizeText(values.userId) || actorId,
-        normalizeText(values.position) || 'Nhân viên',
-        normalizeText(values.department),
-        normalizeText(values.startDate) || todayIsoVn(),
-        normalizeText(values.endDate),
-        String(toVndInt(values.salary)),
-        normalizeText(values.status) || 'Còn hiệu lực',
-        now,
-        now,
-      );
-      resultMessage = `Đã tạo hợp đồng ${values.code || ''} cho ${values.employeeName || ''}.`;
+        createdCount += 1;
+      }
+      resultMessage = createdCount > 1 ? `Đã tạo hàng loạt ${createdCount} hợp đồng lao động.` : `Đã tạo hợp đồng ${values.code || ''} cho ${values.employeeName || ''}.`;
     }
     affectedModules = ['alerts', 'hr', 'contracts', 'overviews'];
   } else if (dialogKind === 'enroll_insurance') {
-    await insertCollectionRec(dbConn, {
-      scope: 'hr_insurance',
-      ownerId: actorId,
-      now,
-      payload: {
-        employeeId: normalizeText(values.employeeId),
-        employeeCode: normalizeText(values.employeeCode),
-        employeeName: normalizeText(values.employeeName),
-        startMonth: normalizeText(values.startMonth) || todayIsoVn().slice(0, 7),
-        salaryBase: toVndInt(values.salaryBase),
-        status: normalizeText(values.status) || 'Đang tham gia',
-      },
-    });
+    const targetEmpIds = batchIds.length > 0 ? batchIds : (normalizeText(values.employeeId) ? [normalizeText(values.employeeId)] : []);
+    let enrolledCount = 0;
+    for (const eid of targetEmpIds) {
+      let empName = normalizeText(values.employeeName);
+      let empCode = normalizeText(values.employeeCode);
+      let salBase = toVndInt(values.salaryBase);
+      if (targetEmpIds.length > 1 || !empName) {
+        const u = await dbConn.prepare('SELECT id, name, email, employee_code FROM users WHERE id = ? LIMIT 1').get(eid).catch(() => null);
+        const ep = u ? await dbConn.prepare('SELECT salary_base FROM employee_profiles WHERE user_id = ? LIMIT 1').get(u.id).catch(() => null) : null;
+        if (u) {
+          empName = u.name || u.email;
+          empCode = u.employee_code || '';
+          if (salBase <= 0) salBase = Math.max(5000000, Number(ep?.salary_base || 0));
+        }
+      }
+      await insertCollectionRec(dbConn, {
+        scope: 'hr_insurance',
+        ownerId: actorId,
+        now,
+        payload: {
+          userId: eid,
+          employeeId: eid,
+          employeeCode: empCode,
+          employeeName: empName,
+          startMonth: normalizeText(values.startMonth) || todayIsoVn().slice(0, 7),
+          salaryBase: Math.max(0, salBase),
+          status: normalizeText(values.status) || 'Đang tham gia',
+        },
+      });
+      enrolledCount += 1;
+    }
     affectedModules = ['alerts', 'insurance', 'hr', 'payroll', 'overviews'];
-    resultMessage = `Đã đăng ký tham gia BHXH cho ${values.employeeName || 'nhân sự'}.`;
+    resultMessage = enrolledCount > 1
+      ? `Đã đăng ký tham gia BHXH hàng loạt cho ${enrolledCount} nhân sự.`
+      : `Đã đăng ký tham gia BHXH cho ${values.employeeName || 'nhân sự'}.`;
   } else if (dialogKind === 'update_crm_partner') {
     const pid = normalizeText(values.partnerId);
     const taxCode = normalizeText(values.taxCode);
@@ -1897,40 +2593,55 @@ export async function executeAlertQuickResolve(dbConn = db, {
     affectedModules = ['alerts', 'crm', 'einvoices', 'overviews'];
     resultMessage = `Đã cập nhật mã số thuế ${taxCode} cho đối tác ${values.name || ''}.`;
   } else if (dialogKind === 'update_task_or_milestone') {
-    if (values.kind === 'milestone' && values.id) {
-      const row = await dbConn.prepare("SELECT scope, payload_json FROM collection_records WHERE record_key = ? AND scope IN ('plan_milestones', 'plan_items') LIMIT 1").get(values.id);
-      if (row) {
-        const p = safeJsonParse(row.payload_json, {});
-        p.title = normalizeText(values.title) || p.title;
-        p.dueDate = normalizeText(values.dueDate);
-        p.targetDate = normalizeText(values.dueDate);
-        p.status = normalizeText(values.status);
-        await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
-          .run(JSON.stringify(p), now, row.scope, values.id);
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.id) ? [normalizeText(values.id)] : []);
+    for (const tid of targetIds) {
+      if (values.kind === 'milestone') {
+        const row = await dbConn.prepare("SELECT scope, payload_json FROM collection_records WHERE record_key = ? AND scope IN ('plan_milestones', 'plan_items') LIMIT 1").get(tid);
+        if (row) {
+          const p = safeJsonParse(row.payload_json, {});
+          if (targetIds.length === 1 && normalizeText(values.title)) p.title = normalizeText(values.title);
+          p.dueDate = normalizeText(values.dueDate);
+          p.targetDate = normalizeText(values.dueDate);
+          p.status = normalizeText(values.status);
+          await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
+            .run(JSON.stringify(p), now, row.scope, tid);
+        }
+      } else {
+        if (targetIds.length === 1) {
+          await dbConn.prepare('UPDATE tasks SET title = ?, due_date = ?, status = ?, updated_at = ? WHERE id = ?')
+            .run(normalizeText(values.title), normalizeText(values.dueDate), normalizeText(values.status), now, tid);
+        } else {
+          await dbConn.prepare('UPDATE tasks SET due_date = ?, status = ?, updated_at = ? WHERE id = ?')
+            .run(normalizeText(values.dueDate), normalizeText(values.status), now, tid);
+        }
       }
-    } else if (values.id) {
-      await dbConn.prepare('UPDATE tasks SET title = ?, due_date = ?, status = ?, updated_at = ? WHERE id = ?')
-        .run(normalizeText(values.title), normalizeText(values.dueDate), normalizeText(values.status), now, values.id);
     }
     affectedModules = ['alerts', 'tasks', 'plans', 'overviews'];
-    resultMessage = 'Đã cập nhật tiến độ và thời hạn thành công.';
+    resultMessage = `Đã cập nhật tiến độ và thời hạn cho ${targetIds.length || 1} mục.`;
   } else if (dialogKind === 'approve_pending_item') {
     const decision = normalizeText(values.decision) || 'Đã duyệt';
-    if (values.kind === 'proposal' && values.id) {
-      await dbConn.prepare('UPDATE employee_proposals SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = ?, updated_at = ? WHERE id = ?')
-        .run(decision, actorId, normalizeText(values.note), now, now, values.id);
-    } else if (values.scope && values.id) {
-      const row = await dbConn.prepare('SELECT payload_json FROM collection_records WHERE scope = ? AND record_key = ? LIMIT 1').get(values.scope, values.id);
-      if (row) {
-        const p = safeJsonParse(row.payload_json, {});
-        p.status = decision;
-        p.reviewNote = normalizeText(values.note);
-        await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
-          .run(JSON.stringify(p), now, values.scope, values.id);
+    const targetIds = batchIds.length > 0 ? batchIds : (values.kind === 'proposal' && values.id ? [values.id] : (values.scope && values.id ? [`${values.scope}:${values.id}`] : []));
+    for (const key of targetIds) {
+      if (values.kind === 'proposal' && !key.includes(':')) {
+        await dbConn.prepare('UPDATE employee_proposals SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = ?, updated_at = ? WHERE id = ?')
+          .run(decision, actorId, normalizeText(values.note), now, now, key);
+      } else {
+        const sep = key.indexOf(':');
+        const sc = sep > 0 ? key.slice(0, sep) : values.scope;
+        const rk = sep > 0 ? key.slice(sep + 1) : key;
+        if (!sc || !rk) continue;
+        const row = await dbConn.prepare('SELECT payload_json FROM collection_records WHERE scope = ? AND record_key = ? LIMIT 1').get(sc, rk);
+        if (row) {
+          const p = safeJsonParse(row.payload_json, {});
+          p.status = decision;
+          p.reviewNote = normalizeText(values.note);
+          await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
+            .run(JSON.stringify(p), now, sc, rk);
+        }
       }
     }
     affectedModules = ['alerts', 'proposals', 'attendance', 'workflows', 'overviews'];
-    resultMessage = `Đã cập nhật quyết định "${decision}".`;
+    resultMessage = `Đã cập nhật quyết định "${decision}" cho ${targetIds.length || 1} hồ sơ.`;
   } else if (dialogKind === 'create_asset_depreciation' || dialogKind === 'create_asset_repair') {
     const scope = dialogKind === 'create_asset_depreciation' ? 'asset_depreciations' : 'asset_maintenances';
     await insertCollectionRec(dbConn, {
@@ -2019,7 +2730,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
     affectedModules = ['alerts', 'system', 'overviews'];
     resultMessage = 'Đã ghi nhận bản sao lưu dữ liệu hệ thống.';
   } else if (dialogKind === 'update_company_profile') {
-    const kv = await dbConn.prepare("SELECT value_json FROM kv_store WHERE key = 'company_profile' LIMIT 1").get().catch(() => null);
+    const kv = await dbConn.prepare("SELECT setting_value AS value_json FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
     const cur = kv ? safeJsonParse(kv.value_json, {}) : {};
     const next = {
       ...cur,
@@ -2030,8 +2741,14 @@ export async function executeAlertQuickResolve(dbConn = db, {
       representative: normalizeText(values.representative),
       updatedAt: now,
     };
-    await dbConn.prepare('INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at')
-      .run('company_profile', JSON.stringify(next), now);
+    const existingSet = await dbConn.prepare("SELECT setting_key FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
+    if (existingSet) {
+      await dbConn.prepare("UPDATE system_settings SET setting_value = ?, updated_at = ? WHERE setting_key = 'company_profile'")
+        .run(JSON.stringify(next), now);
+    } else {
+      await dbConn.prepare('INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)')
+        .run('company_profile', JSON.stringify(next), now);
+    }
     affectedModules = ['alerts', 'system', 'overviews'];
     resultMessage = 'Đã cập nhật thông tin pháp nhân doanh nghiệp.';
   } else if (dialogKind === 'approve_payroll_sheet') {
@@ -2109,21 +2826,153 @@ export async function executeAlertQuickResolve(dbConn = db, {
     affectedModules = ['alerts', 'tax', 'ledger', 'overviews'];
     resultMessage = 'Đã ghi nhận nộp thuế thành công.';
   } else if (dialogKind === 'update_inactive_user') {
-    const uid = normalizeText(values.userId);
-    if (!uid) throw createLinkError(422, 'Thiếu nhân sự cần cập nhật.');
-    if (values.action === 'resigned') {
-      const ex = await dbConn.prepare('SELECT user_id FROM employee_profiles WHERE user_id = ? LIMIT 1').get(uid);
-      if (ex) {
-        await dbConn.prepare("UPDATE employee_profiles SET employment_status = 'Đã nghỉ việc', updated_at = ? WHERE user_id = ?").run(now, uid);
+    const targetUIds = batchIds.length > 0 ? batchIds : (normalizeText(values.userId) ? [normalizeText(values.userId)] : []);
+    if (targetUIds.length === 0) throw createLinkError(422, 'Thiếu nhân sự cần cập nhật.');
+    for (const uid of targetUIds) {
+      if (values.action === 'resigned') {
+        const ex = await dbConn.prepare('SELECT user_id FROM employee_profiles WHERE user_id = ? LIMIT 1').get(uid);
+        if (ex) {
+          await dbConn.prepare("UPDATE employee_profiles SET employment_status = 'Đã nghỉ việc', updated_at = ? WHERE user_id = ?").run(now, uid);
+        } else {
+          await dbConn.prepare("INSERT INTO employee_profiles (user_id, employment_status, created_at, updated_at) VALUES (?, 'Đã nghỉ việc', ?, ?)").run(uid, now, now);
+        }
       } else {
-        await dbConn.prepare("INSERT INTO employee_profiles (user_id, employment_status, created_at, updated_at) VALUES (?, 'Đã nghỉ việc', ?, ?)").run(uid, now, now);
+        await dbConn.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(now, uid);
       }
-      resultMessage = 'Đã cập nhật trạng thái nhân sự thành Đã nghỉ việc.';
-    } else {
-      await dbConn.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(now, uid);
-      resultMessage = 'Đã kích hoạt tài khoản nhân sự thành công.';
     }
+    resultMessage = values.action === 'resigned'
+      ? `Đã cập nhật trạng thái Đã nghỉ việc cho ${targetUIds.length} nhân sự.`
+      : `Đã kích hoạt tài khoản cho ${targetUIds.length} nhân sự.`;
     affectedModules = ['alerts', 'system', 'hr', 'overviews'];
+  } else if (dialogKind === 'approve_cash_vouchers') {
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.cashId) ? [normalizeText(values.cashId)] : []);
+    if (targetIds.length === 0) throw createLinkError(422, 'Vui lòng chọn ít nhất một phiếu thu chi.');
+    const nextStatus = values.decision === 'Đã hủy' ? 'Đã hủy' : 'Đã hoàn thành';
+    for (const cid of targetIds) {
+      await dbConn.prepare('UPDATE finance_cash_transactions SET status = ?, updated_at = ? WHERE id = ?').run(nextStatus, now, cid);
+    }
+    affectedModules = ['alerts', 'cash', 'ledger', 'overviews'];
+    resultMessage = `Đã chuyển ${targetIds.length} phiếu thu chi sang trạng thái "${nextStatus}".`;
+  } else if (dialogKind === 'cancel_duplicate_vouchers') {
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.cashId) ? [normalizeText(values.cashId)] : []);
+    if (targetIds.length === 0) throw createLinkError(422, 'Vui lòng chọn phiếu trùng cần hủy.');
+    for (const cid of targetIds) {
+      await dbConn.prepare("UPDATE finance_cash_transactions SET status = 'Đã hủy', note = COALESCE(note, '') || ' [Hủy trùng]', updated_at = ? WHERE id = ?")
+        .run(now, cid);
+    }
+    affectedModules = ['alerts', 'cash', 'ledger', 'overviews'];
+    resultMessage = `Đã hủy ${targetIds.length} phiếu thu chi nghi ngờ ghi trùng.`;
+  } else if (dialogKind === 'fix_einvoice_vat_math') {
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.einvoiceId) ? [normalizeText(values.einvoiceId)] : []);
+    const vatRate = Number.isFinite(Number(values.vatRate)) ? Number(values.vatRate) : 10;
+    let fixedCount = 0;
+    for (const eid of targetIds) {
+      const inv = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(eid).catch(() => null);
+      if (!inv) continue;
+      const tot = toVndInt(inv.total_amount);
+      const sub = vatRate > 0 ? Math.round(tot / (1 + vatRate / 100)) : tot;
+      const vat = tot - sub;
+      await dbConn.prepare('UPDATE tax_hub_einvoices SET subtotal_amount = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ?')
+        .run(sub, vatRate, vat, now, eid);
+      fixedCount += 1;
+    }
+    affectedModules = ['alerts', 'einvoices', 'tax', 'overviews'];
+    resultMessage = `Đã chuẩn hóa lại công thức tiền trước thuế và thuế GTGT cho ${fixedCount} hóa đơn.`;
+  } else if (dialogKind === 'fix_einvoice_future_date') {
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.einvoiceId) ? [normalizeText(values.einvoiceId)] : []);
+    const validDate = normalizeText(values.issuedDate) || todayIsoVn();
+    for (const eid of targetIds) {
+      await dbConn.prepare('UPDATE tax_hub_einvoices SET issued_date = ?, updated_at = ? WHERE id = ?').run(validDate, now, eid);
+    }
+    affectedModules = ['alerts', 'einvoices', 'tax', 'overviews'];
+    resultMessage = `Đã điều chỉnh ngày lập hợp lệ (${validDate}) cho ${targetIds.length} hóa đơn.`;
+  } else if (dialogKind === 'fix_overpaid_doc') {
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.docId) ? [normalizeText(values.docId)] : []);
+    for (const did of targetIds) {
+      if (targetIds.length === 1 && toVndInt(values.paidAmount) >= 0) {
+        await dbConn.prepare('UPDATE finance_documents SET paid_amount = ?, updated_at = ? WHERE id = ?').run(toVndInt(values.paidAmount), now, did);
+      } else {
+        await dbConn.prepare('UPDATE finance_documents SET paid_amount = amount, updated_at = ? WHERE id = ?').run(now, did);
+      }
+    }
+    affectedModules = ['alerts', 'sales', 'purchasing', 'receivables', 'payables', 'overviews'];
+    resultMessage = `Đã chuẩn hóa số tiền đã thanh toán cho ${targetIds.length} chứng từ.`;
+  } else if (dialogKind === 'fix_duplicate_employee_phone') {
+    const uid = normalizeText(values.userId);
+    const phone = normalizeText(values.phone);
+    if (!uid || !phone) throw createLinkError(422, 'Cần chọn nhân sự và nhập số điện thoại mới.');
+    await dbConn.prepare('UPDATE employee_profiles SET phone = ?, updated_at = ? WHERE user_id = ?').run(phone, now, uid);
+    affectedModules = ['alerts', 'hr', 'overviews'];
+    resultMessage = `Đã cập nhật số điện thoại mới (${phone}) cho nhân sự.`;
+  } else if (dialogKind === 'update_crm_credit_limit') {
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.partnerId) ? [normalizeText(values.partnerId)] : []);
+    for (const pid of targetIds) {
+      if (targetIds.length === 1) {
+        await dbConn.prepare('UPDATE crm_contacts SET credit_limit = ?, updated_at = ? WHERE id = ?').run(Math.max(0, toVndInt(values.creditLimit)), now, pid);
+      } else {
+        await dbConn.prepare('UPDATE crm_contacts SET credit_limit = debt_balance, updated_at = ? WHERE id = ?').run(now, pid);
+      }
+    }
+    affectedModules = ['alerts', 'crm', 'sales', 'overviews'];
+    resultMessage = `Đã điều chỉnh hạn mức tín dụng cho ${targetIds.length} khách hàng.`;
+  } else if (dialogKind === 'update_asset_useful_life') {
+    const months = Math.max(1, Number(values.usefulLifeMonths || 36));
+    const targetKeys = batchIds.length > 0 ? batchIds : (values.scope && values.recordKey ? [`${values.scope}:${values.recordKey}`] : []);
+    for (const key of targetKeys) {
+      const sep = key.indexOf(':');
+      const sc = sep > 0 ? key.slice(0, sep) : values.scope;
+      const rk = sep > 0 ? key.slice(sep + 1) : key;
+      if (!sc || !rk) continue;
+      const row = await dbConn.prepare('SELECT payload_json FROM collection_records WHERE scope = ? AND record_key = ? LIMIT 1').get(sc, rk);
+      if (row) {
+        const p = safeJsonParse(row.payload_json, {});
+        p.usefulLifeMonths = months;
+        p.depreciationMonths = months;
+        await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
+          .run(JSON.stringify(p), now, sc, rk);
+      }
+    }
+    affectedModules = ['alerts', 'assets', 'overviews'];
+    resultMessage = `Đã cập nhật thời gian khấu hao ${months} tháng cho ${targetKeys.length} tài sản cố định.`;
+  } else if (dialogKind === 'fix_gl_entry_date') {
+    const targetKeys = batchIds.length > 0 ? batchIds : (normalizeText(values.recordKey) ? [normalizeText(values.recordKey)] : []);
+    const validDate = normalizeText(values.entryDate) || todayIsoVn();
+    for (const rk of targetKeys) {
+      const row = await dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(rk);
+      if (row) {
+        const p = safeJsonParse(row.payload_json, {});
+        p.entryDate = validDate;
+        p.date = validDate;
+        await dbConn.prepare("UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = 'finance_general_ledger' AND record_key = ?")
+          .run(JSON.stringify(p), now, rk);
+      }
+    }
+    affectedModules = ['alerts', 'ledger', 'overviews'];
+    resultMessage = `Đã cập nhật ngày hạch toán (${validDate}) cho ${targetKeys.length} bút toán Sổ cái.`;
+  } else if (dialogKind === 'approve_pending_documents') {
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.docId) ? [normalizeText(values.docId)] : []);
+    const nextStatus = normalizeText(values.status) || 'Đã ban hành';
+    for (const did of targetIds) {
+      await dbConn.prepare('UPDATE documents SET status = ?, updated_at = ? WHERE id = ?').run(nextStatus, now, did);
+    }
+    affectedModules = ['alerts', 'documents', 'overviews'];
+    resultMessage = `Đã chuyển ${targetIds.length} văn bản sang trạng thái "${nextStatus}".`;
+  } else if (dialogKind === 'update_digital_cert') {
+    const targetKeys = batchIds.length > 0 ? batchIds : (normalizeText(values.recordKey) ? [normalizeText(values.recordKey)] : []);
+    const validTo = normalizeText(values.validTo) || addDaysIso(todayIsoVn(), 365);
+    for (const rk of targetKeys) {
+      const row = await dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_digital_signatures' AND record_key = ? LIMIT 1").get(rk);
+      if (row) {
+        const p = safeJsonParse(row.payload_json, {});
+        p.validTo = validTo;
+        p.expiryDate = validTo;
+        p.status = 'Đang hoạt động';
+        await dbConn.prepare("UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = 'finance_digital_signatures' AND record_key = ?")
+          .run(JSON.stringify(p), now, rk);
+      }
+    }
+    affectedModules = ['alerts', 'digital_signature', 'overviews'];
+    resultMessage = `Đã gia hạn ${targetKeys.length} chứng thư số đến ${validTo}.`;
   } else {
     await resolveOrDismissAlert(dbConn, {
       alertId: cleanId,
@@ -2174,10 +3023,26 @@ export async function executeAlertQuickResolve(dbConn = db, {
     'EINVOICE_WITHOUT_SALES_ORDER',
     'BANK_IN_WITHOUT_CASH_OR_ORDER',
     'CASH_OUT_WITHOUT_PURCHASE_DOC',
+    'BANK_INFLOW_UNCLASSIFIED',
+    'EINVOICE_UNDETERMINED_PAYMENT',
+    'EINVOICE_GENERIC_ITEM_NAME',
+    'EINVOICE_VAT_MATH_MISMATCH',
+    'EINVOICE_FUTURE_DATE',
+    'CASH_VOUCHER_PENDING_APPROVAL',
+    'CASH_DUPLICATE_VOUCHER_SUSPECT',
+    'FINANCE_DOC_OVERPAID',
     'HR_EMPLOYEE_MISSING_DEPARTMENT',
     'HR_ACTIVE_NO_CONTRACT',
     'HR_CONTRACT_EXPIRED_OR_UNSIGNED',
+    'CONTRACT_EXPIRING_SOON',
+    'CONTRACT_INVALID_DATE_RANGE',
+    'CONTRACT_ZERO_VALUE_ACTIVE',
+    'BHXH_UNENROLLED_ACTIVE',
+    'EMPLOYEE_DUPLICATE_IDENTITY',
     'CRM_PARTNER_MISSING_TAX_CODE',
+    'CRM_DEBT_EXCEEDS_CREDIT_LIMIT',
+    'ASSET_ZERO_USEFUL_LIFE',
+    'GL_FUTURE_OR_MISSING_DATE',
     'TASK_OVERDUE_INCOMPLETE',
     'PROPOSAL_PENDING_APPROVAL',
     'ATTENDANCE_PENDING_REQUESTS',

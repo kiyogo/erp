@@ -161,7 +161,7 @@ import { handleAiAgentRequest } from './aiAgent.mjs';
 import { handleGenOfficeSlidesRequest } from './genofficeSlides.mjs';
 import { handleCashIntegrationsRequest } from './cashIntegrations.mjs';
 import { handleDocumentLinksAndEventsRequest } from './documentLinksRoutes.mjs';
-import { handleContextualAlertsRequest } from './contextualAlertsRoutes.mjs';
+import { handleContextualAlertsRequest, invalidateAlertEvalCache } from './contextualAlertsRoutes.mjs';
 import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
 import { handleShopSourcesRequest, validateAndNormalizeShopFields, getUserAllowedShopSet } from './shopSourcesEngine.mjs';
 import { emitDomainEvent } from './documentLinksEngine.mjs';
@@ -22052,6 +22052,8 @@ async function handleRequest(request, response) {
       await syncContractToFileNodes(updatedRow);
       updatedRow = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
       });
+      invalidateAlertEvalCache();
+      await evaluateContextualAlerts(db, { trigger: 'contract_updated' }).catch(() => {});
       sendJson(response, 200, { contract: publicContract(updatedRow, actor) });
       return;
     }
@@ -22064,6 +22066,11 @@ async function handleRequest(request, response) {
         await db.prepare('UPDATE file_nodes SET deleted_at = ? WHERE id = ?').run(now(), row.file_node_id);
       }
       await db.prepare('DELETE FROM contracts WHERE id = ?').run(contractId);
+      if (row.code) {
+        await db.prepare("DELETE FROM notifications WHERE link = '/admin/hr/contracts' AND message LIKE ?").run(`%${row.code}%`).catch(() => {});
+      }
+      invalidateAlertEvalCache();
+      await evaluateContextualAlerts(db, { trigger: 'contract_deleted' }).catch(() => {});
       sendJson(response, 200, { deleted: true });
       return;
     }

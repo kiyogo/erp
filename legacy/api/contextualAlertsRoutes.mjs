@@ -16,6 +16,10 @@ import {
 let lastAutoEvaluatedAt = 0;
 const AUTO_EVAL_TTL_MS = 45_000;
 
+export function invalidateAlertEvalCache() {
+  lastAutoEvaluatedAt = 0;
+}
+
 async function resolveActorAlertScope(actor) {
   if (!actor) return { allowedModules: new Set(), allowedShopIds: new Set(['__none__']) };
   if (actor.role === 'ADMIN') {
@@ -163,9 +167,11 @@ export async function handleContextualAlertsRequest({
         alertId,
         dialogKind: body?.dialogKind || '',
         values: body?.values || {},
+        selectedItemIds: Array.isArray(body?.selectedItemIds) ? body.selectedItemIds : [],
         actor,
         recordAuditEvent,
       });
+      lastAutoEvaluatedAt = Date.now();
       sendJson(response, 200, result);
       return true;
     }

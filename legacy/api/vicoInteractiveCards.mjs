@@ -98,7 +98,7 @@ export async function buildVicoInteractiveTurn(dbConn = db, {
         replacementChain: linksInfo.replacementChain,
         links: linksInfo.links,
         suggestions: sugInfo.candidates,
-        route: `/admin/finance/einvoice?search=${encodeURIComponent(matched.reference_code || matched.invoice_number || matched.id)}`,
+        route: `/admin/finance/e-invoice/list?search=${encodeURIComponent(matched.reference_code || matched.invoice_number || matched.id)}`,
       });
       summaryLines.push(
         `Hóa đơn ${invLabel} (${matched.reference_code || ''}) trị giá ${toVndInt(matched.total_amount).toLocaleString('vi-VN')} đ: Sổ cái ${isPosted ? 'ĐÃ GHI SỔ' : 'chưa ghi sổ'} (${linksInfo.glEntries.map((g) => g.documentCode || g.recordKey).join(', ') || 'không có'}); Trạng thái thanh toán: ${linksInfo.summary.paymentDeterminationLabel}.`,
@@ -111,7 +111,7 @@ export async function buildVicoInteractiveTurn(dbConn = db, {
       sessionStatePatch.lastEntityType = 'tax_hub_einvoice';
       sessionStatePatch.lastEntityId = matched.id;
       sessionStatePatch.lastEntityCode = invLabel;
-      sessionStatePatch.lastFindingActionUrl = `/admin/finance/einvoice?search=${encodeURIComponent(matched.reference_code || matched.invoice_number || matched.id)}`;
+      sessionStatePatch.lastFindingActionUrl = `/admin/finance/e-invoice/list?search=${encodeURIComponent(matched.reference_code || matched.invoice_number || matched.id)}`;
     }
   }
 
@@ -260,7 +260,7 @@ export async function buildVicoInteractiveTurn(dbConn = db, {
         { key: 'joinDate', title: 'Ngày vào làm' },
       ],
       rows: missingBhxh,
-      route: '/admin/hr/insurance',
+      route: '/admin/insurance/overview',
     });
     summaryLines.push(
       missingBhxh.length > 0
@@ -271,7 +271,7 @@ export async function buildVicoInteractiveTurn(dbConn = db, {
 
   // 5. Follow-up "mở phiếu đó" using session entity memory even across reorder
   if (/(mo phieu do|mo hoa don do|mo chung tu do|mo cai do)/.test(norm) && !cards.length) {
-    const targetUrl = prevSessionState?.lastFindingActionUrl || (prevSessionState?.lastEntityType === 'tax_hub_einvoice' ? '/admin/finance/einvoice' : '');
+    const targetUrl = prevSessionState?.lastFindingActionUrl || (prevSessionState?.lastEntityType === 'tax_hub_einvoice' ? '/admin/finance/e-invoice/list' : '');
     const targetId = prevSessionState?.lastEntityId || '';
     const targetType = prevSessionState?.lastEntityType || '';
     if (targetId && targetType === 'tax_hub_einvoice') {

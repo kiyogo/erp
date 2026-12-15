@@ -77,6 +77,18 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   ORG_UNITS_MISSING: 'Thêm Đơn vị',
   TAX_DECLARATION_UNFILED: 'Ghi nhận Nộp thuế',
   USER_ACCOUNT_INACTIVE_PENDING: 'Kích hoạt Tài khoản',
+  EINVOICE_VAT_MATH_MISMATCH: 'Kiểm tra thuế GTGT HĐ',
+  EINVOICE_FUTURE_DATE: 'Kiểm tra ngày lập HĐ',
+  CASH_VOUCHER_PENDING_APPROVAL: 'Duyệt phiếu Thu chi',
+  CASH_DUPLICATE_VOUCHER_SUSPECT: 'Rà soát phiếu trùng',
+  FINANCE_DOC_OVERPAID: 'Kiểm tra thu chi vượt',
+  CONTRACT_INVALID_DATE_RANGE: 'Sửa ngày Hợp đồng',
+  CONTRACT_ZERO_VALUE_ACTIVE: 'Bổ sung lương Hợp đồng',
+  EMPLOYEE_DUPLICATE_IDENTITY: 'Kiểm tra trùng nhân sự',
+  CRM_DEBT_EXCEEDS_CREDIT_LIMIT: 'Kiểm tra hạn mức nợ',
+  BANK_STATEMENT_STALE: 'Kiểm tra đồng bộ NH',
+  ASSET_ZERO_USEFUL_LIFE: 'Cập nhật kỳ khấu hao',
+  GL_FUTURE_OR_MISSING_DATE: 'Kiểm tra ngày Sổ cái',
 });
 
 export function getAlertActionLabel(alertCode) {
@@ -476,7 +488,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_inventory_movements', 'finance_warehouse_movements', 'finance_inventory_transactions')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []),
     dbConn.prepare('SELECT id, code, name, status, default_item_name FROM shop_sources').all().catch(() => []),
-    dbConn.prepare('SELECT id, name, contact_type, tax_code, phone, email FROM crm_contacts').all().catch(() => []),
+    dbConn.prepare('SELECT id, name, contact_type, tax_code, phone, email, credit_limit, debt_balance FROM crm_contacts').all().catch(() => []),
     dbConn.prepare('SELECT id, title, status, due_date, assignee_id FROM tasks').all().catch(() => []),
     dbConn.prepare('SELECT id, title, status, created_at FROM employee_proposals').all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('attendance_leave_requests', 'attendance_overtime_requests', 'attendance_overtime', 'attendance_explanations')").all().catch(() => []),
@@ -488,12 +500,12 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_digital_signatures'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_depreciations'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_maintenances'").all().catch(() => []),
-    dbConn.prepare('SELECT id, bank_name, account_number, account_holder, ledger_account_code, status FROM finance_bank_accounts').all().catch(() => []),
+    dbConn.prepare('SELECT id, bank_name, account_number, account_holder, ledger_account_code, provider, status FROM finance_bank_accounts').all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('tickets', 'ticket_incidents')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('workflow_requests', 'business_travels')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('plan_milestones', 'plan_items')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json, created_at FROM collection_records WHERE scope = 'admin_backups'").all().catch(() => []),
-    dbConn.prepare("SELECT value_json FROM kv_store WHERE key = 'company_profile' LIMIT 1").get().catch(() => null),
+    dbConn.prepare("SELECT setting_value AS value_json FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []),
@@ -807,31 +819,36 @@ export async function evaluateContextualAlerts(dbConn = db, {
     if (p.userId) insuredUserIds.add(p.userId);
     if (p.employeeId) insuredUserIds.add(p.employeeId);
   }
+  const unenrolledOfficialUsers = [];
   for (const u of users) {
     if (!u.is_active) continue;
     const ep = empByUserId.get(u.id);
     if (!ep) continue;
     const statusLower = String(ep.employment_status || '').toLowerCase();
     if (statusLower.includes('chính thức') && !insuredUserIds.has(u.id)) {
-      addDetected({
-        ruleKey: `BHXH_UNENROLLED_ACTIVE:employee:${u.id}`,
-        alertCode: 'BHXH_UNENROLLED_ACTIVE',
-        companyId: '',
-        shopId: '',
-        moduleKey: 'insurance',
-        entityType: 'employee',
-        entityId: u.id,
-        severity: 'warning',
-        surfaceLevel: 'row',
-        title: `Nhân sự chính thức ${u.name} chưa có hồ sơ tham gia BHXH`,
-        message: `Trạng thái hiện tại: ${ep.employment_status}, cần kiểm tra lập hồ sơ tăng mới BHXH bắt buộc theo Luật BHXH 41/2024/QH15.`,
-        actionType: 'open_module',
-        actionPayload: { route: '/admin/insurance/overview', employeeId: u.id },
-        expectedAmount: 0,
-        actualAmount: 0,
-        varianceAmount: 0,
-      });
+      unenrolledOfficialUsers.push(u);
     }
+  }
+  if (unenrolledOfficialUsers.length > 0) {
+    const sampleNames = unenrolledOfficialUsers.slice(0, 3).map((u) => u.name || u.email).join(', ');
+    addDetected({
+      ruleKey: 'BHXH_UNENROLLED_ACTIVE:insurance',
+      alertCode: 'BHXH_UNENROLLED_ACTIVE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'insurance',
+      entityType: 'workflow_summary',
+      entityId: 'bhxh_unenrolled_group',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${unenrolledOfficialUsers.length} nhân sự chính thức chưa có hồ sơ tham gia BHXH`,
+      message: `Bao gồm: ${sampleNames}${unenrolledOfficialUsers.length > 3 ? ` và ${unenrolledOfficialUsers.length - 3} nhân sự khác` : ''}. Cần lập hồ sơ tăng mới BHXH bắt buộc theo Luật BHXH 41/2024/QH15.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/insurance/overview' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
   }
 
   for (const pr of payrollRows) {
@@ -915,26 +932,24 @@ export async function evaluateContextualAlerts(dbConn = db, {
   if (cashInMissingSales.length > 0) {
     const totalAmt = cashInMissingSales.reduce((s, c) => s + toVndInt(c.amount), 0);
     const sample = cashInMissingSales.slice(0, 3).map((c) => c.code || c.id).join(', ');
-    for (const modKey of ['cash', 'sales']) {
-      addDetected({
-        ruleKey: `CASH_IN_WITHOUT_SALES_ORDER:${modKey}`,
-        alertCode: 'CASH_IN_WITHOUT_SALES_ORDER',
-        companyId: '',
-        shopId: '',
-        moduleKey: modKey,
-        entityType: 'workflow_summary',
-        entityId: `cash_in_no_sales:${modKey}`,
-        severity: 'warning',
-        surfaceLevel: 'banner',
-        title: `${cashInMissingSales.length} phiếu thu doanh thu chưa có Đơn bán hàng gốc`,
-        message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) đã ghi nhận Thu tiền nhưng chưa liên kết Đơn bán hàng hoặc Chứng từ bán hàng gốc.`,
-        actionType: 'open_module',
-        actionPayload: { route: '/admin/finance/sales/orders' },
-        expectedAmount: totalAmt,
-        actualAmount: 0,
-        varianceAmount: totalAmt,
-      });
-    }
+    addDetected({
+      ruleKey: 'CASH_IN_WITHOUT_SALES_ORDER:cash',
+      alertCode: 'CASH_IN_WITHOUT_SALES_ORDER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'cash',
+      entityType: 'workflow_summary',
+      entityId: 'cash_in_no_sales:cash',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${cashInMissingSales.length} phiếu thu doanh thu chưa có Đơn bán hàng gốc`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) đã ghi nhận Thu tiền nhưng chưa liên kết Đơn bán hàng hoặc Chứng từ bán hàng gốc.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/sales/orders' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
   }
 
   // G2. Issued E-Invoices without Sales Order
@@ -944,26 +959,24 @@ export async function evaluateContextualAlerts(dbConn = db, {
   });
   if (einvMissingSales.length > 0) {
     const totalAmt = einvMissingSales.reduce((s, e) => s + toVndInt(e.total_amount), 0);
-    for (const modKey of ['einvoices', 'sales']) {
-      addDetected({
-        ruleKey: `EINVOICE_WITHOUT_SALES_ORDER:${modKey}`,
-        alertCode: 'EINVOICE_WITHOUT_SALES_ORDER',
-        companyId: '',
-        shopId: '',
-        moduleKey: modKey,
-        entityType: 'workflow_summary',
-        entityId: `einv_no_sales:${modKey}`,
-        severity: 'info',
-        surfaceLevel: 'banner',
-        title: `${einvMissingSales.length} hóa đơn đầu ra đã phát hành chưa gắn Đơn bán hàng gốc`,
-        message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đã phát hành HĐĐT nhưng chưa có Đơn bán hàng liên kết trong phân hệ Bán hàng.`,
-        actionType: 'open_module',
-        actionPayload: { route: '/admin/finance/sales/orders' },
-        expectedAmount: totalAmt,
-        actualAmount: 0,
-        varianceAmount: totalAmt,
-      });
-    }
+    addDetected({
+      ruleKey: 'EINVOICE_WITHOUT_SALES_ORDER:einvoices',
+      alertCode: 'EINVOICE_WITHOUT_SALES_ORDER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einv_no_sales:einvoices',
+      severity: 'info',
+      surfaceLevel: 'banner',
+      title: `${einvMissingSales.length} hóa đơn đầu ra đã phát hành chưa gắn Đơn bán hàng gốc`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đã phát hành HĐĐT nhưng chưa có Đơn bán hàng liên kết trong phân hệ Bán hàng.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/sales/orders' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
   }
 
   // G3. Unposted Bank Inflows without Cash Voucher & Sales Order
@@ -1007,26 +1020,24 @@ export async function evaluateContextualAlerts(dbConn = db, {
   if (cashOutMissingPurchase.length > 0) {
     const totalAmt = cashOutMissingPurchase.reduce((s, c) => s + toVndInt(c.amount), 0);
     const sample = cashOutMissingPurchase.slice(0, 3).map((c) => c.code || c.id).join(', ');
-    for (const modKey of ['cash', 'purchasing']) {
-      addDetected({
-        ruleKey: `CASH_OUT_WITHOUT_PURCHASE_DOC:${modKey}`,
-        alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
-        companyId: '',
-        shopId: '',
-        moduleKey: modKey,
-        entityType: 'workflow_summary',
-        entityId: `cash_out_no_purchase:${modKey}`,
-        severity: 'warning',
-        surfaceLevel: 'banner',
-        title: `${cashOutMissingPurchase.length} phiếu chi từ 500.000 đ chưa có Đơn mua hàng hoặc Hóa đơn đầu vào`,
-        message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) cần đối chiếu bổ sung chứng từ mua hàng hoặc hóa đơn GTGT đầu vào.`,
-        actionType: 'open_module',
-        actionPayload: { route: '/admin/finance/purchasing/orders' },
-        expectedAmount: totalAmt,
-        actualAmount: 0,
-        varianceAmount: totalAmt,
-      });
-    }
+    addDetected({
+      ruleKey: 'CASH_OUT_WITHOUT_PURCHASE_DOC:cash',
+      alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'cash',
+      entityType: 'workflow_summary',
+      entityId: 'cash_out_no_purchase:cash',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${cashOutMissingPurchase.length} phiếu chi từ 500.000 đ chưa có Đơn mua hàng hoặc Hóa đơn đầu vào`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ (ví dụ: ${sample}) cần đối chiếu bổ sung chứng từ mua hàng hoặc hóa đơn GTGT đầu vào.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/purchasing/orders' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
   }
 
   // G5. Inventory movements without upstream order / invoice
@@ -1162,26 +1173,24 @@ export async function evaluateContextualAlerts(dbConn = db, {
     if (activeBankCount > 0) summaryParts.push(`${activeBankCount} giao dịch sao kê ngân hàng`);
     if (activeCashCount > 0) summaryParts.push(`${activeCashCount} phiếu thu chi`);
     const summaryText = summaryParts.join(', ') || `${glRows.length} bút toán sổ cái`;
-    for (const modKey of ['einvoices', 'bank', 'cash', 'sales', 'ledger']) {
-      addDetected({
-        ruleKey: `NO_REVENUE_SOURCE_CONFIGURED:${modKey}`,
-        alertCode: 'NO_REVENUE_SOURCE_CONFIGURED',
-        companyId: '',
-        shopId: '',
-        moduleKey: modKey,
-        entityType: 'workflow_summary',
-        entityId: `no_revenue_source_${modKey}`,
-        severity: 'error',
-        surfaceLevel: 'banner',
-        title: 'Chưa khai báo Nguồn thu nhưng đã phát sinh hóa đơn, sao kê và dòng tiền',
-        message: `Hệ thống đang có ${summaryText} nhưng chưa tạo Nguồn thu nào. Hãy khai báo từng Nguồn thu kèm Tên hàng hóa, dịch vụ và thuế suất GTGT riêng tại Thiết lập thu chi.`,
-        actionType: 'open_module',
-        actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
-        expectedAmount: 0,
-        actualAmount: 0,
-        varianceAmount: 0,
-      });
-    }
+    addDetected({
+      ruleKey: 'NO_REVENUE_SOURCE_CONFIGURED:einvoices',
+      alertCode: 'NO_REVENUE_SOURCE_CONFIGURED',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'no_revenue_source_global',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: 'Chưa khai báo Nguồn thu nhưng đã phát sinh hóa đơn, sao kê và dòng tiền',
+      message: `Hệ thống đang có ${summaryText} nhưng chưa tạo Nguồn thu nào. Hãy khai báo từng Nguồn thu kèm Tên hàng hóa, dịch vụ và thuế suất GTGT riêng.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
   } else if (activeShopSources.length > 0) {
     const shopsMissingItem = activeShopSources.filter((s) => !String(s.default_item_name || '').trim());
     if (shopsMissingItem.length > 0) {
@@ -1926,16 +1935,16 @@ export async function evaluateContextualAlerts(dbConn = db, {
       title: 'Chưa có bản sao lưu dữ liệu trong 7 ngày gần nhất',
       message: 'Hệ thống đang lưu trữ dữ liệu kế toán và nhân sự quan trọng, cần tạo bản sao lưu định kỳ để phòng ngừa rủi ro.',
       actionType: 'open_module',
-      actionPayload: { route: '/admin/system/backup' },
+      actionPayload: { route: '/admin/backup' },
       expectedAmount: 0,
       actualAmount: 0,
       varianceAmount: 0,
     });
   }
 
-  // I16. Company legal profile incomplete
+  // I16. Company legal profile incomplete (read real system_settings.company_profile)
   const companyProfile = companyProfileRow ? safeJsonParse(companyProfileRow.value_json, {}) : {};
-  if (!String(companyProfile.taxCode || '').trim() || !String(companyProfile.companyName || companyProfile.name || '').trim()) {
+  if (!String(companyProfile.taxCode || '').trim() || !String(companyProfile.companyName || companyProfile.fullName || companyProfile.name || '').trim()) {
     if (einvoices.length > 0 || cashRows.length > 0) {
       addDetected({
         ruleKey: 'COMPANY_PROFILE_INCOMPLETE:system',
@@ -1950,7 +1959,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         title: 'Chưa khai báo đầy đủ Tên doanh nghiệp và Mã số thuế pháp nhân',
         message: 'Thông tin pháp nhân cần khai báo đầy đủ để đồng bộ trên hóa đơn điện tử, tờ khai thuế và hợp đồng.',
         actionType: 'open_module',
-        actionPayload: { route: '/admin/system/settings' },
+        actionPayload: { route: '/admin/settings/system' },
         expectedAmount: 0,
         actualAmount: 0,
         varianceAmount: 0,
@@ -2091,6 +2100,334 @@ export async function evaluateContextualAlerts(dbConn = db, {
       actualAmount: 0,
       varianceAmount: 0,
     });
+  }
+
+  // J1. E-Invoices VAT math mismatch
+  const vatMismatchEinvs = einvoices.filter((e) => {
+    if (['cancelled', 'voided_draft', 'replaced'].includes(e.status)) return false;
+    const sub = toVndInt(e.subtotal_amount);
+    const vat = toVndInt(e.vat_amount);
+    const tot = toVndInt(e.total_amount);
+    if (tot <= 0) return false;
+    const sumDiff = Math.abs((sub + vat) - tot);
+    const rate = Number(e.vat_rate || 0);
+    const expectedVat = rate > 0 ? Math.round(sub * rate / 100) : 0;
+    const rateDiff = rate > 0 ? Math.abs(expectedVat - vat) : 0;
+    return sumDiff > 5 || rateDiff > 200;
+  });
+  if (vatMismatchEinvs.length > 0) {
+    addDetected({
+      ruleKey: 'EINVOICE_VAT_MATH_MISMATCH:einvoices',
+      alertCode: 'EINVOICE_VAT_MATH_MISMATCH',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einvoice_vat_mismatch',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${vatMismatchEinvs.length} hóa đơn điện tử có công thức tiền trước thuế và thuế GTGT không khớp`,
+      message: 'Tổng tiền trước thuế cộng tiền thuế GTGT lệch với tổng thanh toán hoặc sai tỷ lệ thuế suất. Cần kiểm tra điều chỉnh trước khi kê khai thuế.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/e-invoice/list' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J2. E-Invoices with future issue date
+  const futureDateEinvs = einvoices.filter((e) => {
+    if (!['issued', 'adjusted'].includes(e.status)) return false;
+    const d = String(e.issued_date || '').slice(0, 10);
+    return Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d > today);
+  });
+  if (futureDateEinvs.length > 0) {
+    addDetected({
+      ruleKey: 'EINVOICE_FUTURE_DATE:einvoices',
+      alertCode: 'EINVOICE_FUTURE_DATE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einvoice_future_date',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${futureDateEinvs.length} hóa đơn đã phát hành ghi ngày lập ở tương lai`,
+      message: 'Ngày lập hóa đơn vượt quá ngày hiện tại là sai thời điểm lập hóa đơn theo Nghị định 123/2020/NĐ-CP.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/e-invoice/list' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J3. Cash vouchers stuck in Pending Approval
+  const pendingCashVouchers = cashRows.filter((c) => c.status === 'Chờ duyệt');
+  if (pendingCashVouchers.length > 0) {
+    const totalAmt = pendingCashVouchers.reduce((s, c) => s + toVndInt(c.amount), 0);
+    addDetected({
+      ruleKey: 'CASH_VOUCHER_PENDING_APPROVAL:cash',
+      alertCode: 'CASH_VOUCHER_PENDING_APPROVAL',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'cash',
+      entityType: 'workflow_summary',
+      entityId: 'cash_pending_approval',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${pendingCashVouchers.length} phiếu thu chi đang ở trạng thái Chờ duyệt`,
+      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ chưa được phê duyệt hoàn tất nên chưa đồng bộ đầy đủ vào Sổ quỹ và Sổ cái.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/transactions' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // J4. Suspected duplicate cash vouchers (same date + type + amount + counterparty)
+  const cashDupBuckets = new Map();
+  for (const c of cashRows) {
+    if (c.status === 'Đã hủy') continue;
+    const key = `${String(c.transaction_date || '').slice(0, 10)}|${c.transaction_type}|${toVndInt(c.amount)}|${String(c.counterparty || '').trim().toLowerCase()}`;
+    if (!c.counterparty || toVndInt(c.amount) < 100000) continue;
+    const arr = cashDupBuckets.get(key) || [];
+    arr.push(c);
+    cashDupBuckets.set(key, arr);
+  }
+  const suspectedDupGroups = Array.from(cashDupBuckets.values()).filter((arr) => arr.length > 1);
+  if (suspectedDupGroups.length > 0) {
+    const dupCount = suspectedDupGroups.reduce((s, g) => s + (g.length - 1), 0);
+    addDetected({
+      ruleKey: 'CASH_DUPLICATE_VOUCHER_SUSPECT:cash',
+      alertCode: 'CASH_DUPLICATE_VOUCHER_SUSPECT',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'cash',
+      entityType: 'workflow_summary',
+      entityId: 'cash_dup_suspect',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `Phát hiện ${dupCount} phiếu thu chi nghi ngờ ghi trùng ngày, đối tượng và số tiền`,
+      message: 'Cần rà soát đối chiếu với sao kê ngân hàng và hủy các phiếu trùng để tránh ghi đôi doanh thu hoặc chi phí.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/transactions' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J5. Sales / Purchase documents overpaid (paid_amount > amount)
+  const overpaidDocs = docs.filter((d) => toVndInt(d.paid_amount) > toVndInt(d.amount) && toVndInt(d.amount) > 0);
+  if (overpaidDocs.length > 0) {
+    const excess = overpaidDocs.reduce((s, d) => s + (toVndInt(d.paid_amount) - toVndInt(d.amount)), 0);
+    addDetected({
+      ruleKey: 'FINANCE_DOC_OVERPAID:sales',
+      alertCode: 'FINANCE_DOC_OVERPAID',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'sales',
+      entityType: 'workflow_summary',
+      entityId: 'docs_overpaid',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${overpaidDocs.length} chứng từ mua bán bị thu hoặc chi vượt giá trị gốc`,
+      message: `Tổng chênh lệch vượt ${excess.toLocaleString('vi-VN')} đ. Cần kiểm tra hạch toán trả thừa hoặc ghi nhận đặt cọc công nợ.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/sales/orders' },
+      expectedAmount: excess,
+      actualAmount: 0,
+      varianceAmount: excess,
+    });
+  }
+
+  // J6. Contracts with invalid date range (start_date > end_date)
+  const invalidRangeContracts = contracts.filter((c) => {
+    const s = String(c.start_date || '').slice(0, 10);
+    const e = String(c.end_date || '').slice(0, 10);
+    return Boolean(/^\d{4}-\d{2}-\d{2}$/.test(s) && /^\d{4}-\d{2}-\d{2}$/.test(e) && s > e);
+  });
+  if (invalidRangeContracts.length > 0) {
+    addDetected({
+      ruleKey: 'CONTRACT_INVALID_DATE_RANGE:hr',
+      alertCode: 'CONTRACT_INVALID_DATE_RANGE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'hr',
+      entityType: 'workflow_summary',
+      entityId: 'contracts_bad_dates',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${invalidRangeContracts.length} hợp đồng có ngày kết thúc nhỏ hơn ngày bắt đầu`,
+      message: 'Sai khoảng thời gian hiệu lực hợp đồng cần điều chỉnh lại để hệ thống tính đúng cảnh báo hết hạn và pháp lý.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/hr/contracts' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J7. Active labor/service contracts with 0 salary and 0 value
+  const zeroValContracts = contracts.filter((c) => {
+    const st = String(c.status || '').toLowerCase();
+    if (!st.includes('hiệu lực')) return false;
+    if (String(c.contract_category || '').toLowerCase() === 'nda') return false;
+    return toVndInt(c.salary) <= 0 && toVndInt(c.contract_value) <= 0;
+  });
+  if (zeroValContracts.length > 0) {
+    addDetected({
+      ruleKey: 'CONTRACT_ZERO_VALUE_ACTIVE:hr',
+      alertCode: 'CONTRACT_ZERO_VALUE_ACTIVE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'hr',
+      entityType: 'workflow_summary',
+      entityId: 'contracts_zero_val',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${zeroValContracts.length} hợp đồng đang hiệu lực chưa khai báo mức lương hoặc giá trị`,
+      message: 'Cần bổ sung mức lương cơ bản hoặc giá trị hợp đồng để đồng bộ bảng lương, BHXH và hạch toán chi phí.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/hr/contracts' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J8. Duplicate employee identity (same phone across active profiles)
+  const phoneGroups = new Map();
+  for (const ep of empProfiles) {
+    const ph = String(ep.phone || '').replace(/\D/g, '');
+    if (ph.length < 9) continue;
+    const arr = phoneGroups.get(ph) || [];
+    arr.push(ep);
+    phoneGroups.set(ph, arr);
+  }
+  const dupPhoneCount = Array.from(phoneGroups.values()).filter((arr) => arr.length > 1).length;
+  if (dupPhoneCount > 0) {
+    addDetected({
+      ruleKey: 'EMPLOYEE_DUPLICATE_IDENTITY:hr',
+      alertCode: 'EMPLOYEE_DUPLICATE_IDENTITY',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'hr',
+      entityType: 'workflow_summary',
+      entityId: 'emp_dup_identity',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${dupPhoneCount} số điện thoại bị trùng lặp giữa nhiều hồ sơ nhân sự`,
+      message: 'Hồ sơ nhân sự trùng số điện thoại dễ gây nhầm lẫn khi gửi mã xác thực, ký hợp đồng và đối chiếu bảng lương.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/hr/employees' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J9. CRM debt exceeding credit limit
+  const overLimitCrm = (crmRows || []).filter((c) => toVndInt(c.credit_limit) > 0 && toVndInt(c.debt_balance) > toVndInt(c.credit_limit));
+  if (overLimitCrm.length > 0) {
+    const overAmt = overLimitCrm.reduce((s, c) => s + (toVndInt(c.debt_balance) - toVndInt(c.credit_limit)), 0);
+    addDetected({
+      ruleKey: 'CRM_DEBT_EXCEEDS_CREDIT_LIMIT:crm',
+      alertCode: 'CRM_DEBT_EXCEEDS_CREDIT_LIMIT',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'crm',
+      entityType: 'workflow_summary',
+      entityId: 'crm_over_credit_limit',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${overLimitCrm.length} khách hàng có dư nợ vượt hạn mức tín dụng`,
+      message: `Tổng giá trị vượt hạn mức ${overAmt.toLocaleString('vi-VN')} đ. Cần thu hồi công nợ hoặc điều chỉnh hạn mức trước khi bán thêm.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/crm/customers' },
+      expectedAmount: overAmt,
+      actualAmount: 0,
+      varianceAmount: overAmt,
+    });
+  }
+
+  // J10. Fixed assets with zero useful life
+  const zeroLifeAssets = assetRows.filter((ar) => {
+    const p = safeJsonParse(ar.payload_json, {});
+    const cost = toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
+    return cost >= 30000000 && Number(p.usefulLifeMonths ?? p.depreciationMonths ?? 0) <= 0;
+  });
+  if (zeroLifeAssets.length > 0) {
+    addDetected({
+      ruleKey: 'ASSET_ZERO_USEFUL_LIFE:assets',
+      alertCode: 'ASSET_ZERO_USEFUL_LIFE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'assets',
+      entityType: 'workflow_summary',
+      entityId: 'asset_zero_life',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${zeroLifeAssets.length} tài sản cố định chưa khai báo số tháng trích khấu hao`,
+      message: 'Cần khai báo thời gian sử dụng hữu ích (tháng) theo khung Thông tư 45/2013/TT-BTC để tính khấu hao hàng tháng.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/assets/depreciation' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J11. General Ledger entries with missing or future date
+  const badDateGl = glRows.filter((gr) => {
+    const p = safeJsonParse(gr.payload_json, {});
+    const d = String(p.entryDate || p.date || '').slice(0, 10);
+    return !d || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today;
+  });
+  if (badDateGl.length > 0) {
+    addDetected({
+      ruleKey: 'GL_FUTURE_OR_MISSING_DATE:ledger',
+      alertCode: 'GL_FUTURE_OR_MISSING_DATE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'ledger',
+      entityType: 'workflow_summary',
+      entityId: 'gl_bad_date',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${badDateGl.length} bút toán Sổ cái bị thiếu ngày hạch toán hoặc ghi ngày ở tương lai`,
+      message: 'Cần bổ sung hoặc điều chỉnh đúng ngày hạch toán để báo cáo tài chính và sổ chi tiết lên đúng kỳ.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/general/other' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // Prune stale contract notifications in notifications table for deleted or terminated contracts
+  try {
+    const activeContractCodes = new Set(
+      contracts
+        .filter((c) => {
+          const st = String(c.status || '').toLowerCase();
+          return !st.includes('hủy') && !st.includes('thanh lý') && !st.includes('chấm dứt');
+        })
+        .map((c) => String(c.code || '').trim().toUpperCase())
+        .filter(Boolean),
+    );
+    const contractNotifs = await dbConn.prepare("SELECT id, message FROM notifications WHERE link = '/admin/hr/contracts'").all().catch(() => []);
+    for (const nf of contractNotifs) {
+      const m = /hợp đồng\s+([A-Z0-9/_-]+)/i.exec(String(nf.message || ''));
+      if (m && m[1] && !activeContractCodes.has(m[1].toUpperCase())) {
+        await dbConn.prepare('DELETE FROM notifications WHERE id = ?').run(nf.id).catch(() => {});
+      }
+    }
+  } catch {
+    // Non-fatal cleanup
   }
 
   // Persist changes in a transaction: upsert active detections & auto-close cleared alerts
