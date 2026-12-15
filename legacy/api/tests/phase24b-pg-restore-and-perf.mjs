@@ -52,6 +52,7 @@ try {
   pgAdmin = new pg.Client({
     host: ephemeralPg.host, port: ephemeralPg.port, user: ephemeralPg.user, password: ephemeralPg.password, database: 'postgres',
   });
+  pgAdmin.on('error', () => {});
   await pgAdmin.connect();
   const pgVersion = String((await pgAdmin.query('SELECT version() AS v')).rows[0]?.v || '').split(' on ')[0];
   await pgAdmin.query(`CREATE DATABASE "${pgDb1}"`);
@@ -83,23 +84,40 @@ try {
     return { status: r.status, data: await r.json().catch(() => ({})) };
   };
   const token = (await pgCall(null, 'POST', '/auth/login', { email: pgEnv.SEED_ADMIN_EMAIL, password: pgEnv.SEED_ADMIN_PASSWORD })).data.token;
+  const profInit = await pgCall(token, 'GET', '/system/company-profile');
+  await pgCall(token, 'PUT', '/system/company-profile', {
+    ...(profInit.data?.profile || {}),
+    companyName: 'Công ty KIYOVN Restore PG', taxCode: '0012345672', legalForm: 'llc_single', companySize: 'small',
+    industry: 'Công nghệ', accountingRegime: 'TT99', accountingEffectiveDate: '2026-01-01',
+    fiscalYearStartMonth: 1, fiscalYearStartDay: 1, vatMethod: 'deduction',
+  });
+  await pgCall(token, 'POST', '/finance/chart-of-accounts/templates/import', {});
+  const pgPetty = ((await pgCall(token, 'GET', '/finance/payment-accounts')).data?.accounts || []).find((a) => a.source === 'petty');
+  assert.ok(pgPetty?.key, 'PG petty fund missing');
 
   // Populate realistic multi-table data in DB1 (shops, allocated cash tx, bank account, files)
   const s1 = (await pgCall(token, 'POST', '/shop-sources', { code: 'KISHOP-R', name: 'Kishop Restore', status: 'active' })).data.shop;
   const s2 = (await pgCall(token, 'POST', '/shop-sources', { code: 'KIYOMC-R', name: 'KiyoMC Restore', status: 'active' })).data.shop;
-  const tx1 = (await pgCall(token, 'POST', '/finance/cash-transactions', {
-    type: 'Thu', amount: 1000000, paymentMethod: 'Chuyển khoản', date: '2026-12-10',
-    description: 'Doanh thu da shop truoc backup', recipientOrPayer: 'Khach Restore', status: 'Đã hoàn thành',
+  const tx1Res = await pgCall(token, 'POST', '/finance/cash-transactions', {
+    type: 'Thu', source: 'petty', sourceAccountId: pgPetty.key, account: pgPetty.name, category: 'Doanh thu da shop truoc backup', amount: 1000000, date: '2026-12-10',
+    recipientOrPayer: 'Khach Restore', status: 'Đã hoàn thành',
+    journalLines: [{ debitAccount: '111', creditAccount: '511', amount: 1000000, description: 'Doanh thu da shop' }],
     allocations: [{ shopId: s1.id, amount: 600000 }, { shopId: s2.id, amount: 400000 }],
-  })).data.transaction;
-  const txToEdit = (await pgCall(token, 'POST', '/finance/cash-transactions', {
-    type: 'Chi', amount: 250000, paymentMethod: 'Tiền mặt', date: '2026-12-10',
-    description: 'Chi phi van phong truoc backup', recipientOrPayer: 'NCC VP', status: 'Chờ duyệt', shopId: s1.id,
-  })).data.transaction;
-  const txToDelete = (await pgCall(token, 'POST', '/finance/cash-transactions', {
-    type: 'Chi', amount: 120000, paymentMethod: 'Tiền mặt', date: '2026-12-10',
-    description: 'Phieu nhap se bi xoa sau backup', recipientOrPayer: 'NCC Tam', status: 'Chờ duyệt', shopId: s2.id,
-  })).data.transaction;
+  });
+  assert.equal(tx1Res.status, 201, JSON.stringify(tx1Res.data));
+  const tx1 = tx1Res.data.transaction || tx1Res.data.record || tx1Res.data.data;
+  const txToEditRes = await pgCall(token, 'POST', '/finance/cash-transactions', {
+    type: 'Chi', source: 'petty', sourceAccountId: pgPetty.key, account: pgPetty.name, category: 'Chi phi van phong truoc backup', amount: 250000, date: '2026-12-10',
+    recipientOrPayer: 'NCC VP', status: 'Chờ duyệt', shopId: s1.id,
+  });
+  assert.equal(txToEditRes.status, 201, JSON.stringify(txToEditRes.data));
+  const txToEdit = txToEditRes.data.transaction || txToEditRes.data.record || txToEditRes.data.data;
+  const txToDeleteRes = await pgCall(token, 'POST', '/finance/cash-transactions', {
+    type: 'Chi', source: 'petty', sourceAccountId: pgPetty.key, account: pgPetty.name, category: 'Phieu nhap se bi xoa sau backup', amount: 120000, date: '2026-12-10',
+    recipientOrPayer: 'NCC Tam', status: 'Chờ duyệt', shopId: s2.id,
+  });
+  assert.equal(txToDeleteRes.status, 201, JSON.stringify(txToDeleteRes.data));
+  const txToDelete = txToDeleteRes.data.transaction || txToDeleteRes.data.record || txToDeleteRes.data.data;
 
   // Write real attachment file with SHA-256
   const sampleFile = path.join(pgFilesSrc, 'invoice-75-attachment.pdf');
@@ -108,11 +126,12 @@ try {
 
   // Snapshot DB1 pre-backup state directly via PG client
   const c1 = new pg.Client({ connectionString: ephemeralPg.connectionString(pgDb1) });
+  c1.on('error', () => {});
   await c1.connect();
   const snapPre = {
     users: (await c1.query('SELECT id, email FROM users ORDER BY id')).rows,
     shops: (await c1.query('SELECT id, code FROM shop_sources ORDER BY id')).rows,
-    cash: (await c1.query('SELECT id, amount, status, allocations_json FROM finance_cash_transactions ORDER BY id')).rows,
+    cash: (await c1.query('SELECT id, amount, status, category, allocations_json FROM finance_cash_transactions ORDER BY id')).rows,
     auditCount: Number((await c1.query('SELECT COUNT(*) AS c FROM audit_events')).rows[0].c),
   };
 
@@ -140,19 +159,25 @@ try {
   assert.notEqual(corruptRes.status, 0, 'Corrupted pg_dump MUST fail pg_restore!');
 
   // Post-backup mutations on DB1: INSERT new + UPDATE existing + DELETE existing (full delta capture, NOT just created_at!)
-  const txPostInsert = (await pgCall(token, 'POST', '/finance/cash-transactions', {
-    type: 'Thu', amount: 333000, paymentMethod: 'Tiền mặt', date: '2026-12-11',
-    description: 'Phat sinh MOI sau backup', recipientOrPayer: 'Khach Moi', status: 'Đã hoàn thành', shopId: s1.id,
-  })).data.transaction;
-  await pgCall(token, 'PATCH', `/finance/cash-transactions/${txToEdit.id}`, { status: 'Đã hoàn thành', description: 'DA SUA sau backup' });
+  const txPostInsertRes = await pgCall(token, 'POST', '/finance/cash-transactions', {
+    type: 'Thu', source: 'petty', sourceAccountId: pgPetty.key, account: pgPetty.name, category: 'Phat sinh MOI sau backup', amount: 333000, date: '2026-12-11',
+    recipientOrPayer: 'Khach Moi', status: 'Đã hoàn thành', shopId: s1.id,
+    journalLines: [{ debitAccount: '111', creditAccount: '511', amount: 333000, description: 'Phat sinh MOI sau backup' }],
+  });
+  assert.equal(txPostInsertRes.status, 201, JSON.stringify(txPostInsertRes.data));
+  const txPostInsert = txPostInsertRes.data.transaction || txPostInsertRes.data.record || txPostInsertRes.data.data;
+  const patchRes = await pgCall(token, 'PATCH', `/finance/cash-transactions/${txToEdit.id}`, {
+    category: 'DA SUA sau backup',
+  });
+  assert.equal(patchRes.status, 200, JSON.stringify(patchRes.data));
   await c1.query('DELETE FROM finance_cash_transactions WHERE id = $1', [txToDelete.id]);
 
-  const snapPost = (await c1.query('SELECT id, amount, status, description, allocations_json FROM finance_cash_transactions ORDER BY id')).rows;
+  const snapPost = (await c1.query('SELECT id, amount, status, category, allocations_json FROM finance_cash_transactions ORDER BY id')).rows;
   const preById = new Map(snapPre.cash.map((r) => [r.id, r]));
   const postById = new Map(snapPost.map((r) => [r.id, r]));
   const deltaInserted = snapPost.filter((r) => !preById.has(r.id)).map((r) => r.id);
   const deltaDeleted = snapPre.cash.filter((r) => !postById.has(r.id)).map((r) => r.id);
-  const deltaUpdated = snapPost.filter((r) => preById.has(r.id) && preById.get(r.id).status !== r.status).map((r) => r.id);
+  const deltaUpdated = snapPost.filter((r) => preById.has(r.id) && preById.get(r.id).category !== r.category).map((r) => r.id);
   assert.deepEqual(deltaInserted, [txPostInsert.id]);
   assert.deepEqual(deltaDeleted, [txToDelete.id]);
   assert.deepEqual(deltaUpdated, [txToEdit.id]);
@@ -165,11 +190,12 @@ try {
   ], { env: { ...process.env, PGPASSWORD: ephemeralPg.password }, encoding: 'utf8' });
 
   const c3 = new pg.Client({ connectionString: ephemeralPg.connectionString(pgDb3) });
+  c3.on('error', () => {});
   await c3.connect();
   const snapDb3 = {
     users: (await c3.query('SELECT id, email FROM users ORDER BY id')).rows,
     shops: (await c3.query('SELECT id, code FROM shop_sources ORDER BY id')).rows,
-    cash: (await c3.query('SELECT id, amount, status, allocations_json FROM finance_cash_transactions ORDER BY id')).rows,
+    cash: (await c3.query('SELECT id, amount, status, category, allocations_json FROM finance_cash_transactions ORDER BY id')).rows,
     auditCount: Number((await c3.query('SELECT COUNT(*) AS c FROM audit_events')).rows[0].c),
     fkCount: Number((await c3.query("SELECT COUNT(*) AS c FROM information_schema.table_constraints WHERE constraint_type = 'FOREIGN KEY'")).rows[0].c),
   };
@@ -245,10 +271,22 @@ try {
     return { status: r.status, data: await r.json().catch(() => ({})) };
   };
   const sqToken = (await sqCall(null, 'POST', '/auth/login', { email: sqEnv.SEED_ADMIN_EMAIL, password: sqEnv.SEED_ADMIN_PASSWORD })).data.token;
-  await sqCall(sqToken, 'POST', '/finance/cash-transactions', {
-    type: 'Thu', amount: 750000, paymentMethod: 'Tiền mặt', date: '2026-12-10',
-    description: 'SQLite restore tx', recipientOrPayer: 'Khach SQ', status: 'Đã hoàn thành',
+  const sqProfInit = await sqCall(sqToken, 'GET', '/system/company-profile');
+  await sqCall(sqToken, 'PUT', '/system/company-profile', {
+    ...(sqProfInit.data?.profile || {}),
+    companyName: 'Công ty KIYOVN Restore SQ', taxCode: '0012345672', legalForm: 'llc_single', companySize: 'small',
+    industry: 'Công nghệ', accountingRegime: 'TT99', accountingEffectiveDate: '2026-01-01',
+    fiscalYearStartMonth: 1, fiscalYearStartDay: 1, vatMethod: 'deduction',
   });
+  await sqCall(sqToken, 'POST', '/finance/chart-of-accounts/templates/import', {});
+  const sqPetty = ((await sqCall(sqToken, 'GET', '/finance/payment-accounts')).data?.accounts || []).find((a) => a.source === 'petty');
+  assert.ok(sqPetty?.key, 'SQLite petty fund missing');
+  const sqTxRes = await sqCall(sqToken, 'POST', '/finance/cash-transactions', {
+    type: 'Thu', source: 'petty', sourceAccountId: sqPetty.key, account: sqPetty.name, category: 'SQLite restore tx', amount: 750000, date: '2026-12-10',
+    recipientOrPayer: 'Khach SQ', status: 'Đã hoàn thành',
+    journalLines: [{ debitAccount: '111', creditAccount: '511', amount: 750000, description: 'SQLite restore tx' }],
+  });
+  assert.equal(sqTxRes.status, 201, JSON.stringify(sqTxRes.data));
 
   const sqLatencies = [];
   for (let i = 0; i < 15; i += 1) {
