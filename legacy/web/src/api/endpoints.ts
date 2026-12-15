@@ -2123,6 +2123,52 @@ export const recruitmentAtsApi = {
     api.post<{ data: any }>(`/hr/recruitment/candidates/${encodeURIComponent(candidateKey)}/transfer-to-employee`, data),
 };
 
+export type OverviewDomain =
+  | 'executive'
+  | 'finance'
+  | 'einvoices'
+  | 'commerce'
+  | 'inventory_assets'
+  | 'hr_payroll'
+  | 'recruitment'
+  | 'crm_projects'
+  | 'portal_admin';
+
+export interface OverviewMetricItem {
+  key: string;
+  label: string;
+  value: number | null;
+  formattedValue: string;
+  unit: string;
+  formula: string;
+  updatedAt: string;
+  priorValue: number | null;
+  delta: number | null;
+  deltaPercent: number | null;
+  deltaLabel: string;
+  trend: 'up' | 'down' | 'flat' | 'unavailable';
+  dataCompleteness: 'complete' | 'partial' | 'empty';
+  drilldownRoute: string;
+  priority: 'high' | 'normal';
+}
+
+export const overviewMetricsApi = {
+  getDomain: (domain: OverviewDomain, params?: { period?: string; comparePeriod?: string; companyId?: string; shopId?: string; currency?: string }) =>
+    api.get<{
+      data: {
+        domain: OverviewDomain;
+        period: string;
+        comparePeriod: string;
+        updatedAt: string;
+        metrics: OverviewMetricItem[];
+        priorityActions: Array<{ id: string; title: string; severity: string; moduleKey: string; entityId: string }>;
+        preferences: { pinnedKeys: string[]; hiddenKeys: string[]; orderKeys: string[] };
+      };
+    }>(`/overviews/${encodeURIComponent(domain)}`, { params }),
+  savePreferences: (data: { domain: OverviewDomain; pinnedKeys: string[]; hiddenKeys: string[]; orderKeys: string[] }) =>
+    api.put<{ data: any }>('/overviews/preferences', data),
+};
+
 export const assetTransfersApi = {
   create: (data: Record<string, unknown>) => api.post<{ transfer: any }>('/assets/transfers', data),
   transition: (key: string, action: 'approve' | 'reject' | 'receive', data: Record<string, unknown> = {}) => api.post<{ transfer: any }>(`/assets/transfers/${encodeURIComponent(key)}/${action}`, data),

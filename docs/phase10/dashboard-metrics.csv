@@ -1,0 +1,41 @@
+domain,metric_key,label,formula,source_table,drilldown_route,prior_zero_behavior
+executive,exec_net_revenue,Doanh thu thuan hoa don,Tong subtotal_amount hoa don phat hanh trong ky,tax_hub_einvoices,/admin/finance/einvoices,chua tinh duoc
+executive,exec_cash_net,Dong tien thu chi rong,Tong phieu Thu hoan thanh - Tong phieu Chi hoan thanh,finance_cash_transactions,/admin/finance/cash,chua tinh duoc
+executive,exec_overdue_debt,Cong no qua han,Tong (amount - paid_amount) co due_date < hom nay,finance_documents,/admin/finance/sales,chua tinh duoc
+executive,exec_open_alerts,Canh bao nghiep vu dang mo,Tong ban ghi contextual_alerts status = open theo quyen,contextual_alerts,/admin/finance/einvoices,chua tinh duoc
+executive,exec_unreconciled_bank,Sao ke ngan hang chua doi soat,So giao dich reconcile_status = unmatched,tax_hub_bank_transactions,/admin/finance/bank-accounts,chua tinh duoc
+finance,fin_cash_in,Tong thuc thu trong ky,Tong phieu Thu khong huy trong ky,finance_cash_transactions,/admin/finance/cash,chua tinh duoc
+finance,fin_cash_out,Tong thuc chi trong ky,Tong phieu Chi khong huy trong ky,finance_cash_transactions,/admin/finance/cash,chua tinh duoc
+finance,fin_unreconciled_bank,Giao dich ngan hang chua doi soat,So giao dich reconcile_status = unmatched,tax_hub_bank_transactions,/admin/finance/bank-accounts,chua tinh duoc
+finance,fin_overdue_ar_ap,Phai thu phai tra qua han,Tong cong no con lai da qua han,finance_documents,/admin/finance/overview,chua tinh duoc
+finance,fin_unassigned_shop,Phieu chua gan shop,So phieu thu chi chua gan shop_id,finance_cash_transactions,/admin/finance/cash,chua tinh duoc
+einvoices,einv_total_count,So hoa don trong ky,Tong hoa don co issued_date thuoc ky,tax_hub_einvoices,/admin/finance/einvoices,chua tinh duoc
+einvoices,einv_subtotal,Doanh thu truoc thue,Tong subtotal_amount trong ky,tax_hub_einvoices,/admin/finance/einvoices,chua tinh duoc
+einvoices,einv_vat,Thue GTGT dau ra,Tong vat_amount trong ky,tax_hub_einvoices,/admin/finance/einvoices,chua tinh duoc
+einvoices,einv_unlinked,Hoa don chua xac dinh lien ket phieu,So hoa don chua co cash_transaction_id hoac link,tax_hub_einvoices,/admin/finance/einvoices,chua tinh duoc
+commerce,com_active_shops,So shop dang hoat dong,Tong shop_sources status = active theo quyen,shop_sources,/admin/finance/cash-settings,chua tinh duoc
+commerce,com_shop_cash_in,Thuc thu theo shop trong ky,Tong thuc thu da phan bo vao tung shop,finance_cash_transactions,/admin/finance/cash,chua tinh duoc
+commerce,com_unassigned_cash,Thu chi chua phan bo shop,Nhom __unassigned__ trong bao cao shop,finance_cash_transactions,/admin/finance/cash,chua tinh duoc
+commerce,com_orders_count,Chung tu mua ban trong ky,Tong finance_documents co document_date trong ky,finance_documents,/admin/finance/sales,chua tinh duoc
+inventory_assets,inv_negative,Mat hang ton am,So mat hang finance_inventory co ton < 0,collection_records,/admin/finance/inventory,chua tinh duoc
+inventory_assets,inv_low_stock,Mat hang sap het ton,So mat hang ton <= dinh muc toi thieu,collection_records,/admin/finance/inventory,chua tinh duoc
+inventory_assets,asset_total,Tong so tai san quan ly,Tong ban ghi assets va asset_items,collection_records,/admin/assets/overview,chua tinh duoc
+inventory_assets,asset_unallocated,Tai san chua cap phat,Tai san chua gan nguoi su dung,collection_records,/admin/assets/list,chua tinh duoc
+hr_payroll,hr_active_headcount,Nhan su dang hoat dong,Tong users role != ADMIN va is_active = 1,users,/admin/hr/employees,chua tinh duoc
+hr_payroll,hr_payroll_net,Tong thuc linh ky luong,Tong netSalary cac phieu luong trong ky,collection_records,/admin/finance/payroll,chua tinh duoc
+hr_payroll,hr_payroll_remaining,Luong con phai chi tra,Tong netSalary - Tong paidAmount,collection_records,/admin/finance/payroll/disburse,chua tinh duoc
+hr_payroll,hr_insurance_enrolled,Ho so tham gia BHXH,Tong ban ghi insurance_labor,collection_records,/admin/insurance/overview,chua tinh duoc
+recruitment,rec_open_headcount,Chi tieu dang tuyen,Tong headcountNeeded vi tri Dang tuyen dung,collection_records,/admin/hr/recruitment,chua tinh duoc
+recruitment,rec_new_cv,Ho so CV tiep nhan,Tong luot ung tuyen hr_recruitment_candidates,collection_records,/admin/hr/recruitment,chua tinh duoc
+recruitment,rec_interviewing,Ung vien dang phong van,So ho so status = interview,collection_records,/admin/hr/recruitment,chua tinh duoc
+recruitment,rec_hired,Ung vien da nhan viec,So ho so status = hired,collection_records,/admin/hr/recruitment,chua tinh duoc
+recruitment,rec_ats_errors,Loi dong bo ket noi ATS,So dong ats_sync_logs status = error,ats_sync_logs,/admin/hr/recruitment,chua tinh duoc
+crm_projects,crm_contacts_total,Khach hang va dau moi CRM,Tong ban ghi crm_contacts,collection_records,/admin/crm/overview,chua tinh duoc
+crm_projects,proj_tasks_overdue,Cong viec qua han,Cong viec chua hoan thanh co dueDate < hom nay,collection_records,/admin/tasks,chua tinh duoc
+crm_projects,doc_contracts_pending,Hop dong cho ky,Tong hop dong contracts status = Cho ky,contracts,/admin/contracts,chua tinh duoc
+portal_admin,adm_open_alerts,Canh bao he thong dang mo,Tong contextual_alerts status = open (Admin),contextual_alerts,/admin/overview,chua tinh duoc
+portal_admin,adm_sessions,Phien dang nhap ghi nhan,Tong admin_sessions (Admin),collection_records,/admin/settings,chua tinh duoc
+portal_admin,adm_backups,Ban sao luu du lieu,Tong admin_backups (Admin),collection_records,/admin/settings,chua tinh duoc
+portal_admin,adm_domain_events,Su kien dong bo lien phan he,Tong domain_events (Admin),domain_events,/admin/overview,chua tinh duoc
+portal_admin,emp_my_payslips,Phieu luong cua toi,Chi dem phieu luong cua actor.id/employeeCode (Employee),collection_records,/employee/payslips,chua tinh duoc
+portal_admin,emp_my_leaves,Don nghi phep cua toi,Chi dem don nghi phep cua actor.id/employeeCode (Employee),collection_records,/employee/leave,chua tinh duoc

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
 import {
   AuditOutlined,
   CheckCircleOutlined,
@@ -118,6 +119,7 @@ export const AdminOverviewModule: React.FC = () => {
 
   return (
     <div className="kiyovn-overview-page">
+      <OverviewMetricDeck domain="executive" title="Chỉ số điều hành theo thời gian thực" />
       <div className="kiyovn-overview-header">
         <div>
           <h1 className="kiyovn-overview-title">Tổng quan quản trị hệ thống</h1>

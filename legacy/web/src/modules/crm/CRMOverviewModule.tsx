@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
 import {
   ReloadOutlined,
   EditOutlined,
@@ -422,6 +423,7 @@ export const CRMOverviewModule: React.FC = () => {
 
   return (
     <div style={{ backgroundColor: 'var(--bg-subtle, #F8FAFC)', minHeight: '100%', padding: '16px 20px 32px' }}>
+      <OverviewMetricDeck domain="crm_projects" title="Tổng quan CRM, hỗ trợ và dự án" />
       {/* Main Header with Filters and Actions (Matching Image 2 directly) */}
       <div
         style={{

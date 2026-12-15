@@ -1,0 +1,61 @@
+{
+  "phase": "Phase 10",
+  "branch": "phase10-full-sync",
+  "baseCommit": "4bf8376",
+  "executedAt": "2026-12-15T13:38:00+07:00",
+  "deployedToProduction": false,
+  "mergedToMain": false,
+  "commits": {
+    "wave1_links_sse_invoice75": "db9ad7a",
+    "wave2_contextual_alerts": "495c488",
+    "wave3_shop_master_allocation": "4bff0b9",
+    "wave4_vico_interactive_cards": "1cf2319",
+    "wave5_payroll_bhxh_recruitment": "6db654e",
+    "wave6_overviews_and_handover": "HEAD"
+  },
+  "testSuites": {
+    "phase10_sqlite_with_guardrails": {
+      "command": "node --test legacy/api/tests/phase10-links-and-e2e.test.mjs legacy/api/tests/phase10-contextual-alerts.test.mjs legacy/api/tests/phase10-shop-allocation.test.mjs legacy/api/tests/phase10-vico-cards.test.mjs legacy/api/tests/phase10-payroll-recruitment.test.mjs legacy/api/tests/phase10-overviews.test.mjs legacy/api/tests/enterprise-guardrails.test.mjs",
+      "total": 15,
+      "passed": 15,
+      "failed": 0,
+      "durationMs": 5804
+    },
+    "phase10_postgres_18_6": {
+      "command": "PHASE10_DB_MODE=postgres node --test legacy/api/tests/phase10-links-and-e2e.test.mjs legacy/api/tests/phase10-contextual-alerts.test.mjs legacy/api/tests/phase10-shop-allocation.test.mjs legacy/api/tests/phase10-vico-cards.test.mjs legacy/api/tests/phase10-payroll-recruitment.test.mjs legacy/api/tests/phase10-overviews.test.mjs",
+      "total": 11,
+      "passed": 11,
+      "failed": 0,
+      "durationMs": 7424
+    },
+    "regression_133_matrix_and_phase7_to_9": {
+      "command": "node --test legacy/api/tests/accounting-all-133-matrix.test.mjs legacy/api/tests/tax-hub.test.mjs legacy/api/tests/vico-sse-e2e.test.mjs legacy/api/tests/ai-agent-mcp.test.mjs legacy/api/tests/payroll-rules.test.mjs legacy/api/tests/insurance-rules.test.mjs legacy/api/tests/recruitment-rules.test.mjs",
+      "total": 43,
+      "passed": 43,
+      "failed": 0,
+      "accountingMatrix133": { "total": 133, "passed": 133, "integrityErrors": 0 },
+      "durationMs": 10465
+    },
+    "legacy_web_typecheck_unit_build": {
+      "command": "cd legacy/web && npm run typecheck && npm test && npm run build",
+      "typecheckErrors": 0,
+      "unitTestsTotal": 296,
+      "unitTestsPassed": 296,
+      "unitTestsFailed": 0,
+      "viteBuildPassed": true
+    },
+    "chromium_headless_desktop_and_mobile": {
+      "desktopViewport": "1440x900",
+      "mobileViewport": "390x844",
+      "pageErrors": 0,
+      "routesVerifiedInDom": ["/admin/finance/payroll", "/admin/hr/recruitment"],
+      "routesLoadedWithoutErrors": ["/admin/finance/einvoices", "/admin/overview", "/admin/finance/payroll", "/admin/hr/recruitment"],
+      "note": "Kiem thu co lap voi SQLite cuc bo, khong gui request toi CQT/eTax/ngan hang that."
+    }
+  },
+  "integrationsBoundary": {
+    "mock": ["ATS local mock adapter (mode: 'mock' trong ats_connections va ats_sync_logs)", "Offline fallback Vico interactive cards khi khong goi LLM tra phi"],
+    "sandbox": ["SePay eInvoice / Tax Hub sandbox trong moi truong kiem thu co lap"],
+    "realExternalNotCalled": ["CQT / eTax / cong thue chinh thuc", "Ngan hang that / chuyen tien that", "Email / SMS that", "LLM tra phi ben ngoai"]
+  }
+}

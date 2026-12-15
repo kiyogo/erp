@@ -51,6 +51,12 @@ import { DECLARATION_LABELS, buildPitDeclaration, declarationPeriod } from './pi
 import { buildForeignWorkerReport, foreignContractProblem, immigrationExpiries, isForeignNationality, permitExpiryDate, taxResidency, workPermitProblem } from './foreignWorkerRules.mjs';
 import { ADJUST_TYPES, REGIME_TYPES, adjustmentSalaryCheck, normalizeInsuranceMonth, regimeDaysProblem, validateInsuranceIntervals } from './insuranceRules.mjs';
 import {
+  OVERVIEW_DOMAINS,
+  computeOverviewMetrics,
+  getOverviewPreferences,
+  saveOverviewPreferences,
+} from './overviewMetricsEngine.mjs';
+import {
   findDuplicateApplicantSignals,
   upsertApplicantMaster,
   purgeApplicantPrivacy,
@@ -22646,6 +22652,40 @@ async function handleRequest(request, response) {
   }
 
   // Báo cáo tình hình sử dụng người lao động nước ngoài (foreignWorkerRules.mjs): người nước ngoài làm việc trong kỳ, giấy phép, hợp đồng, thống kê.
+  if (request.method === 'GET' && resource === '/overviews/preferences') {
+    const actor = await requireUser(request);
+    sendJson(response, 200, { data: await getOverviewPreferences(db, actor.id) });
+    return;
+  }
+
+  if (request.method === 'PUT' && resource === '/overviews/preferences') {
+    const actor = await requireUser(request);
+    const body = await readJson(request);
+    const saved = await saveOverviewPreferences(db, actor.id, String(body.domain || ''), body);
+    sendJson(response, 200, { data: saved });
+    return;
+  }
+
+  const overviewDomainMatch = /^\/overviews\/([^/]+)$/.exec(resource);
+  if (request.method === 'GET' && overviewDomainMatch && OVERVIEW_DOMAINS.includes(decodeURIComponent(overviewDomainMatch[1]))) {
+    const actor = await requireUser(request);
+    const domain = decodeURIComponent(overviewDomainMatch[1]);
+    if (domain !== 'portal_admin' && actor.role !== 'ADMIN' && !actor.delegatedPermissions?.[domain === 'hr_payroll' || domain === 'recruitment' ? 'hr' : 'finance']?.view) {
+      throw new HttpError(403, 'Bạn không có quyền xem tổng quan phân hệ này.');
+    }
+    const data = await computeOverviewMetrics(db, {
+      domain,
+      period: url.searchParams.get('period') || '',
+      comparePeriod: url.searchParams.get('comparePeriod') || '',
+      companyId: url.searchParams.get('companyId') || '',
+      shopId: url.searchParams.get('shopId') || '',
+      currency: url.searchParams.get('currency') || 'VND',
+      actor,
+    });
+    sendJson(response, 200, { data });
+    return;
+  }
+
   if (request.method === 'GET' && resource === '/hr/recruitment/applicants') {
     await requireAdmin(request);
     const rows = await db.prepare("SELECT * FROM hr_applicants WHERE purged_at = '' ORDER BY updated_at DESC").all();

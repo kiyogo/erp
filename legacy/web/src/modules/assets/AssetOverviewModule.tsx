@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
 import {
   BarChartOutlined,
   ClockCircleOutlined,
@@ -85,6 +86,7 @@ export const AssetOverviewModule: React.FC = () => {
 
   return (
     <div className="kiyovn-overview-page">
+      <OverviewMetricDeck domain="inventory_assets" title="Tổng quan kho và tài sản theo kỳ" />
       <div className="kiyovn-overview-header">
         <div>
           <h1 className="kiyovn-overview-title">Tổng quan tài sản</h1>

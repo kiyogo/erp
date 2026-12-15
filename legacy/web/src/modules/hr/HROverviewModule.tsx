@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
 import {
   PieChartOutlined,
   BarChartOutlined,
@@ -140,6 +141,7 @@ export const HROverviewModule: React.FC = () => {
 
   return (
     <div className="kiyovn-overview-page">
+      <OverviewMetricDeck domain="hr_payroll" title="Tổng quan nhân sự, tiền lương và BHXH" />
       <div className="kiyovn-overview-header">
         <div>
           <h1 className="kiyovn-overview-title">Tổng quan nhân sự</h1>
