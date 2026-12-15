@@ -447,3 +447,190 @@ test('Shop sources block intermediary buyers and support multi-product CRUD with
   const refreshedShop = shopsList.data.shops.find((s) => s.id === shopId);
   assert.equal(refreshedShop.productCount, 2);
 });
+
+test('Vietnamese accounting law evidence enforcement: rejects unbacked cash-out resolution (422) and accepts real uploaded PDF evidence', async () => {
+  const now = new Date().toISOString();
+  const cashOutId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at
+    ) VALUES (?, 'PC-5M5-TEST', 'Chi', 'bank', 'Chi mua linh kien', 5500000, '2026-12-16', 'Shopee Linh Kien', 'MBBank', 'Đã hoàn thành', 'Mua linh kien may chu 5.5tr', ?, ?, ?)
+  `).run(cashOutId, adminId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const list1 = await apiJson('/alerts?status=open', { token });
+  const cashOutAlert = list1.data.alerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
+  assert.ok(cashOutAlert, 'Expected CASH_OUT_WITHOUT_PURCHASE_DOC');
+  assert.equal(cashOutAlert.severity, 'error', 'Cash-out >= 5M must be RED severity=error per VAT Law 48/2024');
+
+  const prefill = await apiJson(`/alerts/${encodeURIComponent(cashOutAlert.id)}/prefill`, { token });
+  assert.equal(prefill.status, 200);
+  assert.equal(prefill.data.complianceGuide.requiresEvidence, true);
+  assert.ok(prefill.data.affectedItems.some((it) => it.code === 'PC-5M5-TEST' && Array.isArray(it.details) && it.details.length >= 4));
+
+  // Attempting to fabricate Purchase Order WITHOUT evidence must fail 422!
+  const blocked = await apiJson(`/alerts/${encodeURIComponent(cashOutAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'create_purchase_order',
+      values: { code: 'DMH-NO-EV', docDate: '2026-12-16', partnerName: 'Shopee Linh Kien', amount: 5500000, purpose: 'fixed_asset', description: 'Test' },
+      selectedItemIds: [`cash_transaction:${cashOutId}`],
+    },
+  });
+  assert.equal(blocked.status, 422, 'Must block creating purchase doc without real legal evidence');
+
+  // Upload real PDF evidence file
+  const pdfBytes = Buffer.from('%PDF-1.4\n%Test Invoice Evidence\n', 'utf8');
+  const upRes = await apiJson('/alerts/evidence/upload', {
+    method: 'POST',
+    token,
+    body: {
+      alertId: cashOutAlert.id,
+      alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
+      fileName: 'hoa-don-dau-vao-5m5.pdf',
+      mimeType: 'application/pdf',
+      contentBase64: pdfBytes.toString('base64'),
+      documentNumber: 'HD-NCC-001',
+      note: 'Hoa don GTGT dau vao kem UNC',
+    },
+  });
+  assert.equal(upRes.status, 201);
+  const attId = upRes.data.attachment.id;
+
+  // Verify evidence download serves the exact file
+  const dlResp = await fetch(`http://127.0.0.1:${apiPort}/api/v1/alerts/evidence/${encodeURIComponent(attId)}/download`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(dlResp.status, 200);
+  const dlBuf = Buffer.from(await dlResp.arrayBuffer());
+  assert.equal(dlBuf.toString('utf8'), pdfBytes.toString('utf8'));
+
+  // Now resolve WITH uploaded evidence -> succeeds & closes alert!
+  const okRes = await apiJson(`/alerts/${encodeURIComponent(cashOutAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'create_purchase_order',
+      values: { code: 'DMH-WITH-EV', docDate: '2026-12-16', partnerName: 'Shopee Linh Kien', amount: 5500000, purpose: 'fixed_asset', description: 'Mua linh kien may chu' },
+      selectedItemIds: [`cash_transaction:${cashOutId}`],
+      evidenceAttachmentIds: [attId],
+      evidenceDocumentNumber: 'HD-NCC-001',
+    },
+  });
+  assert.equal(okRes.status, 200);
+
+  const list2 = await apiJson('/alerts?status=open', { token });
+  assert.ok(!list2.data.alerts.some((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC'), 'Alert must close after real evidence attached');
+});
+
+test('Cross-module buyer validation detects & fixes intermediary buyers in Sales Docs, Cash Receipts, and Cross-Doc mismatches, and skips false B2C Sales Order alerts', async () => {
+  const now = new Date().toISOString();
+  const saleBadId = randomUUID();
+  const cashBadId = randomUUID();
+  const b2cInvId = randomUUID();
+  const saleMismatchId = randomUUID();
+  const einvMismatchId = randomUUID();
+
+  // 1. Small B2C consumer e-invoice (10k, no taxCode) -> should NOT trigger EINVOICE_WITHOUT_SALES_ORDER
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_einvoices (
+      id, app_code, reference_code, invoice_number, cqt_code, status, subtotal_amount, vat_rate, vat_amount, total_amount,
+      buyer_json, items_json, issued_date, shop_id, created_at, updated_at
+    ) VALUES (?, 'WEB', 'REF-B2C-10K', '1601', 'CQT-B2C-1601', 'issued', 9091, 10, 909, 10000, ?, ?, '2026-12-16', '', ?, ?)
+  `).run(
+    b2cInvId,
+    JSON.stringify({ type: 'individual', name: DEFAULT_CONSUMER_BUYER_NAME, taxCode: '' }),
+    JSON.stringify([{ item_code: 'SP1', item_name: 'Gói Cloud', unit: 'Lần', quantity: 1, unit_price: 9091, tax_rate: 10 }]),
+    now,
+    now,
+  );
+
+  // 2. Sales Order with CONG TY CO PHAN ZION
+  sqliteConn.prepare(`
+    INSERT INTO finance_documents (
+      id, document_type, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status, created_by, created_at, updated_at
+    ) VALUES (?, 'sale', 'DBH-ZION-01', 'Đơn đặt hàng', 'CONG TY CO PHAN ZION', 'Don ban hang sai KH', 10000, 10000, '2026-12-16', '2026-12-16', 'Đã duyệt', ?, ?, ?)
+  `).run(saleBadId, adminId, now, now);
+
+  // 3. Cash receipt with Ví MoMo
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at
+    ) VALUES (?, 'PT-MOMO-01', 'Thu', 'bank', 'Thu ban hang', 15000, '2026-12-16', 'Ví MoMo', 'MBBank', 'Đã hoàn thành', 'MOMO nap dich vu', ?, ?, ?)
+  `).run(cashBadId, adminId, now, now);
+
+  // 4. Cross-doc mismatch: Sales Order says "Nguyen Van X" linked to CQT E-Invoice saying "Công ty TNHH Sao Mai"
+  sqliteConn.prepare(`
+    INSERT INTO finance_documents (
+      id, document_type, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status, created_by, created_at, updated_at
+    ) VALUES (?, 'sale', 'DBH-MISMATCH-01', 'Đơn đặt hàng', 'Nguyen Van X', 'Dich vu', 500000, 500000, '2026-12-16', '2026-12-16', 'Đã duyệt', ?, ?, ?)
+  `).run(saleMismatchId, adminId, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_einvoices (
+      id, app_code, reference_code, invoice_number, cqt_code, status, subtotal_amount, vat_rate, vat_amount, total_amount,
+      buyer_json, items_json, issued_date, shop_id, created_at, updated_at
+    ) VALUES (?, 'WEB', 'REF-MISMATCH-01', '1602', 'CQT-MM-1602', 'issued', 454545, 10, 45455, 500000, ?, ?, '2026-12-16', 'shop-1', ?, ?)
+  `).run(
+    einvMismatchId,
+    JSON.stringify({ type: 'organization', name: 'Công ty TNHH Sao Mai', taxCode: '0101234567' }),
+    JSON.stringify([{ item_code: 'SP1', item_name: 'Gói Cloud', unit: 'Lần', quantity: 1, unit_price: 454545, tax_rate: 10 }]),
+    now,
+    now,
+  );
+  sqliteConn.prepare(`
+    INSERT INTO document_links (
+      id, company_id, shop_id, direction, source_type, source_id, target_type, target_id,
+      link_type, allocated_amount, currency, exchange_rate, certainty, status,
+      match_rule, version, note, metadata_json, confirmed_by, confirmed_at, created_at, updated_at
+    ) VALUES (?, '', '', 'in', 'finance_document', ?, 'tax_hub_einvoice', ?, 'sales_order_settlement', 500000, 'VND', 1, 'confirmed', 'active', 'test', 1, '', '{}', ?, ?, ?, ?)
+  `).run(randomUUID(), saleMismatchId, einvMismatchId, adminId, now, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const list1 = await apiJson('/alerts?status=open', { token });
+
+  // Small B2C invoice must NOT trigger EINVOICE_WITHOUT_SALES_ORDER
+  assert.ok(!list1.data.alerts.some((a) => a.alertCode === 'EINVOICE_WITHOUT_SALES_ORDER'), 'Small B2C consumer e-invoice must NOT trigger false EINVOICE_WITHOUT_SALES_ORDER');
+
+  // Unassigned shop invoice MUST show exact invoice in prefill (fixing Screenshot 2!)
+  const noShopAlert = list1.data.alerts.find((a) => a.alertCode === 'EINVOICE_MISSING_REVENUE_SOURCE');
+  assert.ok(noShopAlert, 'Expected EINVOICE_MISSING_REVENUE_SOURCE for b2cInvId');
+  const noShopPrefill = await apiJson(`/alerts/${encodeURIComponent(noShopAlert.id)}/prefill`, { token });
+  assert.equal(noShopPrefill.status, 200);
+  assert.ok(noShopPrefill.data.affectedItems.some((it) => it.entityId === b2cInvId && it.code.includes('1601')), 'Unassigned shop prefill must list the exact invoice #1601');
+
+  // Cross-module intermediary & mismatch RED alerts must all fire
+  const saleInterAlert = list1.data.alerts.find((a) => a.alertCode === 'SALES_DOC_PAYMENT_INTERMEDIARY_BUYER');
+  const cashInterAlert = list1.data.alerts.find((a) => a.alertCode === 'CASH_PAYMENT_INTERMEDIARY_BUYER');
+  const mismatchAlert = list1.data.alerts.find((a) => a.alertCode === 'CROSS_DOC_BUYER_MISMATCH');
+  assert.ok(saleInterAlert && saleInterAlert.severity === 'error', 'Expected RED SALES_DOC_PAYMENT_INTERMEDIARY_BUYER');
+  assert.ok(cashInterAlert && cashInterAlert.severity === 'error', 'Expected RED CASH_PAYMENT_INTERMEDIARY_BUYER');
+  assert.ok(mismatchAlert && mismatchAlert.severity === 'error', 'Expected RED CROSS_DOC_BUYER_MISMATCH');
+
+  // Fix Sales Doc intermediary buyer (no file upload required)
+  const fixSale = await apiJson(`/alerts/${encodeURIComponent(saleInterAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: { dialogKind: 'fix_sales_doc_buyer', values: { actionMode: 'reset_buyer', partnerName: DEFAULT_CONSUMER_BUYER_NAME }, selectedItemIds: [saleBadId] },
+  });
+  assert.equal(fixSale.status, 200);
+  assert.equal(sqliteConn.prepare('SELECT partner_name FROM finance_documents WHERE id = ?').get(saleBadId).partner_name, DEFAULT_CONSUMER_BUYER_NAME);
+
+  // Fix Cash Receipt intermediary buyer
+  const fixCash = await apiJson(`/alerts/${encodeURIComponent(cashInterAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: { dialogKind: 'fix_cash_intermediary_buyer', values: { counterparty: DEFAULT_CONSUMER_BUYER_NAME }, selectedItemIds: [cashBadId] },
+  });
+  assert.equal(fixCash.status, 200);
+  assert.equal(sqliteConn.prepare('SELECT counterparty FROM finance_cash_transactions WHERE id = ?').get(cashBadId).counterparty, DEFAULT_CONSUMER_BUYER_NAME);
+
+  // Fix Cross-Doc mismatch -> syncs Sales Doc to CQT E-Invoice buyer "Công ty TNHH Sao Mai"
+  const fixMm = await apiJson(`/alerts/${encodeURIComponent(mismatchAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: { dialogKind: 'fix_cross_doc_buyer_mismatch', values: { syncStrategy: 'from_einvoice_or_consumer' }, selectedItemIds: [`fd_ei:${saleMismatchId}:${einvMismatchId}`] },
+  });
+  assert.equal(fixMm.status, 200);
+  assert.equal(sqliteConn.prepare('SELECT partner_name FROM finance_documents WHERE id = ?').get(saleMismatchId).partner_name, 'Công ty TNHH Sao Mai');
+});

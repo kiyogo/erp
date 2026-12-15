@@ -492,15 +492,24 @@ const SalesDocumentsModule: React.FC = () => {
     {
       title: 'Khách hàng và nội dung',
       key: 'partnerName',
-      render: (_: any, record: FinanceDocument) => (
-        <div>
-          <div style={{ color: 'var(--text-primary, #0F172A)' }}>{record.partnerName}{record.customerCode ? ` · ${record.customerCode}` : ''}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{record.description || 'Không có diễn giải'}</div>
-          <DocumentLinesLink document={record} onOpen={setLinesTarget} />
-          {record.terms?.contractNo && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hợp đồng {record.terms.contractNo}</div>}
-          {(record.termWarnings || []).map((warning) => <div key={warning} style={{ fontSize: 12, color: '#D97706' }}>{warning}</div>)}
-        </div>
-      ),
+      render: (_: any, record: FinanceDocument) => {
+        const folded = String(record.partnerName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+        const isIntermediary = record.status !== 'Đã hủy' && /\b(?:vi\s+)?momo\b|dich\s+vu\s+di\s+dong\s+truc\s+tuyen|\bshopeepay\b|\bairpay\b|\bzalopay\b|cong\s+ty\s+(?:co\s+phan\s+)?zion\b|\bvnpay\b|vnpt[\s-]*(?:media|pay|money)|viettel\s*(?:pay|money)|\bpayoo\b|\bbaokim\b|\bnganluong\b|\bonepay\b|\b9pay\b|\bpay2s\b|\bsepay\b|\bnapas\b|\bthesieure\b|\bgachthe1s\b/i.test(folded);
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div style={{ color: isIntermediary ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>{record.partnerName}{record.customerCode ? ` · ${record.customerCode}` : ''}</div>
+            {isIntermediary && (
+              <div>
+                <Tag color="error">Cảnh báo đỏ · Sai khách hàng (Ví / Trung gian thanh toán)</Tag>
+              </div>
+            )}
+            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{record.description || 'Không có diễn giải'}</div>
+            <DocumentLinesLink document={record} onOpen={setLinesTarget} />
+            {record.terms?.contractNo && <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hợp đồng {record.terms.contractNo}</div>}
+            {(record.termWarnings || []).map((warning) => <div key={warning} style={{ fontSize: 12, color: '#D97706' }}>{warning}</div>)}
+          </div>
+        );
+      },
     },
     { title: 'Phân loại', dataIndex: 'subtype', key: 'subtype', render: (value: string) => <Tag color={value === 'Báo giá' ? 'warning' : 'processing'}>{value}</Tag> },
     { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 120 },

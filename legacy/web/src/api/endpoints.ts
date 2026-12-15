@@ -3043,8 +3043,50 @@ export interface AlertPrefillField {
   options?: Array<{ value: string; label: string }>;
 }
 
+export interface AlertComplianceStep {
+  step: number;
+  title: string;
+  detail: string;
+}
+
+export interface AlertComplianceGuide {
+  requiresEvidence: boolean;
+  legalBasis: string;
+  evidenceRuleSummary: string;
+  requiredDocuments: string[];
+  steps: AlertComplianceStep[];
+}
+
+export interface AlertEvidenceAttachmentRecord {
+  id: string;
+  alertId: string;
+  alertCode: string;
+  entityType: string;
+  entityId: string;
+  evidenceType: string;
+  documentNumber: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  note: string;
+  createdAt: string;
+  downloadUrl: string;
+}
+
 export interface AlertPrefillAffectedItem {
   id: string;
+  code?: string;
+  date?: string;
+  party?: string;
+  summary?: string;
+  amount?: number;
+  status?: string;
+  severity?: 'blocker' | 'error' | 'warning' | 'info' | string;
+  warningTag?: string;
+  evidenceSummary?: string;
+  entityType?: string;
+  entityId?: string;
+  details?: Array<{ label: string; value: string }>;
   label: string;
   values: Record<string, any>;
 }
@@ -3072,6 +3114,9 @@ export interface AlertPrefillResponse {
   fields: AlertPrefillField[];
   initialValues: Record<string, any>;
   affectedItems: AlertPrefillAffectedItem[];
+  totalAffectedCount?: number;
+  complianceGuide?: AlertComplianceGuide;
+  existingEvidenceOptions?: Array<{ value: string; label: string }>;
 }
 
 export const alertsApi = {
@@ -3095,7 +3140,15 @@ export const alertsApi = {
     api.get<AlertPrefillResponse>(`/alerts/${encodeURIComponent(alertId)}/prefill`),
   getPrefillByCode: (alertCode: string) =>
     api.get<AlertPrefillResponse>('/alerts/prefill-by-code', { params: { alertCode } }),
-  quickResolve: (alertId: string, payload: { dialogKind: string; values: Record<string, any>; selectedItemIds?: string[] }) =>
+  quickResolve: (alertId: string, payload: {
+    dialogKind: string;
+    values: Record<string, any>;
+    selectedItemIds?: string[];
+    evidenceAttachmentIds?: string[];
+    linkedEvidenceId?: string;
+    evidenceDocumentNumber?: string;
+    evidenceNote?: string;
+  }) =>
     api.post<{
       ok: boolean;
       message: string;
@@ -3103,6 +3156,22 @@ export const alertsApi = {
       nextAlert?: ContextualAlertRecord | null;
       remainingOpenCount?: number;
     }>(`/alerts/${encodeURIComponent(alertId)}/quick-resolve`, payload),
+  uploadEvidence: (payload: {
+    alertId?: string;
+    alertCode?: string;
+    entityType?: string;
+    entityId?: string;
+    evidenceType?: string;
+    documentNumber?: string;
+    fileName: string;
+    mimeType?: string;
+    contentBase64: string;
+    note?: string;
+  }) => api.post<{ attachment: AlertEvidenceAttachmentRecord }>('/alerts/evidence/upload', payload),
+  listEvidence: (params?: { entityType?: string; entityId?: string; alertCode?: string }) =>
+    api.get<{ attachments: AlertEvidenceAttachmentRecord[] }>('/alerts/evidence', { params }),
+  deleteEvidence: (id: string) =>
+    api.delete<{ deleted: boolean; id: string }>(`/alerts/evidence/${encodeURIComponent(id)}`),
   grantException: (alertId: string, payload: { reason: string; expiresAt: string }) =>
     api.post<{ alert: ContextualAlertRecord; exception: Record<string, any> }>(`/alerts/${encodeURIComponent(alertId)}/exception`, payload),
   resolve: (alertId: string, note?: string) =>

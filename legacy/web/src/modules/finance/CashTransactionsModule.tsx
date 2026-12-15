@@ -842,14 +842,23 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     {
       title: 'Nội dung hạch toán và đối tác',
       key: 'category',
-      render: (_: any, record: EnterpriseCashTransaction) => (
-        <div>
-          <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.category}</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-            Đối tác: <span style={{ color: 'var(--text-secondary, #475569)' }}>{record.recipientOrPayer}</span>
+      render: (_: any, record: EnterpriseCashTransaction) => {
+        const folded = String(record.recipientOrPayer || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+        const isIntermediary = record.type === 'Thu' && record.status !== 'Đã hủy' && /\b(?:vi\s+)?momo\b|dich\s+vu\s+di\s+dong\s+truc\s+tuyen|\bshopeepay\b|\bairpay\b|\bzalopay\b|cong\s+ty\s+(?:co\s+phan\s+)?zion\b|\bvnpay\b|vnpt[\s-]*(?:media|pay|money)|viettel\s*(?:pay|money)|\bpayoo\b|\bbaokim\b|\bnganluong\b|\bonepay\b|\b9pay\b|\bpay2s\b|\bsepay\b|\bnapas\b|\bthesieure\b|\bgachthe1s\b/i.test(folded);
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 13 }}>{record.category}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+              Đối tác: <span style={{ color: isIntermediary ? '#B91C1C' : 'var(--text-secondary, #475569)' }}>{record.recipientOrPayer}</span>
+            </div>
+            {isIntermediary && (
+              <div>
+                <Tag color="error">Cảnh báo đỏ · Sai đối tượng (Ví / Trung gian thanh toán)</Tag>
+              </div>
+            )}
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       title: 'Số tiền giao dịch',
