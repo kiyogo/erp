@@ -29,6 +29,31 @@ function addDaysIso(isoDate, days) {
   return base.toISOString().slice(0, 10);
 }
 
+function inferRealSupplierName(rawCounterparty, rawNote) {
+  const cp = normalizeText(rawCounterparty);
+  const genericSet = new Set([
+    '',
+    'đối tác nhận tiền',
+    'doi tac nhan tien',
+    'đối tác',
+    'doi tac',
+    'chưa rõ',
+    'chua ro',
+    'chưa rõ người bán',
+    'chưa rõ ncc',
+    'nhà cung cấp',
+  ]);
+  if (cp && !genericSet.has(cp.toLowerCase())) return cp;
+  const note = normalizeText(rawNote).toLowerCase();
+  if (/\bfpt\b/.test(note)) return 'FPT Telecom';
+  if (/\binet\b/.test(note)) return 'CTY TNHH PHAN MEM INET';
+  if (/\bshopee\b/.test(note)) return 'Shopee';
+  if (/\bviettel\b/.test(note)) return 'Viettel';
+  if (/\bvnpt\b/.test(note)) return 'VNPT';
+  if (/\bmisa\b/.test(note)) return 'MISA';
+  return '';
+}
+
 function normalizeText(v) {
   return String(v || '').trim();
 }
@@ -722,38 +747,42 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       for (const c of unresolved.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
         const over5m = amt >= 5_000_000;
+        const cleanSupplier = inferRealSupplierName(c.counterparty, c.note);
+        const defaultPurpose = c.purchase_purpose
+          || (/(ssd|main|x99|linh kien|may tinh|nguon|cpu|ram|server|laptop)/i.test(String(c.note || ''))
+            ? 'fixed_asset'
+            : 'business_expense');
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
           code: c.code || c.id.slice(0, 10),
           date: String(c.transaction_date || today).slice(0, 10),
-          party: normalizeText(c.counterparty || 'Chưa rõ người bán'),
+          party: cleanSupplier || 'Chưa ghi tên người bán',
           summary: normalizeText(c.note || c.category || 'Khoản chi mua hàng'),
           amount: amt,
-          status: 'Thiếu hóa đơn mua hàng',
+          status: '',
           warningTag: over5m ? 'Từ 5 triệu - Bắt buộc có hóa đơn mua hàng' : 'Thiếu hóa đơn mua hàng',
           severity: over5m ? 'error' : 'warning',
           evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Đã có sao kê chuyển tiền' : '',
           entityType: 'cash_transaction',
           entityId: c.id,
-          label: `${c.code || c.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ - ${String(c.transaction_date || '').slice(0, 10)} - ${c.note || c.counterparty || 'Người bán'}`,
+          label: `${c.code || c.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ - ${String(c.transaction_date || '').slice(0, 10)} - ${c.note || cleanSupplier || 'Chưa rõ người bán'}`,
           details: [
             { label: 'Mã phiếu chi', value: c.code || c.id },
             { label: 'Ngày chi tiền', value: String(c.transaction_date || '').slice(0, 10) },
             { label: 'Số tiền chi', value: `${amt.toLocaleString('vi-VN')} đ` },
             { label: 'Mục chi', value: c.category || '-' },
-            { label: 'Người nhận tiền', value: c.counterparty || '-' },
+            { label: 'Người bán', value: cleanSupplier || 'Chưa ghi tên người bán' },
             { label: 'Nội dung', value: c.note || '-' },
             { label: 'Sao kê ngân hàng', value: c.source_document?.startsWith('bank-tx:') ? 'Đã đồng bộ sao kê' : 'Chưa có' },
-            { label: 'Cần bổ sung', value: 'Hóa đơn mua hàng từ người bán (PDF, XML hoặc ảnh chụp)' },
           ],
           values: {
             sourceEntityType: 'cash_transaction',
             sourceEntityId: c.id,
             code: `DMH-${String(c.transaction_date || today).slice(0, 10).replace(/-/g, '')}-${shortToken()}`,
             docDate: String(c.transaction_date || today).slice(0, 10),
-            partnerName: normalizeText(c.counterparty || ''),
+            partnerName: cleanSupplier,
             amount: amt,
-            purpose: c.purchase_purpose || 'business_expense',
+            purpose: defaultPurpose,
             description: normalizeText(c.note || `Mua hàng cho phiếu chi ${c.code || ''}`),
           },
         });
@@ -770,7 +799,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       dialogKind: 'create_purchase_order',
       dialogTitle: 'Bổ sung Hóa đơn mua hàng cho phiếu chi',
       submitLabel: 'Lưu hóa đơn mua hàng',
-      hint: 'Chọn hóa đơn mua hàng đã có hoặc tải ảnh/file hóa đơn từ người bán (sao kê chuyển tiền không thay thế được hóa đơn mua hàng).',
+      hint: 'Chọn các phiếu chi cần xử lý rồi bấm Lưu để nhập hóa đơn từng phiếu.',
       route: '/admin/finance/purchasing/orders',
       affectedItems,
       totalAffectedCount,
@@ -788,7 +817,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       fields: [
         { name: 'code', label: 'Mã hồ sơ mua hàng', type: 'text', required: true },
         { name: 'docDate', label: 'Ngày', type: 'date', required: true },
-        { name: 'partnerName', label: 'Tên người bán / Nhà cung cấp', type: 'text', required: true },
+        { name: 'partnerName', label: 'Tên người bán / Nhà cung cấp', type: 'text', required: true, placeholder: 'Nhập tên người bán ghi trên hóa đơn' },
         { name: 'amount', label: 'Số tiền (VND)', type: 'number', required: true },
         {
           name: 'purpose',

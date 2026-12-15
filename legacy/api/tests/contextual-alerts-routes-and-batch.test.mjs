@@ -666,7 +666,10 @@ test('Detects ALL unlinked business Chi vouchers including < 500k and auto-uses 
   assert.ok(smallChiAlert, 'Chi voucher under 500k (150,000 đ) MUST trigger CASH_OUT_WITHOUT_PURCHASE_DOC');
   const chiPrefill = await apiJson(`/alerts/${encodeURIComponent(smallChiAlert.id)}/prefill`, { token });
   assert.equal(chiPrefill.status, 200);
-  assert.ok(chiPrefill.data.affectedItems.some((it) => it.code === 'PC-150K-TEST'), 'Prefill must include PC-150K-TEST (< 500k)');
+  assert.equal(chiPrefill.data.resolveMode, 'per_item', 'Chi purchase order resolution must step per item');
+  const smallChiRow = chiPrefill.data.affectedItems.find((it) => it.code === 'PC-150K-TEST');
+  assert.ok(smallChiRow, 'Prefill must include PC-150K-TEST (< 500k)');
+  assert.equal(smallChiRow.status, '', 'Must not duplicate warningTag into status');
   assert.equal(chiPrefill.data.complianceGuide.requiresEvidence, true, 'Purchase expense still requires input invoice (bank statement alone is not an input invoice)');
 
   const bankAlert = list1.data.alerts.find((a) => a.alertCode === 'BANK_INFLOW_UNCLASSIFIED' && a.entityId === bankInId);

@@ -3107,6 +3107,7 @@ export interface AlertPrefillResponse {
     route: string;
   };
   dialogKind: string;
+  resolveMode?: 'per_item' | 'bulk_shared';
   dialogTitle: string;
   submitLabel: string;
   hint: string;

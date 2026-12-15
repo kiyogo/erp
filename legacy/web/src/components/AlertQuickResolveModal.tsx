@@ -4,7 +4,7 @@ import {
   DeleteOutlined,
   ExportOutlined,
   EyeOutlined,
-  FileTextOutlined,
+  FormOutlined,
   LinkOutlined,
   PaperClipOutlined,
   SaveOutlined,
@@ -21,7 +21,6 @@ import {
   Modal,
   Select,
   Spin,
-  Tag,
   message,
 } from '../custom-ui';
 import {
@@ -54,6 +53,28 @@ export interface AlertQuickResolveModalProps {
 
 const INTERMEDIARY_BUYER_RE = /\b(?:vi\s+)?momo\b|dich\s+vu\s+di\s+dong\s+truc\s+tuyen|\bshopeepay\b|\bairpay\b|\bzalopay\b|cong\s+ty\s+(?:co\s+phan\s+)?zion\b|\bvnpay\b|vnpt[\s-]*(?:media|pay|money)|viettel\s*(?:pay|money)|\bpayoo\b|\bbaokim\b|\bnganluong\b|\bonepay\b|\b9pay\b|\bappotapay\b|\balepay\b|\bfoxpay\b|\bpay2s\b|\bsepay\b|\bpayos\b|\bcasso\b|\bnapas\b|\bthesieure\b|\bgachthe1s\b|\bmoca\b|\bgrabpay\b|\bsmartpay\b|\bvimo\b|\bsenpay\b|\btruemoney\b|\bvtcpay\b/i;
 
+const SHARED_BULK_DIALOG_KINDS = new Set([
+  'assign_shop_source',
+  'fix_einvoice_buyer_name',
+  'fix_sales_doc_buyer',
+  'fix_cash_intermediary_buyer',
+  'fix_cross_doc_buyer_mismatch',
+  'fix_crm_intermediary_customer',
+  'reset_shop_buyer_default',
+  'approve_cash_vouchers',
+  'cancel_duplicate_vouchers',
+  'update_employee_dept',
+  'update_inactive_user',
+  'approve_pending_documents',
+  'update_shop_item',
+  'fix_einvoice_draft_item',
+  'fix_einvoice_vat_math',
+  'fix_einvoice_future_date',
+  'fix_gl_entry_date',
+  'update_digital_cert',
+  'update_asset_useful_life',
+]);
+
 function foldVi(raw: string): string {
   return String(raw || '')
     .normalize('NFD')
@@ -70,7 +91,7 @@ function isIntermediaryClient(raw: string): boolean {
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Không đọc được tệp bằng chứng.'));
+    reader.onerror = () => reject(new Error('Không đọc được tệp.'));
     reader.onload = () => {
       const s = String(reader.result || '');
       const idx = s.indexOf(',');
@@ -108,17 +129,39 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [tablePage, setTablePage] = useState<number>(1);
   const [tablePageSize, setTablePageSize] = useState<number>(20);
   const [metaValues, setMetaValues] = useState<Record<string, any>>({});
+  const [watchedFormValues, setWatchedFormValues] = useState<Record<string, any>>({});
   const [activeAlertId, setActiveAlertId] = useState<string>('');
-  const [stepCount, setStepCount] = useState<number>(1);
-  const [lastCompletedNote, setLastCompletedNote] = useState<string>('');
-  const [remainingOpenCount, setRemainingOpenCount] = useState<number | null>(null);
   const [viewingItem, setViewingItem] = useState<AlertPrefillAffectedItem | null>(null);
   const [inspectLinkTarget, setInspectLinkTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
+
+  // On-demand action popup dialog state (opens ONLY when clicking Save/Process or row action)
+  const [actionDialogOpen, setActionDialogOpen] = useState(false);
+  const [actionQueue, setActionQueue] = useState<AlertPrefillAffectedItem[]>([]);
+  const [queueIndex, setQueueIndex] = useState<number>(0);
+
+  // Per-dialog evidence state (reset on every new item in queue)
   const [uploadedAttachments, setUploadedAttachments] = useState<AlertEvidenceAttachmentRecord[]>([]);
   const [linkedEvidenceId, setLinkedEvidenceId] = useState<string>('');
   const [evidenceDocumentNumber, setEvidenceDocumentNumber] = useState<string>('');
   const [evidenceNote, setEvidenceNote] = useState<string>('');
   const [buyerFieldWarning, setBuyerFieldWarning] = useState<string>('');
+
+  const resetEvidenceState = () => {
+    setUploadedAttachments([]);
+    setLinkedEvidenceId('');
+    setEvidenceDocumentNumber('');
+    setEvidenceNote('');
+  };
+
+  const loadFormValues = (vals: Record<string, any>) => {
+    const clean = vals || {};
+    setMetaValues(clean);
+    setWatchedFormValues(clean);
+    const candidateBuyer = String(clean.partnerName || clean.buyerName || clean.counterparty || '');
+    setBuyerFieldWarning(isIntermediaryClient(candidateBuyer) ? candidateBuyer : '');
+    form.resetFields();
+    form.setFieldsValue(clean);
+  };
 
   const hydratePrefill = (data: AlertPrefillResponse) => {
     setPrefill(data);
@@ -126,18 +169,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     setItemSearch('');
     setTablePage(1);
     setViewingItem(null);
-    setUploadedAttachments([]);
-    setLinkedEvidenceId('');
-    setEvidenceDocumentNumber('');
-    setEvidenceNote('');
+    setActionDialogOpen(false);
+    setActionQueue([]);
+    setQueueIndex(0);
+    resetEvidenceState();
     const firstItem = data.affectedItems?.[0];
     setCheckedItemIds(firstItem?.id ? [firstItem.id] : []);
-    const init = data.initialValues || {};
-    setMetaValues(init);
-    const candidateBuyer = String(init.partnerName || init.buyerName || init.counterparty || '');
-    setBuyerFieldWarning(isIntermediaryClient(candidateBuyer) ? candidateBuyer : '');
-    form.resetFields();
-    form.setFieldsValue(init);
+    loadFormValues(data.initialValues || {});
   };
 
   const loadPrefillById = async (targetAlertId: string, aliveCheck?: () => boolean) => {
@@ -148,7 +186,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       hydratePrefill(res.data);
     } catch (err: any) {
       if (aliveCheck && !aliveCheck()) return;
-      message.error(err?.response?.data?.message || 'Không tải được thông tin xử lý cảnh báo.');
+      message.error(err?.response?.data?.message || 'Không tải được dữ liệu xử lý.');
     } finally {
       if (!aliveCheck || aliveCheck()) setLoading(false);
     }
@@ -161,23 +199,17 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       setItemSearch('');
       setTablePage(1);
       setMetaValues({});
+      setWatchedFormValues({});
       setActiveAlertId('');
-      setStepCount(1);
-      setLastCompletedNote('');
-      setRemainingOpenCount(null);
       setViewingItem(null);
-      setUploadedAttachments([]);
-      setLinkedEvidenceId('');
-      setEvidenceDocumentNumber('');
-      setEvidenceNote('');
+      setActionDialogOpen(false);
+      setActionQueue([]);
+      setQueueIndex(0);
+      resetEvidenceState();
       setBuyerFieldWarning('');
       return;
     }
     let alive = true;
-    setStepCount(1);
-    setLastCompletedNote('');
-    setRemainingOpenCount(null);
-
     if (alert?.id) {
       void loadPrefillById(alert.id, () => alive);
     } else if (alertCode) {
@@ -189,7 +221,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         })
         .catch((err: any) => {
           if (!alive) return;
-          message.error(err?.response?.data?.message || 'Cảnh báo này không còn hiệu lực hoặc đã được xử lý.');
+          message.error(err?.response?.data?.message || 'Cảnh báo này đã được xử lý xong.');
           onClose();
         })
         .finally(() => {
@@ -204,6 +236,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const guide = prefill?.complianceGuide;
   const requiresEvidence = Boolean(guide?.requiresEvidence);
   const existingEvidenceOptions = prefill?.existingEvidenceOptions || [];
+  const isNavOnly = prefill?.dialogKind === 'navigate_generic_issued' || prefill?.dialogKind === 'navigate_intermediary_issued';
+  const isSharedBulk = prefill?.resolveMode === 'bulk_shared' || SHARED_BULK_DIALOG_KINDS.has(prefill?.dialogKind || '');
+  const hasListMode = affectedItems.length > 0;
+  const currentQueueItem = !isSharedBulk && actionQueue[queueIndex] ? actionQueue[queueIndex] : null;
+
   const hasAmountColumn = useMemo(
     () => affectedItems.some((it) => typeof it.amount === 'number' && it.amount > 0),
     [affectedItems],
@@ -237,17 +274,37 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }
   };
 
-  const handleLoadItemIntoForm = (item: AlertPrefillAffectedItem) => {
-    const vals = item.values || {};
-    setMetaValues(vals);
-    form.setFieldsValue(vals);
-    const candidateBuyer = String(vals.partnerName || vals.buyerName || vals.counterparty || '');
-    setBuyerFieldWarning(isIntermediaryClient(candidateBuyer) ? candidateBuyer : '');
-    if (!checkedItemIds.includes(item.id)) {
-      setCheckedItemIds((prev) => [...prev, item.id]);
+  const openActionDialogForItems = (itemsToProcess: AlertPrefillAffectedItem[]) => {
+    if (!prefill) return;
+    if (isNavOnly) {
+      openRouteTarget(prefill.route || '/admin/finance/e-invoice/list?status=intermediary_buyer');
+      return;
+    }
+    if (itemsToProcess.length === 0) {
+      message.warning('Vui lòng chọn ít nhất 1 mục trong danh sách.');
+      return;
+    }
+    resetEvidenceState();
+    setActionQueue(itemsToProcess);
+    setQueueIndex(0);
+    if (isSharedBulk) {
+      loadFormValues(prefill.initialValues || itemsToProcess[0]?.values || {});
+    } else {
+      loadFormValues(itemsToProcess[0]?.values || prefill.initialValues || {});
     }
     setViewingItem(null);
-    message.success(`Đã đưa thông tin ${item.code || item.label} xuống biểu mẫu.`);
+    setActionDialogOpen(true);
+  };
+
+  const handleOpenActionFromList = () => {
+    if (!prefill) return;
+    if (isNavOnly) {
+      openRouteTarget(prefill.route || '/admin/finance/e-invoice/list?status=intermediary_buyer');
+      return;
+    }
+    const idSet = new Set(checkedItemIds);
+    const orderedSelected = affectedItems.filter((it) => idSet.has(it.id));
+    openActionDialogForItems(orderedSelected);
   };
 
   const handleUploadEvidenceFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -276,10 +333,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       }
       if (added.length > 0) {
         setUploadedAttachments((prev) => [...prev, ...added]);
-        message.success(`Đã tải lên ${added.length} tệp bằng chứng đối chiếu.`);
+        message.success(`Đã tải lên ${added.length} tệp.`);
       }
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Tải tệp bằng chứng thất bại.');
+      message.error(err?.response?.data?.message || 'Tải tệp thất bại.');
     } finally {
       setUploadingEvidence(false);
     }
@@ -296,6 +353,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   const openRouteTarget = (targetRoute: string) => {
     if (!targetRoute) return;
+    setActionDialogOpen(false);
     onClose();
     if (onOpenRoute) {
       onOpenRoute(targetRoute);
@@ -304,25 +362,69 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!form || typeof (form as any).subscribe !== 'function') return;
+    return (form as any).subscribe(() => {
+      try {
+        setWatchedFormValues({ ...(form.getFieldsValue() || {}) });
+      } catch {}
+    });
+  }, [form]);
+
+  useEffect(() => {
+    if (!open || !prefill) return;
+    if (actionDialogOpen) {
+      const targetVals = isSharedBulk
+        ? (prefill.initialValues || actionQueue[0]?.values || {})
+        : (actionQueue[queueIndex]?.values || prefill.initialValues || {});
+      form.resetFields();
+      form.setFieldsValue(targetVals);
+      setMetaValues(targetVals);
+      setWatchedFormValues(targetVals);
+      const candidateBuyer = String(targetVals.partnerName || targetVals.buyerName || targetVals.counterparty || '');
+      setBuyerFieldWarning(isIntermediaryClient(candidateBuyer) ? candidateBuyer : '');
+    }
+  }, [open, actionDialogOpen, queueIndex, activeAlertId]);
+
   const hasValidEvidence = !requiresEvidence || uploadedAttachments.length > 0 || Boolean(linkedEvidenceId);
+
+  const handleSkipCurrentItem = () => {
+    if (isSharedBulk) return;
+    const nextIdx = queueIndex + 1;
+    if (nextIdx < actionQueue.length) {
+      resetEvidenceState();
+      setQueueIndex(nextIdx);
+      loadFormValues(actionQueue[nextIdx]?.values || prefill?.initialValues || {});
+    } else {
+      setActionDialogOpen(false);
+    }
+  };
 
   const handleSubmit = async (formVals: Record<string, any>) => {
     const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
     if (!resolvedId || !prefill) return;
-    if (prefill.dialogKind === 'navigate_generic_issued' || prefill.dialogKind === 'navigate_intermediary_issued') {
+    if (isNavOnly) {
       openRouteTarget(prefill.route || '/admin/finance/e-invoice/list?status=intermediary_buyer');
       return;
     }
     if (requiresEvidence && !hasValidEvidence) {
-      message.error('Cần tải tệp hóa đơn hoặc chọn chứng từ đã lưu trước khi lưu.');
-      return;
-    }
-    if (affectedItems.length > 0 && checkedItemIds.length === 0) {
-      message.error('Vui lòng tích chọn ít nhất 1 mục trong danh sách cần xử lý.');
+      message.error('Cần tải tệp hóa đơn hoặc chọn hóa đơn đã lưu trước khi lưu.');
       return;
     }
 
-    const effectiveSelectedIds = affectedItems.length > 0 ? checkedItemIds : [];
+    let effectiveSelectedIds: string[] = [];
+    if (hasListMode) {
+      if (isSharedBulk) {
+        effectiveSelectedIds = actionQueue.map((it) => it.id);
+      } else if (currentQueueItem) {
+        effectiveSelectedIds = [currentQueueItem.id];
+      }
+      if (effectiveSelectedIds.length === 0) {
+        message.error('Vui lòng chọn ít nhất 1 mục cần xử lý.');
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       const mergedValues = { ...metaValues, ...formVals };
@@ -335,26 +437,85 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         evidenceDocumentNumber: evidenceDocumentNumber.trim() || undefined,
         evidenceNote: evidenceNote.trim() || undefined,
       });
-      const doneMsg = data?.message || 'Đã lưu và cập nhật cảnh báo thành công.';
+      const doneMsg = data?.message || 'Đã lưu thành công.';
       message.success(doneMsg);
       void dataService.refreshNotifications();
       emitLocalDomainInvalidation(['alerts', 'contracts', 'hr', 'einvoices', 'cash', 'bank', 'sales', 'purchasing', 'overviews']);
       onResolved();
 
-      if (data?.nextAlert?.id) {
-        setLastCompletedNote(doneMsg);
-        setStepCount((s) => s + 1);
-        setRemainingOpenCount(typeof data.remainingOpenCount === 'number' ? data.remainingOpenCount : null);
-        await loadPrefillById(data.nextAlert.id);
-      } else {
-        onClose();
+      // Per-item queue: advance seamlessly to the next selected item
+      if (hasListMode && !isSharedBulk && currentQueueItem) {
+        const doneId = currentQueueItem.id;
+        const remainingAffected = affectedItems.filter((it) => it.id !== doneId);
+        setPrefill((prev) => prev ? {
+          ...prev,
+          affectedItems: remainingAffected,
+          totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1),
+        } : prev);
+        setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
+
+        const nextIdx = queueIndex + 1;
+        if (nextIdx < actionQueue.length) {
+          resetEvidenceState();
+          setQueueIndex(nextIdx);
+          loadFormValues(actionQueue[nextIdx]?.values || prefill.initialValues || {});
+          return;
+        }
+        // Finished the entire selected queue
+        setActionDialogOpen(false);
+        setActionQueue([]);
+        setQueueIndex(0);
+        resetEvidenceState();
+        if (remainingAffected.length === 0) {
+          onClose();
+        }
+        return;
       }
+
+      // Shared bulk action or no-list single form
+      setActionDialogOpen(false);
+      setActionQueue([]);
+      setQueueIndex(0);
+      resetEvidenceState();
+
+      if (hasListMode && isSharedBulk) {
+        const doneSet = new Set(effectiveSelectedIds);
+        const remainingAffected = affectedItems.filter((it) => !doneSet.has(it.id));
+        if (remainingAffected.length > 0) {
+          setPrefill((prev) => prev ? {
+            ...prev,
+            affectedItems: remainingAffected,
+            totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - effectiveSelectedIds.length),
+          } : prev);
+          setCheckedItemIds([]);
+          return;
+        }
+      }
+
+      onClose();
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thể thực hiện xử lý cảnh báo.');
+      message.error(err?.response?.data?.message || 'Không thể lưu xử lý.');
     } finally {
       setSaving(false);
     }
   };
+
+  // Show only the fields that are actually needed right now
+  const visibleFields = useMemo(() => {
+    const fields = prefill?.fields || [];
+    const kind = prefill?.dialogKind || '';
+    return fields.filter((field) => {
+      if (kind === 'fix_sales_doc_buyer' && field.name === 'partnerName') {
+        const mode = watchedFormValues.actionMode ?? metaValues.actionMode;
+        if (mode === 'cancel_duplicate') return false;
+      }
+      if (kind === 'create_cash_voucher' && field.name === 'bankAccountId') {
+        const pm = watchedFormValues.paymentMethod ?? metaValues.paymentMethod;
+        if (pm === 'Tiền mặt') return false;
+      }
+      return true;
+    });
+  }, [prefill?.fields, prefill?.dialogKind, watchedFormValues, metaValues]);
 
   const renderFieldControl = (field: AlertPrefillField) => {
     const isBuyerField = ['partnerName', 'buyerName', 'counterparty', 'defaultBuyerName'].includes(field.name);
@@ -391,7 +552,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         <DepartmentSelect
           valueKey={field.valueKey || 'id'}
           disabled={field.disabled}
-          placeholder={field.placeholder || 'Chọn đơn vị trực thuộc'}
+          placeholder={field.placeholder || 'Chọn đơn vị'}
           onSelectDepartment={(unit) => {
             setMetaValues((prev) => ({ ...prev, orgUnitName: unit?.name || '' }));
           }}
@@ -434,19 +595,192 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     );
   };
 
+  const renderFormAndEvidenceBody = () => {
+    if (!prefill) return null;
+    const hasSavedEvidenceChoices = existingEvidenceOptions.length > 0;
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {currentQueueItem && (
+          <div style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.5 }}>
+            {currentQueueItem.code}
+            {currentQueueItem.date ? ` - ${currentQueueItem.date}` : ''}
+            {typeof currentQueueItem.amount === 'number' && currentQueueItem.amount > 0
+              ? ` - ${currentQueueItem.amount.toLocaleString('vi-VN')} đ`
+              : ''}
+            {currentQueueItem.summary ? ` - ${currentQueueItem.summary}` : ''}
+          </div>
+        )}
+
+        {hasListMode && isSharedBulk && actionQueue.length > 0 && (
+          <div style={{ fontSize: 13.5, color: '#334155' }}>
+            Áp dụng cho {actionQueue.length} mục đã chọn
+          </div>
+        )}
+
+        {!hasListMode && (prefill.hint || prefill.alert.message) && (
+          <div style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
+            {prefill.hint || prefill.alert.message}
+          </div>
+        )}
+
+        {requiresEvidence && !isNavOnly && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, gridColumn: hasSavedEvidenceChoices ? undefined : '1 / -1' }}>
+                <span style={{ fontSize: 13, color: '#334155' }}>Tải ảnh hoặc file hóa đơn</span>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    ref={evidenceFileInputRef}
+                    type="file"
+                    multiple
+                    accept=".pdf,.xml,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv,.docx,.doc,.txt"
+                    style={{ display: 'none' }}
+                    onChange={(e) => void handleUploadEvidenceFiles(e)}
+                  />
+                  <Button
+                    icon={<UploadOutlined />}
+                    loading={uploadingEvidence}
+                    onClick={() => evidenceFileInputRef.current?.click()}
+                  >
+                    Chọn tệp tải lên
+                  </Button>
+                  <span style={{ fontSize: 12, color: '#64748B' }}>
+                    PDF, XML, ảnh, Excel (tối đa 10 MB)
+                  </span>
+                </div>
+              </div>
+
+              {hasSavedEvidenceChoices && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn hóa đơn đã lưu</span>
+                  <Select
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    value={linkedEvidenceId || undefined}
+                    placeholder="Chọn hóa đơn đã có"
+                    options={existingEvidenceOptions}
+                    onChange={(val: string) => setLinkedEvidenceId(val || '')}
+                  />
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={{ fontSize: 13, color: '#334155' }}>Số hóa đơn</span>
+                <Input
+                  value={evidenceDocumentNumber}
+                  placeholder="Nhập số hóa đơn (nếu có)"
+                  onChange={(e) => setEvidenceDocumentNumber(e.target.value)}
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={{ fontSize: 13, color: '#334155' }}>Ghi chú</span>
+                <Input
+                  value={evidenceNote}
+                  placeholder="Ghi chú ngắn gọn"
+                  onChange={(e) => setEvidenceNote(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {uploadedAttachments.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {uploadedAttachments.map((att) => (
+                  <div
+                    key={att.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #E2E8F0',
+                      background: '#FFFFFF',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <PaperClipOutlined style={{ color: '#0F766E' }} />
+                      <span style={{ fontSize: 13, color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {att.fileName}
+                      </span>
+                      <span style={{ fontSize: 12, color: '#64748B' }}>{formatFileSize(att.fileSize)}</span>
+                    </div>
+                    <Button
+                      icon={<DeleteOutlined />}
+                      danger
+                      aria-label={`Xóa tệp ${att.fileName}`}
+                      onClick={() => void handleRemoveEvidence(att.id)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {buyerFieldWarning && (
+          <Alert
+            type="error"
+            showIcon
+            message={`Không dùng tên ví thanh toán ("${buyerFieldWarning}") làm khách hàng`}
+            description='Đổi thành "Bán cho người tiêu dùng" hoặc tên khách hàng thật.'
+          />
+        )}
+
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleSubmit}
+        >
+          {visibleFields.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              {visibleFields.map((field) => (
+                <Form.Item
+                  key={field.name}
+                  name={field.name}
+                  label={field.label}
+                  rules={field.required ? [{ required: true, message: `Vui lòng nhập ${field.label.toLowerCase()}` }] : undefined}
+                  style={field.span === 2 ? { gridColumn: '1 / -1', marginBottom: 0 } : { marginBottom: 0 }}
+                >
+                  {renderFieldControl(field)}
+                </Form.Item>
+              ))}
+            </div>
+          )}
+        </Form>
+      </div>
+    );
+  };
+
   const targetRoute = prefill?.route || alert?.actionPayload?.route || '';
-  const displayTitle = prefill?.dialogTitle || alert?.title || 'Xử lý cảnh báo nghiệp vụ';
-  const batchCount = affectedItems.length > 0 ? checkedItemIds.length : 0;
-  const isNavOnly = prefill?.dialogKind === 'navigate_generic_issued' || prefill?.dialogKind === 'navigate_intermediary_issued';
-  const submitButtonText = !isNavOnly && batchCount > 1
-    ? `${prefill?.submitLabel || 'Lưu và xử lý'} (${batchCount} mục)`
-    : (prefill?.submitLabel || 'Lưu và xử lý');
+  const displayTitle = prefill?.dialogTitle || alert?.title || 'Xử lý cảnh báo';
+  const selectedCount = checkedItemIds.length;
+
+  const listPrimaryLabel = isNavOnly
+    ? (prefill?.submitLabel || 'Mở danh sách')
+    : selectedCount > 1
+      ? (isSharedBulk ? `Tiếp tục (${selectedCount} mục)` : `Xử lý lần lượt (${selectedCount} mục)`)
+      : (prefill?.submitLabel || 'Xử lý');
+
+  const actionDialogTitle = !isSharedBulk && actionQueue.length > 1
+    ? `${displayTitle} (Mục ${queueIndex + 1} / ${actionQueue.length})`
+    : displayTitle;
+
+  const actionSubmitLabel = !isSharedBulk && actionQueue.length > 1
+    ? (queueIndex + 1 < actionQueue.length
+        ? `Lưu và sang mục tiếp (${queueIndex + 2}/${actionQueue.length})`
+        : 'Lưu hoàn tất')
+    : isSharedBulk && actionQueue.length > 1
+      ? `${prefill?.submitLabel || 'Lưu'} (${actionQueue.length} mục)`
+      : (prefill?.submitLabel || 'Lưu');
 
   const tableColumns = [
     {
       title: 'Mã chứng từ',
       key: 'code',
-      width: 210,
+      width: 175,
       render: (_: any, row: AlertPrefillAffectedItem) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ color: '#009688', fontSize: 13 }}>{row.code || row.id}</span>
@@ -460,18 +794,19 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       title: 'Ngày',
       dataIndex: 'date',
       key: 'date',
-      width: 105,
-      render: (v: string) => <span style={{ fontSize: 12.5, color: '#475569' }}>{v || '-'}</span>,
+      width: 94,
+      render: (v: string) => <span style={{ fontSize: 12.5, color: '#475569', whiteSpace: 'nowrap' }}>{v || '-'}</span>,
     },
     {
       title: 'Khách hàng / Đối tác',
       key: 'party',
-      width: 220,
+      width: 150,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const badInter = isIntermediaryClient(row.party || '');
+        const isUnset = !row.party || row.party === 'Chưa ghi tên người bán' || row.party === 'Đối tác nhận tiền';
         return (
-          <span style={{ color: badInter ? '#B91C1C' : '#0F172A', fontSize: 13 }}>
-            {row.party || '-'}
+          <span style={{ color: badInter ? '#B91C1C' : isUnset ? '#64748B' : '#0F172A', fontSize: 13, wordBreak: 'break-word' }}>
+            {row.party && row.party !== 'Đối tác nhận tiền' ? row.party : 'Chưa ghi tên'}
           </span>
         );
       },
@@ -479,31 +814,27 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     {
       title: 'Nội dung',
       key: 'summary',
-      render: (_: any, row: AlertPrefillAffectedItem) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ fontSize: 13, color: '#1E293B' }}>{row.summary || row.label}</span>
-          {(row.warningTag || row.status) && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              {row.warningTag && (
-                <span style={{ fontSize: 12, color: row.severity === 'error' || row.severity === 'blocker' ? '#B91C1C' : '#64748B' }}>
-                  {row.warningTag}
-                </span>
-              )}
-              {row.status && (
-                <span style={{ fontSize: 12, color: '#64748B' }}>
-                  {row.warningTag ? `- ${row.status}` : row.status}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      ),
+      render: (_: any, row: AlertPrefillAffectedItem) => {
+        const w = String(row.warningTag || '').trim();
+        const st = String(row.status || '').trim();
+        const showStatus = Boolean(st) && st.toLowerCase() !== w.toLowerCase() && !w.toLowerCase().includes(st.toLowerCase());
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxWidth: 340, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+            <span style={{ fontSize: 13, color: '#1E293B' }}>{row.summary || row.label}</span>
+            {(w || showStatus) && (
+              <span style={{ fontSize: 12, color: row.severity === 'error' || row.severity === 'blocker' ? '#B91C1C' : '#64748B' }}>
+                {w}{w && showStatus ? ` - ${st}` : showStatus ? st : ''}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     ...(hasAmountColumn ? [{
       title: 'Số tiền',
       dataIndex: 'amount',
       key: 'amount',
-      width: 130,
+      width: 112,
       render: (v: number | undefined) => (
         <span style={{ fontSize: 13, color: '#0F172A', whiteSpace: 'nowrap' }}>
           {typeof v === 'number' && v > 0 ? `${v.toLocaleString('vi-VN')} đ` : '-'}
@@ -513,9 +844,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 100,
+      width: 164,
       render: (_: any, row: AlertPrefillAffectedItem) => (
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button
             icon={<EyeOutlined />}
             onClick={(e: any) => {
@@ -525,6 +856,19 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           >
             Xem
           </Button>
+          {!isNavOnly && (
+            <Button
+              type="primary"
+              icon={<FormOutlined />}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={(e: any) => {
+                e?.stopPropagation?.();
+                openActionDialogForItems([row]);
+              }}
+            >
+              Xử lý
+            </Button>
+          )}
         </div>
       ),
     },
@@ -532,10 +876,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   return (
     <>
+      {/* Modal 1: Clean List Modal (or direct form when alert has no list items) */}
       <Modal
-        open={open}
-        title={stepCount > 1 ? `Bước ${stepCount} - ${displayTitle}` : displayTitle}
-        width={affectedItems.length > 0 ? 1180 : 920}
+        open={open && !actionDialogOpen}
+        title={displayTitle}
+        width={hasListMode ? 1180 : 780}
         onCancel={onClose}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
@@ -545,24 +890,33 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   Mở trang chi tiết
                 </Button>
               )}
-              {remainingOpenCount !== null && remainingOpenCount > 0 && (
-                <Tag color="warning">Còn {remainingOpenCount} cảnh báo đang mở</Tag>
-              )}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <Button onClick={onClose} disabled={saving}>
-                {stepCount > 1 ? 'Để sau' : 'Hủy'}
+                Hủy
               </Button>
-              <Button
-                type="primary"
-                icon={<SaveOutlined />}
-                loading={saving}
-                disabled={loading || !prefill || (!isNavOnly && Boolean(buyerFieldWarning))}
-                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                onClick={() => void form.submit()}
-              >
-                {submitButtonText}
-              </Button>
+              {hasListMode ? (
+                <Button
+                  type="primary"
+                  icon={<SaveOutlined />}
+                  disabled={loading || !prefill || (!isNavOnly && selectedCount === 0)}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={handleOpenActionFromList}
+                >
+                  {listPrimaryLabel}
+                </Button>
+              ) : (
+                <Button
+                  type="primary"
+                  icon={<SaveOutlined />}
+                  loading={saving}
+                  disabled={loading || !prefill || (!isNavOnly && Boolean(buyerFieldWarning))}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => void form.submit()}
+                >
+                  {prefill?.submitLabel || 'Lưu'}
+                </Button>
+              )}
             </div>
           </div>
         }
@@ -572,218 +926,143 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
             <Spin />
           </div>
         ) : prefill ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {lastCompletedNote && (
-              <div style={{ fontSize: 13, color: '#0F766E' }}>
-                Xong bước {stepCount - 1}: {lastCompletedNote}
-              </div>
-            )}
-
-            {(prefill.hint || prefill.alert.message) && (
-              <div style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
-                {prefill.hint || prefill.alert.message}
-              </div>
-            )}
-
-            {affectedItems.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <Button onClick={toggleSelectAllFiltered}>
-                      {allFilteredChecked ? `Bỏ chọn tất cả (${filteredItems.length})` : `Chọn tất cả (${filteredItems.length})`}
-                    </Button>
-                    <span style={{ fontSize: 13, color: '#475569' }}>
-                      Đã chọn {checkedItemIds.length} / {totalAffectedCount}
-                    </span>
-                  </div>
-                  <Input
-                    prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-                    placeholder="Tìm mã, khách hàng, nội dung..."
-                    value={itemSearch}
-                    onChange={(e) => { setItemSearch(e.target.value); setTablePage(1); }}
-                    style={{ width: 300 }}
-                    allowClear
-                  />
-                </div>
-
-                <div className="transparent-table-card">
-                  <KTable
-                    rowKey="id"
-                    dataSource={pagedItems}
-                    columns={tableColumns}
-                    pagination={false}
-                    enableFloatingActionBar={false}
-                    enableExport={false}
-                    rowSelection={{
-                      selectedRowKeys: checkedItemIds,
-                      onChange: (keys) => {
-                        const pageIds = new Set(pagedItems.map((p) => p.id));
-                        const keptOutsidePage = checkedItemIds.filter((id) => !pageIds.has(id));
-                        setCheckedItemIds(Array.from(new Set([...keptOutsidePage, ...keys.map(String)])));
-                      },
-                    }}
-                    locale={{ emptyText: 'Không có mục nào khớp.' }}
-                  />
-                </div>
-
-                {filteredItems.length > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#64748B' }}>
-                    <span>
-                      {(safePage - 1) * tablePageSize + 1} - {Math.min(safePage * tablePageSize, filteredItems.length)} / {filteredItems.length} (Trang {safePage} / {totalPages})
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <Button disabled={safePage <= 1} onClick={() => setTablePage((p) => Math.max(1, p - 1))}>Trang trước</Button>
-                      <Button disabled={safePage >= totalPages} onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}>Trang sau</Button>
-                      <Select
-                        value={tablePageSize}
-                        style={{ width: 140 }}
-                        onChange={(val: number) => {
-                          const next = Number(val);
-                          if (!Number.isFinite(next) || next <= 0) return;
-                          setTablePageSize(next);
-                          setTablePage(1);
-                        }}
-                        options={[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((n) => ({ value: n, label: `${n} / trang` }))}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {requiresEvidence && !isNavOnly && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontSize: 13.5, color: '#0F172A' }}>
-                  Hóa đơn / Chứng từ đính kèm
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Tải ảnh hoặc file hóa đơn</span>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <input
-                        ref={evidenceFileInputRef}
-                        type="file"
-                        multiple
-                        accept=".pdf,.xml,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv,.docx,.doc,.txt"
-                        style={{ display: 'none' }}
-                        onChange={(e) => void handleUploadEvidenceFiles(e)}
-                      />
-                      <Button
-                        icon={<UploadOutlined />}
-                        loading={uploadingEvidence}
-                        onClick={() => evidenceFileInputRef.current?.click()}
-                      >
-                        Chọn tệp tải lên
-                      </Button>
-                      <span style={{ fontSize: 12, color: '#64748B' }}>
-                        PDF, XML, ảnh, Excel (tối đa 10 MB)
-                      </span>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn hóa đơn đã lưu</span>
-                    <Select
-                      allowClear
-                      showSearch
-                      optionFilterProp="label"
-                      value={linkedEvidenceId || undefined}
-                      placeholder={existingEvidenceOptions.length > 0 ? 'Chọn hóa đơn đã có' : 'Chưa có sẵn, tải tệp bên trái'}
-                      options={existingEvidenceOptions}
-                      onChange={(val: string) => setLinkedEvidenceId(val || '')}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Số hóa đơn</span>
-                    <Input
-                      value={evidenceDocumentNumber}
-                      placeholder="Nhập số hóa đơn (nếu có)"
-                      onChange={(e) => setEvidenceDocumentNumber(e.target.value)}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span style={{ fontSize: 13, color: '#334155' }}>Ghi chú</span>
-                    <Input
-                      value={evidenceNote}
-                      placeholder="Ghi chú ngắn gọn"
-                      onChange={(e) => setEvidenceNote(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                {uploadedAttachments.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {uploadedAttachments.map((att) => (
-                      <div
-                        key={att.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 10,
-                          padding: '6px 10px',
-                          borderRadius: 6,
-                          border: '1px solid #E2E8F0',
-                          background: '#FFFFFF',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                          <PaperClipOutlined style={{ color: '#0F766E' }} />
-                          <span style={{ fontSize: 13, color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {att.fileName}
-                          </span>
-                          <span style={{ fontSize: 12, color: '#64748B' }}>{formatFileSize(att.fileSize)}</span>
-                        </div>
-                        <Button
-                          icon={<DeleteOutlined />}
-                          danger
-                          aria-label={`Xóa tệp ${att.fileName}`}
-                          onClick={() => void handleRemoveEvidence(att.id)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {buyerFieldWarning && (
-              <Alert
-                type="error"
-                showIcon
-                message={`Không dùng tên ví thanh toán ("${buyerFieldWarning}") làm khách hàng`}
-                description='Đổi thành "Bán cho người tiêu dùng" hoặc tên khách hàng thật.'
-              />
-            )}
-
-            <Form form={form} layout="vertical" onFinish={handleSubmit}>
-              {prefill.fields.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                  {prefill.fields.map((field) => (
-                    <Form.Item
-                      key={field.name}
-                      name={field.name}
-                      label={field.label}
-                      rules={field.required ? [{ required: true, message: `Vui lòng nhập ${field.label.toLowerCase()}` }] : undefined}
-                      style={field.span === 2 ? { gridColumn: '1 / -1', marginBottom: 0 } : { marginBottom: 0 }}
-                    >
-                      {renderFieldControl(field)}
-                    </Form.Item>
-                  ))}
+          hasListMode ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {(prefill.hint || prefill.alert.message) && (
+                <div style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
+                  {prefill.hint || prefill.alert.message}
                 </div>
               )}
-            </Form>
-          </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Button onClick={toggleSelectAllFiltered}>
+                    {allFilteredChecked ? `Bỏ chọn tất cả (${filteredItems.length})` : `Chọn tất cả (${filteredItems.length})`}
+                  </Button>
+                  <span style={{ fontSize: 13, color: '#475569' }}>
+                    Đã chọn {selectedCount} / {totalAffectedCount}
+                  </span>
+                </div>
+                <Input
+                  prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                  placeholder="Tìm mã, khách hàng, nội dung..."
+                  value={itemSearch}
+                  onChange={(e) => { setItemSearch(e.target.value); setTablePage(1); }}
+                  style={{ width: 300 }}
+                  allowClear
+                />
+              </div>
+
+              <div className="transparent-table-card">
+                <KTable
+                  rowKey="id"
+                  dataSource={pagedItems}
+                  columns={tableColumns}
+                  pagination={false}
+                  scroll={{ x: 960 }}
+                  enableFloatingActionBar={false}
+                  enableExport={false}
+                  rowSelection={{
+                    selectedRowKeys: checkedItemIds,
+                    onChange: (keys) => {
+                      const pageIds = new Set(pagedItems.map((p) => p.id));
+                      const keptOutsidePage = checkedItemIds.filter((id) => !pageIds.has(id));
+                      setCheckedItemIds(Array.from(new Set([...keptOutsidePage, ...keys.map(String)])));
+                    },
+                  }}
+                  locale={{ emptyText: 'Không có mục nào khớp.' }}
+                />
+              </div>
+
+              {filteredItems.length > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#64748B' }}>
+                  <span>
+                    {(safePage - 1) * tablePageSize + 1} - {Math.min(safePage * tablePageSize, filteredItems.length)} / {filteredItems.length} (Trang {safePage} / {totalPages})
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Button disabled={safePage <= 1} onClick={() => setTablePage((p) => Math.max(1, p - 1))}>Trang trước</Button>
+                    <Button disabled={safePage >= totalPages} onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}>Trang sau</Button>
+                    <Select
+                      value={tablePageSize}
+                      style={{ width: 144 }}
+                      onChange={(val: number) => {
+                        const next = Number(val);
+                        if (!Number.isFinite(next) || next <= 0) return;
+                        setTablePageSize(next);
+                        setTablePage(1);
+                      }}
+                      options={[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((n) => ({ value: n, label: `${n} / trang` }))}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            renderFormAndEvidenceBody()
+          )
         ) : null}
       </Modal>
 
+      {/* Modal 2: On-demand Action Dialog (opens ONLY when clicking Save/Process or row Xử lý; steps 1-by-1 for per-item queues) */}
+      <Modal
+        open={open && actionDialogOpen}
+        title={actionDialogTitle}
+        width={isSharedBulk ? 660 : 780}
+        onCancel={() => {
+          if (saving) return;
+          setActionDialogOpen(false);
+          resetEvidenceState();
+        }}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <Button
+                disabled={saving}
+                onClick={() => {
+                  setActionDialogOpen(false);
+                  resetEvidenceState();
+                }}
+              >
+                Quay lại danh sách
+              </Button>
+              {!isSharedBulk && actionQueue.length > 1 && queueIndex + 1 < actionQueue.length && (
+                <Button disabled={saving} onClick={handleSkipCurrentItem}>
+                  Bỏ qua mục này
+                </Button>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button
+                disabled={saving}
+                onClick={() => {
+                  setActionDialogOpen(false);
+                  resetEvidenceState();
+                }}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="primary"
+                icon={<SaveOutlined />}
+                loading={saving}
+                disabled={Boolean(buyerFieldWarning)}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                onClick={() => void form.submit()}
+              >
+                {actionSubmitLabel}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        {renderFormAndEvidenceBody()}
+      </Modal>
+
+      {/* Detail preview modal when clicking Xem */}
       <Modal
         open={Boolean(viewingItem)}
-        title={viewingItem ? `Chi tiết và bằng chứng: ${viewingItem.code || viewingItem.label}` : 'Chi tiết chứng từ'}
-        width={760}
+        title={viewingItem ? `Chi tiết: ${viewingItem.code || viewingItem.label}` : 'Chi tiết'}
+        width={720}
         onCancel={() => setViewingItem(null)}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
@@ -794,23 +1073,25 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   onClick={() => setInspectLinkTarget({
                     entityType: viewingItem.entityType!,
                     entityId: viewingItem.entityId!,
-                    title: `Liên kết chứng từ ${viewingItem.code || viewingItem.label}`,
+                    title: `Liên kết ${viewingItem.code || viewingItem.label}`,
                   })}
                 >
-                  Xem chuỗi chứng từ liên kết
+                  Xem chứng từ liên kết
                 </Button>
               )}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
-              {viewingItem && prefill && prefill.fields.length > 0 && (
+              {viewingItem && !isNavOnly && (
                 <Button
-                  icon={<FileTextOutlined />}
-                  onClick={() => handleLoadItemIntoForm(viewingItem)}
+                  type="primary"
+                  icon={<FormOutlined />}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => openActionDialogForItems([viewingItem])}
                 >
-                  Đưa xuống biểu mẫu sửa
+                  Xử lý mục này
                 </Button>
               )}
-              <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => setViewingItem(null)}>
+              <Button onClick={() => setViewingItem(null)}>
                 Đóng
               </Button>
             </div>

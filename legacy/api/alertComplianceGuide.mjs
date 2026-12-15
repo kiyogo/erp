@@ -543,6 +543,28 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
   };
 }
 
+export const SHARED_BULK_DIALOG_KINDS = new Set([
+  'assign_shop_source',
+  'fix_einvoice_buyer_name',
+  'fix_sales_doc_buyer',
+  'fix_cash_intermediary_buyer',
+  'fix_cross_doc_buyer_mismatch',
+  'fix_crm_intermediary_customer',
+  'reset_shop_buyer_default',
+  'approve_cash_vouchers',
+  'cancel_duplicate_vouchers',
+  'update_employee_dept',
+  'update_inactive_user',
+  'approve_pending_documents',
+  'update_shop_item',
+  'fix_einvoice_draft_item',
+  'fix_einvoice_vat_math',
+  'fix_einvoice_future_date',
+  'fix_gl_entry_date',
+  'update_digital_cert',
+  'update_asset_useful_life',
+]);
+
 export async function enrichPrefillResponse(prefill, dbConn = db) {
   if (!prefill || typeof prefill !== 'object') return prefill;
   const alertCode = prefill.alert?.alertCode || '';
@@ -564,8 +586,10 @@ export async function enrichPrefillResponse(prefill, dbConn = db) {
   }
 
   const complianceGuide = prefill.complianceGuide || getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof });
+  const resolveMode = SHARED_BULK_DIALOG_KINDS.has(dialogKind) ? 'bulk_shared' : 'per_item';
   return {
     ...prefill,
+    resolveMode,
     affectedItems: enrichedItems,
     totalAffectedCount: typeof prefill.totalAffectedCount === 'number' ? prefill.totalAffectedCount : enrichedItems.length,
     complianceGuide,
