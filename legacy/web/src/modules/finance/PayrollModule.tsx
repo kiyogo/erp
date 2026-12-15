@@ -15,9 +15,13 @@ import { computeTimesheetSnapshotFingerprint, fetchAllCollectionRows } from '../
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { filterPayrollForMonth, normalizePayrollMonth, payrollBankRows, payrollReportRows } from './payrollExports';
 
-export const PayrollModule: React.FC = () => {
+import { paymentIndex, salaryReview } from '../insurance/contributionReview';
+export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'insurance'|'accounting'}> = ({embeddedPage}) => {
+  const [payrollReady,setPayrollReady] = useState(false);
+  const [cashReady,setCashReady] = useState(false);
+  const [cashRevision,reloadCash] = useState(0);
   const location = useLocation();
-  const currentPath = location.pathname.replace(/^\/admin/, '');
+  const currentPath = embeddedPage ? "/finance/payroll/"+embeddedPage : location.pathname.replace(/^\/admin/, '');
 
   const isAttendance = currentPath === '/finance/payroll/attendance';
   const isInsurance = currentPath === '/finance/payroll/insurance';
@@ -193,8 +197,13 @@ export const PayrollModule: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    let mounted = true;
+    void dataService.refreshGenericData('payroll').then(()=>{if(mounted) setPayrollReady(true);}).catch(()=>{
+      if(mounted) message.warning('Không tải lại được lương. Kiểm tra kết nối trước khi thao tác.');
+    });
     void loadTimesheetAndRunChain();
-    return dataService.subscribe(loadData);
+    const unsubscribe = dataService.subscribe(loadData);
+    return ()=>{mounted=false;unsubscribe();};
   }, [loadTimesheetAndRunChain]);
 
   useEffect(() => {
@@ -216,6 +225,8 @@ export const PayrollModule: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    setCashReady(false);
+    setInsuranceLoaded(false);
     setLoadingPaymentAccounts(true);
     Promise.all([
       financePaymentAccountsApi.getAccounts(),
@@ -224,14 +235,14 @@ export const PayrollModule: React.FC = () => {
       if (!active) return;
       setPaymentAccounts(response.accounts);
       setPaymentAccountId((current) => current || response.accounts.find((account) => account.source === 'petty')?.key || response.accounts[0]?.key || '');
-      if (isInsurance) setInsuranceCashTransactions(transactions.data);
+      if (isInsurance && Array.isArray(transactions.data)) { setInsuranceCashTransactions(transactions.data); setCashReady(true); }
     }).catch((error: any) => {
       if (active && (isDisburse || isInsurance)) message.error(error?.response?.data?.message || 'Không tải được danh sách tài khoản chi lương.');
     }).finally(() => { if (active) setLoadingPaymentAccounts(false); });
     return () => { active = false; };
-  }, [isDisburse, isInsurance]);
+  }, [isDisburse, isInsurance,cashRevision]);
 
-  const periodData = filterPayrollForMonth(data, selectedMonth);
+  const periodData = filterPayrollForMonth(data, selectedMonth).filter(row=>row.status!=='Đã hủy');
   const calcPeriod = `${selectedMonth.slice(3)}-${selectedMonth.slice(0, 2)}`;
 
   const periodLockedTimesheets = useMemo(
@@ -527,25 +538,30 @@ export const PayrollModule: React.FC = () => {
   const grossPayroll = periodData.reduce((sum, item) => sum + item.baseSalary + item.allowance + item.bonus + (item.overtimePay || 0), 0);
   const employeeInsurance = periodData.reduce((sum, item) => sum + item.insuranceDeduction, 0);
   const payrollCostAccounts = chartAccounts.filter((account) => account.accountType === 'Chi phí' && !chartAccounts.some((item) => item.parentCode === account.code));
-  const insuranceBreakdownValues = Object.fromEntries(Object.entries(insuranceBreakdown).map(([key, value]) => [key, Number(value)])) as Record<keyof typeof insuranceBreakdown, number>;
+  const insuranceBreakdownValues = Object.fromEntries(Object.entries(insuranceBreakdown).map(([key, value]) => [key, isInsurance
+    ? periodData.reduce((sum,row)=>sum+Number(row[key as keyof typeof insuranceBreakdown]),0) : Number(value)])) as Record<keyof typeof insuranceBreakdown, number>;
   const unemploymentInsuranceAccount = accountingRegime === 'TT133' ? '3385' : '3386';
   const insuranceDueRows = [
     { code: '3383', name: 'Bảo hiểm xã hội', due: insuranceBreakdownValues.employerSocial + insuranceBreakdownValues.employeeSocial },
     { code: '3384', name: 'Bảo hiểm y tế', due: insuranceBreakdownValues.employerHealth + insuranceBreakdownValues.employeeHealth },
     { code: unemploymentInsuranceAccount, name: 'Bảo hiểm thất nghiệp', due: insuranceBreakdownValues.employerUnemployment + insuranceBreakdownValues.employeeUnemployment },
   ];
-  const insurancePeriodPayments = insuranceCashTransactions.filter((transaction) => transaction.status === 'Đã hoàn thành'
-    && transaction.category === 'Nộp bảo hiểm' && String(transaction.note || '').includes(`Nộp bảo hiểm kỳ ${selectedMonth}`));
-  const insurancePaidAmount = (accountCode: string) => insurancePeriodPayments.reduce((sum, transaction) => sum + (transaction.journalLines || [])
-    .filter((line: any) => String(line.debitAccount || '').replace(/^TK\s*/i, '').trim() === accountCode)
-    .reduce((lineSum: number, line: any) => lineSum + Number(line.amount || 0), 0), 0);
+  const review = salaryReview(periodData);
+  const payments = useMemo(()=>paymentIndex(insuranceCashTransactions),[insuranceCashTransactions]);
+  const currentPayments = payments.byPeriod.get(selectedMonth);
+  const problems = [...payments.unmatched,...(currentPayments?.invalid || [])];
+  const cashBlocked = !payrollReady || !cashReady || problems.length>0;
+  const insurancePaidAmount = (code:string) => {
+    const paid = currentPayments?.paid || {};
+    return ['3385','3386'].includes(code) ? (paid['3385']||0)+(paid['3386']||0) : paid[code]||0;
+  };
   const availablePaymentAccounts = paymentAccounts.filter((account) => account.status === 'Đang hoạt động'
     && account.source === (paymentMethod === 'Tiền mặt' ? 'petty' : 'bank'));
   const loadInsuranceDue = () => {
+    if (cashBlocked || !periodData.length || review.issues.length) { message.error('Cần kiểm tra bảng lương và phiếu chi trước.'); return; }
     if (!['TT99', 'TT133'].includes(accountingRegime)) { message.error('Chức năng này cần danh mục tài khoản TT99 hoặc TT133 đã được xác minh.'); return; }
     if (insuranceDueRows.some((row) => !Number.isSafeInteger(row.due) || row.due < 0)) { message.error('Tổng nghĩa vụ bảo hiểm vượt giới hạn số tiền hợp lệ.'); return; }
-    if (Object.values(insuranceBreakdown).some((value) => value.trim() === '')
-      || Object.values(insuranceBreakdownValues).some((value) => !Number.isSafeInteger(value) || value < 0)) {
+    if (Object.values(insuranceBreakdownValues).some((value) => !Number.isSafeInteger(value) || value < 0)) {
       message.error('Nhập số liệu BHXH, BHYT và BHTN đã đối chiếu tại mục Hạch toán lương trước.'); return;
     }
     const employeeTotal = insuranceBreakdownValues.employeeSocial + insuranceBreakdownValues.employeeHealth + insuranceBreakdownValues.employeeUnemployment;
@@ -557,7 +573,7 @@ export const PayrollModule: React.FC = () => {
     setInsuranceLoaded(true);
   };
   const submitInsurancePayment = async () => {
-    if (!insuranceLoaded) { message.error('Hãy lấy nghĩa vụ bảo hiểm đã đối chiếu trước.'); return; }
+    if (cashBlocked || review.issues.length || !insuranceLoaded) { message.error('Hãy lấy nghĩa vụ bảo hiểm đã đối chiếu trước.'); return; }
     const source = availablePaymentAccounts.find((account) => account.key === paymentAccountId);
     if (!source) { message.error('Chọn tài khoản tiền mặt hoặc tiền gửi đang hoạt động.'); return; }
     if (!paymentDate || insurancePaymentReference.trim().length < 3) { message.error('Nhập ngày nộp và mã chứng từ hoặc mã giao dịch thực tế.'); return; }
@@ -578,7 +594,7 @@ export const PayrollModule: React.FC = () => {
       await financeCashApi.create({
         type: 'Chi', source: source.source, category: 'Nộp bảo hiểm', amount: total, date: paymentDate,
         reference: insurancePaymentReference.trim(), recipientOrPayer: 'Cơ quan Bảo hiểm xã hội', account: source.name,
-        status: 'Đã hoàn thành', note: `Nộp bảo hiểm kỳ ${selectedMonth}; mã chứng từ ${insurancePaymentReference.trim()}`,
+        status: 'Đã hoàn thành', sourceDocument: 'insurance:' + calcPeriod, note: `Nộp bảo hiểm kỳ ${selectedMonth}; mã chứng từ ${insurancePaymentReference.trim()}`,
         sourceAccountId: source.key, counterpartyType: 'other',
         journalLines: allocations.filter((row) => row.amount > 0).map((row) => ({
           description: `Nộp bảo hiểm kỳ ${selectedMonth} · ${row.name}`,
@@ -587,12 +603,12 @@ export const PayrollModule: React.FC = () => {
             : source.source === 'petty' ? 'TK 111' : 'TK 112', amount: row.amount,
         })),
       });
-      const { data: latestTransactions } = await financeCashApi.getAll();
-      setInsuranceCashTransactions(latestTransactions.data);
-      await dataService.refreshGenericData('finance_general_ledger').catch(() => {
-        message.warning('Đã ghi phiếu chi bảo hiểm nhưng chưa tải lại được Sổ Cái.');
+      setCashReady(false);
+      setInsuranceLoaded(false);
+      reloadCash(n=>n+1);
+      void dataService.refreshGenericData('finance_general_ledger').catch(() => {
+        message.warning('Đã ghi phiếu chi nhưng chưa tải lại được Sổ Cái.');
       });
-      setPaymentAccounts((await financePaymentAccountsApi.getAccounts()).data.accounts);
       setInsuranceAllocations({ '3383': '', '3384': '', '3385': '', '3386': '' });
       setInsurancePaymentReference('');
       setInsuranceDialog(false);
@@ -790,6 +806,18 @@ export const PayrollModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      {!embeddedPage && !isAttendance && <nav style={{display:'flex',gap:14,flexWrap:'wrap',marginBottom:12}}>
+        {Object.entries({calculate:'Bảng lương',accounting:'Hạch toán',disburse:'Chi lương',insurance:'Chi bảo hiểm'}).map(([key,label])=>
+          <a key={key} href={'/admin/finance/payroll/'+key}>{label}</a>)}
+      </nav>}
+      {!isAttendance && periodData.length>0 && <section style={{marginBottom:12}}>
+        Chờ duyệt {review.waiting} · Chưa chi {review.pending} phiếu · Thực lĩnh chưa chi {review.outstanding===null?'cần kiểm tra':review.outstanding.toLocaleString('vi-VN')+' ₫'}
+        {review.issues.length>0 && <details><summary>Kiểm tra {review.issues.length} phiếu lương</summary>
+          {review.issues.map(({row,reason})=><div key={row.key}>{row.employeeCode} · {row.employeeName} · {reason}</div>)}
+        </details>}
+      </section>}
+      {isInsurance && cashBlocked && <div role="alert">{!payrollReady?'Chưa tải đủ bảng lương.':!cashReady?'Chưa tải đủ phiếu chi.':'Kiểm tra kỳ và phân bổ phiếu '+problems.join(', ')}
+        <Button disabled={loadingPaymentAccounts} onClick={()=>{reloadCash(n=>n+1);void dataService.refreshGenericData('payroll').then(()=>setPayrollReady(true)).catch(()=>setPayrollReady(false));}}>Tải lại</Button></div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         {!isAttendance && !isInsurance && !isDisburse && !isAccounting && <Button onClick={() => { setSheetOrgUnitsPage(1); setSheetDialog(true); }}>Thêm bảng lương</Button>}
         {!isAttendance && !isInsurance && !isDisburse && !isAccounting && <Button type="primary" onClick={() => { setCalcResult(null); setCalcOpen(true); }}>Tính lương tự động</Button>}
@@ -1007,7 +1035,7 @@ export const PayrollModule: React.FC = () => {
             <label>Ngày nộp bảo hiểm<Input type="date" value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} /></label>
             <Button type="primary" onClick={loadInsuranceDue}>Lấy nghĩa vụ đã đối chiếu</Button>
           </div>
-          <div style={{ color: 'var(--text-muted, #64748B)' }}>{['TT99', 'TT133'].includes(accountingRegime) ? 'Nhập số liệu đã đối chiếu trong mục Hạch toán lương. Tỷ lệ và số phải nộp không được phần mềm tự ước tính.' : 'Thanh toán bảo hiểm hiện yêu cầu doanh nghiệp dùng danh mục tài khoản TT99 hoặc TT133 đã xác minh.'}</div>
+          <div style={{ color: 'var(--text-muted, #64748B)' }}>{['TT99', 'TT133'].includes(accountingRegime) ? 'Số phải nộp lấy từ chi tiết trích của từng phiếu lương. Đối chiếu chứng từ trước khi ghi chi.' : 'Thanh toán bảo hiểm hiện yêu cầu doanh nghiệp dùng danh mục tài khoản TT99 hoặc TT133 đã xác minh.'}</div>
           {insuranceLoaded && <div className="transparent-table-card"><KTable dataSource={insuranceDueRows.map((row) => ({ ...row, paid: insurancePaidAmount(row.code), remaining: Math.max(0, row.due - insurancePaidAmount(row.code)) }))}
             columns={[{ title: 'Khoản phải nộp', dataIndex: 'name', key: 'name' }, { title: 'Tài khoản', dataIndex: 'code', key: 'code' },
               { title: 'Nghĩa vụ đã đối chiếu', dataIndex: 'due', key: 'due', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },

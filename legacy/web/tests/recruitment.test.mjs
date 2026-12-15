@@ -1,3 +1,4 @@
+import * as hrTools from '../src/modules/hr/hrTools.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -6,6 +7,7 @@ import ts from 'typescript';
 const source = readFileSync(new URL('../src/modules/hr/RecruitmentModule.tsx', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, jsx: ts.JsxEmit.React } });
 const imports = {
+  './hrTools': 'globalThis.__recruitmentTest.hrTools',
   react: 'globalThis.__recruitmentTest.react',
   '@ant-design/icons': 'globalThis.__recruitmentTest.icons',
   '../../components/KTable': 'globalThis.__recruitmentTest.ui',
@@ -24,7 +26,7 @@ const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['
 });
 
 test('recruitment validates stages and dates and derives metrics from actual candidates', async () => {
-  globalThis.__recruitmentTest = { react: {}, icons: {}, ui: {}, router: {}, api: {}, services: {}, exporter: {} };
+  globalThis.__recruitmentTest = { hrTools, react: {}, icons: {}, ui: {}, router: {}, api: {}, services: {}, exporter: {} };
   const { validateRecruitmentCandidate: validate, recruitmentMetrics: metrics } = await import(`data:text/javascript;base64,${Buffer.from(executable).toString('base64')}#logic`);
   const candidate = { key: 'c1', jobKey: 'j1', name: 'Ứng viên', email: 'person@example.com', status: 'applied', appliedAt: '2026-10-01', interviewAt: '', interviewer: '', offerDate: '', hiredDate: '', history: [] };
   assert.equal(validate(candidate), '');
@@ -59,6 +61,7 @@ test('recruitment saves real candidate records, preserves logical keys, exports 
   let failSave = false;
   let query = new URLSearchParams();
   const react = {
+    useRef: current => ({current}),
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
     useState: initial => {
       const index = cursor++;
@@ -85,7 +88,7 @@ test('recruitment saves real candidate records, preserves logical keys, exports 
   ui.message = Object.fromEntries(['success', 'warning', 'error'].map(level => [level, text => messages.push({ level, text })]));
   const icons = new Proxy({}, { get: (_, name) => String(name) });
   const job = { key: 'job-logical', id: 'database-row-id', jobCode: 'TD-1', title: 'Kỹ sư', department: 'Kỹ thuật', level: 'Junior', headcountNeeded: 1, candidatesApplied: 99, offeredCount: 50, status: 'Đang tuyển dụng', deadline: '2026-11-01' };
-  globalThis.__recruitmentTest = {
+  globalThis.__recruitmentTest = { hrTools,
     react, ui, icons,
     router: { useSearchParams: () => [query, next => { query = next; }] },
     services: { dataService: { refreshGenericData: async scope => scope === 'hr_job_openings' ? [job] : [], fetchOrgUnitsList: async () => [], fetchDropdownOptions: async () => [] } },
@@ -105,7 +108,7 @@ test('recruitment saves real candidate records, preserves logical keys, exports 
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async value => { copiedLink = value; } } } });
   const { RecruitmentModule } = await import(`data:text/javascript;base64,${Buffer.from(executable).toString('base64')}#component`);
   let tree;
-  const render = () => { cursor = 0; formCursor = 0; effectCursor = 0; tree = RecruitmentModule(); for (const effect of effects.splice(0)) effect(); return tree; };
+  const render = () => { cursor = 0; formCursor = 0; effectCursor = 0; tree = RecruitmentModule({}); for (const effect of effects.splice(0)) effect(); return tree; };
   const nodes = (node = tree) => !node || typeof node !== 'object' ? [] : [node, ...(node.props?.children || []).flat(Infinity).flatMap(child => child ? nodes(child) : [])];
   const text = node => typeof node === 'string' || typeof node === 'number' ? String(node) : node?.props?.children?.flat(Infinity).map(text).join('') || '';
   const button = label => nodes().find(node => node.type === 'Button' && text(node).includes(label));

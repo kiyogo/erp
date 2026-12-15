@@ -25,7 +25,8 @@ import {
 import { KTable } from '../../components/KTable';
 import { Card, Button, Input, Select, Tag, Modal, Form, message, Drawer, Progress, Alert } from '../../custom-ui';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
-import { collectionsApi, contractsApi, employeesApi, type ContractPayload, type EnterpriseEmployee } from '../../api/endpoints';
+import { contributionReview } from './contributionReview';
+import { financeCashApi, contractsApi, employeesApi, type ContractPayload, type EnterpriseEmployee } from '../../api/endpoints';
 import { dataService, type PayrollRecord } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 
@@ -38,11 +39,11 @@ export interface InsuranceLaborItem {
   socialInsNumber: string;
   healthInsNumber: string;
   salaryBase: number;
-  empRatio: number; // 10.5%
-  compRatio: number; // 21.5%
+
+
   hospitalClinic: string;
   startDate: string;
-  status: 'Đang tham gia' | 'Nghỉ thai sản' | 'Tạm hoãn' | 'Đã báo giảm';
+  status: 'Chưa xác minh' | 'Đang tham gia' | 'Nghỉ thai sản' | 'Tạm hoãn' | 'Đã báo giảm';
 }
 
 export interface InsuranceAdjustmentItem {
@@ -70,18 +71,8 @@ export interface InsuranceRegimeItem {
   settlementDate: string;
 }
 
-export interface ContributionSummary {
-  period: string;
-  headcount: number;
-  totalSalaryFund: number;
-  socialInsAmt: number; // 25.5%
-  healthInsAmt: number; // 4.5%
-  unempInsAmt: number; // 2%
-  totalPayable: number; // 32%
-  paidAmount: number;
-  balanceOwed: number;
-  c12Status: 'Khớp đúng 100%' | 'Đang đối soát';
-}
+export type ContributionSummary = ReturnType<typeof contributionReview>['summaries'][number];
+const moneyLabel = (n?:number|null) => n == null ? 'Chưa đủ dữ liệu' : n.toLocaleString('vi-VN') + ' ₫';
 
 const INITIAL_LABOR: InsuranceLaborItem[] = [];
 
@@ -89,12 +80,7 @@ const INITIAL_ADJUSTMENTS: InsuranceAdjustmentItem[] = [];
 
 const INITIAL_REGIMES: InsuranceRegimeItem[] = [];
 
-const TODAY = new Date().toISOString().slice(0, 10);
-const BHXH_RATE = 0.255;
-const BHYT_RATE = 0.045;
-const BHTN_RATE = 0.02;
-const TOTAL_INSURANCE_RATE = BHXH_RATE + BHYT_RATE + BHTN_RATE;
-
+const TODAY = new Date().toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
 const INSURANCE_PAGE_IDS = [
   'overview',
   'labor',
@@ -111,10 +97,13 @@ type InsurancePageId = (typeof INSURANCE_PAGE_IDS)[number];
 const isInsurancePageId = (value: string): value is InsurancePageId =>
   INSURANCE_PAGE_IDS.includes(value as InsurancePageId);
 
-export const InsuranceModule: React.FC = () => {
+export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({embeddedPage}) => {
+  const [revision, setRevision] = useState(0);
+  const [loadState, setLoadState] = useState<'loading'|'ready'|'failed'>('loading');
+  const [cashIssue,setCashIssue] = useState('');
   const location = useLocation();
   const rawPath = location.pathname.replace(/^\/admin/, '');
-  const requestedPage = rawPath.split('/')[2] || 'overview';
+  const requestedPage = embeddedPage || rawPath.split('/')[2] || 'overview';
   const activePage: InsurancePageId = isInsurancePageId(requestedPage) ? requestedPage : 'overview';
 
   // States
@@ -133,108 +122,78 @@ export const InsuranceModule: React.FC = () => {
   const [selectedLabor, setSelectedLabor] = useState<InsuranceLaborItem | null>(null);
 
   useEffect(() => {
+    let active = true;
     const loadInsuranceData = async () => {
+      setLoadState('loading');
       try {
-        const [employeeRes, contractRes, payrollRes] = await Promise.all([
+        const [employeeRes, contractRes, payrollRows, cash, adjustmentRows, regimeRows] = await Promise.all([
           employeesApi.getAll(),
           contractsApi.getAll(),
-          collectionsApi.get<PayrollRecord>('payroll'),
+          dataService.refreshGenericData('payroll'),
+          activePage !== 'overview' && activePage !== 'contributions' ? [] : financeCashApi.getAll().then(r=>Array.isArray(r.data?.data)?r.data.data:null).catch(()=>null),
+          dataService.refreshGenericData('insurance_adjustments'),
+          dataService.refreshGenericData('insurance_regimes'),
         ]);
 
+        if (!active) return;
+        for (const result of [employeeRes,contractRes]) {
+          if (!Array.isArray(result.data?.data)) throw new Error('Dữ liệu hồ sơ chưa đầy đủ.');
+        }
         const employeeRows = employeeRes.data.data || [];
         const contractRows = contractRes.data.data || [];
-        const payrollRows = payrollRes.data.data || [];
+
 
         setEmployees(employeeRows);
         setContracts(contractRows);
 
-        const contractByEmployeeCode = new Map(
-          contractRows
-            .filter((item) => item.employeeCode)
-            .map((item) => [String(item.employeeCode), item]),
-        );
-
         const mappedLabor = employeeRows
           .filter((item) => item.status !== 'Đã nghỉ việc')
           .map((item) => {
-            const contract = contractByEmployeeCode.get(item.employeeCode || item.code);
+
+            const details = (item.details || {}) as Record<string,unknown>;
+            const field = (key:string) => String(item[key] || details[key] || '').trim();
+            const confirmed = field('socialInsuranceStatus');
             return {
               key: item.key || item.id,
               empCode: item.employeeCode || item.code,
               fullName: item.name || item.fullName,
               dept: item.department || 'Chưa phân bổ',
               position: item.position || '',
-              socialInsNumber: '',
-              healthInsNumber: '',
+              socialInsNumber: field('socialInsuranceNumber') || field('bhxhBookNumber') || field('bhxhCode'),
+              healthInsNumber: field('bhytNumber'),
               salaryBase: Number(item.salaryBase || 0),
-              empRatio: 10.5,
-              compRatio: 21.5,
-              hospitalClinic: '',
-              startDate: item.joinDate || '',
-              status: contract?.status === 'Đã hết hạn' ? 'Tạm hoãn' : 'Đang tham gia',
+              hospitalClinic: field('kcbHospital'),
+              startDate: field('insJoinDate'),
+              status: ['Đang tham gia','Nghỉ thai sản','Tạm hoãn','Đã báo giảm'].includes(confirmed)
+                ? confirmed as InsuranceLaborItem['status'] : 'Chưa xác minh',
             } satisfies InsuranceLaborItem;
           });
 
         setLaborList(mappedLabor);
 
-        const payrollMap = new Map<string, PayrollRecord[]>();
-        payrollRows.forEach((item) => {
-          const monthKey = String(item.month || '').trim() || 'Chưa rõ kỳ';
-          const list = payrollMap.get(monthKey) || [];
-          list.push(item);
-          payrollMap.set(monthKey, list);
-        });
-
-        const computedContributions = Array.from(payrollMap.entries())
-          .map(([period, rows]) => {
-            const totalSalaryFund = rows.reduce((sum, row) => sum + Number(row.insuranceSalary ?? row.baseSalary ?? 0), 0);
-            // Phiếu lương do hệ thống tính đã có số bảo hiểm theo trần đóng; dùng số đó thay vì nhân tỷ lệ với toàn bộ lương.
-            const stored = ['employerSocial', 'employerHealth', 'employerUnemployment', 'employeeSocial', 'employeeHealth', 'employeeUnemployment'];
-            const hasStored = rows.length > 0 && rows.every((row: any) => stored.every((field) => Number.isSafeInteger(row[field])));
-            const storedSum = (...fields: string[]) => rows.reduce((sum, row: any) => sum + fields.reduce((inner, field) => inner + row[field], 0), 0);
-            const totalPayable = hasStored ? storedSum(...stored) : Math.round(totalSalaryFund * TOTAL_INSURANCE_RATE);
-            const paidAmount = rows.every((row) => row.status === 'Đã chi trả') ? totalPayable : 0;
-            return {
-              period,
-              headcount: rows.length,
-              totalSalaryFund,
-              socialInsAmt: hasStored ? storedSum('employerSocial', 'employeeSocial') : Math.round(totalSalaryFund * BHXH_RATE),
-              healthInsAmt: hasStored ? storedSum('employerHealth', 'employeeHealth') : Math.round(totalSalaryFund * BHYT_RATE),
-              unempInsAmt: hasStored ? storedSum('employerUnemployment', 'employeeUnemployment') : Math.round(totalSalaryFund * BHTN_RATE),
-              totalPayable,
-              paidAmount,
-              balanceOwed: Math.max(0, totalPayable - paidAmount),
-              c12Status: paidAmount === totalPayable ? 'Khớp đúng 100%' : 'Đang đối soát',
-            } satisfies ContributionSummary;
-          })
-          .sort((left, right) => right.period.localeCompare(left.period));
-
-        const savedAdjustments = dataService.getGenericData('insurance_adjustments');
-        if (Array.isArray(savedAdjustments) && savedAdjustments.length > 0) {
-          setAdjustments(savedAdjustments);
-        }
-        const savedRegimes = dataService.getGenericData('insurance_regimes');
-        if (Array.isArray(savedRegimes) && savedRegimes.length > 0) {
-          setRegimes(savedRegimes);
-        }
-
-        setContributions(computedContributions);
+        const review = contributionReview(payrollRows, cash);
+        setCashIssue(cash === null ? 'Chưa đọc được phiếu chi bảo hiểm. Không thể xác định số đã chi.'
+          : review.unmatched.length ? 'Phiếu chi chưa xác định được kỳ: ' + review.unmatched.join(', ') : '');
+        setAdjustments(adjustmentRows);
+        setRegimes(regimeRows);
+        setContributions(review.summaries);
+        setLoadState('ready');
       } catch (error: any) {
-        message.error(error?.response?.data?.message || 'Không thể tải dữ liệu bảo hiểm.');
+        if (active) setLoadState('failed');
       }
     };
-
     void loadInsuranceData();
-  }, []);
+    return () => { active = false; };
+  }, [revision, activePage]);
 
   const totalHeadcount = laborList.length;
   const currentContribution = contributions[0];
-  const currentMonthPayable = currentContribution?.totalPayable || 0;
+  const currentMonthPayable = currentContribution?.totalPayable;
   const pendingClaimsCount = regimes.filter((r) => r.approvalStatus !== 'Đã giải ngân').length;
   const hasContributionData = contributions.length > 0;
   const hasInsuranceData = laborList.length > 0 || contracts.length > 0 || contributions.length > 0 || regimes.length > 0;
   const activeInsuranceContracts = useMemo(
-    () => contracts.filter((item) => item.insuranceType && item.status !== 'Đã hết hạn').length,
+    () => contracts.filter((item) => item.insuranceType && item.status === 'Còn hiệu lực').length,
     [contracts],
   );
   const employeesMissingInsurance = useMemo(
@@ -292,6 +251,11 @@ export const InsuranceModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <Button disabled={loadState==='loading'} onClick={()=>setRevision(n=>n+1)}>Làm mới dữ liệu</Button>
+      {loadState==='loading' && <p role="status">Đang đối chiếu hồ sơ…</p>}
+      {loadState==='failed' && <p role="alert">Chưa tải đủ hồ sơ nhân sự, lương hoặc bảo hiểm. Hãy thử lại.</p>}
+      {loadState==='ready' && <>
+      {cashIssue && <p role="alert">{cashIssue}</p>}
       {/* /admin/insurance/overview */}
       {activePage === 'overview' && (
         <div className="kiyovn-overview-page" style={{ padding: 0 }}>
@@ -299,7 +263,7 @@ export const InsuranceModule: React.FC = () => {
             <div>
               <h1 className="kiyovn-overview-title">Tổng quan bảo hiểm xã hội</h1>
               <div className="kiyovn-overview-subtitle">
-                Theo dõi lao động tham gia BHXH, BHYT, BHTN và đối soát thông báo C12-TS kỳ {currentContribution?.period || 'hiện tại'}
+                Theo dõi bảng lương và phiếu chi bảo hiểm kỳ {currentContribution?.period || 'hiện tại'}
               </div>
             </div>
             <div className="kiyovn-overview-actions">
@@ -320,8 +284,14 @@ export const InsuranceModule: React.FC = () => {
                       { title: 'BHYT', dataIndex: 'healthInsAmt' },
                       { title: 'BHTN', dataIndex: 'unempInsAmt' },
                       { title: 'Tổng phải nộp', dataIndex: 'totalPayable' },
-                      { title: 'Đã nộp', dataIndex: 'paidAmount' },
-                      { title: 'Còn nợ', dataIndex: 'balanceOwed' },
+                      { title: 'Phiếu chi đã hoàn thành', dataIndex: 'paidAmount' },
+                      { title: 'Chênh thiếu', dataIndex: 'balanceOwed' },
+                      { title: 'Chênh vượt', dataIndex: 'surplus' },
+                      { title: 'Phần người lao động', dataIndex: 'employeePart' },
+                      { title: 'Phần doanh nghiệp', dataIndex: 'employerPart' },
+                      { title: 'Tình trạng nội bộ', dataIndex: 'state' },
+                      { title: 'Phiếu chi', dataIndex: 'codes' },
+                      { title: 'Phiếu cần kiểm tra', dataIndex: 'invalid' },
                       { title: 'Đối soát', dataIndex: 'c12Status' },
                     ],
                     contributions
@@ -330,14 +300,14 @@ export const InsuranceModule: React.FC = () => {
                 }}
                 disabled={!hasContributionData}
               >
-                Xuất báo cáo C12
+                Xuất bảng đối chiếu nội bộ
               </Button>
             </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
             <div className="kiyovn-kpi-card">
-              <div className="kiyovn-kpi-label">Lao động tham gia BHXH bắt buộc</div>
+              <div className="kiyovn-kpi-label">Nhân sự đang làm việc</div>
               <div className="kiyovn-kpi-value" style={{ color: '#009688' }}>
                 {totalHeadcount} nhân sự
               </div>
@@ -345,13 +315,13 @@ export const InsuranceModule: React.FC = () => {
             </div>
 
             <div className="kiyovn-kpi-card">
-              <div className="kiyovn-kpi-label">Kỳ đóng BHXH hiện tại</div>
+              <div className="kiyovn-kpi-label">Tổng trích theo kỳ gần nhất</div>
               <div className="kiyovn-kpi-value" style={{ color: 'var(--text-primary, #0F172A)' }}>
-                {(Number(currentMonthPayable) || 0).toLocaleString('vi-VN')} ₫
+                {moneyLabel(currentMonthPayable)}
               </div>
               <div className="kiyovn-kpi-sub">
                 {hasContributionData
-                  ? `${currentContribution?.period} · tỷ lệ cấu hình 32%, trong đó DN 21.5% và NLĐ 10.5%`
+                  ? `${currentContribution?.period} · ${currentContribution?.state}`
                   : 'Chưa có dữ liệu bảng lương để tính kỳ đóng bảo hiểm'}
               </div>
             </div>
@@ -373,41 +343,25 @@ export const InsuranceModule: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: 14 }}>
             <div className="kiyovn-panel-card">
               <div className="kiyovn-panel-header">
                 <h3 className="kiyovn-panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <SafetyCertificateOutlined style={{ color: '#009688' }} />
-                  <span>Cơ cấu tỷ lệ đóng BHXH, BHYT, BHTN</span>
+                  <span>Cơ cấu số phải nộp · {currentContribution?.period || "Chưa có kỳ"}</span>
                 </h3>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ padding: 12, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>1. Bảo hiểm xã hội</span>
-                    <span style={{ color: '#009688' }}>25.5%</span>
-                  </div>
-                  <Progress percent={79.6} strokeColor="#009688" size="small" showInfo={false} />
-                </div>
-
-                <div style={{ padding: 12, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>2. Bảo hiểm y tế</span>
-                    <span style={{ color: '#0D9488' }}>4.5%</span>
-                  </div>
-                  <Progress percent={14.0} strokeColor="#0D9488" size="small" showInfo={false} />
-                </div>
-
-                <div style={{ padding: 12, background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-                    <span style={{ color: 'var(--text-primary, #0F172A)' }}>3. Bảo hiểm thất nghiệp</span>
-                    <span style={{ color: '#14B8A6' }}>2.0%</span>
-                  </div>
-                  <Progress percent={6.4} strokeColor="#14B8A6" size="small" showInfo={false} />
-                </div>
-              </div>
-
+              {[
+                {label:'BHXH',amount:currentContribution?.socialInsAmt},
+                {label:'BHYT',amount:currentContribution?.healthInsAmt},
+                {label:'BHTN',amount:currentContribution?.unempInsAmt}
+              ].map(({label,amount})=><div key={label} style={{marginBottom:12}}>
+                <div>{label} · {moneyLabel(amount)}</div>
+                {amount!=null && !!currentMonthPayable && <Progress percent={Math.round(amount/currentMonthPayable*1000)/10} strokeColor="#009688" size="small"/>}
+              </div>)}
+              <p>Đã ghi phiếu chi · {moneyLabel(currentContribution?.paidAmount)}</p>
+              <p>{currentContribution?.state} · Chưa xác minh C12</p>
               <div style={{ marginTop: 14, padding: 12, background: 'var(--color-accent-soft, #E0F2F1)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                 {hasInsuranceData
                   ? 'Tổng quan đang phản ánh dữ liệu hiện có từ hồ sơ nhân sự, hợp đồng và bảng lương đã phát sinh.'
@@ -437,7 +391,7 @@ export const InsuranceModule: React.FC = () => {
 
                   <div style={{ padding: '10px 12px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13 }}>
                     <div style={{ color: 'var(--text-secondary, #475569)' }}>Chi phí BHXH còn chờ đối soát</div>
-                    <div style={{ color: '#16A34A', marginTop: 4 }}>{(currentContribution?.balanceOwed || 0).toLocaleString('vi-VN')} ₫</div>
+                    <div style={{ color: '#16A34A', marginTop: 4 }}>{moneyLabel(currentContribution?.balanceOwed)}</div>
                   </div>
                 </div>
               </div>
@@ -693,6 +647,7 @@ export const InsuranceModule: React.FC = () => {
       {/* /admin/insurance/contributions */}
       {activePage === 'contributions' && (
         <div className="transparent-table-card">
+          <p>Đối chiếu tiền trích từ phiếu lương với phiếu chi bảo hiểm đã hoàn thành. Cần kiểm tra biên nhận ngoài hệ thống trước khi xác nhận đã nộp.</p>
           <KTable
             dataSource={contributions}
             columns={[
@@ -711,48 +666,16 @@ export const InsuranceModule: React.FC = () => {
                 render: (hc: number) => <span>{hc} người</span>,
               },
               {
-                title: 'Tổng quỹ lương đóng',
-                dataIndex: 'totalSalaryFund',
-                key: 'totalSalaryFund',
-                width: 180,
-                render: (sal: number) => <span>{(Number(sal) || 0).toLocaleString('vi-VN')} ₫</span>,
+                title: 'Đối chiếu nội bộ', dataIndex: 'state', key:'state', width:200,
+                render: (v:string) => <Tag color={v==='Khớp nội bộ'?'success':'warning'}>{v}</Tag>,
               },
-              {
-                title: 'BHXH (25.5%)',
-                dataIndex: 'socialInsAmt',
-                key: 'socialInsAmt',
-                render: (amt: number) => <span style={{ color: '#009688' }}>{(Number(amt) || 0).toLocaleString('vi-VN')} ₫</span>,
-              },
-              {
-                title: 'BHYT (4.5%)',
-                dataIndex: 'healthInsAmt',
-                key: 'healthInsAmt',
-                render: (amt: number) => <span style={{ color: '#009688' }}>{(Number(amt) || 0).toLocaleString('vi-VN')} ₫</span>,
-              },
-              {
-                title: 'BHTN (2%)',
-                dataIndex: 'unempInsAmt',
-                key: 'unempInsAmt',
-                render: (amt: number) => <span style={{ color: '#7C3AED' }}>{(Number(amt) || 0).toLocaleString('vi-VN')} ₫</span>,
-              },
-              {
-                title: 'Tổng tiền phải nộp (32%)',
-                dataIndex: 'totalPayable',
-                key: 'totalPayable',
-                width: 180,
-                render: (tot: number) => (
-                  <span style={{ color: '#16A34A', fontSize: 13.5 }}>
-                    {(Number(tot) || 0).toLocaleString('vi-VN')} ₫
-                  </span>
-                ),
-              },
-              {
-                title: 'Tình trạng C12',
-                dataIndex: 'c12Status',
-                key: 'c12Status',
-                width: 140,
-                render: (st: string) => <Tag color="success">{st}</Tag>,
-              },
+              ...([['totalPayable','Tổng trích'],['paidAmount','Đã ghi chi'],['balanceOwed','Chênh thiếu'],['surplus','Chênh vượt'],
+                ['employeePart','Người lao động'],['employerPart','Doanh nghiệp'],['socialInsAmt','BHXH'],['healthInsAmt','BHYT'],
+                ['unempInsAmt','BHTN'],['totalSalaryFund','Quỹ lương đóng']] as const)
+                .map(([key,title])=>({key,title,dataIndex:key,width:165,render:moneyLabel})),
+              {title:'Phiếu chi',dataIndex:'codes',key:'codes',width:160},
+              {title:'Phiếu cần kiểm tra',dataIndex:'invalid',key:'invalid',width:170},
+              {title:'Tình trạng C12',dataIndex:'c12Status',key:'c12Status',width:160},
             ]}
             pagination={false}
           />
@@ -763,7 +686,7 @@ export const InsuranceModule: React.FC = () => {
       {activePage === 'card' && (
         <div className="transparent-table-card">
           <div style={{ padding: '2px 0 16px' }}>
-            <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>Đổi số thẻ BHYT</h1>
+            <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>Tra cứu thẻ BHYT</h1>
             <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Tra cứu số sổ BHXH, mã thẻ BHYT và thông tin khám chữa bệnh ban đầu.</div>
           </div>
           <KTable
@@ -809,12 +732,15 @@ export const InsuranceModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>BHXH tự nguyện</h1>
           <div style={{ marginTop: 4, marginBottom: 18, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Danh sách người tham gia BHXH tự nguyện được quản lý tách biệt với lao động bắt buộc.</div>
-          <Alert
-            type="info"
-            showIcon
-            message="Chưa có hồ sơ BHXH tự nguyện"
-            description="Chưa nhận được bản ghi BHXH tự nguyện từ nguồn dữ liệu hiện tại. Khi có dữ liệu được đồng bộ, danh sách sẽ hiển thị tại đây."
-          />
+          <p>Chỉ hiển thị hợp đồng còn hiệu lực ghi rõ bảo hiểm tự nguyện. Dữ liệu hợp đồng chưa xác nhận quá trình đóng.</p>
+          <KTable dataSource={contracts.filter(c=>c.status==='Còn hiệu lực' && /tự nguyện/iu.test(c.insuranceType || ''))}
+            pagination={{pageSize:8}} columns={[
+              {title:'Mã nhân viên',dataIndex:'employeeCode',key:'employeeCode'},
+              {title:'Họ tên',dataIndex:'employeeName',key:'employeeName'},
+              {title:'Loại bảo hiểm ghi trên hợp đồng',dataIndex:'insuranceType',key:'insuranceType'},
+              {title:'Từ ngày',dataIndex:'startDate',key:'startDate'},
+              {title:'Đến ngày',dataIndex:'endDate',key:'endDate'}
+            ]}/>
         </div>
       )}
 
@@ -959,7 +885,7 @@ export const InsuranceModule: React.FC = () => {
 
       {/* DRAWER: Tra Cứu VssID & Sổ BHXH Cá Nhân */}
       <Drawer
-        title="Trích Lục Thông Tin Sổ BHXH &amp; Thẻ BHYT Điện Tử"
+        title="Hồ sơ bảo hiểm nội bộ"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={600}
@@ -1010,10 +936,10 @@ export const InsuranceModule: React.FC = () => {
             <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
               <Button
                 icon={<PrinterOutlined />}
-                onClick={() => exportRecordToPdf(`Tom_tat_BHXH_${selectedLabor.empCode}`, `TOM TAT THAM GIA BAO HIEM ${selectedLabor.empCode}`, [['Họ và tên', selectedLabor.fullName], ['Phòng ban', selectedLabor.dept], ['Chức danh', selectedLabor.position], ['Số sổ BHXH', selectedLabor.socialInsNumber], ['Số thẻ BHYT', selectedLabor.healthInsNumber], ['Mức lương đóng', selectedLabor.salaryBase], ['Tỷ lệ người lao động', `${selectedLabor.empRatio}%`], ['Tỷ lệ doanh nghiệp', `${selectedLabor.compRatio}%`], ['Nơi khám chữa bệnh', selectedLabor.hospitalClinic], ['Ngày tham gia', selectedLabor.startDate], ['Trạng thái', selectedLabor.status]])}
+                onClick={() => exportRecordToPdf(`Tom_tat_BHXH_${selectedLabor.empCode}`, `TOM TAT THAM GIA BAO HIEM ${selectedLabor.empCode}`, [['Họ và tên', selectedLabor.fullName], ['Phòng ban', selectedLabor.dept], ['Chức danh', selectedLabor.position], ['Số sổ BHXH', selectedLabor.socialInsNumber], ['Số thẻ BHYT', selectedLabor.healthInsNumber], ['Mức lương đóng', selectedLabor.salaryBase], ['Nơi khám chữa bệnh', selectedLabor.hospitalClinic], ['Ngày tham gia', selectedLabor.startDate], ['Trạng thái', selectedLabor.status]])}
                 style={{ flex: 1 }}
               >
-                In Tờ Rời BHXH
+                In tóm tắt nội bộ
               </Button>
               <Button
                 type="primary"
@@ -1027,6 +953,7 @@ export const InsuranceModule: React.FC = () => {
           </div>
         )}
       </Drawer>
+      </>}
     </div>
   );
 };

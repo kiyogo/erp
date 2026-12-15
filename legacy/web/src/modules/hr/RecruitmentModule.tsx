@@ -123,7 +123,27 @@ export function recruitmentMetrics(candidates: RecruitmentCandidate[]) {
   };
 }
 
-export const RecruitmentModule: React.FC = () => {
+import { cvSearch, similarCandidates } from './hrTools';
+export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:boolean}> = ({embedded,initialCvInbox} = {}) => {
+  const [inbox,setInbox] = useState(!!initialCvInbox);
+  const [query,setQuery] = useState('');
+  const [position,setPosition] = useState('');
+  const [stage,setStage] = useState('');
+  const [source,setSource] = useState('');
+  const [fileFilter,setFileFilter] = useState('');
+  const [preview,setPreview] = useState('');
+  const sequence = React.useRef(0);
+  useEffect(()=>()=>{ sequence.current++; },[]);
+  useEffect(()=>()=>{ if(preview) URL.revokeObjectURL(preview); },[preview]);
+  const showPdf = async (candidate: RecruitmentCandidate) => {
+    if (!candidate.cvFileId || !/\.pdf$/i.test(candidate.cvFileName || '')) return;
+    const token = ++sequence.current;
+    try {
+      const {data} = await filesApi.download(candidate.cvFileId);
+      if (await data.slice(0,5).text() !== '%PDF-') throw new Error();
+      if(token===sequence.current) setPreview(URL.createObjectURL(new Blob([data],{type:'application/pdf'})));
+    } catch { if(token===sequence.current) message.error('Không thể xem trước PDF. Hãy kiểm tra quyền và định dạng tệp.'); }
+  };
   const [data, setData] = useState<EnterpriseJobOpening[]>([]);
   const [candidates, setCandidates] = useState<RecruitmentCandidate[]>([]);
   const [loading, setLoading] = useState(false);
@@ -197,12 +217,17 @@ export const RecruitmentModule: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (embedded) return;
     const job = data.find(item => item.key === searchParams.get('job'));
     if (job) { setSelectedJob(job); setDrawerOpen(true); }
   }, [data, searchParams]);
 
   const totalNeeded = jobs.filter((job) => job.status === 'Đang tuyển dụng').reduce((sum, job) => sum + Math.max(0, Number(job.headcountNeeded) - (job.hiredCount || 0)), 0);
-  const totalCVs = metrics.applied;
+  const totalCVs = candidates.filter(c=>c.cvFileId).length;
+  const duplicates = useMemo(()=>similarCandidates(candidates),[candidates]);
+  const results = candidates.filter(c=>cvSearch(c,query) && (!position || c.jobKey===position)
+    && (!stage || c.status===stage) && (!source || c.source===source)
+    && (!fileFilter || (fileFilter==='duplicate' ? duplicates.has(c.key) : !!c.cvFileId===(fileFilter==='yes'))));
   const totalHired = metrics.hired;
 
   const handleCreate = async (values: any) => {
@@ -339,11 +364,12 @@ export const RecruitmentModule: React.FC = () => {
 
   const closeJob = () => {
     setDrawerOpen(false); setCandidateListOpen(false);
-    if (searchParams.has('job')) { const next = new URLSearchParams(searchParams); next.delete('job'); setSearchParams(next, { replace: true }); }
+    if (!embedded && searchParams.has('job')) { const next = new URLSearchParams(searchParams); next.delete('job'); setSearchParams(next, { replace: true }); }
   };
 
   const viewJob = (job: EnterpriseJobOpening) => {
     setSelectedJob(job); setDrawerOpen(true); setCandidateListOpen(false);
+    if (embedded) return;
     const next = new URLSearchParams(searchParams); next.set('job', job.key); setSearchParams(next, { replace: true });
   };
 
@@ -510,7 +536,7 @@ export const RecruitmentModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng lượng hồ sơ CV tiếp nhận</div>
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalCVs} Ứng viên
+            {metrics.applied} ứng viên · {totalCVs} CV
           </div>
         </div>
 
@@ -563,6 +589,7 @@ export const RecruitmentModule: React.FC = () => {
             allowClear
           />
 
+          <Button onClick={()=>setInbox(true)} disabled={loading || !!loadError}>Kho CV ({totalCVs})</Button>
           <Button icon={<CalendarOutlined />} onClick={openInterviewCalendar} disabled={loading || !!loadError}>
             Lịch phỏng vấn
           </Button>
@@ -760,6 +787,35 @@ export const RecruitmentModule: React.FC = () => {
         <KTable dataSource={visibleCandidates} columns={candidateColumns} pagination={{ pageSize: 8, showSizeChanger: true }} disableCache />
       </Modal>
 
+      <Modal title={`Kho CV · ${results.length}/${candidates.length} hồ sơ`} width={1120} open={inbox} footer={null}
+        onCancel={()=>{ sequence.current++; setInbox(false); setPreview(''); }}>
+        <div style={{display:'flex',flexWrap:'wrap',gap:8,marginBottom:12}}>
+          <Input placeholder="Tên, email, điện thoại, tệp CV" value={query} onChange={(e:any)=>setQuery(e.target.value)} />
+          <Select value={position} onChange={setPosition} options={[{value:'',label:'Mọi vị trí'},...jobs.map(j=>({value:j.key,label:j.title}))]} />
+          <Select value={stage} onChange={setStage} options={[{value:'',label:'Mọi giai đoạn'},...recruitmentStages]} />
+          <Select value={source} onChange={setSource} options={[{value:'',label:'Mọi nguồn'},...Array.from(new Set(candidates.map(c=>c.source).filter(Boolean))).map(v=>({value:v,label:v}))]} />
+          <Select value={fileFilter} onChange={setFileFilter} options={[{value:'',label:'Mọi hồ sơ'},{value:'yes',label:'Có CV'},{value:'no',label:'Thiếu CV'},{value:'duplicate',label:'Trùng liên hệ cùng vị trí'}]} />
+        </div>
+        <details><summary>Kết nối website tuyển dụng</summary>
+          <p>Đọc tin còn hạn qua GET /api/v1/public/recruitment/jobs. Chọn vị trí ở trên để lấy đường dẫn tiếp nhận hồ sơ.</p>
+          {position && <code style={{overflowWrap:'anywhere'}}>POST /api/v1/public/recruitment/jobs/{encodeURIComponent(position)}/applications</code>}
+        </details>
+        {loading ? <p>Đang tải hồ sơ…</p> : loadError ? <p role="alert">Không tải được hồ sơ.</p> :
+        <KTable dataSource={results} pagination={{pageSize:8}} disableCache columns={[
+          {title:'Vị trí / nguồn',key:'job',render:(_:unknown,c:RecruitmentCandidate)=><div>{jobs.find(j=>j.key===c.jobKey)?.title || 'Thiếu vị trí'} · {c.source || 'Chưa rõ nguồn'}
+            {duplicates.has(c.key) && <div>Kiểm tra trùng liên hệ</div>}</div>},
+          ...candidateColumns.slice(0,2),
+          {title:'Tệp / hồ sơ',key:'cv',render:(_:unknown,c:RecruitmentCandidate)=><div>
+            {c.cvFileId ? <Button onClick={()=>void downloadCv(c)}>Tải CV</Button> : 'Thiếu CV'}
+            {c.cvFileId && /\.pdf$/i.test(c.cvFileName || '') && <Button onClick={()=>void showPdf(c)}>Xem PDF</Button>}
+            <Button onClick={()=>{sequence.current++;setInbox(false);setSelectedJob(jobs.find(j=>j.key===c.jobKey)||null);openCandidate(c);}}>Mở hồ sơ</Button>
+          </div>}
+        ]}/>}
+      </Modal>
+      <Modal title="Xem CV" open={!!preview} footer={null} width={900} onCancel={()=>setPreview('')}>
+        {preview && <><a href={preview} download="CV.pdf">Tải PDF</a>
+          <iframe title="CV ứng viên" src={preview} style={{width:'100%',height:'65vh',border:0}} /></>}
+      </Modal>
       <Modal title={`Kho tiềm năng · ${talentPoolCandidates.length} ứng viên`} open={talentPoolOpen} onCancel={() => setTalentPoolOpen(false)} footer={null} width={900}>
         <div style={{ display: 'flex', gap: 8, margin: '14px 0', flexWrap: 'wrap' }}>
           <Input prefix={<SearchOutlined />} value={talentPoolSearch} onChange={event => setTalentPoolSearch(event.target.value)} placeholder="Tìm tên, email, địa điểm, tài khoản cá nhân, nguồn..." style={{ flex: 1, minWidth: 220 }} allowClear />

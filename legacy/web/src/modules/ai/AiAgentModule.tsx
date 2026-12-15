@@ -1,3 +1,5 @@
+import { HrWorkspace } from './HrWorkspace';
+import { hrIntent, type HrPage } from '../hr/hrTools';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { publicAsset } from '../../utils/publicAsset';
 import { useNavigate } from 'react-router-dom';
@@ -1055,6 +1057,8 @@ export const AiAgentModule: React.FC = () => {
   const LOAD_MORE_MESSAGES_STEP = 15;
   const [sessions, setSessions] = useState<AiAgentSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState('');
+  const [hrPage,setHrPage] = useState<HrPage|null>(null);
+  useEffect(()=>setHrPage(null),[activeSessionId,user?.role]);
   const [messages, setMessages] = useState<AiAgentMessage[]>([]);
   const [visibleMsgCount, setVisibleMsgCount] = useState<number>(INITIAL_VISIBLE_MESSAGES);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -1744,6 +1748,10 @@ export const AiAgentModule: React.FC = () => {
     const text = (isFromQuickOption ? overrideText : promptInput).trim();
     const attachmentsToSend = isFromQuickOption ? [] : [...pendingAttachments];
     if ((!text && attachmentsToSend.length === 0) || isStreaming) return;
+    if (!isFromQuickOption && !attachmentsToSend.length && user?.role==='ADMIN') {
+      const page = hrIntent(text);
+      if (page) { setHrPage(page); setPromptInput(''); return; }
+    }
 
     const effectiveText = text || 'Hãy phân tích các tệp và ảnh đính kèm sau.';
     let sessionId = activeSessionId;
@@ -2316,6 +2324,7 @@ export const AiAgentModule: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {user?.role==='ADMIN' && <Button onClick={()=>setHrPage('calculate')}>Nhân sự</Button>}
           <Button
             disabled={isStreaming}
             onClick={() => {
@@ -2355,6 +2364,7 @@ export const AiAgentModule: React.FC = () => {
         </div>
       </div>
 
+      {user?.role==='ADMIN' && hrPage && <HrWorkspace page={hrPage} change={setHrPage}/>}
       {/* TAB 1: VICO CODEX / CHAT WORKSPACE */}
       {activeTab === 'agent' && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', position: 'relative' }}>
