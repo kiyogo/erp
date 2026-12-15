@@ -22,6 +22,7 @@ import {
   LinkOutlined,
 } from '@ant-design/icons';
 import { AutoBrandBadge } from '../../components/BrandLogo';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { DocumentLinkInspectorModal } from '../../components/DocumentLinkInspectorModal';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
 import { KTable } from '../../components/KTable';
@@ -1647,6 +1648,7 @@ export const EInvoiceModule: React.FC = () => {
       {/* VIEW: DEFAULT (Một danh sách hóa đơn điện tử thống nhất của KIYOVN ERP) */}
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <ContextualAlertBanner moduleKey="einvoices" />
           {legalStatusFilter === 'issued_without_cash' && (
             <Alert
               type="info"

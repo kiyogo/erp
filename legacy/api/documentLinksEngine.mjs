@@ -804,11 +804,15 @@ export async function confirmLink(dbConn = db, {
       const otherTargetLinks = existingActive
         ? targetLinks.filter((l) => l.id !== existingActive.id)
         : targetLinks;
+      const existingAllDedup = computeDeduplicatedSettledVnd(targetLinks, { cashToBankMap });
+      const legacyUnlinkedPaid = targetType === 'finance_document'
+        ? Math.max(0, toVndInt(tgtSnap.paidAmount) - existingAllDedup.settledVnd)
+        : 0;
       const dedup = computeDeduplicatedSettledVnd(otherTargetLinks, { cashToBankMap });
-      if (tgtSnap.amount > 0 && !allowOverpaymentCredit && (dedup.settledVnd + amtInt) > tgtSnap.amount) {
-        throw createLinkError(409, `Tong tien phan bo (${dedup.settledVnd + amtInt}) vuot qua gia tri chung tu dich (${tgtSnap.amount})`, 'TARGET_OVER_ALLOCATION', {
+      if (tgtSnap.amount > 0 && !allowOverpaymentCredit && (legacyUnlinkedPaid + dedup.settledVnd + amtInt) > tgtSnap.amount) {
+        throw createLinkError(409, `Tong tien phan bo (${legacyUnlinkedPaid + dedup.settledVnd + amtInt}) vuot qua gia tri chung tu dich (${tgtSnap.amount})`, 'TARGET_OVER_ALLOCATION', {
           targetAmount: tgtSnap.amount,
-          alreadySettled: dedup.settledVnd,
+          alreadySettled: legacyUnlinkedPaid + dedup.settledVnd,
           requestedAmount: amtInt,
         });
       }
@@ -903,15 +907,17 @@ export async function confirmLink(dbConn = db, {
       }
     }
     if (targetType === 'finance_document' && linkType === 'payment_settlement') {
-      const targetLinksNow = await dbConn.prepare(
+      const targetLinksBefore = await dbConn.prepare(
         "SELECT * FROM document_links WHERE target_type = 'finance_document' AND target_id = ? AND link_type = 'payment_settlement' AND status = 'active'",
       ).all(cleanTgtId);
-      const cashToBankNow = await loadCashToBankMap(
-        dbConn,
-        targetLinksNow.filter((l) => l.source_type === 'cash_transaction').map((l) => l.source_id),
-      );
-      const dedupNow = computeDeduplicatedSettledVnd(targetLinksNow, { cashToBankMap: cashToBankNow });
-      const newPaid = Math.min(tgtSnap.amount, Math.max(0, dedupNow.settledVnd));
+      const cashIdsAll = targetLinksBefore.filter((l) => l.source_type === 'cash_transaction').map((l) => l.source_id);
+      const cashToBankNow = await loadCashToBankMap(dbConn, cashIdsAll);
+      const dedupNow = computeDeduplicatedSettledVnd(targetLinksBefore, { cashToBankMap: cashToBankNow });
+      // Preserve any unlinked legacy paid_amount that existed prior to this confirmLink call
+      const prevPaid = toVndInt(tgtSnap.paidAmount);
+      const addedDelta = existingActive ? Math.max(0, amtInt - toVndInt(existingActive.allocated_amount)) : amtInt;
+      const candidatePaid = prevPaid > dedupNow.settledVnd ? (prevPaid + addedDelta) : dedupNow.settledVnd;
+      const newPaid = Math.min(tgtSnap.amount, Math.max(0, Math.max(dedupNow.settledVnd, candidatePaid)));
       const newStatus = newPaid >= tgtSnap.amount && tgtSnap.amount > 0 ? 'Đã thanh toán' : newPaid > 0 ? 'Thanh toán một phần' : 'Chờ thanh toán';
       await dbConn.prepare('UPDATE finance_documents SET paid_amount = ?, status = ?, updated_at = ? WHERE id = ?')
         .run(newPaid, newStatus, now, cleanTgtId);
@@ -991,18 +997,19 @@ export async function unlinkWithAudit(dbConn = db, { linkId, reason, actorId = '
     }
 
     if (existing.target_type === 'finance_document' && existing.link_type === 'payment_settlement') {
-      const docRow = await dbConn.prepare('SELECT amount FROM finance_documents WHERE id = ?').get(existing.target_id);
+      const docRow = await dbConn.prepare('SELECT amount, paid_amount FROM finance_documents WHERE id = ?').get(existing.target_id);
       if (docRow) {
         const remainingLinks = await dbConn.prepare(
           "SELECT * FROM document_links WHERE target_type = 'finance_document' AND target_id = ? AND link_type = 'payment_settlement' AND status = 'active'",
         ).all(existing.target_id);
-        const cashToBankNow = await loadCashToBankMap(
-          dbConn,
-          remainingLinks.filter((l) => l.source_type === 'cash_transaction').map((l) => l.source_id),
-        );
-        const dedupNow = computeDeduplicatedSettledVnd(remainingLinks, { cashToBankMap: cashToBankNow });
+        const beforeLinks = [...remainingLinks, { ...existing, status: 'active' }];
+        const cashIdsBefore = beforeLinks.filter((l) => l.source_type === 'cash_transaction').map((l) => l.source_id);
+        const cashToBankNow = await loadCashToBankMap(dbConn, cashIdsBefore);
+        const dedupBefore = computeDeduplicatedSettledVnd(beforeLinks, { cashToBankMap: cashToBankNow });
+        const dedupAfter = computeDeduplicatedSettledVnd(remainingLinks, { cashToBankMap: cashToBankNow });
+        const releasedVnd = Math.max(0, dedupBefore.settledVnd - dedupAfter.settledVnd);
         const docAmt = toVndInt(docRow.amount);
-        const newPaid = Math.min(docAmt, Math.max(0, dedupNow.settledVnd));
+        const newPaid = Math.min(docAmt, Math.max(dedupAfter.settledVnd, Math.max(0, toVndInt(docRow.paid_amount) - releasedVnd)));
         const newStatus = newPaid >= docAmt && docAmt > 0 ? 'Đã thanh toán' : newPaid > 0 ? 'Thanh toán một phần' : 'Chờ thanh toán';
         await dbConn.prepare('UPDATE finance_documents SET paid_amount = ?, status = ?, updated_at = ? WHERE id = ?')
           .run(newPaid, newStatus, now, existing.target_id);

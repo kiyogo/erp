@@ -1,0 +1,360 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import { getFreePort, startEphemeralPostgres } from './helpers/ephemeral-postgres.mjs';
+
+const DB_MODE = process.env.PHASE10_DB_MODE === 'postgres' ? 'postgres' : 'sqlite';
+const cwd = fileURLToPath(new URL('..', import.meta.url));
+const tempDir = mkdtempSync(path.join(tmpdir(), `kiyovn-phase10-alerts-${DB_MODE}-`));
+const apiPort = await getFreePort();
+const dbPath = path.join(tempDir, 'phase10-alerts.sqlite');
+
+let ephemeralPg = null;
+let pgAdmin = null;
+let pgClient = null;
+let sqliteConn = null;
+let pgDbName = '';
+
+const env = {
+  ...process.env,
+  TZ: 'Asia/Ho_Chi_Minh',
+  PORT: String(apiPort),
+  HOST: '127.0.0.1',
+  KIYOVN_DATA_DIR: tempDir,
+  KIYOVN_DB_PATH: dbPath,
+  KIYOVN_FILES_DIR: path.join(tempDir, 'files'),
+  KIYOVN_MASTER_KEY: 'phase10-alerts-isolated-test-key-0123456789abcdef',
+  JWT_SECRET: 'phase10-alerts-jwt-secret-0123456789abcdef',
+  SEED_ADMIN_EMAIL: 'phase10alertsadmin@example.test',
+  SEED_ADMIN_PASSWORD: 'Phase10AlertsAdmin-Safe!2026',
+  SEED_ADMIN_EMPLOYEE_CODE: 'ADM-P10A',
+  GOOGLE_ENFORCE_LOGIN: 'false',
+  FRONTEND_ORIGIN: 'http://127.0.0.1:5173',
+};
+
+if (DB_MODE === 'postgres') {
+  ephemeralPg = await startEphemeralPostgres();
+  pgDbName = `kiyovn_p10a_${randomUUID().replaceAll('-', '').slice(0, 14)}`;
+  pgAdmin = new pg.Client({
+    host: ephemeralPg.host,
+    port: ephemeralPg.port,
+    user: ephemeralPg.user,
+    password: ephemeralPg.password,
+    database: 'postgres',
+  });
+  await pgAdmin.connect();
+  await pgAdmin.query(`CREATE DATABASE "${pgDbName}"`);
+  env.USE_SQLITE = 'false';
+  env.DATABASE_URL = ephemeralPg.connectionString(pgDbName);
+  env.PGHOST = ephemeralPg.host;
+  env.PGPORT = String(ephemeralPg.port);
+  env.PGUSER = ephemeralPg.user;
+  env.PGPASSWORD = ephemeralPg.password;
+  env.PGDATABASE = pgDbName;
+} else {
+  env.USE_SQLITE = 'true';
+  env.DATABASE_URL = '';
+}
+
+const seeded = spawnSync(process.execPath, ['index.mjs', '--seed-admin'], { cwd, env, encoding: 'utf8', timeout: 30000 });
+assert.equal(seeded.status, 0, `seed-admin failed:\n${seeded.stdout}\n${seeded.stderr}`);
+if (DB_MODE === 'postgres') {
+  pgClient = new pg.Client({ connectionString: env.DATABASE_URL });
+  await pgClient.connect();
+} else {
+  sqliteConn = new DatabaseSync(dbPath);
+}
+
+async function rawRun(sqlWithQMarks, params = []) {
+  if (DB_MODE === 'postgres') {
+    let idx = 0;
+    const pgSql = sqlWithQMarks.replace(/\?/g, () => `$${++idx}`);
+    await pgClient.query(pgSql, params);
+  } else {
+    sqliteConn.prepare(sqlWithQMarks).run(...params);
+  }
+}
+
+async function rawOne(sqlWithQMarks, params = []) {
+  if (DB_MODE === 'postgres') {
+    let idx = 0;
+    const pgSql = sqlWithQMarks.replace(/\?/g, () => `$${++idx}`);
+    const r = await pgClient.query(pgSql, params);
+    return r.rows[0] || null;
+  }
+  return sqliteConn.prepare(sqlWithQMarks).get(...params) || null;
+}
+
+const server = spawn(process.execPath, ['index.mjs'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+let serverLogs = '';
+server.stdout.on('data', (d) => { serverLogs += d.toString(); });
+server.stderr.on('data', (d) => { serverLogs += d.toString(); });
+
+async function waitForHealth() {
+  for (let i = 0; i < 120; i += 1) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${apiPort}/api/v1/health`);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`API failed to start on ${DB_MODE}:\n${serverLogs}`);
+}
+await waitForHealth();
+
+after(async () => {
+  server.kill('SIGTERM');
+  await new Promise((resolve) => {
+    const t = setTimeout(resolve, 2500);
+    server.once('exit', () => { clearTimeout(t); resolve(); });
+  });
+  if (sqliteConn) { try { sqliteConn.close(); } catch {} }
+  if (pgClient) { await pgClient.end().catch(() => {}); }
+  if (pgAdmin) {
+    try {
+      await pgAdmin.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1', [pgDbName]);
+      await pgAdmin.query(`DROP DATABASE IF EXISTS "${pgDbName}"`);
+    } catch {}
+    await pgAdmin.end().catch(() => {});
+  }
+  if (ephemeralPg) { try { await ephemeralPg.stop(); } catch {} }
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+async function apiJson(route, opts = {}) {
+  const res = await fetch(`http://127.0.0.1:${apiPort}/api/v1${route}`, {
+    method: opts.method || 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+    },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { data = text; }
+  return { status: res.status, data };
+}
+
+const loginRes = await apiJson('/auth/login', {
+  method: 'POST',
+  body: { email: env.SEED_ADMIN_EMAIL, password: env.SEED_ADMIN_PASSWORD },
+});
+assert.equal(loginRes.status, 200);
+const adminToken = loginRes.data.token;
+const adminRow = await rawOne('SELECT id FROM users WHERE email = ?', [env.SEED_ADMIN_EMAIL]);
+const adminId = adminRow.id;
+const nowIso = '2026-12-14T10:00:00.000Z';
+
+test(`Wave 2 Inline Context Validation (${DB_MODE})`, async () => {
+  const highCash = await apiJson('/alerts/validate-inline', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      contextType: 'cash',
+      draft: { transactionType: 'Chi', source: 'petty', amount: 5000000, transactionDate: '2026-12-14', note: 'Mua RAM 32GB ECC may chu' },
+    },
+  });
+  assert.equal(highCash.status, 200);
+  assert.ok(highCash.data.warnings.some((w) => w.alertCode === 'NON_CASH_VAT_THRESHOLD'));
+  assert.ok(highCash.data.warnings.some((w) => w.alertCode === 'PURCHASE_PURPOSE_MISSING'));
+
+  const belowCash = await apiJson('/alerts/validate-inline', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      contextType: 'cash',
+      draft: { transactionType: 'Chi', source: 'petty', amount: 4999999, transactionDate: '2026-12-14', shopId: 'shop-kishop', note: 'Van phong pham' },
+    },
+  });
+  assert.equal(belowCash.status, 200);
+  assert.equal(belowCash.data.warnings.length, 0);
+
+  const payrollWarn = await apiJson('/alerts/validate-inline', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      contextType: 'payroll',
+      draft: { employeeJoinDate: '2026-12-12', period: '2026-12', actualWorkDays: 26, standardWorkDays: 26 },
+    },
+  });
+  assert.equal(payrollWarn.status, 200);
+  assert.ok(payrollWarn.data.warnings.some((w) => w.alertCode === 'HR_MID_MONTH_PRORATION'));
+});
+
+test(`Wave 2 Cross-Web Alert Evaluation, Auto-Close, Platform 1k Variance, Exceptions & RBAC (${DB_MODE})`, async () => {
+  // 1. Seed 10M AR sale document with 6M paid -> 4M open alert
+  const docId = randomUUID();
+  const bank4mId = randomUUID();
+  await rawRun(`
+    INSERT INTO finance_documents (id, document_type, code, subtype, partner_name, amount, paid_amount, document_date, status, company_id, shop_id, created_by, created_at, updated_at)
+    VALUES (?, 'sale', 'BH-P10-10M', 'Ban hang', 'Cong ty Minh Anh', 10000000, 6000000, '2026-12-01', 'Chưa thanh toán', 'comp-1', 'shop-kishop', ?, ?, ?)
+  `, [docId, adminId, nowIso, nowIso]);
+  await rawRun(`
+    INSERT INTO tax_hub_bank_transactions (id, provider, provider_tx_id, transaction_date, transfer_type, amount, reference_code, content, company_id, shop_id, created_at, updated_at)
+    VALUES (?, 'sepay', 'FT-4M-AR', '2026-12-14', 'in', 4000000, 'BH-P10-10M', 'Tra not 4tr', 'comp-1', 'shop-kishop', ?, ?)
+  `, [bank4mId, nowIso, nowIso]);
+
+  // 2. Seed Platform / Marketplace netting mismatch: 100,000 gross - 4,000 fee = 96,000 expected vs 95,000 settled = 1,000 variance
+  const evId = randomUUID();
+  const bankSettleId = randomUUID();
+  await rawRun(`
+    INSERT INTO tax_hub_events (
+      id, app_code, external_id, idempotency_key, event_type, occurred_at, payment_channel,
+      gross_amount, seller_net_amount, platform_fee_amount, marketplace_vat_withheld,
+      company_id, shop_id, created_at, updated_at
+    ) VALUES (?, 'SHOPEE', 'SP-ORDER-999', 'idem-sp-999', 'order_paid', '2026-12-10T10:00:00Z', 'shopee',
+      100000, 96000, 4000, 0, 'comp-1', 'shop-kishop', ?, ?)
+  `, [evId, nowIso, nowIso]);
+  await rawRun(`
+    INSERT INTO tax_hub_bank_transactions (id, provider, provider_tx_id, transaction_date, transfer_type, amount, reference_code, content, company_id, shop_id, created_at, updated_at)
+    VALUES (?, 'sepay', 'FT-SP-95K', '2026-12-12', 'in', 95000, 'SP-SETTLE-999', 'Shopee payout', 'comp-1', 'shop-kishop', ?, ?)
+  `, [bankSettleId, nowIso, nowIso]);
+  await rawRun(`
+    INSERT INTO tax_hub_intermediary_settlement_allocations (id, provider, settlement_bank_tx_id, receivable_event_id, allocated_amount, created_by, created_at)
+    VALUES (?, 'shopee', ?, ?, 95000, ?, ?)
+  `, [randomUUID(), bankSettleId, evId, adminId, nowIso]);
+
+  // 3. Seed Cash Chi buying RAM hardware without asset/inventory purpose
+  const cashRamId = randomUUID();
+  await rawRun(`
+    INSERT INTO finance_cash_transactions (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, company_id, created_by, created_at, updated_at)
+    VALUES (?, 'PC-RAM-12M', 'Chi', 'bank', 'Mua thiet bi', 12000000, '2026-12-14', 'An Phat PC', 'MBBank', 'Đã hoàn thành', 'Mua 4 thanh RAM Server 64GB', 'comp-1', ?, ?, ?)
+  `, [cashRamId, adminId, nowIso, nowIso]);
+
+  // 4. Seed shop_sources with shop isolation & normal restricted employee
+  const kishopId = 'shop-kishop';
+  const kiyomcId = 'shop-kiyomc';
+  await rawRun(`
+    INSERT INTO shop_sources (id, company_id, code, name, channel_type, platform, allowed_user_ids_json, status, created_by, created_at, updated_at)
+    VALUES (?, 'comp-1', 'KISHOP', 'Cua hang Kishop', 'web', 'web', ?, 'active', ?, ?, ?)
+  `, [kishopId, JSON.stringify([]), adminId, nowIso, nowIso]);
+
+  // Evaluate all alerts
+  const eval1 = await apiJson('/alerts/evaluate', { method: 'POST', token: adminToken, body: {} });
+  assert.equal(eval1.status, 200);
+  assert.ok(eval1.data.totalActiveDetected >= 4);
+
+  // Check AR partial alert (4M variance), platform mismatch (1k variance), bank inflow unclassified (4M), hardware purchase purpose missing
+  const list1 = await apiJson('/alerts?status=open', { token: adminToken });
+  assert.equal(list1.status, 200);
+  const alerts1 = list1.data.alerts;
+  const arAlert = alerts1.find((a) => a.ruleKey === `AR_PARTIAL_OPEN:finance_document:${docId}`);
+  const netAlert = alerts1.find((a) => a.ruleKey === `PLATFORM_NET_MISMATCH:tax_hub_event:${evId}`);
+  const bankInAlert = alerts1.find((a) => a.ruleKey === `BANK_INFLOW_UNCLASSIFIED:bank_transaction:${bank4mId}`);
+  const hwAlert = alerts1.find((a) => a.ruleKey === `PURCHASE_PURPOSE_MISSING:cash_transaction:${cashRamId}`);
+
+  assert.ok(arAlert, 'Expected AR partial open alert');
+  assert.equal(arAlert.varianceAmount, 4000000);
+  assert.ok(netAlert, 'Expected Platform 1k variance alert');
+  assert.equal(netAlert.varianceAmount, 1000);
+  assert.ok(bankInAlert, 'Expected unclassified bank inflow alert');
+  assert.ok(hwAlert, 'Expected hardware purchase purpose alert');
+
+  // Re-evaluate must be idempotent (openedCount === 0, zero duplicate open alerts)
+  const eval2 = await apiJson('/alerts/evaluate', { method: 'POST', token: adminToken, body: {} });
+  assert.equal(eval2.status, 200);
+  assert.equal(eval2.data.openedCount, 0);
+
+  // Confirm 4M link from bank4mId -> docId => both AR_PARTIAL_OPEN AND BANK_INFLOW_UNCLASSIFIED MUST AUTO-CLOSE!
+  const settleRes = await apiJson('/document-links/confirm', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      companyId: 'comp-1',
+      shopId: 'shop-kishop',
+      sourceType: 'bank_transaction',
+      sourceId: bank4mId,
+      targetType: 'finance_document',
+      targetId: docId,
+      linkType: 'payment_settlement',
+      allocatedAmount: 4000000,
+    },
+  });
+  assert.equal(settleRes.status, 201);
+
+  const afterAutoClose = await apiJson('/alerts?status=auto_closed', { token: adminToken });
+  assert.equal(afterAutoClose.status, 200);
+  assert.ok(afterAutoClose.data.alerts.some((a) => a.id === arAlert.id));
+  assert.ok(afterAutoClose.data.alerts.some((a) => a.id === bankInAlert.id));
+
+  // Grant controlled exception with expiry on hwAlert -> verify validation & expiry re-open
+  const badEx = await apiJson(`/alerts/${encodeURIComponent(hwAlert.id)}/exception`, {
+    method: 'POST',
+    token: adminToken,
+    body: { reason: 'ok', expiresAt: '2026-12-30' },
+  });
+  assert.equal(badEx.status, 400);
+
+  const pastEx = await apiJson(`/alerts/${encodeURIComponent(hwAlert.id)}/exception`, {
+    method: 'POST',
+    token: adminToken,
+    body: { reason: 'Tam cho phong IT kiem tra cau hinh', expiresAt: '2020-01-01' },
+  });
+  assert.equal(pastEx.status, 400);
+
+  const goodEx = await apiJson(`/alerts/${encodeURIComponent(hwAlert.id)}/exception`, {
+    method: 'POST',
+    token: adminToken,
+    body: { reason: 'Dang cho phong IT ban giao phieu nhap tai san RAM', expiresAt: '2027-06-30' },
+  });
+  assert.equal(goodEx.status, 200);
+  assert.equal(goodEx.data.alert.status, 'excepted');
+  const exceptionId = goodEx.data.exception.id;
+
+  // Simulate exception expiration and run evaluate -> alert MUST re-open automatically!
+  await rawRun('UPDATE alert_exceptions SET expires_at = ? WHERE id = ?', ['2020-01-01', exceptionId]);
+  await apiJson('/alerts/evaluate', { method: 'POST', token: adminToken, body: {} });
+  const reopenedList = await apiJson('/alerts?status=open', { token: adminToken });
+  assert.ok(reopenedList.data.alerts.some((a) => a.id === hwAlert.id && a.status === 'open'));
+
+  // RBAC: regular user without module read rights sees 0 restricted alerts & cannot grant exceptions
+  const empRes = await apiJson('/users', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      employeeCode: 'NV-P10A-USER',
+      name: 'Nhan vien Han che Quyen',
+      email: 'limited.p10a@example.test',
+      password: 'LimitedUser@123',
+      role: 'USER',
+      department: 'Ban hang',
+      position: 'Nhan vien',
+      status: 'Chính thức',
+    },
+  });
+  assert.equal(empRes.status, 201);
+  const empLogin = await apiJson('/auth/login', {
+    method: 'POST',
+    body: { email: 'limited.p10a@example.test', password: 'LimitedUser@123' },
+  });
+  assert.equal(empLogin.status, 200);
+
+  const empAlerts = await apiJson('/alerts?status=open', { token: empLogin.data.token });
+  assert.equal(empAlerts.status, 200);
+  assert.equal(empAlerts.data.alerts.length, 0, 'Restricted user without delegated module rights must not leak finance/HR alerts');
+
+  const empGrantEx = await apiJson(`/alerts/${encodeURIComponent(hwAlert.id)}/exception`, {
+    method: 'POST',
+    token: empLogin.data.token,
+    body: { reason: 'Co tinh vuot quyen', expiresAt: '2027-12-31' },
+  });
+  assert.equal(empGrantEx.status, 403);
+
+  // Restrict kishop explicitly to adminId only, and create kiyomc allowed to empUser -> empUser accessing shop-kishop gets 403!
+  const empUserId = empRes.data.employee?.id || empRes.data.user?.id || '';
+  await rawRun('UPDATE shop_sources SET allowed_user_ids_json = ? WHERE id = ?', [JSON.stringify([adminId]), kishopId]);
+  await rawRun(`
+    INSERT INTO shop_sources (id, company_id, code, name, channel_type, platform, allowed_user_ids_json, status, created_by, created_at, updated_at)
+    VALUES (?, 'comp-1', 'KIYOMC', 'Shop KiyoMC', 'other', 'game', ?, 'active', ?, ?, ?)
+  `, [kiyomcId, JSON.stringify([empUserId]), adminId, nowIso, nowIso]);
+  const crossShopAlertReq = await apiJson(`/alerts?shopId=${kishopId}`, { token: empLogin.data.token });
+  assert.equal(crossShopAlertReq.status, 403);
+});

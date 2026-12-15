@@ -1,0 +1,910 @@
+import { randomUUID } from 'node:crypto';
+import db from './db.mjs';
+import {
+  computeDeduplicatedSettledVnd,
+  createLinkError,
+  emitDomainEvent,
+  safeJsonParse,
+  toVndInt,
+} from './documentLinksEngine.mjs';
+
+export const ALERT_SEVERITIES = Object.freeze(['info', 'warning', 'error', 'blocker']);
+export const ALERT_STATUSES = Object.freeze(['open', 'auto_closed', 'resolved', 'dismissed', 'excepted']);
+
+function normalizeAlertRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    alertCode: row.alert_code,
+    ruleKey: row.rule_key,
+    companyId: row.company_id || '',
+    shopId: row.shop_id || '',
+    moduleKey: row.module_key,
+    entityType: row.entity_type,
+    entityId: row.entity_id,
+    severity: row.severity || 'warning',
+    surfaceLevel: row.surface_level || 'row',
+    title: row.title,
+    message: row.message,
+    actionType: row.action_type || 'open_link_inspector',
+    actionPayload: safeJsonParse(row.action_payload_json, {}),
+    expectedAmount: toVndInt(row.expected_amount),
+    actualAmount: toVndInt(row.actual_amount),
+    varianceAmount: toVndInt(row.variance_amount),
+    status: row.status || 'open',
+    exceptionId: row.exception_id || '',
+    resolvedBy: row.resolved_by || '',
+    resolvedAt: row.resolved_at || '',
+    resolveNote: row.resolve_note || '',
+    detectedAt: row.detected_at || '',
+    updatedAt: row.updated_at || '',
+  };
+}
+
+function normalizeExceptionRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    alertId: row.alert_id || '',
+    ruleKey: row.rule_key,
+    alertCode: row.alert_code,
+    companyId: row.company_id || '',
+    shopId: row.shop_id || '',
+    entityType: row.entity_type,
+    entityId: row.entity_id,
+    reason: row.reason,
+    approvedBy: row.approved_by,
+    expiresAt: row.expires_at,
+    status: row.status,
+    createdAt: row.created_at,
+    revokedBy: row.revoked_by || '',
+    revokedAt: row.revoked_at || '',
+  };
+}
+
+function todayIsoVn() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/**
+ * Real-time synchronous inline validator BEFORE form submission / save.
+ * Returns field-level contextual warnings without blocking safe saves or mutating state.
+ */
+export async function validateInlineContext(dbConn = db, { contextType = 'cash', draft = {} } = {}) {
+  const warnings = [];
+  const amount = toVndInt(draft.amount ?? draft.totalAmount ?? 0);
+  const txDate = String(draft.transactionDate || draft.issueDate || draft.invoiceDate || todayIsoVn()).slice(0, 10);
+  const nonCashThreshold = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
+
+  if ((contextType === 'cash' || contextType === 'input_einvoice' || contextType === 'purchase')
+    && (draft.transactionType === 'Chi' || contextType === 'input_einvoice' || contextType === 'purchase')
+    && amount >= nonCashThreshold
+    && (draft.source === 'petty' || String(draft.paymentMethod || '').toUpperCase() === 'TM')) {
+    warnings.push({
+      field: draft.source ? 'source' : 'paymentMethod',
+      alertCode: 'NON_CASH_VAT_THRESHOLD',
+      severity: 'error',
+      title: `Khoản chi từ ${(nonCashThreshold / 1_000_000).toFixed(0)} triệu cần thanh toán không dùng tiền mặt`,
+      message: `Theo Luật Thuế GTGT 48/2024/QH15 hiệu lực từ 01/07/2025, hóa đơn từ ${nonCashThreshold.toLocaleString('vi-VN')} đ chi bằng tiền mặt không đủ điều kiện khấu trừ thuế GTGT đầu vào và dễ bị loại chi phí được trừ.`,
+    });
+  }
+
+  if (contextType === 'cash') {
+    const noteText = `${draft.category || ''} ${draft.description || ''} ${draft.note || ''}`.toLowerCase();
+    const isHardwarePurchase = /(ram|ssd|nvme|cpu|laptop|máy tính|màn hình|server|thiết bị|linh kiện|card|switch)/.test(noteText);
+    if (draft.transactionType === 'Chi' && isHardwarePurchase && !draft.targetAssetId && !draft.targetInventoryCode && !draft.purposeType) {
+      warnings.push({
+        field: 'purposeType',
+        alertCode: 'PURCHASE_PURPOSE_MISSING',
+        severity: 'warning',
+        title: 'Chưa xác định mục đích khoản chi thiết bị / linh kiện',
+        message: 'Khoản chi có từ khóa thiết bị hoặc linh kiện nhưng chưa gắn Tài sản cố định, Phiếu nhập kho hoặc Chi phí phân bổ phòng ban.',
+      });
+    }
+    if (!draft.shopId && (!Array.isArray(draft.allocations) || draft.allocations.length === 0)) {
+      warnings.push({
+        field: 'shopId',
+        alertCode: 'CASH_SHOP_UNASSIGNED',
+        severity: 'info',
+        title: 'Chưa chọn Shop hoặc nguồn doanh thu / chi phí',
+        message: 'Có thể chọn shop/kênh bán hoặc tách tỷ lệ nhiều shop để báo cáo lãi lỗ từng shop chính xác.',
+      });
+    }
+  }
+
+  if (contextType === 'ar_payment' && draft.documentId) {
+    const doc = await dbConn.prepare('SELECT id, code, amount, paid_amount FROM finance_documents WHERE id = ? LIMIT 1').get(String(draft.documentId));
+    if (doc) {
+      const total = toVndInt(doc.amount);
+      const alreadyPaid = toVndInt(doc.paid_amount);
+      const payingNow = toVndInt(draft.payingAmount ?? amount);
+      const remainingAfter = total - (alreadyPaid + payingNow);
+      if (remainingAfter > 0) {
+        warnings.push({
+          field: 'amount',
+          alertCode: 'AR_PARTIAL_OPEN',
+          severity: 'info',
+          title: `Sau khoản này chứng từ ${doc.code} vẫn còn mở ${remainingAfter.toLocaleString('vi-VN')} đ`,
+          message: `Tổng giá trị ${total.toLocaleString('vi-VN')} đ, lũy kế thu ${(alreadyPaid + payingNow).toLocaleString('vi-VN')} đ. Hệ thống sẽ mở theo dõi công nợ còn lại.`,
+        });
+      } else if (remainingAfter < 0) {
+        warnings.push({
+          field: 'amount',
+          alertCode: 'OVER_ALLOCATION_BLOCKED',
+          severity: 'blocker',
+          title: 'Số tiền thanh toán vượt quá giá trị còn lại của chứng từ',
+          message: `Vượt ${(Math.abs(remainingAfter)).toLocaleString('vi-VN')} đ so với số còn mở ${(total - alreadyPaid).toLocaleString('vi-VN')} đ.`,
+        });
+      }
+    }
+  }
+
+  if (contextType === 'payroll' && draft.employeeJoinDate && draft.period) {
+    const joinMonth = String(draft.employeeJoinDate).slice(0, 7);
+    if (joinMonth === String(draft.period).slice(0, 7) && Number(draft.employeeJoinDate.slice(8, 10)) > 1 && Number(draft.actualWorkDays || 0) >= Number(draft.standardWorkDays || 26)) {
+      warnings.push({
+        field: 'actualWorkDays',
+        alertCode: 'HR_MID_MONTH_PRORATION',
+        severity: 'warning',
+        title: 'Nhân sự vào làm giữa tháng nhưng ngày công đang bằng đủ tháng',
+        message: `Ngày vào làm ${draft.employeeJoinDate}, cần kiểm tra lại số công thực tế và tỷ lệ lương theo ngày làm việc.`,
+      });
+    }
+  }
+
+  return { valid: !warnings.some((w) => w.severity === 'blocker'), warnings };
+}
+
+export async function evaluateContextualAlerts(dbConn = db, {
+  companyId = '',
+  shopId = '',
+  trigger = 'manual',
+} = {}) {
+  const now = new Date().toISOString();
+  const today = todayIsoVn();
+
+  // 1. Expire overdue alert exceptions automatically
+  const activeExceptions = await dbConn.prepare(
+    "SELECT * FROM alert_exceptions WHERE status = 'active'",
+  ).all();
+  const activeExceptionByRuleKey = new Map();
+  for (const ex of activeExceptions) {
+    const expStr = String(ex.expires_at || '').trim();
+    const isExpired = expStr.length <= 10 ? expStr < today : expStr < now;
+    if (isExpired) {
+      await dbConn.prepare(
+        "UPDATE alert_exceptions SET status = 'expired' WHERE id = ?",
+      ).run(ex.id);
+    } else {
+      activeExceptionByRuleKey.set(ex.rule_key, ex);
+    }
+  }
+
+  // Load current datasets in parallel
+  const [
+    docs,
+    allLinks,
+    bankRows,
+    cashRows,
+    einvoices,
+    taxEvents,
+    intermediaryAllocs,
+    inputEinvs,
+    contracts,
+    empProfiles,
+    users,
+    insuranceRows,
+    payrollRows,
+    existingAlerts,
+  ] = await Promise.all([
+    dbConn.prepare('SELECT * FROM finance_documents').all(),
+    dbConn.prepare("SELECT * FROM document_links WHERE status = 'active'").all(),
+    dbConn.prepare('SELECT * FROM tax_hub_bank_transactions').all(),
+    dbConn.prepare('SELECT * FROM finance_cash_transactions').all(),
+    dbConn.prepare('SELECT * FROM tax_hub_einvoices').all(),
+    dbConn.prepare('SELECT * FROM tax_hub_events').all(),
+    dbConn.prepare('SELECT * FROM tax_hub_intermediary_settlement_allocations').all(),
+    dbConn.prepare('SELECT * FROM finance_input_einvoices').all(),
+    dbConn.prepare('SELECT * FROM contracts').all(),
+    dbConn.prepare('SELECT * FROM employee_profiles').all(),
+    dbConn.prepare('SELECT id, name, email, is_active FROM users').all(),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('hr_insurance', 'insurance_participants', 'insurance_records')").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'payroll'").all().catch(() => []),
+    dbConn.prepare('SELECT * FROM contextual_alerts').all(),
+  ]);
+
+  const cashToBankMap = new Map();
+  const cashByBankTxId = new Map();
+  for (const c of cashRows) {
+    if (c.status === 'Đã hủy') continue;
+    const sd = String(c.source_document || '');
+    if (sd.startsWith('bank-tx:')) {
+      const bId = sd.slice('bank-tx:'.length);
+      cashToBankMap.set(c.id, bId);
+      cashByBankTxId.set(bId, c);
+    }
+  }
+  for (const dl of allLinks) {
+    if (dl.link_type === 'bank_to_cash_sync') {
+      if (dl.source_type === 'bank_transaction' && dl.target_type === 'cash_transaction') {
+        cashToBankMap.set(dl.target_id, dl.source_id);
+      } else if (dl.source_type === 'cash_transaction' && dl.target_type === 'bank_transaction') {
+        cashToBankMap.set(dl.source_id, dl.target_id);
+      }
+    }
+  }
+
+  const linksByTarget = new Map();
+  const linksBySource = new Map();
+  for (const l of allLinks) {
+    const tk = `${l.target_type}:${l.target_id}`;
+    const sk = `${l.source_type}:${l.source_id}`;
+    const tArr = linksByTarget.get(tk) || [];
+    tArr.push(l);
+    linksByTarget.set(tk, tArr);
+    const sArr = linksBySource.get(sk) || [];
+    sArr.push(l);
+    linksBySource.set(sk, sArr);
+  }
+
+  const detectedAlerts = new Map(); // ruleKey -> descriptor
+
+  const addDetected = (desc) => {
+    if (companyId && desc.companyId && desc.companyId !== companyId) return;
+    if (shopId && desc.shopId && desc.shopId !== shopId) return;
+    detectedAlerts.set(desc.ruleKey, desc);
+  };
+
+  // A. AR / AP partial payments & overdue debts (Scenarios: 10M paid 6M -> remaining 4M)
+  for (const d of docs) {
+    if (d.status === 'Đã hủy' || d.status === 'Nháp') continue;
+    const total = toVndInt(d.amount);
+    const settleLinks = (linksByTarget.get(`finance_document:${d.id}`) || []).filter((l) => l.link_type === 'payment_settlement');
+    const dedup = computeDeduplicatedSettledVnd(settleLinks, { cashToBankMap });
+    const paid = Math.max(toVndInt(d.paid_amount), dedup.settledVnd || 0);
+    const remaining = total - paid;
+    const mod = d.document_type === 'purchase' ? 'payables' : 'receivables';
+    if (remaining > 0 && paid > 0) {
+      const isOverdue = d.due_date && d.due_date < today;
+      addDetected({
+        ruleKey: `AR_PARTIAL_OPEN:finance_document:${d.id}`,
+        alertCode: 'AR_PARTIAL_OPEN',
+        companyId: d.company_id || '',
+        shopId: d.shop_id || '',
+        moduleKey: mod,
+        entityType: 'finance_document',
+        entityId: d.id,
+        severity: isOverdue ? 'warning' : 'info',
+        surfaceLevel: 'row',
+        title: `${d.code} mới thu chi một phần, còn mở ${remaining.toLocaleString('vi-VN')} đ`,
+        message: `${d.partner_name || 'Đối tác'}: Tổng ${total.toLocaleString('vi-VN')} đ, đã thanh toán ${paid.toLocaleString('vi-VN')} đ, còn lại ${remaining.toLocaleString('vi-VN')} đ${isOverdue ? ` (quá hạn từ ${d.due_date})` : ''}.`,
+        actionType: 'open_link_inspector',
+        actionPayload: { entityType: 'finance_document', entityId: d.id, remaining },
+        expectedAmount: total,
+        actualAmount: paid,
+        varianceAmount: remaining,
+      });
+    } else if (remaining > 0 && d.due_date && d.due_date < today) {
+      addDetected({
+        ruleKey: `DEBT_OVERDUE:finance_document:${d.id}`,
+        alertCode: 'DEBT_OVERDUE',
+        companyId: d.company_id || '',
+        shopId: d.shop_id || '',
+        moduleKey: mod,
+        entityType: 'finance_document',
+        entityId: d.id,
+        severity: 'warning',
+        surfaceLevel: 'row',
+        title: `${d.code} quá hạn thanh toán từ ${d.due_date}`,
+        message: `Còn phải ${d.document_type === 'purchase' ? 'trả' : 'thu'} ${remaining.toLocaleString('vi-VN')} đ cho ${d.partner_name || 'đối tác'}.`,
+        actionType: 'open_link_inspector',
+        actionPayload: { entityType: 'finance_document', entityId: d.id },
+        expectedAmount: total,
+        actualAmount: paid,
+        varianceAmount: remaining,
+      });
+    }
+  }
+
+  // B. Platform / Marketplace Netting Discrepancies (100k - 4k fee/tax = 96k expected vs 95k received -> 1k diff)
+  const allocsByEventId = new Map();
+  for (const al of intermediaryAllocs) {
+    const arr = allocsByEventId.get(al.receivable_event_id) || [];
+    arr.push(al);
+    allocsByEventId.set(al.receivable_event_id, arr);
+  }
+  const bankById = new Map(bankRows.map((b) => [b.id, b]));
+  for (const ev of taxEvents) {
+    const gross = toVndInt(ev.gross_amount);
+    const feesAndTax = toVndInt(ev.platform_fee_amount) + toVndInt(ev.gateway_fee) + toVndInt(ev.marketplace_vat_withheld) + toVndInt(ev.marketplace_pit_withheld);
+    if (feesAndTax <= 0 && !String(ev.payment_channel || '').match(/shopee|tiktok|lazada|thesieure|gachther|sàn/i)) continue;
+    const expectedNet = ev.seller_net_amount > 0 ? toVndInt(ev.seller_net_amount) : Math.max(0, gross - feesAndTax);
+    const allocList = allocsByEventId.get(ev.id) || [];
+    const nettingLinks = (linksByTarget.get(`tax_hub_event:${ev.id}`) || []).filter((l) => l.link_type === 'marketplace_netting' || l.link_type === 'payment_settlement');
+    let actualSettled = allocList.reduce((s, r) => s + toVndInt(r.allocated_amount), 0);
+    if (actualSettled === 0 && nettingLinks.length > 0) {
+      actualSettled = nettingLinks.reduce((s, r) => s + toVndInt(r.allocated_amount), 0);
+    } else if (actualSettled === 0 && ev.bank_tx_id && bankById.has(ev.bank_tx_id)) {
+      actualSettled = toVndInt(bankById.get(ev.bank_tx_id).amount);
+    }
+    const variance = expectedNet - actualSettled;
+    if (actualSettled > 0 && Math.abs(variance) > 0 && ev.reconcile_status !== 'intermediary_fee_adjusted') {
+      addDetected({
+        ruleKey: `PLATFORM_NET_MISMATCH:tax_hub_event:${ev.id}`,
+        alertCode: 'PLATFORM_NET_MISMATCH',
+        companyId: ev.company_id || '',
+        shopId: ev.shop_id || '',
+        moduleKey: 'bank',
+        entityType: 'tax_hub_event',
+        entityId: ev.id,
+        severity: 'warning',
+        surfaceLevel: 'row',
+        title: `Lệch tiền sàn ${Math.abs(variance).toLocaleString('vi-VN')} đ (${ev.external_id || ev.payment_code || ev.id})`,
+        message: `Doanh thu ròng dự kiến ${expectedNet.toLocaleString('vi-VN')} đ (tổng ${gross.toLocaleString('vi-VN')} đ trừ phí và thuế sàn ${feesAndTax.toLocaleString('vi-VN')} đ), thực nhận ${actualSettled.toLocaleString('vi-VN')} đ. Cần đối chiếu khoản phí chênh lệch ${Math.abs(variance).toLocaleString('vi-VN')} đ.`,
+        actionType: 'open_link_inspector',
+        actionPayload: { entityType: 'tax_hub_event', entityId: ev.id, variance },
+        expectedAmount: expectedNet,
+        actualAmount: actualSettled,
+        varianceAmount: variance,
+      });
+    }
+  }
+
+  // C. Bank inflow unknown classification (not synced to cash and no confirmed settlement link)
+  for (const b of bankRows) {
+    if (b.transfer_type !== 'in') continue;
+    const linkedCash = cashByBankTxId.get(b.id);
+    const outLinks = (linksBySource.get(`bank_transaction:${b.id}`) || []).filter((l) => ['payment_settlement', 'bank_to_cash_sync', 'marketplace_netting'].includes(l.link_type));
+    if (!linkedCash && outLinks.length === 0 && !b.matched_event_id) {
+      addDetected({
+        ruleKey: `BANK_INFLOW_UNCLASSIFIED:bank_transaction:${b.id}`,
+        alertCode: 'BANK_INFLOW_UNCLASSIFIED',
+        companyId: b.company_id || '',
+        shopId: b.shop_id || '',
+        moduleKey: 'bank',
+        entityType: 'bank_transaction',
+        entityId: b.id,
+        severity: 'warning',
+        surfaceLevel: 'row',
+        title: `Tiền vào ${toVndInt(b.amount).toLocaleString('vi-VN')} đ chưa xác định shop và bản chất`,
+        message: `GDNH ${b.reference_code || b.provider_tx_id} (${String(b.content || '').slice(0, 80)}): chưa rõ của shop nào, thu doanh thu mới hay thu công nợ cũ.`,
+        actionType: 'open_link_inspector',
+        actionPayload: { entityType: 'bank_transaction', entityId: b.id },
+        expectedAmount: toVndInt(b.amount),
+        actualAmount: 0,
+        varianceAmount: toVndInt(b.amount),
+      });
+    }
+  }
+
+  // D. Issued e-invoices without payment determination (#75 case)
+  const cashById = new Map(cashRows.map((c) => [c.id, c]));
+  for (const inv of einvoices) {
+    if (!['issued', 'adjusted'].includes(inv.status)) continue;
+    const invLinks = linksByTarget.get(`tax_hub_einvoice:${inv.id}`) || [];
+    const hasSettle = invLinks.some((l) => ['payment_settlement', 'marketplace_netting'].includes(l.link_type));
+    const hasCash = Boolean(inv.cash_transaction_id && cashById.has(inv.cash_transaction_id));
+    const hasBank = Boolean(inv.bank_tx_id && bankById.has(inv.bank_tx_id));
+    if (!hasSettle && !hasCash && !hasBank) {
+      addDetected({
+        ruleKey: `EINVOICE_UNDETERMINED_PAYMENT:tax_hub_einvoice:${inv.id}`,
+        alertCode: 'EINVOICE_UNDETERMINED_PAYMENT',
+        companyId: inv.company_id || '',
+        shopId: inv.shop_id || '',
+        moduleKey: 'einvoices',
+        entityType: 'tax_hub_einvoice',
+        entityId: inv.id,
+        severity: 'info',
+        surfaceLevel: 'row',
+        title: `Hóa đơn ${inv.invoice_series || ''}${inv.invoice_number || inv.reference_code} chưa xác định cách thanh toán`,
+        message: `Giá trị ${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ đã phát hành nhưng chưa gắn giao dịch ngân hàng, phiếu thu hay cấn trừ công nợ.`,
+        actionType: 'open_link_inspector',
+        actionPayload: { entityType: 'tax_hub_einvoice', entityId: inv.id },
+        expectedAmount: toVndInt(inv.total_amount),
+        actualAmount: 0,
+        varianceAmount: toVndInt(inv.total_amount),
+      });
+    }
+  }
+
+  // E. Purchase / Expense hardware ambiguity (Mua RAM/SSD/thiet bi chua ro TSCD, Nhap kho, hay Chi phi) & >=5M non-cash threshold
+  for (const c of cashRows) {
+    if (c.status === 'Đã hủy' || c.transaction_type !== 'Chi') continue;
+    const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
+    const isHardware = /(ram|ssd|nvme|cpu|laptop|máy tính|màn hình|server|thiết bị|linh kiện|card đồ họa)/.test(desc);
+    const linkedUsage = (linksBySource.get(`cash_transaction:${c.id}`) || []).some((l) => ['asset_acquisition', 'source_to_target', 'order_to_invoice'].includes(l.link_type))
+      || (linksByTarget.get(`cash_transaction:${c.id}`) || []).some((l) => ['asset_acquisition', 'order_to_invoice'].includes(l.link_type));
+    const hasPurposeTag = Boolean(c.department || c.shop_id || (c.source_document && !c.source_document.startsWith('bank-tx:')));
+    if (isHardware && !linkedUsage && !hasPurposeTag) {
+      addDetected({
+        ruleKey: `PURCHASE_PURPOSE_MISSING:cash_transaction:${c.id}`,
+        alertCode: 'PURCHASE_PURPOSE_MISSING',
+        companyId: c.company_id || '',
+        shopId: c.shop_id || '',
+        moduleKey: 'cash',
+        entityType: 'cash_transaction',
+        entityId: c.id,
+        severity: 'warning',
+        surfaceLevel: 'row',
+        title: `Phiếu chi ${c.code} mua linh kiện / thiết bị chưa gắn mục đích sử dụng`,
+        message: `Khoản chi ${toVndInt(c.amount).toLocaleString('vi-VN')} đ (${c.note || c.category}) chưa rõ ghi nhận Tài sản cố định, Nhập kho hàng hóa hay Chi phí của bộ phận/shop nào.`,
+        actionType: 'open_link_inspector',
+        actionPayload: { entityType: 'cash_transaction', entityId: c.id },
+        expectedAmount: toVndInt(c.amount),
+        actualAmount: 0,
+        varianceAmount: toVndInt(c.amount),
+      });
+    }
+    const txDate = String(c.transaction_date || '').slice(0, 10);
+    const nonCashLimit = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
+    if (c.source === 'petty' && toVndInt(c.amount) >= nonCashLimit && /(mua|hóa đơn|dịch vụ|thuê)/.test(desc)) {
+      addDetected({
+        ruleKey: `INPUT_VAT_NONCASH_RISK:cash_transaction:${c.id}`,
+        alertCode: 'INPUT_VAT_NONCASH_RISK',
+        companyId: c.company_id || '',
+        shopId: c.shop_id || '',
+        moduleKey: 'cash',
+        entityType: 'cash_transaction',
+        entityId: c.id,
+        severity: 'error',
+        surfaceLevel: 'row',
+        title: `Phiếu chi tiền mặt ${c.code} vượt ngưỡng ${nonCashLimit.toLocaleString('vi-VN')} đ`,
+        message: `Chi tiền mặt ${toVndInt(c.amount).toLocaleString('vi-VN')} đ có rủi ro không được khấu trừ thuế GTGT đầu vào và chi phí được trừ theo quy định thanh toán không dùng tiền mặt.`,
+        actionType: 'open_link_inspector',
+        actionPayload: { entityType: 'cash_transaction', entityId: c.id },
+        expectedAmount: toVndInt(c.amount),
+        actualAmount: toVndInt(c.amount),
+        varianceAmount: 0,
+      });
+    }
+  }
+
+  for (const ii of inputEinvs) {
+    if (Number(ii.non_cash_required) === 1 && Number(ii.non_cash_compliant) === 0) {
+      addDetected({
+        ruleKey: `INPUT_VAT_NONCASH_COMPLIANCE:finance_input_einvoice:${ii.id}`,
+        alertCode: 'INPUT_VAT_NONCASH_COMPLIANCE',
+        companyId: ii.company_id || '',
+        shopId: ii.shop_id || '',
+        moduleKey: 'purchasing',
+        entityType: 'finance_input_einvoice',
+        entityId: ii.id,
+        severity: 'error',
+        surfaceLevel: 'row',
+        title: `Hóa đơn đầu vào ${ii.invoice_series}${ii.invoice_number} chưa đủ chứng từ thanh toán không dùng tiền mặt`,
+        message: `Tổng thanh toán ${toVndInt(ii.total_amount).toLocaleString('vi-VN')} đ từ ${ii.seller_name || 'nhà cung cấp'} cần gắn giao dịch ngân hàng để khấu trừ VAT ${toVndInt(ii.vat_amount).toLocaleString('vi-VN')} đ.`,
+        actionType: 'open_link_inspector',
+        actionPayload: { entityType: 'finance_input_einvoice', entityId: ii.id },
+        expectedAmount: toVndInt(ii.total_amount),
+        actualAmount: 0,
+        varianceAmount: toVndInt(ii.vat_amount),
+      });
+    }
+  }
+
+  // F. HR / Payroll / BHXH / Contracts
+  const empByUserId = new Map(empProfiles.map((e) => [e.user_id, e]));
+  const insuredUserIds = new Set();
+  for (const ins of insuranceRows) {
+    const p = safeJsonParse(ins.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    if (st.includes('giảm') || st.includes('dừng') || st.includes('nghỉ')) continue;
+    if (p.userId) insuredUserIds.add(p.userId);
+    if (p.employeeId) insuredUserIds.add(p.employeeId);
+  }
+  for (const u of users) {
+    if (!u.is_active) continue;
+    const ep = empByUserId.get(u.id);
+    if (!ep) continue;
+    const statusLower = String(ep.employment_status || '').toLowerCase();
+    if (statusLower.includes('chính thức') && !insuredUserIds.has(u.id)) {
+      addDetected({
+        ruleKey: `BHXH_UNENROLLED_ACTIVE:employee:${u.id}`,
+        alertCode: 'BHXH_UNENROLLED_ACTIVE',
+        companyId: '',
+        shopId: '',
+        moduleKey: 'insurance',
+        entityType: 'employee',
+        entityId: u.id,
+        severity: 'warning',
+        surfaceLevel: 'row',
+        title: `Nhân sự chính thức ${u.name} chưa có hồ sơ tham gia BHXH`,
+        message: `Trạng thái hiện tại: ${ep.employment_status}, cần kiểm tra lập hồ sơ tăng mới BHXH bắt buộc theo Luật BHXH 41/2024/QH15.`,
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/hr/insurance', employeeId: u.id },
+        expectedAmount: 0,
+        actualAmount: 0,
+        varianceAmount: 0,
+      });
+    }
+  }
+
+  for (const pr of payrollRows) {
+    const p = safeJsonParse(pr.payload_json, {});
+    const uId = p.userId || p.employeeId || '';
+    const ep = uId ? empByUserId.get(uId) : null;
+    const period = String(p.period || '').slice(0, 7);
+    const joinDate = String(ep?.join_date || p.joinDate || '').slice(0, 10);
+    if (period && joinDate && joinDate.slice(0, 7) === period && Number(joinDate.slice(8, 10)) > 1) {
+      const actualDays = Number(p.actualWorkDays || 0);
+      const stdDays = Number(p.standardWorkDays || 26);
+      if (actualDays >= stdDays && !p.prorationConfirmed) {
+        addDetected({
+          ruleKey: `HR_MID_MONTH_PRORATION:payroll:${pr.record_key}`,
+          alertCode: 'HR_MID_MONTH_PRORATION',
+          companyId: p.companyId || '',
+          shopId: '',
+          moduleKey: 'payroll',
+          entityType: 'payroll_run',
+          entityId: pr.record_key,
+          severity: 'warning',
+          surfaceLevel: 'row',
+          title: `Bảng lương kỳ ${period} của ${p.employeeName || pr.record_key} vào làm giữa tháng (${joinDate})`,
+          message: `Ngày công hiện ghi ${actualDays}/${stdDays} ngày công chuẩn dù vào làm ngày ${joinDate}, cần kiểm tra proration lương theo ngày thực tế.`,
+          actionType: 'open_module',
+          actionPayload: { route: '/admin/finance/payroll', key: pr.record_key },
+          expectedAmount: 0,
+          actualAmount: toVndInt(p.netSalary),
+          varianceAmount: 0,
+        });
+      }
+    }
+  }
+
+  for (const c of contracts) {
+    if (c.status === 'Đã hủy' || c.status === 'Hết hạn') continue;
+    const endDate = String(c.end_date || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+      const daysLeft = Math.round((Date.parse(endDate) - Date.parse(today)) / (1000 * 60 * 60 * 24));
+      if (daysLeft >= 0 && daysLeft <= 30) {
+        addDetected({
+          ruleKey: `CONTRACT_EXPIRING_SOON:contract:${c.id}`,
+          alertCode: 'CONTRACT_EXPIRING_SOON',
+          companyId: '',
+          shopId: '',
+          moduleKey: 'contracts',
+          entityType: 'contract',
+          entityId: c.id,
+          severity: daysLeft <= 7 ? 'error' : 'warning',
+          surfaceLevel: 'row',
+          title: `Hợp đồng ${c.code} sắp hết hạn sau ${daysLeft} ngày (${endDate})`,
+          message: `Hợp đồng "${c.name}" với ${c.party_b_name || c.employee_name || 'đối tác'} cần gia hạn hoặc thanh lý trước ${endDate}.`,
+          actionType: 'open_module',
+          actionPayload: { route: '/admin/contracts', contractId: c.id },
+          expectedAmount: toVndInt(c.contract_value),
+          actualAmount: 0,
+          varianceAmount: 0,
+        });
+      }
+    }
+  }
+
+  // Persist changes in a transaction: upsert active detections & auto-close cleared alerts
+  const existingByRuleKey = new Map(existingAlerts.map((a) => [a.rule_key, a]));
+  let openedCount = 0;
+  let updatedCount = 0;
+  let autoClosedCount = 0;
+  let exceptedCount = 0;
+
+  await dbConn.transaction(async () => {
+    for (const [ruleKey, desc] of detectedAlerts.entries()) {
+      const existing = existingByRuleKey.get(ruleKey);
+      const activeEx = activeExceptionByRuleKey.get(ruleKey);
+      const nextStatus = activeEx ? 'excepted' : 'open';
+      if (activeEx) exceptedCount += 1;
+
+      if (!existing) {
+        const id = randomUUID();
+        await dbConn.prepare(`
+          INSERT INTO contextual_alerts (
+            id, alert_code, rule_key, company_id, shop_id, module_key, entity_type, entity_id,
+            severity, surface_level, title, message, action_type, action_payload_json,
+            expected_amount, actual_amount, variance_amount, status, exception_id,
+            resolved_by, resolved_at, resolve_note, detected_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', ?, ?)
+        `).run(
+          id,
+          desc.alertCode,
+          ruleKey,
+          desc.companyId,
+          desc.shopId,
+          desc.moduleKey,
+          desc.entityType,
+          desc.entityId,
+          desc.severity,
+          desc.surfaceLevel,
+          desc.title,
+          desc.message,
+          desc.actionType,
+          JSON.stringify(desc.actionPayload || {}),
+          desc.expectedAmount,
+          desc.actualAmount,
+          desc.varianceAmount,
+          nextStatus,
+          activeEx?.id || '',
+          now,
+          now,
+        );
+        openedCount += 1;
+      } else {
+        // Respect manually dismissed ONLY if condition didn't worsen AND variance didn't jump; re-open expired exceptions!
+        let preservedStatus = nextStatus;
+        if (!activeEx && existing.status === 'dismissed') {
+          preservedStatus = 'dismissed';
+        }
+        await dbConn.prepare(`
+          UPDATE contextual_alerts
+          SET company_id = ?, shop_id = ?, severity = ?, title = ?, message = ?,
+              action_payload_json = ?, expected_amount = ?, actual_amount = ?, variance_amount = ?,
+              status = ?, exception_id = ?, updated_at = ?
+          WHERE id = ?
+        `).run(
+          desc.companyId,
+          desc.shopId,
+          desc.severity,
+          desc.title,
+          desc.message,
+          JSON.stringify(desc.actionPayload || {}),
+          desc.expectedAmount,
+          desc.actualAmount,
+          desc.varianceAmount,
+          preservedStatus,
+          activeEx?.id || '',
+          now,
+          existing.id,
+        );
+        updatedCount += 1;
+      }
+    }
+
+    for (const existing of existingAlerts) {
+      if (companyId && existing.company_id && existing.company_id !== companyId) continue;
+      if (shopId && existing.shop_id && existing.shop_id !== shopId) continue;
+      if (!detectedAlerts.has(existing.rule_key) && ['open', 'excepted'].includes(existing.status)) {
+        await dbConn.prepare(`
+          UPDATE contextual_alerts
+          SET status = 'auto_closed', resolved_by = 'system', resolved_at = ?, resolve_note = 'Điều kiện cảnh báo đã được xử lý sạch', updated_at = ?
+          WHERE id = ?
+        `).run(now, now, existing.id);
+        autoClosedCount += 1;
+      }
+    }
+  });
+
+  if (openedCount > 0 || autoClosedCount > 0) {
+    await emitDomainEvent(dbConn, {
+      eventType: 'alerts.evaluated',
+      entityType: 'contextual_alert',
+      entityId: 'batch',
+      companyId,
+      shopId,
+      affectedModules: ['alerts', 'einvoices', 'cash', 'bank', 'receivables', 'payables', 'overviews'],
+      payload: { trigger, openedCount, updatedCount, autoClosedCount },
+    }).catch(() => {});
+  }
+
+  return {
+    evaluatedAt: now,
+    trigger,
+    totalActiveDetected: detectedAlerts.size,
+    openedCount,
+    updatedCount,
+    autoClosedCount,
+    exceptedCount,
+  };
+}
+
+export async function listContextualAlerts(dbConn = db, {
+  companyId = '',
+  shopId = '',
+  moduleKey = '',
+  severity = '',
+  status = 'open',
+  entityType = '',
+  entityId = '',
+  search = '',
+  allowedModules = null,
+  allowedShopIds = null,
+  limit = 200,
+} = {}) {
+  const rows = await dbConn.prepare('SELECT * FROM contextual_alerts ORDER BY updated_at DESC').all();
+  const sLower = String(search || '').trim().toLowerCase();
+  const safeLimit = Math.min(500, Math.max(1, Number(limit) || 200));
+
+  const scoped = [];
+  for (const row of rows) {
+    const a = normalizeAlertRow(row);
+    if (companyId && a.companyId && a.companyId !== companyId) continue;
+    if (shopId && a.shopId && a.shopId !== shopId) continue;
+    if (allowedModules instanceof Set && !allowedModules.has(a.moduleKey)) continue;
+    if (allowedShopIds instanceof Set && a.shopId && !allowedShopIds.has(a.shopId)) continue;
+    scoped.push(a);
+  }
+
+  const summary = {
+    totalOpen: 0,
+    blockerCount: 0,
+    errorCount: 0,
+    warningCount: 0,
+    infoCount: 0,
+    exceptedCount: 0,
+    autoClosedCount: 0,
+    byModule: {},
+  };
+  for (const a of scoped) {
+    if (a.status === 'open') {
+      summary.totalOpen += 1;
+      if (a.severity === 'blocker') summary.blockerCount += 1;
+      else if (a.severity === 'error') summary.errorCount += 1;
+      else if (a.severity === 'warning') summary.warningCount += 1;
+      else summary.infoCount += 1;
+      summary.byModule[a.moduleKey] = (summary.byModule[a.moduleKey] || 0) + 1;
+    } else if (a.status === 'excepted') {
+      summary.exceptedCount += 1;
+    } else if (a.status === 'auto_closed') {
+      summary.autoClosedCount += 1;
+    }
+  }
+
+  const filtered = scoped.filter((a) => {
+    if (status && status !== 'all') {
+      if (status === 'open_or_excepted') {
+        if (!['open', 'excepted'].includes(a.status)) return false;
+      } else if (a.status !== status) {
+        return false;
+      }
+    }
+    if (moduleKey && moduleKey !== 'all' && a.moduleKey !== moduleKey) return false;
+    if (severity && severity !== 'all' && a.severity !== severity) return false;
+    if (entityType && a.entityType !== entityType) return false;
+    if (entityId && a.entityId !== entityId) return false;
+    if (sLower) {
+      const hay = `${a.alertCode} ${a.title} ${a.message} ${a.entityId} ${a.moduleKey}`.toLowerCase();
+      if (!hay.includes(sLower)) return false;
+    }
+    return true;
+  });
+
+  const severityWeight = { blocker: 0, error: 1, warning: 2, info: 3 };
+  filtered.sort((a, b) => (severityWeight[a.severity] ?? 9) - (severityWeight[b.severity] ?? 9) || b.updatedAt.localeCompare(a.updatedAt));
+
+  return {
+    alerts: filtered.slice(0, safeLimit),
+    totalMatched: filtered.length,
+    summary,
+  };
+}
+
+export async function grantAlertException(dbConn = db, {
+  alertId,
+  reason,
+  expiresAt,
+  actorId = 'system',
+} = {}) {
+  const cleanId = String(alertId || '').trim();
+  const cleanReason = String(reason || '').trim();
+  const cleanExpires = String(expiresAt || '').trim();
+  if (!cleanId) throw createLinkError(400, 'Thieu alertId');
+  if (cleanReason.length < 5) throw createLinkError(400, 'Ly do ngoai le bat buoc toi thieu 5 ky tu', 'EXCEPTION_REASON_REQUIRED');
+  if (!/^\d{4}-\d{2}-\d{2}/.test(cleanExpires)) {
+    throw createLinkError(400, 'Thoi han ngoai le (expiresAt) phai theo dinh dang YYYY-MM-DD hoac ISO', 'INVALID_EXPIRY_DATE');
+  }
+  const now = new Date().toISOString();
+  const today = todayIsoVn();
+  if (cleanExpires.length <= 10 ? cleanExpires < today : cleanExpires <= now) {
+    throw createLinkError(400, 'Thoi han ngoai le phai lon hon thoi diem hien tai', 'PAST_EXPIRY_DATE');
+  }
+
+  return dbConn.transaction(async () => {
+    const alert = await dbConn.prepare('SELECT * FROM contextual_alerts WHERE id = ? LIMIT 1').get(cleanId);
+    if (!alert) throw createLinkError(404, 'Khong tim thay canh bao can cap ngoai le');
+
+    const exId = randomUUID();
+    await dbConn.prepare(`
+      INSERT INTO alert_exceptions (
+        id, alert_id, rule_key, alert_code, company_id, shop_id, entity_type, entity_id,
+        reason, approved_by, expires_at, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+    `).run(
+      exId,
+      alert.id,
+      alert.rule_key,
+      alert.alert_code,
+      alert.company_id || '',
+      alert.shop_id || '',
+      alert.entity_type,
+      alert.entity_id,
+      cleanReason,
+      String(actorId || 'system'),
+      cleanExpires,
+      now,
+    );
+
+    await dbConn.prepare(`
+      UPDATE contextual_alerts
+      SET status = 'excepted', exception_id = ?, resolved_by = ?, resolved_at = ?, resolve_note = ?, updated_at = ?
+      WHERE id = ?
+    `).run(exId, String(actorId || 'system'), now, cleanReason, now, alert.id);
+
+    const safeActor = actorId && actorId !== 'system' ? String(actorId) : null;
+    await dbConn.prepare(
+      'INSERT INTO audit_events (id, actor_id, action, resource_scope, resource_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(
+      randomUUID(),
+      safeActor,
+      'contextual_alert.exception_granted',
+      'contextual_alerts',
+      alert.id,
+      JSON.stringify({ exceptionId: exId, ruleKey: alert.rule_key, expiresAt: cleanExpires, reason: cleanReason }),
+      now,
+    );
+
+    const updatedAlert = await dbConn.prepare('SELECT * FROM contextual_alerts WHERE id = ?').get(alert.id);
+    const savedEx = await dbConn.prepare('SELECT * FROM alert_exceptions WHERE id = ?').get(exId);
+
+    await emitDomainEvent(dbConn, {
+      eventType: 'alert.exception_granted',
+      entityType: alert.entity_type,
+      entityId: alert.entity_id,
+      companyId: alert.company_id || '',
+      shopId: alert.shop_id || '',
+      affectedModules: ['alerts', alert.module_key, 'overviews'],
+      payload: { alertId: alert.id, exceptionId: exId, expiresAt: cleanExpires },
+      actorId,
+    });
+
+    return { alert: normalizeAlertRow(updatedAlert), exception: normalizeExceptionRow(savedEx) };
+  });
+}
+
+export async function resolveOrDismissAlert(dbConn = db, {
+  alertId,
+  mode = 'resolved',
+  note = '',
+  actorId = 'system',
+} = {}) {
+  const cleanId = String(alertId || '').trim();
+  if (!cleanId) throw createLinkError(400, 'Thieu alertId');
+  const nextStatus = mode === 'dismissed' ? 'dismissed' : 'resolved';
+  const now = new Date().toISOString();
+  const alert = await dbConn.prepare('SELECT * FROM contextual_alerts WHERE id = ? LIMIT 1').get(cleanId);
+  if (!alert) throw createLinkError(404, 'Khong tim thay canh bao');
+
+  await dbConn.prepare(`
+    UPDATE contextual_alerts
+    SET status = ?, resolved_by = ?, resolved_at = ?, resolve_note = ?, updated_at = ?
+    WHERE id = ?
+  `).run(nextStatus, String(actorId || 'system'), now, String(note || ''), now, cleanId);
+
+  const safeActor = actorId && actorId !== 'system' ? String(actorId) : null;
+  await dbConn.prepare(
+    'INSERT INTO audit_events (id, actor_id, action, resource_scope, resource_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(
+    randomUUID(),
+    safeActor,
+    `contextual_alert.${nextStatus}`,
+    'contextual_alerts',
+    cleanId,
+    JSON.stringify({ ruleKey: alert.rule_key, note }),
+    now,
+  );
+
+  const updated = await dbConn.prepare('SELECT * FROM contextual_alerts WHERE id = ?').get(cleanId);
+  await emitDomainEvent(dbConn, {
+    eventType: `alert.${nextStatus}`,
+    entityType: alert.entity_type,
+    entityId: alert.entity_id,
+    companyId: alert.company_id || '',
+    shopId: alert.shop_id || '',
+    affectedModules: ['alerts', alert.module_key, 'overviews'],
+    payload: { alertId: cleanId, status: nextStatus },
+    actorId,
+  }).catch(() => {});
+
+  return { alert: normalizeAlertRow(updated) };
+}

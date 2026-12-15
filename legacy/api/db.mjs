@@ -1521,6 +1521,55 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS domain_events_entity_idx ON domain_events(entity_type, entity_id, cursor_seq DESC);
     CREATE INDEX IF NOT EXISTS domain_events_status_idx ON domain_events(status, cursor_seq ASC);
     CREATE UNIQUE INDEX IF NOT EXISTS domain_events_idem_uniq ON domain_events(idempotency_key) WHERE idempotency_key <> '';
+
+    CREATE TABLE IF NOT EXISTS contextual_alerts (
+      id TEXT PRIMARY KEY,
+      alert_code TEXT NOT NULL,
+      rule_key TEXT NOT NULL UNIQUE,
+      company_id TEXT NOT NULL DEFAULT '',
+      shop_id TEXT NOT NULL DEFAULT '',
+      module_key TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'warning' CHECK (severity IN ('info', 'warning', 'error', 'blocker')),
+      surface_level TEXT NOT NULL DEFAULT 'row' CHECK (surface_level IN ('field', 'row', 'banner', 'center')),
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      action_type TEXT NOT NULL DEFAULT 'open_link_inspector',
+      action_payload_json TEXT NOT NULL DEFAULT '{}',
+      expected_amount BIGINT NOT NULL DEFAULT 0,
+      actual_amount BIGINT NOT NULL DEFAULT 0,
+      variance_amount BIGINT NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'auto_closed', 'resolved', 'dismissed', 'excepted')),
+      exception_id TEXT NOT NULL DEFAULT '',
+      resolved_by TEXT NOT NULL DEFAULT '',
+      resolved_at TEXT NOT NULL DEFAULT '',
+      resolve_note TEXT NOT NULL DEFAULT '',
+      detected_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS contextual_alerts_status_idx ON contextual_alerts(status, severity, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS contextual_alerts_module_idx ON contextual_alerts(module_key, status);
+    CREATE INDEX IF NOT EXISTS contextual_alerts_scope_idx ON contextual_alerts(company_id, shop_id, status);
+
+    CREATE TABLE IF NOT EXISTS alert_exceptions (
+      id TEXT PRIMARY KEY,
+      alert_id TEXT NOT NULL DEFAULT '',
+      rule_key TEXT NOT NULL,
+      alert_code TEXT NOT NULL,
+      company_id TEXT NOT NULL DEFAULT '',
+      shop_id TEXT NOT NULL DEFAULT '',
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      approved_by TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'expired', 'revoked')),
+      created_at TEXT NOT NULL,
+      revoked_by TEXT NOT NULL DEFAULT '',
+      revoked_at TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS alert_exceptions_rule_idx ON alert_exceptions(rule_key, status, expires_at);
   `);
 
   const bankTxColumnNames = new Set(isPg

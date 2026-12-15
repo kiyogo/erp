@@ -1,0 +1,167 @@
+import db from './db.mjs';
+import { safeJsonParse } from './documentLinksEngine.mjs';
+import {
+  evaluateContextualAlerts,
+  grantAlertException,
+  listContextualAlerts,
+  resolveOrDismissAlert,
+  validateInlineContext,
+} from './contextualAlertsEngine.mjs';
+
+async function resolveActorAlertScope(actor) {
+  if (!actor) return { allowedModules: new Set(), allowedShopIds: new Set(['__none__']) };
+  if (actor.role === 'ADMIN') {
+    return { allowedModules: null, allowedShopIds: null };
+  }
+  const shopRows = await db.prepare("SELECT id, allowed_user_ids_json FROM shop_sources WHERE status = 'active'").all().catch(() => []);
+  let allowedShopIds = null;
+  if (shopRows.length > 0) {
+    allowedShopIds = new Set();
+    for (const s of shopRows) {
+      const users = safeJsonParse(s.allowed_user_ids_json, []);
+      if (!Array.isArray(users) || users.length === 0 || users.includes(actor.id)) {
+        allowedShopIds.add(s.id);
+      }
+    }
+  }
+  const allowedModules = new Set();
+  if (actor.role_code) {
+    const roleRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'admin_roles' AND record_key = ? LIMIT 1")
+      .get(String(actor.role_code).toUpperCase()).catch(() => null);
+    const perms = roleRow ? safeJsonParse(roleRow.payload_json, {}).permissions || {} : {};
+    if (perms.finance?.read) {
+      for (const m of ['einvoices', 'cash', 'bank', 'receivables', 'payables', 'purchasing', 'inventory', 'assets']) {
+        allowedModules.add(m);
+      }
+    }
+    if (perms.hr?.read) {
+      allowedModules.add('hr');
+      allowedModules.add('contracts');
+    }
+    if (perms.insurance?.read || perms.hr?.read) allowedModules.add('insurance');
+    if (perms.finance?.read || perms.hr?.read) allowedModules.add('payroll');
+    if (perms.contracts?.read || perms.documents?.read) allowedModules.add('contracts');
+  }
+  return { allowedModules, allowedShopIds };
+}
+
+export async function handleContextualAlertsRequest({
+  request,
+  response,
+  resource,
+  url,
+  sendJson,
+  requireUser,
+  requireAdmin,
+  readJson,
+  recordAuditEvent,
+}) {
+  if (!resource.startsWith('/alerts')) return false;
+  const method = request.method;
+
+  try {
+    if (method === 'GET' && resource === '/alerts') {
+      const actor = await requireUser(request);
+      const scopes = await resolveActorAlertScope(actor);
+      if (url.searchParams.get('refresh') === '1' && actor.role === 'ADMIN') {
+        await evaluateContextualAlerts(db, {
+          companyId: String(url.searchParams.get('companyId') || '').trim(),
+          shopId: String(url.searchParams.get('shopId') || '').trim(),
+          trigger: 'query_refresh',
+        });
+      }
+      const reqShopId = String(url.searchParams.get('shopId') || '').trim();
+      if (reqShopId && scopes.allowedShopIds && !scopes.allowedShopIds.has(reqShopId)) {
+        sendJson(response, 403, { message: 'Ban khong co quyen xem canh bao cua shop nay.' });
+        return true;
+      }
+      const res = await listContextualAlerts(db, {
+        companyId: String(url.searchParams.get('companyId') || '').trim(),
+        shopId: reqShopId,
+        moduleKey: String(url.searchParams.get('moduleKey') || 'all').trim(),
+        severity: String(url.searchParams.get('severity') || 'all').trim(),
+        status: String(url.searchParams.get('status') || 'open').trim(),
+        entityType: String(url.searchParams.get('entityType') || '').trim(),
+        entityId: String(url.searchParams.get('entityId') || '').trim(),
+        search: String(url.searchParams.get('search') || '').trim(),
+        allowedModules: scopes.allowedModules,
+        allowedShopIds: scopes.allowedShopIds,
+        limit: Number(url.searchParams.get('limit') || 200),
+      });
+      sendJson(response, 200, res);
+      return true;
+    }
+
+    if (method === 'POST' && resource === '/alerts/validate-inline') {
+      await requireUser(request);
+      const body = await readJson(request);
+      const result = await validateInlineContext(db, body || {});
+      sendJson(response, 200, result);
+      return true;
+    }
+
+    const actor = await requireAdmin(request);
+
+    if (method === 'POST' && resource === '/alerts/evaluate') {
+      const body = await readJson(request).catch(() => ({}));
+      const stats = await evaluateContextualAlerts(db, {
+        companyId: String(body?.companyId || '').trim(),
+        shopId: String(body?.shopId || '').trim(),
+        trigger: 'manual',
+      });
+      await recordAuditEvent?.(actor.id, 'contextual_alerts.evaluate', 'contextual_alerts', 'batch', stats);
+      sendJson(response, 200, stats);
+      return true;
+    }
+
+    if (method === 'GET' && resource === '/alerts/exceptions') {
+      const rows = await db.prepare('SELECT * FROM alert_exceptions ORDER BY created_at DESC LIMIT 200').all();
+      sendJson(response, 200, { exceptions: rows });
+      return true;
+    }
+
+    const exMatch = /^\/alerts\/([^/]+)\/exception$/.exec(resource);
+    if (method === 'POST' && exMatch) {
+      const alertId = decodeURIComponent(exMatch[1]);
+      const body = await readJson(request);
+      const result = await grantAlertException(db, {
+        alertId,
+        reason: body?.reason,
+        expiresAt: body?.expiresAt,
+        actorId: actor.id,
+      });
+      await recordAuditEvent?.(actor.id, 'contextual_alerts.exception', 'contextual_alerts', alertId, {
+        reason: body?.reason,
+        expiresAt: body?.expiresAt,
+      });
+      sendJson(response, 200, result);
+      return true;
+    }
+
+    const resMatch = /^\/alerts\/([^/]+)\/(resolve|dismiss)$/.exec(resource);
+    if (method === 'POST' && resMatch) {
+      const alertId = decodeURIComponent(resMatch[1]);
+      const mode = resMatch[2] === 'dismiss' ? 'dismissed' : 'resolved';
+      const body = await readJson(request).catch(() => ({}));
+      const result = await resolveOrDismissAlert(db, {
+        alertId,
+        mode,
+        note: body?.note || '',
+        actorId: actor.id,
+      });
+      sendJson(response, 200, result);
+      return true;
+    }
+
+    return false;
+  } catch (err) {
+    if (err?.statusCode) {
+      sendJson(response, err.statusCode, {
+        message: err.message,
+        code: err.code || 'ALERT_ERROR',
+      });
+      return true;
+    }
+    throw err;
+  }
+}

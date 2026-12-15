@@ -11,6 +11,7 @@ import {
   suggestLinks,
   unlinkWithAudit,
 } from './documentLinksEngine.mjs';
+import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
 
 async function resolveActorAllowedScopes(actor) {
   if (!actor || actor.role === 'ADMIN' || actor.delegatedRoleCode) {
@@ -133,6 +134,7 @@ export async function handleDocumentLinksAndEventsRequest({
         linkType: body.linkType,
         allocatedAmount: result.link?.allocatedAmount || 0,
       });
+      await evaluateContextualAlerts(db, { trigger: 'link_confirmed' }).catch(() => {});
       sendJson(response, result.created ? 201 : 200, result);
       return true;
     }
@@ -147,6 +149,7 @@ export async function handleDocumentLinksAndEventsRequest({
       await recordAuditEvent?.(actor.id, 'document_link.unlink_api', 'document_links', body.linkId || '', {
         reason: body.reason,
       });
+      await evaluateContextualAlerts(db, { trigger: 'link_unlinked' }).catch(() => {});
       sendJson(response, 200, result);
       return true;
     }

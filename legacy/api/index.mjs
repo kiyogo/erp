@@ -144,6 +144,8 @@ import { handleAiAgentRequest } from './aiAgent.mjs';
 import { handleGenOfficeSlidesRequest } from './genofficeSlides.mjs';
 import { handleCashIntegrationsRequest } from './cashIntegrations.mjs';
 import { handleDocumentLinksAndEventsRequest } from './documentLinksRoutes.mjs';
+import { handleContextualAlertsRequest } from './contextualAlertsRoutes.mjs';
+import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
 import { emitDomainEvent } from './documentLinksEngine.mjs';
 import {
   maskPhone,
@@ -9657,6 +9659,18 @@ async function handleRequest(request, response) {
     recordAuditEvent,
   });
   if (docLinksHandled) return;
+  const alertsHandled = await handleContextualAlertsRequest({
+    request,
+    response,
+    resource,
+    url,
+    sendJson,
+    requireUser,
+    requireAdmin,
+    readJson,
+    recordAuditEvent,
+  });
+  if (alertsHandled) return;
   const aiAgentHandled = await handleAiAgentRequest({
     request,
     response,
@@ -18901,6 +18915,7 @@ async function handleRequest(request, response) {
       payload: { code: transaction.code, type: transaction.type, amount: transaction.amount },
       actorId: actor.id,
     }).catch(() => {});
+    await evaluateContextualAlerts(db, { trigger: 'cash_created' }).catch(() => {});
     sendJson(response, 201, { transaction: publicCashTransaction(await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(id)) });
     return;
   }
@@ -18983,6 +18998,7 @@ async function handleRequest(request, response) {
       payload: { cashTransactionId: id, amount },
       actorId: actor.id,
     }).catch(() => {});
+    await evaluateContextualAlerts(db, { trigger: 'document_payment' }).catch(() => {});
     const saved = withAdjustmentCredit(publicFinanceDocument(await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(documentId)), await adjustedAmounts());
     sendJson(response, 201, { document: saved, transaction: publicCashTransaction(await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(id)) });
     return;

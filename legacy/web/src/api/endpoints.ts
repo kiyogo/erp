@@ -2869,6 +2869,77 @@ export const domainEventsApi = {
     api.get<{ events: Array<any>; latestCursor: number }>('/events/since', { params }),
 };
 
+export interface ContextualAlertRecord {
+  id: string;
+  alertCode: string;
+  ruleKey: string;
+  companyId: string;
+  shopId: string;
+  moduleKey: string;
+  entityType: string;
+  entityId: string;
+  severity: 'info' | 'warning' | 'error' | 'blocker';
+  surfaceLevel: 'field' | 'row' | 'banner' | 'center';
+  title: string;
+  message: string;
+  actionType: string;
+  actionPayload: Record<string, any>;
+  expectedAmount: number;
+  actualAmount: number;
+  varianceAmount: number;
+  status: 'open' | 'auto_closed' | 'resolved' | 'dismissed' | 'excepted';
+  exceptionId: string;
+  resolvedBy: string;
+  resolvedAt: string;
+  resolveNote: string;
+  detectedAt: string;
+  updatedAt: string;
+}
+
+export interface ContextualAlertSummary {
+  totalOpen: number;
+  blockerCount: number;
+  errorCount: number;
+  warningCount: number;
+  infoCount: number;
+  exceptedCount: number;
+  autoClosedCount: number;
+  byModule: Record<string, number>;
+}
+
+export interface InlineValidationWarning {
+  field: string;
+  alertCode: string;
+  severity: 'info' | 'warning' | 'error' | 'blocker';
+  title: string;
+  message: string;
+}
+
+export const alertsApi = {
+  list: (params?: {
+    companyId?: string;
+    shopId?: string;
+    moduleKey?: string;
+    severity?: string;
+    status?: string;
+    entityType?: string;
+    entityId?: string;
+    search?: string;
+    refresh?: '1' | '0';
+    limit?: number;
+  }) => api.get<{ alerts: ContextualAlertRecord[]; totalMatched: number; summary: ContextualAlertSummary }>('/alerts', { params }),
+  evaluate: (payload?: { companyId?: string; shopId?: string }) =>
+    api.post<{ evaluatedAt: string; totalActiveDetected: number; openedCount: number; updatedCount: number; autoClosedCount: number }>('/alerts/evaluate', payload || {}),
+  validateInline: (payload: { contextType: string; draft: Record<string, any> }) =>
+    api.post<{ valid: boolean; warnings: InlineValidationWarning[] }>('/alerts/validate-inline', payload),
+  grantException: (alertId: string, payload: { reason: string; expiresAt: string }) =>
+    api.post<{ alert: ContextualAlertRecord; exception: Record<string, any> }>(`/alerts/${encodeURIComponent(alertId)}/exception`, payload),
+  resolve: (alertId: string, note?: string) =>
+    api.post<{ alert: ContextualAlertRecord }>(`/alerts/${encodeURIComponent(alertId)}/resolve`, { note: note || '' }),
+  dismiss: (alertId: string, note?: string) =>
+    api.post<{ alert: ContextualAlertRecord }>(`/alerts/${encodeURIComponent(alertId)}/dismiss`, { note: note || '' }),
+};
+
 export interface AiProviderSpec {
   id: string;
   name: string;

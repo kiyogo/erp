@@ -22,6 +22,8 @@ import {
   ApiOutlined,
 } from '@ant-design/icons';
 import { BankLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 import { KTable } from '../../components/KTable';
 import { ColumnConfigModal, useTableColumnConfig } from '../../components/common/ColumnConfigModal';
 import { PrintPreviewModal, type PrintPreviewDocument } from '../../components/common/PrintPreviewModal';
@@ -383,6 +385,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     const timeout = setTimeout(() => void loadData(), searchText ? 300 : 0);
     return () => clearTimeout(timeout);
   }, [currentPage, pageSize, searchText, typeFilter, statusFilter, typeFilterDefault, listSourceFilter, accountFilter, counterpartyFilter, employeeFilter, departmentFilter, dateFrom, dateTo]);
+
+  useDomainEventInvalidation(['cash', 'bank', 'einvoices', 'alerts'], () => {
+    void loadData();
+    void loadReconciliationAlerts();
+  });
 
   useEffect(() => {
     if (!referenceOpen) return;
@@ -1394,6 +1401,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}>
+        <ContextualAlertBanner moduleKey="cash" />
+      </div>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
