@@ -861,6 +861,7 @@ export async function initDatabaseSchema() {
       content TEXT NOT NULL DEFAULT '',
       tool_calls_json TEXT NOT NULL DEFAULT '[]',
       attachments_json TEXT NOT NULL DEFAULT '[]',
+      ui_cards_json TEXT NOT NULL DEFAULT '[]',
       provider TEXT NOT NULL DEFAULT '',
       model TEXT NOT NULL DEFAULT '',
       tokens_used INTEGER NOT NULL DEFAULT 0,
@@ -1626,6 +1627,9 @@ export async function initDatabaseSchema() {
     : (await queryAll('PRAGMA table_info(ai_agent_messages)')).map(row => row.name));
   if (!aiMsgColumnNames.has('attachments_json')) {
     await exec("ALTER TABLE ai_agent_messages ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!aiMsgColumnNames.has('ui_cards_json')) {
+    await exec(`ALTER TABLE ai_agent_messages ADD COLUMN ${isPg ? 'IF NOT EXISTS ' : ''}ui_cards_json TEXT NOT NULL DEFAULT '[]'`);
   }
   for (const [name, definition] of [
     ['bank_tx_id', "TEXT NOT NULL DEFAULT ''"],

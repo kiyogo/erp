@@ -36,6 +36,7 @@ import { KTable } from '../../components/KTable';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { AiMarkdown } from './AiMarkdown';
+import { VicoInteractiveCardDeck, type VicoUiCard } from './VicoInteractiveCardDeck';
 import { useOsStore } from '../../os/osStore';
 import { ADMIN_OS_APPS, findOsAppForPath } from '../../os/osApps';
 import api from '../../api/axios';
@@ -1075,6 +1076,7 @@ export const AiAgentModule: React.FC = () => {
   const [isStreaming, setIsStreaming] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
   const [liveToolCalls, setLiveToolCalls] = useState<AiToolCallRecord[]>([]);
+  const [liveUiCards, setLiveUiCards] = useState<VicoUiCard[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
@@ -1346,7 +1348,7 @@ export const AiAgentModule: React.FC = () => {
     if (stickToBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [visibleMessages, activeSessionId, isStreaming, liveToolCalls, liveStatus]);
+  }, [visibleMessages, activeSessionId, isStreaming, liveToolCalls, liveUiCards, liveStatus]);
 
   const stopDevicePolling = () => {
     devicePollActiveRef.current = false;
@@ -1790,6 +1792,7 @@ export const AiAgentModule: React.FC = () => {
     setIsStreaming(true);
     setLiveStatus('Vico đang khởi động...');
     setLiveToolCalls([]);
+    setLiveUiCards([]);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -1850,6 +1853,8 @@ export const AiAgentModule: React.FC = () => {
             setLiveStatus(payload.message || 'Đang xử lý...');
           } else if (eventName === 'ui_action') {
             applyVicoUiAction(payload);
+          } else if (eventName === 'ui_cards') {
+            setLiveUiCards(Array.isArray(payload?.cards) ? payload.cards : []);
           } else if (eventName === 'tool_call_start') {
             setLiveToolCalls((prev) => [...prev, payload]);
           } else if (eventName === 'tool_call_result') {
@@ -1858,6 +1863,7 @@ export const AiAgentModule: React.FC = () => {
             receivedTerminalEvent = true;
             setMessages((prev) => [...prev, payload]);
             setLiveToolCalls([]);
+            setLiveUiCards([]);
             setLiveStatus('');
             if (payload.sessionTitle) {
               setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, title: payload.sessionTitle } : s)));
@@ -2630,6 +2636,13 @@ export const AiAgentModule: React.FC = () => {
                                   onOpenRoute={(route) => navigate(route)}
                                 />
                               ))}
+                            {Array.isArray(msg.uiCards) && msg.uiCards.length > 0 && (
+                              <VicoInteractiveCardDeck
+                                cards={msg.uiCards as VicoUiCard[]}
+                                canWrite={user?.role === 'ADMIN' || Boolean(user?.delegatedPermissions?.finance?.edit)}
+                                onOpenRoute={(route) => navigate(route)}
+                              />
+                            )}
                             {hasTextOrFiles && (
                               <div
                                 style={{
@@ -2675,6 +2688,13 @@ export const AiAgentModule: React.FC = () => {
                             <ToolCallCard key={tc.id} call={tc} />
                           ))}
                         </div>
+                      )}
+                      {liveUiCards.length > 0 && (
+                        <VicoInteractiveCardDeck
+                          cards={liveUiCards}
+                          canWrite={user?.role === 'ADMIN' || Boolean(user?.delegatedPermissions?.finance?.edit)}
+                          onOpenRoute={(route) => navigate(route)}
+                        />
                       )}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#009688' }}>
                         <LoadingOutlined />

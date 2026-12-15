@@ -42,6 +42,7 @@ import {
   VICO_REVIEW_GROUPS,
   VICO_REVIEW_STATUS,
 } from './vicoReview.mjs';
+import { buildVicoInteractiveTurn, sanitizeUiCards } from './vicoInteractiveCards.mjs';
 
 const ACTIVE_REVIEW_LOCKS = new Map();
 
@@ -547,6 +548,7 @@ export async function listSessionMessages(ownerId, sessionId) {
       content: r.content,
       toolCalls,
       questionPrompt,
+      uiCards: sanitizeUiCards(safeJsonParse(r.ui_cards_json, [])),
       attachments: safeJsonParse(r.attachments_json, []),
       provider: r.provider || '',
       model: r.model || '',
@@ -1056,6 +1058,8 @@ export async function handleAiAgentRequest({
       let preRunPageData = null;
       let preRunDetailData = null;
       let preRunCompareData = null;
+      let interactiveTurn = { cards: [], summaryText: '', sessionStatePatch: {}, contextDigestForLlm: '' };
+      let uiCards = [];
 
       try {
         if (intent.kind === 'paginate_next' && intent.reviewId) {
@@ -1241,6 +1245,31 @@ export async function handleAiAgentRequest({
           }
         }
 
+        interactiveTurn = await buildVicoInteractiveTurn(db, {
+          userText,
+          actor: toolContext?.user || actor,
+          prevSessionState,
+          preRunReviewData,
+        });
+        uiCards = sanitizeUiCards(interactiveTurn.cards);
+        if (uiCards.length > 0) {
+          writeSse(response, 'ui_cards', { cards: uiCards });
+        }
+        if (Object.keys(interactiveTurn.sessionStatePatch || {}).length > 0) {
+          await saveVicoSessionState(ownerId, sessionId, {
+            ...(prevSessionState || {}),
+            actorRole: currentActorRole,
+            companyName: activeCompanyName,
+            ...interactiveTurn.sessionStatePatch,
+          });
+        }
+        if (interactiveTurn.contextDigestForLlm) {
+          llmMessages.push({
+            role: 'system',
+            content: `${interactiveTurn.contextDigestForLlm}\nKhi trả lời, bám sát đúng số liệu thật và cho biết người dùng có thể tương tác trực tiếp trên thẻ giao diện vừa hiển thị.`,
+          });
+        }
+
         const MAX_AGENT_STEPS = 14;
         for (let step = 1; step <= MAX_AGENT_STEPS; step += 1) {
           if (clientDisconnected) {
@@ -1290,6 +1319,12 @@ export async function handleAiAgentRequest({
               finalContent = `${formatWorkspaceReviewSummary(preRunReviewData, preRunWalletData, intent)}\n\n(Lưu ý: Không kết nối được mô hình AI để diễn giải thêm: ${String(llmErr?.message || 'chưa cấu hình kết nối')}. Kết quả phía trên là số liệu rà soát trực tiếp từ cơ sở dữ liệu KIYOVN ERP.)`;
               lastProvider = 'kiyovn-review-engine';
               lastModel = 'direct-audit';
+              break;
+            }
+            if (interactiveTurn.summaryText || uiCards.length > 0) {
+              finalContent = `${interactiveTurn.summaryText || 'Đã tải dữ liệu trực tiếp từ KIYOVN ERP vào thẻ tương tác bên dưới.'}\n\n(Lưu ý: Không kết nối được mô hình AI để diễn giải thêm: ${String(llmErr?.message || 'chưa cấu hình kết nối')}.)`;
+              lastProvider = 'kiyovn-card-engine';
+              lastModel = 'direct-interactive';
               break;
             }
             throw llmErr;
@@ -1417,13 +1452,14 @@ export async function handleAiAgentRequest({
         const assistantMsgId = crypto.randomUUID();
         const doneTs = nowIso();
         await db.prepare(`
-          INSERT INTO ai_agent_messages (id, session_id, role, content, tool_calls_json, provider, model, tokens_used, created_at)
-          VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?)
+          INSERT INTO ai_agent_messages (id, session_id, role, content, tool_calls_json, ui_cards_json, provider, model, tokens_used, created_at)
+          VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?)
         `).run(
           assistantMsgId,
           sessionId,
           finalContent,
           JSON.stringify(recordedToolCalls),
+          JSON.stringify(uiCards),
           lastProvider,
           lastModel,
           totalTokens,
@@ -1438,6 +1474,7 @@ export async function handleAiAgentRequest({
           content: finalContent,
           toolCalls: recordedToolCalls,
           questionPrompt,
+          uiCards,
           provider: lastProvider,
           model: lastModel,
           tokensUsed: totalTokens,

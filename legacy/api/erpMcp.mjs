@@ -22,6 +22,9 @@ import {
   compactToolForLlm,
   compactValueForLlm,
 } from './erpMcpExtended.mjs';
+import { getEntityLinks, suggestLinks } from './documentLinksEngine.mjs';
+import { listContextualAlerts } from './contextualAlertsEngine.mjs';
+import { computeShopReport, getUserAllowedShopSet } from './shopSourcesEngine.mjs';
 
 export { selectMcpToolsForPrompt, compactToolForLlm, compactValueForLlm };
 
@@ -3701,6 +3704,81 @@ export const ERP_MCP_TOOLS = [
         costingRunCount: costings.length,
         costingTotalFinishedVnd: costings.reduce((s, i) => s + Number(i.totalFinishedCostVnd || 0), 0),
       };
+    },
+  },
+  {
+    name: 'finance_inspect_document_links',
+    label: 'Xem chuỗi liên kết chứng từ, sổ cái và cách thanh toán',
+    category: 'finance',
+    description: 'Kiểm tra chi tiết liên kết của hóa đơn điện tử, phiếu thu chi, giao dịch ngân hàng hoặc chứng từ công nợ (gồm Sổ cái 131/511/33311, chuỗi hóa đơn thay thế, và xác định cách thanh toán).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        entityType: { type: 'string', description: 'Ví dụ tax_hub_einvoice, finance_document, cash_transaction, bank_transaction' },
+        entityId: { type: 'string', description: 'ID hoặc mã tham chiếu chứng từ' },
+      },
+      required: ['entityType', 'entityId'],
+    },
+    handler: async (args) => {
+      const entityType = String(args.entityType || 'tax_hub_einvoice').trim();
+      const entityId = String(args.entityId || '').trim();
+      const [linksInfo, suggestions] = await Promise.all([
+        getEntityLinks(db, { entityType, entityId }),
+        suggestLinks(db, { sourceType: entityType, sourceId: entityId }),
+      ]);
+      return { ...linksInfo, suggestions: suggestions.candidates };
+    },
+  },
+  {
+    name: 'finance_shop_revenue_report',
+    label: 'Báo cáo doanh thu và thu chi theo Cửa hàng / Nguồn thu',
+    category: 'finance',
+    description: 'Tổng hợp dòng tiền thu, chi, thuần, doanh thu hóa đơn điện tử theo từng Cửa hàng / Shop (kể cả phiếu tách nhiều shop) có kiểm soát quyền shop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        shopId: { type: 'string' },
+        dateFrom: { type: 'string' },
+        dateTo: { type: 'string' },
+      },
+    },
+    handler: async (args, context) => {
+      const allowedShopIds = await getUserAllowedShopSet(db, context?.user);
+      const reqShopId = String(args.shopId || '').trim();
+      if (reqShopId && allowedShopIds instanceof Set && !allowedShopIds.has(reqShopId)) {
+        throw new Error('Không có quyền xem dữ liệu của shop được chỉ định.');
+      }
+      const rows = await computeShopReport(db, {
+        shopId: reqShopId,
+        dateFrom: String(args.dateFrom || '').trim(),
+        dateTo: String(args.dateTo || '').trim(),
+        allowedShopIds,
+      });
+      return { shopCount: rows.length, report: rows };
+    },
+  },
+  {
+    name: 'erp_alerts_summary',
+    label: 'Xem danh sách cảnh báo ngữ cảnh toàn hệ thống',
+    category: 'system',
+    description: 'Tra cứu các cảnh báo ngữ cảnh đang mở (công nợ một phần, lệch tiền sàn, khoản chi thiết bị thiếu mục đích, chưa đóng BHXH, hợp đồng sắp hết hạn) phù hợp quyền người dùng.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleKey: { type: 'string' },
+        status: { type: 'string' },
+      },
+    },
+    handler: async (args, context) => {
+      const allowedShopIds = await getUserAllowedShopSet(db, context?.user);
+      const allowedModules = context?.user?.role === 'ADMIN' ? null : new Set();
+      return listContextualAlerts(db, {
+        moduleKey: String(args.moduleKey || 'all').trim(),
+        status: String(args.status || 'open').trim(),
+        allowedModules,
+        allowedShopIds,
+        limit: 100,
+      });
     },
   },
 ];

@@ -3090,6 +3090,7 @@ export interface AiAgentMessage {
   content: string;
   toolCalls: AiToolCallRecord[];
   questionPrompt?: AiQuestionPrompt | null;
+  uiCards?: Array<Record<string, any>>;
   attachments?: AiAgentAttachment[];
   provider: string;
   model: string;
