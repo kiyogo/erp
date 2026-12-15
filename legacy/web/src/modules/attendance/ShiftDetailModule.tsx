@@ -232,6 +232,7 @@ export const ShiftDetailModule: React.FC = () => {
   };
 
   const handleOpenEdit = (plan: EnterpriseShiftPlan) => {
+    form.resetFields();
     setEditingPlan(plan);
     setSelectedDaysOfWeek(plan.daysOfWeek || [2, 3, 4, 5, 6]);
     setTargetType(plan.targetType || 'all_unit');
@@ -655,7 +656,11 @@ export const ShiftDetailModule: React.FC = () => {
       <Modal
         title={editingPlan ? 'Chỉnh sửa phân ca chi tiết' : 'Phân ca chi tiết'}
         open={modalOpen}
-        onCancel={() => setModalOpen(false)}
+        onCancel={() => {
+          setModalOpen(false);
+          setEditingPlan(null);
+          form.resetFields();
+        }}
         footer={null}
         width={1160}
         style={{ maxWidth: '96vw', top: 30 }}

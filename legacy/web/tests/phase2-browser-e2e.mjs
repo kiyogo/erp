@@ -1445,11 +1445,13 @@ try {
         await page.goto(`${stack.webOrigin}/login`, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await setSession(page, adminSession);
 
-        // 6A. Responsive checks across 3 viewports
+        // 6A. Responsive checks across desktop, tablet, and small mobile viewports (P9-003 strict >1px overflow check)
         const viewports = [
           { name: 'desktop', width: 1440, height: 900 },
           { name: 'tablet', width: 768, height: 1024 },
-          { name: 'mobile', width: 390, height: 844 },
+          { name: 'mobile-390', width: 390, height: 844 },
+          { name: 'mobile-360', width: 360, height: 740 },
+          { name: 'mobile-320', width: 320, height: 568 },
         ];
         const testRoutes = ['/admin/dashboard', '/admin/hr/employees', '/admin/finance/cash/transactions'];
         for (const vp of viewports) {
@@ -1474,8 +1476,8 @@ try {
               pageErrors: [...tracker.pageErrors],
             };
             report.responsive.push(item);
-            if (item.blank || item.pageErrors.length) {
-              recordFailure('responsive', `Viewport ${vp.name} failed on ${route}`, item);
+            if (item.blank || item.pageErrors.length || item.overflowPx > 1) {
+              recordFailure('responsive', `Viewport ${vp.name} failed on ${route} (overflowPx=${item.overflowPx})`, item);
             }
           }
         }
@@ -1549,18 +1551,21 @@ try {
         const dropdownRendered = await page.evaluate(() => Boolean(document.querySelector('.ant-select-dropdown, [role="listbox"]')));
         await page.keyboard.press('Escape');
         flowResult.steps.customUiDropdown = { opened: dropdownTested, listboxVisible: dropdownRendered };
+        assert.equal(dropdownTested, true, 'Flow 6B: Select trigger must exist and open');
+        assert.equal(dropdownRendered, true, 'Flow 6B: Select dropdown listbox must render');
 
         // Test custom-ui Modal open & close
         const modalBtn = await clickButtonByText(page, ['Thêm nhân sự', 'Thêm nhân viên', 'Thêm mới']);
+        assert.ok(modalBtn, 'Flow 6B: Add employee modal trigger button must exist');
         let modalLifecycle = { opened: false, closed: false };
-        if (modalBtn) {
-          await page.waitForSelector('.ant-modal', { timeout: 6000 }).catch(() => {});
-          modalLifecycle.opened = Boolean(await page.$('.ant-modal'));
-          await clickButtonByText(page, ['Hủy', 'Đóng'], '.ant-modal');
-          await delay(300);
-          modalLifecycle.closed = !(await page.$('.ant-modal'));
-        }
+        await page.waitForSelector('.ant-modal', { timeout: 6000 });
+        modalLifecycle.opened = Boolean(await page.$('.ant-modal'));
+        await clickButtonByText(page, ['Hủy', 'Đóng'], '.ant-modal');
+        await delay(300);
+        modalLifecycle.closed = !(await page.$('.ant-modal'));
         flowResult.steps.customUiModal = modalLifecycle;
+        assert.equal(modalLifecycle.opened, true, 'Flow 6B: Modal must open');
+        assert.equal(modalLifecycle.closed, true, 'Flow 6B: Modal must close cleanly');
 
         assert.equal(tracker.pageErrors.length, 0, `Uncaught JS errors in Flow 6: ${tracker.pageErrors.join('; ')}`);
         flowResult.pass = true;

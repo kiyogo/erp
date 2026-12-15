@@ -4037,19 +4037,107 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
   if (scope === 'asset_items') {
     const assetCode = String(record.code || '').trim();
     const barcode = String(record.barcode || '').trim().replace(/\s+/g, '');
+    const serialNumber = String(record.serialNumber || '').trim();
+    const purchaseVoucherCode = String(record.purchaseVoucherCode || record.invoiceNumber || '').trim();
+    const sourceDocumentId = String(record.sourceDocumentId || '').trim();
+    const recCompanyId = String(record.companyId || '').trim();
+    const currentKey = current?.key || record.key || '';
+
+    if (record.assetClass === 'TSCĐ hữu hình') record.assetClass = 'Tài sản cố định hữu hình';
+    if (record.assetClass === 'TSCĐ vô hình') record.assetClass = 'Tài sản cố định vô hình';
+    if (!record.assetClass && ['Tài sản cố định hữu hình', 'Tài sản cố định vô hình', 'Công cụ dụng cụ'].includes(String(record.category || ''))) {
+      record.assetClass = String(record.category);
+    }
+    if (purchaseVoucherCode && !record.invoiceNumber) record.invoiceNumber = purchaseVoucherCode;
+    if (purchaseVoucherCode) record.purchaseVoucherCode = purchaseVoucherCode;
+    if (sourceDocumentId) record.sourceDocumentId = sourceDocumentId;
+    if (serialNumber) record.serialNumber = serialNumber;
+
     if (assetCode) {
       const duplicateCode = await db.prepare(`SELECT record_key FROM collection_records
         WHERE scope = 'asset_items' AND LOWER(json_extract(payload_json, '$.code')) = LOWER(?) AND record_key <> ? LIMIT 1`)
-        .get(assetCode, current?.key || record.key || '');
+        .get(assetCode, currentKey);
       if (duplicateCode) throw new HttpError(409, 'Mã tài sản đã tồn tại.');
       record.code = assetCode;
     }
     if (barcode) {
       const duplicateBarcode = await db.prepare(`SELECT record_key FROM collection_records
         WHERE scope = 'asset_items' AND LOWER(REPLACE(json_extract(payload_json, '$.barcode'), ' ', '')) = LOWER(?) AND record_key <> ? LIMIT 1`)
-        .get(barcode, current?.key || record.key || '');
+        .get(barcode, currentKey);
       if (duplicateBarcode) throw new HttpError(409, 'Mã barcode đã tồn tại.');
       record.barcode = barcode;
+    }
+    if (serialNumber) {
+      const existingAssets = await db.prepare(`SELECT record_key, payload_json FROM collection_records
+        WHERE scope = 'asset_items' AND record_key <> ?`).all(currentKey);
+      const dupSerial = existingAssets.find((row) => {
+        try {
+          const p = JSON.parse(row.payload_json || '{}');
+          if (String(p.status || '').toLowerCase().includes('thanh lý') || String(p.status || '').toLowerCase().includes('đã hủy')) return false;
+          if (recCompanyId && String(p.companyId || '').trim() && String(p.companyId || '').trim() !== recCompanyId) return false;
+          return String(p.serialNumber || '').trim().toLowerCase() === serialNumber.toLowerCase();
+        } catch {
+          return false;
+        }
+      });
+      if (dupSerial) throw new HttpError(409, `Số serial "${serialNumber}" đã tồn tại trên một thẻ tài sản khác.`);
+    }
+
+    // Kiểm tra chứng từ nguồn đã bị hủy và chống tạo trùng thẻ không serial cho cùng chứng từ
+    if (!current && (purchaseVoucherCode || sourceDocumentId)) {
+      const isCancelledStatus = (st) => /^(cancelled|canceled|void|voided|voided_draft|đã hủy|hủy)$/i.test(String(st || '').trim());
+      if (sourceDocumentId) {
+        const docById = await db.prepare('SELECT id, status FROM finance_documents WHERE id = ? LIMIT 1').get(sourceDocumentId);
+        if (docById && isCancelledStatus(docById.status)) {
+          throw new HttpError(409, 'Chứng từ nguồn đã bị hủy, không thể lập thẻ tài sản.');
+        }
+        const cashById = await db.prepare('SELECT id, status FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(sourceDocumentId);
+        if (cashById && isCancelledStatus(cashById.status)) {
+          throw new HttpError(409, 'Phiếu chi nguồn đã bị hủy, không thể lập thẻ tài sản.');
+        }
+        const einvById = await db.prepare('SELECT id, status FROM finance_input_einvoices WHERE id = ? LIMIT 1').get(sourceDocumentId);
+        if (einvById && isCancelledStatus(einvById.status)) {
+          throw new HttpError(409, 'Hóa đơn đầu vào nguồn đã bị hủy, không thể lập thẻ tài sản.');
+        }
+      }
+      if (purchaseVoucherCode) {
+        const docByCode = await db.prepare('SELECT id, status FROM finance_documents WHERE LOWER(code) = LOWER(?) LIMIT 1').get(purchaseVoucherCode);
+        if (docByCode && isCancelledStatus(docByCode.status)) {
+          throw new HttpError(409, `Chứng từ mua hàng "${purchaseVoucherCode}" đã bị hủy, không thể lập thẻ tài sản.`);
+        }
+        const cashByCode = await db.prepare('SELECT id, status FROM finance_cash_transactions WHERE LOWER(code) = LOWER(?) LIMIT 1').get(purchaseVoucherCode);
+        if (cashByCode && isCancelledStatus(cashByCode.status)) {
+          throw new HttpError(409, `Phiếu chi "${purchaseVoucherCode}" đã bị hủy, không thể lập thẻ tài sản.`);
+        }
+        const einvByNum = await db.prepare('SELECT id, status FROM finance_input_einvoices WHERE LOWER(invoice_number) = LOWER(?) LIMIT 1').get(purchaseVoucherCode);
+        if (einvByNum && isCancelledStatus(einvByNum.status)) {
+          throw new HttpError(409, `Hóa đơn đầu vào "${purchaseVoucherCode}" đã bị hủy, không thể lập thẻ tài sản.`);
+        }
+      }
+      if (!serialNumber) {
+        const existingAssets = await db.prepare(`SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'`).all();
+        const dupVoucher = existingAssets.find((row) => {
+          try {
+            const p = JSON.parse(row.payload_json || '{}');
+            if (String(p.status || '').toLowerCase().includes('đã hủy')) return false;
+            if (recCompanyId && String(p.companyId || '').trim() && String(p.companyId || '').trim() !== recCompanyId) return false;
+            if (String(p.serialNumber || '').trim()) return false;
+            const sameSourceId = sourceDocumentId && String(p.sourceDocumentId || '').trim() === sourceDocumentId;
+            const sameVoucher = purchaseVoucherCode && String(p.purchaseVoucherCode || p.invoiceNumber || '').trim().toLowerCase() === purchaseVoucherCode.toLowerCase();
+            return Boolean(sameSourceId || sameVoucher);
+          } catch {
+            return false;
+          }
+        });
+        if (dupVoucher) {
+          throw new HttpError(409, `Chứng từ "${purchaseVoucherCode || sourceDocumentId}" đã được lập thẻ tài sản. Nếu một hóa đơn gồm nhiều thiết bị, vui lòng nhập số serial riêng cho từng thiết bị.`);
+        }
+      }
+    }
+
+    const effectiveAssetDate = String(record.purchaseDate || record.inUseDate || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(effectiveAssetDate)) {
+      await requireOpenLedgerPeriod(effectiveAssetDate, null, actor);
     }
     validateAssetItemLegalFields(record);
   }
@@ -11618,10 +11706,10 @@ async function handleRequest(request, response) {
   if (request.method === 'POST' && resource === '/finance/period-locks/lock') {
     const actor = await requireAdmin(request);
     const payload = await readJson(request, 16 * 1024);
-    const month = requiredText(payload.month, 'Kỳ khóa sổ', 10);
+    const month = requiredText(payload.month || payload.period, 'Kỳ khóa sổ', 10);
     if (!isValidYearMonth(month)) throw new HttpError(422, 'Kỳ khóa sổ phải đúng định dạng YYYY-MM.');
-    const level = payload.level === 'hard' ? 'hard' : 'soft';
-    const note = String(payload.note || '').trim().slice(0, 500);
+    const level = (payload.level || payload.lockType || payload.mode) === 'hard' ? 'hard' : 'soft';
+    const note = String(payload.note || payload.reason || '').trim().slice(0, 500);
     const lockUpTo = Boolean(payload.lockUpTo);
     const skipPreCloseAudit = Boolean(payload.skipPreCloseAudit);
     const monthsToLock = lockUpTo ? listYearMonthsUpTo(month) : [month];
@@ -11679,7 +11767,7 @@ async function handleRequest(request, response) {
   if (request.method === 'POST' && resource === '/finance/period-locks/temp-unlock') {
     const actor = await requireAdmin(request);
     const payload = await readJson(request, 16 * 1024);
-    const month = requiredText(payload.month, 'Kỳ mở khóa tạm', 10);
+    const month = requiredText(payload.month || payload.period, 'Kỳ mở khóa tạm', 10);
     if (!isValidYearMonth(month)) throw new HttpError(422, 'Kỳ mở khóa tạm phải đúng định dạng YYYY-MM.');
     const reason = requiredText(payload.reason, 'Lý do mở khóa tạm', 500);
     if (reason.length < 8) throw new HttpError(422, 'Lý do mở khóa tạm cần ít nhất 8 ký tự.');
@@ -16608,7 +16696,12 @@ async function handleRequest(request, response) {
     const actor = await requireCollectionActor(request, scope);
     if (['payroll', 'employee_payslips'].includes(scope)) await requireSecurityPin(request, actor);
     const payload = await readJson(request, scope === 'finance_bank_statements' ? 6 * 1024 * 1024 : 256 * 1024);
+    const idempotencyKey = String(request.headers['idempotency-key'] || payload?.record?.idempotencyKey || '').trim().slice(0, 120);
+    if (idempotencyKey && payload?.record && typeof payload.record === 'object') {
+      payload.record.idempotencyKey = idempotencyKey;
+    }
     let item;
+    let idempotentReplayRow = null;
     let ownerId = actor.id;
     const timestamp = now();
     try {
@@ -16616,6 +16709,15 @@ async function handleRequest(request, response) {
         if (db.pool) await db.query('SELECT pg_advisory_xact_lock(hashtext(?))', [scope]);
         if (scope === 'asset_disposals' && db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('asset_items'))");
         if (scope === 'asset_depreciations' && db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('asset_items'))");
+        if (idempotencyKey && scope === 'asset_items') {
+          const existingByIdem = await db.prepare(`SELECT * FROM collection_records
+            WHERE scope = ? AND json_extract(payload_json, '$.idempotencyKey') = ? LIMIT 1`)
+            .get(scope, idempotencyKey);
+          if (existingByIdem) {
+            idempotentReplayRow = existingByIdem;
+            return;
+          }
+        }
         item = await normalizeCollectionRecord(payload.record, scope, actor);
         if (scope === 'finance_bank_statements') {
           const duplicate = await db.prepare("SELECT record_key FROM collection_records WHERE scope = ? AND json_extract(payload_json, '$.bankAccountId') = ? AND json_extract(payload_json, '$.fileHash') = ? LIMIT 1")
@@ -16636,6 +16738,19 @@ async function handleRequest(request, response) {
     } catch (error) {
       if (String(error?.message || '').includes('UNIQUE')) throw new HttpError(409, 'Khóa bản ghi đã tồn tại.');
       throw error;
+    }
+    if (idempotentReplayRow) {
+      sendJson(response, 200, {
+        record: publicCollectionRecord(idempotentReplayRow),
+        idempotentReplay: true,
+        meta: {
+          id: idempotentReplayRow.id,
+          key: idempotentReplayRow.record_key,
+          updatedAt: idempotentReplayRow.updated_at,
+          createdAt: idempotentReplayRow.created_at,
+        },
+      });
+      return;
     }
     const row = await db.prepare('SELECT * FROM collection_records WHERE scope = ? AND record_key = ? AND owner_id = ?')
       .get(scope, item.recordKey, ownerId);

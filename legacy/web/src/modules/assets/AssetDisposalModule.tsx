@@ -577,11 +577,20 @@ export const AssetDisposalModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: 12 }}>
-            <Form.Item name="councilLeader" label="Chủ tịch Hội đồng thanh lý" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Nguyễn Văn Minh (CEO)" />
+            <Form.Item name="councilLeaderId" label="Chủ tịch Hội đồng thanh lý" rules={[{ required: true, message: 'Chọn Chủ tịch Hội đồng thanh lý' }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn Chủ tịch Hội đồng từ danh sách nhân sự"
+                onSelectEmployee={(emp) => {
+                  form.setFieldsValue({ councilLeader: emp?.name || emp?.fullName || '' });
+                }}
+              />
+            </Form.Item>
+            <Form.Item name="councilLeader" hidden>
+              <Input />
             </Form.Item>
             <Form.Item name="councilMembers" label="Thành viên Hội đồng thanh lý" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Trần Tuấn Anh (CTO), Nguyễn Thị Mai (KTT), Lê Hoàng Yến (HR)" />
+              <Input placeholder="Nhập danh sách thành viên Hội đồng thanh lý" />
             </Form.Item>
           </div>
 

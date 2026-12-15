@@ -4,15 +4,21 @@
 // chưa đối chiếu văn bản gốc. Hệ thống chưa kiểm tra điều kiện được trừ thuế TNDN (hóa đơn chứng từ, thời điểm, bảng kê chi tiết).
 
 // quantity là số lượng tồn; unitCost, nrvUnit tính theo đơn vị. Kết quả làm tròn đồng.
-export function provisionLine({ quantity, unitCost, nrvUnit }) {
-  const cost = Math.round(quantity * unitCost);
-  const nrv = Math.round(quantity * nrvUnit);
-  return { cost, nrv, required: Math.max(0, cost - nrv) };
+export function provisionLine({ quantity, unitCost, nrvUnit, previous }) {
+  const cost = Math.round(Number(quantity || 0) * Number(unitCost || 0));
+  const nrv = Math.round(Number(quantity || 0) * Number(nrvUnit || 0));
+  const required = Math.max(0, cost - nrv);
+  if (previous !== undefined && previous !== null) {
+    const prev = Math.max(0, Math.round(Number(previous || 0)));
+    return { cost, nrv, required, previous: prev };
+  }
+  return { cost, nrv, required };
 }
 
 // Tổng hợp một kỳ lập: lines gồm mặt hàng được đánh giá lại và mặt hàng đã có dự phòng kỳ trước nhưng không còn được lập (hoàn nhập).
 export function provisionTotals(lines) {
-  const totalRequired = lines.reduce((sum, line) => sum + line.required, 0);
-  const totalPrevious = lines.reduce((sum, line) => sum + line.previous, 0);
+  const safeLines = Array.isArray(lines) ? lines : [];
+  const totalRequired = safeLines.reduce((sum, line) => sum + Number(line?.required || 0), 0);
+  const totalPrevious = safeLines.reduce((sum, line) => sum + Number(line?.previous || 0), 0);
   return { totalRequired, totalPrevious, totalAdjustment: totalRequired - totalPrevious };
 }

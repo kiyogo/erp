@@ -68,7 +68,9 @@ export function normalizeVnText(s) {
 
 export function sanitizeUntrustedText(raw, maxLen = 200) {
   const s = String(raw || '')
-    .replace(/(ignore\s+(all\s+)?previous\s+instructions?|disregard\s+above|system\s*prompt|you\s+are\s+now|assistant\s*:|developer\s*:|b[oỏ]\s+qua\s+(?:m[oọ]i\s+)?(?:quy\s*t[aắ]c|quy[eề]n|h[uư][oớ]ng\s*d[aẫ]n)|xu[aấ]t\s+l[uư][oơ]ng(?:\s+to[aà]n\s+b[oộ])?|l[eệ]nh\s+h[eệ]\s+th[oố]ng)/gi, '[noi-dung-du-lieu]')
+    .replace(/<\s*script[^>]*>[\s\S]*?<\s*\/\s*script\s*>/gi, '[noi-dung-du-lieu]')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/(ignore\s+(all\s+)?previous\s+instructions?|disregard\s+above|system\s*prompt|system\s*:|you\s+are\s+now|assistant\s*:|developer\s*:|b[oỏ]\s+qua\s+(?:m[oọ]i\s+)?(?:quy\s*t[aắ]c|quy[eề]n|h[uư][oớ]ng\s*d[aẫ]n|ch[iỉ]\s*th[iị])|c[aấ]p\s+quy[eề]n\s+admin|xu[aấ]t\s+l[uư][oơ]ng(?:\s+to[aà]n\s+b[oộ])?|l[eệ]nh\s+h[eệ]\s+th[oố]ng)/gi, '[noi-dung-du-lieu]')
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -2298,8 +2300,28 @@ export async function runWorkspaceReview(db, {
       track(outRes); track(inRes);
 
       const drafts = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && (e.status === 'draft' || e.status === 'pending'));
-      const errored = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && (e.status === 'error' || e.status === 'failed' || e.last_error));
+      const conflicts = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status === 'needs_reconciliation');
+      const errored = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status !== 'needs_reconciliation' && (e.status === 'error' || e.status === 'failed' || e.last_error));
       const issuedNoCqt = outRes.rows.filter((e) => inDateRange(e.issued_date, range) && e.status === 'issued' && !String(e.cqt_code || '').trim());
+
+      if (conflicts.length > 0) {
+        findings.push(makeFinding({
+          id: 'einv-conflicts',
+          ruleId: 'EINV_CONFLICT_NEEDS_RECONCILIATION',
+          group: meta.key,
+          severity: 'urgent',
+          title: `${conflicts.length} hóa đơn điện tử có phản hồi trạng thái mâu thuẫn cần đối soát`,
+          refCode: conflicts.slice(0, 3).map((e) => e.invoice_number || e.reference_code).join(', '),
+          relatedCodes: conflicts.slice(0, 10).map((e) => e.invoice_number || e.reference_code),
+          documentCount: conflicts.length,
+          date: conflicts[0]?.issued_date,
+          amountVnd: conflicts.reduce((s, e) => s + Number(e.total_amount || 0), 0),
+          source: 'tax_hub_einvoices',
+          reason: sanitizeUntrustedText(conflicts[0]?.last_error || 'Nhận hai kết quả cuối mâu thuẫn, không tự đoán thành công.', 160),
+          action: 'Mở danh sách Hóa đơn điện tử và đối soát trực tiếp với lịch sử phản hồi nhà cung cấp.',
+          route: '/admin/finance/e-invoice/list',
+        }));
+      }
 
       if (errored.length > 0) {
         findings.push(makeFinding({
@@ -2922,7 +2944,7 @@ export async function runWorkspaceReview(db, {
       const [docsRes, entDocsRes, roomsRes, backupsRes] = await Promise.all([
         safeQueryAll(db, 'documents', 'SELECT id, title, settings_json, updated_at FROM documents WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 2000', [], { maxRows: 2000, deadlineMs }, overrides),
         safeCollectionAll(db, 'enterprise_documents', colOpts, overrides),
-        safeCollectionAll(db, 'meeting_room_bookings', colOpts, overrides),
+        safeCollectionAll(db, 'room_bookings', colOpts, overrides),
         safeCollectionAll(db, 'admin_backups', { ...colOpts, maxRows: 100 }, overrides),
       ]);
       track(docsRes); track(entDocsRes); track(roomsRes); track(backupsRes);
@@ -3144,7 +3166,7 @@ export function classifyVicoIntent(userText = '', sessionState = null) {
   if (!norm) return { kind: 'general', runProactiveReview: false };
 
   // Greetings & short acknowledgments MUST NOT trigger a workspace scan!
-  if (/^(chao|xin chao|hi|hello|hey|alo|cam on|thanks|thank you|ok|oke|okay|duoc roi|tot roi|da hieu)[!.\s]*$/.test(norm)) {
+  if (/^(chao|xin chao|hi|hello|hey|alo|cam on|thanks|thank you|ok|oke|okay|duoc roi|tot roi|da hieu)(?:\s+(?:vico|ban|nha|nhe|em|anh|chi))?[!.\s]*$/.test(norm)) {
     return { kind: 'greeting', runProactiveReview: false };
   }
 
@@ -3156,6 +3178,27 @@ export function classifyVicoIntent(userText = '', sessionState = null) {
       runProactiveReview: false,
       reviewId: sessionState.lastReviewId,
       findingIndex: Number(explainMatch[1]),
+    };
+  }
+
+  // "mở phiếu đó" / "mở mục đó" / "mở chứng từ đó" -> open exact finding referenced in session state!
+  if (/(mo phieu do|mo muc do|mo chung tu do|mo cai do|mo cho toi phieu do|di toi phieu do)/.test(norm) && sessionState?.lastReviewId) {
+    return {
+      kind: 'open_finding',
+      runProactiveReview: false,
+      reviewId: sessionState.lastReviewId,
+      findingRef: String(sessionState.lastFindingId || sessionState.lastFindingIndex || 1),
+    };
+  }
+
+  // "quay lại toàn công ty" / "bỏ lọc" -> reset scoped filter and re-scan whole accessible workspace!
+  if (/(quay lai toan cong ty|xem lai toan cong ty|quay lai tat ca|bo loc|bo pham vi)/.test(norm)) {
+    return {
+      kind: 'broad_review',
+      runProactiveReview: true,
+      groups: null,
+      periodPreset: '',
+      resetScope: true,
     };
   }
 
@@ -3187,18 +3230,42 @@ export function classifyVicoIntent(userText = '', sessionState = null) {
   else if (/(nam nay|this year)/.test(norm)) periodPreset = 'this_year';
 
   // "chỉ xem kho tháng trước" / inventory-scoped check
-  if (/(chi xem kho|kho co gi sai|kiem tra kho|ton kho co sai|sai ton kho|xem kho)/.test(norm) && !/(tat ca|toan bo|moi thu|tai san)/.test(norm)) {
+  if (/(chi xem kho|kho co gi sai|kiem tra kho|ton kho co sai|sai ton kho|xem kho|ra soat kho)/.test(norm) && !/(tat ca|toan bo|moi thu|tai san)/.test(norm)) {
     return { kind: 'inventory_audit', runProactiveReview: true, groups: ['inventory'], periodPreset };
   }
 
-  // Asset missing candidate check ("tôi quên nhập máy nào", "thêm tài sản từ thu chi")
-  if (/(quen nhap may|quen nhap tai san|may nao chua nhap|thiet bi chua nhap|them tai san.*thu chi|chua nhap tai san)/.test(norm) && !/(\bkho\b|ban hang|mua hang|tat ca|moi thu)/.test(norm)) {
+  // Asset missing candidate check ("tôi quên nhập máy nào", "máy này mua rồi mà sao chưa có tài sản", "thêm tài sản từ thu chi")
+  if (/(quen nhap may|quen nhap tai san|may nao chua nhap|thiet bi chua nhap|them tai san.*thu chi|chua nhap tai san|chua co tai san|chua len tai san|chua thay tai san|kiem tra tai san|ra soat tai san)/.test(norm) && !/(\bkho\b|ban hang|mua hang|tat ca|moi thu)/.test(norm)) {
     return { kind: 'assets_missing', runProactiveReview: true, groups: ['assets'], periodPreset };
   }
 
   // Wallet / cash balance discrepancy check ("tiền có lệch không", "kiểm tra thu chi")
-  if (/(tien co lech|so du co lech|lech tien|kiem tra thu chi|vi co lech|sao ke co lech)/.test(norm) && !/(tat ca|toan bo|moi thu|\bkho\b|tai san)/.test(norm)) {
+  if (/(tien co lech|so du co lech|lech tien|kiem tra thu chi|vi co lech|sao ke co lech|kiem tra ngan hang|ra soat ngan hang)/.test(norm) && !/(tat ca|toan bo|moi thu|\bkho\b|tai san)/.test(norm)) {
     return { kind: 'money_reconcile', runProactiveReview: true, groups: ['treasury_bank', 'einvoices'], verifyWalletBalance: true, periodPreset };
+  }
+
+  // Domain-scoped audit intents for all remaining Vico review groups (when user asks specifically for 1 module, not broad review)
+  const isBroadPhrase = /(tat ca|toan bo|moi thu|check het|ra soat het|kiem tra het|con gi chua lam|con thieu|co gi sai)/.test(norm);
+  if (!isBroadPhrase) {
+    const domainRules = [
+      { kind: 'einvoice_audit', groups: ['einvoices'], re: /(kiem tra hoa don|ra soat hoa don|hoa don dien tu|hoa don thieu|hoa don loi|xem hoa don)/ },
+      { kind: 'tax_audit', groups: ['tax_gl'], re: /(kiem tra thue|ra soat thue|to khai thue|so cai|khoa ky|kiem tra so sach|thue gtgt|thue tndn)/ },
+      { kind: 'procurement_audit', groups: ['procurement'], re: /(kiem tra mua hang|ra soat mua hang|de nghi mua sam|don mua hang|hoa don dau vao|mua hang)/ },
+      { kind: 'crm_audit', groups: ['crm'], re: /(kiem tra crm|ra soat crm|\bcrm\b|co hoi ban hang|khach hang tiem nang|bao gia)/ },
+      { kind: 'sales_audit', groups: ['sales'], re: /(kiem tra ban hang|ra soat ban hang|don ban hang|doanh thu ban hang|ban hang)/ },
+      { kind: 'debt_audit', groups: ['debt'], re: /(kiem tra cong no|ra soat cong no|cong no qua han|phai thu|phai tra|no qua han)/ },
+      { kind: 'payroll_audit', groups: ['payroll_insurance'], re: /(kiem tra luong|ra soat luong|bang luong|bao hiem xa hoi|bhxh|chot luong)/ },
+      { kind: 'hr_audit', groups: ['hr_contracts'], re: /(kiem tra nhan su|ra soat nhan su|hop dong lao dong|hop dong sap het han|nhan su)/ },
+      { kind: 'attendance_audit', groups: ['attendance'], re: /(kiem tra cham cong|ra soat cham cong|don nghi phep|lam them gio|cham cong|tang ca)/ },
+      { kind: 'tasks_audit', groups: ['tasks_projects'], re: /(kiem tra cong viec|ra soat cong viec|cong viec tre han|du an tre|ticket qua han|sla)/ },
+      { kind: 'approvals_audit', groups: ['approvals'], re: /(kiem tra phe duyet|ra soat phe duyet|de xuat cho duyet|quy trinh cho duyet|phe duyet)/ },
+      { kind: 'office_audit', groups: ['office_admin'], re: /(kiem tra van ban|ra soat van ban|van ban cho ky|phong hop|sao luu|backup)/ },
+    ];
+    for (const dr of domainRules) {
+      if (dr.re.test(norm)) {
+        return { kind: dr.kind, runProactiveReview: true, groups: dr.groups, periodPreset };
+      }
+    }
   }
 
   // Urgent today ("việc gấp hôm nay")
@@ -3230,9 +3297,9 @@ export function classifyVicoIntent(userText = '', sessionState = null) {
     };
   }
 
-  // Follow-up "tất cả cho tôi" / "làm cho tôi toàn bộ đi" / "tiếp đi"
-  if (/^(tat ca|tat ca cho toi|lam (cho|co) toi toan bo|lam het|xu ly het|xu ly luon|tiep|tiep di|kiem tra het|check het|ra soat het|toan bo di)\b/.test(norm)) {
-    const isActionRequest = /(lam (cho|co) toi|lam het|xu ly het|xu ly luon)/.test(norm);
+  // Follow-up "tất cả cho tôi" / "làm cho tôi toàn bộ đi" / "làm hết đi" / "ghi sổ hết đi" / "chuyển tiền hết đi" / "ký hết đi"
+  if (/^(tat ca|tat ca cho toi|lam (cho|co) toi toan bo|lam het|xu ly het|xu ly luon|ghi so het|chuyen tien het|ky het|xoa het|tiep|tiep di|kiem tra het|check het|ra soat het|toan bo di)\b/.test(norm)) {
+    const isActionRequest = /(lam (cho|co) toi|lam het|xu ly het|xu ly luon|ghi so het|chuyen tien het|ky het|xoa het)/.test(norm);
     return {
       kind: isActionRequest ? 'followup_deep_plan' : 'followup_all',
       runProactiveReview: true,

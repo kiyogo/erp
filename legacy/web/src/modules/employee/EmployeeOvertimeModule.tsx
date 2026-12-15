@@ -14,6 +14,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
+import { ProjectSelect } from '../finance/FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob } from '../../utils/fileExporter';
@@ -295,19 +296,19 @@ export const EmployeeOvertimeModule: React.FC = () => {
           <Form.Item name="hours" label="Số giờ làm thêm dự kiến" rules={[{ required: true }]}>
             <Input type="number" min="0.5" step="0.5" placeholder="Ví dụ: 2.5 hoặc 4" />
           </Form.Item>
-          <Form.Item name="multiplier" label="Loại ngày làm thêm & Hệ số tính lương" rules={[{ required: true }]}>
+          <Form.Item name="multiplier" label="Loại ngày làm thêm và Hệ số tính lương" rules={[{ required: true }]}>
             <Select
               options={[
                 { label: 'Làm thêm ngày thường', value: 1.5 },
-                { label: 'Làm thêm ngày nghỉ hàng tuần / Thứ 7 & CN', value: 2 },
+                { label: 'Làm thêm ngày nghỉ hàng tuần (Thứ 7, CN)', value: 2 },
                 { label: 'Làm thêm ngày Lễ, Tết có hưởng lương', value: 3 },
               ]}
             />
           </Form.Item>
-          <Form.Item name="project" label="Dự án / Hạng mục phát triển" rules={[{ required: true }]}>
-            <Input placeholder="Ví dụ: Triển khai Core Banking Q3/2026..." />
+          <Form.Item name="project" label="Dự án hoặc hạng mục phát triển" rules={[{ required: true, message: 'Chọn dự án thực hiện' }]}>
+            <ProjectSelect placeholder="Chọn dự án liên quan" />
           </Form.Item>
-          <Form.Item name="reason" label="Nội dung công việc & Mục tiêu OT" rules={[{ required: true }]}>
+          <Form.Item name="reason" label="Nội dung công việc và mục tiêu OT" rules={[{ required: true }]}>
             <Input.TextArea rows={3} placeholder="Mô tả công việc cần xử lý gấp trong ca OT..." />
           </Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>

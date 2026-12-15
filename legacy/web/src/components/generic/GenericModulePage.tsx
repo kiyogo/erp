@@ -126,14 +126,16 @@ import { TasksModule } from '../../modules/plans/TasksModule';
 import { StrategicRoadmapModule } from '../../modules/plans/StrategicRoadmapModule';
 
 // Documents & Files
-import { DocumentsModule as DocumentOverviewModule, DocumentsModule } from '../../modules/documents/DocumentsModule';
+import { DocumentOverviewModule } from '../../modules/documents/DocumentOverviewModule';
+import { DocumentsModule } from '../../modules/documents/DocumentsModule';
 import { DocumentNotesModule } from '../../modules/documents/DocumentNotesModule';
 import { DocumentArchivesModule } from '../../modules/documents/DocumentArchivesModule';
 import { DocumentSettingsModule } from '../../modules/documents/DocumentSettingsModule';
 import { ContractTemplatesModule } from '../../modules/documents/ContractTemplatesModule';
 
 // Workflows & Approvals
-import { WorkflowsModule, WorkflowsModule as WorkflowOverviewModule } from '../../modules/workflows/WorkflowsModule';
+import { WorkflowOverviewModule } from '../../modules/workflows/WorkflowOverviewModule';
+import { WorkflowsModule } from '../../modules/workflows/WorkflowsModule';
 import { WorkflowRequestsModule } from '../../modules/workflows/WorkflowRequestsModule';
 import { WorkflowHistoryModule } from '../../modules/workflows/WorkflowHistoryModule';
 import { WorkflowSettingsModule } from '../../modules/workflows/WorkflowSettingsModule';
@@ -380,6 +382,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/finance/cash/flow') return <CashFlowModule />;
   if (p === '/finance/cash/settings') return <CashSettingsModule />;
   if (p === '/finance/cash/settings-group') return <Navigate to={`/admin/finance/cash/settings${searchHash}`} replace />;
+  if (p === '/finance/settings-group') return <Navigate to={`/admin/finance/general/ledger?tab=opening${location.hash}`} replace />;
   if (p === '/finance/cash/audit') return <CashCountModule />;
   if (p === '/finance/cash/petty') return <Navigate to="/admin/finance/cash/flow" replace />;
   if (p.startsWith('/finance/cash/loans')) return <LoansModule />;

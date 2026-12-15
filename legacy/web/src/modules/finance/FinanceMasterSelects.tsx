@@ -1467,9 +1467,27 @@ export const PartnerNameField: React.FC<PartnerNameFieldProps> = ({
   style,
 }) => {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
+  const [selectedName, setSelectedName] = useState<string | undefined>(undefined);
   const [walkInMode, setWalkInMode] = useState(false);
 
-  const effectiveContactValue = selectedId || value || undefined;
+  // Sync internal selectedId whenever parent form resets or switches records (Edit -> Create New / Edit A -> Edit B)
+  useEffect(() => {
+    const trimmed = safeTrim(value);
+    if (!trimmed) {
+      setSelectedId(undefined);
+      setSelectedName(undefined);
+      setWalkInMode(false);
+      return;
+    }
+    if (selectedName && trimmed !== selectedName && trimmed !== selectedId) {
+      setSelectedId(undefined);
+      setSelectedName(undefined);
+    }
+  }, [value, selectedId, selectedName]);
+
+  const effectiveContactValue = (selectedId && (!value || safeTrim(value) === selectedName || safeTrim(value) === selectedId))
+    ? selectedId
+    : (safeTrim(value) || undefined);
 
   if (allowWalkIn && walkInMode) {
     return (
@@ -1480,6 +1498,7 @@ export const PartnerNameField: React.FC<PartnerNameFieldProps> = ({
           placeholder={placeholder || 'Nhập tên khách lẻ hoặc đơn vị bên ngoài'}
           onChange={(e) => {
             setSelectedId(undefined);
+            setSelectedName(undefined);
             onChange?.(e.target.value, undefined);
             onSelectContact?.(undefined);
           }}
@@ -1513,13 +1532,15 @@ export const PartnerNameField: React.FC<PartnerNameFieldProps> = ({
           onChange={(nextId, contact) => {
             if (!nextId) {
               setSelectedId(undefined);
+              setSelectedName(undefined);
               onChange?.('', undefined);
               onSelectContact?.(undefined);
               return;
             }
             const canonical = contact ? resolveCanonicalEntityId(contact) : safeTrim(nextId);
-            setSelectedId(canonical);
             const name = contact ? safeTrim(contact.name) : safeTrim(nextId);
+            setSelectedId(canonical);
+            setSelectedName(name);
             onChange?.(name, contact);
             onSelectContact?.(contact);
           }}

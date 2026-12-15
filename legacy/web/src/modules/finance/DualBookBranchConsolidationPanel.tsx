@@ -36,15 +36,12 @@ export const DualBookBranchConsolidationPanel: React.FC = () => {
   const [allocSourceAcc, setAllocSourceAcc] = useState('6428');
   const [allocTargetAcc, setAllocTargetAcc] = useState('6427');
   const [allocPostGl, setAllocPostGl] = useState(true);
-  const [allocBranches, setAllocBranches] = useState<Array<{ id: string; branchCode: string; branchName: string; weight: number }>>([
-    { id: crypto.randomUUID(), branchCode: 'HQ', branchName: 'Trụ sở chính', weight: 60 },
-    { id: crypto.randomUUID(), branchCode: 'CN-01', branchName: 'Chi nhánh 1', weight: 40 },
-  ]);
+  const [allocBranches, setAllocBranches] = useState<Array<{ id: string; branchCode: string; branchName: string; weight: number }>>([]);
 
   const [elimModalOpen, setElimModalOpen] = useState(false);
   const [elimDate, setElimDate] = useState(todayIso);
-  const [elimFromBranch, setElimFromBranch] = useState('Trụ sở chính');
-  const [elimToBranch, setElimToBranch] = useState('Chi nhánh 1');
+  const [elimFromBranch, setElimFromBranch] = useState('');
+  const [elimToBranch, setElimToBranch] = useState('');
   const [elimAmount, setElimAmount] = useState(0);
   const [elimReason, setElimReason] = useState('');
   const [submitting, setSubmitting] = useState(false);

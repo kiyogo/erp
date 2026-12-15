@@ -402,27 +402,32 @@ try {
   });
   await delay(250);
 
-  // Open Draft Asset modal (if present) & cancel -> verify ZERO asset saved without confirmation!
-  let draftCanceledCleanly = true;
-  if (phase8UiCheck.hasTaoNhap) {
-    const beforeCount = (await apiJson(apiBase, '/collections/asset_items?limit=100', { token: adminToken, expected: 200 })).data.data?.length ?? 0;
-    await adminPage.evaluate(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Tạo nháp');
-      if (btn) btn.click();
-    });
-    await delay(350);
-    const draftVisible = await adminPage.evaluate(() => (document.body.innerText || '').includes('Tạo nháp thẻ tài sản từ chứng từ đối chiếu'));
-    assert.equal(draftVisible, true, 'Draft Asset modal must open');
-    await adminPage.screenshot({ path: '/tmp/kiyovn-phase8-vico-draft-modal.png', fullPage: false });
-    await adminPage.evaluate(() => {
-      const cancelBtn = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Hủy');
-      if (cancelBtn) cancelBtn.click();
-    });
-    await delay(250);
-    const afterCount = (await apiJson(apiBase, '/collections/asset_items?limit=100', { token: adminToken, expected: 200 })).data.data?.length ?? 0;
-    assert.equal(afterCount, beforeCount, 'Canceling Draft Asset modal MUST NOT create any asset record in DB');
-    draftCanceledCleanly = afterCount === beforeCount;
-  }
+  // Open Draft Asset modal (MANDATORY — missing button MUST FAIL test; use pagination.total, NOT limit=100 slice!)
+  assert.equal(phase8UiCheck.hasTaoNhap, true, 'P9-001: "Tạo nháp" button MUST be rendered for eligible internal asset candidate');
+  const beforeRes = await apiJson(apiBase, '/collections/asset_items?limit=100', { token: adminToken, expected: 200 });
+  const beforeTotal = Number(beforeRes.data?.pagination?.total);
+  assert.ok(Number.isFinite(beforeTotal), 'P9-001: pagination.total MUST be present on /collections/asset_items');
+  const clickedDraft = await adminPage.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Tạo nháp');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  assert.equal(clickedDraft, true, 'P9-001: Must click "Tạo nháp" button');
+  await delay(350);
+  const draftVisible = await adminPage.evaluate(() => (document.body.innerText || '').includes('Tạo nháp thẻ tài sản từ chứng từ đối chiếu'));
+  assert.equal(draftVisible, true, 'Draft Asset modal must open');
+  await adminPage.screenshot({ path: '/tmp/kiyovn-phase8-vico-draft-modal.png', fullPage: false });
+  await adminPage.evaluate(() => {
+    const cancelBtn = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Hủy');
+    if (cancelBtn) cancelBtn.click();
+  });
+  await delay(300);
+  const afterRes = await apiJson(apiBase, '/collections/asset_items?limit=100', { token: adminToken, expected: 200 });
+  const afterTotal = Number(afterRes.data?.pagination?.total);
+  assert.ok(Number.isFinite(afterTotal), 'P9-001: pagination.total MUST be present after cancel');
+  assert.equal(afterTotal, beforeTotal, 'Canceling Draft Asset modal MUST NOT create any asset record in DB');
+  const draftCanceledCleanly = afterTotal === beforeTotal;
 
   report.adminVicoDesktop = { chipsFound, cardCheck, phase8UiCheck, draftCanceledCleanly, pageErrors: adminPageErrors.length, http5xx: admin5xx.length };
 
@@ -451,9 +456,10 @@ try {
     textLen: (document.body.innerText || '').trim().length,
   }));
   assert.ok(mobileMetrics.textLen > 50, 'Mobile Vico page must render content cleanly');
+  assert.ok(mobileMetrics.scrollWidth - mobileMetrics.clientWidth <= 1, `P9-003: Mobile Vico page must not overflow horizontally (overflow=${mobileMetrics.scrollWidth - mobileMetrics.clientWidth}px)`);
   report.adminVicoMobile = mobileMetrics;
 
-  // Check CashTransactionsModule BankAccountSelect `+` button
+  // Check CashTransactionsModule BankAccountSelect `+` button (MANDATORY — no silent skip)
   await adminPage.setViewport({ width: 1440, height: 900 });
   await adminPage.goto(`${webBase}/admin/finance/cash/transactions`, { waitUntil: 'networkidle2' });
   await delay(800);
@@ -463,18 +469,17 @@ try {
     btn.click();
     return true;
   });
-  if (openedCashModal) {
-    await delay(500);
-    const hasBankPlus = await adminPage.evaluate(() => {
-      const modals = Array.from(document.querySelectorAll('.ant-modal')).filter((m) => m.getBoundingClientRect().width > 0);
-      const top = modals[modals.length - 1];
-      if (!top) return false;
-      const plusBtns = Array.from(top.querySelectorAll('button[aria-label*="thêm"], button[title*="Thêm"], button .anticon-plus'));
-      return plusBtns.length > 0;
-    });
-    assert.equal(hasBankPlus, true, 'CashTransactions modal must include BankAccountSelect + quick-create button');
-    report.adminCashBankSelectPlus = { openedCashModal, hasBankPlus };
-  }
+  assert.equal(openedCashModal, true, 'CashTransactions modal trigger button MUST exist and open');
+  await delay(500);
+  const hasBankPlus = await adminPage.evaluate(() => {
+    const modals = Array.from(document.querySelectorAll('.ant-modal')).filter((m) => m.getBoundingClientRect().width > 0);
+    const top = modals[modals.length - 1];
+    if (!top) return false;
+    const plusBtns = Array.from(top.querySelectorAll('button[aria-label*="thêm"], button[title*="Thêm"], button .anticon-plus'));
+    return plusBtns.length > 0;
+  });
+  assert.equal(hasBankPlus, true, 'CashTransactions modal must include BankAccountSelect + quick-create button');
+  report.adminCashBankSelectPlus = { openedCashModal, hasBankPlus };
 
   assert.equal(adminPageErrors.length, 0, `Admin page errors: ${adminPageErrors.join('; ')}`);
   assert.equal(admin5xx.length, 0, `Admin 5xx errors: ${admin5xx.join('; ')}`);

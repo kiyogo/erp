@@ -19,11 +19,12 @@ function addDaysIso(isoDate, days) {
 
 export function allocateBigInt(total, weights) {
   if (!Array.isArray(weights) || weights.length === 0) return [];
+  const totalBn = typeof total === 'bigint' ? total : BigInt(Math.round(Number(total || 0)));
   const pos = weights.map((w) => (BigInt(w) > 0n ? BigInt(w) : 0n));
   const sumW = pos.reduce((a, b) => a + b, 0n);
   if (sumW === 0n) return weights.map(() => 0n);
-  const sign = total < 0n ? -1n : 1n;
-  const absTotal = total < 0n ? -total : total;
+  const sign = totalBn < 0n ? -1n : 1n;
+  const absTotal = totalBn < 0n ? -totalBn : totalBn;
   const base = [];
   const rems = [];
   let allocated = 0n;

@@ -13,7 +13,8 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Modal, Form, Input, Select, Button, message, Tag, Drawer } from '../../custom-ui';
+import { Modal, Form, Input, Select, DatePicker, Button, message, Tag, Drawer } from '../../custom-ui';
+import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { createStrategicOkr, strategicOkrExportRows, strategicOkrMetrics, strategicOkrStatus, updateStrategicOkrProgress } from './strategicRoadmapRules';
 
@@ -338,14 +339,23 @@ export const StrategicRoadmapModule: React.FC = () => {
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-            <Form.Item name="owner" label="Phụ trách" rules={[{ required: true, message: 'Nhập người phụ trách.' }]}>
+            <Form.Item name="ownerId" label="Phụ trách" rules={[{ required: true, message: 'Chọn người phụ trách.' }]}>
+              <EmployeeSelect
+                valueKey="id"
+                placeholder="Chọn người phụ trách"
+                onSelectEmployee={(emp) => {
+                  form.setFieldsValue({ owner: emp?.name || emp?.fullName || '' });
+                }}
+              />
+            </Form.Item>
+            <Form.Item name="owner" hidden>
               <Input />
             </Form.Item>
             <Form.Item name="progressPct" label="Tiến độ" rules={[{ required: true, message: 'Nhập tiến độ.' }]}>
               <Input type="number" min={0} max={100} />
             </Form.Item>
             <Form.Item name="deadline" label="Hạn chót" rules={[{ required: true, message: 'Chọn hạn chót.' }]}>
-              <Input type="date" />
+              <DatePicker style={{ width: '100%' }} placeholder="Chọn hạn chót" />
             </Form.Item>
           </div>
 
