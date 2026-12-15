@@ -669,7 +669,19 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
 
   const [disburseTarget, setDisburseTarget] = useState<PayrollRecord | null>(null);
   const [disburseRefInput, setDisburseRefInput] = useState('');
+  const [disburseAmountInput, setDisburseAmountInput] = useState('');
+  const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
   const [disbursingRow, setDisbursingRow] = useState(false);
+
+  const getPayrollPaidAmount = (record: PayrollRecord) => Math.max(0, Math.round(Number((record as any).paidAmount || 0)));
+  const getPayrollRemainingAmount = (record: PayrollRecord) => {
+    const rawRem = (record as any).remainingAmount;
+    if (rawRem !== undefined && rawRem !== null && Number.isFinite(Number(rawRem))) {
+      return Math.max(0, Math.round(Number(rawRem)));
+    }
+    if (record.status === 'Đã chi trả') return 0;
+    return Math.max(0, Math.round(Number(record.netSalary || 0) - getPayrollPaidAmount(record)));
+  };
 
   const totalPeriodPit = periodData.reduce((sum, item) => sum + (Number(item.taxDeduction) || 0), 0);
 
@@ -781,42 +793,66 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
     finally { setPostingLedger(false); }
   };
 
-  const executePayOut = async (record: PayrollRecord, accountId: string, settlementReference: string) => {
-    await payrollLedgerApi.disburse(record.key, { sourceAccountId: accountId, paymentDate, settlementReference });
+  const executePayOut = async (record: PayrollRecord, accountId: string, settlementReference: string, amount?: number) => {
+    const remaining = getPayrollRemainingAmount(record);
+    const payAmount = amount !== undefined && Number.isFinite(amount) ? Math.round(amount) : remaining;
+    if (!Number.isSafeInteger(payAmount) || payAmount <= 0) {
+      throw new Error('Số tiền chi đợt này phải là số nguyên dương.');
+    }
+    if (payAmount > remaining) {
+      throw new Error(`Số tiền chi (${payAmount.toLocaleString('vi-VN')} ₫) vượt số còn phải trả (${remaining.toLocaleString('vi-VN')} ₫).`);
+    }
+    const res = await payrollLedgerApi.disburse(record.key, { sourceAccountId: accountId, paymentDate, settlementReference, amount: payAmount });
+    const updatedStatus = String((res.data?.payroll as any)?.status || '');
     const refreshed = await dataService.refreshGenericData('payroll');
     setData(refreshed as PayrollRecord[]);
-    setPaymentRows((rows) => rows.filter((row) => row.key !== record.key));
+    setPaymentRows((rows) => {
+      if (updatedStatus === 'Đã chi trả') return rows.filter((row) => row.key !== record.key);
+      const updated = (refreshed as PayrollRecord[]).find((row) => row.key === record.key);
+      return updated ? rows.map((row) => (row.key === record.key ? updated : row)) : rows;
+    });
     setPaymentReferences((references) => { const next = { ...references }; delete next[record.key]; return next; });
+    setPaymentAmounts((amounts) => { const next = { ...amounts }; delete next[record.key]; return next; });
     await dataService.refreshGenericData('finance_general_ledger').catch(() => {
       message.warning('Đã chi lương nhưng chưa tải lại được Sổ Cái.');
     });
     const accounts = (await financePaymentAccountsApi.getAccounts()).data.accounts;
     setPaymentAccounts(accounts);
-    message.success(`Đã lập phiếu chi và ghi Sổ Cái cho ${record.employeeName}.`);
+    message.success(`Đã lập phiếu chi ${payAmount.toLocaleString('vi-VN')} ₫ và ghi Sổ Cái cho ${record.employeeName}.`);
   };
 
   const handlePayOut = (record: PayrollRecord) => {
+    const remaining = getPayrollRemainingAmount(record);
+    if (remaining <= 0) { message.info('Phiếu lương này đã chi trả đủ.'); return; }
     const source = availablePaymentAccounts.find((account) => account.key === paymentAccountId);
     if (isDisburse && !source) { message.error('Chọn lại tài khoản đúng phương thức thanh toán.'); return; }
     const settlementReference = (paymentReferences[record.key] || '').trim();
-    if (!source || settlementReference.length < 3) {
+    const rawRowAmount = (paymentAmounts[record.key] || '').trim();
+    const rowAmount = rawRowAmount ? Number(rawRowAmount) : remaining;
+    if (!isDisburse || !source || settlementReference.length < 3) {
       if (!source) setPaymentAccountId('');
-      setDisburseRefInput(settlementReference || `CL-${record.employeeCode}-${selectedMonth.replace('/', '')}`);
+      const trancheIndex = Array.isArray((record as any).disbursements) ? (record as any).disbursements.length + 1 : 1;
+      setDisburseRefInput(settlementReference || `CL-${record.employeeCode}-${selectedMonth.replace('/', '')}-D${trancheIndex}`);
+      setDisburseAmountInput(String(remaining));
       setDisburseTarget(record);
       return;
     }
     if (!paymentDate) { message.error('Chọn ngày chi lương.'); return; }
-    if (source.balance < record.netSalary) { message.error(`Số dư ${source.name} không đủ chi lương.`); return; }
+    if (!Number.isSafeInteger(rowAmount) || rowAmount <= 0 || rowAmount > remaining) {
+      message.error(`Nhập số tiền chi hợp lệ (tối đa ${remaining.toLocaleString('vi-VN')} ₫).`);
+      return;
+    }
+    if (source.balance < rowAmount) { message.error(`Số dư ${source.name} không đủ chi lương.`); return; }
     Modal.confirm({
       title: `Ghi nhận đã chi lương cho ${record.employeeName}?`,
-      content: `Xác nhận chỉ sau khi đã thực hiện giao dịch ${(Number(record.netSalary) || 0).toLocaleString('vi-VN')} ₫ từ ${source.name}. Hệ thống sẽ lập phiếu chi, cập nhật số dư và ghi bút toán Nợ TK 334, Có ${source.source === 'petty' ? 'TK 111' : 'TK 112'} theo mã ${settlementReference}.`,
+      content: `Xác nhận chỉ sau khi đã thực hiện giao dịch ${rowAmount.toLocaleString('vi-VN')} ₫ từ ${source.name}. Hệ thống sẽ lập phiếu chi, cập nhật số dư và ghi bút toán Nợ TK 334, Có ${source.source === 'petty' ? 'TK 111' : 'TK 112'} theo mã ${settlementReference}.`,
       okText: 'Đã thực hiện giao dịch',
       cancelText: 'Hủy',
       onOk: async () => {
         try {
-          await executePayOut(record, source.key, settlementReference);
+          await executePayOut(record, source.key, settlementReference, rowAmount);
         } catch (error: any) {
-          message.error(error?.response?.data?.message || 'Không thể ghi nhận nghiệp vụ chi lương.');
+          message.error(error?.response?.data?.message || error?.message || 'Không thể ghi nhận nghiệp vụ chi lương.');
           throw error;
         }
       },
@@ -1122,7 +1158,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
               options={availablePaymentAccounts.map((account) => ({ value: account.key, label: `${account.name} · Số dư ${(Number(account.balance) || 0).toLocaleString('vi-VN')} ₫` }))}
               placeholder={loadingPaymentAccounts ? 'Đang tải tài khoản...' : 'Chọn tài khoản chi'} /></label>
             <label>Ngày trả lương<Input type="date" value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} /></label>
-            <Button type="primary" onClick={() => setPaymentRows(periodData.filter((row) => row.status === 'Chưa chi trả'))}>Lấy dữ liệu</Button>
+            <Button type="primary" onClick={() => setPaymentRows(periodData.filter((row) => getPayrollRemainingAmount(row) > 0 && row.status !== 'Đã chi trả'))}>Lấy dữ liệu</Button>
           </div>
           <div>Thông tin trả lương</div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -1146,23 +1182,26 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
                 { title: 'Mã NV', dataIndex: 'employeeCode', key: 'employeeCode', render: (c: string) => <span>{c}</span> },
                 { title: 'Tên nhân viên', dataIndex: 'employeeName', key: 'employeeName' },
                 { title: 'Đơn vị', dataIndex: 'department', key: 'department' },
-                { title: 'Số còn phải trả', dataIndex: 'netSalary', key: 'remaining', render: (v: number) => `${(Number(v) || 0).toLocaleString('vi-VN')} ₫` },
-                { title: 'Số trả', dataIndex: 'netSalary', key: 'payAmount', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+                { title: 'Số còn phải trả', key: 'remaining', render: (_: any, r: PayrollRecord) => `${getPayrollRemainingAmount(r).toLocaleString('vi-VN')} ₫` },
+                { title: 'Số trả đợt này', key: 'payAmount', render: (_: any, r: PayrollRecord) => <Input type="number" min={1} max={getPayrollRemainingAmount(r)} value={paymentAmounts[r.key] ?? String(getPayrollRemainingAmount(r))} onChange={(event: any) => setPaymentAmounts((amounts) => ({ ...amounts, [r.key]: event.target.value }))} /> },
                 { title: 'Số tài khoản', key: 'account', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.accountNumber || '-' },
                 { title: 'Tên ngân hàng', key: 'bank', render: (_: any, r: PayrollRecord) => getEmployeeBankAccount(r)?.bankName || '-' },
                 { title: 'Mã giao dịch hoặc số chứng từ', key: 'reference', render: (_: any, r: PayrollRecord) => <Input value={paymentReferences[r.key] || ''} onChange={(event: any) => setPaymentReferences((references) => ({ ...references, [r.key]: event.target.value }))} placeholder="Nhập mã giao dịch hoặc số phiếu chi" /> },
                 {
                   title: 'Thao tác',
                   key: 'act',
-                  render: (_: any, r: PayrollRecord) => (
-                    <Button type="primary" disabled={r.status !== 'Chưa chi trả' || !paymentAccountId || (paymentReferences[r.key] || '').trim().length < 3} onClick={() => handlePayOut(r)} style={r.status === 'Chưa chi trả' ? { backgroundColor: '#009688', borderColor: '#009688' } : {}}>
-                      {r.status === 'Chưa chi trả' ? 'Ghi nhận chi' : 'Chờ duyệt'}
-                    </Button>
-                  ),
+                  render: (_: any, r: PayrollRecord) => {
+                    const canPay = (r.status === 'Chưa chi trả' || r.status === 'Chi trả một phần') && getPayrollRemainingAmount(r) > 0;
+                    return (
+                      <Button type="primary" disabled={!canPay || !paymentAccountId || (paymentReferences[r.key] || '').trim().length < 3} onClick={() => handlePayOut(r)} style={canPay ? { backgroundColor: '#009688', borderColor: '#009688' } : {}}>
+                        {canPay ? 'Ghi nhận chi' : 'Chờ duyệt'}
+                      </Button>
+                    );
+                  },
                 },
               ]}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 28, padding: '10px 12px' }}><span>Tổng</span><span>Số còn phải trả: {(Number(paymentRows.reduce((sum, row) => sum + row.netSalary, 0)) || 0).toLocaleString('vi-VN')} ₫</span><span>Số trả: {(Number(paymentRows.reduce((sum, row) => sum + row.netSalary, 0)) || 0).toLocaleString('vi-VN')} ₫</span></div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 28, padding: '10px 12px' }}><span>Tổng</span><span>Số còn phải trả: {(Number(paymentRows.reduce((sum, row) => sum + getPayrollRemainingAmount(row), 0)) || 0).toLocaleString('vi-VN')} ₫</span><span>Số trả đợt này: {(Number(paymentRows.reduce((sum, row) => sum + (Number(paymentAmounts[row.key]) || getPayrollRemainingAmount(row)), 0)) || 0).toLocaleString('vi-VN')} ₫</span></div>
           </div>
         </div>
       )}
@@ -1396,11 +1435,22 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
                   title: 'Thực lĩnh',
                   dataIndex: 'netSalary',
                   key: 'netSalary',
-                  render: (val: number) => (
-                    <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
-                      {(Number(val) || 0).toLocaleString('vi-VN')} ₫
-                    </span>
-                  ),
+                  render: (val: number, record: PayrollRecord) => {
+                    const paid = getPayrollPaidAmount(record);
+                    const rem = getPayrollRemainingAmount(record);
+                    return (
+                      <div>
+                        <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
+                          {(Number(val) || 0).toLocaleString('vi-VN')} ₫
+                        </div>
+                        {paid > 0 && (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
+                            Đã chi: {paid.toLocaleString('vi-VN')} ₫ · Còn lại: {rem.toLocaleString('vi-VN')} ₫
+                          </div>
+                        )}
+                      </div>
+                    );
+                  },
                 },
                 {
                   title: 'Trạng thái',
@@ -1522,12 +1572,18 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
           if (!disburseTarget || disbursingRow) return;
           if (!paymentAccounts.some(a => a.key === paymentAccountId && a.status === 'Đang hoạt động')) { message.error('Chọn tài khoản chi.'); return; }
           if (disburseRefInput.trim().length < 3) { message.error('Nhập mã chứng từ chi tối thiểu 3 ký tự.'); return; }
+          const parsedAmount = Number(disburseAmountInput);
+          const remaining = getPayrollRemainingAmount(disburseTarget);
+          if (!Number.isSafeInteger(parsedAmount) || parsedAmount <= 0 || parsedAmount > remaining) {
+            message.error(`Nhập số tiền chi hợp lệ (tối đa ${remaining.toLocaleString('vi-VN')} ₫).`);
+            return;
+          }
           setDisbursingRow(true);
           try {
-            await executePayOut(disburseTarget, paymentAccountId, disburseRefInput.trim());
+            await executePayOut(disburseTarget, paymentAccountId, disburseRefInput.trim(), parsedAmount);
             setDisburseTarget(null);
           } catch (err: any) {
-            message.error(err?.response?.data?.message || 'Không thể chi lương.');
+            message.error(err?.response?.data?.message || err?.message || 'Không thể chi lương.');
           } finally {
             setDisbursingRow(false);
           }
@@ -1537,7 +1593,19 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
       >
         {disburseTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>Số tiền thực lĩnh: {(Number(disburseTarget.netSalary) || 0).toLocaleString('vi-VN')} ₫</div>
+            <div>Số tiền thực lĩnh: {(Number(disburseTarget.netSalary) || 0).toLocaleString('vi-VN')} ₫ · Đã chi: {getPayrollPaidAmount(disburseTarget).toLocaleString('vi-VN')} ₫ · Còn phải trả: {getPayrollRemainingAmount(disburseTarget).toLocaleString('vi-VN')} ₫</div>
+            <label>Số tiền chi đợt này (VNĐ)
+              <Input
+                type="number"
+                aria-label="Số tiền chi đợt này"
+                min={1}
+                max={getPayrollRemainingAmount(disburseTarget)}
+                style={{ marginTop: 4 }}
+                value={disburseAmountInput}
+                onChange={(e: any) => setDisburseAmountInput(e.target.value)}
+                placeholder="Nhập số tiền chi đợt này"
+              />
+            </label>
             <label>Tài khoản chi lương
               <Select
                 style={{ width: '100%', marginTop: 4 }}
@@ -1553,7 +1621,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
               <Input type="date" style={{ marginTop: 4 }} value={paymentDate} onChange={(e: any) => setPaymentDate(e.target.value)} />
             </label>
             <label>Số chứng từ hoặc mã giao dịch chi
-              <Input style={{ marginTop: 4 }} value={disburseRefInput} onChange={(e: any) => setDisburseRefInput(e.target.value)} placeholder="Ví dụ: UNC-LUONG-001" />
+              <Input aria-label="Số chứng từ chi lương" style={{ marginTop: 4 }} value={disburseRefInput} onChange={(e: any) => setDisburseRefInput(e.target.value)} placeholder="Ví dụ: UNC-LUONG-001" />
             </label>
           </div>
         )}
