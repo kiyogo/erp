@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useLocation } from 'react-router-dom';
 import {
   BarChartOutlined,
@@ -1106,6 +1107,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="tasks" /></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 16 }}>
         {[['Tổng nhiệm vụ', `${summary.total} nhiệm vụ`, '#009688'], ['Đang thực hiện', `${summary.inProgress} nhiệm vụ`, '#2563EB'], ['Chờ nghiệm thu', `${summary.waitingReview} nhiệm vụ`, '#D97706'], ['Đang quá hạn', `${summary.overdue} nhiệm vụ`, summary.overdue ? '#DC2626' : '#16A34A']].map(([label, value, color]) => <div key={label} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{label}</div><div style={{ color, fontSize: 22, marginTop: 5 }}>{value}</div></div>)}
       </div>

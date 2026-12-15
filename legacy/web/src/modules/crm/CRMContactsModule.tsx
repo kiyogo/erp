@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { CoaAccountSelect } from '../finance/FinanceMasterSelects';
 import {
   ApartmentOutlined,
@@ -410,6 +411,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
   return (
     <div style={{ padding: onCreateDialogClose ? 0 : '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       {!onCreateDialogClose && <>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="crm" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>{pageTitle}</h1>

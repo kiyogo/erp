@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useNavigate } from 'react-router-dom';
 import {
   PlusOutlined,
@@ -679,6 +680,7 @@ export const EmployeesModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="hr" /></div>
       {/* 4 KPI Metric Cards Top Header */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '14px 18px' }}>

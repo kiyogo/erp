@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import {
   CheckOutlined,
   CheckCircleOutlined,
@@ -142,6 +143,7 @@ export const ProposalsModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="proposals" /></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 16 }}>
         {[
           ['Tổng kiến nghị nhận được', `${summary.total} hồ sơ`, '#009688'],

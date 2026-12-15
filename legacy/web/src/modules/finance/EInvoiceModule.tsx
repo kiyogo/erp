@@ -1941,7 +1941,7 @@ export const EInvoiceModule: React.FC = () => {
                         Cập nhật tên hàng hóa bản nháp
                       </Button>
                     )}
-                    <Button onClick={() => navigate('/admin/finance/cash-settings')}>
+                    <Button onClick={() => navigate('/admin/finance/cash/settings?tab=shops')}>
                       Cấu hình Nguồn thu và Mặt hàng
                     </Button>
                   </div>

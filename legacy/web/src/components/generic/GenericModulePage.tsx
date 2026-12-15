@@ -381,6 +381,7 @@ export const GenericModulePage: React.FC = () => {
   if (p === '/finance/analysis') return <FinanceAnalysisModule />;
   if (p === '/finance/cash/flow') return <CashFlowModule />;
   if (p === '/finance/cash/settings') return <CashSettingsModule />;
+  if (p === '/finance/cash-settings') return <Navigate to={`/admin/finance/cash/settings?tab=shops${location.hash || ''}`} replace />;
   if (p === '/finance/cash/settings-group') return <Navigate to={`/admin/finance/cash/settings${searchHash}`} replace />;
   if (p === '/finance/settings-group') return <Navigate to={`/admin/finance/general/ledger?tab=opening${location.hash}`} replace />;
   if (p === '/finance/cash/audit') return <CashCountModule />;

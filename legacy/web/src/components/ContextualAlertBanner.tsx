@@ -33,9 +33,15 @@ const MODULE_LABELS: Record<string, string> = {
   assets: 'Tài sản cố định',
   ledger: 'Sổ cái tổng hợp',
   tax: 'Thuế',
+  hr: 'Nhân sự',
+  attendance: 'Chấm công',
   payroll: 'Tiền lương',
   insurance: 'Bảo hiểm xã hội',
   contracts: 'Hợp đồng',
+  crm: 'Khách hàng và Đối tác',
+  tasks: 'Công việc',
+  proposals: 'Tờ trình và Đề xuất',
+  documents: 'Tài liệu',
 };
 
 export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({

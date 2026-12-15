@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import {
   ClockCircleOutlined,
   ReloadOutlined,
@@ -408,6 +409,7 @@ export const AttendanceOverviewModule: React.FC = () => {
 
   return (
     <div className="kiyovn-overview-page">
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="attendance" /></div>
       <div className="kiyovn-overview-header">
         <div>
           <h1 className="kiyovn-overview-title">Tổng quan chấm công</h1>
