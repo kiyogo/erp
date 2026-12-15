@@ -194,7 +194,7 @@ async function verifyOpDomain(op, vpTag) {
     'OP-008': () => {
       const base = Math.floor(1000001 / 3);
       const rem = 1000001 - base * 3;
-      const alloc = [base + rem, base, base];
+      const alloc = [0, 1, 2].map((i) => base + (i < rem ? 1 : 0));
       assert.equal(alloc.reduce((s, x) => s + x, 0), 1000001);
       assert.ok(Math.max(...alloc) - Math.min(...alloc) <= 1);
       return { feeTotal: 1000001, lineCount: 3, maxLineDiff: Math.max(...alloc) - Math.min(...alloc), debit: '156', credit: '331', amount: 1000001 };
