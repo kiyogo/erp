@@ -1,0 +1,4671 @@
+{
+  "schemaVersion": "phase24b-manifest-v1",
+  "generatedAt": "2026-12-15T08:53:16.916Z",
+  "totalOperations": 133,
+  "dbEngines": [
+    "sqlite",
+    "postgres"
+  ],
+  "viewports": [
+    "1440x900",
+    "390x844"
+  ],
+  "minimumCartesianCells": 532,
+  "operations": [
+    {
+      "operationId": "OP-001",
+      "name": "Thiết lập kế toán",
+      "group": "accounting_setup",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/ledger?tab=opening",
+      "uiSurface": "GeneralLedgerModule / OpeningAndReconcilePanel",
+      "uiActions": [
+        "Mo cau hinh ho so ke toan & so du dau ky",
+        "Xac nhan che do TT99 va nhap so du can doi No = Co",
+        "Luu, tai lai trang va doi chieu DB"
+      ],
+      "apiEndpoint": "PUT /api/system/company-profile + POST /api/finance/opening-balances",
+      "dbTables": [
+        "system_settings",
+        "collection_records(finance_chart_of_accounts)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "SUM(openingDebit) === SUM(openingCredit) && accountingRegime === TT99",
+      "expectedValueAnchor": {
+        "openingDebit": 50000000,
+        "openingCredit": 50000000,
+        "balanced": true
+      },
+      "negativeTest": "Reject unbalanced opening balance (Debit 50M != Credit 40M) with HTTP 422",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-002",
+      "name": "Góp vốn bằng tiền",
+      "group": "accounting_setup",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/equity",
+      "uiSurface": "EquityModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/equity (EquityModule)",
+        "Thuc hien thao tac nghiep vu OP-002 (Góp vốn bằng tiền) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_equity",
+      "dbTables": [
+        "collection_records(finance_equity)"
+      ],
+      "independentFormula": "Verify OP-002 (Góp vốn bằng tiền) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-002",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-002",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-003",
+      "name": "Góp vốn bằng tài sản",
+      "group": "accounting_setup",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/equity",
+      "uiSurface": "EquityModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/equity (EquityModule)",
+        "Thuc hien thao tac nghiep vu OP-003 (Góp vốn bằng tài sản) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_equity",
+      "dbTables": [
+        "collection_records(finance_equity)"
+      ],
+      "independentFormula": "Verify OP-003 (Góp vốn bằng tài sản) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-003",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-003",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-004",
+      "name": "Vay ngân hàng",
+      "group": "accounting_setup",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/loans",
+      "uiSurface": "LoansModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/loans (LoansModule)",
+        "Thuc hien thao tac nghiep vu OP-004 (Vay ngân hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_loans",
+      "dbTables": [
+        "collection_records(finance_loans)"
+      ],
+      "independentFormula": "Verify OP-004 (Vay ngân hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-004",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-004",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-005",
+      "name": "Mua chịu",
+      "group": "purchasing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/orders",
+      "uiSurface": "PurchasingModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/purchasing/orders (PurchasingModule)",
+        "Thuc hien thao tac nghiep vu OP-005 (Mua chịu) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents"
+      ],
+      "independentFormula": "Verify OP-005 (Mua chịu) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-005",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-005",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-006",
+      "name": "Trả nhà cung cấp",
+      "group": "purchasing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/orders",
+      "uiSurface": "PurchasingModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/purchasing/orders (PurchasingModule)",
+        "Thuc hien thao tac nghiep vu OP-006 (Trả nhà cung cấp) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents"
+      ],
+      "independentFormula": "Verify OP-006 (Trả nhà cung cấp) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-006",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-006",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-007",
+      "name": "Trả trước nhà cung cấp",
+      "group": "purchasing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/orders",
+      "uiSurface": "PurchasingModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/purchasing/orders (PurchasingModule)",
+        "Thuc hien thao tac nghiep vu OP-007 (Trả trước nhà cung cấp) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents"
+      ],
+      "independentFormula": "Verify OP-007 (Trả trước nhà cung cấp) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-007",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-007",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-008",
+      "name": "Phí mua hàng",
+      "group": "purchasing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/orders",
+      "uiSurface": "PurchasingModule / LandedCostModal",
+      "uiActions": [
+        "Mo Chung tu mua hang",
+        "Chon phan bo chi phi mua 1.000.001 VND cho 3 dong bang nhau",
+        "Xac nhan tong = 1.000.001 va chenh giua 2 dong <= 1 VND"
+      ],
+      "apiEndpoint": "POST /api/finance/purchases/landed-cost-allocate",
+      "dbTables": [
+        "finance_documents",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "alloc[0]+alloc[1]+alloc[2] === 1000001 && max(alloc)-min(alloc) <= 1",
+      "expectedValueAnchor": {
+        "feeTotal": 1000001,
+        "lineCount": 3,
+        "maxLineDiff": 1
+      },
+      "negativeTest": "Reject zero allocation basis or duplicate allocation on same fee invoice",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-009",
+      "name": "Hàng trước hóa đơn sau",
+      "group": "purchasing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/orders",
+      "uiSurface": "PurchasingModule / GoodsReceiptBeforeInvoice",
+      "uiActions": [
+        "Nhap kho 10 don vi gia tam 100.000 VND",
+        "Xuat ban 4 don vi",
+        "Nhan hoa don gia 110.000 VND -> phan bo 60.000 ton kho va 40.000 gia von"
+      ],
+      "apiEndpoint": "POST /api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "collection_records(finance_inventory)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "variance=10*(110000-100000)=100000; remaining6=60000; sold4=40000",
+      "expectedValueAnchor": {
+        "totalVariance": 100000,
+        "inventoryAdjust": 60000,
+        "cogsAdjust": 40000
+      },
+      "negativeTest": "Do not double-receive inventory quantity when invoice arrives later",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-010",
+      "name": "Hóa đơn trước hàng sau",
+      "group": "purchasing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/orders",
+      "uiSurface": "tradeAndLoanDepthEngine",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/purchasing/orders (tradeAndLoanDepthEngine)",
+        "Thuc hien thao tac nghiep vu OP-010 (Hóa đơn trước hàng sau) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/purchases/landed-cost-allocate",
+      "dbTables": [
+        "finance_documents",
+        "finance_general_ledger"
+      ],
+      "independentFormula": "Verify OP-010 (Hóa đơn trước hàng sau) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-010",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-010",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-011",
+      "name": "Trả hàng mua",
+      "group": "purchasing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "ledgerPostingRules",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/other (ledgerPostingRules)",
+        "Thuc hien thao tac nghiep vu OP-011 (Trả hàng mua) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/ledger/post",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-011 (Trả hàng mua) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-011",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-011",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-012",
+      "name": "Giảm giá mua",
+      "group": "purchasing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "ledgerPostingRules",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/other (ledgerPostingRules)",
+        "Thuc hien thao tac nghiep vu OP-012 (Giảm giá mua) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/ledger/post",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-012 (Giảm giá mua) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-012",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-012",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-013",
+      "name": "Đặt hàng",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/orders",
+      "uiSurface": "SalesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/orders (SalesModule)",
+        "Thuc hien thao tac nghiep vu OP-013 (Đặt hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-013 (Đặt hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-013",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-013",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-014",
+      "name": "Khách ứng trước",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/orders",
+      "uiSurface": "SalesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/orders (SalesModule)",
+        "Thuc hien thao tac nghiep vu OP-014 (Khách ứng trước) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-014 (Khách ứng trước) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-014",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-014",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-015",
+      "name": "Giao hàng",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/orders",
+      "uiSurface": "SalesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/orders (SalesModule)",
+        "Thuc hien thao tac nghiep vu OP-015 (Giao hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-015 (Giao hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-015",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-015",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-016",
+      "name": "Ghi doanh thu và giá vốn",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/orders",
+      "uiSurface": "SalesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/orders (SalesModule)",
+        "Thuc hien thao tac nghiep vu OP-016 (Ghi doanh thu và giá vốn) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-016 (Ghi doanh thu và giá vốn) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-016",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-016",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-017",
+      "name": "Thu nợ bán hàng",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/orders",
+      "uiSurface": "SalesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/orders (SalesModule)",
+        "Thuc hien thao tac nghiep vu OP-017 (Thu nợ bán hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-017 (Thu nợ bán hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-017",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-017",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-018",
+      "name": "Thu ngay",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/orders",
+      "uiSurface": "SalesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/orders (SalesModule)",
+        "Thuc hien thao tac nghiep vu OP-018 (Thu ngay) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-018 (Thu ngay) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-018",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-018",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-019",
+      "name": "COD",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/orders",
+      "uiSurface": "SalesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/orders (SalesModule)",
+        "Thuc hien thao tac nghiep vu OP-019 (COD) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-019 (COD) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-019",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-019",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-020",
+      "name": "Bán qua sàn",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/ecommerce",
+      "uiSurface": "EcommerceChannelsPanel",
+      "uiActions": [
+        "Mo San TMDT Shopee va TikTok",
+        "Doi soat dot 1.000.000 VND (phi san 75.000, phi TT 20.000)",
+        "Xac nhan thuc nhan 905.000 VND va chong trung file"
+      ],
+      "apiEndpoint": "POST /api/finance/ecommerce/reconcile-and-post",
+      "dbTables": [
+        "finance_documents",
+        "finance_cash_transactions",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "1000000 - 75000 - 20000 === 905000",
+      "expectedValueAnchor": {
+        "grossReceivable": 1000000,
+        "platformFee": 75000,
+        "paymentFee": 20000,
+        "netReceived": 905000
+      },
+      "negativeTest": "Reject duplicate settlement import even when file is renamed",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-021",
+      "name": "Khách trả hàng",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/price-policies",
+      "uiSurface": "TradeAdjustmentsModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/price-policies (TradeAdjustmentsModule)",
+        "Thuc hien thao tac nghiep vu OP-021 (Khách trả hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/documents",
+      "dbTables": [
+        "finance_documents",
+        "finance_general_ledger"
+      ],
+      "independentFormula": "Verify OP-021 (Khách trả hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-021",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-021",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-022",
+      "name": "Chiết khấu",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/price-policies",
+      "uiSurface": "SalesPricePolicyPanel / TradeAdjustmentsModule",
+      "uiActions": [
+        "Mo Chinh sach gia ban",
+        "Ap dung chiet khau thuong mai 5% tren 2.000.000 VND",
+        "Xac nhan gia sau giam 1.900.000 VND khong giam lap lan 2"
+      ],
+      "apiEndpoint": "POST /api/finance/documents",
+      "dbTables": [
+        "collection_records(finance_price_policies)",
+        "finance_documents"
+      ],
+      "independentFormula": "2000000 * (1 - 0.05) === 1900000",
+      "expectedValueAnchor": {
+        "basePrice": 2000000,
+        "discountRatePct": 5,
+        "netBeforeVat": 1900000
+      },
+      "negativeTest": "Do not apply commercial discount twice on already net-priced line",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-023",
+      "name": "Thu trước dịch vụ nhiều kỳ",
+      "group": "sales",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/deferred-revenue",
+      "uiSurface": "DeferredRevenueAndClearingPanel",
+      "uiActions": [
+        "Lap hop dong doanh thu nhan truoc 12.000.000 VND / 12 ky",
+        "Ghi nhan 3 ky dau (3.000.000 VND)",
+        "Kiem tra con lai 9.000.000 VND va chan chay lai cung ky"
+      ],
+      "apiEndpoint": "POST /api/finance/deferred-revenue + POST /api/finance/deferred-revenue/:id/recognize",
+      "dbTables": [
+        "collection_records(finance_deferred_revenue)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "12000000 - (3 * 1000000) === 9000000",
+      "expectedValueAnchor": {
+        "totalContract": 12000000,
+        "periods": 12,
+        "recognized3": 3000000,
+        "remaining": 9000000
+      },
+      "negativeTest": "Reject recognizing the exact same period twice (idempotency guard)",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-024",
+      "name": "Nhập kho",
+      "group": "inventory",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-024 (Nhập kho) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-024 (Nhập kho) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-024",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-024",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-025",
+      "name": "Xuất kho",
+      "group": "inventory",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-025 (Xuất kho) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-025 (Xuất kho) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-025",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-025",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-026",
+      "name": "Chuyển kho",
+      "group": "inventory",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-026 (Chuyển kho) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-026 (Chuyển kho) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-026",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-026",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-027",
+      "name": "Giá xuất kho",
+      "group": "inventory",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/costing",
+      "uiSurface": "InventoryUomAndFourMethodsPanel",
+      "uiActions": [
+        "Nhap 10 don vi gia 500.000 + 10 don vi gia 600.000",
+        "Chay xem truoc xuat 12 don vi: FIFO = 6.200.000, Binh quan = 6.600.000",
+        "Xac nhan preview khong lam thay doi so du DB"
+      ],
+      "apiEndpoint": "POST /api/finance/inventory/costing-preview + POST /api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "FIFO=10*500000+2*600000=6200000; AVG=12*550000=6600000",
+      "expectedValueAnchor": {
+        "fifoCogs": 6200000,
+        "weightedAvgCogs": 6600000
+      },
+      "negativeTest": "Block negative inventory (stock 1, issue 2) with 422 and zero ledger mutation",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-028",
+      "name": "Thiếu kiểm kê",
+      "group": "inventory",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-028 (Thiếu kiểm kê) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-028 (Thiếu kiểm kê) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-028",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-028",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-029",
+      "name": "Thừa kiểm kê",
+      "group": "inventory",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-029 (Thừa kiểm kê) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-029 (Thừa kiểm kê) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-029",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-029",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-030",
+      "name": "Dự phòng giảm giá kho",
+      "group": "inventory",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/costing",
+      "uiSurface": "InventoryProvisionPanel",
+      "uiActions": [
+        "Trich du phong gia goc 20.000.000 vs NRV 15.000.000 -> 5.000.000",
+        "Ky sau NRV tang len 18.000.000 -> du phong con 2.000.000, hoan nhap 3.000.000"
+      ],
+      "apiEndpoint": "POST /api/finance/inventory/provisions",
+      "dbTables": [
+        "collection_records(finance_inventory_provisions)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "p1=20000000-15000000=5000000; p2=20000000-18000000=2000000; reversal=3000000",
+      "expectedValueAnchor": {
+        "initialProvision": 5000000,
+        "secondProvision": 2000000,
+        "reversalAmount": 3000000
+      },
+      "negativeTest": "Block reversal exceeding existing provision balance",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-031",
+      "name": "Thu tiền mặt",
+      "group": "cash_bank",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/transactions",
+      "uiSurface": "CashTransactionsModule / CreateReceiptModal",
+      "uiActions": [
+        "Mo Thu, chi tien",
+        "Bam Lap phieu thu, nhap so tien 1.500.000 VND va luu",
+        "Tai lai trang, kiem tra tang quy tien mat + but toan, sau do huy phieu va kiem tra hoan tac DB"
+      ],
+      "apiEndpoint": "POST /api/finance/cash-transactions + PATCH /api/finance/cash-transactions/:id",
+      "dbTables": [
+        "finance_cash_transactions",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "cashAfterCreate = cashBefore + 1500000; cashAfterCancel = cashBefore",
+      "expectedValueAnchor": {
+        "receiptAmount": 1500000,
+        "netDeltaAfterCancel": 0
+      },
+      "negativeTest": "Reject negative or zero receipt amount with HTTP 422",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-032",
+      "name": "Chi tiền mặt",
+      "group": "cash_bank",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/transactions",
+      "uiSurface": "CashTransactionsModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/transactions (CashTransactionsModule)",
+        "Thuc hien thao tac nghiep vu OP-032 (Chi tiền mặt) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/cash-transactions",
+      "dbTables": [
+        "finance_cash_transactions",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-032 (Chi tiền mặt) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-032",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-032",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-033",
+      "name": "Rút tiền về quỹ",
+      "group": "cash_bank",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/transfer",
+      "uiSurface": "InternalTransferModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/transfer (InternalTransferModule)",
+        "Thuc hien thao tac nghiep vu OP-033 (Rút tiền về quỹ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/cash-transactions",
+      "dbTables": [
+        "finance_cash_transactions"
+      ],
+      "independentFormula": "Verify OP-033 (Rút tiền về quỹ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-033",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-033",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-034",
+      "name": "Nộp tiền vào ngân hàng",
+      "group": "cash_bank",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/transfer",
+      "uiSurface": "InternalTransferModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/transfer (InternalTransferModule)",
+        "Thuc hien thao tac nghiep vu OP-034 (Nộp tiền vào ngân hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/cash-transactions",
+      "dbTables": [
+        "finance_cash_transactions"
+      ],
+      "independentFormula": "Verify OP-034 (Nộp tiền vào ngân hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-034",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-034",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-035",
+      "name": "Chuyển giữa ngân hàng",
+      "group": "cash_bank",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/transfer",
+      "uiSurface": "InternalTransferModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/transfer (InternalTransferModule)",
+        "Thuc hien thao tac nghiep vu OP-035 (Chuyển giữa ngân hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/cash-transactions",
+      "dbTables": [
+        "finance_cash_transactions"
+      ],
+      "independentFormula": "Verify OP-035 (Chuyển giữa ngân hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-035",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-035",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-036",
+      "name": "Phí ngân hàng",
+      "group": "cash_bank",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/bank/accounts",
+      "uiSurface": "BankAccountsModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/bank/accounts (BankAccountsModule)",
+        "Thuc hien thao tac nghiep vu OP-036 (Phí ngân hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/bank-accounts",
+      "dbTables": [
+        "tax_hub_bank_transactions",
+        "finance_bank_accounts"
+      ],
+      "independentFormula": "Verify OP-036 (Phí ngân hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-036",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-036",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-037",
+      "name": "Lãi tiền gửi",
+      "group": "cash_bank",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/bank/accounts",
+      "uiSurface": "BankAccountsModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/bank/accounts (BankAccountsModule)",
+        "Thuc hien thao tac nghiep vu OP-037 (Lãi tiền gửi) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/bank-accounts",
+      "dbTables": [
+        "tax_hub_bank_transactions",
+        "finance_bank_accounts"
+      ],
+      "independentFormula": "Verify OP-037 (Lãi tiền gửi) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-037",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-037",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-038",
+      "name": "Đối soát ngân hàng",
+      "group": "cash_bank",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/bank/accounts",
+      "uiSurface": "BankAccountsModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/bank/accounts (BankAccountsModule)",
+        "Thuc hien thao tac nghiep vu OP-038 (Đối soát ngân hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/bank-accounts",
+      "dbTables": [
+        "tax_hub_bank_transactions",
+        "finance_bank_accounts"
+      ],
+      "independentFormula": "Verify OP-038 (Đối soát ngân hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-038",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-038",
+      "requiresExternalMock": true,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-039",
+      "name": "Quản lý phải thu",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/debt",
+      "uiSurface": "DebtReconciliationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/debt (DebtReconciliationPanel)",
+        "Thuc hien thao tac nghiep vu OP-039 (Quản lý phải thu) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/debt/offset",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-039 (Quản lý phải thu) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-039",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-039",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-040",
+      "name": "Tuổi nợ",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/debt",
+      "uiSurface": "DebtReconciliationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/debt (DebtReconciliationPanel)",
+        "Thuc hien thao tac nghiep vu OP-040 (Tuổi nợ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/debt/offset",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-040 (Tuổi nợ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-040",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-040",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-041",
+      "name": "Đối chiếu công nợ",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/debt",
+      "uiSurface": "DebtReconciliationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/debt (DebtReconciliationPanel)",
+        "Thuc hien thao tac nghiep vu OP-041 (Đối chiếu công nợ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/debt/offset",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-041 (Đối chiếu công nợ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-041",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-041",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-042",
+      "name": "Bù trừ công nợ",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/debt",
+      "uiSurface": "DebtReconciliationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/debt (DebtReconciliationPanel)",
+        "Thuc hien thao tac nghiep vu OP-042 (Bù trừ công nợ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/debt/offset",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-042 (Bù trừ công nợ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-042",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-042",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-043",
+      "name": "Nợ khó đòi",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/debt",
+      "uiSurface": "DebtReconciliationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/debt (DebtReconciliationPanel)",
+        "Thuc hien thao tac nghiep vu OP-043 (Nợ khó đòi) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/debt/offset",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-043 (Nợ khó đòi) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-043",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-043",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-044",
+      "name": "Tạm ứng",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/advances",
+      "uiSurface": "AdvancesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/advances (AdvancesModule)",
+        "Thuc hien thao tac nghiep vu OP-044 (Tạm ứng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_advances",
+      "dbTables": [
+        "collection_records(finance_advances)"
+      ],
+      "independentFormula": "Verify OP-044 (Tạm ứng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-044",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-044",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-045",
+      "name": "Quyết toán tạm ứng",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/advances",
+      "uiSurface": "AdvancesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/advances (AdvancesModule)",
+        "Thuc hien thao tac nghiep vu OP-045 (Quyết toán tạm ứng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_advances",
+      "dbTables": [
+        "collection_records(finance_advances)"
+      ],
+      "independentFormula": "Verify OP-045 (Quyết toán tạm ứng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-045",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-045",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-046",
+      "name": "Nhân viên chi hộ",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/advances",
+      "uiSurface": "AdvancesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/advances (AdvancesModule)",
+        "Thuc hien thao tac nghiep vu OP-046 (Nhân viên chi hộ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_advances",
+      "dbTables": [
+        "collection_records(finance_advances)"
+      ],
+      "independentFormula": "Verify OP-046 (Nhân viên chi hộ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-046",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-046",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-047",
+      "name": "Thuê trả trước",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/prepaid-expenses",
+      "uiSurface": "PrepaidExpensesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/prepaid-expenses (PrepaidExpensesModule)",
+        "Thuc hien thao tac nghiep vu OP-047 (Thuê trả trước) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_prepaid_expenses",
+      "dbTables": [
+        "collection_records(finance_prepaid_expenses)"
+      ],
+      "independentFormula": "Verify OP-047 (Thuê trả trước) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-047",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-047",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-048",
+      "name": "Trích trước chi phí",
+      "group": "debt_advances",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "GeneralLedgerModule / AccruedExpenseTK335",
+      "uiActions": [
+        "Mo So Cai va Chung tu khac",
+        "Ghi nhan trich truoc chi phi No 642 / Co 335 so tien 3.000.000 VND",
+        "Ghi nhan hoa don thuc te 3.200.000 VND va xu ly chenh lech 200.000 VND"
+      ],
+      "apiEndpoint": "POST /api/collections/finance_general_ledger",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "accrued=3000000; actual=3200000; variance=200000; tk335Ending=0",
+      "expectedValueAnchor": {
+        "accruedAmount": 3000000,
+        "actualInvoiceAmount": 3200000,
+        "varianceAmount": 200000
+      },
+      "negativeTest": "Reject unbalanced manual GL entry on TK 335",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-049",
+      "name": "Mua tài sản cố định",
+      "group": "assets",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/depreciation",
+      "uiSurface": "assetRules",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/depreciation (assetRules)",
+        "Thuc hien thao tac nghiep vu OP-049 (Mua tài sản cố định) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/assets",
+      "dbTables": [
+        "collection_records(assets,asset_items)"
+      ],
+      "independentFormula": "Verify OP-049 (Mua tài sản cố định) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-049",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-049",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-050",
+      "name": "Khấu hao",
+      "group": "assets",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/depreciation",
+      "uiSurface": "assetRules",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/depreciation (assetRules)",
+        "Thuc hien thao tac nghiep vu OP-050 (Khấu hao) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/assets",
+      "dbTables": [
+        "collection_records(assets,asset_items)"
+      ],
+      "independentFormula": "Verify OP-050 (Khấu hao) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-050",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-050",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-051",
+      "name": "Công cụ dụng cụ",
+      "group": "assets",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/depreciation",
+      "uiSurface": "assetRules",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/depreciation (assetRules)",
+        "Thuc hien thao tac nghiep vu OP-051 (Công cụ dụng cụ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/assets",
+      "dbTables": [
+        "collection_records(assets,asset_items)"
+      ],
+      "independentFormula": "Verify OP-051 (Công cụ dụng cụ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-051",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-051",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-052",
+      "name": "Điều chuyển tài sản",
+      "group": "assets",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/assets/list",
+      "uiSurface": "GenericModulePage",
+      "uiActions": [
+        "Dieu huong toi /admin/assets/list (GenericModulePage)",
+        "Thuc hien thao tac nghiep vu OP-052 (Điều chuyển tài sản) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/assets",
+      "dbTables": [
+        "collection_records(assets,asset_transfers)"
+      ],
+      "independentFormula": "Verify OP-052 (Điều chuyển tài sản) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-052",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-052",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-053",
+      "name": "Sửa chữa nâng cấp",
+      "group": "assets",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/assets/list",
+      "uiSurface": "GenericModulePage",
+      "uiActions": [
+        "Dieu huong toi /admin/assets/list (GenericModulePage)",
+        "Thuc hien thao tac nghiep vu OP-053 (Sửa chữa nâng cấp) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/assets",
+      "dbTables": [
+        "collection_records(assets,asset_transfers)"
+      ],
+      "independentFormula": "Verify OP-053 (Sửa chữa nâng cấp) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-053",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-053",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-054",
+      "name": "Thanh lý",
+      "group": "assets",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/asset-depth",
+      "uiSurface": "assetDisposalRules",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/asset-depth (assetDisposalRules)",
+        "Thuc hien thao tac nghiep vu OP-054 (Thanh lý) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/assets/revalue-or-lease-transfer",
+      "dbTables": [
+        "collection_records(assets,finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-054 (Thanh lý) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-054",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-054",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-055",
+      "name": "Tính lương",
+      "group": "payroll_insurance",
+      "role": "ADMIN",
+      "permission": "payroll.manage",
+      "route": "/admin/finance/payroll/calculate",
+      "uiSurface": "PayrollModule / CalculatePayroll",
+      "uiActions": [
+        "Tao du lieu cong da chot",
+        "Mo Bang luong va Chi tra, tinh luong theo cau hinh co hieu luc",
+        "Doi chieu luong gop, khau tru, thuc linh 10.000.000 VND va duyet"
+      ],
+      "apiEndpoint": "POST /api/collections/payroll",
+      "dbTables": [
+        "collection_records(payroll)",
+        "collection_records(attendance_timesheets)"
+      ],
+      "independentFormula": "netSalary = gross(11500000) - insurance(1000000) - tax(500000) = 10000000",
+      "expectedValueAnchor": {
+        "grossSalary": 11500000,
+        "insuranceDeduction": 1000000,
+        "taxDeduction": 500000,
+        "netSalary": 10000000
+      },
+      "negativeTest": "Reject invalid payroll status or negative salary with HTTP 422",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-056",
+      "name": "Ghi nhận lương",
+      "group": "payroll_insurance",
+      "role": "ADMIN",
+      "permission": "payroll.manage",
+      "route": "/admin/finance/payroll/calculate",
+      "uiSurface": "PayrollModule / PostPayrollLedger",
+      "uiActions": [
+        "Xem truoc hach toan luong ky 12/2026",
+        "Xac nhan ghi so cai No 6421 / Co 334 va Co 338",
+        "Kiem tra but toan can doi trong DB va chong ghi so trung"
+      ],
+      "apiEndpoint": "POST /api/finance/payroll/ledger-preview + POST /api/finance/payroll/ledger-post",
+      "dbTables": [
+        "collection_records(payroll)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "SUM(debit) === SUM(credit) && creditTK334 === 10000000",
+      "expectedValueAnchor": {
+        "periodNetPayable": 10000000,
+        "employerInsurance": 2200000,
+        "balanced": true
+      },
+      "negativeTest": "Reject duplicate posting of same payroll period with HTTP 409",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-057",
+      "name": "Khấu trừ bảo hiểm",
+      "group": "payroll_insurance",
+      "role": "ADMIN",
+      "permission": "payroll.manage",
+      "route": "/admin/insurance/overview",
+      "uiSurface": "InsuranceModule / ContributionReview",
+      "uiActions": [
+        "Mo Tong quan bao hiem xa hoi",
+        "Kiem tra tach ty le BHXH 25.5% (DN 17.5%, NLD 8%), BHYT 4.5% (DN 3%, NLD 1.5%), BHTN 2% (DN 1%, NLD 1%) va KPCD 2%"
+      ],
+      "apiEndpoint": "GET /api/collections/payroll + GET /api/finance/cash-transactions",
+      "dbTables": [
+        "collection_records(payroll)",
+        "collection_records(insurance_adjustments)",
+        "finance_cash_transactions"
+      ],
+      "independentFormula": "employerRate=21.5% + KPCD 2%; employeeRate=10.5%; totalIns=32%+2%",
+      "expectedValueAnchor": {
+        "salaryBase": 10000000,
+        "employerBhxh": 1750000,
+        "employeeBhxh": 800000,
+        "employerBhyt": 300000,
+        "employeeBhyt": 150000,
+        "employerBhtn": 100000,
+        "employeeBhtn": 100000,
+        "kpcd": 200000
+      },
+      "negativeTest": "Reject overlapping effective dates for same employeeId with HTTP 409",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-058",
+      "name": "Khấu trừ TNCN lương",
+      "group": "payroll_insurance",
+      "role": "ADMIN",
+      "permission": "payroll.manage",
+      "route": "/admin/finance/payroll/calculate",
+      "uiSurface": "PayrollModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/payroll/calculate (PayrollModule)",
+        "Thuc hien thao tac nghiep vu OP-058 (Khấu trừ TNCN lương) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/payroll/:key/disburse",
+      "dbTables": [
+        "collection_records(payroll)",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-058 (Khấu trừ TNCN lương) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-058",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-058",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-059",
+      "name": "Trả lương",
+      "group": "payroll_insurance",
+      "role": "ADMIN",
+      "permission": "payroll.manage",
+      "route": "/admin/finance/payroll/calculate",
+      "uiSurface": "PayrollModule / DisburseTwoTranches",
+      "uiActions": [
+        "Bat dau tu phieu luong 10.000.000 VND CHUA CHI TRA",
+        "Chi dot 1: 4.000.000 VND -> kiem tra con 6.000.000 VND",
+        "Reload trang, chi dot 2: 6.000.000 VND bang ma khac -> no = 0, 2 phieu chi, 2 document_links, Cong nhan vien cap nhat",
+        "Thu lech +1 VND (422), trung ma (409), sai quyen (403) va ca 950.000 VND TK ngan hang rieng"
+      ],
+      "apiEndpoint": "POST /api/finance/payroll/:key/disburse",
+      "dbTables": [
+        "collection_records(payroll)",
+        "finance_cash_transactions",
+        "document_links",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "10000000 - 4000000 === 6000000; 6000000 - 6000000 === 0; bankDelta === -10000000",
+      "expectedValueAnchor": {
+        "netSalary": 10000000,
+        "tranche1": 4000000,
+        "remainingAfter1": 6000000,
+        "tranche2": 6000000,
+        "remainingAfter2": 0,
+        "separateBankCase": 950000
+      },
+      "negativeTest": "Reject over-disbursement +1 VND (422), duplicate ref (409), inactive bank (422), non-admin user (403)",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-060",
+      "name": "Nộp bảo hiểm và thuế",
+      "group": "payroll_insurance",
+      "role": "ADMIN",
+      "permission": "payroll.manage",
+      "route": "/admin/finance/payroll/calculate",
+      "uiSurface": "PayrollModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/payroll/calculate (PayrollModule)",
+        "Thuc hien thao tac nghiep vu OP-060 (Nộp bảo hiểm và thuế) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/payroll/:key/disburse",
+      "dbTables": [
+        "collection_records(payroll)",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-060 (Nộp bảo hiểm và thuế) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-060",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-060",
+      "requiresExternalMock": true,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-061",
+      "name": "Định mức vật tư",
+      "group": "costing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/costing/six-methods",
+      "uiSurface": "CostingModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/costing/six-methods (CostingModule)",
+        "Thuc hien thao tac nghiep vu OP-061 (Định mức vật tư) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/costing/six-methods/calculate",
+      "dbTables": [
+        "collection_records(finance_costing_runs)"
+      ],
+      "independentFormula": "Verify OP-061 (Định mức vật tư) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-061",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-061",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-062",
+      "name": "Xuất sản xuất",
+      "group": "costing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/costing/six-methods",
+      "uiSurface": "CostingModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/costing/six-methods (CostingModule)",
+        "Thuc hien thao tac nghiep vu OP-062 (Xuất sản xuất) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/costing/six-methods/calculate",
+      "dbTables": [
+        "collection_records(finance_costing_runs)"
+      ],
+      "independentFormula": "Verify OP-062 (Xuất sản xuất) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-062",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-062",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-063",
+      "name": "Tập hợp chi phí",
+      "group": "costing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/costing/six-methods",
+      "uiSurface": "CostingModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/costing/six-methods (CostingModule)",
+        "Thuc hien thao tac nghiep vu OP-063 (Tập hợp chi phí) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/costing/six-methods/calculate",
+      "dbTables": [
+        "collection_records(finance_costing_runs)"
+      ],
+      "independentFormula": "Verify OP-063 (Tập hợp chi phí) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-063",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-063",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-064",
+      "name": "Tính giá thành",
+      "group": "costing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/costing/six-methods",
+      "uiSurface": "CostingModule / SixMethodsPanel",
+      "uiActions": [
+        "Chay tinh gia thanh 6 phuong phap doc lap",
+        "Ca gian don: 95.000.000 VND / 10 thanh pham = 9.500.000 VND/SP",
+        "Duyet ghi so 1 lan va chong ghi trung"
+      ],
+      "apiEndpoint": "POST /api/finance/costing/six-methods/calculate + POST /api/finance/costing/six-methods/save-and-post",
+      "dbTables": [
+        "collection_records(finance_costing_runs)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "95000000 / 10 === 9500000",
+      "expectedValueAnchor": {
+        "totalCost": 95000000,
+        "outputQty": 10,
+        "unitCost": 9500000,
+        "methodCount": 6
+      },
+      "negativeTest": "Reject duplicate posting of same costing run period",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-065",
+      "name": "Dở dang và hàng lỗi",
+      "group": "costing",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/costing",
+      "uiSurface": "CostingModule / WipAndScrapPanel",
+      "uiActions": [
+        "Do dau 10M + Phat sinh 100M - Do cuoi 20M - Phe thu hoi 2M - Ton that bat thuong 3M = 85M phan bo thanh pham"
+      ],
+      "apiEndpoint": "POST /api/finance/costing/runs",
+      "dbTables": [
+        "collection_records(finance_costing_runs)"
+      ],
+      "independentFormula": "10000000 + 100000000 - 20000000 - 2000000 - 3000000 === 85000000",
+      "expectedValueAnchor": {
+        "openingWip": 10000000,
+        "incurred": 100000000,
+        "closingWip": 20000000,
+        "scrap": 2000000,
+        "abnormalLoss": 3000000,
+        "finishedGoodsCost": 85000000
+      },
+      "negativeTest": "Handle zero output quantity without NaN or division by zero",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-066",
+      "name": "Trả vay",
+      "group": "fx_loans",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/loans",
+      "uiSurface": "LoansModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/loans (LoansModule)",
+        "Thuc hien thao tac nghiep vu OP-066 (Trả vay) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_loans",
+      "dbTables": [
+        "collection_records(finance_loans)"
+      ],
+      "independentFormula": "Verify OP-066 (Trả vay) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-066",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-066",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-067",
+      "name": "Mua dịch vụ nước ngoài",
+      "group": "fx_loans",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/contractor",
+      "uiSurface": "ContractorTaxModule",
+      "uiActions": [
+        "Lap chung tu mua dich vu nuoc ngoai 1.000 USD x 25.000 = 25.000.000 VND",
+        "Xac nhan khong tao trung ho so voi OP-081"
+      ],
+      "apiEndpoint": "POST /api/finance/contractor-taxes",
+      "dbTables": [
+        "collection_records(finance_contractor_taxes)"
+      ],
+      "independentFormula": "1000 * 25000 === 25000000",
+      "expectedValueAnchor": {
+        "usdAmount": 1000,
+        "fxRate": 25000,
+        "vndBeforeTax": 25000000
+      },
+      "negativeTest": "Reject invalid FX rate <= 0",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-068",
+      "name": "Chênh lệch tỷ giá",
+      "group": "fx_loans",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/fx-revaluation",
+      "uiSurface": "FxRevaluationAndCatalogCodesPanel",
+      "uiActions": [
+        "Phai tra 1.000 USD gia ghi so 25.000.000 VND, gia xuat tien 25.500.000 VND -> lo ty gia thuc hien 500.000 VND"
+      ],
+      "apiEndpoint": "POST /api/finance/fx-revaluation/preview + POST /api/finance/fx-revaluation/post",
+      "dbTables": [
+        "collection_records(finance_fx_revaluations)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "25500000 - 25000000 === 500000 (loss TK 635)",
+      "expectedValueAnchor": {
+        "bookVnd": 25000000,
+        "paidVnd": 25500000,
+        "realizedFxLoss": 500000
+      },
+      "negativeTest": "Reject missing exchange rate or non-positive rate",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-069",
+      "name": "Tiền gửi kỳ hạn và đầu tư",
+      "group": "fx_loans",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/cash/bank/accounts",
+      "uiSurface": "BankAccountsModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/cash/bank/accounts (BankAccountsModule)",
+        "Thuc hien thao tac nghiep vu OP-069 (Tiền gửi kỳ hạn và đầu tư) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/bank-accounts",
+      "dbTables": [
+        "tax_hub_bank_transactions",
+        "finance_bank_accounts"
+      ],
+      "independentFormula": "Verify OP-069 (Tiền gửi kỳ hạn và đầu tư) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-069",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-069",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-070",
+      "name": "Nhận hóa đơn mua",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/input-invoices",
+      "uiSurface": "InputEInvoicePanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/purchasing/input-invoices (InputEInvoicePanel)",
+        "Thuc hien thao tac nghiep vu OP-070 (Nhận hóa đơn mua) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/einvoices/unified",
+      "dbTables": [
+        "tax_hub_einvoices"
+      ],
+      "independentFormula": "Verify OP-070 (Nhận hóa đơn mua) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-070",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-070",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-071",
+      "name": "Phát hành hóa đơn",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/e-invoice/list",
+      "uiSurface": "InvoicesModule / DraftAndIssueToMockReceiver",
+      "uiActions": [
+        "Tao nhap hoa don moi tren UI",
+        "Gui phat hanh thu sang dau nhan mock cuc bo ghi nhan request thuc",
+        "Xac nhan trang thai, chong gui trung va tach bach voi cong CQT that"
+      ],
+      "apiEndpoint": "POST /api/tax-hub/einvoices/drafts + POST /api/tax-hub/einvoices/issue",
+      "dbTables": [
+        "tax_hub_einvoices",
+        "document_links"
+      ],
+      "independentFormula": "mockReceiverRequests >= 1 && status === issued_sandbox_mock && realCqtSent === false",
+      "expectedValueAnchor": {
+        "draftAmount": 100000,
+        "mockReceiverLogged": true
+      },
+      "negativeTest": "Reject duplicate issue on already-issued invoice and handle mock 500 error without corrupting draft",
+      "requiresExternalMock": true,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-072",
+      "name": "Xử lý hóa đơn sai",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/e-invoice/list",
+      "uiSurface": "InvoicesModule / ReplacementAndSettlementTruth",
+      "uiActions": [
+        "Doi chieu rieng dong ID day du #75 (4.000 VND, COMP-A) va #875 (12.500 VND, COMP-B) khong trung khop",
+        "Kiem tra bang ke 100.000 tru phi 4.000 nhan 96.000 khong ep lap them phieu",
+        "Mo modal Xem lien ket chuoi #25 -> #75"
+      ],
+      "apiEndpoint": "GET /api/tax-hub/einvoices/unified + GET /api/tax-hub/einvoices/:id/links",
+      "dbTables": [
+        "tax_hub_einvoices",
+        "document_links",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "row75.amount===4000 && row875.amount===12500 && 100000-4000===96000",
+      "expectedValueAnchor": {
+        "inv75Amount": 4000,
+        "inv875Amount": 12500,
+        "nettingGross": 100000,
+        "nettingFee": 4000,
+        "nettingNet": 96000
+      },
+      "negativeTest": "Swapping amounts between #75 and #875 must fail exact row-ID binding assertion",
+      "requiresExternalMock": true,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-073",
+      "name": "Tính GTGT",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxDynamicPanels / VatClosing",
+      "uiActions": [
+        "Dau ra 70.000.000 VND, dau vao du dieu kien 40.000.000 VND -> con phai nop 30.000.000 VND"
+      ],
+      "apiEndpoint": "POST /api/tax-hub/vat-closing-preview + POST /api/tax-hub/vat-closing-post",
+      "dbTables": [
+        "tax_hub_einvoices",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "70000000 - 40000000 === 30000000",
+      "expectedValueAnchor": {
+        "outputVat": 70000000,
+        "deductibleInputVat": 40000000,
+        "vatPayable": 30000000
+      },
+      "negativeTest": "Handle input VAT > output VAT as carry-forward credit instead of negative payable",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-074",
+      "name": "Kiểm tra khấu trừ",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/input-invoices",
+      "uiSurface": "InputEInvoicePanel / NonCashVatThreshold",
+      "uiActions": [
+        "Kiem tra nguong khong dung tien mat T=5.000.000 tu 01/07/2025: T-1 (4.999.999), T (5.000.000), T+1 (5.000.001) va truoc moc 20.000.000"
+      ],
+      "apiEndpoint": "POST /api/finance/tax/check-vat-deduction",
+      "dbTables": [
+        "tax_hub_einvoices",
+        "collection_records(tax_policies)"
+      ],
+      "independentFormula": "post2025_07_01: cash<5000000 deductible, cash>=5000000 requires non-cash proof",
+      "expectedValueAnchor": {
+        "thresholdPost20250701": 5000000,
+        "thresholdPre20250701": 20000000
+      },
+      "negativeTest": "Block VAT deduction for cash payment >= 5.000.000 VND after 2025-07-01 without bank proof",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-075",
+      "name": "Khai GTGT",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxDynamicPanels / HtkkXmlExport",
+      "uiActions": [
+        "Ket xuat to khai GTGT XML HTKK va kiem tra luoc do",
+        "Xac nhan xuat file KHONG tu chuyen trang thai thanh Da nop CQT"
+      ],
+      "apiEndpoint": "POST /api/tax-hub/htkk-export + POST /api/tax-hub/htkk-validate",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "exportedXmlValid === true && filingStatus !== submitted_cqt_verified",
+      "expectedValueAnchor": {
+        "xmlValid": true,
+        "autoMarkedSubmitted": false
+      },
+      "negativeTest": "Reject malformed XML or invalid tax code in htkk-validate",
+      "requiresExternalMock": true,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-076",
+      "name": "Nộp GTGT",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/orders",
+      "uiSurface": "TaxRiskyAndTreasuryPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/orders (TaxRiskyAndTreasuryPanel)",
+        "Thuc hien thao tac nghiep vu OP-076 (Nộp GTGT) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/tax_treasury_orders",
+      "dbTables": [
+        "collection_records(tax_treasury_orders)"
+      ],
+      "independentFormula": "Verify OP-076 (Nộp GTGT) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-076",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-076",
+      "requiresExternalMock": true,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-077",
+      "name": "Dự tính TNDN",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/types",
+      "uiSurface": "TaxPolicyAndCitEstimatePanel",
+      "uiActions": [
+        "Chay du tinh TNDN voi cac moc doanh thu 900M, 1B, 1B+1 VND",
+        "Xac nhan xem du tinh khong phat sinh ghi so"
+      ],
+      "apiEndpoint": "POST /api/finance/tax/estimate",
+      "dbTables": [
+        "collection_records(tax_policies)"
+      ],
+      "independentFormula": "citEstimateReadOnly === true && dbWriteCount === 0",
+      "expectedValueAnchor": {
+        "rev900m": 900000000,
+        "rev1b": 1000000000,
+        "rev1bPlus1": 1000000001
+      },
+      "negativeTest": "Missing prior-year revenue shows warning rather than inventing preferential rate",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-078",
+      "name": "Chi phí được trừ",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxDynamicPanels",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/declaration (TaxDynamicPanels)",
+        "Thuc hien thao tac nghiep vu OP-078 (Chi phí được trừ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/htkk-export",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "Verify OP-078 (Chi phí được trừ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-078",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-078",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-079",
+      "name": "Ghi nhận và nộp TNDN",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxDynamicPanels",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/declaration (TaxDynamicPanels)",
+        "Thuc hien thao tac nghiep vu OP-079 (Ghi nhận và nộp TNDN) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/htkk-export",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "Verify OP-079 (Ghi nhận và nộp TNDN) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-079",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-079",
+      "requiresExternalMock": true,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-080",
+      "name": "TNCN",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/pit-declaration",
+      "uiSurface": "PitFinalizationModule / CasualIncomeRules",
+      "uiActions": [
+        "Kiem tra thu nhap vang lai 3.000.000 VND khau tru 10% (300.000 VND) truoc/sau moc hieu luc va cam ket 08/CK-TNCN"
+      ],
+      "apiEndpoint": "POST /api/finance/casual-income",
+      "dbTables": [
+        "collection_records(finance_casual_income)",
+        "collection_records(finance_pit_vouchers)"
+      ],
+      "independentFormula": "3000000 * 0.10 === 300000 (without valid commitment)",
+      "expectedValueAnchor": {
+        "casualGross": 3000000,
+        "pitWithheld10Pct": 300000
+      },
+      "negativeTest": "Recompute tax server-side when date changes; never trust tampered client tax value",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-081",
+      "name": "Thuế nhà thầu",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/contractor",
+      "uiSurface": "ContractorTaxModule",
+      "uiActions": [
+        "Tinh thue nha thau nuoc ngoai Gross/Net tren hop dong dich vu 25.000.000 VND va doi chieu nghia vu nop"
+      ],
+      "apiEndpoint": "POST /api/finance/contractor-taxes",
+      "dbTables": [
+        "collection_records(finance_contractor_taxes)"
+      ],
+      "independentFormula": "grossService25M -> vat5pct=1250000, cit5pct=1250000",
+      "expectedValueAnchor": {
+        "contractVnd": 25000000,
+        "vatFct": 1250000,
+        "citFct": 1250000
+      },
+      "negativeTest": "Prevent doubling service liability between OP-067 and OP-081",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-082",
+      "name": "Khai bổ sung",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxDynamicPanels",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/declaration (TaxDynamicPanels)",
+        "Thuc hien thao tac nghiep vu OP-082 (Khai bổ sung) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/htkk-export",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "Verify OP-082 (Khai bổ sung) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-082",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-082",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-083",
+      "name": "Hoàn và nộp thừa",
+      "group": "einvoice_tax",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxDynamicPanels",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/declaration (TaxDynamicPanels)",
+        "Thuc hien thao tac nghiep vu OP-083 (Hoàn và nộp thừa) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/htkk-export",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "Verify OP-083 (Hoàn và nộp thừa) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-083",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-083",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-084",
+      "name": "Kiểm tra cuối kỳ",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/eleven-audit",
+      "uiSurface": "ElevenAuditPanel",
+      "uiActions": [
+        "Tao 1 sai lech co chu dich trong ky",
+        "Mo Kiem tra doi chieu 11 nhom va chay doi chieu",
+        "Xac nhan bat dung nhom loi & so tien lech, khong tu sua so, sau khi sua chay lai dat sach"
+      ],
+      "apiEndpoint": "GET /api/finance/books/eleven-point-audit",
+      "dbTables": [
+        "collection_records(finance_general_ledger)",
+        "finance_cash_transactions",
+        "tax_hub_einvoices"
+      ],
+      "independentFormula": "auditGroups === 11 && discrepancyDetectedBeforeFix === true && cleanAfterFix === true",
+      "expectedValueAnchor": {
+        "auditGroupCount": 11,
+        "discrepancyCaught": true
+      },
+      "negativeTest": "Running audit must NEVER mutate ledger records (read-only check)",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-085",
+      "name": "Chạy cuối kỳ",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "GeneralLedgerModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/other (GeneralLedgerModule)",
+        "Thuc hien thao tac nghiep vu OP-085 (Chạy cuối kỳ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_general_ledger",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-085 (Chạy cuối kỳ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-085",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-085",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-086",
+      "name": "Kết chuyển",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/profit-loss",
+      "uiSurface": "GeneralLedgerModule / ProfitLossClosingPanel",
+      "uiActions": [
+        "Tao doanh thu 511 (10.000.000) va chi phi 642 (6.000.000)",
+        "Chay ket chuyen 911 -> lai 4212 = 4.000.000 VND",
+        "Chay ket chuyen lan 2 cung ky va xac nhan bi chan chong trung"
+      ],
+      "apiEndpoint": "POST /api/finance/period-close/profit-loss",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "rev(10000000) - exp(6000000) === netProfitTK4212(4000000)",
+      "expectedValueAnchor": {
+        "revenue511": 10000000,
+        "expense642": 6000000,
+        "profit4212": 4000000
+      },
+      "negativeTest": "Reject duplicate P&L closing for same period without double-posting TK 911/4212",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-087",
+      "name": "Khóa sổ",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/profit-loss",
+      "uiSurface": "accountingPeriodLockAndAudit",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/profit-loss (accountingPeriodLockAndAudit)",
+        "Thuc hien thao tac nghiep vu OP-087 (Khóa sổ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/period-locks",
+      "dbTables": [
+        "collection_records(accounting_period_locks)"
+      ],
+      "independentFormula": "Verify OP-087 (Khóa sổ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-087",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-087",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-088",
+      "name": "Báo cáo tình hình tài chính",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/statements",
+      "uiSurface": "FinancialStatementsPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/statements (FinancialStatementsPanel)",
+        "Thuc hien thao tac nghiep vu OP-088 (Báo cáo tình hình tài chính) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/statements",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-088 (Báo cáo tình hình tài chính) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-088",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-088",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-089",
+      "name": "Kết quả kinh doanh",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/statements",
+      "uiSurface": "FinancialStatementsPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/statements (FinancialStatementsPanel)",
+        "Thuc hien thao tac nghiep vu OP-089 (Kết quả kinh doanh) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/statements",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-089 (Kết quả kinh doanh) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-089",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-089",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-090",
+      "name": "Lưu chuyển tiền tệ",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/statements",
+      "uiSurface": "FinancialStatementsPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/statements (FinancialStatementsPanel)",
+        "Thuc hien thao tac nghiep vu OP-090 (Lưu chuyển tiền tệ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/statements",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-090 (Lưu chuyển tiền tệ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-090",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-090",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-091",
+      "name": "Thuyết minh",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/statements",
+      "uiSurface": "FinancialStatementsPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/statements (FinancialStatementsPanel)",
+        "Thuc hien thao tac nghiep vu OP-091 (Thuyết minh) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/statements",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-091 (Thuyết minh) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-091",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-091",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-092",
+      "name": "Kiểm kê toàn công ty",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/assets/list",
+      "uiSurface": "GenericModulePage",
+      "uiActions": [
+        "Dieu huong toi /admin/assets/list (GenericModulePage)",
+        "Thuc hien thao tac nghiep vu OP-092 (Kiểm kê toàn công ty) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/assets",
+      "dbTables": [
+        "collection_records(assets,asset_transfers)"
+      ],
+      "independentFormula": "Verify OP-092 (Kiểm kê toàn công ty) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-092",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-092",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-093",
+      "name": "Quyết toán TNDN",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxDynamicPanels",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/declaration (TaxDynamicPanels)",
+        "Thuc hien thao tac nghiep vu OP-093 (Quyết toán TNDN) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/htkk-export",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "Verify OP-093 (Quyết toán TNDN) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-093",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-093",
+      "requiresExternalMock": true,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-094",
+      "name": "Quyết toán TNCN",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/pit-declaration",
+      "uiSurface": "PitFinalizationModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/pit-declaration (PitFinalizationModule)",
+        "Thuc hien thao tac nghiep vu OP-094 (Quyết toán TNCN) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/pit-vouchers",
+      "dbTables": [
+        "collection_records(finance_pit_vouchers)"
+      ],
+      "independentFormula": "Verify OP-094 (Quyết toán TNCN) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-094",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-094",
+      "requiresExternalMock": true,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-095",
+      "name": "Nộp báo cáo năm",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/statements",
+      "uiSurface": "FinancialStatementsPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/statements (FinancialStatementsPanel)",
+        "Thuc hien thao tac nghiep vu OP-095 (Nộp báo cáo năm) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/statements",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-095 (Nộp báo cáo năm) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-095",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-095",
+      "requiresExternalMock": true,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-096",
+      "name": "Phân phối lợi nhuận",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/equity",
+      "uiSurface": "EquityModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/equity (EquityModule)",
+        "Thuc hien thao tac nghiep vu OP-096 (Phân phối lợi nhuận) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_equity",
+      "dbTables": [
+        "collection_records(finance_equity)"
+      ],
+      "independentFormula": "Verify OP-096 (Phân phối lợi nhuận) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-096",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-096",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-097",
+      "name": "Chuyển số dư",
+      "group": "period_close_statements",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/profit-loss",
+      "uiSurface": "debtOffsetAndFiscalYear",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/profit-loss (debtOffsetAndFiscalYear)",
+        "Thuc hien thao tac nghiep vu OP-097 (Chuyển số dư) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/fiscal-year-rollover",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-097 (Chuyển số dư) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-097",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-097",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-098",
+      "name": "Bảo hành",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/rma",
+      "uiSurface": "PosAndWarrantyRmaPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/rma (PosAndWarrantyRmaPanel)",
+        "Thuc hien thao tac nghiep vu OP-098 (Bảo hành) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_rma",
+      "dbTables": [
+        "collection_records(finance_rma)"
+      ],
+      "independentFormula": "Verify OP-098 (Bảo hành) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-098",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-098",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-099",
+      "name": "Đổi hàng",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/rma",
+      "uiSurface": "PosAndWarrantyRmaPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/rma (PosAndWarrantyRmaPanel)",
+        "Thuc hien thao tac nghiep vu OP-099 (Đổi hàng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_rma",
+      "dbTables": [
+        "collection_records(finance_rma)"
+      ],
+      "independentFormula": "Verify OP-099 (Đổi hàng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-099",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-099",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-100",
+      "name": "Khuyến mại",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/price-policies",
+      "uiSurface": "SalesPricePolicyPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/price-policies (SalesPricePolicyPanel)",
+        "Thuc hien thao tac nghiep vu OP-100 (Khuyến mại) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_price_policies",
+      "dbTables": [
+        "collection_records(finance_price_policies)"
+      ],
+      "independentFormula": "Verify OP-100 (Khuyến mại) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-100",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-100",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-101",
+      "name": "Hàng mẫu",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-101 (Hàng mẫu) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-101 (Hàng mẫu) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-101",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-101",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-102",
+      "name": "Ký gửi",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-102 (Ký gửi) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-102 (Ký gửi) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-102",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-102",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-103",
+      "name": "Nhận bán đại lý",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-103 (Nhận bán đại lý) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-103 (Nhận bán đại lý) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-103",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-103",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-104",
+      "name": "Nhận giữ hộ",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-104 (Nhận giữ hộ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-104 (Nhận giữ hộ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-104",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-104",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-105",
+      "name": "Đặt cọc bảo đảm",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "GeneralLedgerModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/other (GeneralLedgerModule)",
+        "Thuc hien thao tac nghiep vu OP-105 (Đặt cọc bảo đảm) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_general_ledger",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-105 (Đặt cọc bảo đảm) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-105",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-105",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-106",
+      "name": "Ký quỹ",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "GeneralLedgerModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/other (GeneralLedgerModule)",
+        "Thuc hien thao tac nghiep vu OP-106 (Ký quỹ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_general_ledger",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-106 (Ký quỹ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-106",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-106",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-107",
+      "name": "Nhập khẩu",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/customs",
+      "uiSurface": "CustomsImportExportPanel",
+      "uiActions": [
+        "Lap to khai nhap khau CIF/FOB co cuoc, bao hiem, thue NK va VAT hang NK",
+        "Kiem tra khong cong lap cuoc da nam trong tri gia"
+      ],
+      "apiEndpoint": "POST /api/finance/trade/customs-preview + POST /api/finance/trade/customs-vouchers",
+      "dbTables": [
+        "collection_records(finance_customs_vouchers)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "cif = fob + freight + insurance; importDuty = cif * dutyRate; importVat = (cif + importDuty) * vatRate",
+      "expectedValueAnchor": {
+        "cifVnd": 100000000,
+        "dutyRatePct": 10,
+        "importDuty": 10000000,
+        "importVat10Pct": 11000000
+      },
+      "negativeTest": "Reject negative customs valuation or double-counted freight",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-108",
+      "name": "Xuất khẩu",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/customs",
+      "uiSurface": "CustomsImportExportPanel / ExportTab",
+      "uiActions": [
+        "Lap to khai xuat khau co ngay thong quan, bang chung giao hang va doanh thu xuat khau (VAT 0% khi du chung tu)"
+      ],
+      "apiEndpoint": "POST /api/finance/trade/customs-vouchers",
+      "dbTables": [
+        "collection_records(finance_customs_vouchers)",
+        "finance_documents"
+      ],
+      "independentFormula": "exportRevenueVnd = usd * rate; exportVat0OnlyWithEvidence",
+      "expectedValueAnchor": {
+        "exportVnd": 50000000,
+        "vatRateWithEvidencePct": 0
+      },
+      "negativeTest": "Do not auto-apply 0% VAT solely from buyer country without customs evidence",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-109",
+      "name": "Thuế nhập khẩu",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/purchasing/customs",
+      "uiSurface": "CustomsImportExportPanel / ImportDutyTab",
+      "uiActions": [
+        "Tinh thue nhap khau theo tung dong ma HS va doi chieu voi gia nhap kho 156"
+      ],
+      "apiEndpoint": "POST /api/finance/trade/customs-preview",
+      "dbTables": [
+        "collection_records(finance_customs_vouchers)"
+      ],
+      "independentFormula": "landedInventoryCost = cif + importDuty (excluding deductible import VAT)",
+      "expectedValueAnchor": {
+        "cifVnd": 100000000,
+        "importDuty": 10000000,
+        "landedCost156": 110000000
+      },
+      "negativeTest": "Handle missing C/O by applying MFN rate instead of preferential rate",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-110",
+      "name": "Gia công",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-110 (Gia công) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-110 (Gia công) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-110",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-110",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-111",
+      "name": "Xây dựng cơ bản",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "GeneralLedgerModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/other (GeneralLedgerModule)",
+        "Thuc hien thao tac nghiep vu OP-111 (Xây dựng cơ bản) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_general_ledger",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-111 (Xây dựng cơ bản) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-111",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-111",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-112",
+      "name": "Thuê tài sản",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/prepaid-expenses",
+      "uiSurface": "PrepaidExpensesModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/prepaid-expenses (PrepaidExpensesModule)",
+        "Thuc hien thao tac nghiep vu OP-112 (Thuê tài sản) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_prepaid_expenses",
+      "dbTables": [
+        "collection_records(finance_prepaid_expenses)"
+      ],
+      "independentFormula": "Verify OP-112 (Thuê tài sản) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-112",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-112",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-113",
+      "name": "Thuê tài chính",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/asset-depth",
+      "uiSurface": "AssetRevalueAndLeasePanel",
+      "uiActions": [
+        "Danh gia dieu kien thue tai chinh (TK 212 / 3412) tach biet thue hoat dong",
+        "Ghi nhan lich tra goc + lai va doi chieu du no 3412"
+      ],
+      "apiEndpoint": "POST /api/finance/assets/revalue-or-lease-transfer",
+      "dbTables": [
+        "collection_records(assets)",
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "leaseAsset212 === leaseLiability3412; principalPayment reduces 3412",
+      "expectedValueAnchor": {
+        "leasePrincipal": 120000000,
+        "firstPeriodPrincipal": 10000000,
+        "remainingLiability": 110000000
+      },
+      "negativeTest": "Reject recording operating lease as TK 212 finance lease",
+      "requiresExternalMock": false,
+      "deepSpecDefined": true,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-114",
+      "name": "Chi phí dự án",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/costing/six-methods",
+      "uiSurface": "CostingModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/costing/six-methods (CostingModule)",
+        "Thuc hien thao tac nghiep vu OP-114 (Chi phí dự án) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/costing/six-methods/calculate",
+      "dbTables": [
+        "collection_records(finance_costing_runs)"
+      ],
+      "independentFormula": "Verify OP-114 (Chi phí dự án) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-114",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-114",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-115",
+      "name": "Dự phòng bảo hành",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/ledger?tab=opening",
+      "uiSurface": "chartOfAccountsTemplates",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/ledger?tab=opening (chartOfAccountsTemplates)",
+        "Thuc hien thao tac nghiep vu OP-115 (Dự phòng bảo hành) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/chart-of-accounts/templates/import",
+      "dbTables": [
+        "collection_records(finance_chart_of_accounts)"
+      ],
+      "independentFormula": "Verify OP-115 (Dự phòng bảo hành) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-115",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-115",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-116",
+      "name": "Dự phòng tổn thất",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/ledger?tab=opening",
+      "uiSurface": "chartOfAccountsTemplates",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/ledger?tab=opening (chartOfAccountsTemplates)",
+        "Thuc hien thao tac nghiep vu OP-116 (Dự phòng tổn thất) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/chart-of-accounts/templates/import",
+      "dbTables": [
+        "collection_records(finance_chart_of_accounts)"
+      ],
+      "independentFormula": "Verify OP-116 (Dự phòng tổn thất) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-116",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-116",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-117",
+      "name": "Bồi thường",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/sales/debt",
+      "uiSurface": "DebtReconciliationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/sales/debt (DebtReconciliationPanel)",
+        "Thuc hien thao tac nghiep vu OP-117 (Bồi thường) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/debt/offset",
+      "dbTables": [
+        "finance_documents",
+        "document_links"
+      ],
+      "independentFormula": "Verify OP-117 (Bồi thường) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-117",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-117",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-118",
+      "name": "Phạt hợp đồng",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "GeneralLedgerModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/other (GeneralLedgerModule)",
+        "Thuc hien thao tac nghiep vu OP-118 (Phạt hợp đồng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_general_ledger",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-118 (Phạt hợp đồng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-118",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-118",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-119",
+      "name": "Phạt hành chính",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/other",
+      "uiSurface": "GeneralLedgerModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/other (GeneralLedgerModule)",
+        "Thuc hien thao tac nghiep vu OP-119 (Phạt hành chính) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_general_ledger",
+      "dbTables": [
+        "collection_records(finance_general_ledger)"
+      ],
+      "independentFormula": "Verify OP-119 (Phạt hành chính) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-119",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-119",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-120",
+      "name": "Tài trợ và biếu tặng",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/inventory/import",
+      "uiSurface": "InventoryModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/inventory/import (InventoryModule)",
+        "Thuc hien thao tac nghiep vu OP-120 (Tài trợ và biếu tặng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/inventory/transactions",
+      "dbTables": [
+        "collection_records(finance_inventory)"
+      ],
+      "independentFormula": "Verify OP-120 (Tài trợ và biếu tặng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-120",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-120",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-121",
+      "name": "Giao dịch liên kết",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/dual-book-branch",
+      "uiSurface": "DualBookBranchConsolidationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/dual-book-branch (DualBookBranchConsolidationPanel)",
+        "Thuc hien thao tac nghiep vu OP-121 (Giao dịch liên kết) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_consolidation",
+      "dbTables": [
+        "collection_records(finance_consolidation)"
+      ],
+      "independentFormula": "Verify OP-121 (Giao dịch liên kết) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-121",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-121",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-122",
+      "name": "Giao dịch nội bộ",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/dual-book-branch",
+      "uiSurface": "DualBookBranchConsolidationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/dual-book-branch (DualBookBranchConsolidationPanel)",
+        "Thuc hien thao tac nghiep vu OP-122 (Giao dịch nội bộ) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_consolidation",
+      "dbTables": [
+        "collection_records(finance_consolidation)"
+      ],
+      "independentFormula": "Verify OP-122 (Giao dịch nội bộ) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-122",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-122",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-123",
+      "name": "Hợp nhất báo cáo",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/dual-book-branch",
+      "uiSurface": "DualBookBranchConsolidationPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/dual-book-branch (DualBookBranchConsolidationPanel)",
+        "Thuc hien thao tac nghiep vu OP-123 (Hợp nhất báo cáo) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_consolidation",
+      "dbTables": [
+        "collection_records(finance_consolidation)"
+      ],
+      "independentFormula": "Verify OP-123 (Hợp nhất báo cáo) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-123",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-123",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-124",
+      "name": "Đầu tư góp vốn",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/equity",
+      "uiSurface": "EquityModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/equity (EquityModule)",
+        "Thuc hien thao tac nghiep vu OP-124 (Đầu tư góp vốn) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_equity",
+      "dbTables": [
+        "collection_records(finance_equity)"
+      ],
+      "independentFormula": "Verify OP-124 (Đầu tư góp vốn) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-124",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-124",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-125",
+      "name": "Chuyển nhượng vốn",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/equity",
+      "uiSurface": "EquityModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/equity (EquityModule)",
+        "Thuc hien thao tac nghiep vu OP-125 (Chuyển nhượng vốn) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_equity",
+      "dbTables": [
+        "collection_records(finance_equity)"
+      ],
+      "independentFormula": "Verify OP-125 (Chuyển nhượng vốn) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-125",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-125",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-126",
+      "name": "Tăng giảm vốn",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/equity",
+      "uiSurface": "EquityModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/equity (EquityModule)",
+        "Thuc hien thao tac nghiep vu OP-126 (Tăng giảm vốn) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/collections/finance_equity",
+      "dbTables": [
+        "collection_records(finance_equity)"
+      ],
+      "independentFormula": "Verify OP-126 (Tăng giảm vốn) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-126",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-126",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-127",
+      "name": "Thuế hoãn lại",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/ledger?tab=opening",
+      "uiSurface": "chartOfAccountsTemplates",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/ledger?tab=opening (chartOfAccountsTemplates)",
+        "Thuc hien thao tac nghiep vu OP-127 (Thuế hoãn lại) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/chart-of-accounts/templates/import",
+      "dbTables": [
+        "collection_records(finance_chart_of_accounts)"
+      ],
+      "independentFormula": "Verify OP-127 (Thuế hoãn lại) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-127",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-127",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-128",
+      "name": "Sai sót năm trước",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/profit-loss",
+      "uiSurface": "PeriodLockAndAuditPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/profit-loss (PeriodLockAndAuditPanel)",
+        "Thuc hien thao tac nghiep vu OP-128 (Sai sót năm trước) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/period-locks",
+      "dbTables": [
+        "audit_events",
+        "accounting_period_locks"
+      ],
+      "independentFormula": "Verify OP-128 (Sai sót năm trước) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-128",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-128",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-129",
+      "name": "Kiểm toán",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/profit-loss",
+      "uiSurface": "PeriodLockAndAuditPanel",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/profit-loss (PeriodLockAndAuditPanel)",
+        "Thuc hien thao tac nghiep vu OP-129 (Kiểm toán) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/period-locks",
+      "dbTables": [
+        "audit_events",
+        "accounting_period_locks"
+      ],
+      "independentFormula": "Verify OP-129 (Kiểm toán) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-129",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-129",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-130",
+      "name": "Thanh tra thuế",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/declaration (TaxModule)",
+        "Thuc hien thao tac nghiep vu OP-130 (Thanh tra thuế) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/htkk-validate",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "Verify OP-130 (Thanh tra thuế) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-130",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-130",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-131",
+      "name": "Tạm ngừng",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/declaration (TaxModule)",
+        "Thuc hien thao tac nghiep vu OP-131 (Tạm ngừng) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/htkk-validate",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "Verify OP-131 (Tạm ngừng) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-131",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-131",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-132",
+      "name": "Giải thể",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/tax/declaration",
+      "uiSurface": "TaxModule",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/tax/declaration (TaxModule)",
+        "Thuc hien thao tac nghiep vu OP-132 (Giải thể) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/tax-hub/htkk-validate",
+      "dbTables": [
+        "collection_records(tax_filings)"
+      ],
+      "independentFormula": "Verify OP-132 (Giải thể) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-132",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-132",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    },
+    {
+      "operationId": "OP-133",
+      "name": "Lưu trữ kế toán",
+      "group": "special_ops",
+      "role": "ADMIN",
+      "permission": "finance.manage",
+      "route": "/admin/finance/general/voucher-control",
+      "uiSurface": "retentionRules",
+      "uiActions": [
+        "Dieu huong toi /admin/finance/general/voucher-control (retentionRules)",
+        "Thuc hien thao tac nghiep vu OP-133 (Lưu trữ kế toán) bang tuong tac nguoi dung",
+        "Tai lai trang va doc lai DB doc lap xac minh truoc/sau"
+      ],
+      "apiEndpoint": "/api/finance/vouchers/retention",
+      "dbTables": [
+        "audit_events",
+        "finance_documents"
+      ],
+      "independentFormula": "Verify OP-133 (Lưu trữ kế toán) balanced double-entry / invariant & DB persistence without relying on product formula",
+      "expectedValueAnchor": {
+        "opId": "OP-133",
+        "verifiedDeltaGtZeroOrReadOnly": true
+      },
+      "negativeTest": "Reject invalid input or unauthorized USER access on OP-133",
+      "requiresExternalMock": false,
+      "deepSpecDefined": false,
+      "requiredDbEngines": [
+        "sqlite",
+        "postgres"
+      ],
+      "requiredViewports": [
+        "1440x900",
+        "390x844"
+      ]
+    }
+  ],
+  "nonAccountingSuites": [
+    {
+      "id": "NA-ROUTES-65",
+      "name": "65 Finance routes Desktop + Mobile",
+      "kind": "route_open"
+    },
+    {
+      "id": "NA-INFRA-MODAL-30X",
+      "name": "Modal 30x open/close leak check",
+      "kind": "infra_check"
+    },
+    {
+      "id": "NA-INFRA-NEGATIVE",
+      "name": "Harness anti-false-pass negative control",
+      "kind": "infra_check"
+    },
+    {
+      "id": "NA-VICO-RAM-CARDS",
+      "name": "Vico 7 cards, 14 audit groups, RAM 3 purposes, 50k benchmark",
+      "kind": "non_accounting"
+    },
+    {
+      "id": "NA-OVERVIEWS-40",
+      "name": "40 overview metrics across 9 domains + drilldowns",
+      "kind": "non_accounting"
+    },
+    {
+      "id": "NA-LINKS10-RULES15",
+      "name": "10 document links + 15 business rules + multi-shop RBAC",
+      "kind": "non_accounting"
+    },
+    {
+      "id": "NA-HR-E2E",
+      "name": "Recruitment -> CV PDF -> Interview -> Offer -> 1x Transfer -> Contract -> Attendance -> Payroll -> BHXH",
+      "kind": "non_accounting"
+    },
+    {
+      "id": "NA-RBAC-PORTAL",
+      "name": "Employee portal isolation & admin route block",
+      "kind": "rbac_check"
+    },
+    {
+      "id": "NA-PG-RESTORE",
+      "name": "PostgreSQL pg_dump -> DB3 restore + SQLite restore + delta + p50/p95",
+      "kind": "restore_perf"
+    },
+    {
+      "id": "NA-SOFTHSM-XMLDSIG",
+      "name": "SoftHSM PKCS#11 XMLDSig + CMS",
+      "kind": "partner_crypto"
+    },
+    {
+      "id": "NA-CROSS-BROWSER",
+      "name": "Firefox and WebKit critical workflows",
+      "kind": "cross_browser"
+    }
+  ]
+}
