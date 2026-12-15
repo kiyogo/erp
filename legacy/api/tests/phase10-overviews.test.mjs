@@ -135,6 +135,10 @@ test(`Phase 10 Wave 6 (${DB_MODE}): All 9 overview domains, prior-period unavail
     'portal_admin',
   ];
 
+  const { readFileSync } = await import('node:fs');
+  const menuSrc = readFileSync(path.resolve(cwd, '../web/src/data/menuData.tsx'), 'utf8');
+  const validMenuRoutes = new Set([...menuSrc.matchAll(/['"](\/(?:admin|employee)\/[^'"]+)['"]/g)].map((m) => m[1].split('?')[0]));
+
   for (const domain of domains) {
     const res = await api(`/overviews/${domain}?period=2026-12`, { token });
     assert.equal(res.status, 200, `Domain ${domain} failed: ${JSON.stringify(res.data)}`);
@@ -143,6 +147,9 @@ test(`Phase 10 Wave 6 (${DB_MODE}): All 9 overview domains, prior-period unavail
     assert.ok(Array.isArray(res.data.data.metrics) && res.data.data.metrics.length >= 3, `Domain ${domain} should return metrics`);
     for (const m of res.data.data.metrics) {
       assert.ok(m.key && m.label && m.formula && m.updatedAt, `Metric missing metadata in ${domain}`);
+      if (m.drilldownRoute) {
+        assert.ok(validMenuRoutes.has(m.drilldownRoute.split('?')[0]), `Nonexistent drilldownRoute ${m.drilldownRoute} in ${domain}.${m.key}`);
+      }
       // When prior denominator is 0 or null, must honestly report "chưa tính được" (never NaN or fake 0%)
       if (m.priorValue === 0 || m.priorValue === null) {
         assert.equal(m.deltaPercent, null);

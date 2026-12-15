@@ -20244,11 +20244,11 @@ async function handleRequest(request, response) {
         .run(JSON.stringify(updatedPayroll), timestamp, row.id, row.payload_json);
       if (!updated.changes) throw new HttpError(409, 'Phiếu lương vừa được cập nhật ở nơi khác. Hãy tải lại danh sách.');
       await db.prepare(`INSERT INTO document_links (
-        id, company_id, shop_id, source_type, source_id, target_type, target_id,
-        link_type, direction, allocated_amount, currency, fx_rate, allocated_amount_vnd,
-        status, confidence, reason, created_by, created_at, updated_at
-      ) VALUES (?, ?, '', 'finance_cash_transaction', ?, 'payroll_payslip', ?, 'payslip_disbursement', 'out', ?, 'VND', 1, ?, 'confirmed', 100, ?, ?, ?, ?)`)
-        .run(randomUUID(), String(profile.taxCode || ''), transactionId, payroll.key, amount, amount, `Chi lương đợt ${trancheIndex} kỳ ${period}`, actor.id, timestamp, timestamp);
+        id, company_id, shop_id, direction, source_type, source_id, target_type, target_id,
+        link_type, allocated_amount, currency, exchange_rate, certainty, status,
+        match_rule, note, confirmed_by, confirmed_at, created_at, updated_at
+      ) VALUES (?, ?, '', 'out', 'finance_cash_transaction', ?, 'payroll_payslip', ?, 'payslip_disbursement', ?, 'VND', 1, 'confirmed', 'active', 'payroll_disburse', ?, ?, ?, ?, ?)`)
+        .run(randomUUID(), String(profile.taxCode || ''), transactionId, payroll.key, amount, `Chi lương đợt ${trancheIndex} kỳ ${period}`, actor.id, timestamp, timestamp, timestamp);
       await recordAuditEvent(actor.id, 'disburse_payroll', 'finance_general_ledger', ledgerKey, {
         period, employeeCode: payroll.employeeCode, amount, trancheIndex, remainingAfter: nextRemaining, sourceAccountId: source.key, transactionId,
       });

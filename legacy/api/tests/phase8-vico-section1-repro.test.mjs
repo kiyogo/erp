@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kiyovn-vico-p8-s1-'));
@@ -175,7 +176,8 @@ test('S1.4: Multi-company isolation does not leak Company B or unscoped records 
 });
 
 test('S1.5: Every VICO_REVIEW_GROUPS route and emitted finding route MUST exist in real web router/menuData', async () => {
-  const menuSrc = fs.readFileSync(path.resolve('../web/src/data/menuData.tsx'), 'utf8');
+  const menuPath = fileURLToPath(new URL('../../web/src/data/menuData.tsx', import.meta.url));
+  const menuSrc = fs.readFileSync(menuPath, 'utf8');
   const validRoutes = new Set([...menuSrc.matchAll(/['"](\/(?:admin|employee)\/[^'"]+)['"]/g)].map((m) => m[1].split('?')[0]));
 
   const badGroupRoutes = VICO_REVIEW_GROUPS

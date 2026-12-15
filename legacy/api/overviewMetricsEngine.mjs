@@ -146,15 +146,16 @@ export async function computeOverviewMetrics(db, {
   const updatedAt = nowIso();
   const isAdmin = actor?.role === 'ADMIN';
 
-  // Common datasets loaded safely with RBAC awareness
+  // Common datasets loaded safely with RBAC awareness (only completed vouchers, excluding internal transfers from revenue/cash flow)
   const cashRows = (isAdmin || actor?.delegatedPermissions?.finance?.view)
-    ? await db.prepare("SELECT * FROM finance_cash_transactions WHERE status != 'Đã hủy'").all()
+    ? await db.prepare("SELECT * FROM finance_cash_transactions WHERE status = 'Đã hoàn thành'").all()
     : [];
   const filteredCash = shopId ? cashRows.filter((r) => String(r.shop_id || '') === shopId) : cashRows;
-  const curIn = filteredCash.filter((r) => r.transaction_type === 'Thu' && inPeriod(r.transaction_date, curPeriod)).reduce((s, r) => s + Number(r.amount || 0), 0);
-  const prevIn = filteredCash.filter((r) => r.transaction_type === 'Thu' && inPeriod(r.transaction_date, prevPeriod)).reduce((s, r) => s + Number(r.amount || 0), 0);
-  const curOut = filteredCash.filter((r) => r.transaction_type === 'Chi' && inPeriod(r.transaction_date, curPeriod)).reduce((s, r) => s + Number(r.amount || 0), 0);
-  const prevOut = filteredCash.filter((r) => r.transaction_type === 'Chi' && inPeriod(r.transaction_date, prevPeriod)).reduce((s, r) => s + Number(r.amount || 0), 0);
+  const nonInternalCash = filteredCash.filter((r) => !/chuyển\s*(tiền|quỹ)?\s*nội\s*bộ/i.test(String(r.category || '')) && !String(r.transaction_type || '').includes('Chuyển'));
+  const curIn = nonInternalCash.filter((r) => r.transaction_type === 'Thu' && inPeriod(r.transaction_date, curPeriod)).reduce((s, r) => s + Number(r.amount || 0), 0);
+  const prevIn = nonInternalCash.filter((r) => r.transaction_type === 'Thu' && inPeriod(r.transaction_date, prevPeriod)).reduce((s, r) => s + Number(r.amount || 0), 0);
+  const curOut = nonInternalCash.filter((r) => r.transaction_type === 'Chi' && inPeriod(r.transaction_date, curPeriod)).reduce((s, r) => s + Number(r.amount || 0), 0);
+  const prevOut = nonInternalCash.filter((r) => r.transaction_type === 'Chi' && inPeriod(r.transaction_date, prevPeriod)).reduce((s, r) => s + Number(r.amount || 0), 0);
 
   const bankRows = (isAdmin || actor?.delegatedPermissions?.finance?.view)
     ? await db.prepare('SELECT id, amount, transfer_type, transaction_date, reconcile_status, shop_id FROM tax_hub_bank_transactions').all()
@@ -162,7 +163,7 @@ export async function computeOverviewMetrics(db, {
   const unlinkedBank = bankRows.filter((b) => String(b.reconcile_status || 'unmatched') === 'unmatched').length;
 
   const einvRows = (isAdmin || actor?.delegatedPermissions?.finance?.view)
-    ? await db.prepare('SELECT id, issued_date, status, total_amount, vat_amount, subtotal_amount, shop_id, cash_transaction_id FROM tax_hub_einvoices').all()
+    ? await db.prepare("SELECT id, issued_date, status, total_amount, vat_amount, subtotal_amount, shop_id, cash_transaction_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted')").all()
     : [];
   const curEinv = einvRows.filter((e) => inPeriod(e.issued_date, curPeriod));
   const prevEinv = einvRows.filter((e) => inPeriod(e.issued_date, prevPeriod));
@@ -190,57 +191,69 @@ export async function computeOverviewMetrics(db, {
     entityId: a.entityId,
   }));
 
+  const isUnassignedShopCash = (r) => {
+    if (String(r.shop_id || '').trim()) return false;
+    const allocs = safeParseJson(r.allocations_json, []);
+    return !(Array.isArray(allocs) && allocs.length > 0);
+  };
+
   let metrics = [];
 
   if (safeDomain === 'executive') {
     const netCash = curIn - curOut;
     const prevNetCash = prevIn - prevOut;
     metrics = [
-      buildMetric({ key: 'exec_net_revenue', label: 'Doanh thu thuần hóa đơn', value: curRev, unit: currency, formula: 'Tổng tiền trước thuế các hóa đơn phát hành trong kỳ', priorValue: prevRev, drilldownRoute: '/admin/finance/einvoices', priority: 'high', updatedAt }),
-      buildMetric({ key: 'exec_cash_net', label: 'Dòng tiền thu chi ròng', value: netCash, unit: currency, formula: 'Tổng phiếu Thu đã hoàn thành - Tổng phiếu Chi đã hoàn thành', priorValue: prevNetCash, drilldownRoute: '/admin/finance/cash', priority: 'high', updatedAt }),
-      buildMetric({ key: 'exec_overdue_debt', label: 'Công nợ quá hạn', value: overdueDebt, unit: currency, formula: 'Tổng (Tổng tiền - Đã thanh toán) của chứng từ có hạn thanh toán < hôm nay', priorValue: null, drilldownRoute: '/admin/finance/sales', priority: 'high', updatedAt }),
-      buildMetric({ key: 'exec_open_alerts', label: 'Cảnh báo nghiệp vụ đang mở', value: openAlerts.length, unit: 'cảnh báo', formula: 'Tổng số cảnh báo trạng thái open theo phạm vi quyền', priorValue: null, drilldownRoute: '/admin/finance/einvoices', priority: 'high', updatedAt }),
-      buildMetric({ key: 'exec_unreconciled_bank', label: 'Sao kê ngân hàng chưa đối soát', value: unlinkedBank, unit: 'giao dịch', formula: 'Số giao dịch ngân hàng chưa có liên kết phiếu thu chi', priorValue: null, drilldownRoute: '/admin/finance/bank-accounts', priority: 'normal', updatedAt }),
+      buildMetric({ key: 'exec_net_revenue', label: 'Tổng doanh thu trước thuế (HĐ phát hành)', value: curRev, unit: currency, formula: 'Tổng subtotal_amount các hóa đơn đã phát hành hoặc điều chỉnh (loại nháp, hủy, bị thay thế)', priorValue: prevRev, drilldownRoute: '/admin/finance/e-invoice/list', priority: 'high', updatedAt }),
+      buildMetric({ key: 'exec_cash_net', label: 'Dòng tiền thu chi ròng đã hoàn thành', value: netCash, unit: currency, formula: 'Tổng phiếu Thu đã hoàn thành - Tổng phiếu Chi đã hoàn thành (đã loại chuyển nội bộ)', priorValue: prevNetCash, drilldownRoute: '/admin/finance/cash/transactions', priority: 'high', updatedAt }),
+      buildMetric({ key: 'exec_overdue_debt', label: 'Công nợ quá hạn', value: overdueDebt, unit: currency, formula: 'Tổng (Tổng tiền - Đã thanh toán) của chứng từ có hạn thanh toán < hôm nay', priorValue: null, drilldownRoute: '/admin/finance/sales/orders', priority: 'high', updatedAt }),
+      buildMetric({ key: 'exec_open_alerts', label: 'Cảnh báo nghiệp vụ đang mở', value: openAlerts.length, unit: 'cảnh báo', formula: 'Tổng số cảnh báo trạng thái open theo phạm vi quyền', priorValue: null, drilldownRoute: '/admin/finance/e-invoice/list', priority: 'high', updatedAt }),
+      buildMetric({ key: 'exec_unreconciled_bank', label: 'Sao kê ngân hàng chưa đối soát', value: unlinkedBank, unit: 'giao dịch', formula: 'Số giao dịch ngân hàng reconcile_status = unmatched', priorValue: null, drilldownRoute: '/admin/finance/cash/bank/accounts', priority: 'normal', updatedAt }),
     ];
   } else if (safeDomain === 'finance') {
     metrics = [
-      buildMetric({ key: 'fin_cash_in', label: 'Tổng thực thu trong kỳ', value: curIn, unit: currency, formula: 'Tổng phiếu Thu không hủy trong kỳ', priorValue: prevIn, drilldownRoute: '/admin/finance/cash', priority: 'high', updatedAt }),
-      buildMetric({ key: 'fin_cash_out', label: 'Tổng thực chi trong kỳ', value: curOut, unit: currency, formula: 'Tổng phiếu Chi không hủy trong kỳ', priorValue: prevOut, drilldownRoute: '/admin/finance/cash', priority: 'high', updatedAt }),
-      buildMetric({ key: 'fin_unreconciled_bank', label: 'Giao dịch ngân hàng chưa đối soát', value: unlinkedBank, unit: 'giao dịch', formula: 'tax_hub_bank_transactions chưa gắn cash_transaction_id', priorValue: null, drilldownRoute: '/admin/finance/bank-accounts', priority: 'high', updatedAt }),
+      buildMetric({ key: 'fin_cash_in', label: 'Tổng thực thu đã hoàn thành trong kỳ', value: curIn, unit: currency, formula: 'Tổng phiếu Thu đã hoàn thành (loại chuyển nội bộ) trong kỳ', priorValue: prevIn, drilldownRoute: '/admin/finance/cash/transactions', priority: 'high', updatedAt }),
+      buildMetric({ key: 'fin_cash_out', label: 'Tổng thực chi đã hoàn thành trong kỳ', value: curOut, unit: currency, formula: 'Tổng phiếu Chi đã hoàn thành (loại chuyển nội bộ) trong kỳ', priorValue: prevOut, drilldownRoute: '/admin/finance/cash/transactions', priority: 'high', updatedAt }),
+      buildMetric({ key: 'fin_unreconciled_bank', label: 'Giao dịch ngân hàng chưa đối soát', value: unlinkedBank, unit: 'giao dịch', formula: 'tax_hub_bank_transactions có reconcile_status = unmatched', priorValue: null, drilldownRoute: '/admin/finance/cash/bank/accounts', priority: 'high', updatedAt }),
       buildMetric({ key: 'fin_overdue_ar_ap', label: 'Phải thu phải trả quá hạn', value: overdueDebt, unit: currency, formula: 'Tổng công nợ còn lại đã quá hạn thanh toán', priorValue: null, drilldownRoute: '/admin/finance/overview', priority: 'normal', updatedAt }),
-      buildMetric({ key: 'fin_unassigned_shop', label: 'Phiếu chưa gắn shop', value: cashRows.filter((r) => !r.shop_id).length, unit: 'phiếu', formula: 'Phiếu thu chi chưa gán shop_id và chưa tách phân bổ', priorValue: null, drilldownRoute: '/admin/finance/cash', priority: 'normal', updatedAt }),
+      buildMetric({ key: 'fin_unassigned_shop', label: 'Phiếu chưa phân bổ shop', value: cashRows.filter(isUnassignedShopCash).length, unit: 'phiếu', formula: 'Phiếu thu chi đã hoàn thành chưa gán shop_id và chưa tách allocations_json', priorValue: null, drilldownRoute: '/admin/finance/cash/transactions', priority: 'normal', updatedAt }),
     ];
   } else if (safeDomain === 'einvoices') {
     metrics = [
-      buildMetric({ key: 'einv_total_count', label: 'Số hóa đơn trong kỳ', value: curEinv.length, unit: 'hóa đơn', formula: 'Tổng hóa đơn có ngày lập thuộc kỳ báo cáo', priorValue: prevEinv.length, drilldownRoute: '/admin/finance/einvoices', priority: 'high', updatedAt }),
-      buildMetric({ key: 'einv_subtotal', label: 'Doanh thu trước thuế', value: curRev, unit: currency, formula: 'Tổng subtotal_amount các hóa đơn trong kỳ', priorValue: prevRev, drilldownRoute: '/admin/finance/einvoices', priority: 'high', updatedAt }),
-      buildMetric({ key: 'einv_vat', label: 'Thuế GTGT đầu ra', value: curVat, unit: currency, formula: 'Tổng tax_amount các hóa đơn trong kỳ', priorValue: prevVat, drilldownRoute: '/admin/finance/einvoices', priority: 'normal', updatedAt }),
-      buildMetric({ key: 'einv_unlinked', label: 'Hóa đơn chưa xác định liên kết phiếu', value: unlinkedEinv, unit: 'hóa đơn', formula: 'Hóa đơn chưa có liên kết phiếu thu hoặc cấn trừ trong document_links', priorValue: null, drilldownRoute: '/admin/finance/einvoices', priority: 'high', updatedAt }),
+      buildMetric({ key: 'einv_total_count', label: 'Số hóa đơn phát hành trong kỳ', value: curEinv.length, unit: 'hóa đơn', formula: 'Tổng hóa đơn trạng thái issued/adjusted có ngày lập thuộc kỳ báo cáo', priorValue: prevEinv.length, drilldownRoute: '/admin/finance/e-invoice/list', priority: 'high', updatedAt }),
+      buildMetric({ key: 'einv_subtotal', label: 'Doanh thu trước thuế', value: curRev, unit: currency, formula: 'Tổng subtotal_amount các hóa đơn phát hành trong kỳ', priorValue: prevRev, drilldownRoute: '/admin/finance/e-invoice/list', priority: 'high', updatedAt }),
+      buildMetric({ key: 'einv_vat', label: 'Thuế GTGT đầu ra', value: curVat, unit: currency, formula: 'Tổng vat_amount các hóa đơn phát hành trong kỳ', priorValue: prevVat, drilldownRoute: '/admin/finance/e-invoice/list', priority: 'normal', updatedAt }),
+      buildMetric({ key: 'einv_unlinked', label: 'Hóa đơn chưa xác định liên kết phiếu', value: unlinkedEinv, unit: 'hóa đơn', formula: 'Hóa đơn phát hành chưa có liên kết phiếu thu hoặc cấn trừ trong document_links', priorValue: null, drilldownRoute: '/admin/finance/e-invoice/list', priority: 'high', updatedAt }),
     ];
   } else if (safeDomain === 'commerce') {
     const shops = await db.prepare("SELECT id FROM shop_sources WHERE status = 'active'").all();
     const shopReport = await computeShopReport(db, { actor, dateFrom: `${curPeriod}-01`, dateTo: `${curPeriod}-31` });
-    const rows = Array.isArray(shopReport?.rows) ? shopReport.rows : [];
+    const rows = Array.isArray(shopReport?.rows) ? shopReport.rows : (Array.isArray(shopReport) ? shopReport : []);
     const assignedRev = rows.filter((s) => s.shopId !== '__unassigned__').reduce((sum, s) => sum + Number(s.cashInVnd || 0), 0);
     const unassignedRev = rows.find((s) => s.shopId === '__unassigned__')?.cashInVnd || 0;
     metrics = [
-      buildMetric({ key: 'com_active_shops', label: 'Số shop đang hoạt động', value: shops.length, unit: 'shop', formula: 'Danh mục shop_sources có trạng thái active theo quyền người dùng', priorValue: null, drilldownRoute: '/admin/finance/cash-settings', priority: 'high', updatedAt }),
-      buildMetric({ key: 'com_shop_cash_in', label: 'Thực thu theo shop trong kỳ', value: assignedRev, unit: currency, formula: 'Tổng thực thu đã phân bổ vào từng shop trong kỳ (loại trừ chuyển nội bộ)', priorValue: null, drilldownRoute: '/admin/finance/cash', priority: 'high', updatedAt }),
-      buildMetric({ key: 'com_unassigned_cash', label: 'Thu chi chưa phân bổ shop', value: unassignedRev, unit: currency, formula: 'Nhóm chưa xác định shop (__unassigned__) trong báo cáo shop', priorValue: null, drilldownRoute: '/admin/finance/cash', priority: 'normal', updatedAt }),
-      buildMetric({ key: 'com_orders_count', label: 'Chứng từ mua bán trong kỳ', value: docRows.filter((d) => inPeriod(d.document_date, curPeriod)).length, unit: 'chứng từ', formula: 'Tổng chứng từ mua bán hàng có ngày chứng từ trong kỳ', priorValue: docRows.filter((d) => inPeriod(d.document_date, prevPeriod)).length, drilldownRoute: '/admin/finance/sales', priority: 'normal', updatedAt }),
+      buildMetric({ key: 'com_active_shops', label: 'Số shop đang hoạt động', value: shops.length, unit: 'shop', formula: 'Danh mục shop_sources có trạng thái active theo quyền người dùng', priorValue: null, drilldownRoute: '/admin/finance/cash/settings', priority: 'high', updatedAt }),
+      buildMetric({ key: 'com_shop_cash_in', label: 'Thực thu theo shop trong kỳ', value: assignedRev, unit: currency, formula: 'Tổng thực thu đã phân bổ vào từng shop trong kỳ (loại trừ chuyển nội bộ)', priorValue: null, drilldownRoute: '/admin/finance/cash/transactions', priority: 'high', updatedAt }),
+      buildMetric({ key: 'com_unassigned_cash', label: 'Thu chi chưa phân bổ shop', value: unassignedRev, unit: currency, formula: 'Nhóm chưa xác định shop (__unassigned__) trong báo cáo shop', priorValue: null, drilldownRoute: '/admin/finance/cash/transactions', priority: 'normal', updatedAt }),
+      buildMetric({ key: 'com_orders_count', label: 'Chứng từ mua bán trong kỳ', value: docRows.filter((d) => inPeriod(d.document_date, curPeriod)).length, unit: 'chứng từ', formula: 'Tổng chứng từ mua bán hàng có ngày chứng từ trong kỳ', priorValue: docRows.filter((d) => inPeriod(d.document_date, prevPeriod)).length, drilldownRoute: '/admin/finance/sales/orders', priority: 'normal', updatedAt }),
     ];
   } else if (safeDomain === 'inventory_assets') {
     const invRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_inventory'").all();
     const invItems = invRows.map((r) => safeParseJson(r.payload_json, {}));
     const negativeStock = invItems.filter((i) => Number(i.quantity ?? i.stock ?? 0) < 0).length;
     const lowStock = invItems.filter((i) => Number(i.quantity ?? i.stock ?? 0) >= 0 && Number(i.quantity ?? i.stock ?? 0) <= Number(i.minStock ?? 5)).length;
-    const assetRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('assets', 'asset_items')").all();
-    const assets = assetRows.map((r) => safeParseJson(r.payload_json, {}));
+    const assetRows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('assets', 'asset_items')").all();
+    const dedupAssets = new Map();
+    for (const r of assetRows) {
+      const a = safeParseJson(r.payload_json, {});
+      const dedupKey = String(a.code || a.assetCode || a.key || r.record_key || '').trim().toLowerCase();
+      if (dedupKey && !dedupAssets.has(dedupKey)) dedupAssets.set(dedupKey, a);
+    }
+    const assets = [...dedupAssets.values()];
     const unallocatedAssets = assets.filter((a) => !a.assignee && !a.assignedTo && String(a.status || '') !== 'Đang sử dụng').length;
     metrics = [
-      buildMetric({ key: 'inv_negative', label: 'Mặt hàng tồn âm', value: negativeStock, unit: 'mã hàng', formula: 'Số mặt hàng trong finance_inventory có tồn kho < 0', priorValue: null, drilldownRoute: '/admin/finance/inventory', priority: 'high', updatedAt }),
-      buildMetric({ key: 'inv_low_stock', label: 'Mặt hàng sắp hết tồn', value: lowStock, unit: 'mã hàng', formula: 'Số mặt hàng có tồn kho <= định mức tối thiểu', priorValue: null, drilldownRoute: '/admin/finance/inventory', priority: 'normal', updatedAt }),
-      buildMetric({ key: 'asset_total', label: 'Tổng số tài sản quản lý', value: assets.length, unit: 'tài sản', formula: 'Tổng bản ghi tài sản đang theo dõi trong hệ thống', priorValue: null, drilldownRoute: '/admin/assets/overview', priority: 'normal', updatedAt }),
+      buildMetric({ key: 'inv_negative', label: 'Mặt hàng tồn âm', value: negativeStock, unit: 'mã hàng', formula: 'Số mặt hàng trong finance_inventory có tồn kho < 0', priorValue: null, drilldownRoute: '/admin/finance/inventory/catalog', priority: 'high', updatedAt }),
+      buildMetric({ key: 'inv_low_stock', label: 'Mặt hàng sắp hết tồn', value: lowStock, unit: 'mã hàng', formula: 'Số mặt hàng có tồn kho <= định mức tối thiểu', priorValue: null, drilldownRoute: '/admin/finance/inventory/catalog', priority: 'normal', updatedAt }),
+      buildMetric({ key: 'asset_total', label: 'Tổng số tài sản quản lý (đã chống trùng)', value: assets.length, unit: 'tài sản', formula: 'Tổng tài sản duy nhất sau khi khử trùng mã giữa assets và asset_items', priorValue: null, drilldownRoute: '/admin/assets/overview', priority: 'normal', updatedAt }),
       buildMetric({ key: 'asset_unallocated', label: 'Tài sản chưa cấp phát', value: unallocatedAssets, unit: 'tài sản', formula: 'Tài sản chưa gắn người sử dụng hoặc trạng thái chờ cấp phát', priorValue: null, drilldownRoute: '/admin/assets/list', priority: 'normal', updatedAt }),
     ];
   } else if (safeDomain === 'hr_payroll') {
@@ -251,11 +264,18 @@ export async function computeOverviewMetrics(db, {
     const totalNet = curSlips.reduce((s, r) => s + Number(r.netSalary || 0), 0);
     const totalPaid = curSlips.reduce((s, r) => s + (r.status === 'Đã chi trả' ? Number(r.netSalary || 0) : Number(r.paidAmount || 0)), 0);
     const insRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'insurance_labor'").all();
+    const activeInsEmployees = new Set(
+      insRows
+        .map((r) => safeParseJson(r.payload_json, {}))
+        .filter((i) => String(i.status || 'Đang tham gia') === 'Đang tham gia')
+        .map((i) => String(i.employeeId || i.empCode || '').trim())
+        .filter(Boolean),
+    );
     metrics = [
       buildMetric({ key: 'hr_active_headcount', label: 'Nhân sự đang hoạt động', value: users.filter((u) => u.is_active).length, unit: 'nhân sự', formula: 'Tổng tài khoản nhân sự đang hoạt động (is_active = 1)', priorValue: null, drilldownRoute: '/admin/hr/employees', priority: 'high', updatedAt }),
-      buildMetric({ key: 'hr_payroll_net', label: 'Tổng thực lĩnh kỳ lương', value: totalNet, unit: currency, formula: 'Tổng netSalary của các phiếu lương trong kỳ', priorValue: null, drilldownRoute: '/admin/finance/payroll', priority: 'high', updatedAt }),
-      buildMetric({ key: 'hr_payroll_remaining', label: 'Lương còn phải chi trả', value: Math.max(0, totalNet - totalPaid), unit: currency, formula: 'Tổng thực lĩnh - Tổng số tiền lương đã giải ngân', priorValue: null, drilldownRoute: '/admin/finance/payroll/disburse', priority: 'high', updatedAt }),
-      buildMetric({ key: 'hr_insurance_enrolled', label: 'Hồ sơ tham gia BHXH', value: insRows.length, unit: 'hồ sơ', formula: 'Số hồ sơ tham gia BHXH đang quản lý trong insurance_labor', priorValue: null, drilldownRoute: '/admin/insurance/overview', priority: 'normal', updatedAt }),
+      buildMetric({ key: 'hr_payroll_net', label: 'Tổng thực lĩnh kỳ lương', value: totalNet, unit: currency, formula: 'Tổng netSalary của các phiếu lương trong kỳ', priorValue: null, drilldownRoute: '/admin/finance/payroll/calculate', priority: 'high', updatedAt }),
+      buildMetric({ key: 'hr_payroll_remaining', label: 'Lương còn phải chi trả', value: Math.max(0, totalNet - totalPaid), unit: currency, formula: 'Tổng thực lĩnh - Tổng số tiền lương đã giải ngân', priorValue: null, drilldownRoute: '/admin/finance/payroll/calculate', priority: 'high', updatedAt }),
+      buildMetric({ key: 'hr_insurance_enrolled', label: 'Số nhân sự đang tham gia BHXH', value: activeInsEmployees.size, unit: 'nhân sự', formula: 'Số nhân viên duy nhất có trạng thái Đang tham gia trong insurance_labor', priorValue: null, drilldownRoute: '/admin/insurance/overview', priority: 'normal', updatedAt }),
     ];
   } else if (safeDomain === 'recruitment') {
     const jobRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'hr_job_openings'").all();
@@ -279,7 +299,7 @@ export async function computeOverviewMetrics(db, {
     metrics = [
       buildMetric({ key: 'crm_contacts_total', label: 'Khách hàng và đầu mối CRM', value: Number(contacts?.cnt || 0), unit: 'đối tác', formula: 'Tổng bản ghi trong crm_contacts', priorValue: null, drilldownRoute: '/admin/crm/overview', priority: 'normal', updatedAt }),
       buildMetric({ key: 'proj_tasks_overdue', label: 'Công việc quá hạn', value: overdueTasks, unit: 'công việc', formula: 'Công việc chưa hoàn thành có hạn xử lý < hôm nay', priorValue: null, drilldownRoute: '/admin/tasks', priority: 'high', updatedAt }),
-      buildMetric({ key: 'doc_contracts_pending', label: 'Hợp đồng chờ ký', value: Number(contractsPending?.cnt || 0), unit: 'hợp đồng', formula: 'Tổng hợp đồng trong contracts ở trạng thái Chờ ký', priorValue: null, drilldownRoute: '/admin/contracts', priority: 'high', updatedAt }),
+      buildMetric({ key: 'doc_contracts_pending', label: 'Hợp đồng chờ ký', value: Number(contractsPending?.cnt || 0), unit: 'hợp đồng', formula: 'Tổng hợp đồng trong contracts ở trạng thái Chờ ký', priorValue: null, drilldownRoute: '/admin/hr/contracts', priority: 'high', updatedAt }),
     ];
   } else if (safeDomain === 'portal_admin') {
     if (isAdmin) {
@@ -288,12 +308,11 @@ export async function computeOverviewMetrics(db, {
       const events = await db.prepare('SELECT COUNT(*) AS cnt FROM domain_events').get();
       metrics = [
         buildMetric({ key: 'adm_open_alerts', label: 'Cảnh báo hệ thống đang mở', value: openAlerts.length, unit: 'cảnh báo', formula: 'Tổng cảnh báo chưa xử lý trên toàn hệ thống', priorValue: null, drilldownRoute: '/admin/overview', priority: 'high', updatedAt }),
-        buildMetric({ key: 'adm_sessions', label: 'Phiên đăng nhập ghi nhận', value: Number(sessions?.cnt || 0), unit: 'phiên', formula: 'Tổng phiên quản trị trong admin_sessions', priorValue: null, drilldownRoute: '/admin/settings', priority: 'normal', updatedAt }),
-        buildMetric({ key: 'adm_backups', label: 'Bản sao lưu dữ liệu', value: Number(backups?.cnt || 0), unit: 'bản', formula: 'Tổng bản sao lưu trong admin_backups', priorValue: null, drilldownRoute: '/admin/settings', priority: 'normal', updatedAt }),
+        buildMetric({ key: 'adm_sessions', label: 'Phiên đăng nhập ghi nhận', value: Number(sessions?.cnt || 0), unit: 'phiên', formula: 'Tổng phiên quản trị trong admin_sessions', priorValue: null, drilldownRoute: '/admin/settings/system', priority: 'normal', updatedAt }),
+        buildMetric({ key: 'adm_backups', label: 'Bản sao lưu dữ liệu', value: Number(backups?.cnt || 0), unit: 'bản', formula: 'Tổng bản sao lưu trong admin_backups', priorValue: null, drilldownRoute: '/admin/settings/system', priority: 'normal', updatedAt }),
         buildMetric({ key: 'adm_domain_events', label: 'Sự kiện đồng bộ liên phân hệ', value: Number(events?.cnt || 0), unit: 'sự kiện', formula: 'Tổng sự kiện trong domain_events đã phát', priorValue: null, drilldownRoute: '/admin/overview', priority: 'normal', updatedAt }),
       ];
     } else {
-      // Non-admin employee: strictly scoped to actor.id / actor.employeeCode ONLY!
       const myCode = String(actor?.employeeCode || '').trim();
       const myId = String(actor?.id || '').trim();
       const payrollRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'payroll'").all();
@@ -301,8 +320,8 @@ export async function computeOverviewMetrics(db, {
       const leaveRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'leave_requests'").all();
       const myLeaves = leaveRows.map((r) => safeParseJson(r.payload_json, {})).filter((l) => (myId && l.employeeId === myId) || (myCode && l.employeeCode === myCode));
       metrics = [
-        buildMetric({ key: 'emp_my_payslips', label: 'Phiếu lương của tôi', value: mySlips.length, unit: 'phiếu', formula: 'Chỉ đếm phiếu lương thuộc mã nhân viên đang đăng nhập', priorValue: null, drilldownRoute: '/employee/payslips', priority: 'high', updatedAt }),
-        buildMetric({ key: 'emp_my_leaves', label: 'Đơn nghỉ phép của tôi', value: myLeaves.length, unit: 'đơn', formula: 'Chỉ đếm đơn nghỉ phép do tài khoản hiện tại gửi', priorValue: null, drilldownRoute: '/employee/leave', priority: 'normal', updatedAt }),
+        buildMetric({ key: 'emp_my_payslips', label: 'Phiếu lương của tôi', value: mySlips.length, unit: 'phiếu', formula: 'Chỉ đếm phiếu lương thuộc mã nhân viên đang đăng nhập', priorValue: null, drilldownRoute: '/employee/payslip', priority: 'high', updatedAt }),
+        buildMetric({ key: 'emp_my_leaves', label: 'Đơn nghỉ phép của tôi', value: myLeaves.length, unit: 'đơn', formula: 'Chỉ đếm đơn nghỉ phép do tài khoản hiện tại gửi', priorValue: null, drilldownRoute: '/employee/leaves', priority: 'normal', updatedAt }),
       ];
     }
   }
