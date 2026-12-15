@@ -7,6 +7,11 @@ import {
   safeJsonParse,
   toVndInt,
 } from './documentLinksEngine.mjs';
+import {
+  DEFAULT_CONSUMER_BUYER_NAME,
+  detectPaymentIntermediaryBuyer,
+  isCustomNonDefaultBuyerName,
+} from './invoiceComplianceRules.mjs';
 
 export const ALERT_SEVERITIES = Object.freeze(['info', 'warning', 'error', 'blocker']);
 export const ALERT_STATUSES = Object.freeze(['open', 'auto_closed', 'resolved', 'dismissed', 'excepted']);
@@ -89,6 +94,9 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   BANK_STATEMENT_STALE: 'Kiểm tra đồng bộ NH',
   ASSET_ZERO_USEFUL_LIFE: 'Cập nhật kỳ khấu hao',
   GL_FUTURE_OR_MISSING_DATE: 'Kiểm tra ngày Sổ cái',
+  EINVOICE_PAYMENT_INTERMEDIARY_BUYER: 'Xử lý hóa đơn sai người mua',
+  EINVOICE_CUSTOM_BUYER_NO_TAX: 'Rà soát tên người mua HĐ',
+  REVENUE_SOURCE_CUSTOM_BUYER_NAME: 'Kiểm tra cấu hình người mua',
 });
 
 export function getAlertActionLabel(alertCode) {
@@ -288,8 +296,27 @@ export async function validateInlineContext(dbConn = db, { contextType = 'cash',
         field: 'itemName',
         alertCode: 'EINVOICE_GENERIC_ITEM_NAME',
         severity: 'error',
-        title: 'Tên hàng hóa trên hóa đơn đang dùng giá trị mặc định chung chung',
-        message: `Tên "${itemName || 'Trống'}" không phải tên hàng hóa, dịch vụ cụ thể. Cần sửa đúng mặt hàng trước khi phát hành CQT.`,
+        title: 'Tên hàng hóa trên hóa đơn đang dùng giá trị mặc định chung chung hoặc bị trống',
+        message: `Tên "${itemName || 'Trống'}" không phải tên hàng hóa, dịch vụ cụ thể. Cần thiết lập sản phẩm trong Nguồn thu hoặc nhập đúng tên hàng hóa trước khi phát hành CQT.`,
+      });
+    }
+    const draftBuyerName = String(draft.buyerName || draft.buyer?.name || '').trim();
+    const interCheck = detectPaymentIntermediaryBuyer(draftBuyerName);
+    if (interCheck.isIntermediary) {
+      warnings.push({
+        field: 'buyerName',
+        alertCode: 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER',
+        severity: 'blocker',
+        title: `Cảnh báo đỏ: Tên người mua đang là đơn vị trung gian thanh toán (${interCheck.matchedProvider})`,
+        message: `Không được xuất hóa đơn mang tên "${draftBuyerName}" (ví điện tử / cổng thanh toán). Cần đổi về "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc dùng biến {{buyer_name}} từ API web ngoài.`,
+      });
+    } else if (draftBuyerName && isCustomNonDefaultBuyerName(draftBuyerName)) {
+      warnings.push({
+        field: 'buyerName',
+        alertCode: 'EINVOICE_CUSTOM_BUYER_NO_TAX',
+        severity: 'warning',
+        title: `Tên người mua khác mặc định "${DEFAULT_CONSUMER_BUYER_NAME}"`,
+        message: `Bạn đang ghi người mua là "${draftBuyerName}". Hãy kiểm tra kỹ đây là khách hàng thực tế, không phải tên ví trung gian hay người chuyển khoản hộ.`,
       });
     }
     if (!draft.salesOrderId && !draft.sourceDocumentId && !draft.bankTxId && !draft.cashTransactionId) {
@@ -487,7 +514,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_inventory_movements', 'finance_warehouse_movements', 'finance_inventory_transactions')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []),
-    dbConn.prepare('SELECT id, code, name, status, default_item_name FROM shop_sources').all().catch(() => []),
+    dbConn.prepare('SELECT id, code, name, status, default_item_name, default_buyer_name, buyer_name_template FROM shop_sources').all().catch(() => []),
     dbConn.prepare('SELECT id, name, contact_type, tax_code, phone, email, credit_limit, debt_balance FROM crm_contacts').all().catch(() => []),
     dbConn.prepare('SELECT id, title, status, due_date, assignee_id FROM tasks').all().catch(() => []),
     dbConn.prepare('SELECT id, title, status, created_at FROM employee_proposals').all().catch(() => []),
@@ -2402,6 +2429,97 @@ export async function evaluateContextualAlerts(dbConn = db, {
       message: 'Cần bổ sung hoặc điều chỉnh đúng ngày hạch toán để báo cáo tài chính và sổ chi tiết lên đúng kỳ.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/general/other' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J12. RED ALERT: Active E-Invoices (draft or issued, not yet replaced/cancelled) with Payment Intermediary / E-Wallet Company as Buyer Name (Ví MoMo, ShopeePay, Zion, Dịch vụ Di động Trực tuyến...)
+  const intermediaryBuyerEinvs = einvoices.filter((e) => {
+    if (['cancelled', 'voided_draft', 'replaced'].includes(e.status)) return false;
+    if (replacedParentIds.has(String(e.id || '').trim())) return false;
+    const b = safeJsonParse(e.buyer_json, {});
+    return detectPaymentIntermediaryBuyer(b?.name || '').isIntermediary;
+  });
+  if (intermediaryBuyerEinvs.length > 0) {
+    const totalAmt = intermediaryBuyerEinvs.reduce((s, e) => s + toVndInt(e.total_amount), 0);
+    const sampleProviders = Array.from(
+      new Set(
+        intermediaryBuyerEinvs.slice(0, 10).map((e) => {
+          const b = safeJsonParse(e.buyer_json, {});
+          return String(b?.name || '').trim();
+        }).filter(Boolean),
+      ),
+    ).slice(0, 3).join(', ');
+    const draftCnt = intermediaryBuyerEinvs.filter((e) => ['draft', 'failed'].includes(e.status)).length;
+    const issuedCnt = intermediaryBuyerEinvs.length - draftCnt;
+    addDetected({
+      ruleKey: 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER:einvoices',
+      alertCode: 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einvoice_intermediary_buyer',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${intermediaryBuyerEinvs.length} hóa đơn ghi nhầm tên ví điện tử hoặc công ty thanh toán trung gian làm người mua`,
+      message: `Phát hiện ${issuedCnt} hóa đơn đã phát hành và ${draftCnt} bản nháp ghi người mua là ${sampleProviders || 'đơn vị thanh toán trung gian'} (tổng ${totalAmt.toLocaleString('vi-VN')} đ). Cần đổi về "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc thay thế hóa đơn.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/e-invoice/list?status=intermediary_buyer' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // J13. Draft/Failed E-Invoices with custom non-default buyer name (not "Bán cho người tiêu dùng" and no tax code)
+  const customBuyerDrafts = einvoices.filter((e) => {
+    if (!['draft', 'failed'].includes(e.status)) return false;
+    const b = safeJsonParse(e.buyer_json, {});
+    const bName = String(b?.name || '').trim();
+    if (!bName || detectPaymentIntermediaryBuyer(bName).isIntermediary) return false;
+    return isCustomNonDefaultBuyerName(bName) && !String(b?.taxCode || '').trim();
+  });
+  if (customBuyerDrafts.length > 0) {
+    addDetected({
+      ruleKey: 'EINVOICE_CUSTOM_BUYER_NO_TAX:einvoices',
+      alertCode: 'EINVOICE_CUSTOM_BUYER_NO_TAX',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einvoice_custom_buyer_drafts',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${customBuyerDrafts.length} bản nháp hóa đơn ghi tên người mua khác mặc định "${DEFAULT_CONSUMER_BUYER_NAME}"`,
+      message: 'Kiểm tra xác nhận tên khách hàng trên bản nháp hoặc đặt lại mặc định "Bán cho người tiêu dùng" trước khi phát hành CQT.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/e-invoice/list?status=non_default_buyer' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // J14. Active Revenue Sources whose default buyer name was changed away from "Bán cho người tiêu dùng"
+  const customBuyerShops = activeShopSources.filter((s) => isCustomNonDefaultBuyerName(s.default_buyer_name));
+  if (customBuyerShops.length > 0) {
+    addDetected({
+      ruleKey: 'REVENUE_SOURCE_CUSTOM_BUYER_NAME:einvoices',
+      alertCode: 'REVENUE_SOURCE_CUSTOM_BUYER_NAME',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'shop_custom_buyer',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${customBuyerShops.length} Nguồn thu đang thay đổi tên người mua mặc định khác "${DEFAULT_CONSUMER_BUYER_NAME}"`,
+      message: `Nguồn thu (${customBuyerShops.slice(0, 3).map((s) => `${s.code}: ${s.default_buyer_name}`).join(', ')}) đã sửa tên người mua cố định. Nếu tích hợp web ngoài, hãy dùng biến mẫu {{buyer_name}} và giữ mặc định "${DEFAULT_CONSUMER_BUYER_NAME}".`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
       expectedAmount: 0,
       actualAmount: 0,
       varianceAmount: 0,

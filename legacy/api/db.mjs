@@ -1467,6 +1467,26 @@ export async function initDatabaseSchema() {
     CREATE UNIQUE INDEX IF NOT EXISTS shop_sources_code_lower_idx ON shop_sources(LOWER(code));
     CREATE INDEX IF NOT EXISTS shop_sources_company_idx ON shop_sources(company_id, status);
 
+    CREATE TABLE IF NOT EXISTS shop_source_products (
+      id TEXT PRIMARY KEY,
+      shop_id TEXT NOT NULL,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      unit TEXT NOT NULL DEFAULT 'Lần',
+      unit_price BIGINT NOT NULL DEFAULT 0,
+      vat_rate REAL NOT NULL DEFAULT 10,
+      image_url TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      api_sku TEXT NOT NULL DEFAULT '',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS shop_source_products_shop_idx ON shop_source_products(shop_id, status);
+    CREATE UNIQUE INDEX IF NOT EXISTS shop_source_products_code_uniq ON shop_source_products(shop_id, LOWER(code));
+
     CREATE TABLE IF NOT EXISTS document_links (
       id TEXT PRIMARY KEY,
       company_id TEXT NOT NULL DEFAULT '',
@@ -1888,6 +1908,12 @@ export async function initDatabaseSchema() {
       ['default_item_code', "TEXT NOT NULL DEFAULT ''"],
       ['default_unit', "TEXT NOT NULL DEFAULT 'Lần'"],
       ['default_vat_rate', 'REAL NOT NULL DEFAULT 10'],
+      ['default_buyer_name', "TEXT NOT NULL DEFAULT 'Bán cho người tiêu dùng'"],
+      ['default_buyer_tax_code', "TEXT NOT NULL DEFAULT ''"],
+      ['default_buyer_address', "TEXT NOT NULL DEFAULT ''"],
+      ['default_buyer_email', "TEXT NOT NULL DEFAULT ''"],
+      ['buyer_name_template', "TEXT NOT NULL DEFAULT ''"],
+      ['item_name_template', "TEXT NOT NULL DEFAULT ''"],
     ]],
   ]) {
     const existingCols = new Set(isPg

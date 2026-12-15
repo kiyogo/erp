@@ -7,6 +7,11 @@ import {
   toVndInt,
 } from './documentLinksEngine.mjs';
 import { evaluateContextualAlerts, listContextualAlerts, resolveOrDismissAlert } from './contextualAlertsEngine.mjs';
+import {
+  DEFAULT_CONSUMER_BUYER_NAME,
+  detectPaymentIntermediaryBuyer,
+  isCustomNonDefaultBuyerName,
+} from './invoiceComplianceRules.mjs';
 
 function todayIsoVn() {
   return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -1985,6 +1990,87 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
     };
   }
 
+  if (code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER' || code === 'EINVOICE_CUSTOM_BUYER_NO_TAX') {
+    const allEinvs = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC LIMIT 500").all().catch(() => []);
+    const replacedParentIds = new Set(allEinvs.map((e) => normalizeText(e.parent_einvoice_id)).filter(Boolean));
+    const matched = allEinvs.filter((e) => {
+      if (replacedParentIds.has(normalizeText(e.id))) return false;
+      const b = safeJsonParse(e.buyer_json, {});
+      const bName = normalizeText(b?.name);
+      if (code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER') {
+        return detectPaymentIntermediaryBuyer(bName).isIntermediary;
+      }
+      return ['draft', 'failed'].includes(e.status) && !detectPaymentIntermediaryBuyer(bName).isIntermediary && isCustomNonDefaultBuyerName(bName) && !normalizeText(b?.taxCode);
+    });
+    const draftItems = matched.filter((e) => ['draft', 'failed'].includes(e.status));
+    const issuedItems = matched.filter((e) => ['issued', 'adjusted'].includes(e.status));
+    const hasOnlyIssued = draftItems.length === 0 && issuedItems.length > 0;
+    const affectedItems = matched.slice(0, 100).map((e) => {
+      const b = safeJsonParse(e.buyer_json, {});
+      return {
+        id: e.id,
+        label: `${e.invoice_number ? `HĐ ${e.invoice_number}` : e.reference_code} · Người mua sai: "${b?.name || ''}" · ${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ (${e.status === 'issued' ? 'Đã phát hành' : 'Bản nháp'})`,
+        values: {
+          einvoiceId: e.id,
+          buyerName: DEFAULT_CONSUMER_BUYER_NAME,
+        },
+      };
+    });
+    return {
+      alert: baseAlert,
+      dialogKind: hasOnlyIssued ? 'navigate_intermediary_issued' : 'fix_einvoice_buyer_name',
+      dialogTitle: hasOnlyIssued
+        ? 'Rà soát thay thế hóa đơn ghi nhầm tên ví / đơn vị thanh toán'
+        : 'Đặt lại tên người mua chuẩn trên hóa đơn',
+      submitLabel: hasOnlyIssued ? 'Mở danh sách đã lọc để thay thế' : 'Đặt lại tên người mua cho mục đã chọn',
+      hint: hasOnlyIssued
+        ? `Phát hiện ${issuedItems.length} hóa đơn đã cấp mã CQT ghi nhầm tên ví điện tử / công ty thanh toán trung gian. Bấm xác nhận để mở thẳng danh sách đã lọc và thực hiện Thay thế hàng loạt về "${DEFAULT_CONSUMER_BUYER_NAME}".`
+        : `Đặt lại tên người mua cho các bản nháp về "${DEFAULT_CONSUMER_BUYER_NAME}". Với hóa đơn đã phát hành, dùng nút Mở trang chi tiết để lập hóa đơn thay thế.`,
+      route: code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER'
+        ? '/admin/finance/e-invoice/list?status=intermediary_buyer'
+        : '/admin/finance/e-invoice/list?status=non_default_buyer',
+      affectedItems,
+      initialValues: {
+        einvoiceId: affectedItems[0]?.id || '',
+        buyerName: DEFAULT_CONSUMER_BUYER_NAME,
+      },
+      fields: hasOnlyIssued
+        ? []
+        : [
+            { name: 'buyerName', label: 'Tên người mua chuẩn áp dụng', type: 'text', required: true, span: 2, placeholder: DEFAULT_CONSUMER_BUYER_NAME },
+          ],
+    };
+  }
+
+  if (code === 'REVENUE_SOURCE_CUSTOM_BUYER_NAME') {
+    const shops = await dbConn.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY name ASC").all().catch(() => []);
+    const affectedItems = shops
+      .filter((s) => isCustomNonDefaultBuyerName(s.default_buyer_name))
+      .map((s) => ({
+        id: s.id,
+        label: `${s.code} - ${s.name} · Đang ghi: "${s.default_buyer_name}"`,
+        values: {
+          shopId: s.id,
+          defaultBuyerName: DEFAULT_CONSUMER_BUYER_NAME,
+          buyerNameTemplate: s.buyer_name_template || '{{buyer_name}}',
+        },
+      }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'reset_shop_buyer_default',
+      dialogTitle: 'Đặt lại cấu hình Tên người mua cho Nguồn thu',
+      submitLabel: 'Lưu cấu hình người mua',
+      hint: `Tên người mua mặc định nên giữ là "${DEFAULT_CONSUMER_BUYER_NAME}". Khi tích hợp web ngoài, dùng biến mẫu {{buyer_name}} để lấy tên thật từ API đơn hàng.`,
+      route: '/admin/finance/cash/settings?tab=shops',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { shopId: '', defaultBuyerName: DEFAULT_CONSUMER_BUYER_NAME, buyerNameTemplate: '{{buyer_name}}' },
+      fields: [
+        { name: 'defaultBuyerName', label: 'Tên người mua mặc định', type: 'text', required: true, span: 2 },
+        { name: 'buyerNameTemplate', label: 'Mẫu biến API web ngoài (tùy chọn)', type: 'text', span: 2, placeholder: '{{buyer_name}}' },
+      ],
+    };
+  }
+
   return {
     alert: baseAlert,
     dialogKind: 'generic_resolve',
@@ -2973,6 +3059,44 @@ export async function executeAlertQuickResolve(dbConn = db, {
     }
     affectedModules = ['alerts', 'digital_signature', 'overviews'];
     resultMessage = `Đã gia hạn ${targetKeys.length} chứng thư số đến ${validTo}.`;
+  } else if (dialogKind === 'fix_einvoice_buyer_name') {
+    const buyerName = normalizeText(values.buyerName) || DEFAULT_CONSUMER_BUYER_NAME;
+    const inter = detectPaymentIntermediaryBuyer(buyerName);
+    if (inter.isIntermediary) {
+      throw createLinkError(422, `Không được đặt tên người mua là đơn vị thanh toán trung gian (${inter.matchedProvider}).`);
+    }
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.einvoiceId) ? [normalizeText(values.einvoiceId)] : []);
+    let updatedCount = 0;
+    for (const eid of targetIds) {
+      const inv = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(eid).catch(() => null);
+      if (!inv || !['draft', 'failed'].includes(inv.status)) continue;
+      const curB = safeJsonParse(inv.buyer_json, {});
+      const nextB = {
+        ...curB,
+        name: buyerName,
+        taxCode: buyerName === DEFAULT_CONSUMER_BUYER_NAME ? '' : (curB.taxCode || ''),
+        type: 'individual',
+        buyerClassification: buyerName === DEFAULT_CONSUMER_BUYER_NAME ? 'unidentified_consumer' : 'identified_individual',
+      };
+      await dbConn.prepare('UPDATE tax_hub_einvoices SET buyer_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(nextB), now, eid);
+      updatedCount += 1;
+    }
+    affectedModules = ['alerts', 'einvoices', 'overviews'];
+    resultMessage = `Đã đặt lại tên người mua thành "${buyerName}" cho ${updatedCount} bản nháp hóa đơn.`;
+  } else if (dialogKind === 'reset_shop_buyer_default') {
+    const buyerName = normalizeText(values.defaultBuyerName) || DEFAULT_CONSUMER_BUYER_NAME;
+    const inter = detectPaymentIntermediaryBuyer(buyerName);
+    if (inter.isIntermediary) {
+      throw createLinkError(422, `Không được đặt tên người mua là đơn vị thanh toán trung gian (${inter.matchedProvider}).`);
+    }
+    const targetShopIds = batchIds.length > 0 ? batchIds : (normalizeText(values.shopId) ? [normalizeText(values.shopId)] : []);
+    for (const sid of targetShopIds) {
+      await dbConn.prepare('UPDATE shop_sources SET default_buyer_name = ?, buyer_name_template = ?, updated_at = ? WHERE id = ?')
+        .run(buyerName, normalizeText(values.buyerNameTemplate), now, sid);
+    }
+    affectedModules = ['alerts', 'shops', 'einvoices', 'overviews'];
+    resultMessage = `Đã cập nhật cấu hình tên người mua mặc định ("${buyerName}") cho ${targetShopIds.length} nguồn thu.`;
   } else {
     await resolveOrDismissAlert(dbConn, {
       alertId: cleanId,

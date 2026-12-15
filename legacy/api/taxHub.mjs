@@ -24,6 +24,12 @@ import {
   toVndInt,
 } from './documentLinksEngine.mjs';
 import {
+  DEFAULT_CONSUMER_BUYER_NAME,
+  detectPaymentIntermediaryBuyer,
+  isCustomNonDefaultBuyerName,
+  renderInvoiceTemplate,
+} from './invoiceComplianceRules.mjs';
+import {
   defaultTaxPolicy,
   mergeTaxPolicy,
   validateTaxPolicy,
@@ -1538,11 +1544,37 @@ export function inspectEInvoiceComplianceWarnings(rowOrItem, { historicalBaselin
   const warnings = [];
   const dom = historicalBaseline?.dominantSpecificItem || null;
 
+  const rawBuyerObj = typeof rowOrItem?.buyer === 'object' && rowOrItem.buyer
+    ? rowOrItem.buyer
+    : safeJsonParse(rowOrItem?.buyer_json, {});
+  const buyerName = String(rawBuyerObj?.name || rowOrItem?.buyerName || '').trim();
+  const buyerTaxCode = String(rawBuyerObj?.taxCode || rowOrItem?.buyerTaxCode || '').trim();
+  const intermediaryCheck = detectPaymentIntermediaryBuyer(buyerName);
+  const hasIntermediaryBuyer = intermediaryCheck.isIntermediary;
+  const intermediaryProvider = intermediaryCheck.matchedProvider;
+  const hasNonDefaultBuyerName = Boolean(!hasIntermediaryBuyer && buyerName && isCustomNonDefaultBuyerName(buyerName));
+
+  if (hasIntermediaryBuyer) {
+    warnings.push({
+      code: 'INTERMEDIARY_BUYER_NAME',
+      severity: 'error',
+      message: `Cảnh báo đỏ: Tên người mua đang ghi tên đơn vị trung gian thanh toán / ví điện tử ("${buyerName}" - ${intermediaryProvider}), không phải khách hàng mua hàng. Cần đổi về "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc thông tin người mua thật từ API {{buyer_name}}.`,
+    });
+  } else if (hasNonDefaultBuyerName) {
+    warnings.push({
+      code: 'NON_DEFAULT_BUYER_NAME',
+      severity: 'warning',
+      message: `Tên người mua ("${buyerName}") khác mặc định "${DEFAULT_CONSUMER_BUYER_NAME}"${buyerTaxCode ? ` (MST ${buyerTaxCode})` : ' và chưa có MST'}. Hãy xác nhận đúng thông tin khách hàng trước khi phát hành CQT.`,
+    });
+  }
+
   if (generic) {
     warnings.push({
       code: 'GENERIC_ITEM_NAME',
-      severity: 'warning',
-      message: `Tên hàng hóa đang dùng giá trị mặc định chung chung ("${primary.itemName || 'Trống'}"). Cần sửa đúng tên sản phẩm, dịch vụ thực tế trước khi phát hành CQT.`,
+      severity: !primary.itemName ? 'error' : 'warning',
+      message: !primary.itemName
+        ? 'Chưa khai báo Tên hàng hóa, dịch vụ (phải thiết lập trong Nguồn thu / Sản phẩm hoặc nhập trực tiếp).'
+        : `Tên hàng hóa đang dùng giá trị mặc định chung chung ("${primary.itemName}"). Cần sửa đúng tên sản phẩm, dịch vụ thực tế trước khi phát hành CQT.`,
     });
     if (dom && dom.itemName) {
       warnings.push({
@@ -1567,6 +1599,9 @@ export function inspectEInvoiceComplianceWarnings(rowOrItem, { historicalBaselin
     primaryUnit: primary.unit,
     primaryVatRate: primary.vatRate,
     hasGenericItemName: generic,
+    hasIntermediaryBuyer,
+    intermediaryProvider,
+    hasNonDefaultBuyerName,
     itemWarnings: warnings,
   };
 }
@@ -2496,31 +2531,40 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
   const linkedShopId = String(cashRow.shop_id || bankRow.shop_id || '').trim();
   let linkedShop = null;
   if (linkedShopId) {
-    linkedShop = await db.prepare('SELECT id, code, name, default_item_name, default_item_code, default_unit, default_vat_rate FROM shop_sources WHERE id = ? LIMIT 1').get(linkedShopId).catch(() => null);
+    linkedShop = await db.prepare('SELECT id, code, name, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email, buyer_name_template, item_name_template FROM shop_sources WHERE id = ? LIMIT 1').get(linkedShopId).catch(() => null);
   }
   if (!linkedShop && appCode && appCode !== 'erp') {
-    linkedShop = await db.prepare('SELECT id, code, name, default_item_name, default_item_code, default_unit, default_vat_rate FROM shop_sources WHERE LOWER(code) = LOWER(?) OR LOWER(platform) = LOWER(?) LIMIT 1').get(appCode, appCode).catch(() => null);
+    linkedShop = await db.prepare('SELECT id, code, name, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email, buyer_name_template, item_name_template FROM shop_sources WHERE LOWER(code) = LOWER(?) OR LOWER(platform) = LOWER(?) LIMIT 1').get(appCode, appCode).catch(() => null);
   }
+  const defaultShopProduct = linkedShop?.id
+    ? await db.prepare("SELECT * FROM shop_source_products WHERE shop_id = ? AND status = 'active' ORDER BY is_default DESC, created_at ASC LIMIT 1").get(linkedShop.id).catch(() => null)
+    : null;
+
   const serviceCode = 'HOSTING_SERVER';
   const txDateIso = String(bankRow.transaction_date || cashRow.transaction_date || ts).slice(0, 10);
   const vatResolved = resolveVatRateForService(serviceCode, txDateIso, policy);
+  const prodVat = defaultShopProduct && defaultShopProduct.vat_rate !== undefined && defaultShopProduct.vat_rate !== null && Number.isFinite(Number(defaultShopProduct.vat_rate))
+    ? Number(defaultShopProduct.vat_rate)
+    : null;
   const shopVat = linkedShop && linkedShop.default_vat_rate !== undefined && linkedShop.default_vat_rate !== null && Number.isFinite(Number(linkedShop.default_vat_rate))
     ? Number(linkedShop.default_vat_rate)
     : null;
   const configuredVat = cfg.einvoiceDefaultVatRate !== null && cfg.einvoiceDefaultVatRate !== undefined && Number.isFinite(Number(cfg.einvoiceDefaultVatRate))
     ? Number(cfg.einvoiceDefaultVatRate)
     : null;
-  const vatRate = shopVat !== null
-    ? shopVat
-    : (configuredVat !== null
-      ? configuredVat
-      : (Number.isFinite(Number(vatResolved?.vatRate)) && Number(vatResolved.vatRate) >= 0 ? Number(vatResolved.vatRate) : 0));
+  const vatRate = prodVat !== null
+    ? prodVat
+    : (shopVat !== null
+      ? shopVat
+      : (configuredVat !== null
+        ? configuredVat
+        : (Number.isFinite(Number(vatResolved?.vatRate)) && Number(vatResolved.vatRate) >= 0 ? Number(vatResolved.vatRate) : 10)));
   const subtotalAmount = vatRate > 0 ? Math.round(totalAmount / (1 + vatRate / 100)) : totalAmount;
   const vatAmount = totalAmount - subtotalAmount;
 
-  const itemCode = String(linkedShop?.default_item_code || cfg.einvoiceDefaultItemCode || '').trim();
-  const itemName = String(linkedShop?.default_item_name || cfg.einvoiceDefaultItemName || '').trim();
-  const itemUnit = String(linkedShop?.default_unit || cfg.einvoiceDefaultUnit || 'Lần').trim() || 'Lần';
+  const itemCode = String(defaultShopProduct?.code || linkedShop?.default_item_code || '').trim();
+  const itemName = String(defaultShopProduct?.name || linkedShop?.default_item_name || '').trim();
+  const itemUnit = String(defaultShopProduct?.unit || linkedShop?.default_unit || 'Lần').trim() || 'Lần';
 
   const items = [{
     line_number: 1,
@@ -2540,9 +2584,16 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
   const externalId = String(bankRow.payment_code || cashRow.reference || bankRow.reference_code || bankRow.provider_tx_id || bankRow.id.slice(0, 12)).trim();
   const safeExt = externalId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28) || bankRow.id.slice(0, 12).toUpperCase();
   const referenceCode = `KIYO-ERP-${safeExt}`;
-  const rawBuyerName = String(cashRow.counterparty || cashRow.payer_name || '').trim();
+  // Tuyệt đối KHÔNG lấy tên người gửi / ví điện tử trên sao kê ngân hàng (Ví MoMo, ShopeePay, Zion, Dịch vụ Di động Trực tuyến...) làm tên người mua hóa đơn.
+  // Chỉ dùng cấu hình Người mua mặc định của Nguồn thu (mặc định "Bán cho người tiêu dùng") hoặc biến {{...}} khi có dữ liệu thật từ API web ngoài.
+  const shopBuyerDefault = String(linkedShop?.default_buyer_name || '').trim() || DEFAULT_CONSUMER_BUYER_NAME;
   const buyer = resolveCompliantEInvoiceBuyer(
-    rawBuyerName && !/^khách hàng chuyển khoản/i.test(rawBuyerName) ? { name: rawBuyerName } : {},
+    {
+      name: shopBuyerDefault,
+      taxCode: String(linkedShop?.default_buyer_tax_code || '').trim(),
+      address: String(linkedShop?.default_buyer_address || '').trim(),
+      email: String(linkedShop?.default_buyer_email || '').trim(),
+    },
     { externalId, referenceCode, policy },
   );
 
@@ -3012,7 +3063,7 @@ function resolveRealServiceNameForEvent(eventRow, policy, metadata = {}) {
   ).trim();
   if (explicitName) return explicitName;
   const service = policy.serviceCatalog.find((s) => s.code === eventRow.service_code);
-  return service?.name || eventRow.service_code || 'Dịch vụ công nghệ thông tin';
+  return service?.name || eventRow.service_code || '';
 }
 
 function buildDefaultInvoiceItemsFromEvent(eventRow, policy) {
@@ -3104,6 +3155,27 @@ export function resolveCompliantEInvoiceBuyer(rawBuyer = {}, opts = {}) {
   const explicitCompanyName = String(src.companyName || src.entityName || src.organizationName || '').trim();
   const explicitFullName = String(src.fullName || src.legalName || '').trim();
 
+  // Chặn tuyệt đối tên đơn vị trung gian thanh toán / ví điện tử (Ví MoMo, ShopeePay, ZaloPay/Zion, Dịch vụ Di động Trực tuyến...) làm tên người mua hóa đơn
+  const isBlockedIntermediary = !opts.allowIntermediaryBuyer && (
+    detectPaymentIntermediaryBuyer(rawName).isIntermediary
+    || detectPaymentIntermediaryBuyer(explicitCompanyName).isIntermediary
+    || detectPaymentIntermediaryBuyer(explicitFullName).isIntermediary
+  );
+  if (isBlockedIntermediary) {
+    return {
+      name: consumerLabel,
+      taxCode: '',
+      address: String(src.address || '').trim(),
+      email: String(src.email || '').trim(),
+      phone: String(src.phone || '').trim(),
+      type: 'individual',
+      buyerClassification: 'unidentified_consumer',
+      ...(String(src.internalTransactionCode || referenceCode || externalId || '').trim()
+        ? { internalTransactionCode: String(src.internalTransactionCode || referenceCode || externalId || '').trim() }
+        : {}),
+    };
+  }
+
   const taxCode = String(src.taxCode || '').trim();
   const idNumber = String(src.idNumber || src.cccd || src.identityNumber || '').trim();
   const address = String(src.address || '').trim();
@@ -3180,8 +3252,40 @@ async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, s
     : await db.prepare('SELECT * FROM tax_hub_einvoices WHERE event_id = ?').get(eventRow.id);
 
   const eventBuyer = safeJsonParse(eventRow.buyer_json, {});
+  const eventMeta = safeJsonParse(eventRow.metadata_json, {});
+  const linkedShop = eventRow.shop_id
+    ? await db.prepare('SELECT * FROM shop_sources WHERE id = ? LIMIT 1').get(eventRow.shop_id).catch(() => null)
+    : (eventRow.app_code
+      ? await db.prepare('SELECT * FROM shop_sources WHERE LOWER(code) = LOWER(?) OR LOWER(platform) = LOWER(?) LIMIT 1').get(eventRow.app_code, eventRow.app_code).catch(() => null)
+      : null);
+
+  const apiTemplateVars = {
+    buyer_name: eventBuyer.name || eventBuyer.fullName || eventBuyer.companyName || '',
+    customer_name: eventBuyer.name || eventBuyer.fullName || eventBuyer.companyName || '',
+    buyer_tax_code: eventBuyer.taxCode || '',
+    buyer_address: eventBuyer.address || '',
+    buyer_email: eventBuyer.email || '',
+    buyer_phone: eventBuyer.phone || '',
+    order_code: eventRow.external_id || '',
+    product_name: eventMeta.itemName || eventMeta.productName || eventMeta.serviceName || '',
+    product_code: eventMeta.itemCode || eventMeta.productCode || eventRow.service_code || '',
+    source_code: linkedShop?.code || eventRow.app_code || '',
+    source_name: linkedShop?.name || '',
+  };
+
+  let shopTemplatedBuyerName = '';
+  if (linkedShop?.buyer_name_template) {
+    shopTemplatedBuyerName = renderInvoiceTemplate(linkedShop.buyer_name_template, apiTemplateVars);
+  }
+  const fallbackShopBuyerName = String(linkedShop?.default_buyer_name || '').trim() || DEFAULT_CONSUMER_BUYER_NAME;
+
   const mergedRawBuyer = {
+    name: shopTemplatedBuyerName || eventBuyer.name || fallbackShopBuyerName,
+    taxCode: eventBuyer.taxCode || linkedShop?.default_buyer_tax_code || '',
+    address: eventBuyer.address || linkedShop?.default_buyer_address || '',
+    email: eventBuyer.email || linkedShop?.default_buyer_email || '',
     ...eventBuyer,
+    ...(shopTemplatedBuyerName ? { name: shopTemplatedBuyerName } : {}),
     ...(buyerOverride && typeof buyerOverride === 'object' ? buyerOverride : {}),
   };
   const safeAppPreview = String(eventRow.app_code || 'ERP').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
@@ -3192,7 +3296,25 @@ async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, s
     policy,
   });
 
-  const items = buildDefaultInvoiceItemsFromEvent(eventRow, policy);
+  let items = buildDefaultInvoiceItemsFromEvent(eventRow, policy);
+  if (linkedShop) {
+    const shopProduct = await db.prepare("SELECT * FROM shop_source_products WHERE shop_id = ? AND status = 'active' ORDER BY is_default DESC, created_at ASC LIMIT 1").get(linkedShop.id).catch(() => null);
+    const templatedItemName = linkedShop.item_name_template ? renderInvoiceTemplate(linkedShop.item_name_template, apiTemplateVars) : '';
+    const shopFallbackName = templatedItemName || String(shopProduct?.name || linkedShop.default_item_name || '').trim();
+    if (shopFallbackName) {
+      items = items.map((it) => {
+        const curN = String(it?.item_name || it?.name || '').trim();
+        if (curN && !isGenericEInvoiceItemName(curN)) return it;
+        return {
+          ...it,
+          item_name: shopFallbackName,
+          name: shopFallbackName,
+          item_code: String(it?.item_code || shopProduct?.code || linkedShop.default_item_code || 'DV1'),
+          unit: String(it?.unit || shopProduct?.unit || linkedShop.default_unit || 'Lần'),
+        };
+      });
+    }
+  }
   const subtotal = Number(eventRow.subtotal_amount || 0);
   const vatRate = Number(eventRow.vat_rate || 0);
   const vatAmount = Number(eventRow.vat_amount || 0);
@@ -7897,6 +8019,16 @@ export async function handleTaxHubRequest({
                 ? 'Chưa xác định cách thanh toán'
                 : 'Chưa phát hành';
 
+        const feItemCheck = inspectEInvoiceComplianceWarnings({
+          status: normalizedStatus,
+          vatRate: Number(String(p.vatRate ?? 0).replace('%', '')) || 0,
+          items: Array.isArray(p.items) ? p.items : [],
+          buyer: {
+            name: p.buyerName || '',
+            taxCode: p.buyerTaxCode || '',
+          },
+        }, { historicalBaseline });
+
         canonicalList.push({
           id: key,
           canonicalId: `fe:${key}`,
@@ -7948,6 +8080,7 @@ export async function handleTaxHubRequest({
           paymentDetermination: fePaymentDet,
           paymentDeterminationLabel: fePaymentDetLabel,
           paymentDeterminationHint: fePaymentDet === 'undetermined' ? 'Chưa gắn giao dịch ngân hàng hoặc phiếu thu - cần kiểm tra công nợ hoặc gắn chứng từ' : '',
+          ...feItemCheck,
           links: {
             eventId: '',
             ledgerEntryKey: p.ledgerEntryKey || feGlKeys[0] || '',
@@ -8069,6 +8202,12 @@ export async function handleTaxHubRequest({
       } else if (legalStatusParam === 'generic_issued') {
         const isSuperseded = ['replaced', 'cancelled', 'voided_draft'].includes(item.legalStatus) || (Array.isArray(item.links?.replacedByIds) && item.links.replacedByIds.length > 0);
         if (!item.hasGenericItemName || isSuperseded || !['issued', 'adjusted'].includes(item.status)) return false;
+      } else if (legalStatusParam === 'intermediary_buyer') {
+        const isSuperseded = ['replaced', 'cancelled', 'voided_draft'].includes(item.legalStatus) || (Array.isArray(item.links?.replacedByIds) && item.links.replacedByIds.length > 0);
+        if (!item.hasIntermediaryBuyer || isSuperseded) return false;
+      } else if (legalStatusParam === 'non_default_buyer') {
+        const isSuperseded = ['replaced', 'cancelled', 'voided_draft'].includes(item.legalStatus) || (Array.isArray(item.links?.replacedByIds) && item.links.replacedByIds.length > 0);
+        if ((!item.hasNonDefaultBuyerName && !item.hasIntermediaryBuyer) || isSuperseded) return false;
       } else if (legalStatusParam && legalStatusParam !== 'all' && item.legalStatus !== legalStatusParam) {
         return false;
       }
@@ -8138,14 +8277,17 @@ export async function handleTaxHubRequest({
       ? filtered.slice(offset, offset + pageSize)
       : filtered.slice(0, pageSize);
 
-    const isActiveGeneric = (item) => {
-      if (!item.hasGenericItemName) return false;
+    const isActiveRow = (item) => {
       if (['replaced', 'cancelled', 'voided_draft'].includes(item.legalStatus)) return false;
       if (Array.isArray(item.links?.replacedByIds) && item.links.replacedByIds.length > 0) return false;
       return true;
     };
+    const isActiveGeneric = (item) => Boolean(item.hasGenericItemName && isActiveRow(item));
     const draftGenericItemCount = canonicalList.filter((item) => ['draft', 'failed'].includes(item.status) && isActiveGeneric(item)).length;
     const issuedGenericItemCount = canonicalList.filter((item) => ['issued', 'adjusted'].includes(item.status) && isActiveGeneric(item)).length;
+    const intermediaryBuyerDraftCount = canonicalList.filter((item) => ['draft', 'failed'].includes(item.status) && item.hasIntermediaryBuyer && isActiveRow(item)).length;
+    const intermediaryBuyerIssuedCount = canonicalList.filter((item) => ['issued', 'adjusted'].includes(item.status) && item.hasIntermediaryBuyer && isActiveRow(item)).length;
+    const nonDefaultBuyerCount = canonicalList.filter((item) => (item.hasNonDefaultBuyerName || item.hasIntermediaryBuyer) && isActiveRow(item)).length;
 
     const activeShopSources = await db.prepare("SELECT id, default_item_name FROM shop_sources WHERE status = 'active'").all().catch(() => []);
     const revenueSourcesCount = activeShopSources.length;
@@ -8165,6 +8307,9 @@ export async function handleTaxHubRequest({
       warningSummary: {
         draftGenericItemCount,
         issuedGenericItemCount,
+        intermediaryBuyerDraftCount,
+        intermediaryBuyerIssuedCount,
+        nonDefaultBuyerCount,
         sepayDefaultIsGeneric: Boolean(sepayCfg?.einvoiceDefaultItemName && isGenericEInvoiceItemName(sepayCfg.einvoiceDefaultItemName)),
         sepayDefaultItemName: sepayCfg?.einvoiceDefaultItemName || '',
         revenueSourcesCount,
@@ -8621,10 +8766,9 @@ export async function handleTaxHubRequest({
             ...(customUnit ? { unit: customUnit } : {}),
           };
           if (curName !== customItemName) rowItemChanged = true;
-        } else if (['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP', ''].includes(curName)) {
-          const betterName = curName || 'Dịch vụ công nghệ thông tin';
-          nextItem = { ...nextItem, name: betterName, ...(nextItem.item_name ? { item_name: betterName } : {}) };
-          if (curName !== betterName) rowItemChanged = true;
+        } else if (['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP'].includes(curName)) {
+          nextItem = { ...nextItem, name: '', item_name: '' };
+          rowItemChanged = true;
         }
         if (shouldRecalcVat) {
           const lineTotal = curItems.length === 1 ? totalAmt : Math.round(Number(it?.total_amount ?? ((Number(it?.amount || 0)) + Number(it?.tax_amount || 0))));
@@ -8692,12 +8836,16 @@ export async function handleTaxHubRequest({
     const candidateDetails = [];
     let genericItemCount = 0;
     let vatMismatchCount = 0;
+    let intermediaryBuyerCount = 0;
+    let nonDefaultBuyerCount = 0;
     const summaryWarningsMap = new Map();
 
     for (const r of rows) {
       const check = inspectEInvoiceComplianceWarnings(r, { historicalBaseline });
       const buyer = safeJsonParse(r.buyer_json, {});
       if (check.hasGenericItemName) genericItemCount += 1;
+      if (check.hasIntermediaryBuyer) intermediaryBuyerCount += 1;
+      if (check.hasNonDefaultBuyerName) nonDefaultBuyerCount += 1;
       if (check.itemWarnings.some((w) => w.code === 'VAT_RATE_DIFFERS_FROM_HISTORICAL')) vatMismatchCount += 1;
       for (const w of check.itemWarnings) {
         if (!summaryWarningsMap.has(w.code)) summaryWarningsMap.set(w.code, w.message);
@@ -8719,7 +8867,10 @@ export async function handleTaxHubRequest({
         referenceCode: r.reference_code,
         issuedDate: r.issued_date,
         totalAmount: Number(r.total_amount || 0),
-        buyerName: String(buyer?.name || 'Bán cho người tiêu dùng'),
+        buyerName: String(buyer?.name || DEFAULT_CONSUMER_BUYER_NAME),
+        hasIntermediaryBuyer: check.hasIntermediaryBuyer,
+        intermediaryProvider: check.intermediaryProvider,
+        hasNonDefaultBuyerName: check.hasNonDefaultBuyerName,
         primaryItemName: check.primaryItemName,
         primaryItemCode: check.primaryItemCode,
         primaryUnit: check.primaryUnit,
@@ -8733,7 +8884,9 @@ export async function handleTaxHubRequest({
       totalCandidates: rows.length,
       genericItemCount,
       vatMismatchCount,
-      requiresConfirmation: genericItemCount > 0 || vatMismatchCount > 0,
+      intermediaryBuyerCount,
+      nonDefaultBuyerCount,
+      requiresConfirmation: genericItemCount > 0 || vatMismatchCount > 0 || intermediaryBuyerCount > 0 || nonDefaultBuyerCount > 0,
       dominantSpecificItem: historicalBaseline.dominantSpecificItem,
       suggestions: historicalBaseline.suggestions,
       vatDistribution: [...vatCounts.entries()].map(([vatRate, count]) => ({ vatRate, count })).sort((a, b) => b.count - a.count),
@@ -8783,11 +8936,21 @@ export async function handleTaxHubRequest({
     const issuableRows = rows.filter((r) => ['draft', 'failed'].includes(r.status));
     if (!body.confirmWarnings && issuableRows.length > 0) {
       const scan = await runPreIssueComplianceScan({ rowsOverride: issuableRows });
-      if (scan.genericItemCount > 0) {
+      if (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0) {
+        const warningCode = scan.intermediaryBuyerCount > 0
+          ? 'INTERMEDIARY_BUYER_NAME'
+          : scan.genericItemCount > 0
+            ? 'GENERIC_ITEM_NAME'
+            : 'NON_DEFAULT_BUYER_NAME';
+        const warningMsg = scan.intermediaryBuyerCount > 0
+          ? `Cảnh báo đỏ: Có ${scan.intermediaryBuyerCount}/${issuableRows.length} hóa đơn đang ghi tên người mua là đơn vị trung gian thanh toán / ví điện tử (${scan.sampleCandidates.find((c) => c.hasIntermediaryBuyer)?.buyerName || 'Ví MoMo / ShopeePay / Zion'}). Cần đổi về "${DEFAULT_CONSUMER_BUYER_NAME}" trước khi phát hành CQT.`
+          : scan.genericItemCount > 0
+            ? `Cảnh báo: Có ${scan.genericItemCount}/${issuableRows.length} hóa đơn nháp chưa có tên hàng hóa cụ thể. Vui lòng thiết lập sản phẩm trong Nguồn thu hoặc sửa trực tiếp trước khi phát hành CQT.`
+            : `Cảnh báo: Có ${scan.nonDefaultBuyerCount}/${issuableRows.length} hóa đơn có tên người mua khác mặc định "${DEFAULT_CONSUMER_BUYER_NAME}". Vui lòng kiểm tra xác nhận trước khi phát hành CQT.`;
         sendJson(response, 422, {
           requiresConfirmation: true,
-          warningCode: 'GENERIC_ITEM_NAME',
-          message: `Cảnh báo: Có ${scan.genericItemCount}/${issuableRows.length} hóa đơn nháp đang ghi tên hàng hóa mặc định chung chung (ví dụ "${scan.sampleCandidates.find((c) => c.hasGenericItemName)?.primaryItemName || 'Dịch vụ công nghệ thông tin'}"). Vui lòng sửa sang tên sản phẩm, dịch vụ thực tế hoặc xác nhận đồng ý trước khi phát hành CQT.`,
+          warningCode,
+          message: warningMsg,
           preIssueCheck: scan,
         });
         return true;
@@ -8837,7 +9000,7 @@ export async function handleTaxHubRequest({
     return true;
   }
 
-  async function replaceTaxHubEInvoiceRow({ row, client, settings, policy, cfg, reason, targetVatRate = 10, itemName = '', itemCode = '', unit = '', buyerOverride = null, ts }) {
+  async function replaceTaxHubEInvoiceRow({ row, client, settings, policy, cfg, reason, targetVatRate = 10, itemName = '', itemCode = '', unit = '', buyerOverride = null, resetBuyerToConsumer = false, ts }) {
     if (row.status !== 'issued') {
       return { ok: false, error: `Hóa đơn ${row.reference_code} đang ở trạng thái ${row.status}, chỉ thay thế được hóa đơn đã phát hành.` };
     }
@@ -8849,10 +9012,21 @@ export async function handleTaxHubRequest({
     if (existingChild) {
       return { ok: false, error: `Hóa đơn ${row.reference_code} đã có hóa đơn thay thế (${existingChild.reference_code}), không tạo trùng.` };
     }
-    const rawBuyer = {
-      ...safeJsonParse(row.buyer_json, {}),
-      ...(buyerOverride && typeof buyerOverride === 'object' ? buyerOverride : {}),
-    };
+    const existingBuyer = safeJsonParse(row.buyer_json, {});
+    const forceConsumer = Boolean(resetBuyerToConsumer || detectPaymentIntermediaryBuyer(existingBuyer?.name).isIntermediary);
+    const rawBuyer = forceConsumer
+      ? {
+        ...existingBuyer,
+        name: DEFAULT_CONSUMER_BUYER_NAME,
+        companyName: '',
+        taxCode: '',
+        type: 'individual',
+        ...(buyerOverride && typeof buyerOverride === 'object' ? buyerOverride : {}),
+      }
+      : {
+        ...existingBuyer,
+        ...(buyerOverride && typeof buyerOverride === 'object' ? buyerOverride : {}),
+      };
     const buyer = resolveCompliantEInvoiceBuyer(rawBuyer, {
       externalId: row.external_id,
       referenceCode: row.reference_code,
@@ -8866,7 +9040,7 @@ export async function handleTaxHubRequest({
     const overrideItemName = String(itemName || '').trim();
     const overrideItemCode = String(itemCode || '').trim();
     const overrideUnit = String(unit || '').trim();
-    const defaultItemName = String(cfg?.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim();
+    const defaultItemName = String(cfg?.einvoiceDefaultItemName || '').trim();
     const defaultUnit = String(cfg?.einvoiceDefaultUnit || 'Lần').trim();
     const nextItems = (Array.isArray(curItems) && curItems.length > 0 ? curItems : [{ name: '', unit: defaultUnit, quantity: 1, total_amount: totalAmt }]).map((it, idx, arr) => {
       const curName = String(it?.name || it?.item_name || '').trim();
@@ -8987,6 +9161,8 @@ export async function handleTaxHubRequest({
     const overrideItemName = String(body.itemName || '').trim();
     const overrideItemCode = String(body.itemCode || '').trim();
     const overrideUnit = String(body.unit || '').trim();
+    const resetBuyerToConsumer = body.resetBuyerToConsumer !== false;
+    const buyerOverride = body.buyer && typeof body.buyer === 'object' ? body.buyer : null;
     const placeholders = ids.map(() => '?').join(',');
     const rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE id IN (${placeholders}) ORDER BY created_at ASC`).all(...ids);
     const ts = nowIso();
@@ -9014,6 +9190,8 @@ export async function handleTaxHubRequest({
           itemName: overrideItemName,
           itemCode: overrideItemCode,
           unit: overrideUnit,
+          buyerOverride,
+          resetBuyerToConsumer,
           ts,
         });
         if (res.ok) {
@@ -9495,8 +9673,8 @@ export async function handleTaxHubRequest({
     const rawItems = Array.isArray(body.items) && body.items.length > 0
       ? body.items
       : [{
-        item_code: String(body.itemCode || cfg.einvoiceDefaultItemCode || 'DV01').trim(),
-        item_name: String(body.itemName || cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim(),
+        item_code: String(body.itemCode || cfg.einvoiceDefaultItemCode || '').trim(),
+        item_name: String(body.itemName || '').trim(),
         unit: String(body.unit || cfg.einvoiceDefaultUnit || 'Lần').trim(),
         quantity: 1,
         vat_rate: body.vatRate !== undefined ? Number(body.vatRate) : (cfg.einvoiceDefaultVatRate !== null && cfg.einvoiceDefaultVatRate !== undefined ? Number(cfg.einvoiceDefaultVatRate) : 10),
@@ -9514,7 +9692,7 @@ export async function handleTaxHubRequest({
       const lineTax = lineTotal - lineSub;
       subtotal += lineSub;
       vatAmount += lineTax;
-      const name = String(it.item_name || it.name || 'Dịch vụ công nghệ thông tin').trim();
+      const name = String(it.item_name || it.name || '').trim();
       return {
         line_number: idx + 1,
         line_type: 1,
@@ -9534,6 +9712,15 @@ export async function handleTaxHubRequest({
     const vatRate = normalizedItems.length > 0 ? Number(normalizedItems[0].tax_rate || 0) : 10;
 
     const rawBuyer = body.buyer && typeof body.buyer === 'object' ? body.buyer : {};
+    if (rawBuyer.name && detectPaymentIntermediaryBuyer(rawBuyer.name).isIntermediary && !body.confirmWarnings) {
+      const inter = detectPaymentIntermediaryBuyer(rawBuyer.name);
+      sendJson(response, 422, {
+        requiresConfirmation: true,
+        warningCode: 'INTERMEDIARY_BUYER_NAME',
+        message: `Cảnh báo đỏ: Tên người mua "${rawBuyer.name}" là đơn vị trung gian thanh toán (${inter.matchedProvider}), không phải người mua hàng thực tế. Vui lòng đổi về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
+      });
+      return true;
+    }
     const externalId = String(bankRow.payment_code || bankRow.reference_code || bankRow.provider_tx_id || bankRow.id.slice(0, 12)).trim();
     const safeExt = externalId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28) || bankRow.id.slice(0, 12).toUpperCase();
     const referenceCode = existingInv?.reference_code || `KIYO-ERP-${safeExt}`;
@@ -9583,11 +9770,16 @@ export async function handleTaxHubRequest({
     if (body.issueNow) {
       if (!body.confirmWarnings) {
         const scan = await runPreIssueComplianceScan({ rowsOverride: [row] });
-        if (scan.genericItemCount > 0) {
+        if (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0) {
+          const warningCode = scan.intermediaryBuyerCount > 0
+            ? 'INTERMEDIARY_BUYER_NAME'
+            : scan.genericItemCount > 0
+              ? 'GENERIC_ITEM_NAME'
+              : 'NON_DEFAULT_BUYER_NAME';
           sendJson(response, 422, {
             requiresConfirmation: true,
-            warningCode: 'GENERIC_ITEM_NAME',
-            message: `Cảnh báo: Tên hàng hóa đang ở dạng mặc định chung chung ("${scan.sampleCandidates[0]?.primaryItemName || 'Dịch vụ công nghệ thông tin'}"). Vui lòng nhập đúng tên hàng hóa, dịch vụ hoặc xác nhận trước khi phát hành CQT.`,
+            warningCode,
+            message: scan.warnings[0] || `Cảnh báo: Cần xác nhận tên người mua và tên hàng hóa trước khi phát hành CQT.`,
             preIssueCheck: scan,
             invoice: serializeEInvoiceRow(row),
           });
@@ -9743,7 +9935,7 @@ export async function handleTaxHubRequest({
               ? {
                 ...it,
                 item_code: body.itemCode !== undefined ? String(body.itemCode || '').trim() : (it.item_code || it.code || cfg.einvoiceDefaultItemCode || 'DV01'),
-                item_name: body.itemName !== undefined ? String(body.itemName || '').trim() : (it.item_name || it.name || cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin'),
+                item_name: body.itemName !== undefined ? String(body.itemName || '').trim() : (it.item_name || it.name || ''),
                 unit: body.unit !== undefined ? String(body.unit || '').trim() : (it.unit || cfg.einvoiceDefaultUnit || 'Lần'),
                 tax_rate: body.vatRate !== undefined ? Number(body.vatRate) : Number(it.tax_rate ?? row.vat_rate ?? 0),
                 total_amount: curItems.length === 1 ? baseTotalAmt : Number(it.total_amount ?? ((Number(it.amount || 0)) + Number(it.tax_amount || 0))),
@@ -9751,7 +9943,7 @@ export async function handleTaxHubRequest({
               : it)
             : [{
               item_code: String(body.itemCode || cfg.einvoiceDefaultItemCode || 'DV01').trim(),
-              item_name: String(body.itemName || cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim(),
+              item_name: String(body.itemName || '').trim(),
               unit: String(body.unit || cfg.einvoiceDefaultUnit || 'Lần').trim(),
               quantity: 1,
               tax_rate: body.vatRate !== undefined ? Number(body.vatRate) : Number(row.vat_rate ?? 0),
@@ -9764,7 +9956,7 @@ export async function handleTaxHubRequest({
     let nextVatAmount = 0;
     const normalizedItems = (Array.isArray(incomingItems) && incomingItems.length > 0 ? incomingItems : [{
       item_code: cfg.einvoiceDefaultItemCode || 'DV01',
-      item_name: cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin',
+      item_name: '',
       unit: cfg.einvoiceDefaultUnit || 'Lần',
       quantity: 1,
       tax_rate: Number(row.vat_rate ?? 0),
@@ -9780,7 +9972,7 @@ export async function handleTaxHubRequest({
       const lineTax = lineTotal - lineSub;
       nextSubtotal += lineSub;
       nextVatAmount += lineTax;
-      const cleanName = String(it.item_name || it.name || cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim();
+      const cleanName = String(it.item_name || it.name || '').trim();
       const cleanCode = String(it.item_code || it.code || cfg.einvoiceDefaultItemCode || `DV${idx + 1}`).trim();
       const cleanUnit = String(it.unit || cfg.einvoiceDefaultUnit || 'Lần').trim();
       return {
@@ -9904,11 +10096,16 @@ export async function handleTaxHubRequest({
       }
       if (!body.isDraft && !body.confirmWarnings) {
         const scan = await runPreIssueComplianceScan({ rowsOverride: [row] });
-        if (scan.genericItemCount > 0) {
+        if (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0) {
+          const warningCode = scan.intermediaryBuyerCount > 0
+            ? 'INTERMEDIARY_BUYER_NAME'
+            : scan.genericItemCount > 0
+              ? 'GENERIC_ITEM_NAME'
+              : 'NON_DEFAULT_BUYER_NAME';
           sendJson(response, 422, {
             requiresConfirmation: true,
-            warningCode: 'GENERIC_ITEM_NAME',
-            message: `Cảnh báo: Hóa đơn ${row.reference_code} đang dùng tên hàng hóa mặc định chung chung ("${scan.sampleCandidates[0]?.primaryItemName || 'Dịch vụ công nghệ thông tin'}"). Vui lòng sửa tên hàng hóa đúng thực tế hoặc xác nhận đồng ý trước khi phát hành CQT.`,
+            warningCode,
+            message: scan.warnings[0] || `Cảnh báo: Hóa đơn ${row.reference_code} cần kiểm tra tên người mua và tên hàng hóa trước khi phát hành CQT.`,
             preIssueCheck: scan,
           });
           return true;
@@ -9952,11 +10149,20 @@ export async function handleTaxHubRequest({
       }
       if (!body.isDraft && !body.confirmWarnings) {
         const scan = await runPreIssueComplianceScan({ rowsOverride: [row] });
-        if (scan.genericItemCount > 0) {
+        if (scan.intermediaryBuyerCount > 0 && body.resetBuyerToConsumer === false && !body.buyer?.name) {
+          sendJson(response, 422, {
+            requiresConfirmation: true,
+            warningCode: 'INTERMEDIARY_BUYER_NAME',
+            message: `Cảnh báo đỏ: Hóa đơn ${row.reference_code} đang ghi tên người mua là đơn vị trung gian thanh toán. Nên đặt lại thành "${DEFAULT_CONSUMER_BUYER_NAME}" khi thay thế.`,
+            preIssueCheck: scan,
+          });
+          return true;
+        }
+        if (scan.genericItemCount > 0 && !String(body.itemName || '').trim()) {
           sendJson(response, 422, {
             requiresConfirmation: true,
             warningCode: 'GENERIC_ITEM_NAME',
-            message: `Cảnh báo: Hóa đơn ${row.reference_code} đang dùng tên hàng hóa mặc định chung chung ("${scan.sampleCandidates[0]?.primaryItemName || 'Dịch vụ công nghệ thông tin'}"). Vui lòng sửa tên hàng hóa đúng thực tế hoặc xác nhận đồng ý trước khi phát hành CQT.`,
+            message: `Cảnh báo: Hóa đơn ${row.reference_code} chưa nhập tên hàng hóa cụ thể khi thay thế. Vui lòng nhập tên sản phẩm thực tế.`,
             preIssueCheck: scan,
           });
           return true;
@@ -9977,6 +10183,7 @@ export async function handleTaxHubRequest({
         itemCode: body.itemCode || '',
         unit: body.unit || '',
         buyerOverride: body.buyer || null,
+        resetBuyerToConsumer: body.resetBuyerToConsumer !== false,
         ts,
       });
       if (!res.ok) {
@@ -9999,11 +10206,11 @@ export async function handleTaxHubRequest({
       const overrideItemCode = String(body.itemCode || '').trim();
       const overrideUnit = String(body.unit || '').trim();
       const adjustItems = (overrideItemName || overrideItemCode || overrideUnit || body.targetVatRate !== undefined)
-        ? (Array.isArray(curItems) && curItems.length > 0 ? curItems : [{ item_code: 'DV01', item_name: cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin', unit: cfg.einvoiceDefaultUnit || 'Lần', quantity: 1, unit_price: 0, tax_rate: Number(row.vat_rate ?? 0) }]).map((it, idx) => ({
+        ? (Array.isArray(curItems) && curItems.length > 0 ? curItems : [{ item_code: 'DV01', item_name: '', unit: cfg.einvoiceDefaultUnit || 'Lần', quantity: 1, unit_price: 0, tax_rate: Number(row.vat_rate ?? 0) }]).map((it, idx) => ({
           line_number: idx + 1,
           line_type: 1,
           item_code: overrideItemCode || String(it.item_code || it.code || `DV${idx + 1}`),
-          item_name: overrideItemName || String(it.item_name || it.name || cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin'),
+          item_name: overrideItemName || String(it.item_name || it.name || ''),
           unit: overrideUnit || String(it.unit || cfg.einvoiceDefaultUnit || 'Lần'),
           quantity: Number(it.quantity || 1),
           unit_price: Number(it.unit_price || 0),
