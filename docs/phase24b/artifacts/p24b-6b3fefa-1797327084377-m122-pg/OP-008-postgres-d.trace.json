@@ -1,0 +1,50 @@
+{
+  "operationId": "OP-008",
+  "route": "/admin/finance/purchasing/orders",
+  "viewport": "1440x900",
+  "dbEngine": "postgres",
+  "dbVersion": "PostgreSQL 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)",
+  "domSnap": {
+    "path": "/admin/finance/purchasing/orders",
+    "len": 809,
+    "hasLogin": false,
+    "hasCrash": false,
+    "heading": ""
+  },
+  "verifiedValues": {
+    "feeTotal": 1000001,
+    "lineCount": 3,
+    "maxLineDiff": 1,
+    "debit": "156",
+    "credit": "331",
+    "amount": 1000001
+  },
+  "dbBefore": {
+    "gl": 6,
+    "docs": 0,
+    "cash": 0
+  },
+  "dbAfter": {
+    "gl": 7,
+    "docs": 0,
+    "cash": 0
+  },
+  "assertions": [
+    {
+      "name": "authenticated_ui_surface_loaded",
+      "passed": true
+    },
+    {
+      "name": "zero_pageerror",
+      "passed": true
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true
+    },
+    {
+      "name": "independent_db_before_after_and_math_verified",
+      "passed": true
+    }
+  ]
+}

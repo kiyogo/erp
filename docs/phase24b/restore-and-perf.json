@@ -1,0 +1,48 @@
+{
+  "executedAt": "2026-12-15T09:32:59.245Z",
+  "postgresql": {
+    "version": "PostgreSQL 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)",
+    "dumpFormat": "pg_dump --format=custom",
+    "dumpSha256": "9b8a35ae80be755e822cb30cf55d16d43bdd1e8df5dcbacc33b708275c03945e",
+    "fileSha256Matched": true,
+    "corruptedDumpRejected": true,
+    "db1PreVsDb3ExactMatch": true,
+    "restoredUsers": 1,
+    "restoredShops": 2,
+    "restoredCashRows": 3,
+    "restoredAuditEvents": 8,
+    "restoredForeignKeys": 53,
+    "deltaCaptureVerified": {
+      "inserted": 1,
+      "updated": 1,
+      "deleted": 1
+    }
+  },
+  "sqlite": {
+    "version": "SQLite 3.54.1",
+    "backupMethod": "VACUUM INTO DB3",
+    "integrityCheck": "ok",
+    "corruptedSqliteRejected": true,
+    "db1VsDb3ExactMatch": true,
+    "restoredCashRows": 1
+  },
+  "performance": {
+    "postgres": {
+      "runs": 15,
+      "coldMs": 29.88,
+      "p50Ms": 11.76,
+      "p95Ms": 29.88,
+      "maxMs": 29.88,
+      "errors": 0,
+      "rssDeltaMb": 0.38
+    },
+    "sqlite": {
+      "runs": 15,
+      "coldMs": 10.77,
+      "p50Ms": 3.97,
+      "p95Ms": 38.66,
+      "maxMs": 38.66,
+      "errors": 0
+    }
+  }
+}

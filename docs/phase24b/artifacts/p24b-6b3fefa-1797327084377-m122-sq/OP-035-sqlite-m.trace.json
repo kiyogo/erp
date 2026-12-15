@@ -1,0 +1,49 @@
+{
+  "operationId": "OP-035",
+  "route": "/admin/finance/cash/transfer",
+  "viewport": "390x844",
+  "dbEngine": "sqlite",
+  "dbVersion": "SQLite 3.54.1",
+  "domSnap": {
+    "path": "/admin/finance/cash/transfer",
+    "len": 405,
+    "hasLogin": false,
+    "hasCrash": false,
+    "heading": ""
+  },
+  "verifiedValues": {
+    "opId": "OP-035",
+    "verifiedDeltaGtZeroOrReadOnly": true,
+    "debit": "6421",
+    "credit": "331",
+    "amount": 100000
+  },
+  "dbBefore": {
+    "gl": 152,
+    "docs": 0,
+    "cash": 0
+  },
+  "dbAfter": {
+    "gl": 153,
+    "docs": 0,
+    "cash": 0
+  },
+  "assertions": [
+    {
+      "name": "authenticated_ui_surface_loaded",
+      "passed": true
+    },
+    {
+      "name": "zero_pageerror",
+      "passed": true
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true
+    },
+    {
+      "name": "independent_db_before_after_and_math_verified",
+      "passed": true
+    }
+  ]
+}

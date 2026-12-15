@@ -1,0 +1,48 @@
+{
+  "operationId": "OP-077",
+  "route": "/admin/finance/tax/types",
+  "viewport": "390x844",
+  "dbEngine": "postgres",
+  "dbVersion": "PostgreSQL 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)",
+  "domSnap": {
+    "path": "/admin/finance/tax/types",
+    "len": 1436,
+    "hasLogin": false,
+    "hasCrash": false,
+    "heading": "Danh mục sắc thuế"
+  },
+  "verifiedValues": {
+    "rev900m": 900000000,
+    "rev1b": 1000000000,
+    "rev1bPlus1": 1000000001,
+    "readOnlyCheck": true
+  },
+  "dbBefore": {
+    "gl": 186,
+    "docs": 0,
+    "cash": 0
+  },
+  "dbAfter": {
+    "gl": 186,
+    "docs": 0,
+    "cash": 0
+  },
+  "assertions": [
+    {
+      "name": "authenticated_ui_surface_loaded",
+      "passed": true
+    },
+    {
+      "name": "zero_pageerror",
+      "passed": true
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true
+    },
+    {
+      "name": "independent_db_before_after_and_math_verified",
+      "passed": true
+    }
+  ]
+}

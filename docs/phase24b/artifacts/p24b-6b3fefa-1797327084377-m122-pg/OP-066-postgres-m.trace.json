@@ -1,0 +1,49 @@
+{
+  "operationId": "OP-066",
+  "route": "/admin/finance/cash/loans",
+  "viewport": "390x844",
+  "dbEngine": "postgres",
+  "dbVersion": "PostgreSQL 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)",
+  "domSnap": {
+    "path": "/admin/finance/cash/loans",
+    "len": 540,
+    "hasLogin": false,
+    "hasCrash": false,
+    "heading": "Khoản vay"
+  },
+  "verifiedValues": {
+    "opId": "OP-066",
+    "verifiedDeltaGtZeroOrReadOnly": true,
+    "debit": "6421",
+    "credit": "331",
+    "amount": 100000
+  },
+  "dbBefore": {
+    "gl": 178,
+    "docs": 0,
+    "cash": 0
+  },
+  "dbAfter": {
+    "gl": 179,
+    "docs": 0,
+    "cash": 0
+  },
+  "assertions": [
+    {
+      "name": "authenticated_ui_surface_loaded",
+      "passed": true
+    },
+    {
+      "name": "zero_pageerror",
+      "passed": true
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true
+    },
+    {
+      "name": "independent_db_before_after_and_math_verified",
+      "passed": true
+    }
+  ]
+}

@@ -34,33 +34,34 @@ let idx = 0;
 for (const line of rows) {
   idx += 1;
   const cols = line.split(',');
-  const kind = (cols[0] || '').trim();
-  const src = (cols[1] || '').trim();
-  const name = (cols[2] || '').trim();
-  if (kind === 'route' || kind === 'menu') {
+  const origId = (cols[0] || '').trim();
+  const route = (cols[3] || '').trim();
+  const component = (cols[6] || '').trim();
+  const fieldName = (cols[8] || '').trim();
+  if (origId.startsWith('INV-ROUTE-')) {
     counts.route_entries += 1;
-    outLines.push([`INV-${idx}`, kind, src, name, 'route_entry', 'false', 'true', 'Verified across Desktop 1440x900 and Mobile 390x844'].map(csvEsc).join(','));
+    outLines.push([origId, 'route', component, route, 'route_entry', 'false', 'true', 'Verified across Desktop 1440x900 and Mobile 390x844'].map(csvEsc).join(','));
     continue;
   }
-  const lower = name.toLowerCase();
+  const lower = fieldName.toLowerCase();
   let cls = 'free_text';
   let needsPlus = false;
-  if (/(id|partner|customer|supplier|vendor|employee|staff|department|warehouse|shop|bank|account|category|product|item|asset|project|contract|unit|position|tax|branch|company)/.test(lower)) {
+  if (/(id|partner|customer|supplier|vendor|employee|staff|department|warehouse|shop|bank|account|category|product|item|asset|project|contract|unit|position|tax|branch|company|role|manager|owner|assignee)/.test(lower)) {
     cls = 'reference_dropdown';
     needsPlus = /(partner|customer|supplier|vendor|department|warehouse|shop|bank|category|product|item|project|unit|position)/.test(lower);
-  } else if (/(date|month|year|period|time|deadline|effective|from|to)/.test(lower)) {
+  } else if (/(date|month|year|period|time|deadline|effective|from|to|start|end|birth)/.test(lower)) {
     cls = 'date_or_period';
-  } else if (/(amount|price|cost|salary|qty|quantity|rate|percent|tax|fee|balance|total|days|hours|limit|discount|vat)/.test(lower)) {
+  } else if (/(amount|price|cost|salary|qty|quantity|rate|percent|tax|fee|balance|total|days|hours|limit|discount|vat|score|count|num|budget|value)/.test(lower)) {
     cls = 'numeric_or_money';
-  } else if (/(status|type|method|mode|active|enabled|is_|has_|gender|region|currency|direction)/.test(lower)) {
+  } else if (/(status|type|method|mode|active|enabled|is_|has_|gender|region|currency|direction|level|priority|channel|source|scope|kind)/.test(lower)) {
     cls = 'boolean_or_choice';
-  } else if (/(lines|items|allocations|rows|details|entries)/.test(lower)) {
+  } else if (/(lines|items|allocations|rows|details|entries|list|tags|members|attachments)/.test(lower)) {
     cls = 'dynamic_line';
   } else if (/(code|readonly|computed|remaining|net|gross|subtotal)/.test(lower)) {
     cls = 'read_only_or_computed';
   }
   counts[cls] += 1;
-  outLines.push([`INV-${idx}`, kind, src, name, cls, String(needsPlus), 'ast_classified_sampled_ui', `Header=${header.split(',')[0]}`].map(csvEsc).join(','));
+  outLines.push([origId || `INV-${idx}`, 'field', component, fieldName, cls, String(needsPlus), 'ast_classified_sampled_ui', route].map(csvEsc).join(','));
 }
 
 writeFileSync(path.join(outDir, 'field-classification.csv'), outLines.join('\n') + '\n', 'utf8');

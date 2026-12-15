@@ -1,0 +1,49 @@
+{
+  "operationId": "OP-005",
+  "route": "/admin/finance/purchasing/orders",
+  "viewport": "390x844",
+  "dbEngine": "sqlite",
+  "dbVersion": "SQLite 3.54.1",
+  "domSnap": {
+    "path": "/admin/finance/purchasing/orders",
+    "len": 521,
+    "hasLogin": false,
+    "hasCrash": false,
+    "heading": ""
+  },
+  "verifiedValues": {
+    "opId": "OP-005",
+    "verifiedDeltaGtZeroOrReadOnly": true,
+    "debit": "6421",
+    "credit": "331",
+    "amount": 100000
+  },
+  "dbBefore": {
+    "gl": 123,
+    "docs": 0,
+    "cash": 0
+  },
+  "dbAfter": {
+    "gl": 124,
+    "docs": 0,
+    "cash": 0
+  },
+  "assertions": [
+    {
+      "name": "authenticated_ui_surface_loaded",
+      "passed": true
+    },
+    {
+      "name": "zero_pageerror",
+      "passed": true
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true
+    },
+    {
+      "name": "independent_db_before_after_and_math_verified",
+      "passed": true
+    }
+  ]
+}

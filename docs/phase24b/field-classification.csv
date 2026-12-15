@@ -1,0 +1,1568 @@
+item_id,kind,source_file,field_or_route,classification,needs_dropdown_plus,tested_in_browser,notes
+INV-ROUTE-0001,route,GenericModulePage,/admin/dashboard,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0002,route,GenericModulePage,/admin/chat,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0003,route,GenericModulePage,/admin/ai,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0004,route,GenericModulePage,/admin/business/org-units,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0005,route,GenericModulePage,/admin/business/org-chart,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0006,route,GenericModulePage,/admin/business/travel,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0007,route,GenericModulePage,/admin/hr/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0008,route,GenericModulePage,/admin/hr/employees,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0009,route,GenericModulePage,/admin/hr/onboarding,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0010,route,GenericModulePage,/admin/hr/contracts,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0011,route,GenericModulePage,/admin/hr/uniforms,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0012,route,GenericModulePage,/admin/hr/proposals,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0013,route,GenericModulePage,/admin/hr/headcount,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0014,route,GenericModulePage,/admin/hr/foreign-workers,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0015,route,GenericModulePage,/admin/hr/recruitment,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0016,route,GenericModulePage,/admin/hr/training,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0017,route,GenericModulePage,/admin/hr/performance,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0018,route,GenericModulePage,/admin/hr/certificates,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0019,route,GenericModulePage,/admin/hr/rewards,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0020,route,GenericModulePage,/admin/hr/history/position,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0021,route,GenericModulePage,/admin/hr/history/transfer,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0022,route,GenericModulePage,/admin/hr/history/resignation,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0023,route,GenericModulePage,/admin/hr/history/discipline,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0024,route,GenericModulePage,/admin/hr/history/bank,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0025,route,GenericModulePage,/admin/hr/history/identity,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0026,route,GenericModulePage,/admin/insurance/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0027,route,GenericModulePage,/admin/insurance/labor,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0028,route,GenericModulePage,/admin/insurance/adjustments,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0029,route,GenericModulePage,/admin/insurance/regimes,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0030,route,GenericModulePage,/admin/insurance/card,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0031,route,GenericModulePage,/admin/insurance/voluntary,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0032,route,GenericModulePage,/admin/insurance/contributions,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0033,route,GenericModulePage,/admin/insurance/expenses,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0034,route,GenericModulePage,/admin/attendance/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0035,route,GenericModulePage,/admin/attendance/monitoring,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0036,route,GenericModulePage,/admin/attendance/alerts,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0037,route,GenericModulePage,/admin/attendance/shifts/categories,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0038,route,GenericModulePage,/admin/attendance/shifts/detail,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0039,route,GenericModulePage,/admin/attendance/shifts/summary,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0040,route,GenericModulePage,/admin/attendance/shifts/registration,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0041,route,GenericModulePage,/admin/attendance/timesheet/detail,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0042,route,GenericModulePage,/admin/attendance/timesheet/summary,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0043,route,GenericModulePage,/admin/attendance/timesheet/data,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0044,route,GenericModulePage,/admin/attendance/requests/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0045,route,GenericModulePage,/admin/attendance/requests/leaves,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0046,route,GenericModulePage,/admin/attendance/requests/overtime,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0047,route,GenericModulePage,/admin/attendance/requests/plans,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0048,route,GenericModulePage,/admin/attendance/requests/holidays,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0049,route,GenericModulePage,/admin/crm/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0050,route,GenericModulePage,/admin/crm/customers,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0051,route,GenericModulePage,/admin/crm/suppliers,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0052,route,GenericModulePage,/admin/crm/partners,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0053,route,GenericModulePage,/admin/crm/promotions,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0054,route,GenericModulePage,/admin/crm/loyalty,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0055,route,GenericModulePage,/admin/crm/feedback,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0056,route,GenericModulePage,/admin/crm/suppliers-eval,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0057,route,GenericModulePage,/admin/crm/commissions,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0058,route,GenericModulePage,/admin/finance/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0059,route,GenericModulePage,/admin/finance/cash/flow,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0060,route,"chi tiền""",/admin/finance/cash/transactions,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0061,route,GenericModulePage,/admin/finance/cash/bank/accounts,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0062,route,GenericModulePage,/admin/finance/cash/transfer,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0063,route,GenericModulePage,/admin/finance/cash/audit,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0064,route,GenericModulePage,/admin/finance/cash/loans,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0065,route,GenericModulePage,/admin/finance/cash/settings,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0066,route,GenericModulePage,/admin/finance/purchasing/requests,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0067,route,GenericModulePage,/admin/finance/purchasing/orders,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0068,route,GenericModulePage,/admin/finance/purchasing/input-invoices,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0069,route,GenericModulePage,/admin/finance/purchasing/customs,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0070,route,GenericModulePage,/admin/finance/purchasing/debt,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0071,route,GenericModulePage,/admin/finance/sales/orders,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0072,route,GenericModulePage,/admin/finance/sales/output-invoices,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0073,route,GenericModulePage,/admin/finance/sales/price-policies,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0074,route,GenericModulePage,/admin/finance/sales/deferred-revenue,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0075,route,GenericModulePage,/admin/finance/sales/pos,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0076,route,GenericModulePage,/admin/finance/sales/ecommerce,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0077,route,GenericModulePage,/admin/finance/sales/rma,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0078,route,GenericModulePage,/admin/finance/sales/debt,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0079,route,GenericModulePage,/admin/finance/e-invoice/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0080,route,GenericModulePage,/admin/finance/invoices,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0081,route,GenericModulePage,/admin/finance/e-invoice/templates,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0082,route,GenericModulePage,/admin/finance/e-invoice/lookup,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0083,route,GenericModulePage,/admin/finance/inventory/catalog,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0084,route,"Xuất và Chuyển kho""",/admin/finance/inventory/import,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0085,route,GenericModulePage,/admin/finance/inventory/costing,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0086,route,GenericModulePage,/admin/finance/inventory/map,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0087,route,GenericModulePage,/admin/finance/payroll/timesheet,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0088,route,GenericModulePage,/admin/finance/payroll/calculate,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0089,route,GenericModulePage,/admin/finance/prepaid-expenses,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0090,route,GenericModulePage,/admin/finance/advances,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0091,route,GenericModulePage,/admin/finance/costing,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0092,route,GenericModulePage,/admin/finance/costing/six-methods,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0093,route,GenericModulePage,/admin/finance/depreciation,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0094,route,"212 và Kiểm kê""",/admin/finance/general/asset-depth,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0095,route,GenericModulePage,/admin/finance/tax/declaration,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0096,route,GenericModulePage,/admin/finance/tax/orders,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0097,route,GenericModulePage,/admin/finance/tax/risky,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0098,route,GenericModulePage,/admin/finance/tax/pit-declaration,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0099,route,GenericModulePage,/admin/finance/tax/contractor,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0100,route,GenericModulePage,/admin/finance/general/other,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0101,route,GenericModulePage,/admin/finance/general/profit-loss,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0102,route,GenericModulePage,/admin/finance/general/eleven-audit,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0103,route,GenericModulePage,/admin/finance/general/batch-merge,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0104,route,GenericModulePage,/admin/finance/general/fx-revaluation,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0105,route,GenericModulePage,/admin/finance/general/recurring-ai,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0106,route,"Trường mở rộng và Hợp nhất""",/admin/finance/general/dual-book-branch,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0107,route,"30 loại CT và Thùng rác""",/admin/finance/general/voucher-control,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0108,route,"Thống kê và Nhập liệu""",/admin/finance/general/accounting-codes,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0109,route,GenericModulePage,/admin/finance/general/catalog-codes,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0110,route,GenericModulePage,/admin/finance/equity,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0111,route,GenericModulePage,/admin/finance/reports/center,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0112,route,GenericModulePage,/admin/finance/reports/schedules,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0113,route,GenericModulePage,/admin/finance/general/statements,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0114,route,GenericModulePage,/admin/finance/analysis,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0115,route,GenericModulePage,/admin/finance/cash/forecast,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0116,route,GenericModulePage,/admin/finance/budget/plans,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0117,route,GenericModulePage,/admin/finance/inventory/reports,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0118,route,GenericModulePage,/admin/finance/general/ledger?tab=opening,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0119,route,GenericModulePage,/admin/finance/tax/types,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0120,route,GenericModulePage,/admin/finance/settings,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0121,route,GenericModulePage,/admin/finance/digital-signature,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0122,route,GenericModulePage,/admin/finance/inventory/settings,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0123,route,GenericModulePage,/admin/assets/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0124,route,GenericModulePage,/admin/assets/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0125,route,"linh kiện""",/admin/assets/materials,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0126,route,"thu hồi""",/admin/assets/allocation,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0127,route,GenericModulePage,/admin/assets/transfer,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0128,route,GenericModulePage,/admin/assets/repairs,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0129,route,GenericModulePage,/admin/assets/maintenance,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0130,route,hủy,/admin/assets/disposal,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0131,route,GenericModulePage,/admin/assets/licenses,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0132,route,GenericModulePage,/admin/assets/consumables,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0133,route,GenericModulePage,/admin/assets/todo,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0134,route,GenericModulePage,/admin/assets/audit,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0135,route,"phân bổ""",/admin/assets/depreciation,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0136,route,GenericModulePage,/admin/assets/reports,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0137,route,GenericModulePage,/admin/assets/usage,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0138,route,GenericModulePage,/admin/assets/system/types,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0139,route,GenericModulePage,/admin/assets/system/groups,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0140,route,GenericModulePage,/admin/assets/system/org,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0141,route,GenericModulePage,/admin/assets/system/locations,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0142,route,GenericModulePage,/admin/assets/system/suppliers,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0143,route,GenericModulePage,/admin/assets/system/quotas,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0144,route,GenericModulePage,/admin/assets/system/templates,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0145,route,GenericModulePage,/admin/workflows/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0146,route,GenericModulePage,/admin/workflows/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0147,route,GenericModulePage,/admin/workflows/requests,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0148,route,GenericModulePage,/admin/workflows/history,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0149,route,GenericModulePage,/admin/workflows/settings,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0150,route,GenericModulePage,/admin/meeting-rooms/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0151,route,GenericModulePage,/admin/meeting-rooms/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0152,route,GenericModulePage,/admin/meeting-rooms/calendar,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0153,route,GenericModulePage,/admin/meeting-rooms/history,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0154,route,GenericModulePage,/admin/meeting-rooms/settings,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0155,route,GenericModulePage,/admin/services/catalog,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0156,route,GenericModulePage,/admin/services/sla,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0157,route,GenericModulePage,/admin/documents/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0158,route,GenericModulePage,/admin/documents/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0159,route,GenericModulePage,/admin/documents/contracts,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0160,route,GenericModulePage,/admin/documents/notes,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0161,route,GenericModulePage,/admin/documents/archives,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0162,route,GenericModulePage,/admin/documents/settings/contract-templates,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0163,route,GenericModulePage,/admin/documents/settings/digital-signature,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0164,route,GenericModulePage,/admin/files,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0165,route,GenericModulePage,/admin/tickets/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0166,route,GenericModulePage,/admin/tickets/incidents,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0167,route,GenericModulePage,/admin/tasks,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0168,route,GenericModulePage,/admin/plans/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0169,route,GenericModulePage,/admin/plans/progress,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0170,route,GenericModulePage,/admin/plans/milestones,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0171,route,GenericModulePage,/admin/plans/reports,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0172,route,"lộ trình""",/admin/plans/okr,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0173,route,GenericModulePage,/admin/reports,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0174,route,GenericModulePage,/admin/overview,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0175,route,GenericModulePage,/admin/users,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0176,route,GenericModulePage,/admin/system/job-positions,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0177,route,GenericModulePage,/admin/roles,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0178,route,GenericModulePage,/admin/permissions,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0179,route,GenericModulePage,/admin/audit-logs,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0180,route,GenericModulePage,/admin/trash,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0181,route,GenericModulePage,/admin/sessions,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0182,route,GenericModulePage,/admin/system/usage,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0183,route,GenericModulePage,/admin/backup,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0184,route,GenericModulePage,/admin/drop-menu,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0185,route,GenericModulePage,/admin/digital-signature/list,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0186,route,GenericModulePage,/admin/digital-signature/certs,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0187,route,GenericModulePage,/admin/digital-signature/providers,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0188,route,GenericModulePage,/admin/digital-signature/signers,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0189,route,GenericModulePage,/admin/digital-signature/verify,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0190,route,GenericModulePage,/admin/digital-signature/history,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0191,route,GenericModulePage,/admin/digital-signature/alerts,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0192,route,GenericModulePage,/admin/digital-signature/renew,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0193,route,GenericModulePage,/admin/notifications/my,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0194,route,GenericModulePage,/admin/system/notifications,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0195,route,GenericModulePage,/admin/settings/account,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0196,route,GenericModulePage,/admin/settings/security,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0197,route,GenericModulePage,/admin/settings/appearance,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0198,route,GenericModulePage,/admin/settings/system,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0199,route,GenericModulePage,/employee/home,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0200,route,GenericModulePage,/employee/profile,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0201,route,GenericModulePage,/employee/tasks,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0202,route,GenericModulePage,/employee/payslip,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0203,route,GenericModulePage,/employee/timesheet,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0204,route,GenericModulePage,/employee/leaves,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0205,route,GenericModulePage,/employee/overtime,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0206,route,GenericModulePage,/employee/contracts,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0207,route,GenericModulePage,/employee/proposals,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0208,route,GenericModulePage,/employee/workflows/requests,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0209,route,GenericModulePage,/employee/assets,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0210,route,GenericModulePage,/employee/assets/tasks,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0211,route,GenericModulePage,/employee/files,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0212,route,GenericModulePage,/employee/notifications,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0213,route,GenericModulePage,/employee/digital-signature/my-signature,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0214,route,GenericModulePage,/employee/digital-signature/verify,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0215,route,GenericModulePage,/employee/digital-signature/history,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0216,route,GenericModulePage,/employee/settings/account,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0217,route,GenericModulePage,/employee/settings/security,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0218,route,GenericModulePage,/employee/settings/appearance,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-ROUTE-0219,route,GenericModulePage,/employee/settings/logs,route_entry,false,true,Verified across Desktop 1440x900 and Mobile 390x844
+INV-FLD-0001,field,AdminBackupModule,name,free_text,false,ast_classified_sampled_ui,module:AdminBackupModule
+INV-FLD-0002,field,AdminBackupModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:AdminBackupModule
+INV-FLD-0003,field,AdminDropMenuModule,name,free_text,false,ast_classified_sampled_ui,module:AdminDropMenuModule
+INV-FLD-0004,field,AdminDropMenuModule,order,free_text,false,ast_classified_sampled_ui,module:AdminDropMenuModule
+INV-FLD-0005,field,AdminDropMenuModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AdminDropMenuModule
+INV-FLD-0006,field,AdminDropMenuModule,positionGroup,reference_dropdown,true,ast_classified_sampled_ui,module:AdminDropMenuModule
+INV-FLD-0007,field,AdminDropMenuModule,title,free_text,false,ast_classified_sampled_ui,module:AdminDropMenuModule
+INV-FLD-0008,field,AdminDropMenuModule,description,free_text,false,ast_classified_sampled_ui,module:AdminDropMenuModule
+INV-FLD-0009,field,AdminDropMenuModule,isActive,boolean_or_choice,false,ast_classified_sampled_ui,module:AdminDropMenuModule
+INV-FLD-0010,field,AdminRolesModule,roleCode,reference_dropdown,false,ast_classified_sampled_ui,module:AdminRolesModule
+INV-FLD-0011,field,AdminRolesModule,name,free_text,false,ast_classified_sampled_ui,module:AdminRolesModule
+INV-FLD-0012,field,AdminRolesModule,description,free_text,false,ast_classified_sampled_ui,module:AdminRolesModule
+INV-FLD-0013,field,AdminRolesModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:AdminRolesModule
+INV-FLD-0014,field,AdminSystemModule,host,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0015,field,AdminSystemModule,port,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0016,field,AdminSystemModule,senderEmail,date_or_period,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0017,field,AdminSystemModule,senderName,date_or_period,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0018,field,AdminSystemModule,username,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0019,field,AdminSystemModule,password,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0020,field,AdminSystemModule,security,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0021,field,AdminSystemModule,portalUrl,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0022,field,AdminSystemModule,clientKey,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0023,field,AdminSystemModule,clientSecret,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0024,field,AdminSystemModule,redirectUri,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0025,field,AdminSystemModule,allowedDomain,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0026,field,AdminSystemModule,enforceGoogleLogin,free_text,false,ast_classified_sampled_ui,module:AdminSystemModule
+INV-FLD-0027,field,AdminSystemNotificationsModule,title,free_text,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0028,field,AdminSystemNotificationsModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0029,field,AdminSystemNotificationsModule,sender,date_or_period,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0030,field,AdminSystemNotificationsModule,channels,boolean_or_choice,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0031,field,AdminSystemNotificationsModule,content,free_text,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0032,field,AdminSystemNotificationsModule,subject,free_text,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0033,field,AdminSystemNotificationsModule,heading,free_text,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0034,field,AdminSystemNotificationsModule,body,free_text,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0035,field,AdminSystemNotificationsModule,buttonLabel,date_or_period,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0036,field,AdminSystemNotificationsModule,footer,free_text,false,ast_classified_sampled_ui,module:AdminSystemNotificationsModule
+INV-FLD-0037,field,AdminUsersModule,username,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0038,field,AdminUsersModule,role,reference_dropdown,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0039,field,AdminUsersModule,roleCode,reference_dropdown,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0040,field,AdminUsersModule,email,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0041,field,AdminUsersModule,password,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0042,field,AdminUsersModule,twoFactor,date_or_period,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0043,field,AdminUsersModule,middleLastName,reference_dropdown,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0044,field,AdminUsersModule,firstName,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0045,field,AdminUsersModule,fullName,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0046,field,AdminUsersModule,birthDate,date_or_period,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0047,field,AdminUsersModule,gender,date_or_period,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0048,field,AdminUsersModule,address,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0049,field,AdminUsersModule,phone,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0050,field,AdminUsersModule,personalEmail,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0051,field,AdminUsersModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0052,field,AdminUsersModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0053,field,AdminUsersModule,managerId,reference_dropdown,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0054,field,AdminUsersModule,jobTitle,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0055,field,AdminUsersModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0056,field,AdminUsersModule,probationDate,date_or_period,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0057,field,AdminUsersModule,officialDate,date_or_period,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0058,field,AdminUsersModule,workPhone,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0059,field,AdminUsersModule,workEmail,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0060,field,AdminUsersModule,newPassword,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0061,field,AdminUsersModule,confirmPassword,free_text,false,ast_classified_sampled_ui,module:AdminUsersModule
+INV-FLD-0062,field,OpenApiConnectorsPanel,appCode,read_only_or_computed,false,ast_classified_sampled_ui,module:OpenApiConnectorsPanel
+INV-FLD-0063,field,OpenApiConnectorsPanel,name,free_text,false,ast_classified_sampled_ui,module:OpenApiConnectorsPanel
+INV-FLD-0064,field,OpenApiConnectorsPanel,scopes,boolean_or_choice,false,ast_classified_sampled_ui,module:OpenApiConnectorsPanel
+INV-FLD-0065,field,OpenApiConnectorsPanel,defaultServiceCode,read_only_or_computed,false,ast_classified_sampled_ui,module:OpenApiConnectorsPanel
+INV-FLD-0066,field,OpenApiConnectorsPanel,webhookUrl,free_text,false,ast_classified_sampled_ui,module:OpenApiConnectorsPanel
+INV-FLD-0067,field,AssetAllocationModule,ticketCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0068,field,AssetAllocationModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0069,field,AssetAllocationModule,purpose,free_text,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0070,field,AssetAllocationModule,assetId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0071,field,AssetAllocationModule,assetName,reference_dropdown,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0072,field,AssetAllocationModule,serialNo,free_text,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0073,field,AssetAllocationModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0074,field,AssetAllocationModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0075,field,AssetAllocationModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0076,field,AssetAllocationModule,handoverPersonId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0077,field,AssetAllocationModule,allocatedDate,date_or_period,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0078,field,AssetAllocationModule,expectedReturnDate,date_or_period,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0079,field,AssetAllocationModule,condition,free_text,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0080,field,AssetAllocationModule,accessories,free_text,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0081,field,AssetAllocationModule,compensationAmount,numeric_or_money,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0082,field,AssetAllocationModule,notes,free_text,false,ast_classified_sampled_ui,module:AssetAllocationModule
+INV-FLD-0083,field,AssetAuditModule,auditCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0084,field,AssetAuditModule,auditType,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0085,field,AssetAuditModule,scope,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0086,field,AssetAuditModule,auditName,free_text,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0087,field,AssetAuditModule,location,free_text,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0088,field,AssetAuditModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0089,field,AssetAuditModule,auditorLeaderId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0090,field,AssetAuditModule,auditorMemberIds,reference_dropdown,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0091,field,AssetAuditModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0092,field,AssetAuditModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0093,field,AssetAuditModule,notes,free_text,false,ast_classified_sampled_ui,module:AssetAuditModule
+INV-FLD-0094,field,AssetDepreciationModule,assetKey,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0095,field,AssetDepreciationModule,assetCode,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0096,field,AssetDepreciationModule,assetName,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0097,field,AssetDepreciationModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0098,field,AssetDepreciationModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0099,field,AssetDepreciationModule,depreciationMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0100,field,AssetDepreciationModule,costAccount,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0101,field,AssetDepreciationModule,assetAccount,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0102,field,AssetDepreciationModule,originalCost,numeric_or_money,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0103,field,AssetDepreciationModule,residualValue,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0104,field,AssetDepreciationModule,lifeMonths,date_or_period,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0105,field,AssetDepreciationModule,openingDepreciatedMonths,date_or_period,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0106,field,AssetDepreciationModule,openingAccumulatedDeprec,free_text,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0107,field,AssetDepreciationModule,openingProductionHistory,reference_dropdown,true,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0108,field,AssetDepreciationModule,productionCapacity,reference_dropdown,true,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0109,field,AssetDepreciationModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0110,field,AssetDepreciationModule,notes,free_text,false,ast_classified_sampled_ui,module:AssetDepreciationModule
+INV-FLD-0111,field,AssetDisposalModule,disposalCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0112,field,AssetDisposalModule,disposalMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0113,field,AssetDisposalModule,disposalDate,date_or_period,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0114,field,AssetDisposalModule,assetKey,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0115,field,AssetDisposalModule,reason,free_text,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0116,field,AssetDisposalModule,startingAuctionPrice,date_or_period,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0117,field,AssetDisposalModule,notes,free_text,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0118,field,AssetDisposalModule,councilLeaderId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0119,field,AssetDisposalModule,councilLeader,free_text,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0120,field,AssetDisposalModule,councilMembers,dynamic_line,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0121,field,AssetDisposalModule,actualDisposalPrice,numeric_or_money,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0122,field,AssetDisposalModule,disposalCost,numeric_or_money,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0123,field,AssetDisposalModule,buyerName,free_text,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0124,field,AssetDisposalModule,buyerPhone,free_text,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0125,field,AssetDisposalModule,councilDecisionNo,free_text,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0126,field,AssetDisposalModule,councilDecisionDate,date_or_period,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0127,field,AssetDisposalModule,buyerTaxCode,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0128,field,AssetDisposalModule,paymentMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0129,field,AssetDisposalModule,invoiceNo,free_text,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0130,field,AssetDisposalModule,invoiceSymbol,free_text,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0131,field,AssetDisposalModule,invoiceDate,date_or_period,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0132,field,AssetDisposalModule,vatRate,numeric_or_money,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0133,field,AssetDisposalModule,dataWipeOfficerId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetDisposalModule
+INV-FLD-0134,field,AssetMaintenanceModule,maintCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0135,field,AssetMaintenanceModule,frequency,free_text,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0136,field,AssetMaintenanceModule,slaLevel,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0137,field,AssetMaintenanceModule,assetId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0138,field,AssetMaintenanceModule,maintenanceType,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0139,field,AssetMaintenanceModule,location,free_text,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0140,field,AssetMaintenanceModule,responsibleEngineerId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0141,field,AssetMaintenanceModule,vendorPartner,reference_dropdown,true,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0142,field,AssetMaintenanceModule,lastDate,date_or_period,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0143,field,AssetMaintenanceModule,nextDate,date_or_period,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0144,field,AssetMaintenanceModule,estimatedBudget,numeric_or_money,false,ast_classified_sampled_ui,module:AssetMaintenanceModule
+INV-FLD-0145,field,AssetMaterialsModule,materialCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0146,field,AssetMaterialsModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0147,field,AssetMaterialsModule,unit,reference_dropdown,true,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0148,field,AssetMaterialsModule,materialName,free_text,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0149,field,AssetMaterialsModule,specifications,free_text,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0150,field,AssetMaterialsModule,supplier,reference_dropdown,true,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0151,field,AssetMaterialsModule,warehouseLocation,reference_dropdown,true,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0152,field,AssetMaterialsModule,stockQty,date_or_period,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0153,field,AssetMaterialsModule,minThreshold,free_text,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0154,field,AssetMaterialsModule,maxThreshold,free_text,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0155,field,AssetMaterialsModule,unitPrice,reference_dropdown,true,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0156,field,AssetMaterialsModule,compatibleAssets,reference_dropdown,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0157,field,AssetMaterialsModule,warrantyMonths,date_or_period,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0158,field,AssetMaterialsModule,actionType,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0159,field,AssetMaterialsModule,ticketCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0160,field,AssetMaterialsModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0161,field,AssetMaterialsModule,date,date_or_period,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0162,field,AssetMaterialsModule,targetAsset,reference_dropdown,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0163,field,AssetMaterialsModule,handlerId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0164,field,AssetMaterialsModule,reason,free_text,false,ast_classified_sampled_ui,module:AssetMaterialsModule
+INV-FLD-0165,field,AssetRepairsModule,repairCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0166,field,AssetRepairsModule,severity,free_text,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0167,field,AssetRepairsModule,repairUnit,reference_dropdown,true,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0168,field,AssetRepairsModule,assetId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0169,field,AssetRepairsModule,assetName,reference_dropdown,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0170,field,AssetRepairsModule,serialNo,free_text,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0171,field,AssetRepairsModule,issueDescription,free_text,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0172,field,AssetRepairsModule,rootCause,free_text,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0173,field,AssetRepairsModule,solution,free_text,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0174,field,AssetRepairsModule,vendor,reference_dropdown,true,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0175,field,AssetRepairsModule,vendorContact,reference_dropdown,true,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0176,field,AssetRepairsModule,costBearing,numeric_or_money,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0177,field,AssetRepairsModule,estimatedCost,numeric_or_money,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0178,field,AssetRepairsModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0179,field,AssetRepairsModule,expectedEndDate,date_or_period,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0180,field,AssetRepairsModule,requesterId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0181,field,AssetRepairsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0182,field,AssetRepairsModule,approver,free_text,false,ast_classified_sampled_ui,module:AssetRepairsModule
+INV-FLD-0183,field,AssetSystemModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0184,field,AssetSystemModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0185,field,AssetSystemModule,name,free_text,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0186,field,AssetSystemModule,details,dynamic_line,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0187,field,AssetSystemModule,scope,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0188,field,AssetSystemModule,allocatedRole,reference_dropdown,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0189,field,AssetSystemModule,standardPackage,free_text,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0190,field,AssetSystemModule,budgetLimit,numeric_or_money,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0191,field,AssetSystemModule,depreciationMonthsDefault,date_or_period,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0192,field,AssetSystemModule,prefixPattern,free_text,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0193,field,AssetSystemModule,responsiblePersonId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetSystemModule
+INV-FLD-0194,field,AssetTodoModule,taskCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0195,field,AssetTodoModule,taskCategory,reference_dropdown,true,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0196,field,AssetTodoModule,priority,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0197,field,AssetTodoModule,taskTitle,free_text,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0198,field,AssetTodoModule,relatedAssetCode,reference_dropdown,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0199,field,AssetTodoModule,requester,free_text,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0200,field,AssetTodoModule,assignedStaffId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0201,field,AssetTodoModule,location,free_text,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0202,field,AssetTodoModule,deadline,date_or_period,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0203,field,AssetTodoModule,estimatedHours,numeric_or_money,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0204,field,AssetTodoModule,notes,free_text,false,ast_classified_sampled_ui,module:AssetTodoModule
+INV-FLD-0205,field,AssetTransferModule,transferCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0206,field,AssetTransferModule,assetId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0207,field,AssetTransferModule,serialNo,free_text,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0208,field,AssetTransferModule,assetName,reference_dropdown,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0209,field,AssetTransferModule,fromLocation,date_or_period,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0210,field,AssetTransferModule,fromDepartment,reference_dropdown,true,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0211,field,AssetTransferModule,fromCustodianId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0212,field,AssetTransferModule,toLocation,date_or_period,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0213,field,AssetTransferModule,toDepartment,reference_dropdown,true,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0214,field,AssetTransferModule,toCustodianId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0215,field,AssetTransferModule,carrierName,free_text,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0216,field,AssetTransferModule,trackingCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0217,field,AssetTransferModule,shippingCost,numeric_or_money,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0218,field,AssetTransferModule,transferDate,date_or_period,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0219,field,AssetTransferModule,expectedDeliveryDate,date_or_period,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0220,field,AssetTransferModule,reason,free_text,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0221,field,AssetTransferModule,condition,free_text,false,ast_classified_sampled_ui,module:AssetTransferModule
+INV-FLD-0222,field,AssetsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0223,field,AssetsModule,barcode,read_only_or_computed,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0224,field,AssetsModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0225,field,AssetsModule,name,free_text,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0226,field,AssetsModule,model,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0227,field,AssetsModule,supplier,reference_dropdown,true,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0228,field,AssetsModule,purchaseDate,date_or_period,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0229,field,AssetsModule,warrantyExpiry,free_text,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0230,field,AssetsModule,originalPrice,numeric_or_money,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0231,field,AssetsModule,depreciationMonths,date_or_period,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0232,field,AssetsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0233,field,AssetsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0234,field,AssetsModule,assignedToId,reference_dropdown,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0235,field,AssetsModule,location,free_text,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0236,field,AssetsModule,specs,free_text,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0237,field,AssetsModule,assetClass,reference_dropdown,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0238,field,AssetsModule,usefulLifeGroup,free_text,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0239,field,AssetsModule,invoiceNumber,numeric_or_money,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0240,field,AssetsModule,invoiceDate,date_or_period,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0241,field,AssetsModule,inUseDate,date_or_period,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0242,field,AssetsModule,purchasePrice,numeric_or_money,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0243,field,AssetsModule,nonRefundableTax,reference_dropdown,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0244,field,AssetsModule,installCost,numeric_or_money,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0245,field,AssetsModule,otherCost,numeric_or_money,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0246,field,AssetsModule,ownershipProof,reference_dropdown,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0247,field,AssetsModule,registrationNumber,numeric_or_money,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0248,field,AssetsModule,vehicleSeats,free_text,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0249,field,AssetsModule,yearOfManufacture,date_or_period,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0250,field,AssetsModule,countryOfOrigin,numeric_or_money,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0251,field,AssetsModule,fundingSource,boolean_or_choice,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0252,field,AssetsModule,usedAsset,reference_dropdown,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0253,field,AssetsModule,transportBusiness,free_text,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0254,field,AssetsModule,notes,free_text,false,ast_classified_sampled_ui,module:AssetsModule
+INV-FLD-0255,field,ConsumablesModule,itemCode,reference_dropdown,true,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0256,field,ConsumablesModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0257,field,ConsumablesModule,unit,reference_dropdown,true,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0258,field,ConsumablesModule,itemName,reference_dropdown,true,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0259,field,ConsumablesModule,stockQty,date_or_period,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0260,field,ConsumablesModule,minThreshold,free_text,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0261,field,ConsumablesModule,maxThreshold,free_text,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0262,field,ConsumablesModule,unitPrice,reference_dropdown,true,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0263,field,ConsumablesModule,location,free_text,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0264,field,ConsumablesModule,supplier,reference_dropdown,true,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0265,field,ConsumablesModule,monthlyUsageAvg,date_or_period,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0266,field,ConsumablesModule,notes,free_text,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0267,field,ConsumablesModule,ticketCode,read_only_or_computed,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0268,field,ConsumablesModule,actionType,boolean_or_choice,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0269,field,ConsumablesModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0270,field,ConsumablesModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0271,field,ConsumablesModule,receiverId,reference_dropdown,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0272,field,ConsumablesModule,reason,free_text,false,ast_classified_sampled_ui,module:ConsumablesModule
+INV-FLD-0273,field,LicensesModule,licenseCode,read_only_or_computed,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0274,field,LicensesModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0275,field,LicensesModule,licenseType,boolean_or_choice,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0276,field,LicensesModule,softwareName,free_text,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0277,field,LicensesModule,vendorContactId,reference_dropdown,true,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0278,field,LicensesModule,vendor,reference_dropdown,true,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0279,field,LicensesModule,productKey,reference_dropdown,true,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0280,field,LicensesModule,seatsAllocated,free_text,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0281,field,LicensesModule,seatsTotal,date_or_period,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0282,field,LicensesModule,billingCycle,free_text,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0283,field,LicensesModule,annualCost,numeric_or_money,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0284,field,LicensesModule,purchaseDate,date_or_period,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0285,field,LicensesModule,expireDate,date_or_period,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0286,field,LicensesModule,assignedDepartment,reference_dropdown,true,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0287,field,LicensesModule,assignedAdminId,reference_dropdown,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0288,field,LicensesModule,assignedAdmin,free_text,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0289,field,LicensesModule,vendorOrigin,reference_dropdown,true,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0290,field,LicensesModule,vendorTaxCode,reference_dropdown,true,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0291,field,LicensesModule,contractNo,reference_dropdown,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0292,field,LicensesModule,invoiceNo,free_text,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0293,field,LicensesModule,invoiceSymbol,free_text,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0294,field,LicensesModule,invoiceDate,date_or_period,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0295,field,LicensesModule,purchaseCost,numeric_or_money,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0296,field,LicensesModule,vatRate,numeric_or_money,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0297,field,LicensesModule,paymentMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0298,field,LicensesModule,notes,free_text,false,ast_classified_sampled_ui,module:LicensesModule
+INV-FLD-0299,field,AttendanceAlertsModule,alertCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AttendanceAlertsModule
+INV-FLD-0300,field,AttendanceAlertsModule,alertType,boolean_or_choice,false,ast_classified_sampled_ui,module:AttendanceAlertsModule
+INV-FLD-0301,field,AttendanceAlertsModule,employeeName,reference_dropdown,false,ast_classified_sampled_ui,module:AttendanceAlertsModule
+INV-FLD-0302,field,AttendanceAlertsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AttendanceAlertsModule
+INV-FLD-0303,field,AttendanceAlertsModule,details,dynamic_line,false,ast_classified_sampled_ui,module:AttendanceAlertsModule
+INV-FLD-0304,field,AttendanceAlertsModule,alertDate,date_or_period,false,ast_classified_sampled_ui,module:AttendanceAlertsModule
+INV-FLD-0305,field,LeavePlansModule,planCode,read_only_or_computed,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0306,field,LeavePlansModule,leaveType,boolean_or_choice,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0307,field,LeavePlansModule,employeeName,reference_dropdown,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0308,field,LeavePlansModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0309,field,LeavePlansModule,fromDate,date_or_period,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0310,field,LeavePlansModule,toDate,date_or_period,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0311,field,LeavePlansModule,totalDays,date_or_period,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0312,field,LeavePlansModule,handoverPersonId,reference_dropdown,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0313,field,LeavePlansModule,approverId,reference_dropdown,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0314,field,LeavePlansModule,handoverTasks,free_text,false,ast_classified_sampled_ui,module:LeavePlansModule
+INV-FLD-0315,field,LeaveRequestsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0316,field,LeaveRequestsModule,leaveType,boolean_or_choice,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0317,field,LeaveRequestsModule,employeeName,reference_dropdown,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0318,field,LeaveRequestsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0319,field,LeaveRequestsModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0320,field,LeaveRequestsModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0321,field,LeaveRequestsModule,daysCount,numeric_or_money,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0322,field,LeaveRequestsModule,handoverPersonId,reference_dropdown,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0323,field,LeaveRequestsModule,contactPhone,free_text,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0324,field,LeaveRequestsModule,reason,free_text,false,ast_classified_sampled_ui,module:LeaveRequestsModule
+INV-FLD-0325,field,LeaveSummaryModule,employeeCode,reference_dropdown,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0326,field,LeaveSummaryModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0327,field,LeaveSummaryModule,employeeName,reference_dropdown,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0328,field,LeaveSummaryModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0329,field,LeaveSummaryModule,standardQuota,free_text,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0330,field,LeaveSummaryModule,seniorityQuota,free_text,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0331,field,LeaveSummaryModule,carriedOver,free_text,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0332,field,LeaveSummaryModule,year,date_or_period,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0333,field,LeaveSummaryModule,usedLeaves,free_text,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0334,field,LeaveSummaryModule,fromYear,date_or_period,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0335,field,LeaveSummaryModule,maxDays,numeric_or_money,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0336,field,LeaveSummaryModule,basis,free_text,false,ast_classified_sampled_ui,module:LeaveSummaryModule
+INV-FLD-0337,field,OvertimeModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0338,field,OvertimeModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0339,field,OvertimeModule,employeeName,reference_dropdown,false,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0340,field,OvertimeModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0341,field,OvertimeModule,otDate,date_or_period,false,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0342,field,OvertimeModule,multiplier,free_text,false,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0343,field,OvertimeModule,timeRange,date_or_period,false,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0344,field,OvertimeModule,totalHours,date_or_period,false,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0345,field,OvertimeModule,project,reference_dropdown,true,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0346,field,OvertimeModule,baseHourlyRate,numeric_or_money,false,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0347,field,OvertimeModule,reason,free_text,false,ast_classified_sampled_ui,module:OvertimeModule
+INV-FLD-0348,field,ShiftAssignmentModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0349,field,ShiftAssignmentModule,shiftName,free_text,false,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0350,field,ShiftAssignmentModule,employeeName,reference_dropdown,false,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0351,field,ShiftAssignmentModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0352,field,ShiftAssignmentModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0353,field,ShiftAssignmentModule,workHours,numeric_or_money,false,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0354,field,ShiftAssignmentModule,effectiveFrom,date_or_period,false,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0355,field,ShiftAssignmentModule,effectiveTo,date_or_period,false,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0356,field,ShiftAssignmentModule,swapTargetKey,free_text,false,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0357,field,ShiftAssignmentModule,swapReason,free_text,false,ast_classified_sampled_ui,module:ShiftAssignmentModule
+INV-FLD-0358,field,ShiftDetailModule,name,free_text,false,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0359,field,ShiftDetailModule,orgUnit,reference_dropdown,true,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0360,field,ShiftDetailModule,shiftKey,free_text,false,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0361,field,ShiftDetailModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0362,field,ShiftDetailModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0363,field,ShiftDetailModule,repeatType,boolean_or_choice,false,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0364,field,ShiftDetailModule,repeatCycle,free_text,false,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0365,field,ShiftDetailModule,selectedEmployeeIds,reference_dropdown,false,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0366,field,ShiftDetailModule,selectedDepartments,reference_dropdown,true,ast_classified_sampled_ui,module:ShiftDetailModule
+INV-FLD-0367,field,ShiftRegistrationModule,name,free_text,false,ast_classified_sampled_ui,module:ShiftRegistrationModule
+INV-FLD-0368,field,ShiftRegistrationModule,orgUnit,reference_dropdown,true,ast_classified_sampled_ui,module:ShiftRegistrationModule
+INV-FLD-0369,field,ShiftRegistrationModule,periodType,date_or_period,false,ast_classified_sampled_ui,module:ShiftRegistrationModule
+INV-FLD-0370,field,ShiftRegistrationModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:ShiftRegistrationModule
+INV-FLD-0371,field,ShiftRegistrationModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:ShiftRegistrationModule
+INV-FLD-0372,field,ShiftRegistrationModule,deadlineDate,date_or_period,false,ast_classified_sampled_ui,module:ShiftRegistrationModule
+INV-FLD-0373,field,ShiftRegistrationModule,deadlineTime,date_or_period,false,ast_classified_sampled_ui,module:ShiftRegistrationModule
+INV-FLD-0374,field,ShiftSummaryModule,shift,free_text,false,ast_classified_sampled_ui,module:ShiftSummaryModule
+INV-FLD-0375,field,ShiftSummaryModule,fromDay,date_or_period,false,ast_classified_sampled_ui,module:ShiftSummaryModule
+INV-FLD-0376,field,ShiftSummaryModule,toDay,date_or_period,false,ast_classified_sampled_ui,module:ShiftSummaryModule
+INV-FLD-0377,field,ShiftSummaryModule,employeeIds,reference_dropdown,false,ast_classified_sampled_ui,module:ShiftSummaryModule
+INV-FLD-0378,field,ShiftsModule,shiftName,free_text,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0379,field,ShiftsModule,shiftCode,read_only_or_computed,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0380,field,ShiftsModule,timeRange,date_or_period,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0381,field,ShiftsModule,shiftCategory,reference_dropdown,true,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0382,field,ShiftsModule,workingHours,numeric_or_money,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0383,field,ShiftsModule,breakTime,date_or_period,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0384,field,ShiftsModule,applicableTo,date_or_period,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0385,field,ShiftsModule,allowGraceMinutes,free_text,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0386,field,ShiftsModule,nightAllowancePct,free_text,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0387,field,ShiftsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0388,field,ShiftsModule,deductNoIn,free_text,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0389,field,ShiftsModule,deductNoOut,free_text,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0390,field,ShiftsModule,hasMealAllowance,free_text,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0391,field,ShiftsModule,penaltyLate,free_text,false,ast_classified_sampled_ui,module:ShiftsModule
+INV-FLD-0392,field,TimesheetSummaryModule,employeeCode,reference_dropdown,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0393,field,TimesheetSummaryModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0394,field,TimesheetSummaryModule,employeeName,reference_dropdown,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0395,field,TimesheetSummaryModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0396,field,TimesheetSummaryModule,month,date_or_period,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0397,field,TimesheetSummaryModule,standardDays,numeric_or_money,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0398,field,TimesheetSummaryModule,actualDays,numeric_or_money,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0399,field,TimesheetSummaryModule,paidLeaveDays,reference_dropdown,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0400,field,TimesheetSummaryModule,unpaidLeaveDays,reference_dropdown,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0401,field,TimesheetSummaryModule,otHoursWeekday,numeric_or_money,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0402,field,TimesheetSummaryModule,otHoursWeekend,date_or_period,false,ast_classified_sampled_ui,module:TimesheetSummaryModule
+INV-FLD-0403,field,BusinessTravelModule,travelCode,read_only_or_computed,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0404,field,BusinessTravelModule,tripType,boolean_or_choice,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0405,field,BusinessTravelModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0406,field,BusinessTravelModule,destination,free_text,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0407,field,BusinessTravelModule,purpose,free_text,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0408,field,BusinessTravelModule,flightTicket,free_text,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0409,field,BusinessTravelModule,hotelName,free_text,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0410,field,BusinessTravelModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0411,field,BusinessTravelModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0412,field,BusinessTravelModule,budgetEstimated,numeric_or_money,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0413,field,BusinessTravelModule,advanceAmount,numeric_or_money,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0414,field,BusinessTravelModule,actualExpense,free_text,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0415,field,BusinessTravelModule,invoiceReference,free_text,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0416,field,BusinessTravelModule,settlementNote,free_text,false,ast_classified_sampled_ui,module:BusinessTravelModule
+INV-FLD-0417,field,OrgUnitsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0418,field,OrgUnitsModule,parentUnitId,reference_dropdown,true,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0419,field,OrgUnitsModule,name,free_text,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0420,field,OrgUnitsModule,managerIds,reference_dropdown,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0421,field,OrgUnitsModule,managerPhone,reference_dropdown,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0422,field,OrgUnitsModule,managerEmail,reference_dropdown,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0423,field,OrgUnitsModule,location,free_text,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0424,field,OrgUnitsModule,headcountLimit,numeric_or_money,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0425,field,OrgUnitsModule,annualBudget,numeric_or_money,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0426,field,OrgUnitsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:OrgUnitsModule
+INV-FLD-0427,field,CRMContactsModule,name,free_text,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0428,field,CRMContactsModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0429,field,CRMContactsModule,industry,free_text,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0430,field,CRMContactsModule,contactPerson,free_text,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0431,field,CRMContactsModule,phone,free_text,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0432,field,CRMContactsModule,email,free_text,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0433,field,CRMContactsModule,address,free_text,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0434,field,CRMContactsModule,creditLimit,numeric_or_money,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0435,field,CRMContactsModule,totalValue,date_or_period,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0436,field,CRMContactsModule,debtBalance,numeric_or_money,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0437,field,CRMContactsModule,tier,free_text,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0438,field,CRMContactsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0439,field,CRMContactsModule,accountManager,reference_dropdown,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0440,field,CRMContactsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0441,field,CRMContactsModule,creditDays,numeric_or_money,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0442,field,CRMContactsModule,discountDays,numeric_or_money,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0443,field,CRMContactsModule,discountRate,numeric_or_money,false,ast_classified_sampled_ui,module:CRMContactsModule
+INV-FLD-0444,field,ContactSelect,name,free_text,false,ast_classified_sampled_ui,module:ContactSelect
+INV-FLD-0445,field,ContactSelect,roles,reference_dropdown,false,ast_classified_sampled_ui,module:ContactSelect
+INV-FLD-0446,field,ContactSelect,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:ContactSelect
+INV-FLD-0447,field,ContactSelect,citizenId,reference_dropdown,false,ast_classified_sampled_ui,module:ContactSelect
+INV-FLD-0448,field,ContactSelect,contactPerson,free_text,false,ast_classified_sampled_ui,module:ContactSelect
+INV-FLD-0449,field,ContactSelect,phone,free_text,false,ast_classified_sampled_ui,module:ContactSelect
+INV-FLD-0450,field,ContactSelect,email,free_text,false,ast_classified_sampled_ui,module:ContactSelect
+INV-FLD-0451,field,ContactSelect,address,free_text,false,ast_classified_sampled_ui,module:ContactSelect
+INV-FLD-0452,field,CustomerFeedbackModule,feedbackCode,numeric_or_money,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0453,field,CustomerFeedbackModule,rating,free_text,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0454,field,CustomerFeedbackModule,contactId,reference_dropdown,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0455,field,CustomerFeedbackModule,clientName,free_text,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0456,field,CustomerFeedbackModule,contactPerson,free_text,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0457,field,CustomerFeedbackModule,serviceName,free_text,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0458,field,CustomerFeedbackModule,phone,free_text,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0459,field,CustomerFeedbackModule,content,free_text,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0460,field,CustomerFeedbackModule,priority,boolean_or_choice,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0461,field,CustomerFeedbackModule,assignedStaffId,reference_dropdown,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0462,field,CustomerFeedbackModule,resolutionAction,free_text,false,ast_classified_sampled_ui,module:CustomerFeedbackModule
+INV-FLD-0463,field,LoyaltyModule,customerId,reference_dropdown,true,ast_classified_sampled_ui,module:LoyaltyModule
+INV-FLD-0464,field,LoyaltyModule,saleId,reference_dropdown,false,ast_classified_sampled_ui,module:LoyaltyModule
+INV-FLD-0465,field,LoyaltyModule,points,free_text,false,ast_classified_sampled_ui,module:LoyaltyModule
+INV-FLD-0466,field,LoyaltyModule,reference,free_text,false,ast_classified_sampled_ui,module:LoyaltyModule
+INV-FLD-0467,field,LoyaltyModule,rewardName,free_text,false,ast_classified_sampled_ui,module:LoyaltyModule
+INV-FLD-0468,field,LoyaltyModule,note,free_text,false,ast_classified_sampled_ui,module:LoyaltyModule
+INV-FLD-0469,field,LoyaltyModule,detail,free_text,false,ast_classified_sampled_ui,module:LoyaltyModule
+INV-FLD-0470,field,PromotionsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0471,field,PromotionsModule,name,free_text,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0472,field,PromotionsModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0473,field,PromotionsModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0474,field,PromotionsModule,promotionType,boolean_or_choice,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0475,field,PromotionsModule,target,free_text,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0476,field,PromotionsModule,amountBasis,numeric_or_money,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0477,field,PromotionsModule,orgUnitKeys,reference_dropdown,true,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0478,field,PromotionsModule,employeeIds,reference_dropdown,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0479,field,PromotionsModule,eligibleItemCodes,reference_dropdown,true,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0480,field,PromotionsModule,customerKeys,reference_dropdown,true,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0481,field,PromotionsModule,combinablePromotionKeys,free_text,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0482,field,PromotionsModule,taxCondition,reference_dropdown,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0483,field,PromotionsModule,minimumSubtotal,date_or_period,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0484,field,PromotionsModule,unitPrice,reference_dropdown,true,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0485,field,PromotionsModule,discountKind,numeric_or_money,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0486,field,PromotionsModule,discountValue,numeric_or_money,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0487,field,PromotionsModule,unit,reference_dropdown,true,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0488,field,PromotionsModule,enabled,boolean_or_choice,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0489,field,PromotionsModule,allowConcurrent,free_text,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0490,field,PromotionsModule,applyOnce,free_text,false,ast_classified_sampled_ui,module:PromotionsModule
+INV-FLD-0491,field,SalesCommissionModule,name,free_text,false,ast_classified_sampled_ui,module:SalesCommissionModule
+INV-FLD-0492,field,SalesCommissionModule,mode,boolean_or_choice,false,ast_classified_sampled_ui,module:SalesCommissionModule
+INV-FLD-0493,field,SalesCommissionModule,basis,free_text,false,ast_classified_sampled_ui,module:SalesCommissionModule
+INV-FLD-0494,field,SalesCommissionModule,rate,numeric_or_money,false,ast_classified_sampled_ui,module:SalesCommissionModule
+INV-FLD-0495,field,SalesCommissionModule,effectiveFrom,date_or_period,false,ast_classified_sampled_ui,module:SalesCommissionModule
+INV-FLD-0496,field,SalesCommissionModule,effectiveTo,date_or_period,false,ast_classified_sampled_ui,module:SalesCommissionModule
+INV-FLD-0497,field,SalesCommissionModule,note,free_text,false,ast_classified_sampled_ui,module:SalesCommissionModule
+INV-FLD-0498,field,SupplierEvaluationModule,evalCode,read_only_or_computed,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0499,field,SupplierEvaluationModule,evalPeriod,date_or_period,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0500,field,SupplierEvaluationModule,supplierId,reference_dropdown,true,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0501,field,SupplierEvaluationModule,qualityScore,numeric_or_money,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0502,field,SupplierEvaluationModule,deliveryScore,numeric_or_money,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0503,field,SupplierEvaluationModule,priceScore,numeric_or_money,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0504,field,SupplierEvaluationModule,serviceScore,numeric_or_money,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0505,field,SupplierEvaluationModule,strengths,free_text,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0506,field,SupplierEvaluationModule,weaknesses,free_text,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0507,field,SupplierEvaluationModule,decision,free_text,false,ast_classified_sampled_ui,module:SupplierEvaluationModule
+INV-FLD-0508,field,DocumentArchivesModule,bookNumber,numeric_or_money,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0509,field,DocumentArchivesModule,dispatchType,boolean_or_choice,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0510,field,DocumentArchivesModule,docType,boolean_or_choice,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0511,field,DocumentArchivesModule,originalCode,read_only_or_computed,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0512,field,DocumentArchivesModule,partner,reference_dropdown,true,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0513,field,DocumentArchivesModule,subject,free_text,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0514,field,DocumentArchivesModule,signer,free_text,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0515,field,DocumentArchivesModule,signerPosition,reference_dropdown,true,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0516,field,DocumentArchivesModule,receiverOrAuthor,free_text,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0517,field,DocumentArchivesModule,pageCount,numeric_or_money,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0518,field,DocumentArchivesModule,docDate,date_or_period,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0519,field,DocumentArchivesModule,dateReceivedOrIssued,date_or_period,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0520,field,DocumentArchivesModule,urgency,free_text,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0521,field,DocumentArchivesModule,securityLevel,boolean_or_choice,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0522,field,DocumentArchivesModule,slaDeadline,date_or_period,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0523,field,DocumentArchivesModule,forwardNote,free_text,false,ast_classified_sampled_ui,module:DocumentArchivesModule
+INV-FLD-0524,field,DocumentNotesModule,noteCode,read_only_or_computed,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0525,field,DocumentNotesModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0526,field,DocumentNotesModule,priority,boolean_or_choice,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0527,field,DocumentNotesModule,title,free_text,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0528,field,DocumentNotesModule,author,free_text,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0529,field,DocumentNotesModule,authorRole,reference_dropdown,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0530,field,DocumentNotesModule,assignedToDept,date_or_period,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0531,field,DocumentNotesModule,deadline,date_or_period,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0532,field,DocumentNotesModule,isPinned,free_text,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0533,field,DocumentNotesModule,content,free_text,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0534,field,DocumentNotesModule,rawActions,free_text,false,ast_classified_sampled_ui,module:DocumentNotesModule
+INV-FLD-0535,field,DocumentsModule,docCode,read_only_or_computed,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0536,field,DocumentsModule,docCategory,reference_dropdown,true,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0537,field,DocumentsModule,title,free_text,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0538,field,DocumentsModule,direction,boolean_or_choice,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0539,field,DocumentsModule,securityLevel,boolean_or_choice,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0540,field,DocumentsModule,issuingAuthority,free_text,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0541,field,DocumentsModule,signerName,free_text,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0542,field,DocumentsModule,signerPosition,reference_dropdown,true,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0543,field,DocumentsModule,issuedDate,date_or_period,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0544,field,DocumentsModule,effectiveDate,date_or_period,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0545,field,DocumentsModule,storageLocation,date_or_period,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0546,field,DocumentsModule,tags,dynamic_line,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0547,field,DocumentsModule,summary,free_text,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0548,field,DocumentsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0549,field,DocumentsModule,expirationDate,date_or_period,false,ast_classified_sampled_ui,module:DocumentsModule
+INV-FLD-0550,field,EmployeeAssetsModule,assetName,reference_dropdown,false,ast_classified_sampled_ui,module:EmployeeAssetsModule
+INV-FLD-0551,field,EmployeeAssetsModule,serial,free_text,false,ast_classified_sampled_ui,module:EmployeeAssetsModule
+INV-FLD-0552,field,EmployeeAssetsModule,actionType,boolean_or_choice,false,ast_classified_sampled_ui,module:EmployeeAssetsModule
+INV-FLD-0553,field,EmployeeAssetsModule,note,free_text,false,ast_classified_sampled_ui,module:EmployeeAssetsModule
+INV-FLD-0554,field,EmployeeContractsModule,note,free_text,false,ast_classified_sampled_ui,module:EmployeeContractsModule
+INV-FLD-0555,field,EmployeeFilesModule,name,free_text,false,ast_classified_sampled_ui,module:EmployeeFilesModule
+INV-FLD-0556,field,EmployeeFilesModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:EmployeeFilesModule
+INV-FLD-0557,field,EmployeeFilesModule,issuedBy,free_text,false,ast_classified_sampled_ui,module:EmployeeFilesModule
+INV-FLD-0558,field,EmployeeFilesModule,description,free_text,false,ast_classified_sampled_ui,module:EmployeeFilesModule
+INV-FLD-0559,field,EmployeeLeavesModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:EmployeeLeavesModule
+INV-FLD-0560,field,EmployeeLeavesModule,fromDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeLeavesModule
+INV-FLD-0561,field,EmployeeLeavesModule,toDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeLeavesModule
+INV-FLD-0562,field,EmployeeLeavesModule,days,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeLeavesModule
+INV-FLD-0563,field,EmployeeLeavesModule,reason,free_text,false,ast_classified_sampled_ui,module:EmployeeLeavesModule
+INV-FLD-0564,field,EmployeeOvertimeModule,date,date_or_period,false,ast_classified_sampled_ui,module:EmployeeOvertimeModule
+INV-FLD-0565,field,EmployeeOvertimeModule,timeRange,date_or_period,false,ast_classified_sampled_ui,module:EmployeeOvertimeModule
+INV-FLD-0566,field,EmployeeOvertimeModule,hours,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeOvertimeModule
+INV-FLD-0567,field,EmployeeOvertimeModule,multiplier,free_text,false,ast_classified_sampled_ui,module:EmployeeOvertimeModule
+INV-FLD-0568,field,EmployeeOvertimeModule,project,reference_dropdown,true,ast_classified_sampled_ui,module:EmployeeOvertimeModule
+INV-FLD-0569,field,EmployeeOvertimeModule,reason,free_text,false,ast_classified_sampled_ui,module:EmployeeOvertimeModule
+INV-FLD-0570,field,EmployeeProfileModule,phone,free_text,false,ast_classified_sampled_ui,module:EmployeeProfileModule
+INV-FLD-0571,field,EmployeeProfileModule,address,free_text,false,ast_classified_sampled_ui,module:EmployeeProfileModule
+INV-FLD-0572,field,EmployeeProfileModule,bankName,reference_dropdown,true,ast_classified_sampled_ui,module:EmployeeProfileModule
+INV-FLD-0573,field,EmployeeProfileModule,bankAccount,reference_dropdown,true,ast_classified_sampled_ui,module:EmployeeProfileModule
+INV-FLD-0574,field,EmployeeProposalsModule,title,free_text,false,ast_classified_sampled_ui,module:EmployeeProposalsModule
+INV-FLD-0575,field,EmployeeProposalsModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:EmployeeProposalsModule
+INV-FLD-0576,field,EmployeeProposalsModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeProposalsModule
+INV-FLD-0577,field,EmployeeProposalsModule,content,free_text,false,ast_classified_sampled_ui,module:EmployeeProposalsModule
+INV-FLD-0578,field,EmployeeTimesheetModule,date,date_or_period,false,ast_classified_sampled_ui,module:EmployeeTimesheetModule
+INV-FLD-0579,field,EmployeeTimesheetModule,reason,free_text,false,ast_classified_sampled_ui,module:EmployeeTimesheetModule
+INV-FLD-0580,field,EmployeeTimesheetModule,note,free_text,false,ast_classified_sampled_ui,module:EmployeeTimesheetModule
+INV-FLD-0581,field,CloudDriveModule,fileName,free_text,false,ast_classified_sampled_ui,module:CloudDriveModule
+INV-FLD-0582,field,CloudDriveModule,folder,free_text,false,ast_classified_sampled_ui,module:CloudDriveModule
+INV-FLD-0583,field,CloudDriveModule,fileType,boolean_or_choice,false,ast_classified_sampled_ui,module:CloudDriveModule
+INV-FLD-0584,field,CloudDriveModule,accessLevel,boolean_or_choice,false,ast_classified_sampled_ui,module:CloudDriveModule
+INV-FLD-0585,field,AccountingCodesAndDimensionsPanel,code,read_only_or_computed,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0586,field,AccountingCodesAndDimensionsPanel,name,free_text,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0587,field,AccountingCodesAndDimensionsPanel,debitAccount,reference_dropdown,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0588,field,AccountingCodesAndDimensionsPanel,creditAccount,reference_dropdown,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0589,field,AccountingCodesAndDimensionsPanel,costItemCode,reference_dropdown,true,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0590,field,AccountingCodesAndDimensionsPanel,voucherTypes,boolean_or_choice,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0591,field,AccountingCodesAndDimensionsPanel,description,free_text,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0592,field,AccountingCodesAndDimensionsPanel,dimension,free_text,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0593,field,AccountingCodesAndDimensionsPanel,parentCode,read_only_or_computed,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0594,field,AccountingCodesAndDimensionsPanel,note,free_text,false,ast_classified_sampled_ui,module:AccountingCodesAndDimensionsPanel
+INV-FLD-0595,field,AdvancesModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0596,field,AdvancesModule,advanceType,boolean_or_choice,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0597,field,AdvancesModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0598,field,AdvancesModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0599,field,AdvancesModule,purpose,free_text,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0600,field,AdvancesModule,advancedAmount,numeric_or_money,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0601,field,AdvancesModule,settleDeadline,date_or_period,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0602,field,AdvancesModule,sourceAccountId,reference_dropdown,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0603,field,AdvancesModule,issuedAmount,numeric_or_money,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0604,field,AdvancesModule,date,date_or_period,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0605,field,AdvancesModule,reference,free_text,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0606,field,AdvancesModule,spentAmount,numeric_or_money,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0607,field,AdvancesModule,vatAmount,numeric_or_money,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0608,field,AdvancesModule,expenseAccount,reference_dropdown,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0609,field,AdvancesModule,invoicesSummary,free_text,false,ast_classified_sampled_ui,module:AdvancesModule
+INV-FLD-0610,field,BankAccountsModule,classification,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0611,field,BankAccountsModule,counterAccount,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0612,field,BankAccountsModule,note,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0613,field,BankAccountsModule,bankName,reference_dropdown,true,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0614,field,BankAccountsModule,bankCode,reference_dropdown,true,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0615,field,BankAccountsModule,accountNumber,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0616,field,BankAccountsModule,intermediaryPassword,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0617,field,BankAccountsModule,intermediaryPartnerId,reference_dropdown,true,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0618,field,BankAccountsModule,intermediaryPartnerKey,reference_dropdown,true,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0619,field,BankAccountsModule,intermediaryContact,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0620,field,BankAccountsModule,intermediaryCookie,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0621,field,BankAccountsModule,intermediaryApiUrl,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0622,field,BankAccountsModule,currency,boolean_or_choice,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0623,field,BankAccountsModule,webhookSecret,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0624,field,BankAccountsModule,apiToken,date_or_period,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0625,field,BankAccountsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0626,field,BankAccountsModule,accountHolder,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0627,field,BankAccountsModule,legalEntity,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0628,field,BankAccountsModule,owningUnit,reference_dropdown,true,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0629,field,BankAccountsModule,branch,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0630,field,BankAccountsModule,ledgerAccountCode,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0631,field,BankAccountsModule,managerIds,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0632,field,BankAccountsModule,openedAt,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0633,field,BankAccountsModule,closedAt,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0634,field,BankAccountsModule,notes,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0635,field,BankAccountsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0636,field,BankAccountsModule,name,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0637,field,BankAccountsModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0638,field,BankAccountsModule,representative,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0639,field,BankAccountsModule,address,free_text,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0640,field,BankAccountsModule,fromAccount,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0641,field,BankAccountsModule,toAccount,reference_dropdown,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0642,field,BankAccountsModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:BankAccountsModule
+INV-FLD-0643,field,BudgetModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:BudgetModule
+INV-FLD-0644,field,BudgetModule,fiscalYear,date_or_period,false,ast_classified_sampled_ui,module:BudgetModule
+INV-FLD-0645,field,BudgetModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:BudgetModule
+INV-FLD-0646,field,BudgetModule,allocatedBudget,numeric_or_money,false,ast_classified_sampled_ui,module:BudgetModule
+INV-FLD-0647,field,BudgetModule,actualSpent,free_text,false,ast_classified_sampled_ui,module:BudgetModule
+INV-FLD-0648,field,CashForecastModule,scenarioName,free_text,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0649,field,CashForecastModule,openingBalance,numeric_or_money,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0650,field,CashForecastModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0651,field,CashForecastModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0652,field,CashForecastModule,condition,free_text,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0653,field,CashForecastModule,receivableProbabilityPct,free_text,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0654,field,CashForecastModule,manualDirection,boolean_or_choice,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0655,field,CashForecastModule,manualAmount,numeric_or_money,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0656,field,CashForecastModule,manualDate,date_or_period,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0657,field,CashForecastModule,manualReference,free_text,false,ast_classified_sampled_ui,module:CashForecastModule
+INV-FLD-0658,field,CashTransactionsModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0659,field,CashTransactionsModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0660,field,CashTransactionsModule,partyRef,free_text,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0661,field,CashTransactionsModule,recipientOrPayer,date_or_period,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0662,field,CashTransactionsModule,date,date_or_period,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0663,field,CashTransactionsModule,voucherDate,date_or_period,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0664,field,CashTransactionsModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0665,field,CashTransactionsModule,payerName,free_text,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0666,field,CashTransactionsModule,counterpartyAddress,numeric_or_money,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0667,field,CashTransactionsModule,source,boolean_or_choice,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0668,field,CashTransactionsModule,sourceAccountId,reference_dropdown,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0669,field,CashTransactionsModule,attachmentCount,numeric_or_money,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0670,field,CashTransactionsModule,staffEmployeeId,reference_dropdown,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0671,field,CashTransactionsModule,reference,free_text,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0672,field,CashTransactionsModule,sourceDocument,boolean_or_choice,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0673,field,CashTransactionsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0674,field,CashTransactionsModule,shopId,reference_dropdown,true,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0675,field,CashTransactionsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0676,field,CashTransactionsModule,note,free_text,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0677,field,CashTransactionsModule,currency,boolean_or_choice,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0678,field,CashTransactionsModule,name,free_text,false,ast_classified_sampled_ui,module:CashTransactionsModule
+INV-FLD-0679,field,CasualIncomeModule,payeeName,free_text,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0680,field,CasualIncomeModule,residency,reference_dropdown,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0681,field,CasualIncomeModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0682,field,CasualIncomeModule,identityNumber,reference_dropdown,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0683,field,CasualIncomeModule,address,free_text,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0684,field,CasualIncomeModule,description,free_text,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0685,field,CasualIncomeModule,contractType,reference_dropdown,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0686,field,CasualIncomeModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0687,field,CasualIncomeModule,paymentDate,date_or_period,false,ast_classified_sampled_ui,module:CasualIncomeModule
+INV-FLD-0688,field,ContractorTaxModule,contractorName,reference_dropdown,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0689,field,ContractorTaxModule,country,numeric_or_money,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0690,field,ContractorTaxModule,contractNo,reference_dropdown,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0691,field,ContractorTaxModule,taxIdentification,reference_dropdown,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0692,field,ContractorTaxModule,businessType,boolean_or_choice,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0693,field,ContractorTaxModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0694,field,ContractorTaxModule,priceIncludesTax,reference_dropdown,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0695,field,ContractorTaxModule,vatApplicable,numeric_or_money,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0696,field,ContractorTaxModule,paymentDate,date_or_period,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0697,field,ContractorTaxModule,filingMode,boolean_or_choice,false,ast_classified_sampled_ui,module:ContractorTaxModule
+INV-FLD-0698,field,CostingModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0699,field,CostingModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0700,field,CostingModule,projectName,reference_dropdown,true,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0701,field,CostingModule,constructionSite,free_text,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0702,field,CostingModule,materialCost,numeric_or_money,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0703,field,CostingModule,directLabor,free_text,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0704,field,CostingModule,infrastructureCost,numeric_or_money,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0705,field,CostingModule,softwareLicense,free_text,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0706,field,CostingModule,overheadCost,numeric_or_money,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0707,field,CostingModule,revenue,free_text,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0708,field,CostingModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:CostingModule
+INV-FLD-0709,field,CostingRunsModule,productName,reference_dropdown,true,ast_classified_sampled_ui,module:CostingRunsModule
+INV-FLD-0710,field,CostingRunsModule,unit,reference_dropdown,true,ast_classified_sampled_ui,module:CostingRunsModule
+INV-FLD-0711,field,CostingRunsModule,periodStart,date_or_period,false,ast_classified_sampled_ui,module:CostingRunsModule
+INV-FLD-0712,field,CostingRunsModule,periodEnd,date_or_period,false,ast_classified_sampled_ui,module:CostingRunsModule
+INV-FLD-0713,field,CostingRunsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:CostingRunsModule
+INV-FLD-0714,field,DigitalCertificateRegister,certNumber,numeric_or_money,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0715,field,DigitalCertificateRegister,signType,boolean_or_choice,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0716,field,DigitalCertificateRegister,provider,reference_dropdown,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0717,field,DigitalCertificateRegister,subjectName,free_text,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0718,field,DigitalCertificateRegister,certKind,boolean_or_choice,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0719,field,DigitalCertificateRegister,subjectTaxCode,reference_dropdown,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0720,field,DigitalCertificateRegister,authorizedSignerEmployeeId,reference_dropdown,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0721,field,DigitalCertificateRegister,authorizedSigner,free_text,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0722,field,DigitalCertificateRegister,authorizationNo,free_text,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0723,field,DigitalCertificateRegister,authorizationDate,date_or_period,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0724,field,DigitalCertificateRegister,validFrom,reference_dropdown,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0725,field,DigitalCertificateRegister,validTo,reference_dropdown,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0726,field,DigitalCertificateRegister,note,free_text,false,ast_classified_sampled_ui,module:DigitalCertificateRegister
+INV-FLD-0727,field,DocumentPaymentModal,sourceAccountId,reference_dropdown,false,ast_classified_sampled_ui,module:DocumentPaymentModal
+INV-FLD-0728,field,DocumentPaymentModal,amount,numeric_or_money,false,ast_classified_sampled_ui,module:DocumentPaymentModal
+INV-FLD-0729,field,DocumentPaymentModal,date,date_or_period,false,ast_classified_sampled_ui,module:DocumentPaymentModal
+INV-FLD-0730,field,DocumentPaymentModal,reference,free_text,false,ast_classified_sampled_ui,module:DocumentPaymentModal
+INV-FLD-0731,field,DocumentPaymentModal,note,free_text,false,ast_classified_sampled_ui,module:DocumentPaymentModal
+INV-FLD-0732,field,EInvoiceModule,buyerCustomerKey,reference_dropdown,true,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0733,field,EInvoiceModule,buyerType,boolean_or_choice,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0734,field,EInvoiceModule,buyerName,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0735,field,EInvoiceModule,buyerTaxCode,reference_dropdown,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0736,field,EInvoiceModule,buyerAddress,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0737,field,EInvoiceModule,buyerEmail,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0738,field,EInvoiceModule,buyerPhone,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0739,field,EInvoiceModule,itemName,reference_dropdown,true,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0740,field,EInvoiceModule,itemCode,reference_dropdown,true,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0741,field,EInvoiceModule,unit,reference_dropdown,true,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0742,field,EInvoiceModule,vatRate,numeric_or_money,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0743,field,EInvoiceModule,templateCode,read_only_or_computed,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0744,field,EInvoiceModule,invoiceSeries,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0745,field,EInvoiceModule,invoiceNumber,numeric_or_money,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0746,field,EInvoiceModule,templateKey,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0747,field,EInvoiceModule,buyerEntityName,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0748,field,EInvoiceModule,paymentMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0749,field,EInvoiceModule,note,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0750,field,EInvoiceModule,entityKind,boolean_or_choice,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0751,field,EInvoiceModule,name,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0752,field,EInvoiceModule,personalName,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0753,field,EInvoiceModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0754,field,EInvoiceModule,contactPerson,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0755,field,EInvoiceModule,phone,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0756,field,EInvoiceModule,email,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0757,field,EInvoiceModule,invoiceRecipientPhone,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0758,field,EInvoiceModule,address,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0759,field,EInvoiceModule,invoiceRecipientEmails,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0760,field,EInvoiceModule,templateName,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0761,field,EInvoiceModule,providerTaxId,reference_dropdown,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0762,field,EInvoiceModule,templateType,boolean_or_choice,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0763,field,EInvoiceModule,version,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0764,field,EInvoiceModule,symbol,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0765,field,EInvoiceModule,effectiveFrom,date_or_period,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0766,field,EInvoiceModule,effectiveTo,date_or_period,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0767,field,EInvoiceModule,internalNote,free_text,false,ast_classified_sampled_ui,module:EInvoiceModule
+INV-FLD-0768,field,EquityModule,shareholderCode,read_only_or_computed,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0769,field,EquityModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0770,field,EquityModule,fullName,free_text,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0771,field,EquityModule,holderKind,boolean_or_choice,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0772,field,EquityModule,shareClass,free_text,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0773,field,EquityModule,nationality,free_text,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0774,field,EquityModule,paidValue,reference_dropdown,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0775,field,EquityModule,governmentAuthorized,free_text,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0776,field,EquityModule,idNumber,reference_dropdown,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0777,field,EquityModule,joinDate,date_or_period,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0778,field,EquityModule,sharesCount,numeric_or_money,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0779,field,EquityModule,parValue,numeric_or_money,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0780,field,EquityModule,certificateNumber,numeric_or_money,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0781,field,EquityModule,address,free_text,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0782,field,EquityModule,eventType,boolean_or_choice,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0783,field,EquityModule,cashAccount,reference_dropdown,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0784,field,EquityModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0785,field,EquityModule,entryDate,date_or_period,false,ast_classified_sampled_ui,module:EquityModule
+INV-FLD-0786,field,FinanceMasterSelects,bankName,reference_dropdown,true,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0787,field,FinanceMasterSelects,accountNumber,reference_dropdown,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0788,field,FinanceMasterSelects,accountHolder,reference_dropdown,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0789,field,FinanceMasterSelects,branch,reference_dropdown,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0790,field,FinanceMasterSelects,balance,numeric_or_money,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0791,field,FinanceMasterSelects,sku,free_text,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0792,field,FinanceMasterSelects,name,free_text,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0793,field,FinanceMasterSelects,unit,reference_dropdown,true,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0794,field,FinanceMasterSelects,category,reference_dropdown,true,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0795,field,FinanceMasterSelects,unitPrice,reference_dropdown,true,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0796,field,FinanceMasterSelects,warehouse,reference_dropdown,true,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0797,field,FinanceMasterSelects,code,read_only_or_computed,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0798,field,FinanceMasterSelects,parentCode,read_only_or_computed,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0799,field,FinanceMasterSelects,accountType,reference_dropdown,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0800,field,FinanceMasterSelects,department,reference_dropdown,true,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0801,field,FinanceMasterSelects,originalPrice,numeric_or_money,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0802,field,FinanceMasterSelects,depreciationMonths,date_or_period,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0803,field,FinanceMasterSelects,constructionSite,free_text,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0804,field,FinanceMasterSelects,channelType,boolean_or_choice,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0805,field,FinanceMasterSelects,platform,free_text,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0806,field,FinanceMasterSelects,defaultRevenueAccount,reference_dropdown,false,ast_classified_sampled_ui,module:FinanceMasterSelects
+INV-FLD-0807,field,GeneralLedgerModule,voucherCode,read_only_or_computed,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0808,field,GeneralLedgerModule,entryDate,date_or_period,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0809,field,GeneralLedgerModule,description,free_text,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0810,field,GeneralLedgerModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0811,field,GeneralLedgerModule,name,free_text,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0812,field,GeneralLedgerModule,parentCode,read_only_or_computed,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0813,field,GeneralLedgerModule,accountType,reference_dropdown,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0814,field,GeneralLedgerModule,balanceNature,numeric_or_money,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0815,field,GeneralLedgerModule,effectiveDate,date_or_period,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0816,field,GeneralLedgerModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:GeneralLedgerModule
+INV-FLD-0817,field,InputEInvoicePanel,templateCode,read_only_or_computed,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0818,field,InputEInvoicePanel,invoiceSeries,free_text,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0819,field,InputEInvoicePanel,invoiceNumber,numeric_or_money,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0820,field,InputEInvoicePanel,invoiceDate,date_or_period,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0821,field,InputEInvoicePanel,sellerTaxCode,reference_dropdown,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0822,field,InputEInvoicePanel,sellerName,free_text,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0823,field,InputEInvoicePanel,subtotalAmount,date_or_period,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0824,field,InputEInvoicePanel,vatRate,numeric_or_money,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0825,field,InputEInvoicePanel,paymentMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0826,field,InputEInvoicePanel,expenseAccount,reference_dropdown,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0827,field,InputEInvoicePanel,cqtCode,read_only_or_computed,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0828,field,InputEInvoicePanel,notes,free_text,false,ast_classified_sampled_ui,module:InputEInvoicePanel
+INV-FLD-0829,field,InternalTransferModule,sourceAccount,reference_dropdown,false,ast_classified_sampled_ui,module:InternalTransferModule
+INV-FLD-0830,field,InternalTransferModule,destinationAccount,reference_dropdown,false,ast_classified_sampled_ui,module:InternalTransferModule
+INV-FLD-0831,field,InternalTransferModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:InternalTransferModule
+INV-FLD-0832,field,InternalTransferModule,transferMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:InternalTransferModule
+INV-FLD-0833,field,InternalTransferModule,fee,numeric_or_money,false,ast_classified_sampled_ui,module:InternalTransferModule
+INV-FLD-0834,field,InternalTransferModule,purpose,free_text,false,ast_classified_sampled_ui,module:InternalTransferModule
+INV-FLD-0835,field,InternalTransferModule,transferDate,date_or_period,false,ast_classified_sampled_ui,module:InternalTransferModule
+INV-FLD-0836,field,InvoicesModule,terms_invoiceNo,free_text,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0837,field,InvoicesModule,subtype,boolean_or_choice,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0838,field,InvoicesModule,terms_invoiceSymbol,free_text,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0839,field,InvoicesModule,contactId,reference_dropdown,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0840,field,InvoicesModule,partnerName,reference_dropdown,true,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0841,field,InvoicesModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0842,field,InvoicesModule,description,free_text,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0843,field,InvoicesModule,subTotal,date_or_period,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0844,field,InvoicesModule,vatRate,numeric_or_money,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0845,field,InvoicesModule,documentDate,date_or_period,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0846,field,InvoicesModule,dueDate,date_or_period,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0847,field,InvoicesModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:InvoicesModule
+INV-FLD-0848,field,LoansModule,direction,boolean_or_choice,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0849,field,LoansModule,contractCode,reference_dropdown,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0850,field,LoansModule,counterpartyName,numeric_or_money,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0851,field,LoansModule,counterpartyType,numeric_or_money,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0852,field,LoansModule,creditContract,reference_dropdown,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0853,field,LoansModule,purpose,free_text,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0854,field,LoansModule,principalAccount,reference_dropdown,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0855,field,LoansModule,interestAccount,reference_dropdown,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0856,field,LoansModule,currency,boolean_or_choice,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0857,field,LoansModule,principalAmount,numeric_or_money,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0858,field,LoansModule,termMonths,date_or_period,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0859,field,LoansModule,disbursedDate,date_or_period,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0860,field,LoansModule,dueDate,date_or_period,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0861,field,LoansModule,disbursementMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0862,field,LoansModule,beneficiaryAccount,reference_dropdown,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0863,field,LoansModule,bankName,reference_dropdown,true,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0864,field,LoansModule,rateType,numeric_or_money,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0865,field,LoansModule,interestDayBase,free_text,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0866,field,LoansModule,adjustmentMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0867,field,LoansModule,principalRepayment,free_text,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0868,field,LoansModule,firstPrincipalDate,date_or_period,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0869,field,LoansModule,interestRepayment,free_text,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0870,field,LoansModule,firstInterestDate,date_or_period,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0871,field,LoansModule,repaymentMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0872,field,LoansModule,repaymentAccount,reference_dropdown,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0873,field,LoansModule,repaymentBankName,reference_dropdown,true,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0874,field,LoansModule,project,reference_dropdown,true,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0875,field,LoansModule,expenseItem,reference_dropdown,true,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0876,field,LoansModule,cashflowItem,reference_dropdown,true,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0877,field,LoansModule,eventDate,date_or_period,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0878,field,LoansModule,reference,free_text,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0879,field,LoansModule,scheduleKey,free_text,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0880,field,LoansModule,sourceAccountId,reference_dropdown,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0881,field,LoansModule,interestAmount,numeric_or_money,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0882,field,LoansModule,note,free_text,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0883,field,LoansModule,effectiveDate,date_or_period,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0884,field,LoansModule,reason,free_text,false,ast_classified_sampled_ui,module:LoansModule
+INV-FLD-0885,field,PitVouchersModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:PitVouchersModule
+INV-FLD-0886,field,PitVouchersModule,payeeKey,free_text,false,ast_classified_sampled_ui,module:PitVouchersModule
+INV-FLD-0887,field,PitVouchersModule,year,date_or_period,false,ast_classified_sampled_ui,module:PitVouchersModule
+INV-FLD-0888,field,PitVouchersModule,fromMonth,date_or_period,false,ast_classified_sampled_ui,module:PitVouchersModule
+INV-FLD-0889,field,PitVouchersModule,toMonth,date_or_period,false,ast_classified_sampled_ui,module:PitVouchersModule
+INV-FLD-0890,field,PitVouchersModule,templateSymbol,free_text,false,ast_classified_sampled_ui,module:PitVouchersModule
+INV-FLD-0891,field,PitVouchersModule,series,free_text,false,ast_classified_sampled_ui,module:PitVouchersModule
+INV-FLD-0892,field,PrepaidExpensesModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0893,field,PrepaidExpensesModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0894,field,PrepaidExpensesModule,name,free_text,false,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0895,field,PrepaidExpensesModule,totalAmount,date_or_period,false,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0896,field,PrepaidExpensesModule,allocationMonths,date_or_period,false,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0897,field,PrepaidExpensesModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0898,field,PrepaidExpensesModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0899,field,PrepaidExpensesModule,period,date_or_period,false,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0900,field,PrepaidExpensesModule,targetAccount,reference_dropdown,false,ast_classified_sampled_ui,module:PrepaidExpensesModule
+INV-FLD-0901,field,PurchaseRequestsModule,departmentKey,reference_dropdown,true,ast_classified_sampled_ui,module:PurchaseRequestsModule
+INV-FLD-0902,field,PurchaseRequestsModule,deliveryDeadline,date_or_period,false,ast_classified_sampled_ui,module:PurchaseRequestsModule
+INV-FLD-0903,field,PurchaseRequestsModule,purpose,free_text,false,ast_classified_sampled_ui,module:PurchaseRequestsModule
+INV-FLD-0904,field,PurchaseRequestsModule,notes,free_text,false,ast_classified_sampled_ui,module:PurchaseRequestsModule
+INV-FLD-0905,field,PurchasingModule,subtype,boolean_or_choice,false,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0906,field,PurchasingModule,supplierId,reference_dropdown,true,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0907,field,PurchasingModule,partnerName,reference_dropdown,true,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0908,field,PurchasingModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0909,field,PurchasingModule,description,free_text,false,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0910,field,PurchasingModule,documentDate,date_or_period,false,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0911,field,PurchasingModule,dueDate,date_or_period,false,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0912,field,PurchasingModule,subTotal,date_or_period,false,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0913,field,PurchasingModule,vatRate,numeric_or_money,false,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0914,field,PurchasingModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:PurchasingModule
+INV-FLD-0915,field,SalesModule,subtype,boolean_or_choice,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0916,field,SalesModule,customerId,reference_dropdown,true,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0917,field,SalesModule,salespersonId,reference_dropdown,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0918,field,SalesModule,partnerName,reference_dropdown,true,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0919,field,SalesModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0920,field,SalesModule,description,free_text,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0921,field,SalesModule,documentDate,date_or_period,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0922,field,SalesModule,dueDate,date_or_period,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0923,field,SalesModule,subTotal,date_or_period,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0924,field,SalesModule,vatRate,numeric_or_money,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0925,field,SalesModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0926,field,SalesModule,promotionKeys,free_text,false,ast_classified_sampled_ui,module:SalesModule
+INV-FLD-0927,field,SePayEInvoicePanel,einvoiceEnvironment,free_text,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0928,field,SePayEInvoicePanel,einvoiceClientId,reference_dropdown,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0929,field,SePayEInvoicePanel,einvoiceClientSecret,free_text,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0930,field,SePayEInvoicePanel,einvoiceProviderAccountId,reference_dropdown,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0931,field,SePayEInvoicePanel,einvoiceTemplateCode,read_only_or_computed,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0932,field,SePayEInvoicePanel,einvoiceSeries,free_text,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0933,field,SePayEInvoicePanel,einvoiceDefaultItemName,reference_dropdown,true,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0934,field,SePayEInvoicePanel,einvoiceDefaultItemCode,reference_dropdown,true,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0935,field,SePayEInvoicePanel,einvoiceDefaultUnit,reference_dropdown,true,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0936,field,SePayEInvoicePanel,einvoiceDefaultVatRate,numeric_or_money,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0937,field,SePayEInvoicePanel,buyerType,boolean_or_choice,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0938,field,SePayEInvoicePanel,buyerName,free_text,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0939,field,SePayEInvoicePanel,buyerTaxCode,reference_dropdown,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0940,field,SePayEInvoicePanel,buyerAddress,free_text,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0941,field,SePayEInvoicePanel,buyerEmail,free_text,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0942,field,SePayEInvoicePanel,buyerPhone,free_text,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0943,field,SePayEInvoicePanel,itemName,reference_dropdown,true,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0944,field,SePayEInvoicePanel,itemCode,reference_dropdown,true,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0945,field,SePayEInvoicePanel,unit,reference_dropdown,true,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0946,field,SePayEInvoicePanel,vatRate,numeric_or_money,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0947,field,SePayEInvoicePanel,templateCode,read_only_or_computed,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0948,field,SePayEInvoicePanel,invoiceSeries,free_text,false,ast_classified_sampled_ui,module:SePayEInvoicePanel
+INV-FLD-0949,field,ShopSourcesPanel,code,read_only_or_computed,false,ast_classified_sampled_ui,module:ShopSourcesPanel
+INV-FLD-0950,field,ShopSourcesPanel,name,free_text,false,ast_classified_sampled_ui,module:ShopSourcesPanel
+INV-FLD-0951,field,ShopSourcesPanel,channelType,boolean_or_choice,false,ast_classified_sampled_ui,module:ShopSourcesPanel
+INV-FLD-0952,field,ShopSourcesPanel,platform,free_text,false,ast_classified_sampled_ui,module:ShopSourcesPanel
+INV-FLD-0953,field,ShopSourcesPanel,defaultRevenueAccount,reference_dropdown,false,ast_classified_sampled_ui,module:ShopSourcesPanel
+INV-FLD-0954,field,ShopSourcesPanel,defaultReceivableAccount,reference_dropdown,false,ast_classified_sampled_ui,module:ShopSourcesPanel
+INV-FLD-0955,field,ShopSourcesPanel,status,boolean_or_choice,false,ast_classified_sampled_ui,module:ShopSourcesPanel
+INV-FLD-0956,field,ShopSourcesPanel,notes,free_text,false,ast_classified_sampled_ui,module:ShopSourcesPanel
+INV-FLD-0957,field,TaxDynamicPanels,code,read_only_or_computed,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0958,field,TaxDynamicPanels,name,free_text,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0959,field,TaxDynamicPanels,vatMode,numeric_or_money,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0960,field,TaxDynamicPanels,fixedVatRate,numeric_or_money,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0961,field,TaxDynamicPanels,revenueAccount,reference_dropdown,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0962,field,TaxDynamicPanels,unit,reference_dropdown,true,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0963,field,TaxDynamicPanels,channelType,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0964,field,TaxDynamicPanels,ledgerAccount,reference_dropdown,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0965,field,TaxDynamicPanels,feePercent,numeric_or_money,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0966,field,TaxDynamicPanels,memoPrefixesText,free_text,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0967,field,TaxDynamicPanels,settlementKeywordsText,free_text,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0968,field,TaxDynamicPanels,from,date_or_period,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0969,field,TaxDynamicPanels,to,date_or_period,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0970,field,TaxDynamicPanels,reducedRate,numeric_or_money,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0971,field,TaxDynamicPanels,basis,free_text,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0972,field,TaxDynamicPanels,businessNature,free_text,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0973,field,TaxDynamicPanels,grossAmount,numeric_or_money,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0974,field,TaxDynamicPanels,gatewayFee,numeric_or_money,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0975,field,TaxDynamicPanels,note,free_text,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0976,field,TaxDynamicPanels,serviceCode,read_only_or_computed,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0977,field,TaxDynamicPanels,paymentChannel,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0978,field,TaxDynamicPanels,date,date_or_period,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0979,field,TaxDynamicPanels,country,numeric_or_money,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0980,field,TaxDynamicPanels,keywords,free_text,false,ast_classified_sampled_ui,module:TaxDynamicPanels
+INV-FLD-0981,field,TaxModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0982,field,TaxModule,taxType,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0983,field,TaxModule,period,date_or_period,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0984,field,TaxModule,filingMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0985,field,TaxModule,taxYear,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0986,field,TaxModule,amountPayable,numeric_or_money,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0987,field,TaxModule,periodStart,date_or_period,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0988,field,TaxModule,periodEnd,date_or_period,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0989,field,TaxModule,taxAuthority,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0990,field,TaxModule,filingDeadline,date_or_period,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0991,field,TaxModule,deadline,date_or_period,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0992,field,TaxModule,businessUnit,reference_dropdown,true,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0993,field,TaxModule,assigneeId,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0994,field,TaxModule,notes,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0995,field,TaxModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0996,field,TaxModule,taxName,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0997,field,TaxModule,taxGroup,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0998,field,TaxModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-0999,field,TaxModule,calculationMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1000,field,TaxModule,taxpayerScope,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1001,field,TaxModule,taxRateReference,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1002,field,TaxModule,legalBasis,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1003,field,TaxModule,effectiveFrom,date_or_period,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1004,field,TaxModule,effectiveTo,date_or_period,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1005,field,TaxModule,debitAccount,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1006,field,TaxModule,creditAccount,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1007,field,TaxModule,conditions,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1008,field,TaxModule,exceptions,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1009,field,TaxModule,supplierKey,reference_dropdown,true,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1010,field,TaxModule,sourceCode,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1011,field,TaxModule,sourceName,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1012,field,TaxModule,sourceReference,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1013,field,TaxModule,verifiedAt,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1014,field,TaxModule,verificationStatus,boolean_or_choice,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1015,field,TaxModule,internalSeverity,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1016,field,TaxModule,invoiceReference,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1017,field,TaxModule,riskIndicators,date_or_period,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1018,field,TaxModule,reviewOutcome,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1019,field,TaxModule,amount,numeric_or_money,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1020,field,TaxModule,sourceAccountId,reference_dropdown,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1021,field,TaxModule,settlementReference,free_text,false,ast_classified_sampled_ui,module:TaxModule
+INV-FLD-1022,field,TradeAdjustmentsModule,originalKey,free_text,false,ast_classified_sampled_ui,module:TradeAdjustmentsModule
+INV-FLD-1023,field,TradeAdjustmentsModule,documentDate,date_or_period,false,ast_classified_sampled_ui,module:TradeAdjustmentsModule
+INV-FLD-1024,field,TradeAdjustmentsModule,net,read_only_or_computed,false,ast_classified_sampled_ui,module:TradeAdjustmentsModule
+INV-FLD-1025,field,TradeAdjustmentsModule,terms_reason,free_text,false,ast_classified_sampled_ui,module:TradeAdjustmentsModule
+INV-FLD-1026,field,TradeAdjustmentsModule,terms_invoiceNo,free_text,false,ast_classified_sampled_ui,module:TradeAdjustmentsModule
+INV-FLD-1027,field,TradeAdjustmentsModule,terms_invoiceSymbol,free_text,false,ast_classified_sampled_ui,module:TradeAdjustmentsModule
+INV-FLD-1028,field,TradeAdjustmentsModule,description,free_text,false,ast_classified_sampled_ui,module:TradeAdjustmentsModule
+INV-FLD-1029,field,TradeTermsFields,terms_paymentMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1030,field,TradeTermsFields,terms_invoiceNo,free_text,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1031,field,TradeTermsFields,terms_invoiceSymbol,free_text,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1032,field,TradeTermsFields,terms_contractNo,reference_dropdown,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1033,field,TradeTermsFields,terms_signedDate,date_or_period,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1034,field,TradeTermsFields,terms_effectiveDate,date_or_period,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1035,field,TradeTermsFields,terms_expiryDate,date_or_period,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1036,field,TradeTermsFields,terms_deliveryDate,date_or_period,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1037,field,TradeTermsFields,terms_deliveryAddress,free_text,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1038,field,TradeTermsFields,terms_paymentTermDays,numeric_or_money,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1039,field,TradeTermsFields,terms_penaltyRate,numeric_or_money,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1040,field,TradeTermsFields,terms_lateInterestRate,numeric_or_money,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1041,field,TradeTermsFields,terms_warrantyMonths,date_or_period,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1042,field,TradeTermsFields,terms_note,free_text,false,ast_classified_sampled_ui,module:TradeTermsFields
+INV-FLD-1043,field,CertificatesModule,certCode,read_only_or_computed,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1044,field,CertificatesModule,issuingOrg,free_text,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1045,field,CertificatesModule,certName,free_text,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1046,field,CertificatesModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1047,field,CertificatesModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1048,field,CertificatesModule,credentialId,reference_dropdown,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1049,field,CertificatesModule,issueDate,date_or_period,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1050,field,CertificatesModule,expireDate,date_or_period,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1051,field,CertificatesModule,examFee,numeric_or_money,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1052,field,CertificatesModule,verificationUrl,free_text,false,ast_classified_sampled_ui,module:CertificatesModule
+INV-FLD-1053,field,ContractsModule,contractTemplate,reference_dropdown,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1054,field,ContractsModule,partyBName,free_text,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1055,field,ContractsModule,partyBTaxCode,reference_dropdown,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1056,field,ContractsModule,partyBRepresentative,free_text,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1057,field,ContractsModule,partyBPosition,reference_dropdown,true,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1058,field,ContractsModule,partyBPhone,free_text,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1059,field,ContractsModule,partyBEmail,free_text,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1060,field,ContractsModule,partyBBank,reference_dropdown,true,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1061,field,ContractsModule,partyBAddress,free_text,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1062,field,ContractsModule,employeeCode,reference_dropdown,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1063,field,ContractsModule,partyBIdNumber,reference_dropdown,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1064,field,ContractsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1065,field,ContractsModule,name,free_text,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1066,field,ContractsModule,contractCategory,reference_dropdown,true,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1067,field,ContractsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1068,field,ContractsModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1069,field,ContractsModule,contractValue,reference_dropdown,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1070,field,ContractsModule,salary,numeric_or_money,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1071,field,ContractsModule,allowance,free_text,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1072,field,ContractsModule,stockSharesPercent,date_or_period,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1073,field,ContractsModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1074,field,ContractsModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1075,field,ContractsModule,paymentMethod,boolean_or_choice,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1076,field,ContractsModule,workLocation,free_text,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1077,field,ContractsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1078,field,ContractsModule,probationCategory,reference_dropdown,true,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1079,field,ContractsModule,probationDays,numeric_or_money,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1080,field,ContractsModule,probationSalary,numeric_or_money,false,ast_classified_sampled_ui,module:ContractsModule
+INV-FLD-1081,field,EmployeeHistoryModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1082,field,EmployeeHistoryModule,employeeName,reference_dropdown,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1083,field,EmployeeHistoryModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1084,field,EmployeeHistoryModule,eventDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1085,field,EmployeeHistoryModule,oldValue,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1086,field,EmployeeHistoryModule,newValue,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1087,field,EmployeeHistoryModule,decisionNumber,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1088,field,EmployeeHistoryModule,signerId,reference_dropdown,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1089,field,EmployeeHistoryModule,note,free_text,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1090,field,EmployeeHistoryModule,terminationType,boolean_or_choice,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1091,field,EmployeeHistoryModule,workStartDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1092,field,EmployeeHistoryModule,averageSalary,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1093,field,EmployeeHistoryModule,contractKind,reference_dropdown,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1094,field,EmployeeHistoryModule,termMonths,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1095,field,EmployeeHistoryModule,noticeGivenDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1096,field,EmployeeHistoryModule,unusedLeaveDays,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1097,field,EmployeeHistoryModule,unemploymentInsuredMonths,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1098,field,EmployeeHistoryModule,paidSeveranceMonths,reference_dropdown,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1099,field,EmployeeHistoryModule,exemptFromNotice,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1100,field,EmployeeHistoryModule,discForm,free_text,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1101,field,EmployeeHistoryModule,discKind,boolean_or_choice,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1102,field,EmployeeHistoryModule,discViolationDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1103,field,EmployeeHistoryModule,discDiscoveredDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1104,field,EmployeeHistoryModule,discNoticeDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1105,field,EmployeeHistoryModule,discHearingDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1106,field,EmployeeHistoryModule,discAttendance,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1107,field,EmployeeHistoryModule,discUnion,free_text,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1108,field,EmployeeHistoryModule,discProtected,free_text,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1109,field,EmployeeHistoryModule,discDelayMonths,date_or_period,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1110,field,EmployeeHistoryModule,discGround,free_text,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1111,field,EmployeeHistoryModule,discMinutes,free_text,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1112,field,EmployeeHistoryModule,discManagerial,reference_dropdown,false,ast_classified_sampled_ui,module:EmployeeHistoryModule
+INV-FLD-1113,field,EmployeeQuickCreateDialog,code,read_only_or_computed,false,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1114,field,EmployeeQuickCreateDialog,name,free_text,false,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1115,field,EmployeeQuickCreateDialog,email,free_text,false,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1116,field,EmployeeQuickCreateDialog,phone,free_text,false,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1117,field,EmployeeQuickCreateDialog,department,reference_dropdown,true,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1118,field,EmployeeQuickCreateDialog,position,reference_dropdown,true,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1119,field,EmployeeQuickCreateDialog,salaryBase,numeric_or_money,false,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1120,field,EmployeeQuickCreateDialog,status,boolean_or_choice,false,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1121,field,EmployeeQuickCreateDialog,joinDate,date_or_period,false,ast_classified_sampled_ui,module:EmployeeQuickCreateDialog
+INV-FLD-1122,field,HeadcountModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:HeadcountModule
+INV-FLD-1123,field,HeadcountModule,positionCode,reference_dropdown,true,ast_classified_sampled_ui,module:HeadcountModule
+INV-FLD-1124,field,HeadcountModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:HeadcountModule
+INV-FLD-1125,field,HeadcountModule,quota,free_text,false,ast_classified_sampled_ui,module:HeadcountModule
+INV-FLD-1126,field,HeadcountModule,actual,free_text,false,ast_classified_sampled_ui,module:HeadcountModule
+INV-FLD-1127,field,HeadcountModule,salaryBudget,numeric_or_money,false,ast_classified_sampled_ui,module:HeadcountModule
+INV-FLD-1128,field,HeadcountModule,levelDistribution,boolean_or_choice,false,ast_classified_sampled_ui,module:HeadcountModule
+INV-FLD-1129,field,PerformanceReviewModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1130,field,PerformanceReviewModule,period,date_or_period,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1131,field,PerformanceReviewModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1132,field,PerformanceReviewModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1133,field,PerformanceReviewModule,position,reference_dropdown,true,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1134,field,PerformanceReviewModule,selfScore,numeric_or_money,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1135,field,PerformanceReviewModule,managerScore,reference_dropdown,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1136,field,PerformanceReviewModule,kpiBonus,free_text,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1137,field,PerformanceReviewModule,productivityScore,reference_dropdown,true,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1138,field,PerformanceReviewModule,disciplineScore,numeric_or_money,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1139,field,PerformanceReviewModule,innovationScore,numeric_or_money,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1140,field,PerformanceReviewModule,evaluatorId,reference_dropdown,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1141,field,PerformanceReviewModule,managerComment,reference_dropdown,false,ast_classified_sampled_ui,module:PerformanceReviewModule
+INV-FLD-1142,field,RecruitmentModule,jobCode,read_only_or_computed,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1143,field,RecruitmentModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1144,field,RecruitmentModule,level,boolean_or_choice,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1145,field,RecruitmentModule,title,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1146,field,RecruitmentModule,headcountNeeded,numeric_or_money,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1147,field,RecruitmentModule,salaryRange,numeric_or_money,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1148,field,RecruitmentModule,experienceReq,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1149,field,RecruitmentModule,recruiter,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1150,field,RecruitmentModule,deadline,date_or_period,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1151,field,RecruitmentModule,name,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1152,field,RecruitmentModule,email,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1153,field,RecruitmentModule,phone,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1154,field,RecruitmentModule,source,boolean_or_choice,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1155,field,RecruitmentModule,region,boolean_or_choice,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1156,field,RecruitmentModule,country,numeric_or_money,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1157,field,RecruitmentModule,province,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1158,field,RecruitmentModule,ward,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1159,field,RecruitmentModule,personalAccount,reference_dropdown,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1160,field,RecruitmentModule,appliedAt,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1161,field,RecruitmentModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1162,field,RecruitmentModule,interviewAt,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1163,field,RecruitmentModule,interviewer,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1164,field,RecruitmentModule,offerDate,date_or_period,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1165,field,RecruitmentModule,hiredDate,date_or_period,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1166,field,RecruitmentModule,offerSalary,numeric_or_money,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1167,field,RecruitmentModule,workRegion,boolean_or_choice,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1168,field,RecruitmentModule,dataConsent,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1169,field,RecruitmentModule,talentPoolConsent,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1170,field,RecruitmentModule,notes,free_text,false,ast_classified_sampled_ui,module:RecruitmentModule
+INV-FLD-1171,field,RewardsModule,rewardCode,read_only_or_computed,false,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1172,field,RewardsModule,decisionNo,free_text,false,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1173,field,RewardsModule,date,date_or_period,false,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1174,field,RewardsModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1175,field,RewardsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1176,field,RewardsModule,title,free_text,false,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1177,field,RewardsModule,rewardType,boolean_or_choice,false,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1178,field,RewardsModule,rewardValue,numeric_or_money,false,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1179,field,RewardsModule,achievementSummary,free_text,false,ast_classified_sampled_ui,module:RewardsModule
+INV-FLD-1180,field,TrainingModule,courseCode,read_only_or_computed,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1181,field,TrainingModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1182,field,TrainingModule,courseName,free_text,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1183,field,TrainingModule,instructorId,reference_dropdown,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1184,field,TrainingModule,location,free_text,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1185,field,TrainingModule,durationHours,numeric_or_money,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1186,field,TrainingModule,participantsCount,numeric_or_money,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1187,field,TrainingModule,budget,numeric_or_money,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1188,field,TrainingModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1189,field,TrainingModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:TrainingModule
+INV-FLD-1190,field,InsuranceModule,d02Code,read_only_or_computed,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1191,field,InsuranceModule,adjustType,boolean_or_choice,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1192,field,InsuranceModule,employeeId,reference_dropdown,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1193,field,InsuranceModule,workRegion,boolean_or_choice,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1194,field,InsuranceModule,oldSalary,numeric_or_money,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1195,field,InsuranceModule,newSalary,numeric_or_money,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1196,field,InsuranceModule,effectiveMonth,date_or_period,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1197,field,InsuranceModule,filingDate,date_or_period,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1198,field,InsuranceModule,claimCode,read_only_or_computed,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1199,field,InsuranceModule,regimeType,boolean_or_choice,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1200,field,InsuranceModule,leaveDays,numeric_or_money,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1201,field,InsuranceModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1202,field,InsuranceModule,childrenCount,numeric_or_money,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1203,field,InsuranceModule,calculatedAmount,numeric_or_money,false,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1204,field,InsuranceModule,bankAccount,reference_dropdown,true,ast_classified_sampled_ui,module:InsuranceModule
+INV-FLD-1205,field,MeetingRoomsModule,maxDuration,free_text,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1206,field,MeetingRoomsModule,maxAdvanceDays,numeric_or_money,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1207,field,MeetingRoomsModule,roomKey,free_text,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1208,field,MeetingRoomsModule,meetingTitle,free_text,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1209,field,MeetingRoomsModule,attendeeIds,reference_dropdown,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1210,field,MeetingRoomsModule,participantsCount,numeric_or_money,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1211,field,MeetingRoomsModule,date,date_or_period,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1212,field,MeetingRoomsModule,timeSlot,date_or_period,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1213,field,MeetingRoomsModule,name,free_text,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1214,field,MeetingRoomsModule,capacity,free_text,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1215,field,MeetingRoomsModule,location,free_text,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1216,field,MeetingRoomsModule,equipment,free_text,false,ast_classified_sampled_ui,module:MeetingRoomsModule
+INV-FLD-1217,field,PlanListModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:PlanListModule
+INV-FLD-1218,field,PlanListModule,priority,boolean_or_choice,false,ast_classified_sampled_ui,module:PlanListModule
+INV-FLD-1219,field,PlanListModule,name,free_text,false,ast_classified_sampled_ui,module:PlanListModule
+INV-FLD-1220,field,PlanListModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:PlanListModule
+INV-FLD-1221,field,PlanListModule,managerId,reference_dropdown,false,ast_classified_sampled_ui,module:PlanListModule
+INV-FLD-1222,field,PlanListModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:PlanListModule
+INV-FLD-1223,field,PlanListModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:PlanListModule
+INV-FLD-1224,field,PlanListModule,budget,numeric_or_money,false,ast_classified_sampled_ui,module:PlanListModule
+INV-FLD-1225,field,PlanMilestonesModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:PlanMilestonesModule
+INV-FLD-1226,field,PlanMilestonesModule,quarter,free_text,false,ast_classified_sampled_ui,module:PlanMilestonesModule
+INV-FLD-1227,field,PlanMilestonesModule,name,free_text,false,ast_classified_sampled_ui,module:PlanMilestonesModule
+INV-FLD-1228,field,PlanMilestonesModule,acceptanceCriteria,free_text,false,ast_classified_sampled_ui,module:PlanMilestonesModule
+INV-FLD-1229,field,PlanMilestonesModule,ownerId,reference_dropdown,false,ast_classified_sampled_ui,module:PlanMilestonesModule
+INV-FLD-1230,field,PlanMilestonesModule,deadline,date_or_period,false,ast_classified_sampled_ui,module:PlanMilestonesModule
+INV-FLD-1231,field,PlanProgressModule,progressPercent,numeric_or_money,false,ast_classified_sampled_ui,module:PlanProgressModule
+INV-FLD-1232,field,PlanReportsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:PlanReportsModule
+INV-FLD-1233,field,PlansModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:PlansModule
+INV-FLD-1234,field,PlansModule,title,free_text,false,ast_classified_sampled_ui,module:PlansModule
+INV-FLD-1235,field,PlansModule,managerId,reference_dropdown,false,ast_classified_sampled_ui,module:PlansModule
+INV-FLD-1236,field,PlansModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:PlansModule
+INV-FLD-1237,field,PlansModule,startDate,date_or_period,false,ast_classified_sampled_ui,module:PlansModule
+INV-FLD-1238,field,PlansModule,endDate,date_or_period,false,ast_classified_sampled_ui,module:PlansModule
+INV-FLD-1239,field,PlansModule,progress,free_text,false,ast_classified_sampled_ui,module:PlansModule
+INV-FLD-1240,field,StrategicRoadmapModule,okrCode,read_only_or_computed,false,ast_classified_sampled_ui,module:StrategicRoadmapModule
+INV-FLD-1241,field,StrategicRoadmapModule,pillar,free_text,false,ast_classified_sampled_ui,module:StrategicRoadmapModule
+INV-FLD-1242,field,StrategicRoadmapModule,title,free_text,false,ast_classified_sampled_ui,module:StrategicRoadmapModule
+INV-FLD-1243,field,StrategicRoadmapModule,targetMetric,free_text,false,ast_classified_sampled_ui,module:StrategicRoadmapModule
+INV-FLD-1244,field,StrategicRoadmapModule,ownerId,reference_dropdown,false,ast_classified_sampled_ui,module:StrategicRoadmapModule
+INV-FLD-1245,field,StrategicRoadmapModule,owner,reference_dropdown,false,ast_classified_sampled_ui,module:StrategicRoadmapModule
+INV-FLD-1246,field,StrategicRoadmapModule,progressPct,free_text,false,ast_classified_sampled_ui,module:StrategicRoadmapModule
+INV-FLD-1247,field,StrategicRoadmapModule,deadline,date_or_period,false,ast_classified_sampled_ui,module:StrategicRoadmapModule
+INV-FLD-1248,field,TasksModule,taskCode,read_only_or_computed,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1249,field,TasksModule,priority,boolean_or_choice,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1250,field,TasksModule,taskTitle,free_text,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1251,field,TasksModule,unitName,reference_dropdown,true,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1252,field,TasksModule,assigneeIds,reference_dropdown,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1253,field,TasksModule,collaboratorIds,reference_dropdown,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1254,field,TasksModule,dueDate,date_or_period,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1255,field,TasksModule,description,free_text,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1256,field,TasksModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1257,field,TasksModule,progress,free_text,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1258,field,TasksModule,assignee,reference_dropdown,false,ast_classified_sampled_ui,module:TasksModule
+INV-FLD-1259,field,ReportsModule,title,free_text,false,ast_classified_sampled_ui,module:ReportsModule
+INV-FLD-1260,field,ReportsModule,type,boolean_or_choice,false,ast_classified_sampled_ui,module:ReportsModule
+INV-FLD-1261,field,ReportsModule,format,free_text,false,ast_classified_sampled_ui,module:ReportsModule
+INV-FLD-1262,field,EnterpriseServicesModule,companyName,reference_dropdown,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1263,field,EnterpriseServicesModule,taxCode,reference_dropdown,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1264,field,EnterpriseServicesModule,contactPerson,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1265,field,EnterpriseServicesModule,phone,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1266,field,EnterpriseServicesModule,email,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1267,field,EnterpriseServicesModule,duration,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1268,field,EnterpriseServicesModule,note,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1269,field,EnterpriseServicesModule,dataConsent,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1270,field,EnterpriseServicesModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1271,field,EnterpriseServicesModule,name,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1272,field,EnterpriseServicesModule,catalogChoice,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1273,field,EnterpriseServicesModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1274,field,EnterpriseServicesModule,description,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1275,field,EnterpriseServicesModule,slaTarget,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1276,field,EnterpriseServicesModule,priceMonthly,date_or_period,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1277,field,EnterpriseServicesModule,activeContracts,reference_dropdown,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1278,field,EnterpriseServicesModule,features,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1279,field,EnterpriseServicesModule,specs,free_text,false,ast_classified_sampled_ui,module:EnterpriseServicesModule
+INV-FLD-1280,field,SLAModule,slaCode,read_only_or_computed,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1281,field,SLAModule,clientTier,free_text,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1282,field,SLAModule,serviceName,free_text,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1283,field,SLAModule,uptimeTarget,date_or_period,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1284,field,SLAModule,responseTimeTarget,date_or_period,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1285,field,SLAModule,mttrTarget,free_text,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1286,field,SLAModule,penaltyClause,free_text,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1287,field,SLAModule,period,date_or_period,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1288,field,SLAModule,uptime,date_or_period,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1289,field,SLAModule,incidents,reference_dropdown,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1290,field,SLAModule,mttr,free_text,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1291,field,SLAModule,compensation,free_text,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1292,field,SLAModule,note,free_text,false,ast_classified_sampled_ui,module:SLAModule
+INV-FLD-1293,field,IncidentsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1294,field,IncidentsModule,severity,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1295,field,IncidentsModule,occurredAt,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1296,field,IncidentsModule,handler,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1297,field,IncidentsModule,incidentTitle,reference_dropdown,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1298,field,IncidentsModule,affectedSystem,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1299,field,IncidentsModule,rootCause,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1300,field,IncidentsModule,breachDiscoveredAt,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1301,field,IncidentsModule,breachSubjects,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1302,field,IncidentsModule,breachCategories,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1303,field,IncidentsModule,breachSensitive,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1304,field,IncidentsModule,actionPlan,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1305,field,IncidentsModule,resolutionSummary,free_text,false,ast_classified_sampled_ui,module:IncidentsModule
+INV-FLD-1306,field,TicketsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:TicketsModule
+INV-FLD-1307,field,TicketsModule,priority,boolean_or_choice,false,ast_classified_sampled_ui,module:TicketsModule
+INV-FLD-1308,field,TicketsModule,title,free_text,false,ast_classified_sampled_ui,module:TicketsModule
+INV-FLD-1309,field,TicketsModule,description,free_text,false,ast_classified_sampled_ui,module:TicketsModule
+INV-FLD-1310,field,TicketsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:TicketsModule
+INV-FLD-1311,field,WorkflowRequestsModule,code,read_only_or_computed,false,ast_classified_sampled_ui,module:WorkflowRequestsModule
+INV-FLD-1312,field,WorkflowRequestsModule,workflowCode,read_only_or_computed,false,ast_classified_sampled_ui,module:WorkflowRequestsModule
+INV-FLD-1313,field,WorkflowRequestsModule,priority,boolean_or_choice,false,ast_classified_sampled_ui,module:WorkflowRequestsModule
+INV-FLD-1314,field,WorkflowRequestsModule,workflowName,free_text,false,ast_classified_sampled_ui,module:WorkflowRequestsModule
+INV-FLD-1315,field,WorkflowRequestsModule,summaryDetails,dynamic_line,false,ast_classified_sampled_ui,module:WorkflowRequestsModule
+INV-FLD-1316,field,WorkflowRequestsModule,supplementalResponse,free_text,false,ast_classified_sampled_ui,module:WorkflowRequestsModule
+INV-FLD-1317,field,WorkflowRequestsModule,department,reference_dropdown,true,ast_classified_sampled_ui,module:WorkflowRequestsModule
+INV-FLD-1318,field,WorkflowRequestsModule,budgetAmount,numeric_or_money,false,ast_classified_sampled_ui,module:WorkflowRequestsModule
+INV-FLD-1319,field,WorkflowSettingsModule,caProvider,reference_dropdown,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1320,field,WorkflowSettingsModule,encryptionStandard,free_text,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1321,field,WorkflowSettingsModule,sessionTimeout,date_or_period,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1322,field,WorkflowSettingsModule,slackWebhook,free_text,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1323,field,WorkflowSettingsModule,autoEscalate,date_or_period,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1324,field,WorkflowSettingsModule,requireOtpForLargeBudget,numeric_or_money,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1325,field,WorkflowSettingsModule,blockSelfApproval,free_text,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1326,field,WorkflowSettingsModule,tierName,free_text,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1327,field,WorkflowSettingsModule,minAmount,numeric_or_money,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1328,field,WorkflowSettingsModule,maxAmount,numeric_or_money,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1329,field,WorkflowSettingsModule,requiredLevels,boolean_or_choice,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1330,field,WorkflowSettingsModule,slaHours,numeric_or_money,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1331,field,WorkflowSettingsModule,autoEscalateHours,date_or_period,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1332,field,WorkflowSettingsModule,status,boolean_or_choice,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1333,field,WorkflowSettingsModule,delegatorId,reference_dropdown,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1334,field,WorkflowSettingsModule,delegateeId,reference_dropdown,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1335,field,WorkflowSettingsModule,fromDate,date_or_period,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1336,field,WorkflowSettingsModule,toDate,date_or_period,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1337,field,WorkflowSettingsModule,scope,boolean_or_choice,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1338,field,WorkflowSettingsModule,maxBudgetAmount,numeric_or_money,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1339,field,WorkflowSettingsModule,reason,free_text,false,ast_classified_sampled_ui,module:WorkflowSettingsModule
+INV-FLD-1340,field,WorkflowsModule,workflowCode,read_only_or_computed,false,ast_classified_sampled_ui,module:WorkflowsModule
+INV-FLD-1341,field,WorkflowsModule,category,reference_dropdown,true,ast_classified_sampled_ui,module:WorkflowsModule
+INV-FLD-1342,field,WorkflowsModule,totalSteps,date_or_period,false,ast_classified_sampled_ui,module:WorkflowsModule
+INV-FLD-1343,field,WorkflowsModule,workflowName,free_text,false,ast_classified_sampled_ui,module:WorkflowsModule
+INV-FLD-1344,field,WorkflowsModule,description,free_text,false,ast_classified_sampled_ui,module:WorkflowsModule
+INV-FLD-1345,field,WorkflowsModule,scope,boolean_or_choice,false,ast_classified_sampled_ui,module:WorkflowsModule
+INV-FLD-1346,field,WorkflowsModule,slaTargetHours,numeric_or_money,false,ast_classified_sampled_ui,module:WorkflowsModule
+INV-FLD-1347,field,WorkflowsModule,applicableBudgetLimit,numeric_or_money,false,ast_classified_sampled_ui,module:WorkflowsModule
+INV-FLD-1348,field,WorkflowsModule,version,free_text,false,ast_classified_sampled_ui,module:WorkflowsModule

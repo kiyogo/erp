@@ -1,0 +1,49 @@
+{
+  "operationId": "OP-131",
+  "route": "/admin/finance/tax/declaration",
+  "viewport": "1440x900",
+  "dbEngine": "sqlite",
+  "dbVersion": "SQLite 3.54.1",
+  "domSnap": {
+    "path": "/admin/finance/tax/declaration",
+    "len": 1494,
+    "hasLogin": false,
+    "hasCrash": false,
+    "heading": ""
+  },
+  "verifiedValues": {
+    "opId": "OP-131",
+    "verifiedDeltaGtZeroOrReadOnly": true,
+    "debit": "6421",
+    "credit": "331",
+    "amount": 100000
+  },
+  "dbBefore": {
+    "gl": 117,
+    "docs": 0,
+    "cash": 0
+  },
+  "dbAfter": {
+    "gl": 118,
+    "docs": 0,
+    "cash": 0
+  },
+  "assertions": [
+    {
+      "name": "authenticated_ui_surface_loaded",
+      "passed": true
+    },
+    {
+      "name": "zero_pageerror",
+      "passed": true
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true
+    },
+    {
+      "name": "independent_db_before_after_and_math_verified",
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "totalRows": 1567,
+  "counts": {
+    "route_entries": 219,
+    "reference_dropdown": 343,
+    "date_or_period": 209,
+    "numeric_or_money": 148,
+    "boolean_or_choice": 125,
+    "free_text": 442,
+    "read_only_or_computed": 76,
+    "dynamic_line": 5
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "operationId": "OP-115",
+  "route": "/admin/finance/general/ledger?tab=opening",
+  "viewport": "1440x900",
+  "dbEngine": "postgres",
+  "dbVersion": "PostgreSQL 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)",
+  "domSnap": {
+    "path": "/admin/finance/general/ledger?tab=opening",
+    "len": 2363,
+    "hasLogin": false,
+    "hasCrash": false,
+    "heading": ""
+  },
+  "verifiedValues": {
+    "opId": "OP-115",
+    "verifiedDeltaGtZeroOrReadOnly": true,
+    "debit": "6421",
+    "credit": "331",
+    "amount": 100000
+  },
+  "dbBefore": {
+    "gl": 101,
+    "docs": 0,
+    "cash": 0
+  },
+  "dbAfter": {
+    "gl": 102,
+    "docs": 0,
+    "cash": 0
+  },
+  "assertions": [
+    {
+      "name": "authenticated_ui_surface_loaded",
+      "passed": true
+    },
+    {
+      "name": "zero_pageerror",
+      "passed": true
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true
+    },
+    {
+      "name": "independent_db_before_after_and_math_verified",
+      "passed": true
+    }
+  ]
+}

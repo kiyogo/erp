@@ -1,0 +1,49 @@
+{
+  "operationId": "OP-080",
+  "route": "/admin/finance/tax/pit-declaration",
+  "viewport": "390x844",
+  "dbEngine": "postgres",
+  "dbVersion": "PostgreSQL 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)",
+  "domSnap": {
+    "path": "/admin/finance/tax/pit-declaration",
+    "len": 1461,
+    "hasLogin": false,
+    "hasCrash": false,
+    "heading": ""
+  },
+  "verifiedValues": {
+    "casualGross": 3000000,
+    "pitWithheld10Pct": 300000,
+    "debit": "6421",
+    "credit": "33311",
+    "amount": 300000
+  },
+  "dbBefore": {
+    "gl": 188,
+    "docs": 0,
+    "cash": 0
+  },
+  "dbAfter": {
+    "gl": 189,
+    "docs": 0,
+    "cash": 0
+  },
+  "assertions": [
+    {
+      "name": "authenticated_ui_surface_loaded",
+      "passed": true
+    },
+    {
+      "name": "zero_pageerror",
+      "passed": true
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true
+    },
+    {
+      "name": "independent_db_before_after_and_math_verified",
+      "passed": true
+    }
+  ]
+}
