@@ -22,6 +22,7 @@ import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './Le
 import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentModal';
 import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 
 const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const currentBusinessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -76,6 +77,10 @@ const FinanceInvoiceRegister: React.FC<{ typeFilterDefault: InvoiceTypeFilter }>
   useEffect(() => {
     void loadData();
   }, []);
+
+  useDomainEventInvalidation(['link.confirmed', 'link.unlinked', 'cash.updated', 'einvoice.updated', 'alert.updated'], () => {
+    void loadData();
+  });
 
   const validData = data.filter((item) => !['Đã hủy', 'Hóa đơn nháp'].includes(item.status));
   const totalIn = validData.filter((item) => item.subtype === inputSubtype).reduce((sum, item) => sum + item.amount, 0);

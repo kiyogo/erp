@@ -18974,11 +18974,14 @@ async function handleRequest(request, response) {
     const actor = await requireAdmin(request);
     const profile = await requireAccountingProfile();
     const rawValidated = validateCashTransaction(await readJson(request));
+    const allowedShopIds = await getUserAllowedShopSet(db, actor);
     const shopNorm = await validateAndNormalizeShopFields(db, {
       shopId: rawValidated.shopId,
       allocations: rawValidated.allocations,
       totalAmount: rawValidated.amount,
       companyId: rawValidated.companyId,
+      transactionDate: rawValidated.transactionDate,
+      allowedShopIds,
     }).catch((err) => { throw new HttpError(err?.statusCode || 422, err.message); });
     const transaction = await resolveCashTransactionLinks({
       ...rawValidated,
@@ -19359,11 +19362,14 @@ async function handleRequest(request, response) {
         attachments: (() => { try { return JSON.parse(current.attachments_json || '[]'); } catch { return []; } })(),
         journalLines: (() => { try { return JSON.parse(current.journal_lines_json || '[]'); } catch { return []; } })(), ...payload,
       });
+      const allowedShopIdsPatch = await getUserAllowedShopSet(db, actor);
       const shopNormPatch = await validateAndNormalizeShopFields(db, {
         shopId: rawValidatedPatch.shopId,
         allocations: rawValidatedPatch.allocations,
         totalAmount: rawValidatedPatch.amount,
         companyId: rawValidatedPatch.companyId,
+        transactionDate: rawValidatedPatch.transactionDate,
+        allowedShopIds: allowedShopIdsPatch,
       }).catch((err) => { throw new HttpError(err?.statusCode || 422, err.message); });
       const transaction = await resolveCashTransactionLinks({
         ...rawValidatedPatch,

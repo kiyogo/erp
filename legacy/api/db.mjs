@@ -1879,6 +1879,7 @@ export async function initDatabaseSchema() {
     ['finance_bank_accounts', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['default_shop_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['finance_input_einvoices', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['finance_cash_auto_rules', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
+    ['shop_sources', [['effective_from', "TEXT NOT NULL DEFAULT ''"], ['effective_to', "TEXT NOT NULL DEFAULT ''"]]],
   ]) {
     const existingCols = new Set(isPg
       ? (await queryAll(`SELECT column_name FROM information_schema.columns WHERE table_name = $1 AND table_schema = current_schema()`, [tblName])).map(r => r.column_name)

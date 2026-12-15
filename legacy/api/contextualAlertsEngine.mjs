@@ -71,6 +71,28 @@ function todayIsoVn() {
   }).format(new Date());
 }
 
+export const HARDWARE_PURCHASE_PURPOSES = [
+  'resale',
+  'internal_asset',
+  'customer_repair',
+  'upgrade',
+  'rental',
+  'spare_stock',
+  'buy_for_other',
+  'advance_settlement',
+  'deposit',
+];
+
+export const NON_EXEMPTABLE_ALERT_CODES = new Set([
+  'UNBALANCED_GL',
+  'DUPLICATE_POSTING',
+  'OVER_ALLOCATION_BLOCKED',
+  'PERIOD_LOCKED',
+  'CROSS_COMPANY_FORBIDDEN',
+  'UNAUTHORIZED_ACCESS',
+  'DOUBLE_COUNT_BANK_CASH',
+]);
+
 /**
  * Real-time synchronous inline validator BEFORE form submission / save.
  * Returns field-level contextual warnings without blocking safe saves or mutating state.
@@ -97,14 +119,48 @@ export async function validateInlineContext(dbConn = db, { contextType = 'cash',
   if (contextType === 'cash') {
     const noteText = `${draft.category || ''} ${draft.description || ''} ${draft.note || ''}`.toLowerCase();
     const isHardwarePurchase = /(ram|ssd|nvme|cpu|laptop|máy tính|màn hình|server|thiết bị|linh kiện|card|switch)/.test(noteText);
-    if (draft.transactionType === 'Chi' && isHardwarePurchase && !draft.targetAssetId && !draft.targetInventoryCode && !draft.purposeType) {
+    const cleanPurpose = String(draft.purposeType || '').trim().toLowerCase();
+    if (draft.transactionType === 'Chi' && isHardwarePurchase && !draft.targetAssetId && !draft.targetInventoryCode && !HARDWARE_PURCHASE_PURPOSES.includes(cleanPurpose)) {
       warnings.push({
         field: 'purposeType',
         alertCode: 'PURCHASE_PURPOSE_MISSING',
         severity: 'warning',
         title: 'Chưa xác định mục đích khoản chi thiết bị / linh kiện',
-        message: 'Khoản chi có từ khóa thiết bị hoặc linh kiện nhưng chưa gắn Tài sản cố định, Phiếu nhập kho hoặc Chi phí phân bổ phòng ban.',
+        message: 'Chọn rõ mục đích sử dụng (bán lại, tài sản nội bộ, sửa máy khách, nâng cấp, cho thuê, kho dự phòng, mua hộ, hoàn ứng hoặc đặt cọc). Hệ thống không tự ghi tăng tài sản khi chưa xác nhận.',
+        suggestedPurposes: HARDWARE_PURCHASE_PURPOSES,
       });
+    }
+    if (draft.sourceDocumentId) {
+      const srcId = String(draft.sourceDocumentId).trim();
+      const [docRow, bankRow] = await Promise.all([
+        dbConn.prepare('SELECT id, code, status, amount FROM finance_documents WHERE id = ? LIMIT 1').get(srcId),
+        dbConn.prepare('SELECT id, reference_code, amount FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId),
+      ]);
+      if (!docRow && !bankRow) {
+        warnings.push({
+          field: 'sourceDocumentId',
+          alertCode: 'SOURCE_DOCUMENT_NOT_FOUND',
+          severity: 'error',
+          title: 'Chứng từ nguồn tham chiếu không tồn tại',
+          message: `Không tìm thấy mã chứng từ nguồn "${srcId}" trong sổ chứng từ hoặc sao kê ngân hàng.`,
+        });
+      } else if (docRow && docRow.status === 'Đã hủy') {
+        warnings.push({
+          field: 'sourceDocumentId',
+          alertCode: 'SOURCE_DOCUMENT_CANCELLED',
+          severity: 'blocker',
+          title: 'Chứng từ nguồn đã bị hủy',
+          message: `Chứng từ ${docRow.code} đã hủy, không thể làm căn cứ cho giao dịch này.`,
+        });
+      } else if (!docRow && bankRow && isHardwarePurchase && !HARDWARE_PURCHASE_PURPOSES.includes(cleanPurpose)) {
+        warnings.push({
+          field: 'sourceDocumentId',
+          alertCode: 'SOURCE_IS_BANK_ONLY',
+          severity: 'warning',
+          title: 'Chứng từ nguồn mới chỉ là giao dịch ngân hàng',
+          message: `Mã ${bankRow.reference_code || bankRow.id} mới chỉ xác nhận dòng tiền ngân hàng; cần bổ sung chứng từ mua hàng, phiếu sửa chữa hoặc mục đích nghiệp vụ gốc.`,
+        });
+      }
     }
     if (!draft.shopId && (!Array.isArray(draft.allocations) || draft.allocations.length === 0)) {
       warnings.push({
@@ -802,7 +858,14 @@ export async function grantAlertException(dbConn = db, {
 
   return dbConn.transaction(async () => {
     const alert = await dbConn.prepare('SELECT * FROM contextual_alerts WHERE id = ? LIMIT 1').get(cleanId);
-    if (!alert) throw createLinkError(404, 'Khong tim thay canh bao can cap ngoai le');
+    if (!alert) throw createLinkError(404, 'Không tìm thấy cảnh báo cần cấp ngoại lệ');
+    if (alert.severity === 'blocker' || NON_EXEMPTABLE_ALERT_CODES.has(String(alert.alert_code || ''))) {
+      throw createLinkError(
+        409,
+        `Không được phép miễn trừ ngoại lệ đối với lỗi kiểm soát cứng (${alert.alert_code || alert.severity}): mất cân đối, ghi lặp, vượt tiền, sai quyền hoặc kỳ khóa.`,
+        'EXCEPTION_FORBIDDEN_FOR_HARD_ERROR',
+      );
+    }
 
     const exId = randomUUID();
     await dbConn.prepare(`

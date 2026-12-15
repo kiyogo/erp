@@ -7303,6 +7303,9 @@ export async function handleTaxHubRequest({
     const cashSyncStatusParam = String(url.searchParams.get('cashSyncStatus') || '').trim();
     const sourceParam = String(url.searchParams.get('source') || 'all').trim().toLowerCase();
     const appCodeParam = String(url.searchParams.get('appCode') || '').trim();
+    const companyIdParam = String(url.searchParams.get('companyId') || '').trim();
+    const shopIdParam = String(url.searchParams.get('shopId') || '').trim();
+    const directionParam = String(url.searchParams.get('direction') || '').trim().toLowerCase();
     const searchParam = String(url.searchParams.get('search') || url.searchParams.get('q') || '').trim().toLowerCase();
     const fromParam = String(url.searchParams.get('from') || '').trim();
     const toParam = String(url.searchParams.get('to') || '').trim();
@@ -7329,7 +7332,7 @@ export async function handleTaxHubRequest({
       isUnifiedEndpoint
         ? db.prepare("SELECT id, code, status, amount, paid_amount FROM finance_documents WHERE document_type IN ('sale', 'invoice')").all()
         : Promise.resolve([]),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND (record_key LIKE 'einvoice:%' OR payload_json LIKE '%einvoice:%')").all(),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND (record_key LIKE 'einvoice:%' OR payload_json LIKE '%einvoice%' OR payload_json LIKE '%sourceReference%' OR payload_json LIKE '%documentCode%')").all(),
       db.prepare("SELECT * FROM document_links WHERE status = 'active' AND (target_type IN ('tax_hub_einvoice', 'finance_einvoice') OR source_type IN ('tax_hub_einvoice', 'finance_einvoice') OR link_type = 'bank_to_cash_sync')").all(),
     ]);
 
@@ -7347,7 +7350,14 @@ export async function handleTaxHubRequest({
           glByEinvoiceId.set(m[1], list);
         }
       }
-      const dCode = String(gp.documentCode || '').trim().toLowerCase();
+      const rawSrcRef = String(gp.sourceReference || gp.einvoiceId || '').trim();
+      if (rawSrcRef) {
+        const cleanRefId = rawSrcRef.replace(/^(einvoice|tax_hub_einvoice):/i, '');
+        const list = glByEinvoiceId.get(cleanRefId) || [];
+        if (!list.includes(rk)) list.push(rk);
+        glByEinvoiceId.set(cleanRefId, list);
+      }
+      const dCode = String(gp.documentCode || gp.voucherCode || '').trim().toLowerCase();
       if (dCode) {
         const list = glByDocCode.get(dCode) || [];
         if (!list.includes(rk)) list.push(rk);
@@ -7519,18 +7529,22 @@ export async function handleTaxHubRequest({
         paymentDeterminationLabel = 'Chưa xác định cách thanh toán';
         const itemsText = Array.isArray(inv.items) ? inv.items.map((it) => `${it.name || ''} ${it.description || ''}`).join(' ').toLowerCase() : '';
         if (inv.parentEinvoiceId) {
-          paymentDeterminationHint = 'Hóa đơn thay thế / điều chỉnh - bấm Xem liên kết để kiểm tra hóa đơn gốc, công nợ 131 hoặc gắn chứng từ';
-        } else if (itemsText.includes('phí sàn') || String(inv.referenceCode || '').toUpperCase().includes('KISHOP')) {
-          paymentDeterminationHint = 'Chưa gắn giao dịch ngân hàng, phiếu thu hay phiếu đối trừ phí sàn - mở Xem liên kết để xác nhận';
+          paymentDeterminationHint = 'Hóa đơn thay thế hoặc điều chỉnh - bấm Xem liên kết để kiểm tra hóa đơn gốc, công nợ 131 hoặc gắn chứng từ';
+        } else if (itemsText.includes('phí sàn')) {
+          paymentDeterminationHint = 'Chưa gắn giao dịch ngân hàng, phiếu thu hay bảng kê đối trừ phí - mở Xem liên kết để đối chiếu';
         } else {
-          paymentDeterminationHint = 'Chưa gắn giao dịch ngân hàng hoặc phiếu thu - cần kiểm tra công nợ, cấn trừ hoặc gắn chứng từ';
+          paymentDeterminationHint = 'Chưa gắn giao dịch ngân hàng, phiếu thu hoặc cấn trừ - mở Xem liên kết để xác minh cách thanh toán';
         }
       }
 
       const parentRow = inv.parentEinvoiceId ? thById.get(inv.parentEinvoiceId) : null;
       const replacedByIds = replacedChildrenByParentId.get(inv.id) || [];
 
+      const rawThRow = thById.get(inv.id);
       return {
+        companyId: String(inv.companyId || rawThRow?.company_id || ''),
+        shopId: String(inv.shopId || rawThRow?.shop_id || ''),
+        direction: 'output',
         legalStatus,
         providerSyncStatus,
         paymentStatus,
@@ -7879,6 +7893,9 @@ export async function handleTaxHubRequest({
       if (paymentStatusParam && paymentStatusParam !== 'all' && item.paymentStatus !== paymentStatusParam) return false;
       if (postingStatusParam && postingStatusParam !== 'all' && item.postingStatus !== postingStatusParam) return false;
       if (appCodeParam && appCodeParam !== 'all' && String(item.appCode || '').toLowerCase() !== appCodeParam.toLowerCase()) return false;
+      if (companyIdParam && String(item.companyId || '') !== companyIdParam) return false;
+      if (shopIdParam && String(item.shopId || '') !== shopIdParam) return false;
+      if (directionParam && directionParam !== 'all' && String(item.direction || 'output').toLowerCase() !== directionParam) return false;
       const d = String(item.issuedDate || item.createdAt || '').slice(0, 10);
       if (fromParam && d && d < fromParam) return false;
       if (toParam && d && d > toParam) return false;

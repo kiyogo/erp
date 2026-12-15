@@ -26,6 +26,8 @@ export function normalizeShopRow(row) {
     taxMode: row.tax_mode || 'enterprise_vat',
     allowedUserIds: Array.isArray(allowedUserIds) ? allowedUserIds : [],
     status: row.status || 'active',
+    effectiveFrom: row.effective_from || '',
+    effectiveTo: row.effective_to || '',
     notes: row.notes || '',
     createdBy: row.created_by || '',
     createdAt: row.created_at || '',
@@ -53,20 +55,43 @@ export async function validateAndNormalizeShopFields(dbConn = db, {
   allocations = [],
   totalAmount = 0,
   companyId = '',
+  transactionDate = '',
+  allowedShopIds = null,
 } = {}) {
   const cleanShopId = String(shopId || '').trim();
+  const txDate = String(transactionDate || '').slice(0, 10);
   const rawList = Array.isArray(allocations) ? allocations : [];
-  const allShops = await dbConn.prepare('SELECT id, code, name, company_id, status FROM shop_sources').all();
+  const allShops = await dbConn.prepare('SELECT id, code, name, company_id, status, effective_from, effective_to FROM shop_sources').all();
   const byId = new Map(allShops.map((s) => [s.id, s]));
 
-  if (cleanShopId && allShops.length > 0 && !byId.has(cleanShopId)) {
-    throw createLinkError(422, `Cua hang / nguon thu (${cleanShopId}) khong ton tai.`, 'INVALID_SHOP_ID');
-  }
-  if (cleanShopId && companyId) {
-    const s = byId.get(cleanShopId);
-    if (s?.company_id && s.company_id !== companyId) {
-      throw createLinkError(409, 'Shop khong thuoc phap nhan cua chung tu.', 'SHOP_COMPANY_MISMATCH');
+  const assertShopEligible = (sid, sObj) => {
+    if (!sObj) return;
+    if (sObj.status && sObj.status !== 'active') {
+      throw createLinkError(422, `Shop "${sObj.name}" đã ngừng hoạt động hoặc hết hiệu lực, không thể chọn cho giao dịch mới.`, 'SHOP_INACTIVE');
     }
+    if (txDate) {
+      const effFrom = String(sObj.effective_from || '').slice(0, 10);
+      const effTo = String(sObj.effective_to || '').slice(0, 10);
+      if (effFrom && txDate < effFrom) {
+        throw createLinkError(422, `Ngày chứng từ (${txDate}) trước ngày bắt đầu hiệu lực (${effFrom}) của shop "${sObj.name}".`, 'SHOP_OUT_OF_EFFECTIVE_RANGE');
+      }
+      if (effTo && txDate > effTo) {
+        throw createLinkError(422, `Ngày chứng từ (${txDate}) vượt quá ngày hết hiệu lực (${effTo}) của shop "${sObj.name}".`, 'SHOP_OUT_OF_EFFECTIVE_RANGE');
+      }
+    }
+    if (allowedShopIds instanceof Set && !allowedShopIds.has(sid)) {
+      throw createLinkError(403, `Bạn không có quyền hạch toán hoặc phân bổ cho shop "${sObj.name}".`, 'SHOP_FORBIDDEN');
+    }
+    if (companyId && sObj.company_id && sObj.company_id !== companyId) {
+      throw createLinkError(409, `Shop "${sObj.name}" không thuộc pháp nhân của chứng từ.`, 'SHOP_COMPANY_MISMATCH');
+    }
+  };
+
+  if (cleanShopId && allShops.length > 0 && !byId.has(cleanShopId)) {
+    throw createLinkError(422, `Cửa hàng hoặc nguồn thu (${cleanShopId}) không tồn tại.`, 'INVALID_SHOP_ID');
+  }
+  if (cleanShopId) {
+    assertShopEligible(cleanShopId, byId.get(cleanShopId));
   }
 
   if (rawList.length === 0) {
@@ -84,22 +109,20 @@ export async function validateAndNormalizeShopFields(dbConn = db, {
   for (let i = 0; i < rawList.length; i += 1) {
     const line = rawList[i] || {};
     const sid = String(line.shopId || '').trim();
-    if (!sid) throw createLinkError(422, `Dong phan bo shop thu ${i + 1} thieu ma shop.`, 'MISSING_ALLOCATION_SHOP');
+    if (!sid) throw createLinkError(422, `Dòng phân bổ shop thứ ${i + 1} thiếu mã shop.`, 'MISSING_ALLOCATION_SHOP');
     if (allShops.length > 0 && !byId.has(sid)) {
-      throw createLinkError(422, `Shop "${sid}" o dong thu ${i + 1} khong ton tai.`, 'INVALID_ALLOCATION_SHOP');
+      throw createLinkError(422, `Shop "${sid}" ở dòng thứ ${i + 1} không tồn tại.`, 'INVALID_ALLOCATION_SHOP');
     }
     if (seen.has(sid)) {
-      throw createLinkError(422, `Shop "${sid}" bi trung trong bang phan bo.`, 'DUPLICATE_ALLOCATION_SHOP');
+      throw createLinkError(422, `Shop "${sid}" bị trùng trong bảng phân bổ.`, 'DUPLICATE_ALLOCATION_SHOP');
     }
     seen.add(sid);
     const amt = toVndInt(line.amount);
     if (amt <= 0) {
-      throw createLinkError(422, `So tien phan bo cho shop "${sid}" phai la so nguyen duong.`, 'INVALID_ALLOCATION_AMOUNT');
+      throw createLinkError(422, `Số tiền phân bổ cho shop "${sid}" phải là số nguyên dương.`, 'INVALID_ALLOCATION_AMOUNT');
     }
     const sObj = byId.get(sid);
-    if (companyId && sObj?.company_id && sObj.company_id !== companyId) {
-      throw createLinkError(409, `Shop "${sObj.name}" khong thuoc phap nhan cua chung tu.`, 'SHOP_COMPANY_MISMATCH');
-    }
+    assertShopEligible(sid, sObj);
     sum += amt;
     normalized.push({
       shopId: sid,
@@ -112,13 +135,53 @@ export async function validateAndNormalizeShopFields(dbConn = db, {
 
   const expectedTotal = toVndInt(totalAmount);
   if (expectedTotal > 0 && sum !== expectedTotal) {
-    throw createLinkError(422, `Tong phan bo cac shop (${sum.toLocaleString('vi-VN')} d) khong khop gia tri phieu (${expectedTotal.toLocaleString('vi-VN')} d).`, 'ALLOCATION_SUM_MISMATCH');
+    throw createLinkError(422, `Tổng phân bổ các shop (${sum.toLocaleString('vi-VN')} đ) không khớp giá trị phiếu (${expectedTotal.toLocaleString('vi-VN')} đ).`, 'ALLOCATION_SUM_MISMATCH');
   }
 
   return {
     shopId: normalized.length === 1 ? normalized[0].shopId : (cleanShopId || normalized[0]?.shopId || ''),
-    shopName: normalized.length === 1 ? normalized[0].shopName : (normalized.length > 1 ? `Phan bo ${normalized.length} shop` : ''),
+    shopName: normalized.length === 1 ? normalized[0].shopName : (normalized.length > 1 ? `Phân bổ ${normalized.length} shop` : ''),
     allocations: normalized,
+  };
+}
+
+export function evaluatePlatformNettingVariance({
+  grossOrderVnd = 0,
+  platformFeeVnd = 0,
+  refundVnd = 0,
+  actualReceivedVnd = 0,
+  hasStatementEvidence = false,
+  toleranceVnd = 1000,
+} = {}) {
+  const gross = toVndInt(grossOrderVnd);
+  const fee = toVndInt(platformFeeVnd);
+  const refund = toVndInt(refundVnd);
+  const received = toVndInt(actualReceivedVnd);
+  const expectedNetVnd = gross - fee - refund;
+  const varianceVnd = expectedNetVnd - received;
+  const absVar = Math.abs(varianceVnd);
+  const safeTolerance = Math.max(0, toVndInt(toleranceVnd));
+  if (!hasStatementEvidence && fee === 0 && varianceVnd !== 0) {
+    return {
+      status: 'missing_statement_evidence',
+      expectedNetVnd,
+      actualReceivedVnd: received,
+      varianceVnd,
+      withinTolerance: false,
+      toleranceVnd: safeTolerance,
+      message: `Thiếu bảng kê đối soát sàn; không tự suy đoán khoản chênh lệch ${varianceVnd.toLocaleString('vi-VN')} đ là phí sàn.`,
+    };
+  }
+  return {
+    status: varianceVnd === 0 ? 'reconciled' : (absVar <= safeTolerance ? 'variance_within_tolerance' : 'variance_exceeds_tolerance'),
+    expectedNetVnd,
+    actualReceivedVnd: received,
+    varianceVnd,
+    withinTolerance: absVar <= safeTolerance,
+    toleranceVnd: safeTolerance,
+    message: varianceVnd === 0
+      ? 'Khớp đối soát 100%.'
+      : `Lệch thực tế ${varianceVnd.toLocaleString('vi-VN')} đ so với kỳ vọng ${expectedNetVnd.toLocaleString('vi-VN')} đ (ngưỡng cấu hình ${safeTolerance.toLocaleString('vi-VN')} đ; không tự xóa chênh lệch).`,
   };
 }
 
@@ -131,7 +194,7 @@ export async function computeShopReport(dbConn = db, {
 } = {}) {
   const [shops, cashRows, einvRows, bankRows] = await Promise.all([
     dbConn.prepare('SELECT * FROM shop_sources ORDER BY name ASC').all(),
-    dbConn.prepare("SELECT id, transaction_type, amount, transaction_date, status, company_id, shop_id, allocations_json FROM finance_cash_transactions WHERE status = 'Đã hoàn thành'").all(),
+    dbConn.prepare("SELECT id, transaction_type, category, amount, transaction_date, status, company_id, shop_id, allocations_json FROM finance_cash_transactions WHERE status = 'Đã hoàn thành'").all(),
     dbConn.prepare("SELECT id, status, subtotal_amount, vat_amount, total_amount, issued_date, company_id, shop_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted')").all(),
     dbConn.prepare('SELECT id, transfer_type, amount, transaction_date, company_id, shop_id FROM tax_hub_bank_transactions').all(),
   ]);
@@ -147,12 +210,16 @@ export async function computeShopReport(dbConn = db, {
         channelType: meta.channelType || 'other',
         cashInVnd: 0,
         cashOutVnd: 0,
+        internalTransferVnd: 0,
         netCashVnd: 0,
         voucherCount: 0,
+        einvoiceRevenueNetVnd: 0,
+        einvoiceVatVnd: 0,
         einvoiceRevenueVnd: 0,
         einvoiceCount: 0,
         bankInVnd: 0,
         bankOutVnd: 0,
+        cogsStatus: 'missing_cogs_data',
       });
     }
     return bucketMap.get(key);
@@ -171,6 +238,7 @@ export async function computeShopReport(dbConn = db, {
     if (dateFrom && d && d < dateFrom) continue;
     if (dateTo && d && d > dateTo) continue;
 
+    const isInternalTransfer = /chuyển\s*(tiền|quỹ)?\s*nội\s*bộ/i.test(String(c.category || '')) || String(c.transaction_type || '').includes('Chuyển');
     const allocs = safeJsonParse(c.allocations_json, []);
     const entries = Array.isArray(allocs) && allocs.length > 0
       ? allocs.map((al) => ({ sid: al.shopId || '__unassigned__', amt: toVndInt(al.amount) }))
@@ -181,9 +249,13 @@ export async function computeShopReport(dbConn = db, {
       if (allowedShopIds instanceof Set && ent.sid !== '__unassigned__' && !allowedShopIds.has(ent.sid)) continue;
       if (allowedShopIds instanceof Set && ent.sid === '__unassigned__') continue;
       const b = ensureBucket(ent.sid);
-      if (c.transaction_type === 'Thu') b.cashInVnd += ent.amt;
-      else if (c.transaction_type === 'Chi') b.cashOutVnd += ent.amt;
-      b.netCashVnd = b.cashInVnd - b.cashOutVnd;
+      if (isInternalTransfer) {
+        b.internalTransferVnd += ent.amt;
+      } else {
+        if (c.transaction_type === 'Thu') b.cashInVnd += ent.amt;
+        else if (c.transaction_type === 'Chi') b.cashOutVnd += ent.amt;
+        b.netCashVnd = b.cashInVnd - b.cashOutVnd;
+      }
       b.voucherCount += 1;
     }
   }
@@ -197,6 +269,8 @@ export async function computeShopReport(dbConn = db, {
     if (shopId && sid !== shopId) continue;
     if (allowedShopIds instanceof Set && !allowedShopIds.has(sid)) continue;
     const b = ensureBucket(sid);
+    b.einvoiceRevenueNetVnd += toVndInt(inv.subtotal_amount || inv.total_amount);
+    b.einvoiceVatVnd += toVndInt(inv.vat_amount);
     b.einvoiceRevenueVnd += toVndInt(inv.total_amount);
     b.einvoiceCount += 1;
   }
@@ -292,8 +366,8 @@ export async function handleShopSourcesRequest({
         INSERT INTO shop_sources (
           id, company_id, code, name, channel_type, platform, default_cash_account,
           default_bank_account_id, default_revenue_account, default_receivable_account,
-          tax_mode, allowed_user_ids_json, status, notes, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          tax_mode, allowed_user_ids_json, status, effective_from, effective_to, notes, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         String(body?.companyId || '').trim(),
@@ -308,6 +382,8 @@ export async function handleShopSourcesRequest({
         String(body?.taxMode || 'enterprise_vat').trim(),
         JSON.stringify(allowedUsers),
         body?.status === 'inactive' ? 'inactive' : 'active',
+        String(body?.effectiveFrom || '').slice(0, 10),
+        String(body?.effectiveTo || '').slice(0, 10),
         String(body?.notes || '').trim(),
         actor.id,
         now,
