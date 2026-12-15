@@ -389,12 +389,23 @@ export const SyncedEInvoiceQueue: React.FC<{
     } catch {
       checkRes = null;
     }
-    if (checkRes?.genericItemCount > 0) {
+    if ((checkRes?.intermediaryBuyerCount || 0) > 0 || (checkRes?.genericItemCount || 0) > 0 || (checkRes?.nonDefaultBuyerCount || 0) > 0) {
+      const hasIntermediary = (checkRes?.intermediaryBuyerCount || 0) > 0;
+      const modalTitle = hasIntermediary
+        ? `Cảnh báo đỏ trước khi phát hành (${checkRes.intermediaryBuyerCount}/${checkRes.totalCandidates} hóa đơn ghi tên Ví/Trung gian thanh toán)`
+        : (checkRes?.genericItemCount || 0) > 0
+          ? `Cảnh báo trước khi phát hành (${checkRes.genericItemCount}/${checkRes.totalCandidates} hóa đơn tên mặc định)`
+          : `Cảnh báo trước khi phát hành (${checkRes.nonDefaultBuyerCount}/${checkRes.totalCandidates} hóa đơn người mua khác mặc định)`;
+      const modalContent = hasIntermediary
+        ? `Phát hiện ${checkRes.intermediaryBuyerCount} hóa đơn nháp đang ghi tên người mua là đơn vị trung gian thanh toán / ví điện tử (Ví MoMo, ShopeePay, ZaloPay / Zion...). Tuyệt đối nên đổi lại về "Bán cho người tiêu dùng" trước khi gửi CQT.`
+        : (Array.isArray(checkRes?.warnings) && checkRes.warnings.length > 0
+          ? checkRes.warnings.join(' ')
+          : `Phát hiện ${checkRes.genericItemCount || checkRes.nonDefaultBuyerCount} hóa đơn nháp cần kiểm tra lại thông tin người mua và tên hàng hóa trước khi gửi CQT.`);
       Modal.confirm({
-        title: `Cảnh báo trước khi phát hành (${checkRes.genericItemCount}/${checkRes.totalCandidates} hóa đơn tên mặc định)`,
-        content: `Phát hiện ${checkRes.genericItemCount} hóa đơn nháp vẫn đang ghi tên hàng hóa chung chung ("Dịch vụ công nghệ thông tin" hoặc tương tự). Vui lòng vào Danh sách hóa đơn để sửa tên hàng hóa đúng thực tế trước khi gửi CQT, hoặc bấm xác nhận nếu bạn chắc chắn muốn phát hành với tên này.`,
-        okText: 'Tôi xác nhận và vẫn phát hành',
-        cancelText: 'Hủy để sửa tên hàng hóa',
+        title: modalTitle,
+        content: modalContent,
+        okText: hasIntermediary ? 'Vẫn phát hành (tự chịu trách nhiệm)' : 'Tôi xác nhận và vẫn phát hành',
+        cancelText: 'Quay lại chỉnh sửa',
         onOk: async () => {
           setSubmitting(true);
           try {
@@ -505,10 +516,10 @@ export const SyncedEInvoiceQueue: React.FC<{
       buyerAddress: row.buyer?.address || '',
       buyerEmail: row.buyer?.email || '',
       buyerPhone: row.buyer?.phone || '',
-      itemCode: firstItem.item_code || firstItem.code || 'DV01',
-      itemName: firstItem.item_name || firstItem.name || 'Dịch vụ công nghệ thông tin',
+      itemCode: firstItem.item_code || firstItem.code || '',
+      itemName: firstItem.item_name || firstItem.name || '',
       unit: firstItem.unit || 'Lần',
-      vatRate: String(firstItem.tax_rate ?? row.vatRate ?? 8),
+      vatRate: String(firstItem.tax_rate ?? row.vatRate ?? 10),
       templateCode: row.templateCode || '1',
       invoiceSeries: row.invoiceSeries || 'C26TKN',
     });
@@ -528,10 +539,10 @@ export const SyncedEInvoiceQueue: React.FC<{
           email: String(values.buyerEmail || '').trim(),
           phone: String(values.buyerPhone || '').trim(),
         },
-        itemCode: String(values.itemCode || 'DV01').trim(),
-        itemName: String(values.itemName || 'Dịch vụ công nghệ thông tin').trim(),
+        itemCode: String(values.itemCode || '').trim(),
+        itemName: String(values.itemName || '').trim(),
         unit: String(values.unit || 'Lần').trim(),
-        vatRate: Number(values.vatRate ?? 8),
+        vatRate: Number(values.vatRate ?? 10),
         templateCode: String(values.templateCode || '1').trim(),
         invoiceSeries: String(values.invoiceSeries || 'C26TKN').trim(),
       });
@@ -687,15 +698,23 @@ export const SyncedEInvoiceQueue: React.FC<{
             {
               title: 'Người mua',
               key: 'buyer',
-              render: (_: unknown, r: TaxHubEInvoice) => (
-                <div>
-                  <div style={{ color: 'var(--text-primary, #0F172A)' }}>{r.buyer?.name || 'Bán cho người tiêu dùng'}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                    MST: {r.buyer?.taxCode || 'Không có'}
-                    {r.buyer?.internalUsername ? ` · Đối soát: ${r.buyer.internalUsername}` : ''}
+              render: (_: unknown, r: TaxHubEInvoice) => {
+                const buyerName = r.buyer?.name || 'Bán cho người tiêu dùng';
+                const folded = buyerName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+                const isIntermediary = Boolean((r as any).hasIntermediaryBuyer) || /\b(?:vi\s+)?momo\b|dich\s+vu\s+di\s+dong\s+truc\s+tuyen|\bshopeepay\b|\bzalopay\b|cong\s+ty\s+(?:co\s+phan\s+)?zion\b|\bvnpay\b|\bpayoo\b|\bthesieure\b|\bgachthe1s\b/i.test(folded);
+                const isNonDefault = !isIntermediary && Boolean(buyerName.trim()) && folded !== 'ban cho nguoi tieu dung' && !r.buyer?.taxCode;
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <div style={{ color: isIntermediary ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>{buyerName}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                      MST: {r.buyer?.taxCode || 'Không có'}
+                      {r.buyer?.internalUsername ? ` · Đối soát: ${r.buyer.internalUsername}` : ''}
+                    </div>
+                    {isIntermediary && <div><Tag color="error">Cảnh báo đỏ · Trung gian thanh toán</Tag></div>}
+                    {isNonDefault && <div><Tag color="warning">Người mua khác mặc định</Tag></div>}
                   </div>
-                </div>
-              ),
+                );
+              },
             },
             {
               title: 'Hàng hóa và GTGT',
@@ -877,7 +896,7 @@ export const SyncedEInvoiceQueue: React.FC<{
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 14, marginTop: 14 }}>
             <Form.Item name="itemName" label="Tên hàng hóa, dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa, dịch vụ' }]} style={{ marginBottom: 0 }}>
-              <Input placeholder="Dịch vụ công nghệ thông tin" />
+              <Input placeholder="Nhập tên sản phẩm hoặc dịch vụ thực tế" />
             </Form.Item>
             <Form.Item name="itemCode" label="Mã hàng" style={{ marginBottom: 0 }}>
               <Input placeholder="DV01" />

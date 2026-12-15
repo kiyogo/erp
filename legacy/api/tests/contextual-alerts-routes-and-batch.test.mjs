@@ -8,6 +8,12 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { getFreePort } from './helpers/ephemeral-postgres.mjs';
+import {
+  DEFAULT_CONSUMER_BUYER_NAME,
+  detectPaymentIntermediaryBuyer,
+  isCustomNonDefaultBuyerName,
+  renderInvoiceTemplate,
+} from '../invoiceComplianceRules.mjs';
 
 const apiDir = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = path.resolve(apiDir, '../..');
@@ -241,4 +247,203 @@ test('Deep business checks detect pending/duplicate cash vouchers and batch sele
 
   const list2 = await apiJson('/alerts?status=open', { token });
   assert.ok(!list2.data.alerts.some((a) => a.alertCode === 'CASH_VOUCHER_PENDING_APPROVAL'));
+});
+
+test('Invoice compliance rules detect all payment intermediaries and render {{...}} API templates cleanly', () => {
+  for (const badName of [
+    'Ví MoMo',
+    'CONG TY CO PHAN DICH VU DI DONG TRUC TUYEN',
+    'CONG TY CO PHAN SHOPEEPAY',
+    'CONG TY CO PHAN ZION',
+    'ZaloPay',
+    'VNPay',
+    'TheSieuRe',
+  ]) {
+    const det = detectPaymentIntermediaryBuyer(badName);
+    assert.ok(det.isIntermediary, `Expected intermediary match for "${badName}"`);
+  }
+  assert.equal(detectPaymentIntermediaryBuyer(DEFAULT_CONSUMER_BUYER_NAME).isIntermediary, false);
+  assert.equal(detectPaymentIntermediaryBuyer('Công ty TNHH Công nghệ An Phát').isIntermediary, false);
+  assert.equal(isCustomNonDefaultBuyerName(DEFAULT_CONSUMER_BUYER_NAME), false);
+  assert.equal(isCustomNonDefaultBuyerName('{{buyer_name}}'), false);
+  assert.equal(isCustomNonDefaultBuyerName('Nguyen Van A'), true);
+  assert.equal(
+    renderInvoiceTemplate('{{buyer_name}}', { buyer_name: 'Trần Văn B' }),
+    'Trần Văn B',
+  );
+  assert.equal(
+    renderInvoiceTemplate('{{product_name}} - {{order_code}}', { product_name: 'Gói Cloud', order_code: 'ORD-01' }),
+    'Gói Cloud - ORD-01',
+  );
+  assert.equal(renderInvoiceTemplate('{{buyer_name}}', {}), '');
+});
+
+test('EINVOICE_PAYMENT_INTERMEDIARY_BUYER raises RED alert and pre-issue check flags Ví MoMo / Zion buyers', async () => {
+  const now = new Date().toISOString();
+  const invDraftId = randomUUID();
+  const invIssuedId = randomUUID();
+
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_einvoices (
+      id, app_code, reference_code, invoice_number, cqt_code, status, subtotal_amount, vat_rate, vat_amount, total_amount,
+      buyer_json, items_json, issued_date, created_at, updated_at
+    ) VALUES (?, 'TESTAPP', 'REF-MOMO-DRAFT', '', '', 'draft', 10000, 10, 1000, 11000, ?, ?, '2026-12-16', ?, ?)
+  `).run(
+    invDraftId,
+    JSON.stringify({ type: 'individual', name: 'Ví MoMo', taxCode: '' }),
+    JSON.stringify([{ item_code: 'SP1', item_name: 'Gói dịch vụ máy chủ', unit: 'Lần', quantity: 1, unit_price: 10000, tax_rate: 10 }]),
+    now,
+    now,
+  );
+
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_einvoices (
+      id, app_code, reference_code, invoice_number, cqt_code, status, subtotal_amount, vat_rate, vat_amount, total_amount,
+      buyer_json, items_json, issued_date, created_at, updated_at
+    ) VALUES (?, 'TESTAPP', 'REF-ZION-ISSUED', '1599', 'CQT-TEST-1599', 'issued', 20000, 10, 2000, 22000, ?, ?, '2026-12-16', ?, ?)
+  `).run(
+    invIssuedId,
+    JSON.stringify({ type: 'individual', name: 'CONG TY CO PHAN ZION', taxCode: '' }),
+    JSON.stringify([{ item_code: 'SP1', item_name: 'Gói dịch vụ máy chủ', unit: 'Lần', quantity: 1, unit_price: 20000, tax_rate: 10 }]),
+    now,
+    now,
+  );
+
+  const evalRes = await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  assert.equal(evalRes.status, 200);
+  const alertsRes = await apiJson('/alerts?status=open', { token });
+  const redAlert = alertsRes.data.alerts.find((a) => a.alertCode === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER');
+  assert.ok(redAlert, 'Expected RED alert EINVOICE_PAYMENT_INTERMEDIARY_BUYER');
+  assert.equal(redAlert.severity, 'error', 'Intermediary buyer alert must have RED severity=error');
+
+  const prefillRes = await apiJson(`/alerts/${encodeURIComponent(redAlert.id)}/prefill`, { token });
+  assert.equal(prefillRes.status, 200);
+  assert.ok(prefillRes.data.affectedItems.length >= 2, 'Prefill must list both Ví MoMo draft and Zion issued invoice');
+
+  const preCheck = await apiJson('/tax-hub/einvoices/pre-issue-check', {
+    method: 'POST',
+    token,
+    body: { ids: [invDraftId] },
+  });
+  assert.equal(preCheck.status, 200);
+  assert.equal(preCheck.data.intermediaryBuyerCount, 1);
+  assert.equal(preCheck.data.requiresConfirmation, true);
+
+  const unifiedRes = await apiJson('/tax-hub/einvoices/unified?legalStatus=intermediary_buyer', { token });
+  assert.equal(unifiedRes.status, 200);
+  assert.ok(unifiedRes.data.warningSummary.intermediaryBuyerDraftCount >= 1);
+  assert.ok(unifiedRes.data.warningSummary.intermediaryBuyerIssuedCount >= 1);
+  assert.ok(unifiedRes.data.data.some((row) => row.referenceCode === 'REF-MOMO-DRAFT' && row.hasIntermediaryBuyer === true));
+
+  const fixRes = await apiJson(`/alerts/${encodeURIComponent(redAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'fix_einvoice_buyer_name',
+      values: { buyerName: DEFAULT_CONSUMER_BUYER_NAME },
+      selectedItemIds: [invDraftId],
+    },
+  });
+  assert.equal(fixRes.status, 200);
+  const afterRow = sqliteConn.prepare('SELECT buyer_json FROM tax_hub_einvoices WHERE id = ?').get(invDraftId);
+  assert.equal(JSON.parse(afterRow.buyer_json).name, DEFAULT_CONSUMER_BUYER_NAME);
+});
+
+test('Shop sources block intermediary buyers and support multi-product CRUD with product images', async () => {
+  const badShop = await apiJson('/shop-sources', {
+    method: 'POST',
+    token,
+    body: {
+      code: 'BADSHOP',
+      name: 'Shop sai người mua',
+      defaultBuyerName: 'Ví MoMo',
+      defaultItemName: 'Gói sản phẩm A',
+    },
+  });
+  assert.equal(badShop.status, 422, 'Creating a revenue source with intermediary buyer name must be rejected');
+
+  const createShop = await apiJson('/shop-sources', {
+    method: 'POST',
+    token,
+    body: {
+      code: 'WEBMAIN',
+      name: 'Website bán hàng chính',
+      defaultBuyerName: DEFAULT_CONSUMER_BUYER_NAME,
+      buyerNameTemplate: '{{buyer_name}}',
+      itemNameTemplate: '{{product_name}}',
+      defaultItemName: 'Gói Cloud Cơ Bản',
+      defaultItemCode: 'CLD-01',
+      defaultUnit: 'Gói',
+      defaultVatRate: 10,
+    },
+  });
+  assert.equal(createShop.status, 201);
+  const shopId = createShop.data.shop.id;
+  assert.equal(createShop.data.shop.defaultBuyerName, DEFAULT_CONSUMER_BUYER_NAME);
+  assert.equal(createShop.data.shop.buyerNameTemplate, '{{buyer_name}}');
+
+  const sampleImg = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const createProd1 = await apiJson(`/shop-sources/${encodeURIComponent(shopId)}/products`, {
+    method: 'POST',
+    token,
+    body: {
+      code: 'PRD-01',
+      name: 'Máy chủ đám mây Pro',
+      unit: 'Tháng',
+      unitPrice: 250000,
+      vatRate: 10,
+      imageUrl: sampleImg,
+      apiSku: 'cloud-pro',
+      isDefault: true,
+    },
+  });
+  assert.equal(createProd1.status, 201);
+  const prod1Id = createProd1.data.product.id;
+  assert.equal(createProd1.data.product.imageUrl, sampleImg);
+  assert.equal(createProd1.data.product.isDefault, true);
+
+  const createProd2 = await apiJson(`/shop-sources/${encodeURIComponent(shopId)}/products`, {
+    method: 'POST',
+    token,
+    body: {
+      code: 'PRD-02',
+      name: 'Tên miền .vn',
+      unit: 'Năm',
+      unitPrice: 550000,
+      vatRate: 10,
+      imageUrl: 'https://example.com/domain.png',
+      apiSku: 'domain-vn',
+      isDefault: false,
+    },
+  });
+  assert.equal(createProd2.status, 201);
+
+  const listProds = await apiJson(`/shop-sources/${encodeURIComponent(shopId)}/products`, { token });
+  assert.equal(listProds.status, 200);
+  assert.equal(listProds.data.products.length, 3, '1 auto-seeded default product + 2 newly created products = 3');
+  assert.equal(listProds.data.shop.defaultItemName, 'Máy chủ đám mây Pro');
+
+  const updateProd2 = await apiJson(`/shop-sources/${encodeURIComponent(shopId)}/products/${encodeURIComponent(createProd2.data.product.id)}`, {
+    method: 'PUT',
+    token,
+    body: {
+      name: 'Tên miền .vn cao cấp',
+      unitPrice: 600000,
+    },
+  });
+  assert.equal(updateProd2.status, 200);
+  assert.equal(updateProd2.data.product.name, 'Tên miền .vn cao cấp');
+
+  const delProd1 = await apiJson(`/shop-sources/${encodeURIComponent(shopId)}/products/${encodeURIComponent(prod1Id)}`, {
+    method: 'DELETE',
+    token,
+  });
+  assert.equal(delProd1.status, 200);
+
+  const listAfterDel = await apiJson(`/shop-sources/${encodeURIComponent(shopId)}/products`, { token });
+  assert.equal(listAfterDel.data.products.length, 2);
+
+  const shopsList = await apiJson('/shop-sources', { token });
+  const refreshedShop = shopsList.data.shops.find((s) => s.id === shopId);
+  assert.equal(refreshedShop.productCount, 2);
 });

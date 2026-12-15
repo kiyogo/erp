@@ -2589,6 +2589,8 @@ export interface TaxHubPreIssueCheckResponse {
   totalCandidates: number;
   genericItemCount: number;
   vatMismatchCount: number;
+  intermediaryBuyerCount?: number;
+  nonDefaultBuyerCount?: number;
   requiresConfirmation: boolean;
   dominantSpecificItem: TaxHubEInvoiceItemSuggestion | null;
   suggestions: TaxHubEInvoiceItemSuggestion[];
@@ -2601,6 +2603,9 @@ export interface TaxHubPreIssueCheckResponse {
     issuedDate: string;
     totalAmount: number;
     buyerName: string;
+    hasIntermediaryBuyer?: boolean;
+    intermediaryProvider?: string;
+    hasNonDefaultBuyerName?: boolean;
     primaryItemName: string;
     primaryItemCode: string;
     primaryUnit: string;
@@ -2789,7 +2794,7 @@ export const taxHubApi = {
     api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/sync`, {}, { timeout: 60000 }),
   batchSyncEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
     api.post<{ totalProcessed: number; updatedCount: number; confirmedCqtCount: number; failedCount: number; results: any[] }>('/tax-hub/einvoices/batch-sync', payload, { timeout: 600000 }),
-  batchReplaceEInvoices: (payload: { ids: string[]; reason?: string; targetVatRate?: number | null; itemName?: string; itemCode?: string; unit?: string }) =>
+  batchReplaceEInvoices: (payload: { ids: string[]; reason?: string; targetVatRate?: number | null; itemName?: string; itemCode?: string; unit?: string; resetBuyerToConsumer?: boolean; buyer?: Record<string, unknown> }) =>
     api.post<{ totalProcessed: number; replacedCount: number; failedCount: number; skippedCount: number; results: any[] }>('/tax-hub/einvoices/batch-replace', payload, { timeout: 600000 }),
   getEInvoiceSyncProgress: () =>
     api.get<{ active: boolean; taskType: string; label: string; total: number; processed: number; succeeded: number; failed: number; skipped: number; pendingCqtCount: number; elapsedSec: number; ratePerSec: number; etaSec: number; lastError: string; startedAt: string; finishedAt: string; syncSchedule?: TaxHubEInvoiceSyncSchedule }>('/tax-hub/einvoices/sync-progress'),
@@ -2819,7 +2824,7 @@ export const taxHubApi = {
   replaceEInvoice: (
     id: string,
     reason: string,
-    extra?: { itemName?: string; itemCode?: string; unit?: string; targetVatRate?: number | null; buyer?: Record<string, unknown> },
+    extra?: { itemName?: string; itemCode?: string; unit?: string; targetVatRate?: number | null; buyer?: Record<string, unknown>; resetBuyerToConsumer?: boolean },
   ) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/replace`, { reason, ...(extra || {}) }),
   listApps: () => api.get<{ data: TaxHubApp[]; availableScopes: string[] }>('/tax-hub/apps'),
   createApp: (payload: { appCode: string; name: string; scopes: string[]; webhookUrl?: string; defaultServiceCode?: string }) =>
@@ -3123,10 +3128,38 @@ export interface ShopSourceRecord {
   defaultItemCode?: string;
   defaultUnit?: string;
   defaultVatRate?: number;
+  defaultBuyerName?: string;
+  defaultBuyerTaxCode?: string;
+  defaultBuyerAddress?: string;
+  defaultBuyerEmail?: string;
+  buyerNameTemplate?: string;
+  itemNameTemplate?: string;
+  buyerIsCustom?: boolean;
+  buyerIsIntermediary?: boolean;
+  buyerIntermediaryProvider?: string;
+  productCount?: number;
   taxMode: string;
   allowedUserIds: string[];
   status: 'active' | 'inactive';
   notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopSourceProductRecord {
+  id: string;
+  shopId: string;
+  code: string;
+  name: string;
+  unit: string;
+  unitPrice: number;
+  vatRate: number;
+  imageUrl: string;
+  description: string;
+  apiSku: string;
+  isDefault: boolean;
+  status: 'active' | 'inactive';
+  createdBy?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -3161,6 +3194,16 @@ export const shopSourcesApi = {
     api.delete<{ deleted: boolean }>(`/shop-sources/${encodeURIComponent(id)}`),
   bulkAssign: (shopId: string, payload: { cashIds?: string[]; bankTxIds?: string[]; einvoiceIds?: string[]; overwrite?: boolean }) =>
     api.post<{ shopId: string; updatedCash: number; updatedBank: number; updatedEinv: number }>(`/shop-sources/${encodeURIComponent(shopId)}/bulk-assign`, payload),
+  listProducts: (shopId: string) =>
+    api.get<{ shop: ShopSourceRecord; products: ShopSourceProductRecord[] }>(`/shop-sources/${encodeURIComponent(shopId)}/products`),
+  listAllProducts: (shopId?: string) =>
+    api.get<{ products: ShopSourceProductRecord[] }>('/shop-sources/products', { params: shopId ? { shopId } : undefined }),
+  createProduct: (shopId: string, payload: Partial<ShopSourceProductRecord>) =>
+    api.post<{ product: ShopSourceProductRecord }>(`/shop-sources/${encodeURIComponent(shopId)}/products`, payload),
+  updateProduct: (shopId: string, productId: string, payload: Partial<ShopSourceProductRecord>) =>
+    api.put<{ product: ShopSourceProductRecord }>(`/shop-sources/${encodeURIComponent(shopId)}/products/${encodeURIComponent(productId)}`, payload),
+  deleteProduct: (shopId: string, productId: string) =>
+    api.delete<{ deleted: boolean }>(`/shop-sources/${encodeURIComponent(shopId)}/products/${encodeURIComponent(productId)}`),
 };
 
 export interface AiProviderSpec {

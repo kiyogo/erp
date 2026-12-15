@@ -140,6 +140,45 @@ const MODULE_LABELS: Record<string, string> = {
   system: 'Hệ thống và Pháp nhân',
 };
 
+const SEVERITY_STYLE: Record<string, { bg: string; border: string; accent: string; titleColor: string; descColor: string; tagColor: string; tagLabel: string }> = {
+  blocker: {
+    bg: '#FEE2E2',
+    border: '#FCA5A5',
+    accent: '#B91C1C',
+    titleColor: '#7F1D1D',
+    descColor: '#991B1B',
+    tagColor: 'error',
+    tagLabel: 'Chặn thao tác',
+  },
+  error: {
+    bg: '#FEF2F2',
+    border: '#FECACA',
+    accent: '#DC2626',
+    titleColor: '#991B1B',
+    descColor: '#7F1D1D',
+    tagColor: 'error',
+    tagLabel: 'Cảnh báo đỏ',
+  },
+  warning: {
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+    accent: '#D97706',
+    titleColor: '#92400E',
+    descColor: '#78350F',
+    tagColor: 'warning',
+    tagLabel: 'Cảnh báo',
+  },
+  info: {
+    bg: '#EFF6FF',
+    border: '#BFDBFE',
+    accent: '#2563EB',
+    titleColor: '#1E40AF',
+    descColor: '#1E3A8A',
+    tagColor: 'processing',
+    tagLabel: 'Lưu ý',
+  },
+};
+
 const MAX_COLLAPSED_BANNER_ROWS = 4;
 
 export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
@@ -284,38 +323,35 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     ? groupedOpenAlerts
     : groupedOpenAlerts.slice(0, MAX_COLLAPSED_BANNER_ROWS);
   const hiddenGroupCount = Math.max(0, groupedOpenAlerts.length - visibleGroups.length);
-  const hasCritical = groupedOpenAlerts.some((g) => g.highestSeverity === 'error' || g.highestSeverity === 'blocker');
+  const redGroupCount = groupedOpenAlerts.filter((g) => g.highestSeverity === 'error' || g.highestSeverity === 'blocker').length;
+  const amberGroupCount = groupedOpenAlerts.filter((g) => g.highestSeverity === 'warning').length;
+  const blueGroupCount = groupedOpenAlerts.filter((g) => g.highestSeverity === 'info').length;
 
   const renderSeverityIcon = (sev: string) => {
-    if (sev === 'error' || sev === 'blocker') {
+    if (sev === 'blocker') {
+      return <ExclamationCircleOutlined style={{ color: '#B91C1C', fontSize: 15, flexShrink: 0 }} />;
+    }
+    if (sev === 'error') {
       return <ExclamationCircleOutlined style={{ color: '#DC2626', fontSize: 15, flexShrink: 0 }} />;
     }
     if (sev === 'warning') {
       return <WarningOutlined style={{ color: '#D97706', fontSize: 15, flexShrink: 0 }} />;
     }
-    return <InfoCircleOutlined style={{ color: '#0284C7', fontSize: 15, flexShrink: 0 }} />;
+    return <InfoCircleOutlined style={{ color: '#2563EB', fontSize: 15, flexShrink: 0 }} />;
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {totalOpenGroups > 0 ? (
-        <div
-          style={{
-            border: `1px solid ${hasCritical ? '#FECACA' : '#FDE68A'}`,
-            background: hasCritical ? '#FEF2F2' : '#FFFBEB',
-            borderRadius: 8,
-            padding: '10px 14px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {renderSeverityIcon(hasCritical ? 'error' : 'warning')}
-              <span style={{ fontSize: 14, color: hasCritical ? '#991B1B' : '#92400E', textDecoration: 'none' }}>
-                {title || `Phát hiện ${totalOpenGroups} nhóm cảnh báo nghiệp vụ (${totalOpenRaw} mục cần xử lý)`}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', textDecoration: 'none' }}>
+                {title || `Cảnh báo nghiệp vụ (${totalOpenGroups} nhóm · ${totalOpenRaw} mục)`}
               </span>
+              {redGroupCount > 0 && <Tag color="error">Nghiêm trọng: {redGroupCount}</Tag>}
+              {amberGroupCount > 0 && <Tag color="warning">Cảnh báo: {amberGroupCount}</Tag>}
+              {blueGroupCount > 0 && <Tag color="processing">Lưu ý: {blueGroupCount}</Tag>}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               {groupedOpenAlerts.length > MAX_COLLAPSED_BANNER_ROWS && (
@@ -335,7 +371,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {visibleGroups.map((group) => {
               const al = group.representative;
-              const isErr = group.highestSeverity === 'error' || group.highestSeverity === 'blocker';
+              const palette = SEVERITY_STYLE[group.highestSeverity] || SEVERITY_STYLE.warning;
               return (
                 <div
                   key={group.alertCode}
@@ -345,10 +381,11 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                     alignItems: 'center',
                     gap: 10,
                     flexWrap: 'wrap',
-                    padding: '8px 10px',
+                    padding: '9px 12px',
                     borderRadius: 6,
-                    background: '#FFFFFF',
-                    border: `1px solid ${isErr ? '#FEE2E2' : '#FEF3C7'}`,
+                    background: palette.bg,
+                    border: `1px solid ${palette.border}`,
+                    borderLeft: `3px solid ${palette.accent}`,
                   }}
                 >
                   <div
@@ -357,7 +394,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                       minWidth: 260,
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 2,
+                      gap: 3,
                       cursor: 'pointer',
                       textDecoration: 'none',
                     }}
@@ -365,19 +402,18 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       {renderSeverityIcon(group.highestSeverity)}
+                      <Tag color={palette.tagColor}>{palette.tagLabel}</Tag>
                       {al.moduleKey && MODULE_LABELS[al.moduleKey] && (
-                        <Tag color={isErr ? 'error' : group.highestSeverity === 'warning' ? 'warning' : 'processing'}>
-                          {MODULE_LABELS[al.moduleKey]}
-                        </Tag>
+                        <Tag color="default">{MODULE_LABELS[al.moduleKey]}</Tag>
                       )}
                       {group.count > 1 && (
-                        <Tag color="default">{group.count} mục cùng loại</Tag>
+                        <Tag color={palette.tagColor}>{group.count} mục cùng loại</Tag>
                       )}
-                      <span style={{ fontSize: 13.5, color: '#0F172A', textDecoration: 'none' }}>
+                      <span style={{ fontSize: 13.5, color: palette.titleColor, textDecoration: 'none' }}>
                         {al.title}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12.5, color: '#64748B', paddingLeft: 21, textDecoration: 'none' }}>
+                    <div style={{ fontSize: 12.5, color: palette.descColor, paddingLeft: 21, textDecoration: 'none' }}>
                       {al.message}
                     </div>
                   </div>
@@ -386,7 +422,10 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                     <Button
                       type="primary"
                       icon={<FormOutlined />}
-                      style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                      style={{
+                        backgroundColor: group.highestSeverity === 'error' || group.highestSeverity === 'blocker' ? '#DC2626' : '#009688',
+                        borderColor: group.highestSeverity === 'error' || group.highestSeverity === 'blocker' ? '#DC2626' : '#009688',
+                      }}
                       onClick={() => setQuickResolveTarget(al)}
                     >
                       {al.actionLabel || 'Xử lý ngay'}

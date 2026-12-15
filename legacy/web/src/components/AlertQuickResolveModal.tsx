@@ -184,8 +184,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const handleSubmit = async (formVals: Record<string, any>) => {
     const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
     if (!resolvedId || !prefill) return;
-    if (prefill.dialogKind === 'navigate_generic_issued') {
-      openRouteTarget(prefill.route || '/admin/finance/e-invoice/list?status=generic_item');
+    if (prefill.dialogKind === 'navigate_generic_issued' || prefill.dialogKind === 'navigate_intermediary_issued') {
+      openRouteTarget(prefill.route || '/admin/finance/e-invoice/list?status=intermediary_buyer');
       return;
     }
     const effectiveSelectedIds = affectedItems.length > 1

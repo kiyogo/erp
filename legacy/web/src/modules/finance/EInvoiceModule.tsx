@@ -145,6 +145,44 @@ const blankInvoiceLine = (): EInvoiceLineDraft => ({
 
 const PAYMENT_METHOD_OPTIONS = ['Tiền mặt', 'Chuyển khoản', 'Tiền mặt hoặc chuyển khoản'].map(value => ({ value, label: value }));
 
+const DEFAULT_CONSUMER_BUYER_NAME = 'Bán cho người tiêu dùng';
+
+const INTERMEDIARY_BUYER_PATTERNS: Array<{ re: RegExp; provider: string }> = [
+  { re: /\b(?:vi\s+)?momo\b|dich\s+vu\s+di\s+dong\s+truc\s+tuyen|m_service|mservice/i, provider: 'Ví MoMo' },
+  { re: /\bshopeepay\b|\bairpay\b/i, provider: 'ShopeePay' },
+  { re: /\bzalopay\b|cong\s+ty\s+(?:co\s+phan\s+)?zion\b/i, provider: 'ZaloPay (Zion)' },
+  { re: /\bvnpay\b|giai\s+phap\s+thanh\s+toan\s+viet\s+nam/i, provider: 'VNPay' },
+  { re: /vnpt[\s-]*media|vnpt\s+pay|vnpt\s+money/i, provider: 'VNPT Money' },
+  { re: /viettel\s*(?:pay|money)/i, provider: 'Viettel Money' },
+  { re: /\bpayoo\b|vietunion|\bbaokim\b|\bnganluong\b|\bonepay\b|\b9pay\b|\bappotapay\b|\balepay\b|\bfoxpay\b|\bpay2s\b|\bsepay\b|\bnapas\b/i, provider: 'Cổng thanh toán trung gian' },
+  { re: /\bthesieure\b|\bgachthe1s\b|\bdoithe\b|\bnapthe\b/i, provider: 'Đơn vị gạch thẻ trung gian' },
+];
+
+const foldBuyerName = (raw: string) =>
+  String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+const detectIntermediaryBuyerClient = (raw: string): string | null => {
+  const folded = foldBuyerName(raw);
+  if (!folded) return null;
+  for (const p of INTERMEDIARY_BUYER_PATTERNS) {
+    if (p.re.test(folded)) return p.provider;
+  }
+  return null;
+};
+
+const isNonDefaultBuyerClient = (raw: string): boolean => {
+  const folded = foldBuyerName(raw);
+  if (!folded || /\{\{\s*[a-z0-9_]+\s*\}\}/i.test(raw)) return false;
+  return folded !== foldBuyerName(DEFAULT_CONSUMER_BUYER_NAME) && folded !== 'khach le khong lay hoa don';
+};
+
 const vietnamToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 function EInvoiceItemsEditor({
@@ -260,7 +298,10 @@ export const EInvoiceModule: React.FC = () => {
   const [syncedReasonItemName, setSyncedReasonItemName] = useState('');
   const [syncedReasonUnit, setSyncedReasonUnit] = useState('');
   const [syncedReasonVatRate, setSyncedReasonVatRate] = useState('');
+  const [syncedReasonResetBuyer, setSyncedReasonResetBuyer] = useState(true);
   const [editingSyncedDraft, setEditingSyncedDraft] = useState<TaxHubEInvoice | null>(null);
+  const [watchedSyncedBuyer, setWatchedSyncedBuyer] = useState('');
+  const [watchedBankBuyer, setWatchedBankBuyer] = useState(DEFAULT_CONSUMER_BUYER_NAME);
   const [inspectingLinkTarget, setInspectingLinkTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
   const [quickAlertCode, setQuickAlertCode] = useState<string | null>(null);
   const [syncedDraftForm] = Form.useForm();
@@ -268,6 +309,9 @@ export const EInvoiceModule: React.FC = () => {
   const [warningSummary, setWarningSummary] = useState<{
     draftGenericItemCount: number;
     issuedGenericItemCount: number;
+    intermediaryBuyerDraftCount?: number;
+    intermediaryBuyerIssuedCount?: number;
+    nonDefaultBuyerCount?: number;
     sepayDefaultIsGeneric: boolean;
     sepayDefaultItemName: string;
     revenueSourcesCount?: number;
@@ -277,6 +321,9 @@ export const EInvoiceModule: React.FC = () => {
   }>({
     draftGenericItemCount: 0,
     issuedGenericItemCount: 0,
+    intermediaryBuyerDraftCount: 0,
+    intermediaryBuyerIssuedCount: 0,
+    nonDefaultBuyerCount: 0,
     sepayDefaultIsGeneric: false,
     sepayDefaultItemName: '',
     dominantSpecificItem: null,
@@ -300,6 +347,7 @@ export const EInvoiceModule: React.FC = () => {
   const [batchReplaceUnit, setBatchReplaceUnit] = useState('');
   const [batchReplaceVatRate, setBatchReplaceVatRate] = useState<string>('10');
   const [batchReplaceReason, setBatchReplaceReason] = useState('');
+  const [batchReplaceResetBuyer, setBatchReplaceResetBuyer] = useState(true);
   const [liveJob, setLiveJob] = useState<{
     active: boolean;
     taskType: string;
@@ -846,6 +894,9 @@ export const EInvoiceModule: React.FC = () => {
     primaryUnit: string;
     primaryVatRate: number;
     hasGenericItemName: boolean;
+    hasIntermediaryBuyer: boolean;
+    intermediaryProvider: string;
+    hasNonDefaultBuyerName: boolean;
     itemWarnings: Array<{ code: string; severity: string; message: string }>;
     amount: number;
     date: string;
@@ -919,6 +970,9 @@ export const EInvoiceModule: React.FC = () => {
     primaryUnit: String(inv.primaryUnit || inv.items?.[0]?.unit || inv.internal?.items?.[0]?.unit || ''),
     primaryVatRate: Number(inv.primaryVatRate ?? inv.items?.[0]?.tax_rate ?? inv.vatRate ?? 0),
     hasGenericItemName: Boolean(inv.hasGenericItemName),
+    hasIntermediaryBuyer: Boolean(inv.hasIntermediaryBuyer || detectIntermediaryBuyerClient(inv.buyer?.name || inv.internal?.buyerName || '')),
+    intermediaryProvider: String(inv.intermediaryProvider || detectIntermediaryBuyerClient(inv.buyer?.name || inv.internal?.buyerName || '') || ''),
+    hasNonDefaultBuyerName: Boolean(inv.hasNonDefaultBuyerName || isNonDefaultBuyerClient(inv.buyer?.name || inv.internal?.buyerName || '')),
     itemWarnings: Array.isArray(inv.itemWarnings) ? inv.itemWarnings : [],
     amount: Number(inv.totalAmount || 0),
     date: String(inv.issuedDate || inv.createdAt || '').slice(0, 10),
@@ -987,13 +1041,14 @@ export const EInvoiceModule: React.FC = () => {
       : 10;
     bankIssueForm.setFieldsValue({
       buyerType: 'individual',
-      buyerName: 'Bán cho người tiêu dùng',
-      itemName: sepayCfg?.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin',
-      unit: sepayCfg?.einvoiceDefaultUnit || 'Lần',
+      buyerName: DEFAULT_CONSUMER_BUYER_NAME,
+      itemName: sepayCfg?.einvoiceDefaultItemName || warningSummary.dominantSpecificItem?.itemName || '',
+      unit: sepayCfg?.einvoiceDefaultUnit || warningSummary.dominantSpecificItem?.unit || 'Lần',
       vatRate: defaultVat,
       templateCode: sepayCfg?.einvoiceTemplateCode || '1',
       invoiceSeries: sepayCfg?.einvoiceSeries || 'C26TKN',
     });
+    setWatchedBankBuyer(DEFAULT_CONSUMER_BUYER_NAME);
     setSelectedBankTxId('');
     setSelectedBankCandidateCache(null);
     setBankCandidatesSearch('');
@@ -1127,7 +1182,7 @@ export const EInvoiceModule: React.FC = () => {
           email: String(values.buyerEmail || '').trim(),
           phone: String(values.buyerPhone || '').trim(),
         },
-        itemName: String(values.itemName || 'Dịch vụ công nghệ thông tin').trim(),
+        itemName: String(values.itemName || '').trim(),
         unit: String(values.unit || 'Lần').trim(),
         vatRate: Number(values.vatRate ?? 10),
         templateCode: String(values.templateCode || sepayCfg?.einvoiceTemplateCode || '1').trim(),
@@ -1142,24 +1197,27 @@ export const EInvoiceModule: React.FC = () => {
     } catch (err: any) {
       const respData = err?.response?.data;
       if (respData?.requiresConfirmation) {
+        const isIntermediaryWarn = respData?.warningCode === 'INTERMEDIARY_BUYER_NAME';
         Modal.confirm({
-          title: 'Cảnh báo tên hàng hóa trước khi phát hành CQT',
-          content: respData.message || 'Tên hàng hóa đang là giá trị chung chung mặc định. Hãy quay lại sửa đúng tên hàng hóa, dịch vụ thực tế hoặc xác nhận nếu bạn chắc chắn muốn xuất.',
-          okText: 'Vẫn xuất với tên này',
-          cancelText: 'Quay lại sửa tên hàng hóa',
+          title: isIntermediaryWarn
+            ? 'Cảnh báo đỏ: Tên người mua đang là ví điện tử / trung gian thanh toán'
+            : 'Cảnh báo thông tin người mua và hàng hóa trước khi phát hành CQT',
+          content: respData.message || 'Phát hiện thông tin người mua hoặc hàng hóa cần kiểm tra lại trước khi phát hành CQT.',
+          okText: isIntermediaryWarn ? 'Vẫn xuất (tự chịu trách nhiệm)' : 'Vẫn xuất với thông tin này',
+          cancelText: 'Quay lại sửa lại cho đúng',
           onOk: async () => {
             try {
               const { data: res2 } = await taxHubApi.createEInvoiceFromBank({
                 bankTxId: selectedBankCandidate.bankTxId,
                 buyer: {
                   type: values.buyerType === 'organization' ? 'organization' : 'individual',
-                  name: String(values.buyerName || 'Bán cho người tiêu dùng').trim(),
+                  name: String(values.buyerName || DEFAULT_CONSUMER_BUYER_NAME).trim(),
                   taxCode: String(values.buyerTaxCode || '').trim(),
                   address: String(values.buyerAddress || '').trim(),
                   email: String(values.buyerEmail || '').trim(),
                   phone: String(values.buyerPhone || '').trim(),
                 },
-                itemName: String(values.itemName || 'Dịch vụ công nghệ thông tin').trim(),
+                itemName: String(values.itemName || '').trim(),
                 unit: String(values.unit || 'Lần').trim(),
                 vatRate: Number(values.vatRate ?? 10),
                 templateCode: String(values.templateCode || sepayCfg?.einvoiceTemplateCode || '1').trim(),
@@ -1322,8 +1380,9 @@ export const EInvoiceModule: React.FC = () => {
     setBatchReplaceItemName(dom?.itemName || '');
     setBatchReplaceItemCode(dom?.itemCode || '');
     setBatchReplaceUnit(dom?.unit || '');
-    setBatchReplaceVatRate(dom ? String(dom.vatRate) : '8');
-    setBatchReplaceReason('Thay thế hóa đơn do cập nhật đúng tên hàng hóa, dịch vụ và thuế suất GTGT theo quy định');
+    setBatchReplaceVatRate(dom ? String(dom.vatRate) : '10');
+    setBatchReplaceResetBuyer(true);
+    setBatchReplaceReason('Thay thế hóa đơn do cập nhật đúng tên người mua, hàng hóa, dịch vụ và thuế suất GTGT theo quy định');
     setBatchReplaceModalOpen(true);
   };
 
@@ -1340,6 +1399,7 @@ export const EInvoiceModule: React.FC = () => {
         ids: batchReplaceTargetIds,
         reason: batchReplaceReason.trim(),
         targetVatRate: Number(batchReplaceVatRate),
+        resetBuyerToConsumer: batchReplaceResetBuyer,
         ...(batchReplaceItemName.trim() ? { itemName: batchReplaceItemName.trim() } : {}),
         ...(batchReplaceItemCode.trim() ? { itemCode: batchReplaceItemCode.trim() } : {}),
         ...(batchReplaceUnit.trim() ? { unit: batchReplaceUnit.trim() } : {}),
@@ -1382,21 +1442,23 @@ export const EInvoiceModule: React.FC = () => {
 
   const openSyncedDraftEditor = (inv: TaxHubEInvoice) => {
     const firstItem: any = Array.isArray(inv.items) && inv.items.length > 0 ? inv.items[0] : {};
+    const initialBuyer = inv.buyer?.name || DEFAULT_CONSUMER_BUYER_NAME;
     syncedDraftForm.resetFields();
     syncedDraftForm.setFieldsValue({
       buyerType: inv.buyer?.type === 'organization' ? 'organization' : 'individual',
-      buyerName: inv.buyer?.name || 'Bán cho người tiêu dùng',
+      buyerName: initialBuyer,
       buyerTaxCode: inv.buyer?.taxCode || '',
       buyerAddress: inv.buyer?.address || '',
       buyerEmail: inv.buyer?.email || '',
       buyerPhone: inv.buyer?.phone || '',
-      itemCode: firstItem.item_code || firstItem.code || sepayCfg?.einvoiceDefaultItemCode || 'DV01',
-      itemName: firstItem.item_name || firstItem.name || sepayCfg?.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin',
+      itemCode: firstItem.item_code || firstItem.code || sepayCfg?.einvoiceDefaultItemCode || '',
+      itemName: firstItem.item_name || firstItem.name || sepayCfg?.einvoiceDefaultItemName || '',
       unit: firstItem.unit || sepayCfg?.einvoiceDefaultUnit || 'Lần',
-      vatRate: String(firstItem.tax_rate ?? inv.vatRate ?? 8),
+      vatRate: String(firstItem.tax_rate ?? inv.vatRate ?? 10),
       templateCode: inv.templateCode || sepayCfg?.einvoiceTemplateCode || '1',
       invoiceSeries: inv.invoiceSeries || sepayCfg?.einvoiceSeries || 'C26TKN',
     });
+    setWatchedSyncedBuyer(initialBuyer);
     setEditingSyncedDraft(inv);
   };
 
@@ -1407,16 +1469,16 @@ export const EInvoiceModule: React.FC = () => {
       await taxHubApi.updateSyncedEInvoice(editingSyncedDraft.id, {
         buyer: {
           type: values.buyerType === 'organization' ? 'organization' : 'individual',
-          name: String(values.buyerName || 'Bán cho người tiêu dùng').trim(),
+          name: String(values.buyerName || DEFAULT_CONSUMER_BUYER_NAME).trim(),
           taxCode: String(values.buyerTaxCode || '').trim(),
           address: String(values.buyerAddress || '').trim(),
           email: String(values.buyerEmail || '').trim(),
           phone: String(values.buyerPhone || '').trim(),
         },
-        itemCode: String(values.itemCode || 'DV01').trim(),
-        itemName: String(values.itemName || 'Dịch vụ công nghệ thông tin').trim(),
+        itemCode: String(values.itemCode || '').trim(),
+        itemName: String(values.itemName || '').trim(),
         unit: String(values.unit || 'Lần').trim(),
-        vatRate: Number(values.vatRate ?? 8),
+        vatRate: Number(values.vatRate ?? 10),
         templateCode: String(values.templateCode || '1').trim(),
         invoiceSeries: String(values.invoiceSeries || 'C26TKN').trim(),
       });
@@ -1443,6 +1505,7 @@ export const EInvoiceModule: React.FC = () => {
         ...(syncedReasonItemName.trim() ? { itemName: syncedReasonItemName.trim() } : {}),
         ...(syncedReasonUnit.trim() ? { unit: syncedReasonUnit.trim() } : {}),
         ...(syncedReasonVatRate !== '' ? { targetVatRate: Number(syncedReasonVatRate) } : {}),
+        ...(syncedReasonModal.action === 'replace' ? { resetBuyerToConsumer: syncedReasonResetBuyer } : {}),
       };
       if (syncedReasonModal.action === 'adjust') await taxHubApi.adjustEInvoice(syncedReasonModal.id, clean, extra);
       else await taxHubApi.replaceEInvoice(syncedReasonModal.id, clean, extra);
@@ -1899,17 +1962,75 @@ export const EInvoiceModule: React.FC = () => {
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <ContextualAlertBanner moduleKey="einvoices" />
-          {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0 || warningSummary.revenueSourcesCount === 0 || (warningSummary.revenueSourcesMissingItemCount || 0) > 0) && (
+          {((warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)) > 0 && (
             <Alert
-              type="warning"
+              type="error"
               showIcon
-              message="Cảnh báo Nguồn thu, tên hàng hóa và thuế suất trên hóa đơn điện tử"
+              message={`Cảnh báo đỏ: Phát hiện ${(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)} hóa đơn ghi tên người mua là Ví điện tử hoặc đơn vị trung gian thanh toán`}
               description={(
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div>
-                    {warningSummary.revenueSourcesCount === 0
-                      ? 'Chưa khai báo Nguồn thu nào nhưng hệ thống đã phát sinh hóa đơn điện tử. Mỗi Nguồn thu cần khai báo Tên hàng hóa, dịch vụ và thuế suất GTGT riêng. '
+                    {(warningSummary.intermediaryBuyerIssuedCount || 0) > 0
+                      ? `Có ${warningSummary.intermediaryBuyerIssuedCount} hóa đơn đã phát hành ghi tên người mua là Ví MoMo, ShopeePay, ZaloPay (Zion) hoặc đơn vị trung gian thanh toán cần lọc và thay thế về "Bán cho người tiêu dùng". `
                       : ''}
+                    {(warningSummary.intermediaryBuyerDraftCount || 0) > 0
+                      ? `Có ${warningSummary.intermediaryBuyerDraftCount} bản nháp ghi sai người mua cần chuẩn hóa trước khi gửi CQT.`
+                      : ''}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Button
+                      danger
+                      onClick={() => {
+                        setListSourceFilter('all');
+                        setLegalStatusFilter('intermediary_buyer');
+                        setSelectedUnifiedKeys([]);
+                        setUnifiedPage(1);
+                      }}
+                    >
+                      Lọc {(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)} hóa đơn sai người mua
+                    </Button>
+                    {(warningSummary.intermediaryBuyerDraftCount || 0) > 0 && (
+                      <Button onClick={() => openNormalizeDraftsModal()}>
+                        Chuẩn hóa bản nháp về Bán cho người tiêu dùng
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+            />
+          )}
+          {warningSummary.revenueSourcesCount === 0 && (
+            <Alert
+              type="error"
+              showIcon
+              message="Cảnh báo đỏ: Chưa khai báo Nguồn thu nhưng đã phát sinh hóa đơn điện tử"
+              description={(
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div>
+                    Mỗi Nguồn thu cần khai báo danh sách sản phẩm riêng, cấu hình người mua mặc định ("Bán cho người tiêu dùng") và biến mẫu API web ngoài dạng {"{{...}}"}.
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Button
+                      type="primary"
+                      icon={<PlusOutlined />}
+                      style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                      onClick={() => setQuickAlertCode('NO_REVENUE_SOURCE_CONFIGURED')}
+                    >
+                      Thêm Nguồn thu
+                    </Button>
+                  </div>
+                </div>
+              )}
+            />
+          )}
+          {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0 || (warningSummary.revenueSourcesMissingItemCount || 0) > 0) && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Cảnh báo tên hàng hóa mặc định và thuế suất trên hóa đơn điện tử"
+              description={(
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div>
                     {(warningSummary.revenueSourcesMissingItemCount || 0) > 0
                       ? `Có ${warningSummary.revenueSourcesMissingItemCount} Nguồn thu chưa khai báo Tên hàng hóa, dịch vụ. `
                       : ''}
@@ -1943,16 +2064,7 @@ export const EInvoiceModule: React.FC = () => {
                         Cập nhật tên hàng hóa bản nháp
                       </Button>
                     )}
-                    {warningSummary.revenueSourcesCount === 0 ? (
-                      <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                        onClick={() => setQuickAlertCode('NO_REVENUE_SOURCE_CONFIGURED')}
-                      >
-                        Thêm Nguồn thu
-                      </Button>
-                    ) : (warningSummary.revenueSourcesMissingItemCount || 0) > 0 ? (
+                    {(warningSummary.revenueSourcesMissingItemCount || 0) > 0 ? (
                       <Button
                         type="primary"
                         style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -1962,7 +2074,7 @@ export const EInvoiceModule: React.FC = () => {
                       </Button>
                     ) : (
                       <Button onClick={() => navigate('/admin/finance/cash/settings?tab=shops')}>
-                        Quản lý Nguồn thu
+                        Quản lý Nguồn thu và Sản phẩm
                       </Button>
                     )}
                   </div>
@@ -1990,6 +2102,12 @@ export const EInvoiceModule: React.FC = () => {
                 options={[
                   { value: 'all', label: 'Tất cả' },
                   { value: 'issued_all', label: 'Đã phát hành' },
+                  ...(((warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)) > 0
+                    ? [{ value: 'intermediary_buyer', label: `Sai người mua · Ví/Trung gian (${(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)})` }]
+                    : []),
+                  ...((warningSummary.nonDefaultBuyerCount || 0) > 0
+                    ? [{ value: 'non_default_buyer', label: `Người mua khác mặc định (${warningSummary.nonDefaultBuyerCount})` }]
+                    : []),
                   ...((warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount) > 0
                     ? [{ value: 'generic_item', label: `Tên mặc định (${warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount})` }]
                     : []),
@@ -2021,6 +2139,8 @@ export const EInvoiceModule: React.FC = () => {
                     onChange={(v: string) => { setLegalStatusFilter(v); setSelectedUnifiedKeys([]); setUnifiedPage(1); }}
                     options={[
                       { value: 'all', label: 'Tất cả trạng thái' },
+                      { value: 'intermediary_buyer', label: 'Sai người mua · Ví / Trung gian thanh toán' },
+                      { value: 'non_default_buyer', label: 'Người mua khác mặc định' },
                       { value: 'generic_item', label: 'Tên mặc định · cần kiểm tra' },
                       { value: 'issued_all', label: 'Đã phát hành / chờ CQT' },
                       { value: 'issued_with_cqt', label: 'Đã phát hành có mã CQT' },
@@ -2217,16 +2337,36 @@ export const EInvoiceModule: React.FC = () => {
                   {
                     title: 'Khách hàng và MST',
                     key: 'buyer',
-                    render: (_: unknown, row: UnifiedEInvoiceRow) => (
-                      <div>
-                        <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.buyerName}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                          MST: {row.buyerTaxCode || 'Không có'}
-                          {row.synced?.buyer?.internalUsername ? ` · Tài khoản đối soát: ${row.synced.buyer.internalUsername}` : ''}
-                          {row.links?.crmCustomerCode ? ` · CRM: ${row.links.crmCustomerCode}` : ''}
+                    render: (_: unknown, row: UnifiedEInvoiceRow) => {
+                      const isActive = !['replaced', 'cancelled', 'voided_draft'].includes(row.legalStatus || '')
+                        && !(row.links?.replacedByIds && row.links.replacedByIds.length > 0);
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <div style={{ color: row.hasIntermediaryBuyer && isActive ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>
+                            {row.buyerName}
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                            MST: {row.buyerTaxCode || 'Không có'}
+                            {row.synced?.buyer?.internalUsername ? ` · Tài khoản đối soát: ${row.synced.buyer.internalUsername}` : ''}
+                            {row.links?.crmCustomerCode ? ` · CRM: ${row.links.crmCustomerCode}` : ''}
+                          </div>
+                          {isActive && row.hasIntermediaryBuyer && (
+                            <div>
+                              <Tag color="error" title="Tên người mua đang ghi là ví điện tử hoặc đơn vị trung gian thanh toán">
+                                Cảnh báo đỏ · {row.intermediaryProvider || 'Trung gian thanh toán'}
+                              </Tag>
+                            </div>
+                          )}
+                          {isActive && !row.hasIntermediaryBuyer && row.hasNonDefaultBuyerName && !row.buyerTaxCode && (
+                            <div>
+                              <Tag color="warning" title='Tên người mua khác mặc định "Bán cho người tiêu dùng" và chưa có MST'>
+                                Người mua khác mặc định
+                              </Tag>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ),
+                      );
+                    },
                   },
                   {
                     title: 'Hàng hóa và thuế GTGT',
@@ -2396,6 +2536,7 @@ export const EInvoiceModule: React.FC = () => {
                                     setSyncedReasonItemName(String(first.item_name || first.name || ''));
                                     setSyncedReasonUnit(String(first.unit || ''));
                                     setSyncedReasonVatRate(String(first.tax_rate ?? inv.vatRate ?? ''));
+                                    setSyncedReasonResetBuyer(true);
                                     setSyncedReasonModal({ id: inv.id, referenceCode: inv.referenceCode, action: 'replace' });
                                   }}
                                 >
@@ -2492,12 +2633,18 @@ export const EInvoiceModule: React.FC = () => {
                   {
                     title: 'Khách hàng và MST',
                     key: 'buyer',
-                    render: (_: any, r: EInvoice) => (
-                      <div>
-                        <div style={{ color: 'var(--text-primary, #0F172A)' }}>{r.buyerName}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>MST: {r.buyerTaxCode || 'Chưa khai báo'}</div>
-                      </div>
-                    ),
+                    render: (_: any, r: EInvoice) => {
+                      const interProv = detectIntermediaryBuyerClient(r.buyerName || '');
+                      const nonDef = !interProv && isNonDefaultBuyerClient(r.buyerName || '') && !r.buyerTaxCode;
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <div style={{ color: interProv ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>{r.buyerName}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>MST: {r.buyerTaxCode || 'Chưa khai báo'}</div>
+                          {interProv && <div><Tag color="error">Cảnh báo đỏ · {interProv}</Tag></div>}
+                          {nonDef && <div><Tag color="warning">Người mua khác mặc định</Tag></div>}
+                        </div>
+                      );
+                    },
                   },
                   {
                     title: 'Tổng thanh toán',
@@ -2549,12 +2696,40 @@ export const EInvoiceModule: React.FC = () => {
         width={760}
       >
         <Form form={syncedDraftForm} layout="vertical" onFinish={submitSyncedDraftEditor} style={{ marginTop: 14 }}>
+          {(() => {
+            const interProv = detectIntermediaryBuyerClient(watchedSyncedBuyer);
+            if (interProv) {
+              return (
+                <div style={{ marginBottom: 14 }}>
+                  <Alert
+                    type="error"
+                    showIcon
+                    message={`Cảnh báo đỏ: Tên người mua đang là đơn vị trung gian thanh toán (${interProv})`}
+                    description='Hóa đơn bán lẻ phải ghi tên khách hàng thực tế hoặc để mặc định "Bán cho người tiêu dùng", tuyệt đối không ghi tên Ví MoMo, ShopeePay, ZaloPay (Zion)...'
+                  />
+                </div>
+              );
+            }
+            if (isNonDefaultBuyerClient(watchedSyncedBuyer)) {
+              return (
+                <div style={{ marginBottom: 14 }}>
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message='Lưu ý: Tên người mua đang khác mặc định "Bán cho người tiêu dùng"'
+                    description="Hãy kiểm tra chắc chắn đây là tên khách hàng hoặc doanh nghiệp thực tế có yêu cầu xuất hóa đơn đích danh."
+                  />
+                </div>
+              );
+            }
+            return null;
+          })()}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 14 }}>
             <Form.Item name="buyerType" label="Đối tượng mua" style={{ marginBottom: 0 }}>
               <Select options={[{ value: 'individual', label: 'Cá nhân / Người tiêu dùng' }, { value: 'organization', label: 'Doanh nghiệp / Tổ chức' }]} />
             </Form.Item>
             <Form.Item name="buyerName" label="Tên người mua / đơn vị" rules={[{ required: true, message: 'Nhập tên người mua' }]} style={{ marginBottom: 0 }}>
-              <Input placeholder="Bán cho người tiêu dùng" />
+              <Input placeholder="Bán cho người tiêu dùng" onChange={(e) => setWatchedSyncedBuyer(e.target.value)} />
             </Form.Item>
             <Form.Item name="buyerTaxCode" label="Mã số thuế" style={{ marginBottom: 0 }}>
               <Input placeholder="Mã số thuế nếu có" />
@@ -2573,7 +2748,7 @@ export const EInvoiceModule: React.FC = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 14, marginTop: 14 }}>
             <Form.Item name="itemName" label="Tên hàng hóa, dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa, dịch vụ' }]} style={{ marginBottom: 0 }}>
-              <Input placeholder="Dịch vụ công nghệ thông tin" />
+              <Input placeholder="Nhập tên sản phẩm hoặc dịch vụ thực tế" />
             </Form.Item>
             <Form.Item name="itemCode" label="Mã hàng" style={{ marginBottom: 0 }}>
               <Input placeholder="DV01" />
@@ -2631,13 +2806,23 @@ export const EInvoiceModule: React.FC = () => {
                   </Tag>
                 ))}
               </div>
+              {(preIssueCheck.intermediaryBuyerCount || 0) > 0 && (
+                <Alert
+                  type="error"
+                  showIcon
+                  message={`Cảnh báo đỏ: Phát hiện ${preIssueCheck.intermediaryBuyerCount}/${preIssueCheck.totalCandidates} hóa đơn ghi tên người mua là Ví điện tử / Trung gian thanh toán`}
+                  description='Tuyệt đối không phát hành hóa đơn ghi tên Ví MoMo, ShopeePay, ZaloPay (Zion) hoặc công ty trung gian thanh toán. Hãy bấm "Sửa tên hàng hóa và chuẩn hóa bản nháp" để đưa tên người mua về "Bán cho người tiêu dùng" trước khi gửi CQT.'
+                />
+              )}
               {preIssueCheck.warnings.length > 0 && (
                 <Alert
-                  type="warning"
+                  type={(preIssueCheck.intermediaryBuyerCount || 0) > 0 ? 'error' : 'warning'}
                   showIcon
                   message={preIssueCheck.genericItemCount > 0
-                    ? `Phát hiện ${preIssueCheck.genericItemCount}/${preIssueCheck.totalCandidates} hóa đơn đang dùng tên hàng hóa mặc định chung chung`
-                    : 'Phát hiện chênh lệch cần kiểm tra trước khi phát hành'}
+                    ? `Phát hiện ${preIssueCheck.genericItemCount}/${preIssueCheck.totalCandidates} hóa đơn chưa có tên hàng hóa cụ thể`
+                    : (preIssueCheck.nonDefaultBuyerCount || 0) > 0
+                      ? `Phát hiện ${preIssueCheck.nonDefaultBuyerCount}/${preIssueCheck.totalCandidates} hóa đơn có tên người mua khác mặc định "Bán cho người tiêu dùng"`
+                      : 'Phát hiện chênh lệch cần kiểm tra trước khi phát hành'}
                   description={(
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {preIssueCheck.warnings.map((w, idx) => (
@@ -2659,7 +2844,21 @@ export const EInvoiceModule: React.FC = () => {
                   pagination={false}
                   locale={{ emptyText: 'Không có bản nháp hợp lệ.' }}
                   columns={[
-                    { title: 'Mã tham chiếu', dataIndex: 'referenceCode', key: 'ref', width: 175 },
+                    { title: 'Mã tham chiếu', dataIndex: 'referenceCode', key: 'ref', width: 155 },
+                    {
+                      title: 'Người mua',
+                      key: 'buyer',
+                      width: 190,
+                      render: (_: any, c: any) => (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <span style={{ color: c.hasIntermediaryBuyer ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>
+                            {c.buyerName || DEFAULT_CONSUMER_BUYER_NAME}
+                          </span>
+                          {c.hasIntermediaryBuyer && <Tag color="error">Sai người mua · {c.intermediaryProvider || 'Trung gian'}</Tag>}
+                          {!c.hasIntermediaryBuyer && c.hasNonDefaultBuyerName && <Tag color="warning">Khác mặc định</Tag>}
+                        </div>
+                      ),
+                    },
                     {
                       title: 'Hàng hóa, dịch vụ',
                       key: 'item',
@@ -2674,14 +2873,14 @@ export const EInvoiceModule: React.FC = () => {
                       title: 'Thuế GTGT',
                       dataIndex: 'primaryVatRate',
                       key: 'vat',
-                      width: 90,
+                      width: 85,
                       render: (v: number) => `${v}%`,
                     },
                     {
                       title: 'Số tiền',
                       dataIndex: 'totalAmount',
                       key: 'amt',
-                      width: 120,
+                      width: 115,
                       render: (v: number) => `${Number(v || 0).toLocaleString('vi-VN')} ₫`,
                     },
                   ]}
@@ -2692,7 +2891,7 @@ export const EInvoiceModule: React.FC = () => {
                   checked={preIssueConfirmed}
                   onChange={(e: any) => setPreIssueConfirmed(Boolean(e?.target?.checked))}
                 >
-                  Tôi xác nhận đã kiểm tra đúng tên hàng hóa, dịch vụ và thuế suất GTGT trên các hóa đơn này
+                  Tôi xác nhận đã kiểm tra đúng tên người mua, tên hàng hóa dịch vụ và thuế suất GTGT trên các hóa đơn này
                 </Checkbox>
               )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -2770,7 +2969,7 @@ export const EInvoiceModule: React.FC = () => {
               <Input
                 value={normalizeItemCode}
                 onChange={(e: any) => setNormalizeItemCode(e.target.value)}
-                placeholder="CLOUD_KMC"
+                placeholder="DV1"
               />
             </div>
             <div>
@@ -2861,7 +3060,7 @@ export const EInvoiceModule: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Mã hàng</div>
-              <Input value={batchReplaceItemCode} onChange={(e: any) => setBatchReplaceItemCode(e.target.value)} placeholder="CLOUD_KMC" />
+              <Input value={batchReplaceItemCode} onChange={(e: any) => setBatchReplaceItemCode(e.target.value)} placeholder="DV1" />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Đơn vị tính</div>
@@ -2883,6 +3082,12 @@ export const EInvoiceModule: React.FC = () => {
               />
             </div>
           </div>
+          <Checkbox
+            checked={batchReplaceResetBuyer}
+            onChange={(e: any) => setBatchReplaceResetBuyer(Boolean(e?.target?.checked))}
+          >
+            Đặt lại tên người mua thành "Bán cho người tiêu dùng" (xóa tên Ví MoMo, ShopeePay, ZaloPay / Zion nếu hóa đơn gốc bị ghi sai)
+          </Checkbox>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button disabled={syncedBusy} onClick={() => setBatchReplaceModalOpen(false)}>Hủy</Button>
             <Button type="primary" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void submitBatchReplaceModal()}>
@@ -2948,6 +3153,14 @@ export const EInvoiceModule: React.FC = () => {
               />
             </div>
           </div>
+          {syncedReasonModal?.action === 'replace' && (
+            <Checkbox
+              checked={syncedReasonResetBuyer}
+              onChange={(e: any) => setSyncedReasonResetBuyer(Boolean(e?.target?.checked))}
+            >
+              Đặt lại tên người mua thành "Bán cho người tiêu dùng" trên hóa đơn thay thế
+            </Checkbox>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button disabled={syncedBusy} onClick={() => setSyncedReasonModal(null)}>Hủy</Button>
             <Button type="primary" loading={syncedBusy} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => void submitSyncedReason()}>Gửi nhà cung cấp</Button>
@@ -3100,6 +3313,34 @@ export const EInvoiceModule: React.FC = () => {
           )}
 
           <Form form={bankIssueForm} layout="vertical">
+            {(() => {
+              const interProv = detectIntermediaryBuyerClient(watchedBankBuyer);
+              if (interProv) {
+                return (
+                  <div style={{ marginBottom: 14 }}>
+                    <Alert
+                      type="error"
+                      showIcon
+                      message={`Cảnh báo đỏ: Không được dùng tên ví điện tử hoặc trung gian thanh toán (${interProv}) làm người mua`}
+                      description='Hãy đặt về "Bán cho người tiêu dùng" hoặc nhập đúng tên khách hàng thực tế.'
+                    />
+                  </div>
+                );
+              }
+              if (isNonDefaultBuyerClient(watchedBankBuyer)) {
+                return (
+                  <div style={{ marginBottom: 14 }}>
+                    <Alert
+                      type="warning"
+                      showIcon
+                      message='Cảnh báo: Tên người mua đang khác mặc định "Bán cho người tiêu dùng"'
+                      description="Hãy xác nhận đây là tên khách hàng hoặc đơn vị thực tế yêu cầu xuất hóa đơn đích danh."
+                    />
+                  </div>
+                );
+              }
+              return null;
+            })()}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 14 }}>
               <Form.Item name="buyerType" label="Đối tượng mua" style={{ marginBottom: 0 }}>
                 <Select
@@ -3110,7 +3351,7 @@ export const EInvoiceModule: React.FC = () => {
                 />
               </Form.Item>
               <Form.Item name="buyerName" label="Tên người mua / đơn vị" rules={[{ required: true, message: 'Nhập tên người mua' }]} style={{ marginBottom: 0 }}>
-                <Input placeholder="Bán cho người tiêu dùng" />
+                <Input placeholder="Bán cho người tiêu dùng" onChange={(e) => setWatchedBankBuyer(e.target.value)} />
               </Form.Item>
               <Form.Item name="buyerTaxCode" label="Mã số thuế" style={{ marginBottom: 0 }}>
                 <Input placeholder="Mã số thuế nếu có" />
@@ -3131,7 +3372,7 @@ export const EInvoiceModule: React.FC = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14, marginTop: 14 }}>
               <Form.Item name="itemName" label="Tên hàng hóa, dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa, dịch vụ' }]} style={{ marginBottom: 0 }}>
-                <Input placeholder="Dịch vụ công nghệ thông tin" />
+                <Input placeholder="Nhập tên sản phẩm hoặc dịch vụ thực tế" />
               </Form.Item>
               <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true, message: 'Nhập đơn vị tính' }]} style={{ marginBottom: 0 }}>
                 <Input placeholder="Lần" />

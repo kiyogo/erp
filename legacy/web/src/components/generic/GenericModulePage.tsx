@@ -89,6 +89,7 @@ import { InventoryModule } from '../../modules/finance/InventoryModule';
 import { InternalTransferModule } from '../../modules/finance/InternalTransferModule';
 import { SePayEInvoiceConfigPanel } from '../../modules/finance/SePayEInvoicePanel';
 import { CashSettingsModule } from '../../modules/finance/CashSettingsModule';
+import { ShopProductsPage } from '../../modules/finance/ShopProductsPage';
 
 // CRM submodules
 import { CRMModule, CRMOverviewModule } from '../../modules/crm/CRMModule';
@@ -404,6 +405,7 @@ const resolveGenericModuleView = ({
   if (p === '/finance/overview') return <FinanceOverviewModule />;
   if (p === '/finance/analysis') return <FinanceAnalysisModule />;
   if (p === '/finance/cash/flow') return <CashFlowModule />;
+  if (p === '/finance/cash/settings/products') return <ShopProductsPage />;
   if (p === '/finance/cash/settings') return <CashSettingsModule />;
   if (p === '/finance/cash-settings') return <Navigate to={`/admin/finance/cash/settings?tab=shops${location.hash || ''}`} replace />;
   if (p === '/finance/cash/settings-group') return <Navigate to={`/admin/finance/cash/settings${searchHash}`} replace />;
