@@ -1622,6 +1622,10 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
         name,
         channelType: vals.channelType || 'web',
         platform: safeTrim(vals.platform),
+        defaultItemName: safeTrim(vals.defaultItemName),
+        defaultItemCode: safeTrim(vals.defaultItemCode),
+        defaultUnit: safeTrim(vals.defaultUnit) || 'Lần',
+        defaultVatRate: vals.defaultVatRate !== undefined && vals.defaultVatRate !== '' ? Number(vals.defaultVatRate) : 10,
         defaultRevenueAccount: safeTrim(vals.defaultRevenueAccount) || '511',
       });
       const created = data.shop;
@@ -1671,7 +1675,7 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
               e.stopPropagation();
               createForm.resetFields();
               setSelectedOrgUnitName('');
-              createForm.setFieldsValue({ channelType: 'web', defaultRevenueAccount: '511' });
+              createForm.setFieldsValue({ channelType: 'web', defaultRevenueAccount: '511', defaultUnit: 'Lần', defaultVatRate: '10' });
               setCreateOpen(true);
             }}
           />
@@ -1725,6 +1729,27 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
             </Form.Item>
             <Form.Item name="platform" label="Nền tảng / Cổng">
               <Input placeholder="Web, Shopee, Game..." maxLength={80} />
+            </Form.Item>
+            <Form.Item name="defaultItemName" label="Tên hàng hóa, dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa, dịch vụ' }]} style={{ gridColumn: '1 / -1' }}>
+              <Input placeholder="Ví dụ: Dịch vụ cho thuê máy chủ đám mây (Cloud Server)" maxLength={240} />
+            </Form.Item>
+            <Form.Item name="defaultItemCode" label="Mã hàng hóa">
+              <Input placeholder="Ví dụ: DV1" maxLength={40} />
+            </Form.Item>
+            <Form.Item name="defaultUnit" label="Đơn vị tính">
+              <Input placeholder="Lần" maxLength={40} />
+            </Form.Item>
+            <Form.Item name="defaultVatRate" label="Thuế suất GTGT">
+              <Select
+                options={[
+                  { value: '10', label: '10%' },
+                  { value: '8', label: '8% (Giảm thuế GTGT)' },
+                  { value: '5', label: '5%' },
+                  { value: '0', label: '0%' },
+                  { value: '-2', label: 'Không chịu thuế GTGT' },
+                  { value: '-1', label: 'Không kê khai tính nộp' },
+                ]}
+              />
             </Form.Item>
             <Form.Item name="defaultRevenueAccount" label="Tài khoản doanh thu mặc định">
               <Input placeholder="511" maxLength={20} />

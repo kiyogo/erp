@@ -1114,8 +1114,8 @@ async function getSePayConfigInternal({ strict = false } = {}) {
     einvoiceProviderAccountId: stored.einvoiceProviderAccountId || '',
     einvoiceTemplateCode: stored.einvoiceTemplateCode || '1',
     einvoiceSeries: stored.einvoiceSeries || 'C26TKN',
-    einvoiceDefaultItemCode: String(stored.einvoiceDefaultItemCode || 'DV01').trim() || 'DV01',
-    einvoiceDefaultItemName: String(stored.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim() || 'Dịch vụ công nghệ thông tin',
+    einvoiceDefaultItemCode: String(stored.einvoiceDefaultItemCode || '').trim(),
+    einvoiceDefaultItemName: String(stored.einvoiceDefaultItemName || '').trim(),
     einvoiceDefaultUnit: String(stored.einvoiceDefaultUnit || 'Lần').trim() || 'Lần',
     einvoiceDefaultVatRate: (stored.einvoiceDefaultVatRate !== undefined && stored.einvoiceDefaultVatRate !== null && stored.einvoiceDefaultVatRate !== '' && Number.isFinite(Number(stored.einvoiceDefaultVatRate)))
       ? Number(stored.einvoiceDefaultVatRate)
@@ -1152,8 +1152,8 @@ function sanitizeSePayConfig(cfg) {
     einvoiceProviderAccountId: cfg.einvoiceProviderAccountId,
     einvoiceTemplateCode: cfg.einvoiceTemplateCode,
     einvoiceSeries: cfg.einvoiceSeries,
-    einvoiceDefaultItemCode: cfg.einvoiceDefaultItemCode || 'DV01',
-    einvoiceDefaultItemName: cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin',
+    einvoiceDefaultItemCode: cfg.einvoiceDefaultItemCode || '',
+    einvoiceDefaultItemName: cfg.einvoiceDefaultItemName || '',
     einvoiceDefaultUnit: cfg.einvoiceDefaultUnit || 'Lần',
     einvoiceDefaultVatRate: cfg.einvoiceDefaultVatRate ?? null,
     autoPostCashTransactions: Boolean(cfg.autoPostCashTransactions),
@@ -1189,11 +1189,11 @@ async function saveSePayConfig(patch) {
     einvoiceTemplateCode: patch.einvoiceTemplateCode !== undefined ? String(patch.einvoiceTemplateCode || '1').trim() : current.einvoiceTemplateCode,
     einvoiceSeries: patch.einvoiceSeries !== undefined ? String(patch.einvoiceSeries || 'C26TKN').trim() : current.einvoiceSeries,
     einvoiceDefaultItemCode: patch.einvoiceDefaultItemCode !== undefined
-      ? (String(patch.einvoiceDefaultItemCode || '').trim() || 'DV01')
-      : (current.einvoiceDefaultItemCode || 'DV01'),
+      ? String(patch.einvoiceDefaultItemCode || '').trim()
+      : (current.einvoiceDefaultItemCode || ''),
     einvoiceDefaultItemName: patch.einvoiceDefaultItemName !== undefined
-      ? (String(patch.einvoiceDefaultItemName || '').trim() || 'Dịch vụ công nghệ thông tin')
-      : (current.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin'),
+      ? String(patch.einvoiceDefaultItemName || '').trim()
+      : (current.einvoiceDefaultItemName || ''),
     einvoiceDefaultUnit: patch.einvoiceDefaultUnit !== undefined
       ? (String(patch.einvoiceDefaultUnit || '').trim() || 'Lần')
       : (current.einvoiceDefaultUnit || 'Lần'),
@@ -2493,21 +2493,34 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
   }
 
   const appCode = String(bankRow.probable_app || '').trim().toLowerCase() || 'erp';
+  const linkedShopId = String(cashRow.shop_id || bankRow.shop_id || '').trim();
+  let linkedShop = null;
+  if (linkedShopId) {
+    linkedShop = await db.prepare('SELECT id, code, name, default_item_name, default_item_code, default_unit, default_vat_rate FROM shop_sources WHERE id = ? LIMIT 1').get(linkedShopId).catch(() => null);
+  }
+  if (!linkedShop && appCode && appCode !== 'erp') {
+    linkedShop = await db.prepare('SELECT id, code, name, default_item_name, default_item_code, default_unit, default_vat_rate FROM shop_sources WHERE LOWER(code) = LOWER(?) OR LOWER(platform) = LOWER(?) LIMIT 1').get(appCode, appCode).catch(() => null);
+  }
   const serviceCode = 'HOSTING_SERVER';
   const txDateIso = String(bankRow.transaction_date || cashRow.transaction_date || ts).slice(0, 10);
   const vatResolved = resolveVatRateForService(serviceCode, txDateIso, policy);
+  const shopVat = linkedShop && linkedShop.default_vat_rate !== undefined && linkedShop.default_vat_rate !== null && Number.isFinite(Number(linkedShop.default_vat_rate))
+    ? Number(linkedShop.default_vat_rate)
+    : null;
   const configuredVat = cfg.einvoiceDefaultVatRate !== null && cfg.einvoiceDefaultVatRate !== undefined && Number.isFinite(Number(cfg.einvoiceDefaultVatRate))
     ? Number(cfg.einvoiceDefaultVatRate)
     : null;
-  const vatRate = configuredVat !== null
-    ? configuredVat
-    : (Number.isFinite(Number(vatResolved?.vatRate)) && Number(vatResolved.vatRate) >= 0 ? Number(vatResolved.vatRate) : 0);
+  const vatRate = shopVat !== null
+    ? shopVat
+    : (configuredVat !== null
+      ? configuredVat
+      : (Number.isFinite(Number(vatResolved?.vatRate)) && Number(vatResolved.vatRate) >= 0 ? Number(vatResolved.vatRate) : 0));
   const subtotalAmount = vatRate > 0 ? Math.round(totalAmount / (1 + vatRate / 100)) : totalAmount;
   const vatAmount = totalAmount - subtotalAmount;
 
-  const itemCode = String(cfg.einvoiceDefaultItemCode || 'DV01').trim() || 'DV01';
-  const itemName = String(cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim() || 'Dịch vụ công nghệ thông tin';
-  const itemUnit = String(cfg.einvoiceDefaultUnit || 'Lần').trim() || 'Lần';
+  const itemCode = String(linkedShop?.default_item_code || cfg.einvoiceDefaultItemCode || '').trim();
+  const itemName = String(linkedShop?.default_item_name || cfg.einvoiceDefaultItemName || '').trim();
+  const itemUnit = String(linkedShop?.default_unit || cfg.einvoiceDefaultUnit || 'Lần').trim() || 'Lần';
 
   const items = [{
     line_number: 1,
@@ -8134,6 +8147,10 @@ export async function handleTaxHubRequest({
     const draftGenericItemCount = canonicalList.filter((item) => ['draft', 'failed'].includes(item.status) && isActiveGeneric(item)).length;
     const issuedGenericItemCount = canonicalList.filter((item) => ['issued', 'adjusted'].includes(item.status) && isActiveGeneric(item)).length;
 
+    const activeShopSources = await db.prepare("SELECT id, default_item_name FROM shop_sources WHERE status = 'active'").all().catch(() => []);
+    const revenueSourcesCount = activeShopSources.length;
+    const revenueSourcesMissingItemCount = activeShopSources.filter((s) => !String(s.default_item_name || '').trim()).length;
+
     sendJson(response, 200, {
       data: pagedData,
       pagination: {
@@ -8148,8 +8165,10 @@ export async function handleTaxHubRequest({
       warningSummary: {
         draftGenericItemCount,
         issuedGenericItemCount,
-        sepayDefaultIsGeneric: isGenericEInvoiceItemName(sepayCfg?.einvoiceDefaultItemName || ''),
+        sepayDefaultIsGeneric: Boolean(sepayCfg?.einvoiceDefaultItemName && isGenericEInvoiceItemName(sepayCfg.einvoiceDefaultItemName)),
         sepayDefaultItemName: sepayCfg?.einvoiceDefaultItemName || '',
+        revenueSourcesCount,
+        revenueSourcesMissingItemCount,
         dominantSpecificItem: historicalBaseline.dominantSpecificItem,
         suggestions: historicalBaseline.suggestions,
       },

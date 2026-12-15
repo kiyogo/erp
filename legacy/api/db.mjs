@@ -1884,6 +1884,10 @@ export async function initDatabaseSchema() {
       ['effective_to', "TEXT NOT NULL DEFAULT ''"],
       ['org_unit_id', "TEXT NOT NULL DEFAULT ''"],
       ['org_unit_name', "TEXT NOT NULL DEFAULT ''"],
+      ['default_item_name', "TEXT NOT NULL DEFAULT ''"],
+      ['default_item_code', "TEXT NOT NULL DEFAULT ''"],
+      ['default_unit', "TEXT NOT NULL DEFAULT 'Lần'"],
+      ['default_vat_rate', 'REAL NOT NULL DEFAULT 10'],
     ]],
   ]) {
     const existingCols = new Set(isPg

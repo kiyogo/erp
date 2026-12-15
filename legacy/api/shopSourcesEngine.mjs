@@ -25,6 +25,12 @@ export function normalizeShopRow(row) {
     defaultBankAccountId: row.default_bank_account_id || '',
     defaultRevenueAccount: row.default_revenue_account || '511',
     defaultReceivableAccount: row.default_receivable_account || '131',
+    defaultItemName: row.default_item_name || '',
+    defaultItemCode: row.default_item_code || '',
+    defaultUnit: row.default_unit || 'Lần',
+    defaultVatRate: row.default_vat_rate !== undefined && row.default_vat_rate !== null && Number.isFinite(Number(row.default_vat_rate))
+      ? Number(row.default_vat_rate)
+      : 10,
     taxMode: row.tax_mode || 'enterprise_vat',
     allowedUserIds: Array.isArray(allowedUserIds) ? allowedUserIds : [],
     status: row.status || 'active',
@@ -370,8 +376,9 @@ export async function handleShopSourcesRequest({
         INSERT INTO shop_sources (
           id, company_id, org_unit_id, org_unit_name, code, name, channel_type, platform, default_cash_account,
           default_bank_account_id, default_revenue_account, default_receivable_account,
+          default_item_name, default_item_code, default_unit, default_vat_rate,
           tax_mode, allowed_user_ids_json, status, effective_from, effective_to, notes, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         String(body?.companyId || '').trim(),
@@ -385,6 +392,12 @@ export async function handleShopSourcesRequest({
         String(body?.defaultBankAccountId || '').trim(),
         String(body?.defaultRevenueAccount || '511').trim(),
         String(body?.defaultReceivableAccount || '131').trim(),
+        String(body?.defaultItemName || '').trim(),
+        String(body?.defaultItemCode || '').trim(),
+        String(body?.defaultUnit || 'Lần').trim() || 'Lần',
+        body?.defaultVatRate !== undefined && body?.defaultVatRate !== null && Number.isFinite(Number(body.defaultVatRate))
+          ? Number(body.defaultVatRate)
+          : 10,
         String(body?.taxMode || 'enterprise_vat').trim(),
         JSON.stringify(allowedUsers),
         body?.status === 'inactive' ? 'inactive' : 'active',
@@ -491,7 +504,8 @@ export async function handleShopSourcesRequest({
         UPDATE shop_sources
         SET company_id = ?, org_unit_id = ?, org_unit_name = ?, code = ?, name = ?, channel_type = ?, platform = ?,
             default_cash_account = ?, default_bank_account_id = ?, default_revenue_account = ?,
-            default_receivable_account = ?, tax_mode = ?, allowed_user_ids_json = ?,
+            default_receivable_account = ?, default_item_name = ?, default_item_code = ?, default_unit = ?, default_vat_rate = ?,
+            tax_mode = ?, allowed_user_ids_json = ?,
             status = ?, notes = ?, updated_at = ?
         WHERE id = ?
       `).run(
@@ -506,6 +520,12 @@ export async function handleShopSourcesRequest({
         body?.defaultBankAccountId !== undefined ? String(body.defaultBankAccountId).trim() : current.default_bank_account_id,
         body?.defaultRevenueAccount !== undefined ? String(body.defaultRevenueAccount).trim() : current.default_revenue_account,
         body?.defaultReceivableAccount !== undefined ? String(body.defaultReceivableAccount).trim() : current.default_receivable_account,
+        body?.defaultItemName !== undefined ? String(body.defaultItemName).trim() : (current.default_item_name || ''),
+        body?.defaultItemCode !== undefined ? String(body.defaultItemCode).trim() : (current.default_item_code || ''),
+        body?.defaultUnit !== undefined ? (String(body.defaultUnit).trim() || 'Lần') : (current.default_unit || 'Lần'),
+        body?.defaultVatRate !== undefined && body?.defaultVatRate !== null && Number.isFinite(Number(body.defaultVatRate))
+          ? Number(body.defaultVatRate)
+          : (current.default_vat_rate !== undefined && current.default_vat_rate !== null ? Number(current.default_vat_rate) : 10),
         body?.taxMode !== undefined ? String(body.taxMode).trim() : current.tax_mode,
         body?.allowedUserIds !== undefined ? JSON.stringify(Array.isArray(body.allowedUserIds) ? body.allowedUserIds.map(String) : []) : current.allowed_user_ids_json,
         body?.status === 'inactive' ? 'inactive' : (body?.status === 'active' ? 'active' : current.status),

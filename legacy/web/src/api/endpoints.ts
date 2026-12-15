@@ -3063,6 +3063,10 @@ export interface ShopSourceRecord {
   defaultBankAccountId: string;
   defaultRevenueAccount: string;
   defaultReceivableAccount: string;
+  defaultItemName?: string;
+  defaultItemCode?: string;
+  defaultUnit?: string;
+  defaultVatRate?: number;
   taxMode: string;
   allowedUserIds: string[];
   status: 'active' | 'inactive';

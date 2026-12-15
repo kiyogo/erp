@@ -58,6 +58,8 @@ export const ShopSourcesPanel: React.FC = () => {
       channelType: 'web',
       defaultRevenueAccount: '511',
       defaultReceivableAccount: '131',
+      defaultUnit: 'Lần',
+      defaultVatRate: '10',
       status: 'active',
     });
     setModalOpen(true);
@@ -75,6 +77,10 @@ export const ShopSourcesPanel: React.FC = () => {
       platform: row.platform,
       defaultRevenueAccount: row.defaultRevenueAccount,
       defaultReceivableAccount: row.defaultReceivableAccount,
+      defaultItemName: row.defaultItemName || '',
+      defaultItemCode: row.defaultItemCode || '',
+      defaultUnit: row.defaultUnit || 'Lần',
+      defaultVatRate: row.defaultVatRate !== undefined && row.defaultVatRate !== null ? String(row.defaultVatRate) : '10',
       status: row.status,
       notes: row.notes,
     });
@@ -93,6 +99,10 @@ export const ShopSourcesPanel: React.FC = () => {
         platform: String(vals.platform || '').trim(),
         defaultRevenueAccount: String(vals.defaultRevenueAccount || '511').trim(),
         defaultReceivableAccount: String(vals.defaultReceivableAccount || '131').trim(),
+        defaultItemName: String(vals.defaultItemName || '').trim(),
+        defaultItemCode: String(vals.defaultItemCode || '').trim(),
+        defaultUnit: String(vals.defaultUnit || 'Lần').trim() || 'Lần',
+        defaultVatRate: vals.defaultVatRate !== undefined && vals.defaultVatRate !== '' ? Number(vals.defaultVatRate) : 10,
         status: vals.status === 'inactive' ? 'inactive' : 'active',
         notes: String(vals.notes || '').trim(),
       } as Partial<ShopSourceRecord>;
@@ -164,8 +174,22 @@ export const ShopSourcesPanel: React.FC = () => {
             title: 'Thuộc đơn vị',
             dataIndex: 'orgUnitName',
             key: 'orgUnitName',
-            width: 180,
+            width: 170,
             render: (v: string) => v || 'Chưa gắn đơn vị',
+          },
+          {
+            title: 'Tên hàng hóa, dịch vụ',
+            dataIndex: 'defaultItemName',
+            key: 'defaultItemName',
+            width: 240,
+            render: (v: string, r: ShopSourceRecord) => v ? (
+              <div>
+                <div>{v}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                  {r.defaultItemCode ? `${r.defaultItemCode} · ` : ''}{r.defaultUnit || 'Lần'} · VAT {r.defaultVatRate === -2 ? 'KCT' : r.defaultVatRate === -1 ? 'KKKNT' : `${r.defaultVatRate ?? 10}%`}
+                </div>
+              </div>
+            ) : <Tag color="warning">Chưa khai báo mặt hàng</Tag>,
           },
           {
             title: 'Kênh bán',
@@ -269,6 +293,27 @@ export const ShopSourcesPanel: React.FC = () => {
             </Form.Item>
             <Form.Item name="platform" label="Nền tảng / Sàn">
               <Input placeholder="Web, Shopee, Minecraft..." maxLength={80} />
+            </Form.Item>
+            <Form.Item name="defaultItemName" label="Tên hàng hóa, dịch vụ" rules={[{ required: true, message: 'Nhập tên hàng hóa, dịch vụ của nguồn thu' }]} style={{ gridColumn: '1 / -1' }}>
+              <Input placeholder="Ví dụ: Dịch vụ cho thuê máy chủ đám mây (Cloud Server)" maxLength={240} />
+            </Form.Item>
+            <Form.Item name="defaultItemCode" label="Mã hàng hóa">
+              <Input placeholder="Ví dụ: DV1" maxLength={40} />
+            </Form.Item>
+            <Form.Item name="defaultUnit" label="Đơn vị tính">
+              <Input placeholder="Lần" maxLength={40} />
+            </Form.Item>
+            <Form.Item name="defaultVatRate" label="Thuế suất GTGT">
+              <Select
+                options={[
+                  { value: '10', label: '10%' },
+                  { value: '8', label: '8% (Giảm thuế GTGT)' },
+                  { value: '5', label: '5%' },
+                  { value: '0', label: '0%' },
+                  { value: '-2', label: 'Không chịu thuế GTGT' },
+                  { value: '-1', label: 'Không kê khai tính nộp' },
+                ]}
+              />
             </Form.Item>
             <Form.Item name="defaultRevenueAccount" label="Tài khoản doanh thu mặc định">
               <Input placeholder="511" maxLength={20} />

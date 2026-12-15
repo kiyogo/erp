@@ -268,6 +268,8 @@ export const EInvoiceModule: React.FC = () => {
     issuedGenericItemCount: number;
     sepayDefaultIsGeneric: boolean;
     sepayDefaultItemName: string;
+    revenueSourcesCount?: number;
+    revenueSourcesMissingItemCount?: number;
     dominantSpecificItem: TaxHubEInvoiceItemSuggestion | null;
     suggestions: TaxHubEInvoiceItemSuggestion[];
   }>({
@@ -1895,23 +1897,29 @@ export const EInvoiceModule: React.FC = () => {
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <ContextualAlertBanner moduleKey="einvoices" />
-          {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0 || warningSummary.sepayDefaultIsGeneric) && (
+          {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0 || warningSummary.revenueSourcesCount === 0 || (warningSummary.revenueSourcesMissingItemCount || 0) > 0) && (
             <Alert
               type="warning"
               showIcon
-              message="Cảnh báo tên hàng hóa mặc định và thuế suất trên hóa đơn điện tử"
+              message="Cảnh báo Nguồn thu, tên hàng hóa và thuế suất trên hóa đơn điện tử"
               description={(
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div>
+                    {warningSummary.revenueSourcesCount === 0
+                      ? 'Chưa khai báo Nguồn thu nào nhưng hệ thống đã phát sinh hóa đơn điện tử. Mỗi Nguồn thu cần khai báo Tên hàng hóa, dịch vụ và thuế suất GTGT riêng. '
+                      : ''}
+                    {(warningSummary.revenueSourcesMissingItemCount || 0) > 0
+                      ? `Có ${warningSummary.revenueSourcesMissingItemCount} Nguồn thu chưa khai báo Tên hàng hóa, dịch vụ. `
+                      : ''}
                     {warningSummary.draftGenericItemCount > 0
-                      ? `Đang có ${warningSummary.draftGenericItemCount} bản nháp dùng tên mặc định chung chung ("${warningSummary.sepayDefaultItemName || 'Dịch vụ công nghệ thông tin'}"). `
+                      ? `Đang có ${warningSummary.draftGenericItemCount} bản nháp dùng tên mặc định chung chung. `
                       : ''}
                     {warningSummary.issuedGenericItemCount > 0
                       ? `Đã có ${warningSummary.issuedGenericItemCount} hóa đơn đã phát hành mang tên chung chung cần rà soát thay thế/điều chỉnh nếu sai mặt hàng. `
                       : ''}
                     {warningSummary.dominantSpecificItem
                       ? `Mặt hàng chính trong lịch sử xuất của doanh nghiệp là "${warningSummary.dominantSpecificItem.itemName}" (VAT ${warningSummary.dominantSpecificItem.vatRate}%).`
-                      : 'Hãy vào Cài đặt SePay để đặt tên hàng hóa, dịch vụ và thuế suất mặc định đúng thực tế.'}
+                      : ''}
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0) && (
@@ -1933,11 +1941,9 @@ export const EInvoiceModule: React.FC = () => {
                         Cập nhật tên hàng hóa bản nháp
                       </Button>
                     )}
-                    {warningSummary.sepayDefaultIsGeneric && (
-                      <Button onClick={() => navigate('/admin/finance/e-invoice/providers')}>
-                        Sửa cấu hình mặc định SePay
-                      </Button>
-                    )}
+                    <Button onClick={() => navigate('/admin/finance/cash-settings')}>
+                      Cấu hình Nguồn thu và Mặt hàng
+                    </Button>
                   </div>
                 </div>
               )}

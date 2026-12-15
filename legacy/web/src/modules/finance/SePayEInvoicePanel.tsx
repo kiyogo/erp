@@ -130,10 +130,6 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
         einvoiceProviderAccountId: c.einvoiceProviderAccountId || '',
         einvoiceTemplateCode: c.einvoiceTemplateCode || '1',
         einvoiceSeries: c.einvoiceSeries || 'C26M',
-        einvoiceDefaultItemCode: c.einvoiceDefaultItemCode || 'DV01',
-        einvoiceDefaultItemName: c.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin',
-        einvoiceDefaultUnit: c.einvoiceDefaultUnit || 'Lần',
-        einvoiceDefaultVatRate: c.einvoiceDefaultVatRate !== null && c.einvoiceDefaultVatRate !== undefined ? String(c.einvoiceDefaultVatRate) : 'auto',
       });
     }).catch((err: any) => {
       message.error(err?.response?.data?.message || 'Không tải được cấu hình SePay eInvoice.');
@@ -166,12 +162,10 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
         einvoiceProviderAccountId: values.einvoiceProviderAccountId || '',
         einvoiceTemplateCode: values.einvoiceTemplateCode || '1',
         einvoiceSeries: values.einvoiceSeries || 'C26M',
-        einvoiceDefaultItemCode: String(values.einvoiceDefaultItemCode || 'DV01').trim(),
-        einvoiceDefaultItemName: String(values.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim(),
-        einvoiceDefaultUnit: String(values.einvoiceDefaultUnit || 'Lần').trim(),
-        einvoiceDefaultVatRate: values.einvoiceDefaultVatRate === 'auto' || values.einvoiceDefaultVatRate === undefined || values.einvoiceDefaultVatRate === ''
-          ? null
-          : Number(values.einvoiceDefaultVatRate),
+        einvoiceDefaultItemCode: '',
+        einvoiceDefaultItemName: '',
+        einvoiceDefaultUnit: 'Lần',
+        einvoiceDefaultVatRate: null,
       };
       const { data } = await taxHubApi.saveSePayConfig(payload);
       const nextCfg = data.config || {};
@@ -213,19 +207,15 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
   };
 
   const isConnected = Boolean(cfg.einvoiceClientSecretConfigured && cfg.einvoiceProviderAccountId);
-  const currentDefaultName = String(cfg.einvoiceDefaultItemName || 'Dịch vụ công nghệ thông tin').trim();
-  const isGenericDefaultName = ['dịch vụ công nghệ thông tin', 'hàng hóa, dịch vụ', 'dịch vụ số', 'nạp số dư dịch vụ trả trước', 'wallet_topup', ''].includes(currentDefaultName.toLowerCase());
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
-      {isGenericDefaultName && (
-        <Alert
-          type="warning"
-          showIcon
-          message="Tên hàng hóa mặc định đang là giá trị chung chung"
-          description={`Ô "Tên hàng hóa, dịch vụ mặc định" hiện đang đặt là "${currentDefaultName || 'Trống'}". Khi tạo nháp tự động từ giao dịch ngân hàng hoặc Thu chi, hệ thống sẽ dùng tên này. Hãy đổi sang tên sản phẩm, dịch vụ thực tế của doanh nghiệp và chọn đúng thuế suất GTGT mặc định (8% hoặc 10%).`}
-        />
-      )}
+      <Alert
+        type="info"
+        showIcon
+        message="Tên hàng hóa, dịch vụ và thuế suất GTGT được quản lý riêng theo từng Nguồn thu"
+        description="Hệ thống không còn dùng tên hàng hóa mặc định chung. Hãy vào Thiết lập thu chi, mục Nguồn thu để khai báo Tên hàng hóa, dịch vụ, mã hàng, đơn vị tính và thuế suất GTGT riêng cho từng nguồn."
+      />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>Kết nối SePay eInvoice API</span>
@@ -266,28 +256,6 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
           </Form.Item>
           <Form.Item name="einvoiceSeries" label="Ký hiệu">
             <Input placeholder="C26M" />
-          </Form.Item>
-          <Form.Item name="einvoiceDefaultItemName" label="Tên hàng hóa, dịch vụ mặc định">
-            <Input placeholder="Dịch vụ công nghệ thông tin" />
-          </Form.Item>
-          <Form.Item name="einvoiceDefaultItemCode" label="Mã hàng mặc định">
-            <Input placeholder="DV01" />
-          </Form.Item>
-          <Form.Item name="einvoiceDefaultUnit" label="Đơn vị tính mặc định">
-            <Input placeholder="Lần" />
-          </Form.Item>
-          <Form.Item name="einvoiceDefaultVatRate" label="Thuế suất GTGT mặc định">
-            <Select
-              options={[
-                { value: 'auto', label: 'Tự động theo Quy tắc thuế' },
-                { value: '8', label: '8% (Giảm thuế GTGT)' },
-                { value: '10', label: '10%' },
-                { value: '5', label: '5%' },
-                { value: '0', label: '0%' },
-                { value: '-2', label: 'Không chịu thuế GTGT' },
-                { value: '-1', label: 'Không kê khai tính nộp' },
-              ]}
-            />
           </Form.Item>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

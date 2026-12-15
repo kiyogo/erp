@@ -373,6 +373,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     glRows,
     stockRows,
     assetRows,
+    shopSourcesRows,
     existingAlerts,
   ] = await Promise.all([
     dbConn.prepare('SELECT * FROM finance_documents').all(),
@@ -391,6 +392,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_inventory_movements', 'finance_warehouse_movements')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []),
+    dbConn.prepare('SELECT id, code, name, status, default_item_name FROM shop_sources').all().catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
   ]);
 
@@ -1043,6 +1045,127 @@ export async function evaluateContextualAlerts(dbConn = db, {
       actualAmount: 0,
       varianceAmount: totalAmt,
     });
+  }
+
+  // G9. Missing Revenue Sources (Nguon thu) despite active cashflow / bank / einvoice data
+  const activeShopSources = (shopSourcesRows || []).filter((s) => s.status !== 'inactive');
+  const activeEinvoiceCount = einvoices.filter((e) => !['cancelled', 'voided_draft'].includes(e.status)).length;
+  const activeCashCount = cashRows.filter((c) => c.status !== 'Đã hủy').length;
+  const activeBankCount = bankRows.length;
+  if (activeShopSources.length === 0 && (activeEinvoiceCount > 0 || activeCashCount > 0 || activeBankCount > 0 || glRows.length > 0)) {
+    const summaryParts = [];
+    if (activeEinvoiceCount > 0) summaryParts.push(`${activeEinvoiceCount} hóa đơn điện tử`);
+    if (activeBankCount > 0) summaryParts.push(`${activeBankCount} giao dịch sao kê ngân hàng`);
+    if (activeCashCount > 0) summaryParts.push(`${activeCashCount} phiếu thu chi`);
+    const summaryText = summaryParts.join(', ') || `${glRows.length} bút toán sổ cái`;
+    for (const modKey of ['einvoices', 'bank', 'cash', 'sales', 'ledger']) {
+      addDetected({
+        ruleKey: `NO_REVENUE_SOURCE_CONFIGURED:${modKey}`,
+        alertCode: 'NO_REVENUE_SOURCE_CONFIGURED',
+        companyId: '',
+        shopId: '',
+        moduleKey: modKey,
+        entityType: 'workflow_summary',
+        entityId: `no_revenue_source_${modKey}`,
+        severity: 'error',
+        surfaceLevel: 'banner',
+        title: 'Chưa khai báo Nguồn thu nhưng đã phát sinh hóa đơn, sao kê và dòng tiền',
+        message: `Hệ thống đang có ${summaryText} nhưng chưa tạo Nguồn thu nào. Hãy khai báo từng Nguồn thu kèm Tên hàng hóa, dịch vụ và thuế suất GTGT riêng tại Thiết lập thu chi.`,
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/cash-settings' },
+        expectedAmount: 0,
+        actualAmount: 0,
+        varianceAmount: 0,
+      });
+    }
+  } else if (activeShopSources.length > 0) {
+    const shopsMissingItem = activeShopSources.filter((s) => !String(s.default_item_name || '').trim());
+    if (shopsMissingItem.length > 0) {
+      addDetected({
+        ruleKey: 'REVENUE_SOURCE_MISSING_ITEM:einvoices',
+        alertCode: 'REVENUE_SOURCE_MISSING_ITEM',
+        companyId: '',
+        shopId: '',
+        moduleKey: 'einvoices',
+        entityType: 'workflow_summary',
+        entityId: 'revenue_source_missing_item',
+        severity: 'warning',
+        surfaceLevel: 'banner',
+        title: `${shopsMissingItem.length} Nguồn thu chưa khai báo Tên hàng hóa, dịch vụ`,
+        message: `Các nguồn thu (${shopsMissingItem.slice(0, 3).map((s) => s.name || s.code).join(', ')}) cần khai báo Tên hàng hóa, dịch vụ và thuế suất GTGT riêng để xuất hóa đơn chính xác.`,
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/cash-settings' },
+        expectedAmount: 0,
+        actualAmount: 0,
+        varianceAmount: 0,
+      });
+    }
+
+    const einvNoShop = einvoices.filter((e) => ['issued', 'adjusted', 'draft'].includes(e.status) && !replacedParentIds.has(String(e.id || '').trim()) && !String(e.shop_id || '').trim());
+    if (einvNoShop.length > 0) {
+      addDetected({
+        ruleKey: 'EINVOICE_MISSING_REVENUE_SOURCE:einvoices',
+        alertCode: 'EINVOICE_MISSING_REVENUE_SOURCE',
+        companyId: '',
+        shopId: '',
+        moduleKey: 'einvoices',
+        entityType: 'workflow_summary',
+        entityId: 'einvoices_no_shop',
+        severity: 'warning',
+        surfaceLevel: 'banner',
+        title: `${einvNoShop.length} hóa đơn điện tử chưa gắn Nguồn thu`,
+        message: 'Các hóa đơn chưa gắn Nguồn thu sẽ không tổng hợp được doanh thu và đối chiếu mặt hàng theo từng nguồn.',
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/cash-settings' },
+        expectedAmount: 0,
+        actualAmount: 0,
+        varianceAmount: 0,
+      });
+    }
+
+    const bankInNoShop = bankRows.filter((b) => String(b.transfer_type || '').toLowerCase() === 'in' && !String(b.shop_id || '').trim());
+    if (bankInNoShop.length > 0) {
+      addDetected({
+        ruleKey: 'BANK_TX_MISSING_REVENUE_SOURCE:bank',
+        alertCode: 'BANK_TX_MISSING_REVENUE_SOURCE',
+        companyId: '',
+        shopId: '',
+        moduleKey: 'bank',
+        entityType: 'workflow_summary',
+        entityId: 'bank_no_shop',
+        severity: 'warning',
+        surfaceLevel: 'banner',
+        title: `${bankInNoShop.length} giao dịch sao kê tiền vào chưa gắn Nguồn thu`,
+        message: 'Cần gắn Nguồn thu cho sao kê ngân hàng để hệ thống nhận diện đúng mặt hàng, thuế suất và báo cáo dòng tiền theo nguồn.',
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/cash-settings' },
+        expectedAmount: 0,
+        actualAmount: 0,
+        varianceAmount: 0,
+      });
+    }
+
+    const cashNoShop = cashRows.filter((c) => c.status !== 'Đã hủy' && !String(c.shop_id || '').trim() && (!c.allocations_json || c.allocations_json === '[]'));
+    if (cashNoShop.length > 0) {
+      addDetected({
+        ruleKey: 'CASH_TX_MISSING_REVENUE_SOURCE:cash',
+        alertCode: 'CASH_TX_MISSING_REVENUE_SOURCE',
+        companyId: '',
+        shopId: '',
+        moduleKey: 'cash',
+        entityType: 'workflow_summary',
+        entityId: 'cash_no_shop',
+        severity: 'warning',
+        surfaceLevel: 'banner',
+        title: `${cashNoShop.length} phiếu thu chi chưa gắn Nguồn thu`,
+        message: 'Phiếu thu chi chưa gắn Nguồn thu sẽ không lên báo cáo lãi lỗ và đối chiếu dòng tiền theo từng nguồn.',
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/cash-settings' },
+        expectedAmount: 0,
+        actualAmount: 0,
+        varianceAmount: 0,
+      });
+    }
   }
 
   // Persist changes in a transaction: upsert active detections & auto-close cleared alerts
