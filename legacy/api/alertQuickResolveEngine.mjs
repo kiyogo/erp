@@ -6,7 +6,7 @@ import {
   safeJsonParse,
   toVndInt,
 } from './documentLinksEngine.mjs';
-import { evaluateContextualAlerts, resolveOrDismissAlert } from './contextualAlertsEngine.mjs';
+import { evaluateContextualAlerts, listContextualAlerts, resolveOrDismissAlert } from './contextualAlertsEngine.mjs';
 
 function todayIsoVn() {
   return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -1291,6 +1291,191 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
     };
   }
 
+  if (code === 'PAYROLL_DRAFT_UNPAID') {
+    const sheets = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll_sheets') LIMIT 25").all().catch(() => []);
+    const affectedItems = sheets
+      .filter((r) => {
+        const st = normalizeText(safeJsonParse(r.payload_json, {}).status).toLowerCase();
+        return st.includes('nháp') || st.includes('chờ') || st === 'draft' || st === 'pending';
+      })
+      .map((r) => {
+        const p = safeJsonParse(r.payload_json, {});
+        return {
+          id: `${r.scope}:${r.record_key}`,
+          label: `${p.name || p.title || p.period || r.record_key} · ${p.status || 'Nháp'}`,
+          values: { scope: r.scope, recordKey: r.record_key, title: p.name || p.title || p.period || r.record_key, status: 'Đã chốt', note: '' },
+        };
+      });
+    return {
+      alert: baseAlert,
+      dialogKind: 'approve_payroll_sheet',
+      dialogTitle: 'Chốt và phê duyệt Bảng lương',
+      submitLabel: 'Chốt Bảng lương',
+      hint: 'Chọn bảng lương nháp hoặc chờ duyệt để chốt và chuyển sang trạng thái sẵn sàng chi trả.',
+      route: '/admin/finance/payroll',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { scope: 'finance_payroll_sheets', recordKey: '', title: '', status: 'Đã chốt', note: '' },
+      fields: [
+        { name: 'title', label: 'Kỳ bảng lương', type: 'text', disabled: true, span: 2 },
+        {
+          name: 'status',
+          label: 'Trạng thái mới',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'Đã chốt', label: 'Đã chốt bảng lương' },
+            { value: 'Đã chi trả', label: 'Đã chi trả xong' },
+          ],
+        },
+        { name: 'note', label: 'Ghi chú', type: 'text', span: 2 },
+      ],
+    };
+  }
+
+  if (code === 'INVENTORY_LOW_OR_NEGATIVE') {
+    const items = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory' LIMIT 30").all().catch(() => []);
+    const affectedItems = items
+      .filter((r) => {
+        const p = safeJsonParse(r.payload_json, {});
+        const qty = Number(p.quantity ?? p.stock ?? p.onHand ?? 0);
+        const min = Number(p.minStock ?? p.minThreshold ?? 0);
+        return qty < 0 || (min > 0 && qty <= min);
+      })
+      .map((r) => {
+        const p = safeJsonParse(r.payload_json, {});
+        const curQty = Number(p.quantity ?? p.stock ?? p.onHand ?? 0);
+        const minQty = Math.max(10, Number(p.minStock ?? p.minThreshold ?? 10));
+        return {
+          id: r.record_key,
+          label: `${p.code || r.record_key} · ${p.name || 'Hàng hóa'} (Tồn: ${curQty})`,
+          values: {
+            recordKey: r.record_key,
+            itemName: p.name || r.record_key,
+            addQuantity: Math.max(1, minQty - curQty + 5),
+            unitPrice: toVndInt(p.costPrice ?? p.price ?? 0),
+            date: today,
+            note: `Nhập bổ sung tồn kho cho ${p.name || r.record_key}`,
+          },
+        };
+      });
+    return {
+      alert: baseAlert,
+      dialogKind: 'create_inventory_receipt',
+      dialogTitle: 'Lập phiếu Nhập kho bổ sung hàng tồn',
+      submitLabel: 'Nhập kho ngay',
+      hint: 'Số lượng cần nhập bổ sung đã được gợi ý tự động dựa trên mức tồn kho tối thiểu.',
+      route: '/admin/finance/inventory/catalog',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { recordKey: '', itemName: '', addQuantity: 10, unitPrice: 0, date: today, note: '' },
+      fields: [
+        { name: 'itemName', label: 'Mặt hàng cần nhập', type: 'text', disabled: true, span: 2 },
+        { name: 'addQuantity', label: 'Số lượng nhập thêm', type: 'number', required: true },
+        { name: 'unitPrice', label: 'Đơn giá nhập (VND)', type: 'number' },
+        { name: 'date', label: 'Ngày nhập kho', type: 'date', required: true },
+        { name: 'note', label: 'Ghi chú phiếu nhập', type: 'text', span: 2 },
+      ],
+    };
+  }
+
+  if (code === 'ORG_UNITS_MISSING') {
+    return {
+      alert: baseAlert,
+      dialogKind: 'create_org_unit',
+      dialogTitle: 'Thêm Đơn vị / Phòng ban tổ chức',
+      submitLabel: 'Tạo Đơn vị',
+      hint: 'Khai báo phòng ban đầu tiên để gắn cho nhân sự, nguồn thu và bảng lương.',
+      route: '/admin/business/org-units',
+      affectedItems: [],
+      initialValues: { code: 'PB-01', name: 'Phòng Kinh doanh và Vận hành', type: 'Phòng ban', note: '' },
+      fields: [
+        { name: 'code', label: 'Mã đơn vị', type: 'text', required: true },
+        { name: 'name', label: 'Tên đơn vị / Phòng ban', type: 'text', required: true },
+        { name: 'type', label: 'Loại đơn vị', type: 'text' },
+        { name: 'note', label: 'Ghi chú', type: 'text', span: 2 },
+      ],
+    };
+  }
+
+  if (code === 'TAX_DECLARATION_UNFILED') {
+    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax' LIMIT 25").all().catch(() => []);
+    const affectedItems = rows
+      .filter((r) => {
+        const st = normalizeText(safeJsonParse(r.payload_json, {}).status).toLowerCase();
+        return !st.includes('đã nộp') && !st.includes('hoàn thành') && !st.includes('paid');
+      })
+      .map((r) => {
+        const p = safeJsonParse(r.payload_json, {});
+        return {
+          id: r.record_key,
+          label: `${p.taxType || p.name || r.record_key} · ${toVndInt(p.amount).toLocaleString('vi-VN')} đ · Hạn ${p.dueDate || p.deadline || ''}`,
+          values: {
+            recordKey: r.record_key,
+            taxName: p.taxType || p.name || r.record_key,
+            amount: toVndInt(p.amount),
+            paidDate: today,
+            referenceCode: p.referenceCode || '',
+            status: 'Đã nộp',
+          },
+        };
+      });
+    return {
+      alert: baseAlert,
+      dialogKind: 'record_tax_payment',
+      dialogTitle: 'Ghi nhận Nộp thuế vào Ngân sách Nhà nước',
+      submitLabel: 'Xác nhận đã nộp thuế',
+      hint: 'Cập nhật ngày nộp và số tham chiếu chứng từ nộp thuế NSNN.',
+      route: '/admin/finance/tax/declaration',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { recordKey: '', taxName: '', amount: 0, paidDate: today, referenceCode: '', status: 'Đã nộp' },
+      fields: [
+        { name: 'taxName', label: 'Khoản thuế / Tờ khai', type: 'text', disabled: true, span: 2 },
+        { name: 'amount', label: 'Số tiền nộp (VND)', type: 'number', required: true },
+        { name: 'paidDate', label: 'Ngày nộp thuế', type: 'date', required: true },
+        { name: 'referenceCode', label: 'Số chứng từ / Mã tham chiếu eTax', type: 'text', span: 2 },
+      ],
+    };
+  }
+
+  if (code === 'USER_ACCOUNT_INACTIVE_PENDING') {
+    const users = await dbConn.prepare('SELECT id, name, email, employee_code FROM users WHERE is_active = 0 LIMIT 30').all().catch(() => []);
+    const profiles = await dbConn.prepare('SELECT user_id, employment_status FROM employee_profiles').all().catch(() => []);
+    const pMap = new Map(profiles.map((p) => [String(p.user_id), p]));
+    const affectedItems = users
+      .filter((u) => {
+        const st = normalizeText(pMap.get(String(u.id))?.employment_status).toLowerCase();
+        return !st.includes('nghỉ') && !st.includes('resign');
+      })
+      .map((u) => ({
+        id: String(u.id),
+        label: `${u.employee_code || 'NV'} - ${u.name || u.email} (${u.email})`,
+        values: { userId: String(u.id), fullName: u.name || u.email, action: 'activate' },
+      }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'update_inactive_user',
+      dialogTitle: 'Kích hoạt tài khoản hoặc cập nhật trạng thái nhân sự',
+      submitLabel: 'Cập nhật tài khoản',
+      hint: 'Chọn tài khoản nhân sự đang chờ kích hoạt để mở quyền đăng nhập hoặc đánh dấu đã nghỉ việc.',
+      route: '/admin/hr/employees',
+      affectedItems,
+      initialValues: affectedItems[0]?.values || { userId: '', fullName: '', action: 'activate' },
+      fields: [
+        { name: 'fullName', label: 'Nhân sự', type: 'text', disabled: true, span: 2 },
+        {
+          name: 'action',
+          label: 'Thao tác áp dụng',
+          type: 'select',
+          required: true,
+          span: 2,
+          options: [
+            { value: 'activate', label: 'Kích hoạt tài khoản (Đang hoạt động)' },
+            { value: 'resigned', label: 'Cập nhật trạng thái Đã nghỉ việc' },
+          ],
+        },
+      ],
+    };
+  }
+
   return {
     alert: baseAlert,
     dialogKind: 'generic_resolve',
@@ -1306,6 +1491,20 @@ export async function buildAlertPrefill(dbConn = db, alertId) {
       { name: 'note', label: 'Ghi chú kết quả xử lý', type: 'text', required: true, span: 2 },
     ],
   };
+}
+
+export async function buildAlertPrefillByCode(dbConn = db, alertCode) {
+  const cleanCode = normalizeText(alertCode);
+  if (!cleanCode) throw createLinkError(400, 'Thiếu mã loại cảnh báo.');
+  let row = await dbConn.prepare("SELECT id FROM contextual_alerts WHERE alert_code = ? AND status = 'open' ORDER BY updated_at DESC LIMIT 1").get(cleanCode);
+  if (!row) {
+    await evaluateContextualAlerts(dbConn, { trigger: 'prefill_by_code' }).catch(() => {});
+    row = await dbConn.prepare("SELECT id FROM contextual_alerts WHERE alert_code = ? AND status = 'open' ORDER BY updated_at DESC LIMIT 1").get(cleanCode);
+  }
+  if (!row) {
+    throw createLinkError(404, 'Cảnh báo này đã được xử lý xong hoặc không còn hiệu lực.');
+  }
+  return buildAlertPrefill(dbConn, row.id);
 }
 
 export async function executeAlertQuickResolve(dbConn = db, {
@@ -1835,6 +2034,96 @@ export async function executeAlertQuickResolve(dbConn = db, {
       .run('company_profile', JSON.stringify(next), now);
     affectedModules = ['alerts', 'system', 'overviews'];
     resultMessage = 'Đã cập nhật thông tin pháp nhân doanh nghiệp.';
+  } else if (dialogKind === 'approve_payroll_sheet') {
+    if (values.scope && values.recordKey) {
+      const row = await dbConn.prepare('SELECT payload_json FROM collection_records WHERE scope = ? AND record_key = ? LIMIT 1').get(values.scope, values.recordKey);
+      if (row) {
+        const p = safeJsonParse(row.payload_json, {});
+        p.status = normalizeText(values.status) || 'Đã chốt';
+        p.approvedNote = normalizeText(values.note);
+        await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
+          .run(JSON.stringify(p), now, values.scope, values.recordKey);
+      }
+    }
+    affectedModules = ['alerts', 'payroll', 'overviews'];
+    resultMessage = 'Đã chốt bảng lương thành công.';
+  } else if (dialogKind === 'create_inventory_receipt') {
+    const qty = Math.max(1, Number(values.addQuantity || 1));
+    if (values.recordKey) {
+      const row = await dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_inventory' AND record_key = ? LIMIT 1").get(values.recordKey);
+      if (row) {
+        const p = safeJsonParse(row.payload_json, {});
+        p.quantity = Number(p.quantity ?? p.stock ?? p.onHand ?? 0) + qty;
+        p.stock = p.quantity;
+        p.onHand = p.quantity;
+        await dbConn.prepare("UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = 'finance_inventory' AND record_key = ?")
+          .run(JSON.stringify(p), now, values.recordKey);
+      }
+    }
+    await insertCollectionRec(dbConn, {
+      scope: 'finance_inventory_transactions',
+      ownerId: actorId,
+      now,
+      payload: {
+        type: 'Nhập kho',
+        itemKey: normalizeText(values.recordKey),
+        itemName: normalizeText(values.itemName),
+        quantity: qty,
+        unitPrice: toVndInt(values.unitPrice),
+        date: normalizeText(values.date) || todayIsoVn(),
+        note: normalizeText(values.note),
+        status: 'Hoàn thành',
+      },
+    });
+    affectedModules = ['alerts', 'inventory', 'overviews'];
+    resultMessage = `Đã nhập bổ sung ${qty} cho mặt hàng ${values.itemName || ''}.`;
+  } else if (dialogKind === 'create_org_unit') {
+    const unitName = normalizeText(values.name);
+    if (!unitName) throw createLinkError(422, 'Tên đơn vị là bắt buộc.');
+    await insertCollectionRec(dbConn, {
+      scope: 'business_org_units',
+      ownerId: actorId,
+      now,
+      payload: {
+        code: normalizeText(values.code).toUpperCase() || `PB-${shortToken()}`,
+        name: unitName,
+        type: normalizeText(values.type) || 'Phòng ban',
+        note: normalizeText(values.note),
+        status: 'Đang hoạt động',
+      },
+    });
+    affectedModules = ['alerts', 'hr', 'shops', 'overviews'];
+    resultMessage = `Đã tạo đơn vị "${unitName}".`;
+  } else if (dialogKind === 'record_tax_payment') {
+    if (values.recordKey) {
+      const row = await dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_tax' AND record_key = ? LIMIT 1").get(values.recordKey);
+      if (row) {
+        const p = safeJsonParse(row.payload_json, {});
+        p.status = 'Đã nộp';
+        p.paidDate = normalizeText(values.paidDate) || todayIsoVn();
+        p.referenceCode = normalizeText(values.referenceCode);
+        await dbConn.prepare("UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = 'finance_tax' AND record_key = ?")
+          .run(JSON.stringify(p), now, values.recordKey);
+      }
+    }
+    affectedModules = ['alerts', 'tax', 'ledger', 'overviews'];
+    resultMessage = 'Đã ghi nhận nộp thuế thành công.';
+  } else if (dialogKind === 'update_inactive_user') {
+    const uid = normalizeText(values.userId);
+    if (!uid) throw createLinkError(422, 'Thiếu nhân sự cần cập nhật.');
+    if (values.action === 'resigned') {
+      const ex = await dbConn.prepare('SELECT user_id FROM employee_profiles WHERE user_id = ? LIMIT 1').get(uid);
+      if (ex) {
+        await dbConn.prepare("UPDATE employee_profiles SET employment_status = 'Đã nghỉ việc', updated_at = ? WHERE user_id = ?").run(now, uid);
+      } else {
+        await dbConn.prepare("INSERT INTO employee_profiles (user_id, employment_status, created_at, updated_at) VALUES (?, 'Đã nghỉ việc', ?, ?)").run(uid, now, now);
+      }
+      resultMessage = 'Đã cập nhật trạng thái nhân sự thành Đã nghỉ việc.';
+    } else {
+      await dbConn.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(now, uid);
+      resultMessage = 'Đã kích hoạt tài khoản nhân sự thành công.';
+    }
+    affectedModules = ['alerts', 'system', 'hr', 'overviews'];
   } else {
     await resolveOrDismissAlert(dbConn, {
       alertId: cleanId,
@@ -1861,5 +2150,63 @@ export async function executeAlertQuickResolve(dbConn = db, {
     actorId,
   }).catch(() => {});
 
-  return { ok: true, message: resultMessage, evaluation: stats };
+  // Smart multi-step workflow chaining: find next follow-up dialog automatically
+  const WORKFLOW_CHAIN = {
+    NO_REVENUE_SOURCE_CONFIGURED: ['REVENUE_SOURCE_MISSING_ITEM', 'EINVOICE_MISSING_REVENUE_SOURCE', 'BANK_TX_MISSING_REVENUE_SOURCE', 'CASH_TX_MISSING_REVENUE_SOURCE', 'CASH_IN_WITHOUT_SALES_ORDER', 'EINVOICE_WITHOUT_SALES_ORDER', 'EINVOICE_ISSUED_GENERIC_ITEM_NAME'],
+    REVENUE_SOURCE_MISSING_ITEM: ['REVENUE_SOURCE_MISSING_ITEM', 'EINVOICE_MISSING_REVENUE_SOURCE', 'EINVOICE_GENERIC_ITEM_NAME'],
+    EINVOICE_MISSING_REVENUE_SOURCE: ['BANK_TX_MISSING_REVENUE_SOURCE', 'CASH_TX_MISSING_REVENUE_SOURCE', 'EINVOICE_WITHOUT_SALES_ORDER'],
+    BANK_TX_MISSING_REVENUE_SOURCE: ['CASH_TX_MISSING_REVENUE_SOURCE', 'BANK_IN_WITHOUT_CASH_OR_ORDER'],
+    CASH_TX_MISSING_REVENUE_SOURCE: ['CASH_IN_WITHOUT_SALES_ORDER', 'CASH_OUT_WITHOUT_PURCHASE_DOC'],
+    ORG_UNITS_MISSING: ['HR_EMPLOYEE_MISSING_DEPARTMENT', 'HR_ACTIVE_NO_CONTRACT', 'BHXH_UNENROLLED_ACTIVE'],
+    HR_EMPLOYEE_MISSING_DEPARTMENT: ['HR_EMPLOYEE_MISSING_DEPARTMENT', 'HR_ACTIVE_NO_CONTRACT', 'HR_CONTRACT_EXPIRED_OR_UNSIGNED', 'BHXH_UNENROLLED_ACTIVE'],
+    HR_ACTIVE_NO_CONTRACT: ['HR_ACTIVE_NO_CONTRACT', 'HR_CONTRACT_EXPIRED_OR_UNSIGNED', 'BHXH_UNENROLLED_ACTIVE'],
+    CASH_IN_WITHOUT_SALES_ORDER: ['CASH_IN_WITHOUT_SALES_ORDER', 'EINVOICE_WITHOUT_SALES_ORDER', 'BANK_IN_WITHOUT_CASH_OR_ORDER'],
+    CASH_OUT_WITHOUT_PURCHASE_DOC: ['CASH_OUT_WITHOUT_PURCHASE_DOC', 'TAX_INPUT_EINVOICE_UNPOSTED'],
+    COMPANY_PROFILE_INCOMPLETE: ['NO_REVENUE_SOURCE_CONFIGURED', 'SYSTEM_BACKUP_STALE_OR_MISSING'],
+  };
+  const openRes = await listContextualAlerts(dbConn, { status: 'open', limit: 200 }).catch(() => ({ alerts: [] }));
+  const openList = openRes.alerts || [];
+  let nextAlert = null;
+  // 1. Check if same alertCode still has more items to resolve (only for multi-item alerts, never infinite-loop single-resolve alerts)
+  const repeatableSameCodes = new Set([
+    'REVENUE_SOURCE_MISSING_ITEM',
+    'CASH_IN_WITHOUT_SALES_ORDER',
+    'EINVOICE_WITHOUT_SALES_ORDER',
+    'BANK_IN_WITHOUT_CASH_OR_ORDER',
+    'CASH_OUT_WITHOUT_PURCHASE_DOC',
+    'HR_EMPLOYEE_MISSING_DEPARTMENT',
+    'HR_ACTIVE_NO_CONTRACT',
+    'HR_CONTRACT_EXPIRED_OR_UNSIGNED',
+    'CRM_PARTNER_MISSING_TAX_CODE',
+    'TASK_OVERDUE_INCOMPLETE',
+    'PROPOSAL_PENDING_APPROVAL',
+    'ATTENDANCE_PENDING_REQUESTS',
+    'USER_ACCOUNT_INACTIVE_PENDING',
+  ]);
+  const prevCode = normalizeText(alertRow.alert_code);
+  if (repeatableSameCodes.has(prevCode)) {
+    nextAlert = openList.find((a) => a.alertCode === prevCode) || null;
+  }
+  // 2. Follow explicit workflow chain
+  if (!nextAlert && Array.isArray(WORKFLOW_CHAIN[prevCode])) {
+    for (const nextCode of WORKFLOW_CHAIN[prevCode]) {
+      const found = openList.find((a) => a.alertCode === nextCode);
+      if (found) {
+        nextAlert = found;
+        break;
+      }
+    }
+  }
+  // 3. Otherwise pick next highest-priority open alert in the same module (excluding the one just resolved if not repeatable)
+  if (!nextAlert) {
+    nextAlert = openList.find((a) => a.moduleKey === alertRow.module_key && a.id !== cleanId) || null;
+  }
+
+  return {
+    ok: true,
+    message: resultMessage,
+    evaluation: stats,
+    nextAlert,
+    remainingOpenCount: openList.length,
+  };
 }

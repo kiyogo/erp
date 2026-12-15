@@ -9,8 +9,12 @@ import {
 } from './contextualAlertsEngine.mjs';
 import {
   buildAlertPrefill,
+  buildAlertPrefillByCode,
   executeAlertQuickResolve,
 } from './alertQuickResolveEngine.mjs';
+
+let lastAutoEvaluatedAt = 0;
+const AUTO_EVAL_TTL_MS = 45_000;
 
 async function resolveActorAlertScope(actor) {
   if (!actor) return { allowedModules: new Set(), allowedShopIds: new Set(['__none__']) };
@@ -74,12 +78,17 @@ export async function handleContextualAlertsRequest({
     if (method === 'GET' && resource === '/alerts') {
       const actor = await requireUser(request);
       const scopes = await resolveActorAlertScope(actor);
-      if (url.searchParams.get('refresh') === '1' && actor.role === 'ADMIN') {
+      const nowMs = Date.now();
+      const shouldEvaluate = url.searchParams.get('refresh') === '1'
+        || lastAutoEvaluatedAt === 0
+        || (nowMs - lastAutoEvaluatedAt) > AUTO_EVAL_TTL_MS;
+      if (shouldEvaluate) {
+        lastAutoEvaluatedAt = nowMs;
         await evaluateContextualAlerts(db, {
           companyId: String(url.searchParams.get('companyId') || '').trim(),
           shopId: String(url.searchParams.get('shopId') || '').trim(),
-          trigger: 'query_refresh',
-        });
+          trigger: url.searchParams.get('refresh') === '1' ? 'query_refresh' : 'auto_ttl',
+        }).catch(() => {});
       }
       const reqShopId = String(url.searchParams.get('shopId') || '').trim();
       if (reqShopId && scopes.allowedShopIds && !scopes.allowedShopIds.has(reqShopId)) {
@@ -128,6 +137,13 @@ export async function handleContextualAlertsRequest({
     if (method === 'GET' && resource === '/alerts/exceptions') {
       const rows = await db.prepare('SELECT * FROM alert_exceptions ORDER BY created_at DESC LIMIT 200').all();
       sendJson(response, 200, { exceptions: rows });
+      return true;
+    }
+
+    if (method === 'GET' && resource === '/alerts/prefill-by-code') {
+      const alertCode = String(url.searchParams.get('alertCode') || '').trim();
+      const data = await buildAlertPrefillByCode(db, alertCode);
+      sendJson(response, 200, data);
       return true;
     }
 

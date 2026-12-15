@@ -22,11 +22,73 @@ function isGenericItemNamePlain(name) {
   return ['', 'dich vu cong nghe thong tin', 'hang hoa, dich vu', 'hang hoa dich vu', 'dich vu so', 'nap so du dich vu tra truoc', 'wallet_topup', 'dv01'].includes(norm);
 }
 
+export const ALERT_ACTION_LABELS = Object.freeze({
+  NO_REVENUE_SOURCE_CONFIGURED: 'Thêm Nguồn thu',
+  REVENUE_SOURCE_MISSING_ITEM: 'Khai báo mặt hàng',
+  EINVOICE_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
+  BANK_TX_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
+  CASH_TX_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
+  CASH_IN_WITHOUT_SALES_ORDER: 'Lập Đơn bán hàng',
+  EINVOICE_WITHOUT_SALES_ORDER: 'Lập Đơn bán hàng',
+  BANK_IN_WITHOUT_CASH_OR_ORDER: 'Lập Đơn bán hàng',
+  STOCK_MOVEMENT_WITHOUT_ORDER: 'Lập Đơn bán hàng',
+  CASH_OUT_WITHOUT_PURCHASE_DOC: 'Lập Đơn mua hàng',
+  PURCHASE_REQUEST_WITHOUT_PO: 'Lập Đơn mua hàng',
+  PURCHASE_PURPOSE_MISSING: 'Bổ sung mục đích mua',
+  BANK_INFLOW_UNCLASSIFIED: 'Lập Phiếu thu',
+  EINVOICE_UNDETERMINED_PAYMENT: 'Lập Phiếu thu',
+  AR_PARTIAL_OPEN: 'Thu công nợ',
+  DEBT_OVERDUE: 'Thu hoặc chi công nợ',
+  PLATFORM_NET_MISMATCH: 'Đối soát sàn',
+  EINVOICE_GENERIC_ITEM_NAME: 'Sửa tên hàng hóa',
+  EINVOICE_ISSUED_GENERIC_ITEM_NAME: 'Lọc hóa đơn thay thế',
+  TAX_INPUT_EINVOICE_UNPOSTED: 'Hạch toán HĐ đầu vào',
+  INPUT_VAT_NONCASH_RISK: 'Hạch toán HĐ đầu vào',
+  INPUT_VAT_NONCASH_COMPLIANCE: 'Hạch toán HĐ đầu vào',
+  ASSET_WITHOUT_ACQUISITION_DOC: 'Bổ sung HĐ mua tài sản',
+  ASSET_MISSING_DEPRECIATION: 'Trích khấu hao TSCĐ',
+  ASSET_BROKEN_NO_REPAIR: 'Lập phiếu sửa chữa',
+  UNBALANCED_GL: 'Điều chỉnh Sổ cái',
+  NEGATIVE_CASH_BALANCE: 'Bổ sung quỹ tiền mặt',
+  HR_EMPLOYEE_MISSING_DEPARTMENT: 'Gắn Phòng ban',
+  HR_ACTIVE_NO_CONTRACT: 'Tạo Hợp đồng',
+  HR_CONTRACT_EXPIRED_OR_UNSIGNED: 'Gia hạn Hợp đồng',
+  CONTRACT_EXPIRING_SOON: 'Gia hạn Hợp đồng',
+  BHXH_UNENROLLED_ACTIVE: 'Đăng ký BHXH',
+  HR_MID_MONTH_PRORATION: 'Kiểm tra công và lương',
+  ATTENDANCE_PENDING_REQUESTS: 'Duyệt đơn Chấm công',
+  CRM_PARTNER_MISSING_TAX_CODE: 'Bổ sung Mã số thuế',
+  TASK_OVERDUE_INCOMPLETE: 'Cập nhật Công việc',
+  PLAN_MILESTONE_OVERDUE: 'Cập nhật Cột mốc',
+  PROPOSAL_PENDING_APPROVAL: 'Duyệt Tờ trình',
+  WORKFLOW_PENDING_REQUESTS: 'Duyệt Quy trình',
+  LOAN_OVERDUE_OR_DUE_SOON: 'Ghi nhận Khoản vay',
+  ADVANCE_OVERDUE_UNSETTLED: 'Hoàn ứng Tạm ứng',
+  PREPAID_PENDING_ALLOCATION: 'Phân bổ TK 242',
+  BUDGET_OVERRUN: 'Điều chỉnh Ngân sách',
+  BANK_ACCOUNT_INCOMPLETE: 'Cập nhật TK Ngân hàng',
+  TICKET_OVERDUE_OR_UNASSIGNED: 'Xử lý Ticket',
+  DOCUMENT_PENDING_REVIEW: 'Duyệt Văn bản',
+  CERT_EXPIRED_OR_EXPIRING: 'Cập nhật Chứng thư số',
+  SYSTEM_BACKUP_STALE_OR_MISSING: 'Tạo bản Sao lưu',
+  COMPANY_PROFILE_INCOMPLETE: 'Cập nhật Pháp nhân',
+  PAYROLL_DRAFT_UNPAID: 'Chốt Bảng lương',
+  INVENTORY_LOW_OR_NEGATIVE: 'Lập phiếu Nhập kho',
+  ORG_UNITS_MISSING: 'Thêm Đơn vị',
+  TAX_DECLARATION_UNFILED: 'Ghi nhận Nộp thuế',
+  USER_ACCOUNT_INACTIVE_PENDING: 'Kích hoạt Tài khoản',
+});
+
+export function getAlertActionLabel(alertCode) {
+  return ALERT_ACTION_LABELS[String(alertCode || '').trim()] || 'Xử lý ngay';
+}
+
 function normalizeAlertRow(row) {
   if (!row) return null;
   return {
     id: row.id,
     alertCode: row.alert_code,
+    actionLabel: getAlertActionLabel(row.alert_code),
     ruleKey: row.rule_key,
     companyId: row.company_id || '',
     shopId: row.shop_id || '',
@@ -392,6 +454,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
     milestoneRows,
     backupRows,
     companyProfileRow,
+    inventoryRows,
+    orgUnitRows,
+    taxObligationRows,
     existingAlerts,
   ] = await Promise.all([
     dbConn.prepare('SELECT * FROM finance_documents').all(),
@@ -406,7 +471,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare('SELECT * FROM employee_profiles').all(),
     dbConn.prepare('SELECT id, name, email, role, is_active FROM users').all(),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('hr_insurance', 'insurance_participants', 'insurance_records')").all().catch(() => []),
-    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'payroll'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll_sheets')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_inventory_movements', 'finance_warehouse_movements', 'finance_inventory_transactions')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []),
@@ -429,6 +494,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('plan_milestones', 'plan_items')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json, created_at FROM collection_records WHERE scope = 'admin_backups'").all().catch(() => []),
     dbConn.prepare("SELECT value_json FROM kv_store WHERE key = 'company_profile' LIMIT 1").get().catch(() => null),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
   ]);
 
@@ -1888,6 +1956,141 @@ export async function evaluateContextualAlerts(dbConn = db, {
         varianceAmount: 0,
       });
     }
+  }
+
+  // I17. Payroll sheets stuck in draft / unpaid
+  const unpaidPayroll = (payrollRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    return st.includes('nháp') || st.includes('chờ') || st === 'draft' || st === 'pending';
+  });
+  if (unpaidPayroll.length > 0) {
+    addDetected({
+      ruleKey: 'PAYROLL_DRAFT_UNPAID:payroll',
+      alertCode: 'PAYROLL_DRAFT_UNPAID',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'payroll',
+      entityType: 'workflow_summary',
+      entityId: 'payroll_draft_unpaid',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${unpaidPayroll.length} bảng lương đang ở trạng thái nháp hoặc chờ duyệt chi`,
+      message: 'Cần chốt bảng lương và hạch toán TK 334 đúng kỳ để tránh trễ chi trả và kê khai thuế TNCN.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/payroll' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I18. Inventory negative or below safety threshold
+  const lowInventory = (inventoryRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const qty = Number(p.quantity ?? p.stock ?? p.onHand ?? 0);
+    const min = Number(p.minStock ?? p.minThreshold ?? 0);
+    return qty < 0 || (min > 0 && qty <= min);
+  });
+  if (lowInventory.length > 0) {
+    addDetected({
+      ruleKey: 'INVENTORY_LOW_OR_NEGATIVE:inventory',
+      alertCode: 'INVENTORY_LOW_OR_NEGATIVE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'inventory',
+      entityType: 'workflow_summary',
+      entityId: 'inventory_low_stock',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${lowInventory.length} mặt hàng tồn kho âm hoặc dưới định mức tối thiểu`,
+      message: 'Cần lập phiếu nhập kho bổ sung hoặc kiểm kê lại để tránh xuất âm kho và sai giá vốn TK 632.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/inventory/catalog' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I19. Missing organizational units
+  if ((orgUnitRows || []).length === 0 && users.length > 1) {
+    addDetected({
+      ruleKey: 'ORG_UNITS_MISSING:hr',
+      alertCode: 'ORG_UNITS_MISSING',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'hr',
+      entityType: 'workflow_summary',
+      entityId: 'org_units_missing',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: 'Chưa khai báo Cơ cấu Đơn vị / Phòng ban',
+      message: 'Hệ thống đã có nhân sự nhưng chưa có danh mục đơn vị tổ chức để phân bổ nguồn thu, chấm công và bảng lương.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/business/org-units' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I20. Overdue unfiled / unpaid tax obligations
+  const overdueTax = (taxObligationRows || []).filter((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const st = String(p.status || '').toLowerCase();
+    if (st.includes('đã nộp') || st.includes('hoàn thành') || st.includes('paid')) return false;
+    const due = String(p.dueDate || p.deadline || '').slice(0, 10);
+    return Boolean(due && /^\d{4}-\d{2}-\d{2}$/.test(due) && due <= today);
+  });
+  if (overdueTax.length > 0) {
+    const totalAmt = overdueTax.reduce((s, r) => s + toVndInt(safeJsonParse(r.payload_json, {}).amount || 0), 0);
+    addDetected({
+      ruleKey: 'TAX_DECLARATION_UNFILED:tax',
+      alertCode: 'TAX_DECLARATION_UNFILED',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'tax',
+      entityType: 'workflow_summary',
+      entityId: 'tax_overdue',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${overdueTax.length} nghĩa vụ / tờ khai thuế đã đến hạn hoặc quá hạn nộp`,
+      message: `Tổng nghĩa vụ ${totalAmt.toLocaleString('vi-VN')} đ cần kê khai và lập Giấy nộp tiền NSNN kịp thời tránh tiền chậm nộp 0,03%/ngày.`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/tax/declaration' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // I21. Non-resigned employees with inactive accounts
+  const inactiveActiveStaff = users.filter((u) => {
+    if (Number(u.is_active) === 1) return false;
+    const p = profileByUserId.get(String(u.id));
+    const empSt = String(p?.employment_status || '').toLowerCase();
+    return !empSt.includes('nghỉ') && !empSt.includes('resign');
+  });
+  if (inactiveActiveStaff.length > 0) {
+    addDetected({
+      ruleKey: 'USER_ACCOUNT_INACTIVE_PENDING:system',
+      alertCode: 'USER_ACCOUNT_INACTIVE_PENDING',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'system',
+      entityType: 'workflow_summary',
+      entityId: 'users_inactive_pending',
+      severity: 'info',
+      surfaceLevel: 'banner',
+      title: `${inactiveActiveStaff.length} nhân sự chính thức nhưng tài khoản đăng nhập Chưa kích hoạt`,
+      message: 'Kiểm tra và kích hoạt tài khoản hoặc cập nhật trạng thái nghỉ việc để đồng bộ nhân sự và bảo mật hệ thống.',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/hr/employees' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
   }
 
   // Persist changes in a transaction: upsert active detections & auto-close cleared alerts
