@@ -25,6 +25,7 @@ import {
   UpOutlined,
 } from '@ant-design/icons';
 import { BankLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useDomainEventInvalidation, emitLocalDomainInvalidation } from '../../services/domainEvents';
 import { KTable } from '../../components/KTable';
@@ -1027,6 +1028,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           >
             Cài đặt
           </Button>
+          <HelpGuideButton guideKey="cash_transactions" />
 
           <Button
             type="primary"
@@ -2695,6 +2697,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                   <Button icon={<CloseOutlined />} onClick={resetAllBatchFilters}>
                     Xóa bộ lọc
                   </Button>
+                  <HelpGuideButton guideKey="bank_sync_modal" />
                 </div>
                 <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap' }}>
                   {`${autoSyncAccountingCtx?.regime || 'TT99'} - Số dư ${Number(autoSyncBankInfo?.currentBalance || 0).toLocaleString('vi-VN')} ₫`}

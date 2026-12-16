@@ -31,6 +31,7 @@ import { useAuth } from '../../context/AuthContext';
 import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
 import { TaxEcosystemDeclarationPanel, TaxPolicyEditorPanel } from './TaxDynamicPanels';
 import { TaxRiskyAndTreasuryPanel } from './TaxRiskyAndTreasuryPanel';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 
 interface TaxFiling {
   key: string;
@@ -47,9 +48,10 @@ interface TaxFiling {
   periodEnd?: string;
   filingDeadline?: string;
   businessUnit?: string;
+  assigneeId?: string;
   assignee?: string;
   notes?: string;
-  status: 'Đã nộp đủ' | 'Chờ nộp thuế' | 'Quá hạn nộp' | 'Đã ghi nhận đủ theo chứng từ nội bộ' | 'Đã ghi nhận một phần theo chứng từ nội bộ';
+  status: 'Đã nộp đủ' | 'Chờ nộp thuế' | 'Quá hạn nộp' | 'Không phát sinh tiền nộp' | 'Đã ghi nhận đủ theo chứng từ nội bộ' | 'Đã ghi nhận một phần theo chứng từ nội bộ';
   externalStatus?: string;
 }
 
@@ -113,9 +115,32 @@ export const TaxModule: React.FC = () => {
   const [payments, setPayments] = useState<FinancePaymentRequest[]>([]);
   const [paymentsLoaded, setPaymentsLoaded] = useState(false);
   const [paymentAccounts, setPaymentAccounts] = useState<FinancePaymentAccount[]>([]);
+  const [accountsLoadError, setAccountsLoadError] = useState('');
   const [taxTypes, setTaxTypes] = useState<TaxTypeProfile[]>([]);
   const [taxSupplierReviews, setTaxSupplierReviews] = useState<TaxSupplierReview[]>([]);
   const [suppliers, setSuppliers] = useState<CrmContact[]>([]);
+  const [suppliersLoadError, setSuppliersLoadError] = useState('');
+  const [showLegacyLicenseFee, setShowLegacyLicenseFee] = useState(false);
+
+  const loadSuppliers = async () => {
+    setSuppliersLoadError('');
+    try {
+      const response = await crmContactsApi.getAll('supplier');
+      setSuppliers(Array.isArray(response.data.data) ? response.data.data : []);
+    } catch (err: any) {
+      setSuppliersLoadError(err?.response?.data?.message || 'Không tải được danh sách nhà cung cấp.');
+    }
+  };
+
+  const loadPaymentAccounts = async () => {
+    setAccountsLoadError('');
+    try {
+      const response = await financePaymentAccountsApi.getAccounts();
+      setPaymentAccounts(Array.isArray(response.data.accounts) ? response.data.accounts : []);
+    } catch (err: any) {
+      setAccountsLoadError(err?.response?.data?.message || 'Không tải được tài khoản chi thuế.');
+    }
+  };
 
   useEffect(() => {
     const list = dataService.getGenericData('finance_tax');
@@ -130,9 +155,9 @@ export const TaxModule: React.FC = () => {
     });
     void dataService.refreshGenericData('finance_tax_types').then(rows => setTaxTypes(Array.isArray(rows) ? rows as TaxTypeProfile[] : []));
     void dataService.refreshGenericData('finance_tax_supplier_reviews').then(rows => setTaxSupplierReviews(Array.isArray(rows) ? rows as TaxSupplierReview[] : []));
-    void crmContactsApi.getAll('supplier').then(response => setSuppliers(Array.isArray(response.data.data) ? response.data.data : [])).catch(() => setSuppliers([]));
+    void loadSuppliers();
     void loadPayments().catch(() => message.error('Không tải được đề nghị nộp thuế.'));
-    void financePaymentAccountsApi.getAccounts().then(response => setPaymentAccounts(response.data.accounts)).catch(() => setPaymentAccounts([]));
+    void loadPaymentAccounts();
     return unsub;
   }, []);
 
@@ -314,30 +339,78 @@ export const TaxModule: React.FC = () => {
     { label: 'Thuế TNDN tạm tính', value: 'Thuế TNDN tạm tính' },
     { label: 'Quyết toán thuế TNDN', value: 'Quyết toán thuế TNDN' },
     { label: 'Thuế TNCN khấu trừ', value: 'Thuế TNCN khấu trừ' },
-    { label: 'Lệ phí Môn bài', value: 'Lệ phí Môn bài' },
+    ...(showLegacyLicenseFee ? [{ label: 'Lệ phí Môn bài (kỳ cũ đến hết 2025)', value: 'Lệ phí Môn bài' }] : []),
     ...taxTypes.filter(item => item.status === 'Đang theo dõi').map(item => ({ label: `${item.taxName} - ${item.taxCode}`, value: item.taxName })),
   ];
   const deadlineRows = data.filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.deadline || '')).sort((a, b) => a.deadline.localeCompare(b.deadline));
 
   const [estimate, setEstimate] = useState<TaxEstimate | null>(null);
   const [estimating, setEstimating] = useState(false);
+  const [estimateStale, setEstimateStale] = useState(false);
+  const [estimateError, setEstimateError] = useState('');
+  const estimateSeqRef = useRef(0);
+
+  const applyEstimateToForm = (est: TaxEstimate) => {
+    const isProvisionalOnly = est.taxType === 'Thuế TNDN tạm tính';
+    form.setFieldsValue({
+      filingDeadline: isProvisionalOnly ? '' : est.deadline,
+      deadline: est.deadline,
+      ...(est.amountPayable !== undefined ? { amountPayable: Math.round(est.amountPayable) } : {}),
+    });
+    setEstimateStale(false);
+    message.success('Đã điền số ước tính và hạn nộp vào hồ sơ.');
+  };
+
   const calculateFromLaw = async () => {
     const values = form.getFieldsValue();
     if (!values.taxType || !values.periodStart || !values.periodEnd) {
       message.error('Chọn loại thuế và khoảng ngày của kỳ kê khai trước khi tính.');
       return;
     }
+    const reqId = ++estimateSeqRef.current;
+    const periodKey = `${values.taxType}|${values.periodStart}|${values.periodEnd}`;
+    const prevRevRaw = values.previousYearRevenue;
+    const previousYearRevenue = prevRevRaw !== '' && prevRevRaw !== undefined && prevRevRaw !== null && Number.isFinite(Number(prevRevRaw))
+      ? Number(prevRevRaw)
+      : undefined;
     setEstimating(true);
+    setEstimateError('');
     try {
-      const response = await financeTaxEstimateApi.get({ taxType: String(values.taxType), filingMethod: String(values.filingMethod || ''), periodStart: String(values.periodStart), periodEnd: String(values.periodEnd) });
+      const response = await financeTaxEstimateApi.get({
+        taxType: String(values.taxType),
+        filingMethod: String(values.filingMethod || ''),
+        periodStart: String(values.periodStart),
+        periodEnd: String(values.periodEnd),
+        ...(previousYearRevenue !== undefined ? { previousYearRevenue } : {}),
+      });
+      const currentVals = form.getFieldsValue();
+      const currentKey = `${currentVals.taxType}|${currentVals.periodStart}|${currentVals.periodEnd}`;
+      if (reqId !== estimateSeqRef.current || currentKey !== periodKey) {
+        return;
+      }
       const result = response.data.data;
       setEstimate(result);
-      form.setFieldsValue({ filingDeadline: result.deadline, deadline: result.deadline, ...(result.amountPayable !== undefined ? { amountPayable: result.amountPayable } : {}) });
+      setEstimateStale(false);
+      // Không tự ghi đè nếu người dùng đã nhập số tiền trước đó
+      const existingPayable = currentVals.amountPayable;
+      const hasTypedPayable = existingPayable !== '' && existingPayable !== undefined && existingPayable !== null;
+      const isProvisionalOnly = result.taxType === 'Thuế TNDN tạm tính';
+      if (!hasTypedPayable) {
+        form.setFieldsValue({
+          ...(isProvisionalOnly ? {} : { filingDeadline: result.deadline }),
+          deadline: result.deadline,
+          ...(result.amountPayable !== undefined ? { amountPayable: Math.round(result.amountPayable) } : {}),
+        });
+      }
     } catch (error: any) {
+      if (reqId !== estimateSeqRef.current) return;
+      const msg = error?.response?.data?.message || 'Không tính được thuế cho kỳ này.';
       setEstimate(null);
-      message.error(error?.response?.data?.message || 'Không tính được thuế cho kỳ này.');
+      setEstimateStale(true);
+      setEstimateError(msg);
+      message.error(msg);
     } finally {
-      setEstimating(false);
+      if (reqId === estimateSeqRef.current) setEstimating(false);
     }
   };
 
@@ -364,13 +437,15 @@ export const TaxModule: React.FC = () => {
     const newTax: TaxFiling = {
       ...values,
       key: crypto.randomUUID(),
-      amountPayable: payable,
+      assigneeId: String(values.assigneeId || '').trim(),
+      assignee: String(values.assignee || '').trim(),
+      amountPayable: Math.round(payable),
       amountPaid: 0,
-      status: 'Chờ nộp thuế',
+      status: Math.round(payable) === 0 ? 'Không phát sinh tiền nộp' : 'Chờ nộp thuế',
     };
     try {
       await dataService.createGenericRecord('finance_tax', newTax);
-      message.success(`Đã lưu hồ sơ thuế ${values.taxType} - ${values.period} ở trạng thái chờ nộp.`);
+      message.success(`Đã lưu hồ sơ thuế ${values.taxType} - ${values.period}.`);
       setModalOpen(false);
       form.resetFields();
     } catch (error: any) {
@@ -711,13 +786,37 @@ export const TaxModule: React.FC = () => {
               onClick={() => {
                 form.resetFields();
                 setEstimate(null);
+                setEstimateStale(false);
+                setEstimateError('');
                 setModalOpen(true);
               }}
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
             >
               Thêm kỳ kê khai thuế
             </Button>
+            <HelpGuideButton guideKey="tax_declaration" />
           </div>
+
+          {(accountsLoadError || suppliersLoadError) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+              {accountsLoadError && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={accountsLoadError}
+                  action={<Button onClick={() => void loadPaymentAccounts()}>Thử lại</Button>}
+                />
+              )}
+              {suppliersLoadError && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={suppliersLoadError}
+                  action={<Button onClick={() => void loadSuppliers()}>Thử lại</Button>}
+                />
+              )}
+            </div>
+          )}
 
           <div className="transparent-table-card">
             <KTable
@@ -843,9 +942,24 @@ export const TaxModule: React.FC = () => {
             <Form.Item name="taxYear" label="Năm tính thuế" rules={[{ required: true, message: 'Nhập năm tính thuế.' }]}>
               <Input type="number" min={1900} max={2200} step={1} />
             </Form.Item>
-            <Form.Item name="amountPayable" label="Số tiền phải nộp" rules={[{ required: true }]}>
-              <Input type="number" min={0} step={1000000} placeholder="VNĐ" />
+            <Form.Item name="amountPayable" label="Số tiền phải nộp (VNĐ)" rules={[{ required: true }]}>
+              <Input type="number" min={0} step={1} placeholder="0" />
             </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'end' }}>
+            <Form.Item name="previousYearRevenue" label="Doanh thu năm trước (VNĐ)">
+              <Input type="number" min={0} step={1} placeholder="Để trống để lấy theo sổ cái" />
+            </Form.Item>
+            <div style={{ paddingBottom: 6 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--text-secondary, #475569)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={showLegacyLicenseFee}
+                  onChange={(e) => setShowLegacyLicenseFee(e.target.checked)}
+                />
+                <span>Kỳ cũ đến hết 2025 (hiện Lệ phí môn bài)</span>
+              </label>
+            </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="periodStart" label="Kỳ kê khai từ" rules={[{ required: true, message: 'Chọn ngày bắt đầu kỳ.' }]}>
@@ -878,15 +992,67 @@ export const TaxModule: React.FC = () => {
             </Form.Item>
           </div>
           <Form.Item name="notes" label="Ghi chú nội bộ"><Input maxLength={1000} /></Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
-            <Button loading={estimating} onClick={calculateFromLaw}>Tính thuế và hạn nộp theo luật</Button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+            <HelpGuideButton guideKey="tax_declaration" />
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button loading={estimating} onClick={calculateFromLaw}>Ước tính thuế và tra hạn nộp</Button>
+              {estimate && (
+                <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => applyEstimateToForm(estimate)}>
+                  Áp dụng số ước tính
+                </Button>
+              )}
+            </div>
           </div>
-          {estimate && (
-            <Alert type="success" showIcon style={{ marginTop: 12 }} message={`Hạn nộp ${estimate.deadline}${estimate.amountPayable !== undefined ? `, số phải nộp tạm tính ${(Number(estimate.amountPayable) || 0).toLocaleString('vi-VN')} ₫` : ''}`}
-              description={[estimate.deadlineBasis, estimate.vat && `Thuế đầu ra ${(Number(estimate.vat.outputVat) || 0).toLocaleString('vi-VN')} ₫, thuế đầu vào được khấu trừ ${(Number(estimate.vat.deductibleInputVat) || 0).toLocaleString('vi-VN')} ₫.`,
-                estimate.cit && `Lợi nhuận kế toán ${(Number(estimate.cit.profit) || 0).toLocaleString('vi-VN')} ₫ nhân thuế suất ${estimate.cit.rate * 100}% (${estimate.cit.rateBasis}), đã kê khai trước đó ${(Number(estimate.cit.alreadyDeclared) || 0).toLocaleString('vi-VN')} ₫.`,
-                ...estimate.notes].filter(Boolean).join(' ')} />
+          {estimateStale && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginTop: 12 }}
+              message={estimateError || 'Số liệu trước đó chưa được tính lại cho kỳ hiện tại. Hãy kiểm tra trước khi lưu.'}
+            />
           )}
+          {estimate && (() => {
+            const hasReview = Boolean(
+              (estimate.reviewItems && estimate.reviewItems.length > 0)
+              || (estimate.vat && estimate.vat.inputVatNeedingProof > 0)
+              || (estimate.cit && (estimate.cit.previousRevenueSource === 'missing' || (estimate.cit.unpaidDeclared || 0) > 0)),
+            );
+            const currentTyped = form.getFieldValue('amountPayable');
+            const diffExists = currentTyped !== '' && currentTyped !== undefined && currentTyped !== null
+              && estimate.amountPayable !== undefined
+              && Math.round(Number(currentTyped)) !== Math.round(estimate.amountPayable);
+            return (
+              <Alert
+                type={hasReview ? 'warning' : 'success'}
+                showIcon
+                style={{ marginTop: 12 }}
+                message={`Hạn nộp: ${estimate.deadline}${estimate.amountPayable !== undefined ? ` | Ước tính: ${(Number(estimate.amountPayable) || 0).toLocaleString('vi-VN')} ₫` : ''}${diffExists ? ` (đang nhập: ${Math.round(Number(currentTyped)).toLocaleString('vi-VN')} ₫)` : ''}`}
+                description={
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
+                    <div>
+                      <span>Kết quả: </span>
+                      {estimate.vat
+                        ? `Đầu ra ${(Number(estimate.vat.outputVat) || 0).toLocaleString('vi-VN')} ₫, đầu vào khấu trừ ${(Number(estimate.vat.deductibleInputVat) || 0).toLocaleString('vi-VN')} ₫.`
+                        : estimate.cit
+                          ? `Lợi nhuận ${(Number(estimate.cit.profit) || 0).toLocaleString('vi-VN')} ₫, thuế suất ${Math.round((estimate.cit.effectiveRate ?? estimate.cit.rate) * 100)}%, đã thực nộp ${(Number(estimate.cit.provisionalPaid || 0)).toLocaleString('vi-VN')} ₫.`
+                          : 'Đã tra hạn nộp.'}
+                    </div>
+                    {hasReview && (
+                      <div style={{ color: '#B45309' }}>
+                        <span>Cần kiểm tra: </span>
+                        {(estimate.reviewItems && estimate.reviewItems.length > 0
+                          ? estimate.reviewItems.map((r) => r.message).join(' ')
+                          : estimate.notes.join(' '))}
+                      </div>
+                    )}
+                    <div style={{ color: 'var(--text-muted, #64748B)' }}>
+                      Căn cứ: {estimate.deadlineBasis}{estimate.rulesUpdatedAt ? ` (cập nhật ${estimate.rulesUpdatedAt})` : ''}
+                    </div>
+                  </div>
+                }
+              />
+            );
+          })()}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
             <Button onClick={() => setModalOpen(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>

@@ -19582,8 +19582,11 @@ async function handleRequest(request, response) {
       const periodExpense = Number(sums?.periodExpense ?? sums?.periodexpense ?? 0);
       const openingBalance = (Number(account.balance) || 0) - allNet + beforeNet;
       const closingBalance = (Number(account.balance) || 0) - allNet + closingNet;
+      const bankCurrency = account.source === 'bank'
+        ? String(bankRows.find(row => row.key === account.key)?.currency || 'VND').trim().toUpperCase() || 'VND'
+        : 'VND';
       accountBalances.push({
-        key: account.key, name: account.name, source: account.source, status: account.status,
+        key: account.key, name: account.name, source: account.source, status: account.status, currency: bankCurrency,
         openingBalance, income: periodIncome, expense: periodExpense, closingBalance,
       });
     }

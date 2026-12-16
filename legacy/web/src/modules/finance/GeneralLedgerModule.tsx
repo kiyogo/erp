@@ -24,6 +24,7 @@ import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../..
 import { buildQuarterClosingLines, calculateQuarterLedger, getFiscalQuarterPeriod, postedLedgerRecords, summarizeLedgerAccounts } from './ledgerCalculations';
 import { getTT58RequiredBooks, tt58OptionalBooks } from './tt58AccountingBooks';
 import { AccountingProcessFlow } from './AccountingProcessFlow';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReconcilePanel';
 import { FinancialStatementsPanel } from './FinancialStatementsPanel';
 import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
@@ -603,7 +604,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
     const totalAmt = filteredData.reduce((s, r) => s + Number(r.amount || 0), 0);
     setGlPrintDoc({
       documentTitle: 'SỔ NHẬT KÝ CHUNG VÀ SỔ CÁI TỔNG HỢP',
-      subtitle: `Chế độ kế toán: ${accountingRegime || 'TT99'} - ${filteredData.length} bút toán`,
+      subtitle: `Chế độ kế toán: ${accountingRegime || 'Chưa cấu hình'} - ${filteredData.length} bút toán`,
       voucherDate: vietnamToday(),
       columns: ['Số chứng từ', 'Ngày', 'Diễn giải', 'TK Nợ / Có', 'Số tiền'],
       rows: filteredData.map((r) => ({
@@ -643,6 +644,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             { value: 'profit-loss', label: 'Kết chuyển lãi lỗ' },
           ]}
         />
+        <HelpGuideButton guideKey="general_ledger" />
       </div>
 
       {/* KPI Cards */}
@@ -662,7 +664,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
         <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Đối chiếu phát sinh Nợ - Có</div>
           <div style={{ fontSize: 22, color: '#009688', marginTop: 4 }}>
-            {!postedData.length ? 'Chưa có dữ liệu' : balancedLedger ? 'Đang khớp' : 'Cần kiểm tra'}
+            {!postedData.length ? 'Chưa có dữ liệu' : balancedLedger ? 'Cân Nợ - Có' : 'Lệch Nợ - Có'}
           </div>
         </div>
       </div>

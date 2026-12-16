@@ -23,6 +23,7 @@ import { DeferredRevenueAndClearingPanel } from './DeferredRevenueAndClearingPan
 import { SalesPricePolicyPanel } from './SalesPricePolicyPanel';
 import { EcommerceChannelsPanel } from './EcommerceChannelsPanel';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
 import { LedgerPostingModal, isLedgerPosted, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
@@ -810,6 +811,7 @@ const SalesDocumentsModule: React.FC = () => {
           <Button onClick={() => navigate('/admin/finance/e-invoice')}>Hóa đơn điện tử</Button>
           <Button onClick={() => navigate('/admin/finance/sales/returns')}>Trả lại hàng bán</Button>
           <Button onClick={() => navigate('/admin/finance/sales/discounts')}>Giảm giá hàng bán</Button>
+          <HelpGuideButton guideKey="sales_orders" />
         </div>
       </div>
 
@@ -992,7 +994,12 @@ const SalesDocumentsModule: React.FC = () => {
               onSelectContact={(selected) => {
                 setSelectedCustomerId(selected?.key || '');
                 setPromotionPreview(null);
-                if (selected) form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
+                if (selected) {
+                  form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
+                } else {
+                  form.setFieldsValue({ partnerName: '', taxCode: '' });
+                  setCreditCheckAlert(null);
+                }
               }} />
           </Form.Item>
           {creditCheckAlert && (creditCheckAlert.status === 'exceeded' || creditCheckAlert.status === 'warning') && (

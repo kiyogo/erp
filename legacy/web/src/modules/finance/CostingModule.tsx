@@ -8,6 +8,7 @@ import { Modal, Form, Input, Select, Button, message, Tag, Segmented } from '../
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { CostingRunsModule } from './CostingRunsModule';
 import { CostingSixMethodsPanel } from './CostingSixMethodsPanel';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { COSTING_CATEGORIES, COSTING_STATUSES, costingExportRows, costingMetrics, createCostingRecord, type CostingRecord } from './costingRules';
 
 const CATEGORY_BY_PATH: Record<string, typeof COSTING_CATEGORIES[number]> = {
@@ -233,18 +234,24 @@ const CostingRecordsModule: React.FC = () => {
             <Form.Item name="overheadCost" label="Chi phí chung khác (VNĐ)" rules={[{ required: true, message: 'Nhập số tiền, nhập 0 nếu không phát sinh.' }]}>
               <Input type="number" min={0} step={1} />
             </Form.Item>
-            <Form.Item name="revenue" label="Doanh thu dự kiến hoặc đã xác nhận (VNĐ)" rules={[{ required: true, message: 'Nhập số tiền, nhập 0 nếu chưa có doanh thu.' }]}>
-              <Input type="number" min={0} step={1} />
+            <Form.Item name="plannedRevenue" label="Doanh thu kế hoạch (VNĐ)">
+              <Input type="number" min={0} step={1} placeholder="0" />
             </Form.Item>
           </div>
+          <Form.Item name="revenue" label="Doanh thu thực hiện (VNĐ)" rules={[{ required: true, message: 'Nhập số tiền thực hiện, nhập 0 nếu chưa có doanh thu.' }]}>
+            <Input type="number" min={0} step={1} placeholder="Chỉ nhập doanh thu thực tế đã xác nhận" />
+          </Form.Item>
           <Form.Item name="status" label="Trạng thái hồ sơ" rules={[{ required: true, message: 'Vui lòng chọn trạng thái.' }]}>
             <Select options={COSTING_STATUSES.map((status) => ({ label: status, value: status }))} />
           </Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
-            <Button onClick={() => setModalOpen(false)} disabled={saving}>Hủy</Button>
-            <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Lưu hồ sơ giá thành
-            </Button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, marginTop: 14 }}>
+            <HelpGuideButton guideKey="costing" />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button onClick={() => setModalOpen(false)} disabled={saving}>Hủy</Button>
+              <Button type="primary" htmlType="submit" loading={saving} disabled={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+                Lưu hồ sơ giá thành
+              </Button>
+            </div>
           </div>
         </Form>
       </Modal>

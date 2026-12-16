@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { ReloadOutlined } from '@ant-design/icons';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { KTable } from '../../components/KTable';
 import { Button, DatePicker, Select, Tag, message } from '../../custom-ui';
 import { crmContactsApi, CrmContact, financeOverviewApi, FinanceOverviewSummary } from '../../api/endpoints';
@@ -86,15 +87,16 @@ export const CashFlowModule: React.FC = () => {
     if (value !== 'custom') setDateRange(getFinanceOverviewDateRange(value, today));
   };
 
-  const visibleAccounts = summary.cash.accounts.filter(account => source === 'all' || account.source === source);
+  const visibleAccounts = summary.cash.accounts.filter(account => (source === 'all' || account.source === source) && (!account.currency || account.currency === 'VND'));
+  const excludedForeignAccounts = summary.cash.accounts.filter(account => account.currency && account.currency !== 'VND');
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="cash" /></div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20, fontWeight: 400 }}>Tổng quan dòng tiền</h1>
-          <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Tổng hợp từ các phiếu thu, phiếu chi đã hoàn thành. Số liệu hiện hỗ trợ VND.</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20, fontWeight: 400 }}>Tổng quan dòng tiền (VND)</h1>
+          <HelpGuideButton guideKey="cash_flow" />
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <ExportMenuButton
@@ -202,7 +204,11 @@ export const CashFlowModule: React.FC = () => {
           locale={{ emptyText: 'Chưa có chứng từ hoàn thành trong kỳ.' }}
         />
       </div>
-      <div style={{ marginTop: 10, color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Bộ lọc tiền tệ: VND. Hệ thống chưa hỗ trợ tổng hợp ngoại tệ trong báo cáo dòng tiền.</div>
+      {excludedForeignAccounts.length > 0 && (
+        <div style={{ marginTop: 10, color: '#92400E', fontSize: 12.5 }}>
+          {`Chưa gộp vào tổng VND (${excludedForeignAccounts.length} tài khoản ngoại tệ): ${excludedForeignAccounts.map((a) => `${a.name} (${a.currency})`).join(', ')}.`}
+        </div>
+      )}
     </div>
   );
 };

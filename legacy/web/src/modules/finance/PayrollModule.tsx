@@ -16,6 +16,7 @@ import { computeTimesheetSnapshotFingerprint, fetchAllCollectionRows } from '../
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { filterPayrollForMonth, normalizePayrollMonth, payrollBankRows, payrollReportRows } from './payrollExports';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 
 import { paymentIndex, salaryReview } from '../insurance/contributionReview';
 export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'insurance'|'accounting'}> = ({embeddedPage}) => {
@@ -88,6 +89,17 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
   const [adjustSnapshotId, setAdjustSnapshotId] = useState('');
   const [creatingAdjustment, setCreatingAdjustment] = useState(false);
   const [legalParams, setLegalParams] = useState<any>(null);
+  const [postedPeriodsLoadError, setPostedPeriodsLoadError] = useState('');
+
+  const reloadPostedPeriods = useCallback(async () => {
+    setPostedPeriodsLoadError('');
+    try {
+      const res = await payrollLedgerApi.postedPeriods();
+      setPostedPeriods(res.data?.periods || []);
+    } catch (err: any) {
+      setPostedPeriodsLoadError(err?.response?.data?.message || 'Chưa kiểm tra được trạng thái các kỳ lương đã ghi sổ. Vui lòng tải lại trước khi ghi sổ.');
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -101,7 +113,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
   }, [selectedMonth, calcRegion]);
 
   useDomainEventInvalidation(['payroll.disbursed', 'link.confirmed', 'link.unlinked'], () => {
-    void payrollLedgerApi.postedPeriods().then((res) => setPostedPeriods(res.data?.periods || [])).catch(() => {});
+    void reloadPostedPeriods();
   });
 
   useEffect(() => {
@@ -1048,7 +1060,19 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
           <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5, marginTop: 14 }}>Căn cứ: {calcResult.parameters.legalBasis.join('; ')}. {calcResult.basis === 'attendance' ? 'Lương cơ bản nhân theo ngày hưởng lương trên ngày công chuẩn của bảng công đã khóa; bảo hiểm vẫn tính theo lương cơ bản trong hồ sơ nhân sự.' : 'Lương tính theo lương cơ bản trong hồ sơ nhân sự, chưa nhân theo ngày công.'}</div>
         </>}
       </Modal>
+      {postedPeriodsLoadError && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={postedPeriodsLoadError}
+          action={<Button onClick={() => void reloadPostedPeriods()}>Tải lại</Button>}
+        />
+      )}
       {/* KPI Cards */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+        <HelpGuideButton guideKey="payroll" />
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng quỹ lương thực lĩnh kỳ {selectedMonth}</div>

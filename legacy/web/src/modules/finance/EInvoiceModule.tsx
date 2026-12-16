@@ -23,6 +23,7 @@ import {
 } from '@ant-design/icons';
 import { AutoBrandBadge } from '../../components/BrandLogo';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { AlertQuickResolveModal } from '../../components/AlertQuickResolveModal';
 import { DocumentLinkInspectorModal } from '../../components/DocumentLinkInspectorModal';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
@@ -2172,6 +2173,7 @@ export const EInvoiceModule: React.FC = () => {
               >
                 Lập bản nháp nội bộ
               </Button>
+              <HelpGuideButton guideKey="einvoice" />
             </div>
           </div>
 

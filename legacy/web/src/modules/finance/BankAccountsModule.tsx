@@ -21,6 +21,7 @@ import {
   CopyOutlined,
 } from '@ant-design/icons';
 import { BankLogoBadge, BankOptionLabel, BrandLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
@@ -269,47 +270,69 @@ export const BankAccountsModule: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    void loadData();
+  const [hrLoadIncomplete, setHrLoadIncomplete] = useState(false);
+  const [companyProfileLoadFailed, setCompanyProfileLoadFailed] = useState(false);
+
+  const loadReferenceDirectory = async () => {
+    setHrLoadIncomplete(false);
+    setCompanyProfileLoadFailed(false);
     const fetchAllHrUsers = async () => {
       const collected: any[] = [];
       let page = 1;
       let total = 0;
+      let incomplete = false;
       while (page <= 20) {
-        const res = await usersApi.getAll({ page, limit: 100 }).catch(() => ({ data: { data: [], pagination: { total: 0 } } }));
-        const chunk = Array.isArray(res?.data?.data)
-          ? res.data.data
-          : (Array.isArray(res?.data?.users) ? res.data.users : []);
-        collected.push(...chunk);
-        total = Number(res?.data?.pagination?.total || collected.length);
-        if (chunk.length < 100 || collected.length >= total) break;
-        page += 1;
+        try {
+          const res = await usersApi.getAll({ page, limit: 100 });
+          const chunk = Array.isArray(res?.data?.data)
+            ? res.data.data
+            : (Array.isArray(res?.data?.users) ? res.data.users : []);
+          collected.push(...chunk);
+          total = Number(res?.data?.pagination?.total || collected.length);
+          if (chunk.length < 100 || collected.length >= total) break;
+          page += 1;
+        } catch {
+          incomplete = true;
+          break;
+        }
       }
+      setHrLoadIncomplete(incomplete);
       return collected;
     };
-    void Promise.all([
+    const [usersRes, compRes, orgRes] = await Promise.allSettled([
       fetchAllHrUsers(),
-      systemApi.getCompanyProfile().catch(() => ({ data: { profile: {} } })),
-      dataService.refreshGenericData('business_org_units').catch(() => []),
-    ]).then(([usersList, compRes, orgUnits]: any) => {
-      const mappedUsers = (Array.isArray(usersList) ? usersList : []).map((u: any) => ({
-        id: String(u.id || u.key || ''),
-        name: String(u.name || u.fullName || u.email || ''),
-        employeeCode: String(u.employeeCode || u.employee_code || ''),
-        department: String(u.department || ''),
-      })).filter((u: any) => u.name);
-      setHrEmployees(mappedUsers);
+      systemApi.getCompanyProfile(),
+      dataService.refreshGenericData('business_org_units'),
+    ]);
+    const usersList = usersRes.status === 'fulfilled' ? usersRes.value : [];
+    if (usersRes.status === 'rejected') setHrLoadIncomplete(true);
+    const mappedUsers = (Array.isArray(usersList) ? usersList : []).map((u: any) => ({
+      id: String(u.id || u.key || ''),
+      name: String(u.name || u.fullName || u.email || ''),
+      employeeCode: String(u.employeeCode || u.employee_code || ''),
+      department: String(u.department || ''),
+    })).filter((u: any) => u.name);
+    setHrEmployees(mappedUsers);
 
-      const compName = String(compRes?.data?.profile?.companyName || compRes?.data?.profile?.fullName || '').trim();
-      const orgList = Array.isArray(orgUnits) ? orgUnits : [];
-      const legalSet = new Set<string>();
-      if (compName) legalSet.add(compName);
-      for (const u of orgList) {
-        if (u?.legalEntity) legalSet.add(String(u.legalEntity).trim());
-        if (u?.name && /công ty|tnhh|cổ phần|chi nhánh/i.test(String(u.name))) legalSet.add(String(u.name).trim());
-      }
-      setLegalEntityOptions([...legalSet]);
-    });
+    let compName = '';
+    if (compRes.status === 'fulfilled') {
+      compName = String(compRes.value?.data?.profile?.companyName || compRes.value?.data?.profile?.fullName || '').trim();
+    } else {
+      setCompanyProfileLoadFailed(true);
+    }
+    const orgList = orgRes.status === 'fulfilled' && Array.isArray(orgRes.value) ? orgRes.value : [];
+    const legalSet = new Set<string>();
+    if (compName) legalSet.add(compName);
+    for (const u of orgList) {
+      if (u?.legalEntity) legalSet.add(String(u.legalEntity).trim());
+      if (u?.name && /công ty|tnhh|cổ phần|chi nhánh/i.test(String(u.name))) legalSet.add(String(u.name).trim());
+    }
+    setLegalEntityOptions([...legalSet]);
+  };
+
+  useEffect(() => {
+    void loadData();
+    void loadReferenceDirectory();
   }, []);
 
   const targetStatementAccount = useMemo(
@@ -1547,6 +1570,18 @@ export const BankAccountsModule: React.FC = () => {
         })()}
       </Modal>
       {/* KPI Total Balance (hidden on dedicated Account Statement view) */}
+      {(hrLoadIncomplete || companyProfileLoadFailed) && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={[
+            hrLoadIncomplete ? 'Danh sách nhân sự phụ trách chưa tải đủ.' : '',
+            companyProfileLoadFailed ? 'Chưa tải được hồ sơ công ty (khác với chưa khai báo).' : '',
+          ].filter(Boolean).join(' ')}
+          action={<Button onClick={() => void loadReferenceDirectory()}>Tải lại</Button>}
+        />
+      )}
       {!isAccountStatement && (
       <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
@@ -1555,7 +1590,8 @@ export const BankAccountsModule: React.FC = () => {
             {[...totalBalanceByCurrency].map(([currency, amount]) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)).join(' - ')}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <HelpGuideButton guideKey="bank_accounts" />
           <Button icon={<SwapOutlined />} onClick={() => {
             transferForm.resetFields();
             transferRequestId.current = crypto.randomUUID();

@@ -618,13 +618,14 @@ export type FinancePaymentRequest = {
 };
 
 export type TaxEstimate = {
-  taxType: string; periodStart: string; periodEnd: string; deadline: string; deadlineBasis: string; notes: string[]; amountPayable?: number;
-  vat?: { outputVat: number; deductibleInputVat: number; inputVatNeedingProof: number; carriedForward: number };
-  cit?: { revenue: number; expense: number; profit: number; rate: number; rateBasis: string; taxDueToDate: number; alreadyDeclared: number };
+  taxType: string; periodStart: string; periodEnd: string; deadline: string; deadlineBasis: string; rulesUpdatedAt?: string; notes: string[]; amountPayable?: number;
+  reviewItems?: Array<{ code: string; count?: number; amount?: number; message: string }>;
+  vat?: { outputVat: number; deductibleInputVat: number; inputVatNeedingProof: number; carriedForward: number; needsProof?: Array<{ partnerName: string; date: string; total: number; vat: number; invoices: number; reason?: string }> };
+  cit?: { revenue: number; expense: number; profit: number; rate: number; effectiveRate?: number; rateBasis: string; taxDueToDate: number; alreadyDeclared: number; provisionalPaid?: number; unpaidDeclared?: number; overpaidAmount?: number; previousYearRevenue?: number; previousRevenueSource?: 'user_input' | 'ledger' | 'missing' };
 };
 
 export const financeTaxEstimateApi = {
-  get: (params: { taxType: string; filingMethod?: string; periodStart: string; periodEnd: string; previousYearRevenue?: number }) => api.get<{ data: TaxEstimate }>('/finance/tax/estimate', { params }),
+  get: (params: { taxType: string; filingMethod?: string; periodStart: string; periodEnd: string; previousYearRevenue?: number; companyId?: string }) => api.get<{ data: TaxEstimate }>('/finance/tax/estimate', { params }),
 };
 
 export const financePaymentsApi = {
@@ -730,7 +731,7 @@ export type FinanceOverviewSummary = {
     categories: Array<{ type: 'Thu' | 'Chi'; name: string; amount: number }>;
     monthly: Array<{ month: string; income: number; expense: number }>;
     flows: Array<{ source: 'bank' | 'petty'; accountId: string; accountName: string; category: string; income: number; expense: number; voucherCount: number }>;
-    accounts: Array<{ key: string; name: string; source: 'bank' | 'petty'; status: string; openingBalance: number; income: number; expense: number; closingBalance: number }>;
+    accounts: Array<{ key: string; name: string; source: 'bank' | 'petty'; status: string; currency?: string; openingBalance: number; income: number; expense: number; closingBalance: number }>;
   };
   documents: {
     receivable: number;

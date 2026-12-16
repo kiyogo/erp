@@ -23,6 +23,7 @@ import { ContactSelect } from '../crm/ContactSelect';
 import { TradeTermsFields } from './TradeTermsFields';
 import { TaxCodeLookupButton } from './TaxCodeLookupModal';
 import { GrniLandedCostModal } from './TradeAndLoanDepthModals';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { termsFromValues, vatOf } from './tradeTerms';
@@ -511,6 +512,7 @@ const PurchasingDocumentsModule: React.FC = () => {
           <Button onClick={() => navigate('/admin/finance/purchasing/requests')}>Đề nghị mua sắm</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/returns')}>Trả lại hàng mua</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/discounts')}>Giảm giá hàng mua</Button>
+          <HelpGuideButton guideKey="purchasing_orders" />
         </div>
       </div>
 
@@ -736,7 +738,12 @@ const PurchasingDocumentsModule: React.FC = () => {
             <ContactSelect type="supplier" allowClear
               onSelectContact={(selected) => {
                 setSupplierId(selected?.key || '');
-                if (selected) form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
+                if (selected) {
+                  form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
+                } else {
+                  form.setFieldsValue({ partnerName: '', taxCode: '' });
+                  message.info('Đã bỏ chọn nhà cung cấp trong danh bạ; hãy nhập tên và MST mới nếu nhập tay.');
+                }
               }} />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

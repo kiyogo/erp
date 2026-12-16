@@ -1504,7 +1504,7 @@ export const Tag: React.FC<{ color?: string; icon?: React.ReactNode; style?: Rea
 // ==========================================
 // 14. Alert
 // ==========================================
-export const Alert: React.FC<{ message: React.ReactNode; description?: React.ReactNode; type?: 'success' | 'info' | 'warning' | 'error'; showIcon?: boolean; closable?: boolean; onClose?: () => void; style?: React.CSSProperties }> = ({ message, description, type = 'info', showIcon, closable, onClose, style }) => {
+export const Alert: React.FC<{ message: React.ReactNode; description?: React.ReactNode; type?: 'success' | 'info' | 'warning' | 'error'; showIcon?: boolean; closable?: boolean; onClose?: () => void; action?: React.ReactNode; style?: React.CSSProperties }> = ({ message, description, type = 'info', showIcon, closable, onClose, action, style }) => {
   const [visible, setVisible] = useState(true);
   if (!visible) return null;
 
@@ -1555,6 +1555,7 @@ export const Alert: React.FC<{ message: React.ReactNode; description?: React.Rea
         </div>
         {description && <div className="ant-alert-description" style={{ fontSize: 13, marginTop: 4, color: 'var(--antd-text-secondary)' }}>{description}</div>}
       </div>
+      {action && <div className="ant-alert-action" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>{action}</div>}
       {closable && (
         <span
           onClick={() => {

@@ -25,6 +25,7 @@ import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, 
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { buildDepreciationSchedule, type DepreciationMethod, type DepreciationScheduleRow } from './depreciationCalculations';
 import { getEligibleDepreciationAssets } from './assetDepreciationRules';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 
 export interface DepreciationItem {
   key: string;
@@ -153,6 +154,7 @@ export const AssetDepreciationModule: React.FC = () => {
     }
   };
 
+  const [glSyncWarning, setGlSyncWarning] = useState('');
   const eligibleAssets = getEligibleDepreciationAssets(inventoryAssets, data);
 
   useEffect(() => {
@@ -389,12 +391,19 @@ export const AssetDepreciationModule: React.FC = () => {
       if (skippedProduction.length) message.warning(`Cần nhập sản lượng hoặc kiểm tra dữ liệu cho: ${skippedProduction.join(', ')}.`);
       setRunProductionUnits({});
       setRunModalOpen(false);
-      await Promise.allSettled([dataService.refreshGenericData('finance_general_ledger'), loadData()]);
+      setGlSyncWarning('');
+      const [glRes] = await Promise.allSettled([dataService.refreshGenericData('finance_general_ledger'), loadData()]);
+      if (glRes.status === 'rejected') {
+        setGlSyncWarning('Đã chạy khấu hao nhưng chưa đối chiếu lại được Sổ Cái. Bấm Tải lại để kiểm tra.');
+      }
     } catch (error: any) {
-      await Promise.all([
-        dataService.refreshGenericData('finance_general_ledger').catch(() => []),
+      const [glRes] = await Promise.allSettled([
+        dataService.refreshGenericData('finance_general_ledger'),
         loadData(),
       ]);
+      if (glRes.status === 'rejected') {
+        setGlSyncWarning('Chưa tải lại được Sổ Cái; dữ liệu khấu hao chưa được đối chiếu.');
+      }
       message.error(error?.response?.data?.message || error?.message || 'Không thể lưu bút toán khấu hao.');
     } finally {
       setRunInProgress(false);
@@ -471,8 +480,18 @@ export const AssetDepreciationModule: React.FC = () => {
       </div>
 
       {/* Action Toolbar */}
+      {glSyncWarning && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={glSyncWarning}
+          action={<Button onClick={() => { setGlSyncWarning(''); void dataService.refreshGenericData('finance_general_ledger').catch(() => setGlSyncWarning('Vẫn chưa đối chiếu được Sổ Cái.')); void loadData(); }}>Tải lại</Button>}
+        />
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <HelpGuideButton guideKey="asset_depreciation" />
           <Input
             prefix={<SearchOutlined style={{ color: '#bbb' }} />}
             placeholder="Tìm theo mã TS, tên tài sản, nhóm, phòng ban, TK..."

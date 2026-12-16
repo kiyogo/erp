@@ -8,7 +8,8 @@ import { inventoryApi, inventoryProvisionApi, inventoryReconciliationApi, type I
 import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
 import type { LedgerSourceKind } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
-import { Button, Card, DatePicker, Modal, Progress, Tag, message } from '../../custom-ui';
+import { Button, Card, DatePicker, Modal, Progress, Tag, Alert, message } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { buildWarehouseLayout, type WarehouseLocation } from './warehouseLayoutRules';
 import { ThirdPartyStockPanel } from './AccountingDepthPanels';
 import { InventoryUomAndFourMethodsPanel } from './InventoryUomAndFourMethodsPanel';
@@ -192,6 +193,7 @@ export const InventoryModule: React.FC = () => {
   const { posted: ledgerPosted, reload: reloadLedgerPostings } = useLedgerPostings();
   const [ledgerTarget, setLedgerTarget] = useState<{ kind: LedgerSourceKind; key: string; title: string } | null>(null);
   const [provisions, setProvisions] = useState<InventoryProvision[]>([]);
+  const [provisionLoadError, setProvisionLoadError] = useState('');
   const [provisionOpen, setProvisionOpen] = useState(false);
   const [provisionNrv, setProvisionNrv] = useState<Record<string, string>>({});
   const [provisionEvidence, setProvisionEvidence] = useState('');
@@ -220,7 +222,10 @@ export const InventoryModule: React.FC = () => {
       setSettings({ ...DEFAULT_SETTINGS, ...(saved || {}) });
       setLocations(Array.isArray(warehouseLocations) ? warehouseLocations : []);
       inventoryReconciliationApi.get().then((response) => setReconciliation(response.data)).catch(() => setReconciliation(null));
-      inventoryProvisionApi.list().then((response) => setProvisions(response.data.data)).catch(() => setProvisions([]));
+      setProvisionLoadError('');
+      inventoryProvisionApi.list()
+        .then((response) => setProvisions(Array.isArray(response.data?.data) ? response.data.data : []))
+        .catch((err: any) => setProvisionLoadError(err?.response?.data?.message || 'Không tải được danh sách dự phòng giảm giá tồn kho.'));
     } catch (error: any) {
       setLoadError(error?.response?.data?.message || error?.message || 'Không tải được dữ liệu kho.');
     } finally {
@@ -532,13 +537,26 @@ export const InventoryModule: React.FC = () => {
     } finally { setSaving(false); }
   };
 
-  const removeProduct = async (item: InventoryItem) => {
-    if (!window.confirm(`Xóa mặt hàng ${item.sku} khỏi danh mục? Chỉ xóa được khi không còn tồn và chưa có giao dịch.`)) return;
+  const [deletingProduct, setDeletingProduct] = useState<InventoryItem | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+
+  const removeProduct = (item: InventoryItem) => {
+    setDeletingProduct(item);
+  };
+
+  const confirmRemoveProduct = async () => {
+    if (!deletingProduct) return;
+    setDeletingBusy(true);
     try {
-      await dataService.deleteGenericRecord('finance_inventory', item.key);
+      await dataService.deleteGenericRecord('finance_inventory', deletingProduct.key);
       await refresh();
-      message.success('Đã xóa mặt hàng.');
-    } catch (error: any) { message.error(error?.response?.data?.message || error?.message || 'Không xóa được mặt hàng.'); }
+      message.success(`Đã xóa mặt hàng ${deletingProduct.sku}.`);
+      setDeletingProduct(null);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || error?.message || 'Không xóa được mặt hàng.');
+    } finally {
+      setDeletingBusy(false);
+    }
   };
 
   const exportInventory = () => {
@@ -660,7 +678,10 @@ export const InventoryModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="inventory" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
-        <div><h2 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>{title}</h2><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 4 }}>Tồn kho và giao dịch được đồng bộ trực tiếp với máy chủ.</div></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h2 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>{title}</h2>
+          <HelpGuideButton guideKey="inventory" />
+        </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {canCreateTransaction && <Button type="primary" icon={<PlusOutlined />} onClick={openTransaction} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Tạo phiếu</Button>}
           {isWarehouseMap && <Button type="primary" icon={<PlusOutlined />} onClick={() => openLocation()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm vị trí kho</Button>}
@@ -672,6 +693,7 @@ export const InventoryModule: React.FC = () => {
       </div>
 
       {loadError && <div role="alert" style={{ marginBottom: 12, padding: 10, border: '1px solid #FECACA', borderRadius: 6, color: '#B91C1C', background: '#FEF2F2' }}>{loadError}<Button onClick={() => void refresh()} style={{ marginLeft: 8 }}>Thử lại</Button></div>}
+      {provisionLoadError && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={provisionLoadError} action={<Button onClick={() => void refresh()}>Tải lại</Button>} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14 }}>
         <Card style={cardStyle}><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Giá trị hàng tồn kho</div><div style={{ fontSize: 21, color: '#009688', marginTop: 4 }}>{money(totalInventoryValue)}</div></Card>
@@ -1010,6 +1032,27 @@ export const InventoryModule: React.FC = () => {
         <DialogPaginationBar current={provisionPager.page} pageSize={provisionPager.pageSize} total={provisionPager.total} unitLabel="mặt hàng" onChange={provisionPager.onChange} />
         <Field label="Căn cứ giá trị thuần (báo giá, hợp đồng, bảng giá thị trường)"><input maxLength={1000} style={fieldStyle} value={provisionEvidence} onChange={(event) => setProvisionEvidence(event.target.value)} /></Field>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}><Button disabled={saving} onClick={() => setProvisionOpen(false)}>Hủy</Button><Button type="primary" loading={saving} onClick={() => void submitProvision()}>Lưu kỳ dự phòng</Button></div>
+      </Modal>
+      <Modal
+        open={Boolean(deletingProduct)}
+        title="Xác nhận xóa mặt hàng"
+        width={480}
+        onCancel={() => { if (!deletingBusy) setDeletingProduct(null); }}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={deletingBusy} onClick={() => setDeletingProduct(null)}>Hủy</Button>
+            <Button danger loading={deletingBusy} onClick={() => void confirmRemoveProduct()}>Xóa mặt hàng</Button>
+          </div>
+        }
+      >
+        {deletingProduct && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
+            <div>Bạn muốn xóa mặt hàng: {deletingProduct.name} ({deletingProduct.sku})?</div>
+            {Number(deletingProduct.stockQty || 0) !== 0 && (
+              <Alert type="warning" showIcon message={`Mặt hàng hiện còn tồn ${deletingProduct.stockQty}; hệ thống chỉ cho phép xóa khi tồn kho bằng 0 và chưa phát sinh giao dịch.`} />
+            )}
+          </div>
+        )}
       </Modal>
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => { void reloadLedgerPostings(); void inventoryReconciliationApi.get().then((response) => setReconciliation(response.data)).catch(() => undefined); }} />
       {(isOverview || isCatalog || isImport) && (
