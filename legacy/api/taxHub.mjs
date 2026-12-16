@@ -1934,16 +1934,17 @@ async function upsertBankTransactions(normalizedRows, policy) {
   let matched = 0;
   let manualReview = 0;
   const ts = nowIso();
-  const [knownBankAccounts, activeShopSources] = await Promise.all([
+  const [knownBankAccounts, activeShopSources, activeShopProducts] = await Promise.all([
     getDecryptedBankAccounts().catch(() => []),
     db.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []),
+    db.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
   ]);
 
   for (const item of normalizedRows) {
     const matchedBankForItem = matchDecryptedBankAccount(knownBankAccounts, item.accountNumber, item.bankAccountId || '');
     const resolvedBankAccountId = String(item.bankAccountId || matchedBankForItem?.id || '').trim();
     const shopPayMatch = item.transferType === 'in'
-      ? extractShopPaymentCodeMatch({ paymentCode: item.paymentCode, content: item.content, referenceCode: item.referenceCode }, activeShopSources)
+      ? extractShopPaymentCodeMatch({ paymentCode: item.paymentCode, content: item.content, referenceCode: item.referenceCode }, activeShopSources, activeShopProducts)
       : null;
     const existing = await db.prepare('SELECT id, bank_account_id, shop_id, payment_code FROM tax_hub_bank_transactions WHERE provider = ? AND provider_tx_id = ?')
       .get(item.provider, item.providerTxId);
@@ -2601,6 +2602,29 @@ async function resolveActiveShopSourceForEInvoice(shopIdCandidate = '', productI
   if (sid) {
     shop = await db.prepare(`SELECT ${shopCols} FROM shop_sources WHERE id = ? LIMIT 1`).get(sid).catch(() => null);
   }
+  if (!shop && !sid && matchText) {
+    const [allActiveShops, allActiveProds] = await Promise.all([
+      db.prepare(`SELECT ${shopCols} FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC`).all().catch(() => []),
+      db.prepare("SELECT * FROM shop_source_products WHERE status = 'active' AND COALESCE(payment_code_prefix, '') <> '' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
+    ]);
+    const payHit = extractShopPaymentCodeMatch({ content: matchText }, allActiveShops, allActiveProds);
+    if (payHit?.shop?.id) {
+      shop = payHit.shop;
+      if (payHit.product?.id && !pid) {
+        return {
+          shop,
+          isActive: true,
+          product: {
+            id: payHit.product.id,
+            code: payHit.product.code || shop.default_item_code || '',
+            name: payHit.product.name || shop.default_item_name || '',
+            unit: payHit.product.unit || shop.default_unit || 'Lần',
+            vat_rate: payHit.product.vat_rate,
+          },
+        };
+      }
+    }
+  }
   if (!shop && !sid && appCode && appCode !== 'erp') {
     shop = await db.prepare(`SELECT ${shopCols} FROM shop_sources WHERE status = 'active' AND (LOWER(code) = LOWER(?) OR LOWER(platform) = LOWER(?)) LIMIT 1`).get(appCode, appCode).catch(() => null);
   }
@@ -2724,12 +2748,14 @@ async function ensureSalesOrderFromBankCash({
   try {
     await db.prepare(`
       INSERT INTO finance_documents (
-        id, document_type, code, subtype, partner_name, description,
+        id, company_id, bank_tx_id, document_type, code, subtype, partner_name, description,
         amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount,
         shop_id, created_by, created_at, updated_at
-      ) VALUES (?, 'sale', ?, 'Đơn bán hàng', ?, ?, ?, ?, ?, ?, 'Đã duyệt', ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, 'sale', ?, 'Đơn bán hàng', ?, ?, ?, ?, ?, ?, 'Đã duyệt', ?, ?, ?, ?, ?, ?, ?)
     `).run(
       salesDocId,
+      linkedShop.company_id || '',
+      bankRow.id,
       salesDocCode,
       buyerName || DEFAULT_CONSUMER_BUYER_NAME,
       safeDesc,
@@ -3271,6 +3297,22 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
         await db.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(resolvedShopId, ts, bankRow.id);
       } catch { /* non-fatal */ }
     }
+
+    await insertDocLinkIdempotent({
+      companyId: matchedBank?.companyId || '',
+      shopId: resolvedShopId,
+      direction: v.txType === 'Thu' ? 'in' : 'out',
+      sourceType: 'bank_transaction',
+      sourceId: bankRow.id,
+      targetType: 'cash_transaction',
+      targetId: id,
+      linkType: 'bank_to_cash_sync',
+      allocatedAmount: v.amount,
+      matchRule: 'auto_bank_shop_sync',
+      note: `${code} từ sao kê ${bankRow.reference_code || bankRow.payment_code || bankRow.id}`,
+      actorId: createdBy,
+      ts,
+    });
 
     // Tự động tạo bản nháp Hóa đơn điện tử + Chứng từ bán hàng đồng bộ từ Nguồn thu -> Sổ Thu chi
     let draftEInvoiceCreated = false;
@@ -7509,6 +7551,11 @@ export async function handleTaxHubRequest({
     let enrichedExistingCount = 0;
     const ts = nowIso();
 
+    const [activeShopsForStmt, activeProductsForStmt] = await Promise.all([
+      db.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []),
+      db.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
+    ]);
+
     for (const work of parsedWork) {
       if (work.kind === 'duplicate_in_file') {
         skippedAlreadySyncedCount += 1;
@@ -7518,7 +7565,10 @@ export async function handleTaxHubRequest({
 
       if (work.kind === 'existing_bank' && work.matchedBank) {
         skippedAlreadySyncedCount += 1;
-        // Enrich balance / counterparty metadata if existing gateway row was missing them
+        const stmtExistingMatch = work.transferType === 'in'
+          ? extractShopPaymentCodeMatch({ paymentCode: work.paymentCode || work.matchedBank.payment_code, content: work.contentText || work.matchedBank.content, referenceCode: work.refRaw || work.matchedBank.reference_code }, activeShopsForStmt, activeProductsForStmt)
+          : null;
+        // Enrich balance / counterparty / product shop metadata if existing gateway row was missing them
         const curRaw = safeJsonParse(work.matchedBank.raw_json, {});
         let needsUpdate = false;
         const nextRaw = { ...curRaw };
@@ -7544,9 +7594,16 @@ export async function handleTaxHubRequest({
           nextTxDate = work.txDateTime;
           needsUpdate = true;
         }
+        const nextExistingShopId = String(work.matchedBank.shop_id || stmtExistingMatch?.shop?.id || '').trim();
+        const nextExistingPayCode = String(work.matchedBank.payment_code || stmtExistingMatch?.paymentCode || work.paymentCode || '').trim().toUpperCase();
+        if (nextExistingShopId !== String(work.matchedBank.shop_id || '').trim() || nextExistingPayCode !== String(work.matchedBank.payment_code || '').trim().toUpperCase()) {
+          needsUpdate = true;
+        }
         if (needsUpdate) {
-          await db.prepare('UPDATE tax_hub_bank_transactions SET transaction_date = ?, raw_json = ?, updated_at = ? WHERE id = ?')
-            .run(nextTxDate, JSON.stringify(nextRaw), ts, work.matchedBank.id);
+          await db.prepare('UPDATE tax_hub_bank_transactions SET transaction_date = ?, raw_json = ?, shop_id = ?, payment_code = ?, updated_at = ? WHERE id = ?')
+            .run(nextTxDate, JSON.stringify(nextRaw), nextExistingShopId, nextExistingPayCode, ts, work.matchedBank.id);
+          work.matchedBank.shop_id = nextExistingShopId;
+          work.matchedBank.payment_code = nextExistingPayCode;
           enrichedExistingCount += 1;
         }
         if (work.matchedCash) {
@@ -7569,9 +7626,8 @@ export async function handleTaxHubRequest({
       }
 
       // Insert genuinely new bank transaction from statement
-      const activeShopsForStmt = await db.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []);
       const stmtShopMatch = work.transferType === 'in'
-        ? extractShopPaymentCodeMatch({ paymentCode: work.paymentCode, content: work.contentText, referenceCode: work.refRaw }, activeShopsForStmt)
+        ? extractShopPaymentCodeMatch({ paymentCode: work.paymentCode, content: work.contentText, referenceCode: work.refRaw }, activeShopsForStmt, activeProductsForStmt)
         : null;
       let paymentCode = work.paymentCode || stmtShopMatch?.paymentCode || '';
       let isIntermediarySettlement = Boolean(work.cls.isIntermediarySettlement && !paymentCode && !stmtShopMatch);

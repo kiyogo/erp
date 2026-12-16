@@ -41,6 +41,17 @@ const VAT_OPTIONS = [
   { value: '-1', label: 'Không kê khai tính nộp' },
 ];
 
+const buildPaymentCodeExample = (prefix: string, toLen: number, suffixType: string): string => {
+  const clean = String(prefix || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+  if (!clean) return '';
+  const len = Math.max(1, Math.min(20, Math.floor(Number(toLen) || 10)));
+  if (suffixType === 'letters') return `${clean}${'A'.repeat(len)}`;
+  if (suffixType === 'alphanumeric') return `${clean}${'1A'.repeat(Math.ceil(len / 2)).slice(0, len)}`;
+  return `${clean}${'1'.repeat(len)}`;
+};
+
+const PAYMENT_SUFFIX_LENGTH_OPTIONS = [3, 4, 5, 6, 7, 8, 9, 10];
+
 async function readAndResizeImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -101,6 +112,10 @@ export const ShopProductsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [imagePreview, setImagePreview] = useState('');
   const [isDefaultChecked, setIsDefaultChecked] = useState(false);
+  const [payPrefix, setPayPrefix] = useState('');
+  const [paySuffixFrom, setPaySuffixFrom] = useState(3);
+  const [paySuffixTo, setPaySuffixTo] = useState(10);
+  const [paySuffixType, setPaySuffixType] = useState<'digits' | 'alphanumeric' | 'letters'>('digits');
 
   const loadShops = useCallback(async () => {
     try {
@@ -161,7 +176,8 @@ export const ShopProductsPage: React.FC = () => {
     return products.filter((p) =>
       String(p.name || '').toLowerCase().includes(q)
       || String(p.code || '').toLowerCase().includes(q)
-      || String(p.apiSku || '').toLowerCase().includes(q),
+      || String(p.apiSku || '').toLowerCase().includes(q)
+      || String(p.paymentCodePrefix || '').toLowerCase().includes(q),
     );
   }, [products, searchText]);
 
@@ -173,6 +189,10 @@ export const ShopProductsPage: React.FC = () => {
     setEditing(null);
     setImagePreview('');
     setIsDefaultChecked(products.length === 0);
+    setPayPrefix('');
+    setPaySuffixFrom(3);
+    setPaySuffixTo(10);
+    setPaySuffixType('digits');
     form.resetFields();
     form.setFieldsValue({
       code: `SP-${String(products.length + 1).padStart(2, '0')}`,
@@ -181,6 +201,10 @@ export const ShopProductsPage: React.FC = () => {
       unitPrice: 0,
       vatRate: '10',
       apiSku: '',
+      paymentCodePrefix: '',
+      paymentCodeSuffixFrom: 3,
+      paymentCodeSuffixTo: 10,
+      paymentCodeSuffixType: 'digits',
       imageUrl: '',
       status: 'active',
       description: '',
@@ -192,6 +216,14 @@ export const ShopProductsPage: React.FC = () => {
     setEditing(row);
     setImagePreview(row.imageUrl || '');
     setIsDefaultChecked(Boolean(row.isDefault));
+    const nextPrefix = String(row.paymentCodePrefix || '').trim().toUpperCase();
+    const nextFrom = Number(row.paymentCodeSuffixFrom ?? 3) || 3;
+    const nextTo = Number(row.paymentCodeSuffixTo ?? 10) || 10;
+    const nextType = (row.paymentCodeSuffixType || 'digits') as 'digits' | 'alphanumeric' | 'letters';
+    setPayPrefix(nextPrefix);
+    setPaySuffixFrom(nextFrom);
+    setPaySuffixTo(nextTo);
+    setPaySuffixType(nextType);
     form.resetFields();
     form.setFieldsValue({
       code: row.code,
@@ -200,6 +232,10 @@ export const ShopProductsPage: React.FC = () => {
       unitPrice: Number(row.unitPrice || 0),
       vatRate: String(row.vatRate ?? 10),
       apiSku: row.apiSku || '',
+      paymentCodePrefix: nextPrefix,
+      paymentCodeSuffixFrom: nextFrom,
+      paymentCodeSuffixTo: nextTo,
+      paymentCodeSuffixType: nextType,
       imageUrl: row.imageUrl || '',
       status: row.status || 'active',
       description: row.description || '',
@@ -237,17 +273,23 @@ export const ShopProductsPage: React.FC = () => {
         unitPrice: Math.max(0, Math.round(Number(vals.unitPrice || 0))),
         vatRate: vals.vatRate !== undefined && vals.vatRate !== '' ? Number(vals.vatRate) : 10,
         apiSku: String(vals.apiSku || '').trim(),
+        paymentCodePrefix: String(vals.paymentCodePrefix || '').trim().toUpperCase(),
+        paymentCodeSuffixFrom: Number(vals.paymentCodeSuffixFrom ?? 3) || 3,
+        paymentCodeSuffixTo: Number(vals.paymentCodeSuffixTo ?? 10) || 10,
+        paymentCodeSuffixType: (vals.paymentCodeSuffixType || 'digits') as 'digits' | 'alphanumeric' | 'letters',
         imageUrl: String(imagePreview || vals.imageUrl || '').trim(),
         isDefault: isDefaultChecked,
         status: vals.status === 'inactive' ? 'inactive' : 'active',
         description: String(vals.description || '').trim(),
       };
       if (editing) {
-        await shopSourcesApi.updateProduct(selectedShopId, editing.id, payload);
-        message.success(`Đã cập nhật sản phẩm ${payload.code}.`);
+        const res = await shopSourcesApi.updateProduct(selectedShopId, editing.id, payload);
+        const synced = Number(res.data?.syncStats?.matchedBankCount || 0);
+        message.success(`Đã cập nhật sản phẩm ${payload.code}${synced > 0 ? ` và tự động khớp ${synced} giao dịch ngân hàng` : ''}.`);
       } else {
-        await shopSourcesApi.createProduct(selectedShopId, payload);
-        message.success(`Đã thêm sản phẩm ${payload.code} vào nguồn thu.`);
+        const res = await shopSourcesApi.createProduct(selectedShopId, payload);
+        const synced = Number(res.data?.syncStats?.matchedBankCount || 0);
+        message.success(`Đã thêm sản phẩm ${payload.code} vào nguồn thu${synced > 0 ? ` và tự động khớp ${synced} giao dịch ngân hàng` : ''}.`);
       }
       setModalOpen(false);
       await loadProducts(selectedShopId);
@@ -381,6 +423,11 @@ export const ShopProductsPage: React.FC = () => {
                   <span>{name}</span>
                   {row.isDefault && <Tag color="processing">Mặc định</Tag>}
                 </div>
+                {row.paymentCodePrefix && (
+                  <div style={{ fontSize: 12, color: '#0F766E' }}>
+                    {`Mã TT: ${row.paymentCodePrefix} (${row.paymentCodeSuffixFrom ?? 3}-${row.paymentCodeSuffixTo ?? 10} ${row.paymentCodeSuffixType === 'letters' ? 'Chữ cái' : row.paymentCodeSuffixType === 'alphanumeric' ? 'Chữ và số' : 'Số nguyên'})${row.paymentCodeExample ? ` - VD: ${row.paymentCodeExample}` : ''}`}
+                  </div>
+                )}
                 {row.description && <div style={{ fontSize: 12, color: '#64748B' }}>{row.description}</div>}
               </div>
             ),
@@ -539,6 +586,67 @@ export const ShopProductsPage: React.FC = () => {
             <Form.Item name="description" label="Mô tả sản phẩm" style={{ gridColumn: '1 / -1' }}>
               <Input placeholder="Mô tả chi tiết sản phẩm, gói dịch vụ" maxLength={400} />
             </Form.Item>
+
+            <div style={{ gridColumn: '1 / -1', fontSize: 13.5, color: '#0F766E', paddingTop: 4 }}>
+              Cấu trúc mã thanh toán (tự động đồng bộ sao kê ngân hàng, thu chi, đơn bán hàng và hóa đơn)
+            </div>
+
+            <Form.Item name="paymentCodePrefix" label="Tiền tố" extra="2-5 ký tự chữ cái (tối đa 10 ký tự)">
+              <Input
+                placeholder="DH"
+                maxLength={10}
+                onChange={(e) => {
+                  const up = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
+                  setPayPrefix(up);
+                  form.setFieldsValue({ paymentCodePrefix: up });
+                }}
+              />
+            </Form.Item>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, alignItems: 'start' }}>
+              <Form.Item name="paymentCodeSuffixFrom" label="Hậu tố Từ">
+                <Select
+                  onChange={(v: number) => {
+                    const n = Number(v) || 3;
+                    setPaySuffixFrom(n);
+                    if (paySuffixTo < n) {
+                      setPaySuffixTo(n);
+                      form.setFieldsValue({ paymentCodeSuffixTo: n });
+                    }
+                  }}
+                  options={PAYMENT_SUFFIX_LENGTH_OPTIONS.map((n) => ({ value: n, label: `Từ ${n} ký tự` }))}
+                />
+              </Form.Item>
+              <Form.Item name="paymentCodeSuffixTo" label="Đến">
+                <Select
+                  onChange={(v: number) => {
+                    const n = Number(v) || 10;
+                    setPaySuffixTo(n);
+                    if (paySuffixFrom > n) {
+                      setPaySuffixFrom(n);
+                      form.setFieldsValue({ paymentCodeSuffixFrom: n });
+                    }
+                  }}
+                  options={PAYMENT_SUFFIX_LENGTH_OPTIONS.map((n) => ({ value: n, label: `Đến ${n} ký tự` }))}
+                />
+              </Form.Item>
+              <Form.Item name="paymentCodeSuffixType" label="Là">
+                <Select
+                  onChange={(v: any) => setPaySuffixType((v || 'digits') as 'digits' | 'alphanumeric' | 'letters')}
+                  options={[
+                    { value: 'digits', label: 'Số nguyên' },
+                    { value: 'alphanumeric', label: 'Chữ và số' },
+                    { value: 'letters', label: 'Chữ cái' },
+                  ]}
+                />
+              </Form.Item>
+            </div>
+
+            <div style={{ gridColumn: '1 / -1', fontSize: 13, color: '#0F766E' }}>
+              {`Ví dụ: ${buildPaymentCodeExample(payPrefix || 'DH', paySuffixTo, paySuffixType)}`}
+              {payPrefix ? ` (đang áp dụng nhận diện tiền tố ${payPrefix})` : ' (nhập Tiền tố ở trên để bật tự đồng bộ sao kê cho sản phẩm này)'}
+            </div>
+
             <div style={{ gridColumn: '1 / -1' }}>
               <Checkbox
                 checked={isDefaultChecked}

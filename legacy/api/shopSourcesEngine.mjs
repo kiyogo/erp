@@ -62,31 +62,67 @@ export function normalizePaymentCodePatternInput(body = {}, fallback = null) {
   };
 }
 
-export function extractShopPaymentCodeMatch({ paymentCode = '', content = '', referenceCode = '' } = {}, shopRows = []) {
-  const active = (Array.isArray(shopRows) ? shopRows : [])
-    .filter((s) => s && s.status !== 'inactive' && String(s.payment_code_prefix || '').trim())
-    .sort((a, b) => String(b.payment_code_prefix || '').length - String(a.payment_code_prefix || '').length);
-  if (active.length === 0) return null;
+function matchPaymentPatternToken(searchPool, patternRow) {
+  const prefix = String(patternRow?.payment_code_prefix || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+  if (!prefix || prefix.length < 2) return '';
+  const from = Math.max(1, Math.min(20, Math.floor(Number(patternRow?.payment_code_suffix_from ?? 3) || 3)));
+  const to = Math.max(from, Math.min(20, Math.floor(Number(patternRow?.payment_code_suffix_to ?? 10) || 10)));
+  const suffixType = PAYMENT_CODE_SUFFIX_TYPES.includes(patternRow?.payment_code_suffix_type)
+    ? patternRow.payment_code_suffix_type
+    : 'digits';
+  const charClass = suffixType === 'letters' ? '[A-Z]' : suffixType === 'alphanumeric' ? '[A-Z0-9]' : '[0-9]';
+  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:^|[^A-Z0-9])(${esc}${charClass}{${from},${to}})(?=$|[^A-Z0-9])`, 'i');
+  const hit = searchPool.match(re);
+  return hit && hit[1] ? String(hit[1]).toUpperCase() : '';
+}
+
+export function extractShopPaymentCodeMatch({ paymentCode = '', content = '', referenceCode = '' } = {}, shopRows = [], productRows = []) {
   const searchPool = [paymentCode, content, referenceCode]
     .map((x) => String(x || '').trim().toUpperCase())
     .filter(Boolean)
     .join(' ');
   if (!searchPool) return null;
 
-  for (const shop of active) {
-    const prefix = String(shop.payment_code_prefix || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
-    if (!prefix || prefix.length < 2) continue;
-    const from = Math.max(1, Math.min(20, Math.floor(Number(shop.payment_code_suffix_from ?? 3) || 3)));
-    const to = Math.max(from, Math.min(20, Math.floor(Number(shop.payment_code_suffix_to ?? 10) || 10)));
-    const suffixType = PAYMENT_CODE_SUFFIX_TYPES.includes(shop.payment_code_suffix_type) ? shop.payment_code_suffix_type : 'digits';
-    const charClass = suffixType === 'letters' ? '[A-Z]' : suffixType === 'alphanumeric' ? '[A-Z0-9]' : '[0-9]';
-    const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(?:^|[^A-Z0-9])(${esc}${charClass}{${from},${to}})(?=$|[^A-Z0-9])`, 'i');
-    const hit = searchPool.match(re);
-    if (hit && hit[1]) {
+  const shopList = Array.isArray(shopRows) ? shopRows : [];
+  const shopById = new Map(shopList.filter(Boolean).map((s) => [s.id, s]));
+
+  // 1. Product-level payment code patterns first (longest prefix wins)
+  const activeProducts = (Array.isArray(productRows) ? productRows : [])
+    .filter((p) => p && p.status !== 'inactive' && String(p.payment_code_prefix || '').trim())
+    .sort((a, b) => (
+      String(b.payment_code_prefix || '').trim().length - String(a.payment_code_prefix || '').trim().length
+      || Number(b.is_default || 0) - Number(a.is_default || 0)
+    ));
+
+  for (const prod of activeProducts) {
+    const parentShop = shopById.get(prod.shop_id) || null;
+    if (shopList.length > 0 && parentShop && parentShop.status === 'inactive') continue;
+    if (shopList.length > 0 && !parentShop) continue;
+    const matchedCode = matchPaymentPatternToken(searchPool, prod);
+    if (matchedCode) {
+      return {
+        shop: parentShop || { id: prod.shop_id, code: '', name: '', status: 'active' },
+        product: prod,
+        paymentCode: matchedCode,
+        matchedLevel: 'product',
+      };
+    }
+  }
+
+  // 2. Legacy shop-level fallback if any shop still carries an unmigrated pattern
+  const activeShops = shopList
+    .filter((s) => s && s.status !== 'inactive' && String(s.payment_code_prefix || '').trim())
+    .sort((a, b) => String(b.payment_code_prefix || '').length - String(a.payment_code_prefix || '').length);
+
+  for (const shop of activeShops) {
+    const matchedCode = matchPaymentPatternToken(searchPool, shop);
+    if (matchedCode) {
       return {
         shop,
-        paymentCode: String(hit[1]).toUpperCase(),
+        product: null,
+        paymentCode: matchedCode,
+        matchedLevel: 'shop',
       };
     }
   }
@@ -99,6 +135,22 @@ export function pickBestShopProductInList(shop, products = [], amount = 0, text 
   const targetAmt = toVndInt(amount);
 
   if (normText && activeProds.length > 0) {
+    const patternHit = extractShopPaymentCodeMatch({ paymentCode: text, content: text, referenceCode: text }, shop ? [shop] : [], activeProds);
+    if (patternHit?.product) {
+      const p = patternHit.product;
+      return {
+        id: p.id,
+        code: p.code || shop?.default_item_code || 'SP01',
+        name: p.name || shop?.default_item_name || '',
+        unit: p.unit || shop?.default_unit || 'Lần',
+        unitPrice: toVndInt(p.unit_price),
+        vatRate: p.vat_rate !== undefined && p.vat_rate !== null && Number.isFinite(Number(p.vat_rate))
+          ? Number(p.vat_rate)
+          : (Number.isFinite(Number(shop?.default_vat_rate)) ? Number(shop.default_vat_rate) : 10),
+        paymentCodePrefix: String(p.payment_code_prefix || '').trim().toUpperCase(),
+      };
+    }
+
     for (const p of activeProds) {
       const candidates = [p.api_sku, p.code]
         .map((c) => String(c || '').trim().toUpperCase())
@@ -113,6 +165,7 @@ export function pickBestShopProductInList(shop, products = [], amount = 0, text 
           vatRate: p.vat_rate !== undefined && p.vat_rate !== null && Number.isFinite(Number(p.vat_rate))
             ? Number(p.vat_rate)
             : (Number.isFinite(Number(shop?.default_vat_rate)) ? Number(shop.default_vat_rate) : 10),
+          paymentCodePrefix: String(p.payment_code_prefix || '').trim().toUpperCase(),
         };
       }
     }
@@ -184,8 +237,13 @@ export async function resolveBestShopProductForShopTx(dbConn = db, shop, amount 
   return pickBestShopProductInList(shop, rows, amount, text);
 }
 
-export async function applyShopPaymentCodePatternToExistingBankRows(dbConn = db, shopRow) {
-  if (!shopRow || shopRow.status !== 'active' || !String(shopRow.payment_code_prefix || '').trim()) {
+export async function applyShopPaymentCodePatternToExistingBankRows(dbConn = db, shopOrProductRow, maybeShopRow = null) {
+  const isProduct = Boolean(shopOrProductRow?.shop_id);
+  const targetShop = maybeShopRow || (isProduct
+    ? await dbConn.prepare('SELECT * FROM shop_sources WHERE id = ? LIMIT 1').get(shopOrProductRow.shop_id).catch(() => null)
+    : shopOrProductRow);
+  const patternPrefix = String(shopOrProductRow?.payment_code_prefix || '').trim();
+  if (!shopOrProductRow || shopOrProductRow.status !== 'active' || !targetShop || targetShop.status !== 'active' || !patternPrefix) {
     return { matchedBankCount: 0, updatedCashCount: 0, updatedEinvCount: 0 };
   }
   const now = new Date().toISOString();
@@ -199,12 +257,11 @@ export async function applyShopPaymentCodePatternToExistingBankRows(dbConn = db,
   let updatedCashCount = 0;
   let updatedEinvCount = 0;
   for (const b of bankRows) {
-    const hit = extractShopPaymentCodeMatch(
-      { paymentCode: b.payment_code, content: b.content, referenceCode: b.reference_code },
-      [shopRow],
-    );
+    const hit = isProduct
+      ? extractShopPaymentCodeMatch({ paymentCode: b.payment_code, content: b.content, referenceCode: b.reference_code }, [targetShop], [shopOrProductRow])
+      : extractShopPaymentCodeMatch({ paymentCode: b.payment_code, content: b.content, referenceCode: b.reference_code }, [targetShop]);
     if (!hit) continue;
-    const nextShopId = String(b.shop_id || '').trim() || shopRow.id;
+    const nextShopId = String(b.shop_id || '').trim() || targetShop.id;
     const nextPayCode = String(b.payment_code || '').trim().toUpperCase() || hit.paymentCode;
     if (nextShopId !== String(b.shop_id || '').trim() || nextPayCode !== String(b.payment_code || '').trim().toUpperCase()) {
       await dbConn.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, payment_code = ?, updated_at = ? WHERE id = ?')
@@ -221,8 +278,14 @@ export async function applyShopPaymentCodePatternToExistingBankRows(dbConn = db,
   return { matchedBankCount, updatedCashCount, updatedEinvCount };
 }
 
+export const applyProductPaymentCodePatternToExistingBankRows = applyShopPaymentCodePatternToExistingBankRows;
+
 export function normalizeShopProductRow(row) {
   if (!row) return null;
+  const suffixFrom = Math.max(1, Math.min(20, Math.floor(Number(row.payment_code_suffix_from ?? 3) || 3)));
+  const suffixTo = Math.max(suffixFrom, Math.min(20, Math.floor(Number(row.payment_code_suffix_to ?? 10) || 10)));
+  const suffixType = PAYMENT_CODE_SUFFIX_TYPES.includes(row.payment_code_suffix_type) ? row.payment_code_suffix_type : 'digits';
+  const prefix = String(row.payment_code_prefix || '').trim().toUpperCase();
   return {
     id: row.id,
     shopId: row.shop_id,
@@ -236,6 +299,11 @@ export function normalizeShopProductRow(row) {
     imageUrl: row.image_url || '',
     description: row.description || '',
     apiSku: row.api_sku || '',
+    paymentCodePrefix: prefix,
+    paymentCodeSuffixFrom: suffixFrom,
+    paymentCodeSuffixTo: suffixTo,
+    paymentCodeSuffixType: suffixType,
+    paymentCodeExample: formatPaymentCodeExample(prefix, suffixTo, suffixType),
     isDefault: Boolean(Number(row.is_default || 0)),
     status: row.status || 'active',
     createdBy: row.created_by || '',
@@ -723,19 +791,6 @@ export async function handleShopSourcesRequest({
 
       const resolvedOrgUnitId = String(body?.orgUnitId || '').trim();
       const resolvedOrgUnitName = await resolveOrgUnitNameById(db, resolvedOrgUnitId, body?.orgUnitName);
-      const payPattern = normalizePaymentCodePatternInput(body, null);
-      if (payPattern.paymentCodePrefix && (body?.status !== 'inactive')) {
-        const prefixDup = await db.prepare(
-          "SELECT id, code FROM shop_sources WHERE LOWER(COALESCE(payment_code_prefix, '')) = LOWER(?) AND status = 'active' LIMIT 1",
-        ).get(payPattern.paymentCodePrefix);
-        if (prefixDup) {
-          throw createLinkError(
-            409,
-            `Tiền tố mã thanh toán "${payPattern.paymentCodePrefix}" đã được gắn cho Nguồn thu "${prefixDup.code}".`,
-            'DUPLICATE_PAYMENT_CODE_PREFIX',
-          );
-        }
-      }
 
       await db.prepare(`
         INSERT INTO shop_sources (
@@ -760,10 +815,10 @@ export async function handleShopSourcesRequest({
         String(body?.defaultBankAccountId || '').trim(),
         String(body?.defaultRevenueAccount || '511').trim(),
         String(body?.defaultReceivableAccount || '131').trim(),
-        payPattern.paymentCodePrefix,
-        payPattern.paymentCodeSuffixFrom,
-        payPattern.paymentCodeSuffixTo,
-        payPattern.paymentCodeSuffixType,
+        '',
+        3,
+        10,
+        'digits',
         defaultItemName,
         defaultItemCode,
         defaultUnit,
@@ -805,7 +860,7 @@ export async function handleShopSourcesRequest({
       }
 
       const saved = await db.prepare('SELECT * FROM shop_sources WHERE id = ?').get(id);
-      const syncStats = await applyShopPaymentCodePatternToExistingBankRows(db, saved).catch(() => ({ matchedBankCount: 0, updatedCashCount: 0, updatedEinvCount: 0 }));
+      const syncStats = { matchedBankCount: 0, updatedCashCount: 0, updatedEinvCount: 0 };
       await recordAuditEvent?.(actor.id, 'shop_source.create', 'shop_sources', id, { code, name, channelType });
       await emitDomainEvent(db, {
         eventType: 'shop_source.created',
@@ -844,6 +899,20 @@ export async function handleShopSourcesRequest({
       const vatRate = body?.vatRate !== undefined && body?.vatRate !== null && Number.isFinite(Number(body.vatRate))
         ? Number(body.vatRate)
         : 10;
+      const prodStatus = body?.status === 'inactive' ? 'inactive' : 'active';
+      const payPattern = normalizePaymentCodePatternInput(body, null);
+      if (payPattern.paymentCodePrefix && prodStatus === 'active') {
+        const prefixDup = await db.prepare(
+          "SELECT p.id, p.code, p.name, s.code AS shop_code FROM shop_source_products p LEFT JOIN shop_sources s ON s.id = p.shop_id WHERE LOWER(COALESCE(p.payment_code_prefix, '')) = LOWER(?) AND p.status = 'active' LIMIT 1",
+        ).get(payPattern.paymentCodePrefix);
+        if (prefixDup) {
+          throw createLinkError(
+            409,
+            `Tiền tố mã thanh toán "${payPattern.paymentCodePrefix}" đã được gắn cho sản phẩm "${prefixDup.code} - ${prefixDup.name}"${prefixDup.shop_code ? ` (${prefixDup.shop_code})` : ''}.`,
+            'DUPLICATE_PAYMENT_CODE_PREFIX',
+          );
+        }
+      }
       const now = new Date().toISOString();
       const prodId = randomUUID();
 
@@ -853,8 +922,10 @@ export async function handleShopSourcesRequest({
         }
         await db.prepare(`
           INSERT INTO shop_source_products (
-            id, shop_id, code, name, unit, unit_price, vat_rate, image_url, description, api_sku, is_default, status, created_by, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            id, shop_id, code, name, unit, unit_price, vat_rate, image_url, description, api_sku,
+            payment_code_prefix, payment_code_suffix_from, payment_code_suffix_to, payment_code_suffix_type,
+            is_default, status, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           prodId,
           shopId,
@@ -866,8 +937,12 @@ export async function handleShopSourcesRequest({
           imageUrl,
           String(body?.description || '').trim(),
           String(body?.apiSku || '').trim(),
+          payPattern.paymentCodePrefix,
+          payPattern.paymentCodeSuffixFrom,
+          payPattern.paymentCodeSuffixTo,
+          payPattern.paymentCodeSuffixType,
           isDefault,
-          body?.status === 'inactive' ? 'inactive' : 'active',
+          prodStatus,
           actor.id,
           now,
           now,
@@ -879,18 +954,19 @@ export async function handleShopSourcesRequest({
       });
 
       const saved = await db.prepare('SELECT * FROM shop_source_products WHERE id = ?').get(prodId);
-      await recordAuditEvent?.(actor.id, 'shop_source_product.create', 'shop_source_products', prodId, { shopId, code: prodCode, name: prodName });
+      const syncStats = await applyProductPaymentCodePatternToExistingBankRows(db, saved, shop).catch(() => ({ matchedBankCount: 0, updatedCashCount: 0, updatedEinvCount: 0 }));
+      await recordAuditEvent?.(actor.id, 'shop_source_product.create', 'shop_source_products', prodId, { shopId, code: prodCode, name: prodName, paymentCodePrefix: payPattern.paymentCodePrefix });
       await emitDomainEvent(db, {
         eventType: 'shop_source_product.created',
         entityType: 'shop_source_product',
         entityId: prodId,
         shopId,
-        affectedModules: ['shops', 'alerts', 'einvoices'],
-        payload: { shopId, code: prodCode, name: prodName },
+        affectedModules: ['shops', 'alerts', 'cash', 'einvoices', 'bank', 'sales', 'overviews'],
+        payload: { shopId, code: prodCode, name: prodName, syncStats },
         actorId: actor.id,
       }).catch(() => {});
 
-      sendJson(response, 201, { product: normalizeShopProductRow(saved) });
+      sendJson(response, 201, { product: normalizeShopProductRow(saved), syncStats });
       return true;
     }
 
@@ -917,6 +993,19 @@ export async function handleShopSourcesRequest({
         : Number(current.vat_rate ?? 10);
       const isDefault = body?.isDefault !== undefined ? (body.isDefault ? 1 : 0) : Number(current.is_default || 0);
       const status = body?.status === 'inactive' ? 'inactive' : (body?.status === 'active' ? 'active' : current.status);
+      const payPattern = normalizePaymentCodePatternInput(body, current);
+      if (payPattern.paymentCodePrefix && status === 'active') {
+        const prefixDup = await db.prepare(
+          "SELECT p.id, p.code, p.name, s.code AS shop_code FROM shop_source_products p LEFT JOIN shop_sources s ON s.id = p.shop_id WHERE LOWER(COALESCE(p.payment_code_prefix, '')) = LOWER(?) AND p.id <> ? AND p.status = 'active' LIMIT 1",
+        ).get(payPattern.paymentCodePrefix, prodId);
+        if (prefixDup) {
+          throw createLinkError(
+            409,
+            `Tiền tố mã thanh toán "${payPattern.paymentCodePrefix}" đã được gắn cho sản phẩm "${prefixDup.code} - ${prefixDup.name}"${prefixDup.shop_code ? ` (${prefixDup.shop_code})` : ''}.`,
+            'DUPLICATE_PAYMENT_CODE_PREFIX',
+          );
+        }
+      }
       const now = new Date().toISOString();
 
       await db.transaction(async () => {
@@ -925,7 +1014,9 @@ export async function handleShopSourcesRequest({
         }
         await db.prepare(`
           UPDATE shop_source_products
-          SET code = ?, name = ?, unit = ?, unit_price = ?, vat_rate = ?, image_url = ?, description = ?, api_sku = ?, is_default = ?, status = ?, updated_at = ?
+          SET code = ?, name = ?, unit = ?, unit_price = ?, vat_rate = ?, image_url = ?, description = ?, api_sku = ?,
+              payment_code_prefix = ?, payment_code_suffix_from = ?, payment_code_suffix_to = ?, payment_code_suffix_type = ?,
+              is_default = ?, status = ?, updated_at = ?
           WHERE id = ? AND shop_id = ?
         `).run(
           nextCode,
@@ -936,6 +1027,10 @@ export async function handleShopSourcesRequest({
           imageUrl,
           body?.description !== undefined ? String(body.description || '').trim() : (current.description || ''),
           body?.apiSku !== undefined ? String(body.apiSku || '').trim() : (current.api_sku || ''),
+          payPattern.paymentCodePrefix,
+          payPattern.paymentCodeSuffixFrom,
+          payPattern.paymentCodeSuffixTo,
+          payPattern.paymentCodeSuffixType,
           isDefault,
           status,
           now,
@@ -949,18 +1044,20 @@ export async function handleShopSourcesRequest({
       });
 
       const saved = await db.prepare('SELECT * FROM shop_source_products WHERE id = ?').get(prodId);
-      await recordAuditEvent?.(actor.id, 'shop_source_product.update', 'shop_source_products', prodId, { shopId, code: nextCode, name: nextName });
+      const parentShop = await db.prepare('SELECT * FROM shop_sources WHERE id = ? LIMIT 1').get(shopId).catch(() => null);
+      const syncStats = await applyProductPaymentCodePatternToExistingBankRows(db, saved, parentShop).catch(() => ({ matchedBankCount: 0, updatedCashCount: 0, updatedEinvCount: 0 }));
+      await recordAuditEvent?.(actor.id, 'shop_source_product.update', 'shop_source_products', prodId, { shopId, code: nextCode, name: nextName, paymentCodePrefix: payPattern.paymentCodePrefix });
       await emitDomainEvent(db, {
         eventType: 'shop_source_product.updated',
         entityType: 'shop_source_product',
         entityId: prodId,
         shopId,
-        affectedModules: ['shops', 'alerts', 'einvoices'],
-        payload: { shopId, code: nextCode, name: nextName },
+        affectedModules: ['shops', 'alerts', 'cash', 'einvoices', 'bank', 'sales', 'overviews'],
+        payload: { shopId, code: nextCode, name: nextName, syncStats },
         actorId: actor.id,
       }).catch(() => {});
 
-      sendJson(response, 200, { product: normalizeShopProductRow(saved) });
+      sendJson(response, 200, { product: normalizeShopProductRow(saved), syncStats });
       return true;
     }
 
@@ -1087,20 +1184,6 @@ export async function handleShopSourcesRequest({
         nextOrgUnitId,
         body?.orgUnitName !== undefined ? body.orgUnitName : (nextOrgUnitId === current.org_unit_id ? current.org_unit_name : ''),
       );
-      const payPattern = normalizePaymentCodePatternInput(body, current);
-      const nextStatus = body?.status === 'inactive' ? 'inactive' : (body?.status === 'active' ? 'active' : current.status);
-      if (payPattern.paymentCodePrefix && nextStatus === 'active') {
-        const prefixDup = await db.prepare(
-          "SELECT id, code FROM shop_sources WHERE LOWER(COALESCE(payment_code_prefix, '')) = LOWER(?) AND id <> ? AND status = 'active' LIMIT 1",
-        ).get(payPattern.paymentCodePrefix, id);
-        if (prefixDup) {
-          throw createLinkError(
-            409,
-            `Tiền tố mã thanh toán "${payPattern.paymentCodePrefix}" đã được gắn cho Nguồn thu "${prefixDup.code}".`,
-            'DUPLICATE_PAYMENT_CODE_PREFIX',
-          );
-        }
-      }
       const now = new Date().toISOString();
       await db.prepare(`
         UPDATE shop_sources
@@ -1125,10 +1208,10 @@ export async function handleShopSourcesRequest({
         body?.defaultBankAccountId !== undefined ? String(body.defaultBankAccountId).trim() : current.default_bank_account_id,
         body?.defaultRevenueAccount !== undefined ? String(body.defaultRevenueAccount).trim() : current.default_revenue_account,
         body?.defaultReceivableAccount !== undefined ? String(body.defaultReceivableAccount).trim() : current.default_receivable_account,
-        payPattern.paymentCodePrefix,
-        payPattern.paymentCodeSuffixFrom,
-        payPattern.paymentCodeSuffixTo,
-        payPattern.paymentCodeSuffixType,
+        '',
+        3,
+        10,
+        'digits',
         body?.defaultItemName !== undefined ? String(body.defaultItemName).trim() : (current.default_item_name || ''),
         body?.defaultItemCode !== undefined ? String(body.defaultItemCode).trim() : (current.default_item_code || ''),
         body?.defaultUnit !== undefined ? (String(body.defaultUnit).trim() || 'Lần') : (current.default_unit || 'Lần'),
@@ -1150,7 +1233,7 @@ export async function handleShopSourcesRequest({
       );
 
       const saved = await db.prepare('SELECT * FROM shop_sources WHERE id = ?').get(id);
-      const syncStats = await applyShopPaymentCodePatternToExistingBankRows(db, saved).catch(() => ({ matchedBankCount: 0, updatedCashCount: 0, updatedEinvCount: 0 }));
+      const syncStats = { matchedBankCount: 0, updatedCashCount: 0, updatedEinvCount: 0 };
       const pCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM shop_source_products WHERE shop_id = ?').get(id).catch(() => ({ cnt: 0 }));
       await recordAuditEvent?.(actor.id, 'shop_source.update', 'shop_sources', id, { code: nextCode, name: nextName });
       await emitDomainEvent(db, {

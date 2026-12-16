@@ -24,6 +24,7 @@ import {
   sanitizeIntermediaryBuyerForPrefill,
   verifyAndBindEvidence,
 } from './alertComplianceGuide.mjs';
+import { resolveBestShopProductForShopTx } from './shopSourcesEngine.mjs';
 
 function todayIsoVn() {
   return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -152,7 +153,7 @@ async function insertDocLink(dbConn, {
 }
 
 async function detectDominantRealItem(dbConn) {
-  const rows = await dbConn.prepare("SELECT items_json, vat_rate, app_code FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY created_at DESC LIMIT 500").all().catch(() => []);
+  const rows = await dbConn.prepare("SELECT items_json, vat_rate, app_code FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY created_at DESC").all().catch(() => []);
   const freq = new Map();
   const appFreq = new Map();
   for (const r of rows) {
@@ -1165,7 +1166,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const isDraft = code === 'EINVOICE_GENERIC_ITEM_NAME';
     const affectedItems = [];
     if (isDraft) {
-      const drafts = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('draft', 'failed') ORDER BY created_at DESC LIMIT 100").all().catch(() => []);
+      const drafts = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('draft', 'failed') ORDER BY created_at DESC").all().catch(() => []);
       for (const inv of drafts) {
         const items = safeJsonParse(inv.items_json, []);
         const first = Array.isArray(items) && items[0] ? items[0] : {};
@@ -1227,7 +1228,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   if (['TAX_INPUT_EINVOICE_UNPOSTED', 'INPUT_VAT_NONCASH_RISK', 'INPUT_VAT_NONCASH_COMPLIANCE', 'ASSET_WITHOUT_ACQUISITION_DOC'].includes(code)) {
     const affectedItems = [];
     if (code === 'ASSET_WITHOUT_ACQUISITION_DOC') {
-      const assets = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items') LIMIT 25").all().catch(() => []);
+      const assets = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []);
       for (const a of assets) {
         const p = safeJsonParse(a.payload_json, {});
         const cost = toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
@@ -1249,7 +1250,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const invs = await dbConn.prepare("SELECT * FROM finance_input_einvoices WHERE LOWER(COALESCE(status, '')) NOT IN ('posted', 'đã hạch toán', 'cancelled', 'đã hủy') ORDER BY invoice_date DESC LIMIT 25").all().catch(() => []);
+      const invs = await dbConn.prepare("SELECT * FROM finance_input_einvoices WHERE LOWER(COALESCE(status, '')) NOT IN ('posted', 'đã hạch toán', 'cancelled', 'đã hủy') ORDER BY invoice_date DESC").all().catch(() => []);
       for (const ie of invs) {
         affectedItems.push({
           id: ie.id,
@@ -1445,7 +1446,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const contracts = await dbConn.prepare('SELECT * FROM contracts ORDER BY end_date ASC LIMIT 100').all().catch(() => []);
+      const contracts = await dbConn.prepare('SELECT * FROM contracts ORDER BY end_date ASC').all().catch(() => []);
       for (const c of contracts) {
         const endDate = String(c.end_date || '').slice(0, 10);
         const st = normalizeText(c.status).toLowerCase();
@@ -1623,7 +1624,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
 
   // 12. CRM partner missing tax code
   if (code === 'CRM_PARTNER_MISSING_TAX_CODE') {
-    const partners = await dbConn.prepare("SELECT * FROM crm_contacts WHERE COALESCE(tax_code, '') = '' ORDER BY created_at DESC LIMIT 25").all().catch(() => []);
+    const partners = await dbConn.prepare("SELECT * FROM crm_contacts WHERE COALESCE(tax_code, '') = '' ORDER BY created_at DESC").all().catch(() => []);
     const affectedItems = partners.map((c) => ({
       id: c.id,
       label: `${c.name} (${c.contact_type || 'Đối tác'})`,
@@ -1659,7 +1660,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   if (code === 'TASK_OVERDUE_INCOMPLETE' || code === 'PLAN_MILESTONE_OVERDUE') {
     const affectedItems = [];
     if (code === 'TASK_OVERDUE_INCOMPLETE') {
-      const tasks = await dbConn.prepare('SELECT * FROM tasks ORDER BY due_date ASC LIMIT 30').all().catch(() => []);
+      const tasks = await dbConn.prepare('SELECT * FROM tasks ORDER BY due_date ASC').all().catch(() => []);
       for (const t of tasks) {
         const due = String(t.due_date || '').slice(0, 10);
         const st = normalizeText(t.status).toLowerCase();
@@ -1673,7 +1674,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           party: t.assignee_name || t.assignee || 'Chưa phân công',
           summary: normalizeText(t.description || `Trạng thái hiện tại: ${t.status || 'Đang mở'}`),
           issueText: `Đã quá hạn từ ngày ${formatDateVn(due)} nhưng vẫn chưa đánh dấu hoàn thành.`,
-          fixPreview: 'Bấm Xử lý để đánh dấu Hoàn thành, Hủy bỏ hoặc dời ngày hạn mới.',
+          fixPreview: 'Bấm Sửa để đánh dấu Hoàn thành, Hủy bỏ hoặc dời ngày hạn mới.',
           label: `${t.title} - Hạn ${formatDateVn(due)} (${t.status || 'Đang mở'})`,
           details: [
             { label: 'Tên công việc', value: t.title || '-' },
@@ -1692,7 +1693,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const ms = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('plan_milestones', 'plan_items') LIMIT 30").all().catch(() => []);
+      const ms = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('plan_milestones', 'plan_items')").all().catch(() => []);
       for (const m of ms) {
         const p = safeJsonParse(m.payload_json, {});
         const due = String(p.dueDate || p.targetDate || p.endDate || '').slice(0, 10);
@@ -1708,7 +1709,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           party: p.owner || p.assignee || '',
           summary: `Trạng thái hiện tại: ${p.status || 'Đang mở'}`,
           issueText: `Đã quá hạn từ ngày ${formatDateVn(due)} nhưng chưa hoàn thành.`,
-          fixPreview: 'Bấm Xử lý để đánh dấu Hoàn thành hoặc gia hạn ngày mới.',
+          fixPreview: 'Bấm Sửa để đánh dấu Hoàn thành hoặc gia hạn ngày mới.',
           label: `${mTitle} - Hạn ${formatDateVn(due)}`,
           values: {
             kind: 'milestone',
@@ -1758,7 +1759,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   if (['PROPOSAL_PENDING_APPROVAL', 'WORKFLOW_PENDING_REQUESTS', 'ATTENDANCE_PENDING_REQUESTS'].includes(code)) {
     const affectedItems = [];
     if (code === 'PROPOSAL_PENDING_APPROVAL') {
-      const props = await dbConn.prepare('SELECT * FROM employee_proposals ORDER BY created_at DESC LIMIT 25').all().catch(() => []);
+      const props = await dbConn.prepare('SELECT * FROM employee_proposals ORDER BY created_at DESC').all().catch(() => []);
       for (const pr of props) {
         const st = normalizeText(pr.status).toLowerCase();
         if (!st.includes('chờ') && st !== 'pending') continue;
@@ -1769,7 +1770,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else if (code === 'ATTENDANCE_PENDING_REQUESTS') {
-      const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('attendance_leave_requests', 'attendance_overtime', 'attendance_explanations') LIMIT 30").all().catch(() => []);
+      const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('attendance_leave_requests', 'attendance_overtime', 'attendance_explanations')").all().catch(() => []);
       for (const r of rows) {
         const p = safeJsonParse(r.payload_json, {});
         const st = normalizeText(p.status).toLowerCase();
@@ -1781,7 +1782,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('workflow_requests', 'business_travels') LIMIT 25").all().catch(() => []);
+      const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('workflow_requests', 'business_travels')").all().catch(() => []);
       for (const r of rows) {
         const p = safeJsonParse(r.payload_json, {});
         const st = normalizeText(p.status).toLowerCase();
@@ -1821,7 +1822,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
 
   // 15. Asset depreciation / broken asset repair
   if (code === 'ASSET_MISSING_DEPRECIATION' || code === 'ASSET_BROKEN_NO_REPAIR') {
-    const assets = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('asset_items', 'finance_fixed_assets') LIMIT 30").all().catch(() => []);
+    const assets = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('asset_items', 'finance_fixed_assets')").all().catch(() => []);
     const affectedItems = assets.map((a) => {
       const p = safeJsonParse(a.payload_json, {});
       const cost = toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
@@ -1868,7 +1869,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       BUDGET_OVERRUN: { scope: 'finance_budgets', title: 'Điều chỉnh hạn mức Ngân sách', btn: 'Cập nhật ngân sách', route: '/admin/finance/budget' },
     };
     const meta = scopeMap[code];
-    const rows = await dbConn.prepare('SELECT record_key, payload_json FROM collection_records WHERE scope = ? LIMIT 25').all(meta.scope).catch(() => []);
+    const rows = await dbConn.prepare('SELECT record_key, payload_json FROM collection_records WHERE scope = ?').all(meta.scope).catch(() => []);
     const affectedItems = rows.map((r) => {
       const p = safeJsonParse(r.payload_json, {});
       const amt = toVndInt(p.remainingAmount ?? p.amount ?? p.plannedAmount ?? p.principal ?? 0);
@@ -1905,7 +1906,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
 
   // 17. Bank account incomplete
   if (code === 'BANK_ACCOUNT_INCOMPLETE') {
-    const accounts = await dbConn.prepare('SELECT * FROM finance_bank_accounts ORDER BY created_at DESC LIMIT 20').all().catch(() => []);
+    const accounts = await dbConn.prepare('SELECT * FROM finance_bank_accounts ORDER BY created_at DESC').all().catch(() => []);
     const affectedItems = accounts
       .filter((a) => !normalizeText(a.ledger_account_code) || !normalizeText(a.account_holder) || !normalizeText(a.bank_name))
       .map((a) => ({
@@ -1937,7 +1938,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
 
   // 18. Tickets / Backup / Company profile
   if (code === 'TICKET_OVERDUE_OR_UNASSIGNED') {
-    const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('tickets', 'ticket_incidents') LIMIT 25").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('tickets', 'ticket_incidents')").all().catch(() => []);
     const affectedItems = rows.map((r) => {
       const p = safeJsonParse(r.payload_json, {});
       return {
@@ -2026,7 +2027,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'PAYROLL_DRAFT_UNPAID') {
-    const sheets = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll_sheets') LIMIT 25").all().catch(() => []);
+    const sheets = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll_sheets')").all().catch(() => []);
     const affectedItems = sheets
       .filter((r) => {
         const st = normalizeText(safeJsonParse(r.payload_json, {}).status).toLowerCase();
@@ -2067,7 +2068,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'INVENTORY_LOW_OR_NEGATIVE') {
-    const items = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory' LIMIT 30").all().catch(() => []);
+    const items = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all().catch(() => []);
     const affectedItems = items
       .filter((r) => {
         const p = safeJsonParse(r.payload_json, {});
@@ -2131,7 +2132,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'TAX_DECLARATION_UNFILED') {
-    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax' LIMIT 25").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []);
     const affectedItems = rows
       .filter((r) => {
         const st = normalizeText(safeJsonParse(r.payload_json, {}).status).toLowerCase();
@@ -2171,7 +2172,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'USER_ACCOUNT_INACTIVE_PENDING') {
-    const users = await dbConn.prepare('SELECT id, name, email, employee_code FROM users WHERE is_active = 0 LIMIT 30').all().catch(() => []);
+    const users = await dbConn.prepare('SELECT id, name, email, employee_code FROM users WHERE is_active = 0').all().catch(() => []);
     const profiles = await dbConn.prepare('SELECT user_id, employment_status, department, position FROM employee_profiles').all().catch(() => []);
     const pMap = new Map(profiles.map((p) => [String(p.user_id), p]));
     const affectedItems = users
@@ -2232,7 +2233,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
 
   // 19. Deep business & accounting audit alerts (J1..J11 + Documents & Digital Certs)
   if (code === 'CASH_VOUCHER_PENDING_APPROVAL') {
-    const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status = 'Chờ duyệt' ORDER BY transaction_date DESC LIMIT 2000").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status = 'Chờ duyệt' ORDER BY transaction_date DESC").all().catch(() => []);
     const affectedItems = rows.map((c) => ({
       id: c.id,
       label: `${c.code || c.id.slice(0, 8)} - ${c.transaction_type} ${toVndInt(c.amount).toLocaleString('vi-VN')} đ - ${String(c.transaction_date || '').slice(0, 10)} - ${c.counterparty || 'Đối tượng'}`,
@@ -2272,7 +2273,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'CASH_DUPLICATE_VOUCHER_SUSPECT') {
-    const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status <> 'Đã hủy' ORDER BY transaction_date DESC LIMIT 1000").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status <> 'Đã hủy' ORDER BY transaction_date DESC").all().catch(() => []);
     const buckets = new Map();
     for (const c of rows) {
       if (!c.counterparty || toVndInt(c.amount) < 100000) continue;
@@ -2304,7 +2305,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       submitLabel: 'Hủy các phiếu trùng đã chọn',
       hint: 'Danh sách hiển thị các phiếu lặp lại cùng ngày, đối tượng và số tiền (bản gốc đầu tiên đã được giữ lại). Chọn các phiếu trùng cần hủy.',
       route: '/admin/finance/cash/transactions',
-      affectedItems: affectedItems.slice(0, 100),
+      affectedItems,
       initialValues: affectedItems[0]?.values || { cashId: '', code: '', note: 'Hủy do trùng chứng từ thu chi' },
       fields: [
         { name: 'code', label: 'Mã phiếu đang xem', type: 'text', disabled: true },
@@ -2314,7 +2315,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'EINVOICE_VAT_MATH_MISMATCH') {
-    const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC LIMIT 2000").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC").all().catch(() => []);
     const affectedItems = [];
     for (const e of rows) {
       const sub = toVndInt(e.subtotal_amount);
@@ -2342,7 +2343,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       submitLabel: 'Chuẩn hóa công thức thuế GTGT',
       hint: 'Tính lại chính xác Tiền trước thuế và Tiền thuế GTGT theo Tổng thanh toán và Thuế suất cho các hóa đơn đã chọn.',
       route: '/admin/finance/e-invoice/list',
-      affectedItems: affectedItems.slice(0, 100),
+      affectedItems,
       initialValues: affectedItems[0]?.values || { einvoiceId: '', referenceCode: '', vatRate: '10' },
       fields: [
         { name: 'referenceCode', label: 'Số hóa đơn / Mã tham chiếu', type: 'text', disabled: true },
@@ -2363,13 +2364,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'EINVOICE_FUTURE_DATE') {
-    const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC LIMIT 2000").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC").all().catch(() => []);
     const affectedItems = rows
       .filter((e) => {
         const d = String(e.issued_date || '').slice(0, 10);
         return Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d > today);
       })
-      .slice(0, 100)
       .map((e) => ({
         id: e.id,
         label: `HĐ ${e.invoice_number || e.reference_code} - Ngày lập ${String(e.issued_date || '').slice(0, 10)} - ${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ`,
@@ -2392,7 +2392,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'FINANCE_DOC_OVERPAID') {
-    const rows = await dbConn.prepare('SELECT * FROM finance_documents WHERE paid_amount > amount AND amount > 0 ORDER BY document_date DESC LIMIT 100').all().catch(() => []);
+    const rows = await dbConn.prepare('SELECT * FROM finance_documents WHERE paid_amount > amount AND amount > 0 ORDER BY document_date DESC').all().catch(() => []);
     const affectedItems = rows.map((d) => ({
       id: d.id,
       label: `${d.code} - ${d.partner_name || 'Đối tác'} - Đã thu/chi ${toVndInt(d.paid_amount).toLocaleString('vi-VN')} / ${toVndInt(d.amount).toLocaleString('vi-VN')} đ`,
@@ -2417,7 +2417,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'CONTRACT_INVALID_DATE_RANGE' || code === 'CONTRACT_ZERO_VALUE_ACTIVE') {
-    const allC = await dbConn.prepare('SELECT * FROM contracts ORDER BY created_at DESC LIMIT 200').all().catch(() => []);
+    const allC = await dbConn.prepare('SELECT * FROM contracts ORDER BY created_at DESC').all().catch(() => []);
     const matched = code === 'CONTRACT_INVALID_DATE_RANGE'
       ? allC.filter((c) => {
           const s = String(c.start_date || '').slice(0, 10);
@@ -2428,7 +2428,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           const st = normalizeText(c.status).toLowerCase();
           return st.includes('hiệu lực') && normalizeText(c.contract_category).toLowerCase() !== 'nda' && toVndInt(c.salary) <= 0 && toVndInt(c.contract_value) <= 0;
         });
-    const affectedItems = matched.slice(0, 100).map((c) => ({
+    const affectedItems = matched.map((c) => ({
       id: c.id,
       label: `${c.code} - ${c.party_b_name || c.employee_name || ''} - ${c.start_date || ''} -> ${c.end_date || 'KTH'}`,
       values: {
@@ -2499,7 +2499,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       submitLabel: 'Lưu số điện thoại mới',
       hint: 'Chọn hồ sơ nhân sự bị nhập nhầm số điện thoại để sửa lại cho đúng từng người.',
       route: '/admin/hr/employees',
-      affectedItems: affectedItems.slice(0, 100),
+      affectedItems,
       initialValues: affectedItems[0]?.values || { userId: '', fullName: '', phone: '' },
       fields: [
         { name: 'fullName', label: 'Nhân sự', type: 'text', disabled: true, span: 2 },
@@ -2509,7 +2509,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'CRM_DEBT_EXCEEDS_CREDIT_LIMIT') {
-    const rows = await dbConn.prepare('SELECT * FROM crm_contacts WHERE credit_limit > 0 AND debt_balance > credit_limit ORDER BY debt_balance DESC LIMIT 100').all().catch(() => []);
+    const rows = await dbConn.prepare('SELECT * FROM crm_contacts WHERE credit_limit > 0 AND debt_balance > credit_limit ORDER BY debt_balance DESC').all().catch(() => []);
     const affectedItems = rows.map((c) => ({
       id: c.id,
       label: `${c.name} - Dư nợ ${toVndInt(c.debt_balance).toLocaleString('vi-VN')} đ / Hạn mức ${toVndInt(c.credit_limit).toLocaleString('vi-VN')} đ`,
@@ -2532,13 +2532,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'ASSET_ZERO_USEFUL_LIFE') {
-    const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items') LIMIT 200").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT scope, record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []);
     const affectedItems = rows
       .filter((r) => {
         const p = safeJsonParse(r.payload_json, {});
         return toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0) >= 30000000 && Number(p.usefulLifeMonths ?? p.depreciationMonths ?? 0) <= 0;
       })
-      .slice(0, 100)
       .map((r) => {
         const p = safeJsonParse(r.payload_json, {});
         return {
@@ -2564,14 +2563,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'GL_FUTURE_OR_MISSING_DATE') {
-    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' LIMIT 500").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all().catch(() => []);
     const affectedItems = rows
       .filter((r) => {
         const p = safeJsonParse(r.payload_json, {});
         const d = String(p.entryDate || p.date || '').slice(0, 10);
         return !d || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today;
       })
-      .slice(0, 100)
       .map((r) => {
         const p = safeJsonParse(r.payload_json, {});
         return {
@@ -2597,7 +2595,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'DOCUMENT_PENDING_REVIEW') {
-    const rows = await dbConn.prepare('SELECT * FROM documents ORDER BY created_at DESC LIMIT 100').all().catch(() => []);
+    const rows = await dbConn.prepare('SELECT * FROM documents ORDER BY created_at DESC').all().catch(() => []);
     const affectedItems = rows
       .filter((d) => {
         const st = normalizeText(d.status).toLowerCase();
@@ -2635,7 +2633,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'CERT_EXPIRED_OR_EXPIRING') {
-    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_digital_signatures' LIMIT 100").all().catch(() => []);
+    const rows = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_digital_signatures'").all().catch(() => []);
     const affectedItems = rows.map((r) => {
       const p = safeJsonParse(r.payload_json, {});
       return {
@@ -2661,7 +2659,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER' || code === 'EINVOICE_CUSTOM_BUYER_NO_TAX') {
-    const allEinvs = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC LIMIT 2000").all().catch(() => []);
+    const allEinvs = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC").all().catch(() => []);
     const replacedParentIds = new Set(allEinvs.map((e) => normalizeText(e.parent_einvoice_id)).filter(Boolean));
     const matched = allEinvs.filter((e) => {
       if (replacedParentIds.has(normalizeText(e.id))) return false;
@@ -2751,9 +2749,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'SALES_DOC_PAYMENT_INTERMEDIARY_BUYER') {
-    const allSales = await dbConn.prepare("SELECT * FROM finance_documents WHERE document_type IN ('sale', 'invoice') AND status <> 'Đã hủy' ORDER BY document_date DESC, created_at DESC LIMIT 2000").all().catch(() => []);
+    const allSales = await dbConn.prepare("SELECT * FROM finance_documents WHERE document_type IN ('sale', 'invoice') AND status <> 'Đã hủy' ORDER BY document_date DESC, created_at DESC").all().catch(() => []);
     const matched = allSales.filter((d) => detectPaymentIntermediaryBuyer(d.partner_name || '').isIntermediary);
-    const affectedItems = matched.slice(0, 2000).map((d) => {
+    const affectedItems = matched.map((d) => {
       const inter = detectPaymentIntermediaryBuyer(d.partner_name || '');
       const amt = toVndInt(d.amount);
       return {
@@ -2824,9 +2822,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'CASH_PAYMENT_INTERMEDIARY_BUYER') {
-    const allCash = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' ORDER BY transaction_date DESC, created_at DESC LIMIT 2000").all().catch(() => []);
+    const allCash = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' ORDER BY transaction_date DESC, created_at DESC").all().catch(() => []);
     const matched = allCash.filter((c) => detectPaymentIntermediaryBuyer(c.counterparty || '').isIntermediary);
-    const affectedItems = matched.slice(0, 2000).map((c) => {
+    const affectedItems = matched.map((c) => {
       const inter = detectPaymentIntermediaryBuyer(c.counterparty || '');
       const amt = toVndInt(c.amount);
       return {
@@ -3392,15 +3390,23 @@ export async function executeAlertQuickResolve(dbConn = db, {
       const eRow = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(einvId).catch(() => null);
       if (!eRow) return null;
       if (onlyIfEmptyShop && String(eRow.shop_id || '').trim()) return eRow;
+      const matchText = `${eRow.reference_code || ''} ${eRow.external_id || ''}`;
+      const resolvedProd = await resolveBestShopProductForShopTx(dbConn, shopRow, toVndInt(eRow.total_amount), matchText).catch(() => null);
+      const effectiveProd = resolvedProd || (defaultProd ? {
+        code: defaultProd.code,
+        name: defaultProd.name,
+        unit: defaultProd.unit,
+        vatRate: defaultProd.vat_rate,
+      } : null);
       const updates = ['shop_id = ?', 'updated_at = ?'];
       const params = [sid, now];
       if (eRow.status === 'draft') {
         const curItems = safeJsonParse(eRow.items_json, []);
-        const fallbackItemName = normalizeText(defaultProd?.name || shopRow.default_item_name || '');
-        const fallbackItemCode = normalizeText(defaultProd?.code || shopRow.default_item_code || 'DV01');
-        const fallbackUnit = normalizeText(defaultProd?.unit || shopRow.default_unit || 'Lần');
-        const shopRate = Number.isFinite(Number(defaultProd?.vat_rate))
-          ? Number(defaultProd.vat_rate)
+        const fallbackItemName = normalizeText(effectiveProd?.name || shopRow.default_item_name || '');
+        const fallbackItemCode = normalizeText(effectiveProd?.code || shopRow.default_item_code || 'DV01');
+        const fallbackUnit = normalizeText(effectiveProd?.unit || shopRow.default_unit || 'Lần');
+        const shopRate = Number.isFinite(Number(effectiveProd?.vatRate))
+          ? Number(effectiveProd.vatRate)
           : (Number.isFinite(Number(shopRow.default_vat_rate)) ? Number(shopRow.default_vat_rate) : 0);
         let nextItemsJson = null;
         if (Array.isArray(curItems) && curItems.length > 0 && fallbackItemName) {
@@ -3725,12 +3731,12 @@ export async function executeAlertQuickResolve(dbConn = db, {
           resolvedVatRate = Number(resolvedEinvRow.vat_rate || 0);
           resolvedVatAmount = Math.max(0, toVndInt(resolvedEinvRow.vat_amount));
         } else if (resolvedVatRate === 0 && shopIdVal) {
-          const [shopCfg, prodCfg] = await Promise.all([
-            dbConn.prepare("SELECT default_vat_rate FROM shop_sources WHERE id = ? AND status = 'active' LIMIT 1").get(shopIdVal).catch(() => null),
-            dbConn.prepare("SELECT vat_rate FROM shop_source_products WHERE shop_id = ? AND status = 'active' ORDER BY is_default DESC, created_at ASC LIMIT 1").get(shopIdVal).catch(() => null),
-          ]);
-          const rate = Number.isFinite(Number(prodCfg?.vat_rate))
-            ? Number(prodCfg.vat_rate)
+          const shopCfg = await dbConn.prepare("SELECT * FROM shop_sources WHERE id = ? AND status = 'active' LIMIT 1").get(shopIdVal).catch(() => null);
+          const prodCfg = shopCfg
+            ? await resolveBestShopProductForShopTx(dbConn, shopCfg, amount, `${descVal} ${evidenceDocumentNumber || ''}`).catch(() => null)
+            : null;
+          const rate = Number.isFinite(Number(prodCfg?.vatRate))
+            ? Number(prodCfg.vatRate)
             : (Number.isFinite(Number(shopCfg?.default_vat_rate)) ? Number(shopCfg.default_vat_rate) : 0);
           if (rate > 0) {
             const netBase = Math.max(1, Math.round(amount / (1 + rate / 100)));

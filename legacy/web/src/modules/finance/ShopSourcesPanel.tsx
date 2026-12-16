@@ -49,17 +49,6 @@ function normalizeVi(raw: string): string {
 
 const formatVnd = (n: number | undefined | null) => `${Math.round(Number(n || 0)).toLocaleString('vi-VN')} đ`;
 
-const buildPaymentCodeExample = (prefix: string, toLen: number, suffixType: string): string => {
-  const clean = String(prefix || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
-  if (!clean) return '';
-  const len = Math.max(1, Math.min(20, Math.floor(Number(toLen) || 10)));
-  if (suffixType === 'letters') return `${clean}${'A'.repeat(len)}`;
-  if (suffixType === 'alphanumeric') return `${clean}${'1A'.repeat(Math.ceil(len / 2)).slice(0, len)}`;
-  return `${clean}${'1'.repeat(len)}`;
-};
-
-const PAYMENT_SUFFIX_LENGTH_OPTIONS = [3, 4, 5, 6, 7, 8, 9, 10];
-
 export const ShopSourcesPanel: React.FC = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -70,10 +59,6 @@ export const ShopSourcesPanel: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [selectedOrgUnitName, setSelectedOrgUnitName] = useState('');
   const [watchedBuyerName, setWatchedBuyerName] = useState(DEFAULT_CONSUMER_BUYER);
-  const [payPrefix, setPayPrefix] = useState('');
-  const [paySuffixFrom, setPaySuffixFrom] = useState(3);
-  const [paySuffixTo, setPaySuffixTo] = useState(10);
-  const [paySuffixType, setPaySuffixType] = useState<'digits' | 'alphanumeric' | 'letters'>('digits');
   const [form] = Form.useForm();
 
   const loadAll = async () => {
@@ -104,19 +89,11 @@ export const ShopSourcesPanel: React.FC = () => {
     setEditing(null);
     setSelectedOrgUnitName('');
     setWatchedBuyerName(DEFAULT_CONSUMER_BUYER);
-    setPayPrefix('');
-    setPaySuffixFrom(3);
-    setPaySuffixTo(10);
-    setPaySuffixType('digits');
     form.resetFields();
     form.setFieldsValue({
       channelType: 'web',
       defaultRevenueAccount: '511',
       defaultReceivableAccount: '131',
-      paymentCodePrefix: '',
-      paymentCodeSuffixFrom: 3,
-      paymentCodeSuffixTo: 10,
-      paymentCodeSuffixType: 'digits',
       defaultUnit: 'Lần',
       defaultVatRate: '10',
       defaultBuyerName: DEFAULT_CONSUMER_BUYER,
@@ -135,14 +112,6 @@ export const ShopSourcesPanel: React.FC = () => {
     setSelectedOrgUnitName(row.orgUnitName || '');
     const buyerName = row.defaultBuyerName || DEFAULT_CONSUMER_BUYER;
     setWatchedBuyerName(buyerName);
-    const nextPrefix = String(row.paymentCodePrefix || '').trim().toUpperCase();
-    const nextFrom = Number(row.paymentCodeSuffixFrom ?? 3) || 3;
-    const nextTo = Number(row.paymentCodeSuffixTo ?? 10) || 10;
-    const nextType = (row.paymentCodeSuffixType || 'digits') as 'digits' | 'alphanumeric' | 'letters';
-    setPayPrefix(nextPrefix);
-    setPaySuffixFrom(nextFrom);
-    setPaySuffixTo(nextTo);
-    setPaySuffixType(nextType);
     form.resetFields();
     form.setFieldsValue({
       code: row.code,
@@ -152,10 +121,6 @@ export const ShopSourcesPanel: React.FC = () => {
       platform: row.platform,
       defaultRevenueAccount: row.defaultRevenueAccount,
       defaultReceivableAccount: row.defaultReceivableAccount,
-      paymentCodePrefix: nextPrefix,
-      paymentCodeSuffixFrom: nextFrom,
-      paymentCodeSuffixTo: nextTo,
-      paymentCodeSuffixType: nextType,
       defaultItemName: row.defaultItemName || '',
       defaultItemCode: row.defaultItemCode || '',
       defaultUnit: row.defaultUnit || 'Lần',
@@ -196,10 +161,6 @@ export const ShopSourcesPanel: React.FC = () => {
         platform: String(vals.platform || '').trim(),
         defaultRevenueAccount: String(vals.defaultRevenueAccount || '511').trim(),
         defaultReceivableAccount: String(vals.defaultReceivableAccount || '131').trim(),
-        paymentCodePrefix: String(vals.paymentCodePrefix || '').trim().toUpperCase(),
-        paymentCodeSuffixFrom: Number(vals.paymentCodeSuffixFrom ?? 3) || 3,
-        paymentCodeSuffixTo: Number(vals.paymentCodeSuffixTo ?? 10) || 10,
-        paymentCodeSuffixType: (vals.paymentCodeSuffixType || 'digits') as 'digits' | 'alphanumeric' | 'letters',
         defaultItemName: String(vals.defaultItemName || '').trim(),
         defaultItemCode: String(vals.defaultItemCode || '').trim(),
         defaultUnit: String(vals.defaultUnit || 'Lần').trim() || 'Lần',
@@ -278,11 +239,6 @@ export const ShopSourcesPanel: React.FC = () => {
                   <ShopOutlined style={{ color: '#009688' }} />
                   <span>{r.code} - {r.name}</span>
                 </div>
-                {r.paymentCodePrefix && (
-                  <div style={{ fontSize: 12, color: '#0F766E' }}>
-                    {`Mã TT: ${r.paymentCodePrefix} (${r.paymentCodeSuffixFrom ?? 3}-${r.paymentCodeSuffixTo ?? 10} ${r.paymentCodeSuffixType === 'letters' ? 'Chữ cái' : r.paymentCodeSuffixType === 'alphanumeric' ? 'Chữ và số' : 'Số nguyên'})${r.paymentCodeExample ? ` - VD: ${r.paymentCodeExample}` : ''}`}
-                  </div>
-                )}
               </div>
             ),
           },
@@ -453,66 +409,6 @@ export const ShopSourcesPanel: React.FC = () => {
                 ]}
               />
             </Form.Item>
-
-            <div style={{ gridColumn: '1 / -1', fontSize: 13.5, color: '#0F766E', paddingTop: 4 }}>
-              Cấu trúc mã thanh toán (tự động đồng bộ sao kê ngân hàng, thu chi, đơn bán hàng và hóa đơn)
-            </div>
-
-            <Form.Item name="paymentCodePrefix" label="Tiền tố" extra="2-5 ký tự chữ cái (tối đa 10 ký tự)">
-              <Input
-                placeholder="DH"
-                maxLength={10}
-                onChange={(e) => {
-                  const up = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
-                  setPayPrefix(up);
-                  form.setFieldsValue({ paymentCodePrefix: up });
-                }}
-              />
-            </Form.Item>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, alignItems: 'start' }}>
-              <Form.Item name="paymentCodeSuffixFrom" label="Hậu tố Từ">
-                <Select
-                  onChange={(v: number) => {
-                    const n = Number(v) || 3;
-                    setPaySuffixFrom(n);
-                    if (paySuffixTo < n) {
-                      setPaySuffixTo(n);
-                      form.setFieldsValue({ paymentCodeSuffixTo: n });
-                    }
-                  }}
-                  options={PAYMENT_SUFFIX_LENGTH_OPTIONS.map((n) => ({ value: n, label: `Từ ${n} ký tự` }))}
-                />
-              </Form.Item>
-              <Form.Item name="paymentCodeSuffixTo" label="Đến">
-                <Select
-                  onChange={(v: number) => {
-                    const n = Number(v) || 10;
-                    setPaySuffixTo(n);
-                    if (paySuffixFrom > n) {
-                      setPaySuffixFrom(n);
-                      form.setFieldsValue({ paymentCodeSuffixFrom: n });
-                    }
-                  }}
-                  options={PAYMENT_SUFFIX_LENGTH_OPTIONS.map((n) => ({ value: n, label: `Đến ${n} ký tự` }))}
-                />
-              </Form.Item>
-              <Form.Item name="paymentCodeSuffixType" label="Là">
-                <Select
-                  onChange={(v: any) => setPaySuffixType((v || 'digits') as 'digits' | 'alphanumeric' | 'letters')}
-                  options={[
-                    { value: 'digits', label: 'Số nguyên' },
-                    { value: 'alphanumeric', label: 'Chữ và số' },
-                    { value: 'letters', label: 'Chữ cái' },
-                  ]}
-                />
-              </Form.Item>
-            </div>
-
-            <div style={{ gridColumn: '1 / -1', fontSize: 13, color: '#0F766E' }}>
-              {`Ví dụ: ${buildPaymentCodeExample(payPrefix || 'DH', paySuffixTo, paySuffixType)}`}
-              {payPrefix ? ` (đang áp dụng nhận diện tiền tố ${payPrefix})` : ' (nhập Tiền tố ở trên để bật tự đồng bộ sao kê cho Nguồn thu này)'}
-            </div>
 
             <div style={{ gridColumn: '1 / -1', fontSize: 13.5, color: '#0F766E', paddingTop: 4 }}>
               Cấu hình Người mua và biến mẫu API web ngoài

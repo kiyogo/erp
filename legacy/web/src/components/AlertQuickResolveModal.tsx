@@ -201,8 +201,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     setActionQueue([]);
     setQueueIndex(0);
     resetEvidenceState();
-    const firstItem = data.affectedItems?.[0];
-    setCheckedItemIds(firstItem?.id ? [firstItem.id] : []);
+    const allIds = (data.affectedItems || []).map((it) => String(it?.id || '')).filter(Boolean);
+    setCheckedItemIds(allIds);
     loadFormValues(data.initialValues || {});
   };
 
@@ -955,7 +955,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 openActionDialogForItems([row]);
               }}
             >
-              Xử lý
+              Sửa
             </Button>
           )}
         </div>

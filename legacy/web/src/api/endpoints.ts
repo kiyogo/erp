@@ -3317,6 +3317,11 @@ export interface ShopSourceProductRecord {
   imageUrl: string;
   description: string;
   apiSku: string;
+  paymentCodePrefix?: string;
+  paymentCodeSuffixFrom?: number;
+  paymentCodeSuffixTo?: number;
+  paymentCodeSuffixType?: 'digits' | 'alphanumeric' | 'letters';
+  paymentCodeExample?: string;
   isDefault: boolean;
   status: 'active' | 'inactive';
   createdBy?: string;
@@ -3359,9 +3364,9 @@ export const shopSourcesApi = {
   listAllProducts: (shopId?: string) =>
     api.get<{ products: ShopSourceProductRecord[] }>('/shop-sources/products', { params: shopId ? { shopId } : undefined }),
   createProduct: (shopId: string, payload: Partial<ShopSourceProductRecord>) =>
-    api.post<{ product: ShopSourceProductRecord }>(`/shop-sources/${encodeURIComponent(shopId)}/products`, payload),
+    api.post<{ product: ShopSourceProductRecord; syncStats?: { matchedBankCount?: number; updatedCashCount?: number; updatedEinvCount?: number } }>(`/shop-sources/${encodeURIComponent(shopId)}/products`, payload),
   updateProduct: (shopId: string, productId: string, payload: Partial<ShopSourceProductRecord>) =>
-    api.put<{ product: ShopSourceProductRecord }>(`/shop-sources/${encodeURIComponent(shopId)}/products/${encodeURIComponent(productId)}`, payload),
+    api.put<{ product: ShopSourceProductRecord; syncStats?: { matchedBankCount?: number; updatedCashCount?: number; updatedEinvCount?: number } }>(`/shop-sources/${encodeURIComponent(shopId)}/products/${encodeURIComponent(productId)}`, payload),
   deleteProduct: (shopId: string, productId: string) =>
     api.delete<{ deleted: boolean }>(`/shop-sources/${encodeURIComponent(shopId)}/products/${encodeURIComponent(productId)}`),
 };

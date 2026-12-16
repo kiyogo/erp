@@ -1482,6 +1482,10 @@ export async function initDatabaseSchema() {
       image_url TEXT NOT NULL DEFAULT '',
       description TEXT NOT NULL DEFAULT '',
       api_sku TEXT NOT NULL DEFAULT '',
+      payment_code_prefix TEXT NOT NULL DEFAULT '',
+      payment_code_suffix_from INTEGER NOT NULL DEFAULT 3,
+      payment_code_suffix_to INTEGER NOT NULL DEFAULT 10,
+      payment_code_suffix_type TEXT NOT NULL DEFAULT 'digits',
       is_default INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
       created_by TEXT NOT NULL DEFAULT '',
@@ -1942,6 +1946,12 @@ export async function initDatabaseSchema() {
       ['payment_code_suffix_to', 'INTEGER NOT NULL DEFAULT 10'],
       ['payment_code_suffix_type', "TEXT NOT NULL DEFAULT 'digits'"],
     ]],
+    ['shop_source_products', [
+      ['payment_code_prefix', "TEXT NOT NULL DEFAULT ''"],
+      ['payment_code_suffix_from', 'INTEGER NOT NULL DEFAULT 3'],
+      ['payment_code_suffix_to', 'INTEGER NOT NULL DEFAULT 10'],
+      ['payment_code_suffix_type', "TEXT NOT NULL DEFAULT 'digits'"],
+    ]],
   ]) {
     const existingCols = new Set(isPg
       ? (await queryAll(`SELECT column_name FROM information_schema.columns WHERE table_name = $1 AND table_schema = current_schema()`, [tblName])).map(r => r.column_name)
@@ -1954,6 +1964,45 @@ export async function initDatabaseSchema() {
   await exec('CREATE INDEX IF NOT EXISTS finance_cash_tx_shop_idx ON finance_cash_transactions(company_id, shop_id, transaction_date DESC)');
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_einvoices_shop_idx ON tax_hub_einvoices(company_id, shop_id, issued_date DESC)');
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_shop_idx ON tax_hub_bank_transactions(company_id, shop_id, transaction_date DESC)');
+  await exec('CREATE INDEX IF NOT EXISTS shop_source_products_prefix_idx ON shop_source_products(LOWER(payment_code_prefix), status)');
+
+  // Migrate any legacy shop-level payment_code_prefix onto the shop's default/first product
+  const shopsWithLegacyPrefix = await queryAll(
+    "SELECT id, payment_code_prefix, payment_code_suffix_from, payment_code_suffix_to, payment_code_suffix_type FROM shop_sources WHERE COALESCE(payment_code_prefix, '') <> ''",
+  );
+  for (const sh of shopsWithLegacyPrefix) {
+    const existingProdWithPrefix = await queryOne(
+      "SELECT id FROM shop_source_products WHERE shop_id = ? AND COALESCE(payment_code_prefix, '') <> '' LIMIT 1",
+      [sh.id],
+    );
+    if (existingProdWithPrefix) {
+      await run('UPDATE shop_sources SET payment_code_prefix = ? WHERE id = ?', ['', sh.id]);
+      continue;
+    }
+    const targetProd = await queryOne(
+      "SELECT id FROM shop_source_products WHERE shop_id = ? ORDER BY is_default DESC, created_at ASC LIMIT 1",
+      [sh.id],
+    );
+    if (targetProd) {
+      const prefixDup = await queryOne(
+        "SELECT id FROM shop_source_products WHERE LOWER(COALESCE(payment_code_prefix, '')) = LOWER(?) AND id <> ? AND status = 'active' LIMIT 1",
+        [sh.payment_code_prefix, targetProd.id],
+      );
+      if (!prefixDup) {
+        await run(
+          "UPDATE shop_source_products SET payment_code_prefix = ?, payment_code_suffix_from = ?, payment_code_suffix_to = ?, payment_code_suffix_type = ? WHERE id = ? AND COALESCE(payment_code_prefix, '') = ''",
+          [
+            String(sh.payment_code_prefix || '').trim().toUpperCase(),
+            Number(sh.payment_code_suffix_from ?? 3) || 3,
+            Number(sh.payment_code_suffix_to ?? 10) || 10,
+            sh.payment_code_suffix_type || 'digits',
+            targetProd.id,
+          ],
+        );
+      }
+      await run('UPDATE shop_sources SET payment_code_prefix = ? WHERE id = ?', ['', sh.id]);
+    }
+  }
 
   // Go bo hoan toan cac bang va du lieu tinh nang Chat cu (chuyen sang chat.kiyo.vn).
   for (const legacyChatTable of [

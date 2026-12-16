@@ -513,6 +513,7 @@ export async function loadCashAutomationContext() {
     extByToken,
     draftDefaults,
     shopSources: shopSourcesRows || [],
+    shopProducts: shopProductsRows || [],
     shopProductsByShopId,
   };
 }
@@ -664,19 +665,32 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       paymentCode: baseDraft.paymentCode || bankRow.payment_code,
       content: bankRow.content,
       referenceCode: bankRow.reference_code,
-    }, automationCtx.shopSources)
+    }, automationCtx.shopSources, automationCtx.shopProducts || [])
     : null;
   const shopForProduct = shopMatch?.shop || (baseDraft.shopId && automationCtx?.shopSources
     ? automationCtx.shopSources.find((s) => s.id === baseDraft.shopId) || null
     : null);
-  const matchedProduct = shopForProduct
+  const directMatchedProd = shopMatch?.product
+    ? {
+        id: shopMatch.product.id,
+        code: shopMatch.product.code || shopForProduct?.default_item_code || 'SP01',
+        name: shopMatch.product.name || shopForProduct?.default_item_name || '',
+        unit: shopMatch.product.unit || shopForProduct?.default_unit || 'Lần',
+        unitPrice: Math.round(Number(shopMatch.product.unit_price || 0)),
+        vatRate: shopMatch.product.vat_rate !== undefined && shopMatch.product.vat_rate !== null && Number.isFinite(Number(shopMatch.product.vat_rate))
+          ? Number(shopMatch.product.vat_rate)
+          : (Number.isFinite(Number(shopForProduct?.default_vat_rate)) ? Number(shopForProduct.default_vat_rate) : 10),
+        paymentCodePrefix: String(shopMatch.product.payment_code_prefix || '').trim().toUpperCase(),
+      }
+    : null;
+  const matchedProduct = directMatchedProd || (shopForProduct
     ? pickBestShopProductInList(
       shopForProduct,
       automationCtx?.shopProductsByShopId?.get(shopForProduct.id) || [],
       baseDraft.amount,
       `${shopMatch?.paymentCode || baseDraft.paymentCode || ''} ${bankRow.content || ''}`,
     )
-    : null;
+    : null);
   // Skip keyword auto-rules when an issued e-invoice is already linked (so revenue invoices keep standard customer accounting)
   const canMatchKeywordRules = !linkedEinvoice || Boolean(extMatch?.extTx);
   const matchedRule = automationCtx && canMatchKeywordRules
@@ -896,7 +910,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       autoPostToCash: true,
       matchedBy: 'shop_payment_code',
       matchedRuleId: '',
-      matchedRuleName: `Mẫu mã TT: ${matchedShopObj.code} (${matchedShopObj.payment_code_prefix})`,
+      matchedRuleName: `Mẫu mã TT: ${matchedProduct?.code || matchedShopObj.code}${matchedProduct?.paymentCodePrefix || matchedShopObj.payment_code_prefix ? ` (${matchedProduct?.paymentCodePrefix || matchedShopObj.payment_code_prefix})` : ''}`,
       externalTxId: '',
       externalOrderCode: shopMatch.paymentCode || '',
       externalIntegrationId: '',

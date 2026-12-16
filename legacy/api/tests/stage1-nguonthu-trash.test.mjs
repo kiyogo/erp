@@ -563,17 +563,13 @@ test('Nguon thu payment code pattern (Cấu trúc mã thanh toán) auto-syncs we
   assert.ok(resolvedCash && !String(resolvedCash.account_name).includes('[object Object]'), `Expected decrypted account name, got "${resolvedCash?.account_name}"`);
   assert.ok(String(resolvedCash.account_name).includes('6666662018'), `Expected 6666662018 in "${resolvedCash.account_name}"`);
 
-  // 2. Create Nguon thu with DH 3..10 digits (example DH1111111111) + additional priced product VPS150 (150,000)
+  // 2. Create Nguon thu WITHOUT paymentCodePrefix, then add product VPS150 WITH DH 3..10 digits (example DH1111111111)
   const dhShopRes = await apiJson('/shop-sources', {
     method: 'POST',
     token,
     body: {
       code: 'SHOP-DH-AUTO',
       name: 'Nguồn thu DH Auto Sync',
-      paymentCodePrefix: 'dh',
-      paymentCodeSuffixFrom: 3,
-      paymentCodeSuffixTo: 10,
-      paymentCodeSuffixType: 'digits',
       defaultItemCode: 'BASE-50',
       defaultItemName: 'Gói cơ bản 50k',
       defaultUnit: 'Lần',
@@ -581,28 +577,39 @@ test('Nguon thu payment code pattern (Cấu trúc mã thanh toán) auto-syncs we
     },
   });
   assert.equal(dhShopRes.status, 201, JSON.stringify(dhShopRes.data));
-  assert.equal(dhShopRes.data.shop.paymentCodePrefix, 'DH');
-  assert.equal(dhShopRes.data.shop.paymentCodeSuffixFrom, 3);
-  assert.equal(dhShopRes.data.shop.paymentCodeSuffixTo, 10);
-  assert.equal(dhShopRes.data.shop.paymentCodeSuffixType, 'digits');
-  assert.equal(dhShopRes.data.shop.paymentCodeExample, 'DH1111111111');
-
-  // Duplicate active prefix MUST return 409
-  const dupPrefixRes = await apiJson('/shop-sources', {
-    method: 'POST',
-    token,
-    body: { code: 'SHOP-DH-DUP', name: 'Trùng tiền tố DH', paymentCodePrefix: 'DH', defaultItemName: 'Test' },
-  });
-  assert.equal(dupPrefixRes.status, 409);
+  assert.equal(dhShopRes.data.shop.paymentCodePrefix || '', '');
 
   const addProdRes = await apiJson(`/shop-sources/${encodeURIComponent(dhShopRes.data.shop.id)}/products`, {
     method: 'POST',
     token,
-    body: { code: 'VPS150', name: 'VPS Pro 150k', unit: 'Tháng', unitPrice: 150000, vatRate: 10 },
+    body: {
+      code: 'VPS150',
+      name: 'VPS Pro 150k',
+      unit: 'Tháng',
+      unitPrice: 150000,
+      vatRate: 10,
+      paymentCodePrefix: 'dh',
+      paymentCodeSuffixFrom: 3,
+      paymentCodeSuffixTo: 10,
+      paymentCodeSuffixType: 'digits',
+    },
   });
   assert.equal(addProdRes.status, 201, JSON.stringify(addProdRes.data));
+  assert.equal(addProdRes.data.product.paymentCodePrefix, 'DH');
+  assert.equal(addProdRes.data.product.paymentCodeSuffixFrom, 3);
+  assert.equal(addProdRes.data.product.paymentCodeSuffixTo, 10);
+  assert.equal(addProdRes.data.product.paymentCodeSuffixType, 'digits');
+  assert.equal(addProdRes.data.product.paymentCodeExample, 'DH1111111111');
 
-  // Create alphanumeric shop KMA (4..10) + backfill an unposted inflow to test unposted-preview auto recognition
+  // Duplicate active product prefix MUST return 409
+  const dupPrefixRes = await apiJson(`/shop-sources/${encodeURIComponent(dhShopRes.data.shop.id)}/products`, {
+    method: 'POST',
+    token,
+    body: { code: 'VPS-DUP', name: 'Trùng tiền tố DH', paymentCodePrefix: 'DH' },
+  });
+  assert.equal(dupPrefixRes.status, 409);
+
+  // Create alphanumeric product KMA (4..10) under SHOP-KMA + backfill an unposted inflow to test unposted-preview auto recognition
   const unpostedKmaId = randomUUID();
   sqliteConn.prepare(`
     INSERT INTO tax_hub_bank_transactions (
@@ -616,18 +623,31 @@ test('Nguon thu payment code pattern (Cấu trúc mã thanh toán) auto-syncs we
     body: {
       code: 'SHOP-KMA',
       name: 'Nguồn thu KMA',
-      paymentCodePrefix: 'KMA',
-      paymentCodeSuffixFrom: 4,
-      paymentCodeSuffixTo: 10,
-      paymentCodeSuffixType: 'alphanumeric',
       defaultItemCode: 'KMA-GOI',
-      defaultItemName: 'Dịch vụ KMA tự động',
+      defaultItemName: 'Dịch vụ KMA cũ',
       defaultUnit: 'Gói',
       defaultVatRate: 8,
     },
   });
   assert.equal(kmaShopRes.status, 201, JSON.stringify(kmaShopRes.data));
-  assert.ok((kmaShopRes.data.syncStats?.matchedBankCount || 0) >= 1, 'Creating shop with paymentCodePrefix must retroactively tag matching bank inflow');
+
+  const kmaProdRes = await apiJson(`/shop-sources/${encodeURIComponent(kmaShopRes.data.shop.id)}/products`, {
+    method: 'POST',
+    token,
+    body: {
+      code: 'KMA-VIP',
+      name: 'Dịch vụ KMA tự động',
+      unit: 'Gói',
+      unitPrice: 99000,
+      vatRate: 8,
+      paymentCodePrefix: 'KMA',
+      paymentCodeSuffixFrom: 4,
+      paymentCodeSuffixTo: 10,
+      paymentCodeSuffixType: 'alphanumeric',
+    },
+  });
+  assert.equal(kmaProdRes.status, 201, JSON.stringify(kmaProdRes.data));
+  assert.ok((kmaProdRes.data.syncStats?.matchedBankCount || 0) >= 1, 'Creating product with paymentCodePrefix must retroactively tag matching bank inflow');
 
   const previewKma = await apiJson(`/tax-hub/bank-transactions/unposted-preview?bankAccountId=${encodeURIComponent(bankAccId)}&q=KMA12B90X`, { token });
   assert.equal(previewKma.status, 200);
@@ -670,17 +690,45 @@ test('Nguon thu payment code pattern (Cấu trúc mã thanh toán) auto-syncs we
   assert.ok(autoCash && autoCash.status === 'Đã hoàn thành', 'Webhook with autoPostCashTransactions must auto-create completed cash receipt');
   assert.equal(autoCash.shop_id, dhShopRes.data.shop.id);
 
+  const bankCashLink = sqliteConn.prepare("SELECT * FROM document_links WHERE source_type = 'bank_transaction' AND source_id = ? AND target_type = 'cash_transaction' AND target_id = ? AND link_type = 'bank_to_cash_sync'").get(autoBank.id, autoCash.id);
+  assert.ok(bankCashLink, 'Auto-posted cash voucher must record bank_to_cash_sync link');
+
   const autoEinv = sqliteConn.prepare('SELECT * FROM tax_hub_einvoices WHERE bank_tx_id = ?').get(autoBank.id);
   assert.ok(autoEinv && autoEinv.status === 'draft', 'Auto cash sync must auto-create draft e-invoice');
   assert.equal(autoEinv.shop_id, dhShopRes.data.shop.id);
   const autoItems = JSON.parse(autoEinv.items_json || '[]');
-  assert.equal(autoItems[0]?.item_name, 'VPS Pro 150k', 'Price-matched product VPS150 (150,000đ) must populate draft e-invoice item');
+  assert.equal(autoItems[0]?.item_name, 'VPS Pro 150k', 'Matched product VPS150 must populate draft e-invoice item');
 
   const autoSaleLink = sqliteConn.prepare("SELECT * FROM document_links WHERE source_type = 'cash_transaction' AND source_id = ? AND target_type = 'finance_document' AND link_type = 'sales_order_settlement'").get(autoCash.id);
   assert.ok(autoSaleLink, 'Auto cash sync must auto-create & link Chứng từ bán hàng');
   const autoSaleDoc = sqliteConn.prepare('SELECT * FROM finance_documents WHERE id = ?').get(autoSaleLink.target_id);
   assert.ok(autoSaleDoc && autoSaleDoc.document_type === 'sale' && autoSaleDoc.amount === 150000);
   assert.equal(autoSaleDoc.shop_id, dhShopRes.data.shop.id);
+  assert.equal(autoSaleDoc.bank_tx_id, autoBank.id);
   const orderToInvLink = sqliteConn.prepare("SELECT * FROM document_links WHERE source_type = 'finance_document' AND source_id = ? AND target_type = 'tax_hub_einvoice' AND target_id = ? AND link_type = 'order_to_invoice'").get(autoSaleDoc.id, autoEinv.id);
   assert.ok(orderToInvLink, 'Auto-created sales order must link directly to draft e-invoice');
+
+  // 4. Verify Chi (bank outflow) creates PCNH + bank_to_cash_sync link cleanly and does NOT generate sales order or draft e-invoice
+  const outBankRes = await apiJson('/integrations/sepay/webhook', {
+    method: 'POST',
+    body: {
+      id: 99887767,
+      gateway: 'MBBank',
+      accountNumber: '6666662018',
+      transferType: 'out',
+      transferAmount: 50000,
+      transactionDate: '2026-12-16 14:25:00',
+      referenceCode: 'FT2635099887767',
+      content: 'CHI MUA VAN PHONG PHAM THANG 12',
+    },
+  });
+  assert.equal(outBankRes.status, 200, JSON.stringify(outBankRes.data));
+  const outBank = sqliteConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE provider_tx_id = ?').get('99887767');
+  assert.ok(outBank && outBank.transfer_type === 'out');
+  const outCash = sqliteConn.prepare('SELECT * FROM finance_cash_transactions WHERE source_document = ?').get(`bank-tx:${outBank.id}`);
+  assert.ok(outCash && outCash.transaction_type === 'Chi' && outCash.code.startsWith('PCNH-'), 'Bank outflow must post Chi voucher');
+  const outBankLink = sqliteConn.prepare("SELECT * FROM document_links WHERE source_type = 'bank_transaction' AND source_id = ? AND target_type = 'cash_transaction' AND target_id = ? AND link_type = 'bank_to_cash_sync'").get(outBank.id, outCash.id);
+  assert.ok(outBankLink, 'Bank outflow Chi voucher must record bank_to_cash_sync link');
+  const outEinv = sqliteConn.prepare('SELECT id FROM tax_hub_einvoices WHERE bank_tx_id = ?').get(outBank.id);
+  assert.equal(outEinv, undefined, 'Bank outflow must never auto-create sales e-invoice');
 });

@@ -105,7 +105,7 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.doesNotMatch(cashSettings, /Cảnh báo thiếu sao kê/);
   assert.doesNotMatch(cash, /Có .*phiếu thu chi ngân hàng chưa có sao kê/);
 
-  // 9. Stage 1 & 2 UI checks: single native Mở Thu chi button (no Liên kết UUID input / duplicate banners), plus Cấu trúc mã thanh toán on Nguồn thu
+  // 9. Stage 1 & 2 UI checks: single native Mở Thu chi button (no Liên kết UUID input / duplicate banners), Cấu trúc mã thanh toán lives inside ShopProductsPage (not ShopSourcesPanel), and AlertQuickResolveModal pre-selects all rows with Sửa button
   const banner = read('src/components/ContextualAlertBanner.tsx');
   assert.match(banner, /Mở Thu chi/);
   assert.doesNotMatch(banner, /Mở Thu chi NH/);
@@ -114,9 +114,15 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.doesNotMatch(inspector, /Nhập ID hoặc mã phiếu/);
   assert.match(inspector, /Chọn giao dịch hoặc chứng từ cần gắn/);
   const shopPanel = read('src/modules/finance/ShopSourcesPanel.tsx');
-  assert.match(shopPanel, /Cấu trúc mã thanh toán/);
-  assert.match(shopPanel, /paymentCodePrefix/);
-  assert.match(shopPanel, /Số nguyên/);
+  assert.doesNotMatch(shopPanel, /paymentCodePrefix/);
+  assert.doesNotMatch(shopPanel, /Cấu trúc mã thanh toán/);
+  const shopProductsPage = read('src/modules/finance/ShopProductsPage.tsx');
+  assert.match(shopProductsPage, /Cấu trúc mã thanh toán/);
+  assert.match(shopProductsPage, /paymentCodePrefix/);
+  assert.match(shopProductsPage, /Số nguyên/);
+  const alertModal = read('src/components/AlertQuickResolveModal.tsx');
+  assert.match(alertModal, /const allIds = \(data\.affectedItems \|\| \[\]\)\.map/);
+  assert.match(alertModal, /Sửa/);
   const einvMod = read('src/modules/finance/EInvoiceModule.tsx');
   assert.doesNotMatch(einvMod, /Chưa có Nguồn thu nào dù đã có hóa đơn điện tử/);
 });

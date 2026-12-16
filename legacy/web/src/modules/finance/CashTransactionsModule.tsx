@@ -27,7 +27,7 @@ import { useDomainEventInvalidation, emitLocalDomainInvalidation } from '../../s
 import { KTable } from '../../components/KTable';
 import { ColumnConfigModal, useTableColumnConfig } from '../../components/common/ColumnConfigModal';
 import { PrintPreviewModal, type PrintPreviewDocument } from '../../components/common/PrintPreviewModal';
-import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Alert, getDialogAutoCloseEnabled } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Alert, DatePicker, getDialogAutoCloseEnabled } from '../../custom-ui';
 import {
   collectionsApi,
   crmContactsApi,
@@ -2352,11 +2352,11 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
               width: 170,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <Input
+                  <DatePicker
                     aria-label={`Ngày hạch toán ${row.bankTxId}`}
-                    type="date"
                     value={row.date}
-                    onChange={(e) => updateBatchPreviewRow(row.bankTxId, { date: e.target.value, voucherDate: e.target.value })}
+                    style={{ width: '100%' }}
+                    onChange={(dateStr) => updateBatchPreviewRow(row.bankTxId, { date: String(dateStr || ''), voucherDate: String(dateStr || '') })}
                   />
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
                     <Tag color={row.voucherType === 'Thu' ? 'success' : 'error'}>
@@ -2448,6 +2448,10 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
                       <Tag color="blue">{`Quy tắc: ${row.matchedRuleName}`}</Tag>
                     </div>
+                  ) : row.matchedBy === 'shop_payment_code' && row.matchedRuleName ? (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <Tag color="cyan">{row.matchedRuleName}</Tag>
+                    </div>
                   ) : null}
                   {row.content ? (
                     <span
@@ -2515,6 +2519,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                       shopId: sid || '',
                       shopCode: shop?.code || '',
                       shopName: shop?.name || '',
+                      ...(sid !== row.shopId ? { matchedProductId: '', matchedProductCode: '', matchedProductName: '' } : {}),
                     })}
                     style={{ width: '100%' }}
                   />
@@ -2642,7 +2647,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
               {autoSyncAutomationSummary && ((autoSyncAutomationSummary.matchedWebCount || 0) > 0 || (autoSyncAutomationSummary.matchedShopPaymentCodeCount || 0) > 0 || (autoSyncAutomationSummary.matchedRuleCount || 0) > 0 || autoSyncAutomationSummary.activeIntegrationsCount > 0) && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
                   <span>
-                    {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedShopPaymentCodeCount || 0} dòng khớp Mã TT Nguồn thu, ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật).`}
+                    {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedShopPaymentCodeCount || 0} dòng khớp Mã TT Sản phẩm, ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật).`}
                   </span>
                   <Button onClick={() => openSettingsTarget('rules')}>
                     Tùy chỉnh quy tắc diễn giải
@@ -2721,20 +2726,22 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Từ ngày</span>
-                  <Input
+                  <DatePicker
                     aria-label="Lọc từ ngày"
-                    type="date"
+                    style={{ width: '100%' }}
+                    placeholder="Chọn từ ngày"
                     value={batchFilters.dateFrom}
-                    onChange={(e) => updateBatchFilter('dateFrom', e.target.value)}
+                    onChange={(val) => updateBatchFilter('dateFrom', String(val || ''))}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Đến ngày</span>
-                  <Input
+                  <DatePicker
                     aria-label="Lọc đến ngày"
-                    type="date"
+                    style={{ width: '100%' }}
+                    placeholder="Chọn đến ngày"
                     value={batchFilters.dateTo}
-                    onChange={(e) => updateBatchFilter('dateTo', e.target.value)}
+                    onChange={(val) => updateBatchFilter('dateTo', String(val || ''))}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -2858,7 +2865,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                     onChange={(val: string) => updateBatchFilter('sourceFilter', (val || 'all') as BankBatchSourceFilter)}
                     options={[
                       { value: 'all', label: 'Tất cả nguồn nhận diện' },
-                      { value: 'shop_payment_code', label: 'Đã khớp Mẫu mã TT Nguồn thu' },
+                      { value: 'shop_payment_code', label: 'Đã khớp Mẫu mã TT Sản phẩm' },
                       { value: 'external_web', label: 'Đã khớp Web tích hợp' },
                       { value: 'auto_rule', label: 'Đã khớp Quy tắc tự động' },
                       { value: 'default', label: 'Mặc định chưa khớp quy tắc' },
