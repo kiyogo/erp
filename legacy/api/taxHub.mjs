@@ -2153,7 +2153,10 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
         : ([...(validSet || [])].find((c) => c.startsWith(expectedCashPrefix)) || (accountingCtx?.regime === 'TT132' ? '1112' : '112'))));
 
   const detectedCounterparty = String(extras.counterpartyName || extras.counterpartyAccount || '').trim();
-  const fallbackCounterparty = detectedCounterparty || (isIn ? 'Khách hàng chuyển khoản' : 'Đối tác nhận tiền');
+  const isTelecomCardCarrier = isIn && /^(viettel|vinaphone|mobifone|vietnamobile|gmobile|zing|garena)$/i.test(detectedCounterparty);
+  const fallbackCounterparty = (detectedCounterparty && !isTelecomCardCarrier)
+    ? detectedCounterparty
+    : (isIn ? DEFAULT_CONSUMER_BUYER_NAME : 'Đối tác nhận tiền');
   const fallbackCategory = isIn ? 'Thu tiền gửi ngân hàng' : 'Chi tiền gửi ngân hàng';
   const fallbackCounterCode = isIn
     ? pickValidLedgerCode(validSet, ['131', '1311', '511', '91111'], '131')

@@ -47,6 +47,8 @@ export function areBuyerNamesEquivalent(nameA, nameB) {
     'khach le khong lay hoa don',
     'nguoi mua khong lay hoa don',
     'nguoi tieu dung',
+    'khach hang chuyen khoan',
+    'khach hang',
   ]);
   if (consumerAliases.has(a) && consumerAliases.has(b)) return true;
   return false;
