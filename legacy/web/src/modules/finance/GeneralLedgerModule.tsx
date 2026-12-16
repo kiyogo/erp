@@ -679,7 +679,6 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               Xuất tổng hợp phát sinh
             </Button>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Các file chỉ tổng hợp bút toán đã ghi Sổ Cái trong hệ thống. Chúng không thay thế biểu mẫu báo cáo tài chính theo chế độ kế toán; số dư đầu kỳ, công nợ, tồn kho và phân loại dòng tiền cần được đối chiếu riêng.</div>
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <span>Kỳ tài chính:</span>
             <Select value={selectedQuarter} onChange={setSelectedQuarter} options={quarterOptions} style={{ width: 230 }} />

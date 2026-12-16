@@ -337,13 +337,6 @@ export const RecurringAndAiVoucherPanel: React.FC<{ mode: 'recurringAndAi' | 'as
   // Asset Revaluation (412), Lease Transfer (212 -> 211), & Stocktakes
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Nghiệp vụ TSCĐ chuyên sâu: Đánh giá lại (TK 412), Chuyển TSCĐ thuê tài chính (TK 212 sang 211) và Kiểm kê định kỳ"
-        description="Hỗ trợ hạch toán tự động chênh lệch đánh giá lại nguyên giá/hao mòn vào TK 412, chuyển tài sản thuê tài chính hết hạn sang tài sản sở hữu và lưu biên bản kiểm kê TSCĐ/CCDC."
-      />
-
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ fontSize: 15 }}>1. Danh sách Tài sản cố định áp dụng Đánh giá lại hoặc Chuyển 212 sang 211</div>
         <div style={{ display: 'flex', gap: 8 }}>

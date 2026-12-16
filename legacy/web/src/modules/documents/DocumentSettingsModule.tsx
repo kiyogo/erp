@@ -93,12 +93,10 @@ export const DocumentSettingsModule: React.FC = () => {
             ]} />
           </div>
           <div style={box}>
-            <div>Số vào sổ do máy chủ tự cấp khi lưu văn bản ở Sổ văn thư, tăng dần riêng cho văn bản đến và văn bản đi, bắt đầu lại từ 0001 mỗi năm theo ngày vào sổ; không trùng số trong cùng sổ.</div>
-            <div>Số và ký hiệu ghi trên văn bản theo dạng của Nghị định 30/2020/NĐ-CP: số thứ tự/chữ viết tắt loại văn bản-chữ viết tắt cơ quan, ví dụ 12/QĐ-ABC. Hệ thống cảnh báo (không chặn) khi sai dạng hoặc văn bản đi thiếu chữ viết tắt:</div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+            <div style={{ marginBottom: 6 }}>Ký hiệu loại văn bản:</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {Object.entries(DOC_TYPE_ABBREVIATIONS).map(([type, abbreviation]) => <Tag key={type}>{type}: {abbreviation}</Tag>)}
             </div>
-            <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 8 }}>Hợp đồng không bị kiểm dạng số vì mỗi doanh nghiệp đánh số riêng. Chữ viết tắt tên cơ quan, phòng ban do doanh nghiệp tự quy định.</div>
           </div>
         </div>
       )}
@@ -106,7 +104,7 @@ export const DocumentSettingsModule: React.FC = () => {
       {activeTab === 'signatures' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ ...box, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-            <span>Chứng thư số của {company.companyName ? companyHeading(company) : 'doanh nghiệp'} được quản lý ở sổ Chữ ký số (thêm, gia hạn, tạm dừng, thu hồi). Hợp đồng chỉ cho chọn chứng thư còn hiệu lực trong sổ này.</span>
+            <span>Chứng thư số của {company.companyName ? companyHeading(company) : 'doanh nghiệp'}</span>
             <Button type="primary" onClick={() => navigate('/admin/digital-signature/certs')}>Mở sổ Chữ ký số</Button>
           </div>
           <div className="transparent-table-card">
@@ -121,30 +119,25 @@ export const DocumentSettingsModule: React.FC = () => {
               } },
             ]} />
           </div>
-          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Hệ thống chưa kết nối dịch vụ ký số (USB token, HSM, ký từ xa) nên chưa ký số thật lên văn bản; con dấu điện tử chưa được hỗ trợ.</div>
         </div>
       )}
 
       {activeTab === 'security' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
           <div style={box}>
-            <div style={{ marginBottom: 6 }}>Độ mật nhận ở sổ văn thư:</div>
+            <div style={{ marginBottom: 6 }}>Độ mật:</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{SECURITY_LEVELS.map((level) => <Tag key={level} color={STATE_SECRET_LEVELS.includes(level) ? 'error' : 'default'}>{level}</Tag>)}</div>
-            <div style={{ marginTop: 8 }}>Tuyệt mật, Tối mật, Mật là ba độ mật của bí mật nhà nước (Luật Bảo vệ bí mật nhà nước 2018). Luật cấm lưu tài liệu bí mật nhà nước trên thiết bị kết nối mạng: hệ thống cảnh báo khi văn bản mang độ mật này có bản scan trên hệ thống.</div>
           </div>
           <div style={box}>
-            <div style={{ marginBottom: 6 }}>Độ khẩn (Nghị định 30/2020/NĐ-CP):</div>
+            <div style={{ marginBottom: 6 }}>Độ khẩn:</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{URGENCY_LEVELS.map((level) => <Tag key={level}>{level}</Tag>)}</div>
-            <div style={{ marginTop: 8 }}>Ngày vào sổ không ở tương lai; văn bản đến không được vào sổ trước ngày ghi trên văn bản; văn bản đi có ngày văn bản khác ngày vào sổ thì được cảnh báo.</div>
           </div>
         </div>
       )}
 
       {activeTab === 'retention' && (
         <div style={box}>
-          <div>Chứng từ, sổ kế toán (phạm vi tài chính, bảng lương, phiếu lương) không xóa vĩnh viễn được khỏi thùng rác cho tới hết năm thứ 10 kể từ năm tạo (Luật Kế toán 2015 Điều 41); vẫn khôi phục được.</div>
-          <div>Văn bản đã hoàn tất trong sổ văn thư không mở lại được; nhật ký kiểm toán không có đường xóa hay sửa.</div>
-          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginTop: 8 }}>Chưa làm: thời hạn bảo quản từng loại tài liệu theo Luật Lưu trữ 2024, nộp lưu và tiêu hủy tài liệu hết giá trị.</div>
+          <div>Chứng từ, sổ kế toán lưu tối thiểu 10 năm và không thể xóa vĩnh viễn trước thời hạn.</div>
         </div>
       )}
     </div>

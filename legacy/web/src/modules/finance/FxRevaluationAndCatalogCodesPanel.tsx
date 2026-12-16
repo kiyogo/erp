@@ -283,13 +283,6 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <Alert
-          type="info"
-          showIcon
-          message="Bảng tỷ giá ngoại tệ và Đánh giá lại các khoản mục tiền tệ gốc ngoại tệ cuối kỳ (TK 4131)"
-          description="Theo Thông tư 200 và Thông tư 99: Tài sản gốc ngoại tệ (1112, 1122, 131) đánh giá theo tỷ giá mua ngân hàng; Nợ phải trả gốc ngoại tệ (331, 341) đánh giá theo tỷ giá bán; chênh lệch hạch toán qua TK 4131 và kết chuyển thuần sang TK 515 (lãi) hoặc TK 635 (lỗ)."
-        />
-
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>1. Danh mục tỷ giá quy đổi ngân hàng</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -837,13 +830,6 @@ export const FxRevaluationAndCatalogCodesPanel: React.FC<{ mode: 'fx' | 'catalog
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Quy tắc cấp mã danh mục tự động (9 danh mục chuẩn) và Kiểm tra chất lượng mã toàn hệ thống"
-        description="Thiết lập tiền tố, độ dài chữ số và bộ đếm cho từng danh mục nền tảng, đồng thời rà soát tức thì toàn bộ bản ghi thiếu mã, trùng mã hoặc chứa ký tự không hợp lệ."
-      />
-
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>1. Quy tắc cấp mã tự động cho 9 danh mục nền tảng</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

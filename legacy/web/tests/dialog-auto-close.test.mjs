@@ -63,6 +63,11 @@ test('Modal stack prevents nested dialogs from closing parent dialogs or renderi
   assert.match(resolveSrc, /Lưu mục \$\{queueIndex \+ 1\}\/\$\{actionQueue\.length\} và tiếp/);
   assert.doesNotMatch(resolveSrc, /queueIndex \+ 2/);
   assert.match(resolveSrc, /autoCloseAfterSubmit=\{false\}/);
+  assert.match(resolveSrc, /baseActionTitle/);
+
+  const themeCss = readFileSync(path.join(webRoot, 'src/custom-ui/theme.css'), 'utf8');
+  assert.match(themeCss, /\.ant-modal \.ant-modal-body > \*/);
+  assert.match(themeCss, /\.ant-modal \.ant-table-content/);
 });
 
 test('shouldTriggerDialogAutoClose honors global setting and blocks closing on error, warning, throw, or keep-open actions', () => {

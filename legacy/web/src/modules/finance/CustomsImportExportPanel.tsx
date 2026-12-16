@@ -114,13 +114,6 @@ export const CustomsImportExportPanel: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Nghiệp vụ Xuất Nhập Khẩu và Thuế đặc thù: Thuế NK/XK (3333), TTĐB (3332), BVMT (33381), GTGT NK (33312) và Thuế Tài nguyên (3336)"
-        description="Tính theo tầng thuế chuẩn Luật Thuế XNK Việt Nam: CIF = (FOB + F + I) × Tỷ giá; Thuế NK = CIF × TS NK; Thuế TTĐB = (CIF + NK) × TS TTĐB; Thuế BVMT = SL × Mức tuyệt đối; VAT NK = (CIF + NK + TTĐB + BVMT) × TS GTGT."
-      />
-
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
         <div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Loại hình tờ khai</div>

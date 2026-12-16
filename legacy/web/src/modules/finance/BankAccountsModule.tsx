@@ -1446,12 +1446,6 @@ export const BankAccountsModule: React.FC = () => {
           const summary = summarizeBankStatementReconciliation(statement, transactions, statementMatchEvents, data, activeStatementMatchState);
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <Alert
-                type="info"
-                showIcon
-                message="Chỉ ghép với phiếu ngân hàng đã ghi sổ, cùng tài khoản, loại giao dịch, tiền tệ và số tiền chính xác."
-                description="Việc ghép xác nhận dòng sao kê khớp với phiếu nội bộ; tự nó không tạo bút toán hoặc thay đổi trạng thái thanh toán. Dòng trùng không thể ghép. Dòng không có phiếu khớp (phí, lãi, khoản chưa rõ) dùng nút Ghi sổ để lập phiếu theo số liệu ngân hàng; khoản chưa rõ nguyên nhân ghi tạm vào 1388 hoặc 3388."
-              />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, color: 'var(--text-secondary, #475569)' }}>
                 <span>Tệp: {statement.fileName}</span>
                 <Tag color={summary.reconciled ? 'success' : summary.status.includes('Lệch') ? 'error' : 'warning'}>{summary.status}</Tag>
@@ -1526,8 +1520,9 @@ export const BankAccountsModule: React.FC = () => {
           const rule = postingClassification ? STATEMENT_POSTING_RULES[postingClassification] : undefined;
           return (
             <Form form={postForm} layout="vertical" onFinish={submitPostLine} style={{ marginTop: 14 }}>
-              <Alert type="info" showIcon message={`${line.transactionDate} - ${line.direction === 'Thu' ? 'Tiền vào' : 'Tiền ra'} ${(Number(line.amount) || 0).toLocaleString('vi-VN')} ₫${line.description ? ` - ${line.description}` : ''}`}
-                description={`Hệ thống lập ${line.direction === 'Thu' ? 'phiếu thu Nợ 112 Có tài khoản đối ứng' : 'phiếu chi Nợ tài khoản đối ứng Có 112'} đã ghi sổ cái theo số liệu ngân hàng và ghép với dòng này.`} />
+              <div style={{ fontSize: 13.5, color: '#0F172A' }}>
+                {line.transactionDate} - {line.direction === 'Thu' ? 'Tiền vào' : 'Tiền ra'} {(Number(line.amount) || 0).toLocaleString('vi-VN')} ₫{line.description ? ` - ${line.description}` : ''}
+              </div>
               <Form.Item name="classification" label="Phân loại" rules={[{ required: true, message: 'Chọn phân loại' }]} style={{ marginTop: 12 }}>
                 <Select
                   options={BANK_STATEMENT_CLASSIFICATIONS.filter((item) => !STATEMENT_POSTING_RULES[item].direction || STATEMENT_POSTING_RULES[item].direction === line.direction).map((item) => ({ label: item, value: item }))}

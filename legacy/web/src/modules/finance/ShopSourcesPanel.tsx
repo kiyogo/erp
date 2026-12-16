@@ -415,8 +415,7 @@ export const ShopSourcesPanel: React.FC = () => {
                 <Alert
                   type="error"
                   showIcon
-                  message="Cảnh báo đỏ: Không được dùng tên ví điện tử hoặc đơn vị trung gian thanh toán làm tên người mua"
-                  description={`Hãy đặt về "${DEFAULT_CONSUMER_BUYER}" hoặc dùng biến {{buyer_name}} để lấy tên khách hàng thực tế từ API web ngoài.`}
+                  message={`Không dùng tên ví thanh toán làm người mua (nên để "${DEFAULT_CONSUMER_BUYER}")`}
                 />
               </div>
             )}
@@ -426,8 +425,7 @@ export const ShopSourcesPanel: React.FC = () => {
                 <Alert
                   type="warning"
                   showIcon
-                  message={`Cảnh báo: Tên người mua mặc định đang khác "${DEFAULT_CONSUMER_BUYER}"`}
-                  description='Theo quy định xuất hóa đơn bán lẻ, mặc định nên giữ "Bán cho người tiêu dùng". Khi web ngoài gửi đơn qua API, dùng biến {{buyer_name}} để tự điền tên thật của khách.'
+                  message={`Tên người mua khác mặc định "${DEFAULT_CONSUMER_BUYER}"`}
                 />
               </div>
             )}

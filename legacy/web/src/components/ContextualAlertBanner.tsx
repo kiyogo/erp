@@ -610,7 +610,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {
                 title: 'Mức độ',
                 key: 'severity',
-                width: 120,
+                width: 112,
                 render: (_: any, item: { record: ContextualAlertRecord }) => {
                   const meta = SEVERITY_TAG[item.record.severity] || SEVERITY_TAG.warning;
                   return <Tag color={meta.color}>{meta.label}</Tag>;
@@ -619,15 +619,15 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {
                 title: 'Phân hệ',
                 key: 'moduleKey',
-                width: 145,
+                width: 130,
                 render: (_: any, item: { record: ContextualAlertRecord }) => MODULE_LABELS[item.record.moduleKey] || item.record.moduleKey,
               },
               {
-                title: 'Nội dung cần xử lý',
+                title: 'Nội dung',
                 key: 'content',
                 render: (_: any, item: { record: ContextualAlertRecord; displayTitle: string; displayMessage: string; count: number }) => (
                   <div
-                    style={{ display: 'flex', flexDirection: 'column', gap: 4, cursor: item.record.status === 'open' ? 'pointer' : 'default', textDecoration: 'none' }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 3, cursor: item.record.status === 'open' ? 'pointer' : 'default', textDecoration: 'none' }}
                     onClick={() => {
                       if (item.record.status === 'open') setQuickResolveTarget(item.record);
                     }}
@@ -636,20 +636,22 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                       {item.count > 1 && <Tag color="processing">{item.count} mục</Tag>}
                       <span style={{ color: 'var(--text-primary, #0F172A)', textDecoration: 'none' }}>{item.displayTitle}</span>
                     </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', lineHeight: 1.45, textDecoration: 'none' }}>{item.displayMessage}</div>
+                    {item.displayMessage && (
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', lineHeight: 1.4, textDecoration: 'none' }}>{item.displayMessage}</div>
+                    )}
                   </div>
                 ),
               },
               {
-                title: 'Số tiền liên quan',
+                title: 'Số tiền',
                 key: 'varianceAmount',
-                width: 135,
-                render: (_: any, item: { variance: number }) => (item.variance ? `${Math.round(item.variance).toLocaleString('vi-VN')} đ` : 'Kiểm tra'),
+                width: 118,
+                render: (_: any, item: { variance: number }) => (item.variance ? `${Math.round(item.variance).toLocaleString('vi-VN')} đ` : '-'),
               },
               {
                 title: 'Thao tác',
                 key: 'actions',
-                width: 310,
+                width: 265,
                 render: (_: any, item: { record: ContextualAlertRecord }) => {
                   const row = item.record;
                   return (

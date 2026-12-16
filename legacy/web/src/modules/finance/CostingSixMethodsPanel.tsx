@@ -111,13 +111,6 @@ export const CostingSixMethodsPanel: React.FC = () => {
 
   return (
     <div style={{ padding: '14px 10px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Hệ thống Tính Giá thành Sản xuất, Công trình, Đơn hàng và Hợp đồng (Đủ 6 phương pháp chuẩn Thông tư 200 và 133)"
-        description="Hỗ trợ đầy đủ 6 phương pháp: Giản đơn, Hệ số và Tỷ lệ, Phân bước, Công trình và Dự án, Đơn đặt hàng, Hợp đồng. Tự động phân bổ chính xác tuyệt đối đến từng đồng VND (không lệch làm tròn) và kết chuyển TK 154 sang TK 155 hoặc TK 632."
-      />
-
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Phương pháp tính giá thành</div>

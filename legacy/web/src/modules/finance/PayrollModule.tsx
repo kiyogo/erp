@@ -961,8 +961,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
             type="warning"
             showIcon
             style={{ marginBottom: 12 }}
-            message={`Kỳ lương ${selectedMonth} đã chốt bất biến`}
-            description="Không thể tạo mới hoặc ghi đè phiếu lương gốc sau khi đã chốt kỳ lương. Nếu bảng công nguồn có thay đổi, hãy tạo Bản điều chỉnh sau chốt."
+            message={`Kỳ lương ${selectedMonth} đã chốt. Cần sửa hãy tạo Bản điều chỉnh sau chốt.`}
           />
         )}
         {calcBasis === 'attendance' && missingLockedEmployees.length > 0 && (
@@ -970,8 +969,8 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
             type="warning"
             showIcon
             style={{ marginBottom: 12 }}
-            message={`Cảnh báo: ${missingLockedEmployees.length} nhân sự đang làm việc chưa có bảng công đã khóa kỳ ${calcPeriod}`}
-            description={`Chưa khóa công: ${missingLockedEmployees.slice(0, 6).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingLockedEmployees.length > 6 ? ` và ${missingLockedEmployees.length - 6} nhân sự khác` : ''}. Hệ thống sẽ chặn chốt kỳ lương cho đến khi đủ bảng công đã khóa.`}
+            message={`${missingLockedEmployees.length} nhân sự chưa khóa bảng công kỳ ${calcPeriod}`}
+            description={`${missingLockedEmployees.slice(0, 6).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingLockedEmployees.length > 6 ? ` và ${missingLockedEmployees.length - 6} người khác` : ''}`}
           />
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
@@ -1317,8 +1316,8 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
               <Alert
                 type="warning"
                 showIcon
-                message={`Chặn chốt kỳ lương: ${missingLockedEmployees.length} nhân sự đang làm việc chưa có bảng công đã khóa`}
-                description={`Nhân sự thiếu bảng công đã khóa: ${missingLockedEmployees.slice(0, 8).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingLockedEmployees.length > 8 ? ` và ${missingLockedEmployees.length - 8} nhân sự khác` : ''}.`}
+                message={`${missingLockedEmployees.length} nhân sự chưa khóa bảng công`}
+                description={`${missingLockedEmployees.slice(0, 8).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingLockedEmployees.length > 8 ? ` và ${missingLockedEmployees.length - 8} người khác` : ''}`}
               />
             )}
 
@@ -1326,8 +1325,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
               <Alert
                 type="info"
                 showIcon
-                message="Phát hiện bảng công nguồn thay đổi sau khi chốt kỳ lương"
-                description="Bảng lương đã chốt được giữ nguyên bất biến theo bản chụp thời điểm chốt. Nếu cần ghi nhận chênh lệch, vui lòng tạo Bản điều chỉnh sau chốt để lưu vết phiên bản."
+                message="Bảng công nguồn đã thay đổi sau khi chốt kỳ lương. Tạo Bản điều chỉnh nếu cần ghi nhận chênh lệch."
               />
             )}
           </div>
@@ -1343,12 +1341,6 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
             width={560}
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 8 }}>
-              <Alert
-                type="info"
-                showIcon
-                message="Bảo toàn tính bất biến của kỳ lương đã chốt"
-                description="Hệ thống không ghi đè phiếu lương gốc đã chốt. Thao tác này tạo bản ghi phiên bản điều chỉnh riêng và liên kết với mục Hạch toán điều chỉnh lương."
-              />
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <span>Bản chụp bảng công nguồn cho lần điều chỉnh</span>
                 <Select

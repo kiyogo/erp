@@ -32,8 +32,7 @@ export const PitAuthorizationModal: React.FC<{ row: PitFinalizationRow | null; e
   return (
     <Modal title={`Ủy quyền quyết toán thuế TNCN năm ${row.year}`} open onCancel={onClose} footer={null} width={560}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12, fontSize: 13 }}>
-        <Alert type="info" showIcon message={`${row.employeeName}: doanh nghiệp quyết toán thay và nộp hồ sơ chậm nhất ${row.deadline}.`}
-          description="Điều kiện: hợp đồng lao động từ 3 tháng trở lên, đang làm việc tại thời điểm quyết toán; thu nhập vãng lai nơi khác (nếu có) bình quân không quá 10 triệu đồng một tháng đã khấu trừ 10% và không quyết toán phần này." />
+        <Alert type="info" showIcon message={`${row.employeeName}: hạn nộp quyết toán ${row.deadline}.`} />
         {row.authorizationProblems.length > 0 && <Alert type="warning" showIcon message="Chưa đủ điều kiện ủy quyền" description={row.authorizationProblems.join(' ')} />}
         <div>
           <div style={{ color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Thu nhập vãng lai nơi khác bình quân tháng (VNĐ)</div>

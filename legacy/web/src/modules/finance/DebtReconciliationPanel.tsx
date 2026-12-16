@@ -424,12 +424,6 @@ export const DebtReconciliationPanel: React.FC<{
 
           {offsetMode === 'warranty_ap' ? (
             <>
-              <Alert
-                type="info"
-                showIcon
-                message="Cấn trừ công nợ đòi hãng bảo hành (TK 1388) vào Phải trả nhà cung cấp (TK 331)"
-                description="Dùng khi hãng sản xuất hoặc nhà phân phối đồng ý cấn trừ khoản phải thu bảo hành (1388) sang công nợ tiền hàng phải trả (331). Hệ thống tự ghi bút toán kép Nợ 331 / Có 1388 vào Sổ Cái."
-              />
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
                 <div>
                   <div style={{ fontSize: 13, marginBottom: 4 }}>Tên hãng hoặc Nhà cung cấp</div>
@@ -482,13 +476,6 @@ export const DebtReconciliationPanel: React.FC<{
             </>
           ) : (
             <>
-          <Alert
-            type="info"
-            showIcon
-            message="Hệ thống tự động phát hiện các đối tác vừa có công nợ Phải thu (131) vừa có công nợ Phải trả (331)"
-            description="Khi xác nhận, hệ thống tự động trừ đồng thời số dư chứng từ bán hàng và mua hàng liên quan, đồng thời ghi bút toán kép Nợ 331 / Có 131 vào Sổ Cái."
-          />
-
           {offsetCandidates.length === 0 && !offsetLoading ? (
             <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>
               Hiện chưa có đối tác nào phát sinh đồng thời công nợ Phải thu (131) và Phải trả (331) để bù trừ.

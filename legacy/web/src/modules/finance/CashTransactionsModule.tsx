@@ -1596,16 +1596,15 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <Alert
               type="warning"
               showIcon
-              message={`Có ${headlineParts.join(' và ')}`}
-              description={
+              message={
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <span>Các phiếu thu chi nguồn ngân hàng hoặc giao dịch từ web tích hợp đã được ghi nhận, nhưng chưa tìm thấy giao dịch khớp trên sao kê ngân hàng.</span>
+                  <span>Có {headlineParts.join(' và ')}</span>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <Button onClick={openMissingBankAlertModal}>
                       Xem danh sách thiếu sao kê
                     </Button>
                     <Button onClick={() => navigate('/admin/finance/cash/bank/accounts')}>
-                      Kiểm tra sao kê ngân hàng
+                      Kiểm tra sao kê
                     </Button>
                   </div>
                 </div>

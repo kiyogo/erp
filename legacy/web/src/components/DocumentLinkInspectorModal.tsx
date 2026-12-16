@@ -227,8 +227,7 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
           <Alert
             type="info"
             showIcon
-            message="Chưa xác định cách thanh toán cho chứng từ này"
-            description="Hệ thống không mặc định là thiếu phiếu thu chi. Hãy kiểm tra chuỗi thay thế, đối trừ công nợ sàn hoặc gắn giao dịch ngân hàng và phiếu thu tương ứng bên dưới."
+            message="Chưa gắn giao dịch ngân hàng hoặc phiếu thu chi"
           />
         )}
 

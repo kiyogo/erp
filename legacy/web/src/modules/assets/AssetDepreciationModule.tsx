@@ -665,7 +665,7 @@ export const AssetDepreciationModule: React.FC = () => {
         width={760}
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
-          {!eligibleAssets.length && <Alert type="info" showIcon message="Không có tài sản đủ điều kiện để lập hồ sơ khấu hao." description="Danh sách gồm tài sản đang sử dụng hoặc trong kho, chưa có hồ sơ khấu hao, có nguyên giá, số dư sổ và thời gian khấu hao hợp lệ." style={{ marginBottom: 14 }} />}
+          {!eligibleAssets.length && <Alert type="info" showIcon message="Chưa có tài sản đủ điều kiện lập hồ sơ khấu hao." style={{ marginBottom: 14 }} />}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 12 }}>
             <Form.Item name="assetKey" label="Tài sản trong danh mục" rules={[{ required: true }]}>
               <Select

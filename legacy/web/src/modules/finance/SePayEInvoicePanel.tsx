@@ -210,12 +210,6 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Tên hàng hóa, dịch vụ và thuế suất GTGT được quản lý riêng theo từng Nguồn thu"
-        description="Hệ thống không còn dùng tên hàng hóa mặc định chung. Hãy vào Thiết lập thu chi, mục Nguồn thu để khai báo Tên hàng hóa, dịch vụ, mã hàng, đơn vị tính và thuế suất GTGT riêng cho từng nguồn."
-      />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>Kết nối SePay eInvoice API</span>
@@ -1095,8 +1089,7 @@ export const SyncedEInvoiceLookup: React.FC<{ internalDrafts?: InternalDraftLook
           <Alert
             type="warning"
             showIcon
-            message="Bản ghi Nháp nội bộ chưa có giá trị pháp lý"
-            description="Mã này thuộc hồ sơ nháp nội bộ trong ERP; chưa ký số, chưa gửi nhà cung cấp hóa đơn điện tử và chưa được CQT cấp mã."
+            message="Bản nháp nội bộ (chưa ký số / chưa gửi CQT)"
           />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <span>Mã bản nháp: {internalResult.invoiceNumber}</span>

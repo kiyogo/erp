@@ -66,13 +66,6 @@ export const InventoryUomAndFourMethodsPanel: React.FC<{ products: Array<{ key: 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Tính giá xuất kho đủ 4 phương pháp kế toán và Bảng quy đổi Đa đơn vị tính / Mã quy cách"
-        description="Hỗ trợ đối chiếu giá vốn xuất kho theo cả 4 phương pháp chuẩn Việt Nam (Bình quân cuối kỳ, Bình quân tức thời, FIFO, Đích danh theo lô/Serial) và khai báo tỷ lệ quy đổi đơn vị (Thùng/Hộp/Cái) kèm Mã quy cách."
-      />
-
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 15 }}>1. Tính giá xuất kho theo 4 phương pháp chuẩn Việt Nam</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

@@ -333,8 +333,7 @@ export const InputEInvoicePanel: React.FC = () => {
         <Alert
           type="warning"
           showIcon
-          message={`Có ${summary.riskNonCashCount} hóa đơn đầu vào từ 5.000.000 ₫ chưa gắn chứng từ thanh toán qua ngân hàng`}
-          description="Theo Luật Thuế GTGT 48/2024/QH15 và Nghị định 181/2025/NĐ-CP (hiệu lực từ 01/07/2025), hóa đơn mua vào từ 5 triệu đồng phải có chứng từ thanh toán không dùng tiền mặt để được khấu trừ thuế GTGT đầu vào."
+          message={`${summary.riskNonCashCount} hóa đơn mua vào từ 5 triệu chưa gắn chuyển khoản ngân hàng`}
         />
       )}
 

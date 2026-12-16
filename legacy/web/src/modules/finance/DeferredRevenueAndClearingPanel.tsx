@@ -175,13 +175,6 @@ export const DeferredRevenueAndClearingPanel: React.FC<{
   if (mode === 'clearing') {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <Alert
-          type="info"
-          showIcon
-          message="Đối trừ chứng từ thanh toán vào từng hóa đơn công nợ (ClearingDebtByInvoice)"
-          description="Khớp phiếu thu/báo có (TK 131) hoặc phiếu chi/báo nợ (TK 331) vào từng chứng từ bán hàng/mua hàng cụ thể. Có thể tự động phân bổ FIFO theo hạn thanh toán gần nhất."
-        />
-
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <Segmented
             value={side}

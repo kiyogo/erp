@@ -119,13 +119,6 @@ export const EcommerceChannelsPanel: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Tích hợp và Đối soát Sàn Thương mại điện tử (Shopee, TikTok Shop, Lazada)"
-        description="Tách tự động Doanh thu gộp (Có TK 5111), Giảm giá và trợ giá Shop (Nợ TK 521), Phí cố định, Phí thanh toán và Phí vận chuyển sàn thu (Nợ TK 641), Thuế sàn khấu trừ hộ (Nợ TK 33311) và Tiền thực nhận từ ví sàn (Nợ TK 1388)."
-      />
-
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>1. Danh sách Gian hàng Sàn TMĐT kết nối</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

@@ -236,7 +236,6 @@ export const CashForecastModule: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20, fontWeight: 400 }}>Dự báo dòng tiền</h1>
-          <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Ước tính từ chứng từ còn công nợ, lịch vay, nghĩa vụ thuế đã ghi nhận và điều chỉnh có ngày. Không ghi vào sổ kế toán.</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
@@ -255,11 +254,10 @@ export const CashForecastModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Dự thu theo nguồn đã ghi nhận</div><div style={{ color: '#168044', fontSize: 21, marginTop: 4 }}>{formatMoney(previewTotals.inflow)}</div></div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Dự chi theo nguồn đã ghi nhận</div><div style={{ color: '#B42318', fontSize: 21, marginTop: 4 }}>{formatMoney(previewTotals.outflow)}</div></div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Số dư cuối kỳ dự kiến</div><div style={{ color: previewTotals.endingBalance < 0 ? '#B42318' : '#0F172A', fontSize: 21, marginTop: 4 }}>{preview.length ? formatMoney(previewTotals.endingBalance) : '-'}</div></div>
-        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Bảng lương chưa có ngày chi</div><div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 21, marginTop: 4 }}>{(Number(unpaidPayrollCount) || 0).toLocaleString('vi-VN')} hồ sơ</div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5, marginTop: 3 }}>Chưa cộng vào dự báo vì dữ liệu lương chưa xác định ngày thanh toán.</div></div>
+        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Bảng lương chưa có ngày chi</div><div style={{ color: 'var(--text-primary, #0F172A)', fontSize: 21, marginTop: 4 }}>{(Number(unpaidPayrollCount) || 0).toLocaleString('vi-VN')} hồ sơ</div></div>
       </div>
 
-      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 12 }}>Khoản phải thu chỉ được điều chỉnh xác suất khi người lập kịch bản nhập tỷ lệ có căn cứ. Đơn mua bán, ngân sách và khoản lương thiếu ngày thanh toán không được tự suy ra thành dòng tiền đến hạn.</div>
-      {(obligationsWithoutDueDate > 0 || unpaidPayrollCount > 0) && <div style={{ color: '#8A4B08', fontSize: 12, marginBottom: 12 }}>{obligationsWithoutDueDate} khoản phải thu, phải trả hoặc nghĩa vụ thuế thiếu ngày hợp lệ chưa được xếp lịch; {unpaidPayrollCount} hồ sơ lương chưa có ngày chi. Các khoản này không được gán ngày dự kiến tự động.</div>}
+      {(obligationsWithoutDueDate > 0 || unpaidPayrollCount > 0) && <div style={{ color: '#8A4B08', fontSize: 12, marginBottom: 12 }}>{obligationsWithoutDueDate} khoản thiếu ngày hẹn; {unpaidPayrollCount} bảng lương chưa có ngày chi.</div>}
       {!preview.length && <div style={{ color: '#B42318', fontSize: 13, marginBottom: 12 }}>Khoảng ngày không hợp lệ hoặc chưa có dữ liệu tài khoản; hãy kiểm tra ngày và làm mới nguồn dữ liệu.</div>}
 
       <div className="transparent-table-card" style={{ marginBottom: 18 }}>
@@ -298,7 +296,7 @@ export const CashForecastModule: React.FC = () => {
         {!loading && scenarios.length === 0 && <div style={{ padding: 14, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Chưa có kịch bản được lưu.</div>}
       </div>
       {legacyScenarios.length > 0 && <div style={{ marginTop: 18 }}>
-        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginBottom: 8 }}>Kịch bản cũ được giữ nguyên để tra cứu. Do chưa có dữ liệu nguồn đi kèm, các bản ghi này không được cộng vào dự báo hiện tại.</div>
+        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginBottom: 8 }}>Kịch bản cũ</div>
         <div className="transparent-table-card"><KTable
           dataSource={legacyScenarios}
           rowKey="key"
@@ -326,7 +324,6 @@ export const CashForecastModule: React.FC = () => {
           </div>
           <Form.Item name="condition" label="Điều kiện và căn cứ dự báo"><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
           <Form.Item name="receivableProbabilityPct" label="Xác suất thu phải thu (%)"><Input type="number" min={0} max={100} step={1} placeholder="Để trống nếu không điều chỉnh" /></Form.Item>
-          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 12 }}>Xác suất chỉ áp dụng cho các khoản phải thu trong khoảng dự báo. Không áp dụng cho khoản vay, nghĩa vụ thuế hoặc điều chỉnh thủ công.</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="manualDirection" label="Điều chỉnh thủ công"><Select options={[{ value: 'none', label: 'Không điều chỉnh' }, { value: 'inflow', label: 'Khoản thu' }, { value: 'outflow', label: 'Khoản chi' }]} /></Form.Item>
             <Form.Item name="manualAmount" label="Số tiền điều chỉnh"><Input type="number" min={0} step={1} /></Form.Item>

@@ -48,13 +48,6 @@ export const SalesPricePolicyPanel: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Chính sách giá bán theo nhóm khách hàng, bậc số lượng và khoảng thời gian hiệu lực"
-        description="Hỗ trợ áp dụng giá bán cố định hoặc tỷ lệ chiết khấu ưu tiên cao nhất theo mã SKU, nhóm khách hàng và số lượng tối thiểu."
-      />
-
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input value={sim.sku} onChange={(e: any) => setSim((p) => ({ ...p, sku: e.target.value }))} placeholder="Thử tra mã SKU..." style={{ width: 150 }} />

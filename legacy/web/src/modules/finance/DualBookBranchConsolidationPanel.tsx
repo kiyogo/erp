@@ -140,13 +140,6 @@ export const DualBookBranchConsolidationPanel: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <Alert
-        type="info"
-        showIcon
-        message="Hệ thống 2 Sổ Kế toán (Tài chính và Quản trị), 10 Trường mở rộng chứng từ và Hợp nhất đa chi nhánh"
-        description="Cho phép song hành Sổ Tài chính (nộp Cơ quan Thuế) và Sổ Quản trị (điều hành nội bộ), tùy biến tên 10 trường mở rộng trên chứng từ, phân bổ chi phí dùng chung đa chi nhánh và hợp nhất Kết quả kinh doanh có loại trừ giao dịch nội bộ."
-      />
-
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>1. Cấu hình 2 Sổ Kế toán và 10 Trường mở rộng chứng từ</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

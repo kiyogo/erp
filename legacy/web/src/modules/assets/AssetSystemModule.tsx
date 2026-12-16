@@ -324,12 +324,6 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
       {/* Main Table / Consolidated Canonical Views */}
       {activeTab === 'Đơn vị tổ chức' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Alert
-            type="info"
-            showIcon
-            message="Đồng bộ từ Cơ cấu tổ chức"
-            description="Phân hệ Tài sản sử dụng trực tiếp danh mục đơn vị tổ chức chính thức để tránh trùng lặp và lệch mã phòng ban. Mọi thao tác thêm mới hoặc chỉnh sửa đơn vị thực hiện tại Cơ cấu tổ chức."
-          />
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button type="primary" onClick={() => navigate('/admin/business/org-units')} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Quản lý tại Cơ cấu tổ chức
@@ -359,12 +353,6 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
         </div>
       ) : activeTab === 'Nhà cung cấp' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Alert
-            type="info"
-            showIcon
-            message="Đồng bộ từ Danh bạ nhà cung cấp CRM"
-            description="Phân hệ Tài sản dùng chung danh bạ nhà cung cấp chính thức với CRM và Kế toán theo mã số thuế và định danh chuẩn. Các bản ghi nhà cung cấp cũ (nếu còn) được giữ ở chế độ chỉ đọc để đối chiếu lịch sử."
-          />
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button type="primary" onClick={() => navigate('/admin/crm/suppliers')} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Quản lý tại Danh bạ nhà cung cấp CRM

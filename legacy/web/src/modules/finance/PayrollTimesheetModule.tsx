@@ -471,8 +471,7 @@ const PayrollTimesheetView: React.FC<{
               <Alert
                 type="info"
                 showIcon
-                message="Bản ghi cũ trước khi chuẩn hóa bản chụp"
-                description="Bản ghi này được tạo theo định dạng tiêu đề bảng công trước đây và không chứa danh sách chi tiết nhân sự cố định. Hãy chốt bản chụp mới để kế thừa trực tiếp từ bảng công đã khóa."
+                message="Bản ghi cũ không có danh sách chi tiết nhân sự."
               />
             )}
           </div>

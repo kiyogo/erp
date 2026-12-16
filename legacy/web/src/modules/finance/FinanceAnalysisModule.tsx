@@ -170,19 +170,6 @@ export const FinanceAnalysisModule: React.FC = () => {
             </div>)}
           </div>}
       </section>
-
-      <section style={{ ...panelStyle, marginTop: 14 }}>
-        <h2 style={sectionTitle}>Công thức, nguồn dữ liệu và giới hạn</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
-          <div><div style={labelStyle}>Doanh thu và chi phí</div><div>Doanh thu = phát sinh Có trừ Nợ của TK đầu 5 và 7. Chi phí = phát sinh Nợ trừ Có của TK đầu 6 và 8. Nguồn: bút toán Sổ Cái có trạng thái Đã ghi sổ, trong quý tài chính đã chọn.</div></div>
-          <div><div style={labelStyle}>Kết quả và biên lợi nhuận</div><div>Kết quả = doanh thu trừ chi phí; biên lợi nhuận = kết quả chia doanh thu. Không tính biên lợi nhuận khi doanh thu không dương hoặc thiếu một nhóm tài khoản.</div></div>
-          <div><div style={labelStyle}>Dòng tiền</div><div>Thực thu và thực chi cộng phiếu hoàn thành theo ngày chứng từ. Chỉ tiêu này không thay thế lợi nhuận kế toán và không tự điều chỉnh giao dịch chuyển nội bộ.</div></div>
-          <div><div style={labelStyle}>Ngân sách và thực tế</div><div>Ngân sách lấy từ bản ghi hạn mức theo năm tài chính. Số thực chi là giá trị đã lưu trên bản ghi, chưa được tự đối chiếu với bút toán Sổ Cái.</div></div>
-          <div><div style={labelStyle}>Thanh khoản, khả năng thanh toán và cơ cấu vốn</div><div>Chưa tính tỷ số hiện hành, thanh toán nhanh hoặc cơ cấu tài sản, nguồn vốn: cần bảng cân đối và số dư đầu/cuối kỳ đã đối chiếu; công nợ chứng từ hiện có chưa bao gồm mọi nghĩa vụ.</div></div>
-          <div><div style={labelStyle}>Vòng quay và hiệu quả sử dụng vốn</div><div>Chưa tính vòng quay tồn kho, phải thu hoặc phải trả: cần số dư bình quân đầu/cuối kỳ và giá vốn hoặc doanh số mua phù hợp, có liên kết xác minh được.</div></div>
-          <div><div style={labelStyle}>Phân tích theo chiều quản trị</div><div>Chưa phân tích theo phòng ban, dự án, khách hàng hoặc sản phẩm từ Sổ Cái vì bút toán hiện chưa lưu đầy đủ các chiều này trên từng dòng hạch toán.</div></div>
-        </div>
-      </section>
     </div>
   );
 };

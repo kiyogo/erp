@@ -1752,12 +1752,6 @@ export const EInvoiceModule: React.FC = () => {
       {/* VIEW: CREATE (Danh sách hóa đơn lập thủ công + mở hộp thoại lập mới từ ngân hàng) */}
       {isCreate && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Alert
-            type="info"
-            showIcon
-            message="Quy trình xuất hóa đơn điện tử mới từ ngân hàng và Thu chi"
-            description="Hóa đơn điện tử mới phải được lập từ giao dịch tiền vào trên sao kê ngân hàng đã đồng bộ sang Sổ Thu chi."
-          />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <h3 style={{ margin: 0, fontSize: 16 }}>Hóa đơn lập từ ngân hàng và nháp nội bộ</h3>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1934,7 +1928,7 @@ export const EInvoiceModule: React.FC = () => {
             </Button>
             </div>
           </div>
-          <Alert message="Báo cáo từ bản ghi hóa đơn nội bộ" description="Bảng và tệp xuất phản ánh dữ liệu đã lưu trong ERP, gồm cả bản nháp. Đây không phải báo cáo theo mẫu CQT và không xác nhận hóa đơn đã phát hành." type="warning" showIcon />
+          <Alert message="Dữ liệu hóa đơn nội bộ (gồm cả bản nháp)" type="warning" showIcon />
           <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{invoiceReportData.length} bản ghi - Tổng thanh toán bản nháp {(Number(invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.finalAmount || 0), 0)) || 0).toLocaleString('vi-VN')} ₫ - Thuế GTGT ghi trên bản nháp {(Number(invoiceReportData.reduce((sum, invoice) => sum + Number(invoice.vatAmount || 0), 0)) || 0).toLocaleString('vi-VN')} ₫</div>
           <div className="transparent-table-card">
             <KTable
@@ -1966,17 +1960,11 @@ export const EInvoiceModule: React.FC = () => {
             <Alert
               type="error"
               showIcon
-              message={`Cảnh báo đỏ: Phát hiện ${(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)} hóa đơn ghi tên người mua là Ví điện tử hoặc đơn vị trung gian thanh toán`}
-              description={(
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div>
-                    {(warningSummary.intermediaryBuyerIssuedCount || 0) > 0
-                      ? `Có ${warningSummary.intermediaryBuyerIssuedCount} hóa đơn đã phát hành ghi tên người mua là Ví MoMo, ShopeePay, ZaloPay (Zion) hoặc đơn vị trung gian thanh toán cần lọc và thay thế về "Bán cho người tiêu dùng". `
-                      : ''}
-                    {(warningSummary.intermediaryBuyerDraftCount || 0) > 0
-                      ? `Có ${warningSummary.intermediaryBuyerDraftCount} bản nháp ghi sai người mua cần chuẩn hóa trước khi gửi CQT.`
-                      : ''}
-                  </div>
+              message={(
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                  <span>
+                    {(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)} hóa đơn ghi nhầm tên ví thanh toán
+                  </span>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <Button
                       danger
@@ -1987,11 +1975,11 @@ export const EInvoiceModule: React.FC = () => {
                         setUnifiedPage(1);
                       }}
                     >
-                      Lọc {(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)} hóa đơn sai người mua
+                      Lọc hóa đơn sai tên
                     </Button>
                     {(warningSummary.intermediaryBuyerDraftCount || 0) > 0 && (
                       <Button onClick={() => openNormalizeDraftsModal()}>
-                        Chuẩn hóa bản nháp về Bán cho người tiêu dùng
+                        Chuẩn hóa bản nháp
                       </Button>
                     )}
                   </div>
@@ -2003,22 +1991,17 @@ export const EInvoiceModule: React.FC = () => {
             <Alert
               type="error"
               showIcon
-              message="Cảnh báo đỏ: Chưa khai báo Nguồn thu nhưng đã phát sinh hóa đơn điện tử"
-              description={(
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div>
-                    Mỗi Nguồn thu cần khai báo danh sách sản phẩm riêng, cấu hình người mua mặc định ("Bán cho người tiêu dùng") và biến mẫu API web ngoài dạng {"{{...}}"}.
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <Button
-                      type="primary"
-                      icon={<PlusOutlined />}
-                      style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                      onClick={() => setQuickAlertCode('NO_REVENUE_SOURCE_CONFIGURED')}
-                    >
-                      Thêm Nguồn thu
-                    </Button>
-                  </div>
+              message={(
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                  <span>Chưa có Nguồn thu nào dù đã có hóa đơn điện tử</span>
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                    onClick={() => setQuickAlertCode('NO_REVENUE_SOURCE_CONFIGURED')}
+                  >
+                    Thêm Nguồn thu
+                  </Button>
                 </div>
               )}
             />
@@ -2027,23 +2010,13 @@ export const EInvoiceModule: React.FC = () => {
             <Alert
               type="warning"
               showIcon
-              message="Cảnh báo tên hàng hóa mặc định và thuế suất trên hóa đơn điện tử"
-              description={(
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div>
-                    {(warningSummary.revenueSourcesMissingItemCount || 0) > 0
-                      ? `Có ${warningSummary.revenueSourcesMissingItemCount} Nguồn thu chưa khai báo Tên hàng hóa, dịch vụ. `
-                      : ''}
-                    {warningSummary.draftGenericItemCount > 0
-                      ? `Đang có ${warningSummary.draftGenericItemCount} bản nháp dùng tên mặc định chung chung. `
-                      : ''}
-                    {warningSummary.issuedGenericItemCount > 0
-                      ? `Đã có ${warningSummary.issuedGenericItemCount} hóa đơn đã phát hành mang tên chung chung cần rà soát thay thế/điều chỉnh nếu sai mặt hàng. `
-                      : ''}
-                    {warningSummary.dominantSpecificItem
-                      ? `Mặt hàng chính trong lịch sử xuất của doanh nghiệp là "${warningSummary.dominantSpecificItem.itemName}" (VAT ${warningSummary.dominantSpecificItem.vatRate}%).`
-                      : ''}
-                  </div>
+              message={(
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                  <span>
+                    {warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount > 0
+                      ? `${warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount} hóa đơn dùng tên hàng hóa chung chung`
+                      : `${warningSummary.revenueSourcesMissingItemCount} Nguồn thu chưa khai báo tên hàng hóa`}
+                  </span>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0) && (
                       <Button
@@ -2056,12 +2029,12 @@ export const EInvoiceModule: React.FC = () => {
                           setUnifiedPage(1);
                         }}
                       >
-                        Lọc {warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount} hóa đơn tên mặc định
+                        Lọc {warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount} hóa đơn
                       </Button>
                     )}
                     {warningSummary.draftGenericItemCount > 0 && (
                       <Button onClick={() => openNormalizeDraftsModal()}>
-                        Cập nhật tên hàng hóa bản nháp
+                        Sửa bản nháp
                       </Button>
                     )}
                     {(warningSummary.revenueSourcesMissingItemCount || 0) > 0 ? (
@@ -2070,24 +2043,16 @@ export const EInvoiceModule: React.FC = () => {
                         style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                         onClick={() => setQuickAlertCode('REVENUE_SOURCE_MISSING_ITEM')}
                       >
-                        Khai báo mặt hàng Nguồn thu
+                        Cập nhật Nguồn thu
                       </Button>
                     ) : (
                       <Button onClick={() => navigate('/admin/finance/cash/settings?tab=shops')}>
-                        Quản lý Nguồn thu và Sản phẩm
+                        Nguồn thu và Sản phẩm
                       </Button>
                     )}
                   </div>
                 </div>
               )}
-            />
-          )}
-          {legalStatusFilter === 'issued_without_cash' && (
-            <Alert
-              type="info"
-              showIcon
-              message="Đang lọc hóa đơn chưa xác định cách thanh toán"
-              description="Trạng thái liên kết cho biết hóa đơn chưa gắn giao dịch ngân hàng, phiếu thu hoặc cấn trừ. Hãy mở Xem liên kết để kiểm tra hóa đơn gốc, Sổ cái và công nợ 131 trước khi lập phiếu mới."
             />
           )}
           {listSourceFilter === 'all' && (
@@ -2704,8 +2669,7 @@ export const EInvoiceModule: React.FC = () => {
                   <Alert
                     type="error"
                     showIcon
-                    message={`Cảnh báo đỏ: Tên người mua đang là đơn vị trung gian thanh toán (${interProv})`}
-                    description='Hóa đơn bán lẻ phải ghi tên khách hàng thực tế hoặc để mặc định "Bán cho người tiêu dùng", tuyệt đối không ghi tên Ví MoMo, ShopeePay, ZaloPay (Zion)...'
+                    message={`Không dùng tên ví thanh toán (${interProv}) làm người mua`}
                   />
                 </div>
               );
@@ -2716,8 +2680,7 @@ export const EInvoiceModule: React.FC = () => {
                   <Alert
                     type="warning"
                     showIcon
-                    message='Lưu ý: Tên người mua đang khác mặc định "Bán cho người tiêu dùng"'
-                    description="Hãy kiểm tra chắc chắn đây là tên khách hàng hoặc doanh nghiệp thực tế có yêu cầu xuất hóa đơn đích danh."
+                    message='Tên người mua khác mặc định "Bán cho người tiêu dùng"'
                   />
                 </div>
               );
@@ -2810,8 +2773,7 @@ export const EInvoiceModule: React.FC = () => {
                 <Alert
                   type="error"
                   showIcon
-                  message={`Cảnh báo đỏ: Phát hiện ${preIssueCheck.intermediaryBuyerCount}/${preIssueCheck.totalCandidates} hóa đơn ghi tên người mua là Ví điện tử / Trung gian thanh toán`}
-                  description='Tuyệt đối không phát hành hóa đơn ghi tên Ví MoMo, ShopeePay, ZaloPay (Zion) hoặc công ty trung gian thanh toán. Hãy bấm "Sửa tên hàng hóa và chuẩn hóa bản nháp" để đưa tên người mua về "Bán cho người tiêu dùng" trước khi gửi CQT.'
+                  message={`${preIssueCheck.intermediaryBuyerCount}/${preIssueCheck.totalCandidates} hóa đơn ghi nhầm tên ví thanh toán`}
                 />
               )}
               {preIssueCheck.warnings.length > 0 && (
@@ -3176,13 +3138,6 @@ export const EInvoiceModule: React.FC = () => {
         width={780}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <Alert
-            type="info"
-            showIcon
-            message="Quy trình bắt buộc: Giao dịch ngân hàng -> Đồng bộ Sổ Thu chi -> Xuất hóa đơn điện tử"
-            description="Chỉ những giao dịch tiền vào ngân hàng đã có phiếu Thu hoàn thành trong Sổ Thu chi mới được phép phát hành hóa đơn điện tử."
-          />
-
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tài khoản ngân hàng</span>
@@ -3321,8 +3276,7 @@ export const EInvoiceModule: React.FC = () => {
                     <Alert
                       type="error"
                       showIcon
-                      message={`Cảnh báo đỏ: Không được dùng tên ví điện tử hoặc trung gian thanh toán (${interProv}) làm người mua`}
-                      description='Hãy đặt về "Bán cho người tiêu dùng" hoặc nhập đúng tên khách hàng thực tế.'
+                      message={`Không dùng tên ví thanh toán (${interProv}) làm người mua`}
                     />
                   </div>
                 );
@@ -3333,8 +3287,7 @@ export const EInvoiceModule: React.FC = () => {
                     <Alert
                       type="warning"
                       showIcon
-                      message='Cảnh báo: Tên người mua đang khác mặc định "Bán cho người tiêu dùng"'
-                      description="Hãy xác nhận đây là tên khách hàng hoặc đơn vị thực tế yêu cầu xuất hóa đơn đích danh."
+                      message='Tên người mua khác mặc định "Bán cho người tiêu dùng"'
                     />
                   </div>
                 );
@@ -3559,18 +3512,12 @@ export const EInvoiceModule: React.FC = () => {
         width={860}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <Alert
-            type="info"
-            showIcon
-            message="Hỗ trợ tệp xuất Chi tiết 33 cột và Tổng hợp 23 cột từ SePay (.xlsx, .xls, .csv)"
-            description="Hệ thống tự động bỏ qua bản ghi đã đồng bộ, cập nhật hóa đơn thiếu dữ liệu, liên kết Hóa đơn gốc thay thế và tự động đối soát Thu chi ngân hàng. Ngoài ra dịch vụ nền vẫn tự động đồng bộ từ SePay 24/7 mỗi 30 giây và rà soát toàn bộ lịch sử mỗi 24 giờ."
-          />
-          {syncSchedule?.autoSyncEnabled && (
-            <div style={{ color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
-              Lịch tự động đồng bộ hiện tại: mỗi {syncSchedule.intervalSec} giây kéo các hóa đơn mới và cập nhật CQT, mỗi {syncSchedule.fullBackfillIntervalHours} giờ tự rà soát toàn bộ hóa đơn lịch sử
-              {syncSchedule.lastBackfillAt ? `, lần quét toàn bộ gần nhất lúc ${syncSchedule.lastBackfillAt.replace('T', ' ').slice(0, 19)}` : ''}.
-            </div>
-          )}
+          <div style={{ color: 'var(--text-secondary, #475569)', fontSize: 13 }}>
+            Hỗ trợ tệp xuất SePay (.xlsx, .xls, .csv).
+            {syncSchedule?.autoSyncEnabled && syncSchedule.lastBackfillAt
+              ? ` Tự động đồng bộ mỗi ${syncSchedule.intervalSec}s (gần nhất: ${syncSchedule.lastBackfillAt.replace('T', ' ').slice(0, 19)}).`
+              : ''}
+          </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <input
               ref={sepayFileInputRef}

@@ -497,14 +497,6 @@ export const TaxModule: React.FC = () => {
         </div>
       </div>
 
-      <Alert
-        message="Hồ sơ trong web chưa được gửi cơ quan thuế"
-        description="Các bản ghi ở đây chỉ là dữ liệu nội bộ. Web hiện chưa kết nối eTax hoặc dịch vụ xác nhận thanh toán, nên không thể đánh dấu một khoản thuế là đã nộp."
-        type="warning"
-        showIcon
-        style={{ marginBottom: 16 }}
-      />
-
       {/* VIEW: TYPES (Danh mục các loại sắc thuế doanh nghiệp) */}
       {isTypes && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -513,7 +505,6 @@ export const TaxModule: React.FC = () => {
             <h3 style={{ margin: 0, fontSize: 16 }}>Danh mục sắc thuế</h3>
             {user?.role === 'ADMIN' && <Button type="primary" icon={<PlusOutlined />} onClick={() => openTaxTypeForm()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm hồ sơ sắc thuế nội bộ</Button>}
           </div>
-          <Alert message="Thông tin nội bộ, chưa xác minh" description="Tham chiếu thuế suất và tài khoản chỉ để lưu hồ sơ, không được dùng để tự tính thuế hoặc hạch toán. Hãy đối chiếu văn bản đang có hiệu lực và hồ sơ doanh nghiệp trước khi áp dụng." type="warning" showIcon />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
             {declaredTaxTypes.map((taxType) => (
               <Card key={taxType} style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
@@ -521,8 +512,7 @@ export const TaxModule: React.FC = () => {
                   <span style={{ color: '#009688', fontSize: 14 }}>Theo kỳ khai nội bộ</span>
                   <Tag color="warning">Chưa xác minh</Tag>
                 </div>
-                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', marginBottom: 4 }}>{taxType}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Kỳ khai nội bộ; không phải xác nhận đăng ký hoặc nghĩa vụ chính thức.</div>
+                <div style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>{taxType}</div>
               </Card>
             ))}
             {!declaredTaxTypes.length && <div style={{ color: 'var(--text-muted, #64748B)', padding: 16 }}>Chưa có sắc thuế nào được khai báo trong hồ sơ nội bộ.</div>}
@@ -632,8 +622,7 @@ export const TaxModule: React.FC = () => {
                   <span style={{ color: '#DC2626', fontSize: 14 }}>Hạn: {item.deadline}</span>
                   <Tag color={days < 0 ? 'error' : days <= 7 ? 'warning' : 'processing'}>{days < 0 ? `Quá hạn ${Math.abs(days)} ngày` : days === 0 ? 'Đến hạn hôm nay' : `Còn ${days} ngày`}</Tag>
                 </div>
-                <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>{item.taxType} - {item.period}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hạn do người dùng khai báo; chưa đồng bộ với CQT.</div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{item.taxType} - {item.period}</div>
               </Card>;
             })}
             {!deadlineRows.length && <div style={{ color: 'var(--text-muted, #64748B)', padding: 16 }}>Chưa có hạn nộp được khai báo.</div>}
@@ -648,7 +637,6 @@ export const TaxModule: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: 16 }}>Đề nghị nộp thuế qua quy trình thanh toán</h3>
           </div>
-          <Alert message="Ghi nhận nội bộ, chưa xác nhận với cơ quan thuế" description="Đề nghị phải được phê duyệt và ghi nhận bằng mã giao dịch ngân hàng. Phần mềm cập nhật số đã thanh toán và Sổ Cái nội bộ; trạng thái nộp trên eTax hoặc Kho bạc vẫn cần xác minh bên ngoài." type="warning" showIcon />
           <div className="transparent-table-card">
             <KTable
               dataSource={payments}
@@ -675,12 +663,6 @@ export const TaxModule: React.FC = () => {
       {isRisky && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <TaxRiskyAndTreasuryPanel mode="riskyScan" />
-          <Alert
-            message="Sổ rà soát nội bộ, không phải danh sách kết luận vi phạm"
-            description="Mỗi hồ sơ phải ghi rõ nguồn và ngày rà soát. Trạng thái, mức độ và dấu hiệu chỉ phản ánh việc theo dõi nội bộ; hệ thống không kết nối dữ liệu cơ quan thuế và không tự khẳng định nhà cung cấp vi phạm."
-            type="warning"
-            showIcon
-          />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: 16 }}>Rà soát nhà cung cấp thuế</h3>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -840,8 +822,7 @@ export const TaxModule: React.FC = () => {
         footer={null}
         width={780}
       >
-        <Alert message="Tính số thuế và hạn nộp theo luật" description="Chọn loại thuế, chu kỳ và khoảng ngày của kỳ rồi bấm nút tính: hệ thống điền hạn nộp theo luật quản lý thuế và số phải nộp từ hóa đơn (GTGT) hoặc sổ cái (TNDN). Số liệu chỉ là tạm tính để đối chiếu với tờ khai, hệ thống không gửi tờ khai tới cơ quan thuế." type="info" showIcon />
-        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 16 }}>
+        <Form form={form} layout="vertical" onFinish={handleCreate}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="code" label="Mã hồ sơ thuế" rules={[{ required: true }]}>
               <Input />
@@ -915,8 +896,7 @@ export const TaxModule: React.FC = () => {
         </Form>
       </Modal>
       <Modal title={editingTaxType ? 'Sửa hồ sơ sắc thuế nội bộ' : 'Thêm hồ sơ sắc thuế nội bộ'} open={taxTypeModalOpen} onCancel={() => { setTaxTypeModalOpen(false); setEditingTaxType(null); taxTypeForm.resetFields(); }} footer={null} width={780}>
-        <Alert message="Hồ sơ tham chiếu nội bộ, chưa xác minh" description="Nội dung thuế suất và tài khoản chỉ được lưu để đối chiếu, không dùng cho tính thuế hay tự động hạch toán. Không nhập thông tin như một kết luận pháp lý nếu chưa kiểm tra văn bản gốc." type="warning" showIcon />
-        <Form form={taxTypeForm} layout="vertical" onFinish={saveTaxType} style={{ marginTop: 14 }}>
+        <Form form={taxTypeForm} layout="vertical" onFinish={saveTaxType}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 14, rowGap: 3 }}>
             <Form.Item name="taxCode" label="Mã sắc thuế" rules={[{ required: true, whitespace: true }]}><Input maxLength={40} /></Form.Item>
             <Form.Item name="taxName" label="Tên sắc thuế" rules={[{ required: true, whitespace: true }]}><Input maxLength={160} /></Form.Item>
@@ -944,8 +924,7 @@ export const TaxModule: React.FC = () => {
         </Form>
       </Modal>
       <Modal title={editingReview ? 'Sửa hồ sơ rà soát nhà cung cấp' : 'Thêm hồ sơ rà soát nhà cung cấp'} open={reviewModalOpen} onCancel={() => { setReviewModalOpen(false); setEditingReview(null); setSelectedEvidenceFile(null); setReviewEvidencePickerOpen(false); reviewForm.resetFields(); }} footer={null} width={820}>
-        <Alert message="Đánh giá nội bộ có nguồn dẫn" description="Chỉ ghi nhận việc rà soát theo nguồn đã nêu. Không dùng hồ sơ này để kết luận nhà cung cấp vi phạm hoặc tự động chặn hóa đơn." type="warning" showIcon />
-        <Form form={reviewForm} layout="vertical" onFinish={saveSupplierReview} style={{ marginTop: 14 }}>
+        <Form form={reviewForm} layout="vertical" onFinish={saveSupplierReview}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 14, rowGap: 3 }}>
             <Form.Item name="supplierKey" label="Nhà cung cấp trong danh bạ CRM" rules={[{ required: true, message: 'Chọn nhà cung cấp.' }]}>
               <ContactSelect
@@ -1020,7 +999,6 @@ export const TaxModule: React.FC = () => {
         width={500}
       >
         <Form form={settlementForm} layout="vertical" onFinish={submitTaxSettlement}>
-          <Alert message="Chỉ ghi nhận sau khi giao dịch thực tế đã được thực hiện." description="Nhập mã tham chiếu ngân hàng. Thao tác cập nhật số đã thanh toán trong dữ liệu nội bộ, không xác nhận trạng thái từ eTax hoặc Kho bạc." type="warning" showIcon style={{ marginBottom: 14 }} />
           <Form.Item name="sourceAccountId" label="Tài khoản ngân hàng trích tiền" rules={[{ required: true, message: 'Chọn tài khoản ngân hàng.' }]}>
             <BankAccountSelect placeholder="Chọn tài khoản ngân hàng" />
           </Form.Item>

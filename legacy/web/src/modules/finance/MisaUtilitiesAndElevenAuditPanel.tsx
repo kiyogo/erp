@@ -65,13 +65,6 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
     const t = auditReport?.totals;
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <Alert
-          type="info"
-          showIcon
-          message="Kiểm tra, đối chiếu chứng từ và sổ sách tự động 11 nhóm (chuẩn kiểm toán cuối kỳ)"
-          description="Tự động rà soát chéo toàn bộ 11 phân hệ: Trạng thái ghi sổ, Quỹ/Ngân hàng, Kho-Mua hàng, Công nợ 131/331, TSCĐ 211/214, CCDC 242 và Doanh thu 3387, Thuế GTGT 5 triệu, Kho-Bán hàng-HĐĐT, Giá thành 154, Cân đối phát sinh và Kết chuyển 911."
-        />
-
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Từ ngày:</span>
@@ -258,12 +251,6 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ fontSize: 15 }}>2. Gộp mã danh mục trùng lặp (Khách hàng, Nhà cung cấp, Hàng hóa)</div>
-        <Alert
-          type="warning"
-          showIcon
-          message="Gộp bản ghi trùng lặp an toàn và tự động chuyển toàn bộ lịch sử chứng từ liên kết sang mã đích"
-          description="Bản ghi nguồn bị gộp sẽ được lưu dự phòng trong Thùng rác 1 năm để đối chiếu kiểm toán."
-        />
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <Segmented
             value={mergeEntity}

@@ -717,7 +717,7 @@ export const AssetsModule: React.FC = () => {
             <Input.TextArea rows={2} placeholder="Chi tiết CPU, RAM, Ổ cứng, Cáp sạc, Túi chống sốc..." />
           </Form.Item>
 
-          <div style={{ color: 'var(--text-muted, #64748B)', margin: '4px 0 8px' }}>Thông tin pháp lý và thuế. Tài sản cố định cần nguyên giá từ 30 triệu đồng, thời gian khấu hao nằm trong khung của nhóm tài sản (Thông tư 45/2013/TT-BTC).</div>
+          <div style={{ color: 'var(--text-muted, #64748B)', margin: '4px 0 8px' }}>Thông tin pháp lý và khấu hao</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="assetClass" label="Phân loại tài sản"><Select allowClear options={ASSET_CLASS_OPTIONS} /></Form.Item>
             <Form.Item name="usefulLifeGroup" label="Nhóm theo khung khấu hao"><Select allowClear showSearch optionFilterProp="label" options={assetLifeGroupOptions} /></Form.Item>
