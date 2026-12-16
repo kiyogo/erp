@@ -1724,7 +1724,7 @@ export const Input: React.FC<InputProps> & {
         onChange={(val) => {
           onChange && onChange({ target: { value: val } } as any);
         }}
-        placeholder={effectivePlaceholder || 'YYYY-MM-DD'}
+        placeholder={effectivePlaceholder || 'Chọn ngày'}
         disabled={props.disabled}
         style={style}
         className={className}

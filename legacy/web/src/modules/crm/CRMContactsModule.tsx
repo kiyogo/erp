@@ -523,17 +523,16 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
               <Alert
                 type="warning"
                 showIcon
-                message="Phát hiện pháp nhân trùng mã số thuế hoặc số căn cước"
+                message="Phát hiện hồ sơ trùng mã số thuế hoặc số căn cước"
                 description={
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div>Một pháp nhân có thể mang đồng thời nhiều vai trò (Khách hàng, Nhà cung cấp, Đối tác) trên cùng một hồ sơ. Hãy mở hồ sơ hiện có để gắn thêm vai trò thay vì tạo trùng:</div>
                     {duplicateMatches.map((match) => (
                       <div key={match.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span>
-                          {match.code} - {match.name} - Vai trò: {(match.roles?.length ? match.roles : [match.type]).map((r) => typeMeta[r].label).join(', ')} - Trùng {match.matchedBy === 'taxCode' ? 'MST' : 'CCCD'}
+                          {match.code} - {match.name} ({(match.roles?.length ? match.roles : [match.type]).map((r) => typeMeta[r].label).join(', ')}) - Trùng {match.matchedBy === 'taxCode' ? 'MST' : 'CCCD'}
                         </span>
                         <Button onClick={() => void openExistingMatchForRoles(match.id || match.key)}>
-                          Mở hồ sơ hiện có để thêm vai trò
+                          Mở hồ sơ hiện có
                         </Button>
                       </div>
                     ))}
@@ -588,7 +587,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
               <div><Form.Item name={['details', 'nationality']} label="Quốc tịch"><Input /></Form.Item></div>
             </div> },
             { key: 'privacy', label: 'Dữ liệu cá nhân', children: <div className="crm-contact-tab-panel crm-contact-tab-grid">
-              <div style={{ color: 'var(--text-muted, #64748B)', fontStyle: 'italic' }}>Ghi nhận việc khách hàng đồng ý cho doanh nghiệp xử lý dữ liệu cá nhân theo Luật Bảo vệ dữ liệu cá nhân. Việc xử lý để thực hiện hợp đồng hoặc nghĩa vụ pháp luật như xuất hóa đơn không cần ghi nhận đồng ý.</div>
+              <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Ghi nhận sự đồng ý xử lý dữ liệu cá nhân của khách hàng.</div>
               <div><Form.Item name={['details', 'dataConsent']} valuePropName="checked"><Checkbox>Khách hàng đã đồng ý xử lý dữ liệu cá nhân</Checkbox></Form.Item><Form.Item name={['details', 'dataConsentDate']} label="Ngày đồng ý"><Input type="date" /></Form.Item></div>
               <div><Form.Item name={['details', 'dataConsentPurposes']} label="Mục đích đã đồng ý"><Input placeholder="Ví dụ: chăm sóc khách hàng, giao hàng" /></Form.Item><Form.Item name={['details', 'marketingOptIn']} valuePropName="checked"><Checkbox>Đồng ý nhận tin quảng cáo, khuyến mại</Checkbox></Form.Item></div>
             </div> },

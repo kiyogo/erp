@@ -521,7 +521,7 @@ const PurchasingDocumentsModule: React.FC = () => {
       {viewMode === 'process' ? (
         <AccountingProcessFlow
           title="Quy trình mua hàng, nhập kho, nhận hóa đơn đầu vào và thanh toán"
-          subtitle="Tự động kiểm tra điều kiện khấu trừ thuế GTGT đầu vào theo Luật 48/2024/QH15 (ngưỡng 5 triệu đồng không dùng tiền mặt), phân bổ chi phí mua hàng và lập phiếu nhập kho."
+          subtitle="Luồng mua hàng, nhập kho, nhận hóa đơn và thanh toán."
           steps={[
             {
               key: 'req',

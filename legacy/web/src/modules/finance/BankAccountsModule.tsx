@@ -1339,8 +1339,7 @@ export const BankAccountsModule: React.FC = () => {
                 <Alert
                   type="warning"
                   showIcon
-                  message={`Có ${statementPreview.errorRows!.length} dòng lỗi cần sửa tại chỗ trước khi nhập`}
-                  description="Chỉnh trực tiếp ngày giao dịch, loại Thu/Chi, số tiền và nhấn Kiểm lại để đưa vào danh sách hợp lệ mà không cần tải lại tệp Excel."
+                  message={`Có ${statementPreview.errorRows!.length} dòng lỗi cần sửa trước khi nhập`}
                 />
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
                   <Button onClick={() => setStatementPreview((prev) => (prev ? { ...prev, errorRows: [] } : prev))}>

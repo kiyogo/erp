@@ -312,10 +312,9 @@ export const PeriodLockAndAuditPanel: React.FC<{
           showIcon
           message={
             summary.canLockPeriod
-              ? `Đủ điều kiện khóa sổ kỳ ${auditData?.period || auditPeriod}: 0 lỗi đỏ, 0 mục chặn khóa sổ (${summary.passedCount}/${summary.totalRules} quy tắc đạt).`
-              : `Chưa đủ điều kiện khóa sổ kỳ ${auditData?.period || auditPeriod}: còn ${summary.errorCount} lỗi đỏ và ${summary.blockCount} mục chặn khóa sổ cần xử lý.`
+              ? `Đủ điều kiện khóa sổ kỳ ${auditData?.period || auditPeriod} (${summary.passedCount}/${summary.totalRules} quy tắc đạt).`
+              : `Chưa đủ điều kiện khóa sổ kỳ ${auditData?.period || auditPeriod}: còn ${summary.errorCount} lỗi đỏ và ${summary.blockCount} mục chặn khóa sổ.`
           }
-          description="Hệ thống tự động kiểm tra 25 quy tắc kế toán và thuế (cân đối Nợ/Có, tồn quỹ/ngân hàng âm, sao kê chưa ghi sổ, hóa đơn thiếu CQT, chứng từ mua vào từ 5 triệu đồng chưa thanh toán ngân hàng, đối chiếu 111/112/131/331/15x, khấu hao và kết chuyển)."
         />
 
         <div className="transparent-table-card">

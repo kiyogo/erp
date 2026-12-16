@@ -482,7 +482,7 @@ export const AdvancesModule: React.FC = () => {
 
       {/* DRAWER: Bảng Quyết Toán & Hóa Đơn Kèm Theo */}
       <Drawer
-        title="Bảng Quyết Toán Tạm Ứng &amp; Chứng Từ Thanh Toán"
+        title="Bảng Quyết Toán Tạm Ứng và Chứng Từ Thanh Toán"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

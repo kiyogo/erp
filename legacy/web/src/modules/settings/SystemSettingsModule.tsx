@@ -238,7 +238,7 @@ export const SystemSettingsModule: React.FC = () => {
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ngày bắt đầu áp dụng chế độ kế toán
                 <DatePicker aria-label="Ngày bắt đầu áp dụng chế độ kế toán" value={profile.accountingEffectiveDate || undefined} onChange={value => changeProfile('accountingEffectiveDate', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} />
               </label>
-              {profile.legalForm === 'cooperative' && profile.companySize === 'large' && profile.accountingRegime === 'TT133' && <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}><input aria-label="Xác nhận điều kiện hợp tác xã áp dụng TT133" type="checkbox" checked={profile.cooperativeUsesTT133} onChange={event => changeProfile('cooperativeUsesTT133', event.target.checked)} />Hợp tác xã có quy mô lớn, có nhiều giao dịch mà chế độ kế toán HTX áp dụng cho kỳ này chưa quy định và xác nhận áp dụng Thông tư 133 cho các giao dịch đó.</label>}
+              {profile.legalForm === 'cooperative' && profile.companySize === 'large' && profile.accountingRegime === 'TT133' && <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}><input aria-label="Xác nhận điều kiện hợp tác xã áp dụng TT133" type="checkbox" checked={profile.cooperativeUsesTT133} onChange={event => changeProfile('cooperativeUsesTT133', event.target.checked)} />Hợp tác xã quy mô lớn áp dụng Thông tư 133.</label>}
               {profile.accountingRegime === 'other' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Mô tả chế độ kế toán<Input aria-label="Mô tả chế độ kế toán khác" value={profile.accountingRegimeOther} onChange={event => changeProfile('accountingRegimeOther', event.target.value)} /></label>}
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Tháng bắt đầu năm tài chính
                 <Select aria-label="Tháng bắt đầu năm tài chính" value={profile.fiscalYearStartMonth ?? undefined} onChange={value => changeProfile('fiscalYearStartMonth', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={Array.from({ length: 12 }, (_, index) => ({ value: index + 1, label: `Tháng ${index + 1}` }))} />
@@ -260,13 +260,13 @@ export const SystemSettingsModule: React.FC = () => {
                 ]} />
               </label>}
             </div>
-            <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Hộ kinh doanh chọn TT152. Hợp tác xã chọn TT71 cho năm tài chính bắt đầu từ 01/01/2025; kỳ trước đó dùng TT24 và chỉ HTX quy mô lớn mới có thể chọn TT133 theo điều kiện áp dụng. Doanh nghiệp siêu nhỏ chọn TT132 hoặc TT58 theo ngày bắt đầu năm tài chính; TT133 chỉ dành cho doanh nghiệp nhỏ và vừa đủ điều kiện. Xác nhận theo hồ sơ pháp lý trước khi ghi sổ.</div>
+            <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Chọn chế độ kế toán phù hợp theo loại hình và quy mô đơn vị.</div>
           </div>
         )}
         {activeTab === 'legal' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <BankOutlined style={{ color: '#009688' }} /> Thông Tin Doanh Nghiệp &amp; Pháp Nhân Thương Mại
+              <BankOutlined style={{ color: '#009688' }} /> Thông Tin Doanh Nghiệp và Pháp Nhân Thương Mại
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>

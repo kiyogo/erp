@@ -397,7 +397,7 @@ export const OvertimeModule: React.FC = () => {
             <Form.Item name="otDate" label="Ngày làm OT" rules={[{ required: true }]}>
               <Input type="date" />
             </Form.Item>
-            <Form.Item name="multiplier" label="Loại hình & Hệ số OT" rules={[{ required: true }]}>
+            <Form.Item name="multiplier" label="Loại hình và Hệ số OT" rules={[{ required: true }]}>
               <Select
                 options={[
                   { label: 'Ngày thường', value: 1.5 },
@@ -440,7 +440,7 @@ export const OvertimeModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Đơn OT & Dự Toán Tiền Lương */}
       <Drawer
-        title="Chi Tiết Đơn Đăng Ký OT &amp; Dự Toán Chi Phí"
+        title="Chi Tiết Đơn Đăng Ký OT và Dự Toán Chi Phí"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

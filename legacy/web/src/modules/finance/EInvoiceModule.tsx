@@ -240,7 +240,6 @@ function EInvoiceItemsEditor({
           </div>
         );
       })}
-      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Thuế suất phải được đối chiếu theo hàng hóa, dịch vụ và ngày giao dịch; bản nháp chưa được xác nhận pháp lý hoặc phát hành.</div>
     </div>
   );
 }
@@ -1679,18 +1678,16 @@ export const EInvoiceModule: React.FC = () => {
           <SePayEInvoiceConfigPanel onConfigSaved={(cfg) => { setSepayCfg(cfg); void loadSyncedData(); }} />
           <Card title="Danh mục nhà cung cấp hóa đơn điện tử" style={{ borderRadius: 8 }}>
             <div style={{ display: 'grid', gap: 10 }}>
-              <div>Danh mục gồm 128 tổ chức trong danh sách tham khảo ngày 14/05/2026 theo quy định trước đây và 3 tổ chức được công bố trong đợt tại Thông báo 759/TB-CT ngày 22/08/2026 theo Thông tư 91/2026/TT-BTC.</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
                 <a href={PROVIDER_LIST_SOURCE} target="_blank" rel="noreferrer">Nguồn danh sách 128 tổ chức</a>
                 <a href={PROVIDER_NOTICE_759} target="_blank" rel="noreferrer">Thông báo 759/TB-CT và danh sách đợt công bố</a>
                 <a href="https://vanban.chinhphu.vn/?docid=218689&pageid=27160&typegroupid=4" target="_blank" rel="noreferrer">Nghị định 254/2026/NĐ-CP</a>
                 <a href="https://congbao.chinhphu.vn/van-ban/thong-tu-so-91-2026-tt-btc-470171/67424.htm" target="_blank" rel="noreferrer">Thông tư 91/2026/TT-BTC</a>
               </div>
-              <div>
-                Thông báo 759 công bố một đợt bổ sung, không phải toàn bộ danh sách đủ điều kiện hiện hành. Các tổ chức trong danh sách tham khảo cũ chưa được xác minh lại theo quy định mới.{' '}
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
                 {providerConnected
-                  ? `Hiện hệ thống đã cấu hình kết nối SePay eInvoice (${providerEnv}).`
-                  : 'Hiện hệ thống chưa cấu hình hoàn tất kết nối phát hành hóa đơn điện tử.'}
+                  ? `Đã cấu hình SePay eInvoice (${providerEnv}).`
+                  : 'Chưa cấu hình kết nối phát hành hóa đơn điện tử.'}
               </div>
             </div>
           </Card>
@@ -3381,7 +3378,6 @@ export const EInvoiceModule: React.FC = () => {
           <Form.Item name="templateKey" label="Mẫu tham chiếu nội bộ">
             <Select allowClear placeholder="Chọn hồ sơ mẫu đã lưu" options={templates.map(template => ({ value: template.key, label: `${template.templateName} - ${template.templateType} - ${template.providerName}` }))} />
           </Form.Item>
-          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 12 }}>Mẫu được chọn chỉ dùng làm tham chiếu nội bộ; chưa xác nhận đăng ký với nhà cung cấp hoặc cơ quan thuế.</div>
           {renderBuyerCustomerField(form)}
           <Form.Item name="buyerType" label="Loại khách hàng" initialValue="organization" rules={[{ required: true }]}>
             <Select options={[{ value: 'organization', label: 'Doanh nghiệp' }, { value: 'person', label: 'Cá nhân' }, { value: 'other', label: 'Khác' }]} />

@@ -2524,10 +2524,9 @@ export const CashSettingsModule: React.FC = () => {
             </div>
           </div>
 
-          {/* Attachment info matching Image 4 footer area */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
             <PaperClipOutlined />
-            <span>Đính kèm: Số chứng từ gốc khai báo ở mục Kèm theo sẽ tự động điền vào từng phiếu; tệp đính kèm được bổ sung trên phiếu sau khi ghi sổ.</span>
+            <span>Tệp đính kèm được bổ sung trên phiếu sau khi ghi sổ.</span>
           </div>
 
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', paddingTop: 2 }}>
@@ -2578,8 +2577,7 @@ export const CashSettingsModule: React.FC = () => {
           <Alert
             type="warning"
             showIcon
-            message="Hãy sao chép và lưu API Key ngay bây giờ"
-            description="Vì lý do bảo mật, ERP chỉ hiển thị API Key đầy đủ đúng một lần duy nhất. Nếu bị mất, bạn có thể dùng nút Cấp lại API Key."
+            message="Hãy sao chép và lưu API Key ngay (chỉ hiển thị 1 lần)."
           />
           <div style={{ display: 'flex', gap: 8 }}>
             <Input value={issuedKeyModal.apiKey} readOnly style={{ fontFamily: 'monospace' }} />

@@ -169,7 +169,6 @@ export const CashFlowModule: React.FC = () => {
         </div>)}
       </div>
 
-      <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Số dư đầu kỳ và cuối kỳ tính theo toàn bộ phiếu đã hoàn thành trên tài khoản; bộ lọc loại giao dịch và đối tượng chỉ áp dụng cho số thu chi trong kỳ.</div>
       <div className="transparent-table-card" style={{ marginBottom: 14 }}>
         <KTable
           dataSource={visibleAccounts}

@@ -208,7 +208,6 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
                   </div>
                 );
               })}
-              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đơn giá và chiết khấu lấy theo dòng gốc, chiết khấu chia theo số lượng trả. Để trống mọi dòng nếu chỉ ghi theo giá trị.</div>
             </div>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

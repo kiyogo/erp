@@ -410,7 +410,7 @@ export const AssetMaterialsModule: React.FC = () => {
                       setDetailItem(r);
                       setDrawerOpen(true);
                     }}
-                    title="Xem thẻ kho & lịch sử xuất nhập tồn"
+                    title="Xem thẻ kho và lịch sử xuất nhập tồn"
                   >
                     Thẻ kho
                   </Button>
@@ -441,7 +441,7 @@ export const AssetMaterialsModule: React.FC = () => {
 
       {/* MODAL: Thêm mã vật tư / linh kiện mới 100% trường nhập */}
       <Modal
-        title="Thêm Mới Danh Mục Vật Tư &amp; Phụ Tùng Dự Phòng"
+        title="Thêm Mới Danh Mục Vật Tư và Phụ Tùng Dự Phòng"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -581,7 +581,7 @@ export const AssetMaterialsModule: React.FC = () => {
 
       {/* DRAWER: Xem Thẻ Kho Chi Tiết & Lịch Sử Xuất Nhập Tồn */}
       <Drawer
-        title="Thẻ Kho Vật Tư &amp; Phụ Tùng"
+        title="Thẻ Kho Vật Tư và Phụ Tùng"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={650}

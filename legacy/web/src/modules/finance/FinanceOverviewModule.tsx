@@ -128,7 +128,7 @@ export const FinanceOverviewModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="all" /></div>
-      <OverviewMetricDeck domain="finance" title="Chỉ số tài chính theo kỳ và công thức" />
+      <OverviewMetricDeck domain="finance" title="Chỉ số tài chính" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20 }}>Tổng quan tài chính</h1>
@@ -164,9 +164,6 @@ export const FinanceOverviewModule: React.FC = () => {
       </div>
       {loading ? <div role="status">Đang cập nhật dữ liệu tài chính…</div> : loadFailed ?
         <div role="alert">Không tải được số liệu. Kiểm tra lại kỳ đã chọn hoặc bấm Làm mới.</div> : <>
-      <div style={{ marginBottom: 12, fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-        Cập nhật lúc {updatedAt} - Thu chi theo kỳ đã chọn - Công nợ và tồn kho hiện tại
-      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 12, marginBottom: 18 }}>
         {[
           { label: 'Phải thu quá hạn', total: outstandingReceivable, late: overdueReceivable, route: '/admin/finance/sales/debt' },
@@ -175,7 +172,7 @@ export const FinanceOverviewModule: React.FC = () => {
           <button type="button" key={route} onClick={() => navigate(route)}
             style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'var(--text-primary, #0F172A)', padding: 16, borderRadius: 8, background: 'var(--bg-surface, #FFF)', border: '1px solid var(--border-color, #E2E8F0)' }}>
             <span>{label}</span>
-            <strong style={{ display: 'block', fontSize: 20, margin: '6px 0', color: late > 0 ? '#B45309' : 'inherit' }}>{formatMoney(late)}</strong>
+            <span style={{ display: 'block', fontSize: 20, margin: '6px 0', color: late > 0 ? '#B45309' : 'inherit' }}>{formatMoney(late)}</span>
             <span>{total > 0 ? (late / total).toLocaleString('vi-VN', { style: 'percent', maximumFractionDigits: 2 }) + ' số dư' : 'Không có dư nợ'} - Xem đối chiếu</span>
           </button>
         ))}

@@ -700,7 +700,7 @@ const SalesDocumentsModule: React.FC = () => {
       {viewMode === 'process' ? (
         <AccountingProcessFlow
           title="Quy trình bán hàng, xuất kho, lập hóa đơn và thu tiền"
-          subtitle="Một chứng từ bán hàng hỗ trợ đồng thời thu tiền ngay, kiêm phiếu xuất kho, lập kèm hóa đơn nháp và ghi sổ cái cân bằng."
+          subtitle="Luồng báo giá, đơn bán, xuất kho, hóa đơn và thu tiền."
           steps={[
             {
               key: 'quote',

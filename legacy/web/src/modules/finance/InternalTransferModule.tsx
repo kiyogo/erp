@@ -349,7 +349,6 @@ export const InternalTransferModule: React.FC = () => {
         width={640}
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
-          <p>Ghi nhận điều chuyển vào sổ quỹ sau khi giao dịch thực tế đã được thực hiện. Chọn tài khoản hoặc quỹ đang hoạt động.</p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="sourceAccount" label="Tài khoản nguồn" rules={[{ required: true }]}>
               <Select
@@ -493,7 +492,7 @@ export const InternalTransferModule: React.FC = () => {
         )}
       </Drawer>
       <Modal title="Hủy lệnh điều chuyển nội bộ" open={cancelModalOpen} onCancel={() => setCancelModalOpen(false)} footer={null}>
-        <p>Hủy đồng thời chứng từ thu, chi và phí liên kết. Tài khoản đích phải đủ số dư để hoàn lại lệnh.</p>
+        <p style={{ marginTop: 0 }}>Hủy chứng từ thu, chi và phí liên kết.</p>
         <Input.TextArea aria-label="Lý do hủy lệnh" value={cancelReason} onChange={event => setCancelReason(event.target.value)} rows={3} />
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
           <Button onClick={() => setCancelModalOpen(false)}>Đóng</Button>

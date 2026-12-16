@@ -461,7 +461,7 @@ export const AdminBackupModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Bản Sao Lưu */}
       <Drawer
-        title="Hồ Sơ Snapshot &amp; Kiểm Định Toàn Vẹn Dữ Liệu"
+        title="Hồ Sơ Snapshot và Kiểm Định Toàn Vẹn Dữ Liệu"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

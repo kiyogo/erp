@@ -405,7 +405,7 @@ export const ConsumablesModule: React.FC = () => {
                       setDetailItem(r);
                       setDrawerOpen(true);
                     }}
-                    title="Xem thẻ kho & lịch sử cấp phát"
+                    title="Xem thẻ kho và lịch sử cấp phát"
                   >
                     Thẻ kho
                   </Button>
@@ -428,7 +428,7 @@ export const ConsumablesModule: React.FC = () => {
 
       {/* MODAL: Thêm Mặt Hàng Tiêu Hao Mới 100% trường nhập */}
       <Modal
-        title="Thêm Mới Mặt Hàng &amp; CCDC Tiêu Hao Vào Kho"
+        title="Thêm Mới Mặt Hàng và CCDC Tiêu Hao Vào Kho"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -456,7 +456,7 @@ export const ConsumablesModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <Form.Item name="itemName" label="Tên mặt hàng & Quy cách chi tiết" rules={[{ required: true, message: 'Nhập tên mặt hàng' }]}>
+          <Form.Item name="itemName" label="Tên mặt hàng và Quy cách chi tiết" rules={[{ required: true, message: 'Nhập tên mặt hàng' }]}>
             <Input placeholder="Ví dụ: Bút bi Gel xóa được Pilot Frixion Ball 0.5mm Xanh" />
           </Form.Item>
 
@@ -487,7 +487,7 @@ export const ConsumablesModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <Form.Item name="notes" label="Ghi chú chi tiết & Yêu cầu bảo quản">
+          <Form.Item name="notes" label="Ghi chú chi tiết và Yêu cầu bảo quản">
             <Input.TextArea rows={2} placeholder="Nhập các điều kiện bảo quản nhiệt độ hoặc quy định cấp phát..." />
           </Form.Item>
 
@@ -542,7 +542,7 @@ export const ConsumablesModule: React.FC = () => {
             />
           </Form.Item>
 
-          <Form.Item name="reason" label="Lý do &amp; Mục đích sử dụng">
+          <Form.Item name="reason" label="Lý do và Mục đích sử dụng">
             <Input.TextArea rows={2} placeholder="Ví dụ: Cấp phát phục vụ sự kiện Hackathon Q3 hoặc nạp mực in..." />
           </Form.Item>
 
@@ -557,7 +557,7 @@ export const ConsumablesModule: React.FC = () => {
 
       {/* DRAWER: Thẻ Kho Chi Tiết (Mẫu 06-VT) & Lịch Sử Cấp Phát */}
       <Drawer
-        title="Thẻ Kho Chi Tiết &amp; Sổ Lịch Sử Xuất - Nhập - Tồn"
+        title="Thẻ Kho Chi Tiết và Sổ Lịch Sử Xuất - Nhập - Tồn"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={680}

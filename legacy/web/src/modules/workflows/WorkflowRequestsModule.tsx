@@ -622,7 +622,7 @@ export const WorkflowRequestsModule: React.FC = () => {
                       setDetailItem(r);
                       setDrawerOpen(true);
                     }}
-                    title="Xem toàn bộ hồ sơ & chứng từ"
+                    title="Xem toàn bộ hồ sơ và chứng từ"
                   >
                     Xem
                   </Button>
@@ -894,7 +894,7 @@ export const WorkflowRequestsModule: React.FC = () => {
             <Alert type="warning" showIcon message={resubmittingItem.approvalHistory?.[resubmittingItem.approvalHistory.length - 1]?.comments || 'Cập nhật hồ sơ theo ý kiến người duyệt, sau đó gửi lại ở cấp hiện tại.'} />
           ) : null}
 
-          <Form.Item name="summaryDetails" label={resubmittingItem ? 'Nội dung hồ sơ đã cập nhật' : currentFormFields.find((field) => field.fieldName === 'content')?.label || 'Nội dung tóm tắt & Sự cần thiết đầu tư'} rules={[{ required: true }]}>
+          <Form.Item name="summaryDetails" label={resubmittingItem ? 'Nội dung hồ sơ đã cập nhật' : currentFormFields.find((field) => field.fieldName === 'content')?.label || 'Nội dung tóm tắt và Sự cần thiết đầu tư'} rules={[{ required: true }]}>
             <Input.TextArea rows={2} placeholder="Trình bày lý do, hiệu quả mang lại và căn cứ pháp lý..." />
           </Form.Item>
 
@@ -978,7 +978,7 @@ export const WorkflowRequestsModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Hồ Sơ Đầy Đủ & Audit Trail */}
       <Drawer
-        title="Thẩm Định Chi Tiết Hồ Sơ &amp; Chứng Từ Điện Tử"
+        title="Thẩm Định Chi Tiết Hồ Sơ và Chứng Từ Điện Tử"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={680}

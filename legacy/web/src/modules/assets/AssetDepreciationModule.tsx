@@ -743,8 +743,7 @@ export const AssetDepreciationModule: React.FC = () => {
               <Alert
                 type="warning"
                 showIcon
-                message="Tài sản có số dư khấu hao từ kỳ trước"
-                description={`Danh mục đang ghi lũy kế ${(Number(selectedOpeningBalance) || 0).toLocaleString('vi-VN')} ₫. Nhập số tháng đã trích đến hết ${previousPeriod(currentPeriod)}; hệ thống chỉ nhận khi phương pháp và lịch khớp chính xác. Số dư đầu kỳ được chuyển vào hồ sơ, không tạo lại bút toán các kỳ cũ.`}
+                message={`Đã khấu hao kỳ trước: ${(Number(selectedOpeningBalance) || 0).toLocaleString('vi-VN')} ₫ (đến ${previousPeriod(currentPeriod)})`}
                 style={{ marginBottom: 14 }}
               />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -846,8 +845,7 @@ export const AssetDepreciationModule: React.FC = () => {
               <Alert
                 type="info"
                 showIcon
-                message={`Đã nhập số dư đầu kỳ đến ${detailItem.openingBalanceImport.throughPeriod}`}
-                description={`${(Number(detailItem.openingBalanceImport.accumulatedDepreciation) || 0).toLocaleString('vi-VN')} ₫ - ${detailItem.openingBalanceImport.depreciatedMonths} tháng - Người nhập ${detailItem.openingBalanceImport.importedBy}. Bút toán các kỳ trước không được tạo lại.`}
+                message={`Số dư đầu kỳ đến ${detailItem.openingBalanceImport.throughPeriod}: ${(Number(detailItem.openingBalanceImport.accumulatedDepreciation) || 0).toLocaleString('vi-VN')} ₫ (${detailItem.openingBalanceImport.depreciatedMonths} tháng)`}
               />
             )}
 
@@ -926,8 +924,7 @@ export const AssetDepreciationModule: React.FC = () => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
           <Alert
-            message={`Kỳ khấu hao ${currentPeriod}`}
-            description={`Lịch hiện có ghi nhận ${(Number(totalMonthly) || 0).toLocaleString('vi-VN')} ₫, chưa gồm tài sản tính theo sản lượng. Khi xác nhận, hệ thống lưu số liệu tài sản và bút toán theo tài khoản của từng hồ sơ.`}
+            message={`Kỳ ${currentPeriod}: ${(Number(totalMonthly) || 0).toLocaleString('vi-VN')} ₫ theo lịch`}
             type="info"
             showIcon
           />

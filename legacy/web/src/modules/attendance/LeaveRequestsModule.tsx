@@ -383,7 +383,7 @@ export const LeaveRequestsModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Đơn Nghỉ & Phê Duyệt */}
       <Drawer
-        title="Hồ Sơ Đơn Xin Nghỉ &amp; Luồng Phê Duyệt"
+        title="Hồ Sơ Đơn Xin Nghỉ và Luồng Phê Duyệt"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

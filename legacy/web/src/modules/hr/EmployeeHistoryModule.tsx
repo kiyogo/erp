@@ -1734,7 +1734,7 @@ export const EmployeeHistoryModule: React.FC<{ defaultType?: HistoryRecord['type
 
           {disciplineForm && (
             <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, marginBottom: 12 }}>
-              <div style={{ fontSize: 13, marginBottom: 8 }}>Xử lý kỷ luật lao động (ngày hiệu lực ở trên là ngày ra quyết định; Bộ luật Lao động 2019 Điều 122 đến 125, cấm phạt tiền hoặc cắt lương thay kỷ luật)</div>
+              <div style={{ fontSize: 13, marginBottom: 8 }}>Xử lý kỷ luật lao động</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <Form.Item name="discForm" label="Hình thức kỷ luật"><Select allowClear options={DISCIPLINE_FORM_OPTIONS} placeholder="Chọn để kiểm tra trình tự và thời hiệu" onChange={(value: string) => { if (value && !String(form.getFieldValue('newValue') || '').trim()) form.setFieldsValue({ newValue: DISCIPLINE_FORMS[value] }); }} /></Form.Item>
                 <Form.Item name="discKind" label="Loại hành vi vi phạm"><Select allowClear options={VIOLATION_KIND_OPTIONS} /></Form.Item>

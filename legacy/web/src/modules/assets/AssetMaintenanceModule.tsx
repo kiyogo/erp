@@ -430,7 +430,7 @@ export const AssetMaintenanceModule: React.FC = () => {
 
       <Modal title="Thực hiện và nghiệm thu bảo dưỡng" open={performModalOpen} onCancel={() => setPerformModalOpen(false)} footer={null} width={560}>
         {performTarget && <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
-          <Alert message={`Bảo dưỡng: ${performTarget.systemName}`} description={`Tài sản ${performTarget.assetCodes} - ${performTarget.location || 'Chưa ghi nhận vị trí'} - ${performTarget.frequency}`} type="info" showIcon />
+          <Alert message={`Bảo dưỡng: ${performTarget.systemName} (${performTarget.assetCodes})`} type="info" showIcon />
           <div><label style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 8 }}>Checklist kiểm tra kỹ thuật:</label><div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--bg-surface, #FFFFFF)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>{checklistState.map((entry, index) => <Checkbox key={entry.item} checked={entry.done} disabled={saving} onChange={() => void handleToggleChecklist(index)}><span style={{ fontSize: 13 }}>{entry.item}</span></Checkbox>)}</div></div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div><label style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', display: 'block', marginBottom: 4 }}>Ngày thực hiện:</label><Input type="date" value={performedDate} max={localIsoDate()} onChange={(event) => setPerformedDate(event.target.value)} /></div>

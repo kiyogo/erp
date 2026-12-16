@@ -854,8 +854,8 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
 
       {!isStatements && !isProfitLoss && !isAdvance && glTab === 'process' && (
         <AccountingProcessFlow
-          title="Quy trình kế toán tổng hợp, khóa sổ và lập báo cáo tài chính"
-          subtitle="Nhập số dư đầu kỳ, kiểm soát chứng từ nghiệp vụ khác, đối chiếu sổ cái với 6 phân hệ chi tiết và thực hiện kết chuyển lãi lỗ cuối kỳ."
+          title="Quy trình kế toán tổng hợp, khóa sổ và báo cáo tài chính"
+          subtitle="Số dư đầu kỳ, chứng từ nghiệp vụ khác, đối chiếu sổ cái và kết chuyển."
           steps={[
             {
               key: 'opening',
@@ -1162,7 +1162,6 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       >
         {accountingRegime === 'TT58' && (
           <div style={{ color: 'var(--text-muted, #64748B)', marginBottom: 14 }}>
-            <div>Danh mục tài khoản ở đây chỉ phục vụ theo dõi nội bộ. Sổ theo Thông tư 58 được xác định theo phương pháp thuế GTGT và TNDN:</div>
             {tt58Books ? <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
               <span>Sổ bắt buộc theo hồ sơ thuế:</span>
               {tt58Books.map(book => <Tag key={book.code}>{book.code} - {book.name}</Tag>)}
@@ -1172,7 +1171,6 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                 <Button icon={<FileSyncOutlined />} loading={transitionLoading} onClick={() => void loadTT58TransitionPreview()}>
                   Đối chiếu số dư TT132
                 </Button>
-                <span>Bản xem trước chỉ đọc số dư đã ghi sổ trước ngày hiệu lực; chưa tạo bút toán đầu kỳ và chưa lưu sổ chi tiết.</span>
               </div>
               {transitionPreview && <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
                 <span>Ngày mở sổ {transitionPreview.openingDate} - {transitionPreview.sourceEntryCount} bút toán nguồn - Nợ {formatTransitionAmount(transitionPreview.totalDebitCents)} - Có {formatTransitionAmount(transitionPreview.totalCreditCents)}</span>
@@ -1191,7 +1189,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   disableCache
                 />}
               </div>}
-            </div> : <div style={{ marginTop: 8 }}>Hãy khai báo phương pháp GTGT và TNDN phù hợp trong Hồ sơ kế toán để xác định danh mục sổ TT58.</div>}
+            </div> : <div style={{ marginTop: 8 }}>Khai báo phương pháp GTGT và TNDN tại Cài đặt để xem sổ TT58.</div>}
           </div>
         )}
         {['TT99', 'TT133', 'TT132'].includes(accountingRegime) && (
@@ -1236,7 +1234,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           pagination={{ pageSize: 12, showSizeChanger: true }}
           disableCache
         />
-        {!activeChart.length && <div style={{ color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>Chưa có tài khoản cho chế độ kế toán này. Thêm danh mục đã được doanh nghiệp phê duyệt trước khi ghi sổ.</div>}
+        {!activeChart.length && <div style={{ color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>Chưa có tài khoản cho chế độ kế toán này.</div>}
       </Modal>
     </div>
   );

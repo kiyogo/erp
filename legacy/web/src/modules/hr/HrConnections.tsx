@@ -78,7 +78,7 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
     {data&&<><p>Đơn vị {data.company} - {providers.map(p=>p.id+' ('+p.protocol+')').join(', ')||'Chưa cấu hình đối tác'}</p>
     {!filings&&providers.length>0&&<div style={{display:'grid',gap:8,marginBottom:12}}>
       {providers.map(p=><div key={p.id} style={{overflowWrap:'anywhere'}}>
-        <b>{p.id}</b> - {p.protocol==='topcv'?'TopCV SRP - Secret-Key':p.protocol==='indeed'?'Indeed Apply - X-Indeed-Signature':p.protocol==='linkedin'?'LinkedIn Apply Connect - X-LI-Signature':'KIYOVN - HMAC-SHA256'}
+        <span>{p.id}</span> - {p.protocol==='topcv'?'TopCV SRP - Secret-Key':p.protocol==='indeed'?'Indeed Apply - X-Indeed-Signature':p.protocol==='linkedin'?'LinkedIn Apply Connect - X-LI-Signature':'KIYOVN - HMAC-SHA256'}
         <div>Đường dẫn nhận CV trên máy chủ API <code>/api/v1/hr-bridge/apply/{p.id}</code></div>
       </div>)}
     </div>}

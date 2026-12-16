@@ -401,7 +401,7 @@ export const ShiftAssignmentModule: React.FC = () => {
       </Modal>
       {/* DRAWER: Chi Tiết Phân Ca & Duyệt Đổi Ca */}
       <Drawer
-        title="Lịch Phân Ca &amp; Xét Duyệt Yêu Cầu Đổi Ca"
+        title="Lịch Phân Ca và Xét Duyệt Yêu Cầu Đổi Ca"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={560}

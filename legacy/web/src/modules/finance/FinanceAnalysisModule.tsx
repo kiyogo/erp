@@ -126,7 +126,6 @@ export const FinanceAnalysisModule: React.FC = () => {
 
       <section style={panelStyle}>
         <h2 style={sectionTitle}>Dòng tiền thực tế trong kỳ</h2>
-        <p style={noteStyle}>Tổng phiếu thu và chi đã hoàn thành theo ngày chứng từ. Đây là dòng tiền, không phải doanh thu hoặc chi phí kế toán.</p>
         <div style={metricGrid}>
           <Metric title="Thực thu" value={money(current?.cashIn ?? null)} compare={compare(current?.cashIn ?? null, prior?.cashIn ?? null)} />
           <Metric title="Thực chi" value={money(current?.cashOut ?? null)} compare={compare(current?.cashOut ?? null, prior?.cashOut ?? null)} />
@@ -137,7 +136,6 @@ export const FinanceAnalysisModule: React.FC = () => {
 
       <section style={{ ...panelStyle, marginTop: 14 }}>
         <h2 style={sectionTitle}>Ngân sách năm tài chính {selectedQuarter.slice(0, 4)}</h2>
-        <p style={noteStyle}>So sánh hạn mức với số thực chi đã lưu trên bản ghi ngân sách; số thực chi chưa được tự động đối chiếu với Sổ Cái.</p>
         {!budget || budget.recordCount === 0
           ? <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>{budget ? 'Chưa có bản ghi ngân sách cho năm tài chính này.' : 'Chưa tải được dữ liệu ngân sách.'}</div>
           : <>

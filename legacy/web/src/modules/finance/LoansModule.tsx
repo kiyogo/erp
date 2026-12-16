@@ -769,7 +769,6 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
               <Form.Item name="repaymentBankName" label="Tên ngân hàng"><Input disabled={hasPostedLoanEvents} placeholder="Tự điền theo tài khoản hoặc nhập tay" /></Form.Item>
               <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 8 }}>
                 <div>Lịch gốc và lãi theo hợp đồng</div>
-                <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Nhập ngày đến hạn và số tiền theo lịch đã thỏa thuận. Phần mềm không tự suy diễn hoặc tính lãi.</div>
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', minWidth: 720, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                     <colgroup><col style={{ width: 42 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col /><col style={{ width: 72 }} /></colgroup>

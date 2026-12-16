@@ -319,7 +319,7 @@ export const PlansModule: React.FC = () => {
 
       {/* DRAWER: Chi tiết kế hoạch */}
       <Drawer
-        title="Hồ Sơ Kế Hoạch &amp; Mục Tiêu Chiến Lược"
+        title="Hồ Sơ Kế Hoạch và Mục Tiêu Chiến Lược"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

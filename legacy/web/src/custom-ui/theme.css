@@ -1976,28 +1976,25 @@ textarea.ant-input {
   box-sizing: border-box !important;
 }
 
-/* Prevent flex children and tables inside Modal/Drawer from expanding past modal width and clipping right-edge controls */
+/* Prevent flex children and tables inside Modal/Drawer/Page containers from expanding past container width and clipping right-edge controls */
 .ant-modal .ant-modal-body > *,
-.ant-drawer .ant-drawer-body > * {
+.ant-drawer .ant-drawer-body > *,
+.ant-tabs-tabpane > *,
+.ant-card-body > *,
+.kiyovn-main-content > *,
+.kiyovn-win-body > * {
   min-width: 0 !important;
   max-width: 100% !important;
   box-sizing: border-box !important;
 }
 
-.ant-modal .transparent-table-card,
-.ant-modal .kiyovn-data-table-shell,
-.ant-modal .ant-table-wrapper,
-.ant-modal .ant-spin-nested-loading,
-.ant-modal .ant-spin-container,
-.ant-modal .ant-table,
-.ant-modal .ant-table-container,
-.ant-drawer .transparent-table-card,
-.ant-drawer .kiyovn-data-table-shell,
-.ant-drawer .ant-table-wrapper,
-.ant-drawer .ant-spin-nested-loading,
-.ant-drawer .ant-spin-container,
-.ant-drawer .ant-table,
-.ant-drawer .ant-table-container {
+.transparent-table-card,
+.kiyovn-data-table-shell,
+.ant-table-wrapper,
+.ant-table-wrapper > .ant-spin-nested-loading,
+.ant-table-wrapper > .ant-spin-nested-loading > .ant-spin-container,
+.ant-table-wrapper .ant-table,
+.ant-table-wrapper .ant-table-container {
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
@@ -2005,7 +2002,8 @@ textarea.ant-input {
 }
 
 .ant-modal .ant-table-content,
-.ant-drawer .ant-table-content {
+.ant-drawer .ant-table-content,
+.ant-table-wrapper .ant-table-content {
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;

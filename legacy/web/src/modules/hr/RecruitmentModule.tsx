@@ -713,7 +713,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
             </Form.Item>
           </div>
 
-          <Form.Item name="experienceReq" label="Yêu cầu kinh nghiệm & Kỹ năng cốt lõi">
+          <Form.Item name="experienceReq" label="Yêu cầu kinh nghiệm và Kỹ năng cốt lõi">
             <Input placeholder="Ví dụ: 3+ năm làm việc với Docker/K8s, CI/CD và kiến trúc Microservices" />
           </Form.Item>
 
@@ -737,7 +737,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
 
       {/* DRAWER: Chi Tiết Phễu Tuyển Dụng */}
       <Drawer
-        title="Phễu Ứng Viên &amp; Tiến Độ Tuyển Dụng"
+        title="Phễu Ứng Viên và Tiến Độ Tuyển Dụng"
         open={drawerOpen}
         onClose={closeJob}
         width={620}

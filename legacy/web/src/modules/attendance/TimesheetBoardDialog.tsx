@@ -411,21 +411,19 @@ export const TimesheetBoardDialog: React.FC<TimesheetBoardDialogProps> = ({
               <Alert
                 type={matchedLockedSummaries.length > 0 ? 'info' : 'warning'}
                 showIcon
-                message={`Nguồn dữ liệu duy nhất từ phân hệ Chấm công (Phiên bản dự kiến: v${nextSnapshotVersion})`}
-                description={
+                message={
                   loadingSource
-                    ? 'Đang đối chiếu toàn bộ dữ liệu chấm công đã khóa (đã phân trang đầy đủ)...'
+                    ? 'Đang kiểm tra dữ liệu chấm công đã khóa...'
                     : matchedLockedSummaries.length > 0
-                      ? `Tìm thấy ${matchedLockedSummaries.length} bản ghi chấm công ở trạng thái "Đã khóa công" cho kỳ ${period}${pendingInPeriodCount > 0 ? ` (còn ${pendingInPeriodCount} bản ghi đang chờ đối soát sẽ không được đưa vào bản chụp)` : ''}. Bản chụp sau khi tạo là bất biến để đối chiếu khi tính lương.`
-                      : `Chưa có bản ghi nào ở trạng thái "Đã khóa công" cho kỳ ${period}. Kế toán tiền lương không nhập tay bảng công song song; vui lòng hoàn tất đối soát và khóa công tại phân hệ Chấm công trước.`
+                      ? `Nguồn Chấm công (v${nextSnapshotVersion}): ${matchedLockedSummaries.length} nhân sự đã khóa công kỳ ${period}${pendingInPeriodCount > 0 ? `, còn ${pendingInPeriodCount} chờ đối soát` : ''}.`
+                      : `Chưa có bảng công đã khóa kỳ ${period}. Cần khóa công tại phân hệ Chấm công trước.`
                 }
               />
               {!loadingSource && missingActiveEmployees.length > 0 && (
                 <Alert
                   type="warning"
                   showIcon
-                  message={`Cảnh báo: ${missingActiveEmployees.length} nhân sự đang làm việc chưa có bảng công đã khóa kỳ ${period}`}
-                  description={`Danh sách chưa khóa công: ${missingActiveEmployees.slice(0, 8).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingActiveEmployees.length > 8 ? ` và ${missingActiveEmployees.length - 8} nhân sự khác` : ''}. Phân hệ Lương sẽ chặn chốt kỳ lương cho đến khi hoàn tất khóa công đầy đủ.`}
+                  message={`${missingActiveEmployees.length} nhân sự chưa khóa công kỳ ${period}: ${missingActiveEmployees.slice(0, 5).map((emp) => `${emp.name || emp.fullName} (${emp.employeeCode || emp.code})`).join(', ')}${missingActiveEmployees.length > 5 ? ` và ${missingActiveEmployees.length - 5} người khác` : ''}.`}
                 />
               )}
             </>

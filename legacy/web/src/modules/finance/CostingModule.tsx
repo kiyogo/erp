@@ -197,7 +197,6 @@ const CostingRecordsModule: React.FC = () => {
         <div className="transparent-table-card">
           <KTable dataSource={filteredData} columns={tableColumns} pagination={{ pageSize: 8 }} loading={loading} />
         </div>
-        <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chi phí và doanh thu được lưu theo hồ sơ nhập; cần đối chiếu với chứng từ nguồn trước khi sử dụng cho báo cáo kế toán.</div>
       </div>
 
       <Modal title="Tập hợp chi phí và tính giá thành" open={modalOpen} onCancel={() => { if (!saving) setModalOpen(false); }} footer={null} width={680}>

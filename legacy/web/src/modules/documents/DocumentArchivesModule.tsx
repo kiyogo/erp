@@ -446,7 +446,7 @@ export const DocumentArchivesModule: React.FC = () => {
                 ]}
               />
             </Form.Item>
-            <Form.Item name="originalCode" label="Số & Ký hiệu gốc" rules={[{ required: true, message: 'Nhập số ký hiệu gốc' }]}>
+            <Form.Item name="originalCode" label="Số và Ký hiệu gốc" rules={[{ required: true, message: 'Nhập số ký hiệu gốc' }]}>
               <Input placeholder="Ví dụ: CV-115/TCT-HANOI" />
             </Form.Item>
           </div>

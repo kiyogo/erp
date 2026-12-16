@@ -406,7 +406,7 @@ export const RewardsModule: React.FC = () => {
 
       {/* MODAL: Tạo quyết định khen thưởng */}
       <Modal
-        title={editingReward ? 'Chỉnh sửa quyết định khen thưởng chờ duyệt' : 'Lập Quyết Định Vinh Danh & Khen Thưởng Mới'}
+        title={editingReward ? 'Chỉnh sửa quyết định khen thưởng chờ duyệt' : 'Lập Quyết Định Vinh Danh và Khen Thưởng Mới'}
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -469,7 +469,7 @@ export const RewardsModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Quyết Định & Bằng Khen */}
       <Drawer
-        title="Hồ Sơ Quyết Định Vinh Danh &amp; Bằng Khen Danh Dự"
+        title="Hồ Sơ Quyết Định Vinh Danh và Bằng Khen Danh Dự"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

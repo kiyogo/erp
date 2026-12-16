@@ -398,12 +398,11 @@ export const OpeningBalancesTab: React.FC<{
                 showIcon
                 message={
                   rolloverPreview.alreadyRolledOver
-                    ? `Đã kết chuyển số dư từ năm ${rolloverPreview.fromYear} sang năm ${rolloverPreview.toYear}.`
+                    ? `Đã kết chuyển năm ${rolloverPreview.fromYear} sang ${rolloverPreview.toYear}.`
                     : rolloverPreview.balanced
-                      ? `Số dư cân đối Nợ = Có (${formatMoney(rolloverPreview.totalDebit)}) từ ${rolloverPreview.sourceEntryCount} bút toán năm ${rolloverPreview.fromYear}.`
-                      : 'Chưa có số dư cân đối để chuyển sang năm mới.'
+                      ? `Cân đối Nợ = Có (${formatMoney(rolloverPreview.totalDebit)}) - TK 4211: ${formatMoney(rolloverPreview.retainedEarnings4211NetCredit)}.`
+                      : 'Chưa cân đối để kết chuyển sang năm mới.'
                 }
-                description={`Lợi nhuận chưa phân phối chuyển sang TK 4211 đầu năm ${rolloverPreview.toYear}: ${formatMoney(rolloverPreview.retainedEarnings4211NetCredit)}.`}
               />
               <div className="transparent-table-card">
                 <KTable

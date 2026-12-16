@@ -531,8 +531,7 @@ export const AssetAllocationModule: React.FC = () => {
             <Alert
               type={quotaOverLimit ? 'warning' : 'info'}
               showIcon
-              message={`Định mức áp dụng cho ${allocationQuota.allocatedRole}`}
-              description={`Gói tiêu chuẩn: ${allocationQuota.standardPackage || 'Chưa cấu hình'} - Hạn mức: ${Number(allocationQuota.budgetLimit || 0) > 0 ? `${Number(allocationQuota.budgetLimit).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}${quotaOverLimit ? ' - Giá gốc tài sản vượt hạn mức, cần đối chiếu ngoại lệ trước khi bàn giao.' : ''}`}
+              message={`Định mức ${allocationQuota.allocatedRole}: ${Number(allocationQuota.budgetLimit || 0) > 0 ? `${Number(allocationQuota.budgetLimit).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}${quotaOverLimit ? ' (vượt hạn mức)' : ''}`}
               style={{ marginBottom: 12 }}
             />
           )}
@@ -724,8 +723,7 @@ export const AssetAllocationModule: React.FC = () => {
         {signTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
             <Alert
-              message="Xác nhận nhận tài sản"
-              description={`Xác nhận đã tiếp nhận tài sản ${signTarget.assetCode} - ${signTarget.assetName} theo tình trạng ghi tại biên bản ${signTarget.ticketCode}: ${signTarget.condition}.`}
+              message={`Xác nhận nhận ${signTarget.assetCode} - ${signTarget.assetName} (${signTarget.ticketCode})`}
               type="info"
               showIcon
             />

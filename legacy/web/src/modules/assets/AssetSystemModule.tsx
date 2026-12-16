@@ -582,7 +582,7 @@ export const AssetSystemModule: React.FC<{ subType?: string }> = ({ subType }) =
 
       {/* DRAWER: Xem Chi Tiết Thiết Lập & Test Sinh Mã */}
       <Drawer
-        title="Hồ Sơ Quy Chuẩn Cấu Hình &amp; Thử Nghiệm Sinh Mã"
+        title="Hồ Sơ Quy Chuẩn Cấu Hình và Thử Nghiệm Sinh Mã"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={620}

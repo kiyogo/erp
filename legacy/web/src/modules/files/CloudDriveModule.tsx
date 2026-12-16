@@ -371,7 +371,7 @@ export const CloudDriveModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Tệp Tin Metadata */}
       <Drawer
-        title="Thông Tin Tệp Tin &amp; Kiểm Tra Toàn Vẹn"
+        title="Thông Tin Tệp Tin và Kiểm Tra Toàn Vẹn"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

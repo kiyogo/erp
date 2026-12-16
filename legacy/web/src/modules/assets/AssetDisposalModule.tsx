@@ -558,8 +558,7 @@ export const AssetDisposalModule: React.FC = () => {
             <Alert
               type="info"
               showIcon
-              message={`${selectedCreateAsset.code} - ${selectedCreateAsset.name} - ${selectedCreateAsset.category || 'Chưa phân loại'}`}
-              description={`Nguyên giá: ${Number(selectedCreateAsset.originalPrice || 0).toLocaleString('vi-VN')} ₫ - Khấu hao lũy kế: ${Number(selectedCreateAsset.accumulatedDepreciation || 0).toLocaleString('vi-VN')} ₫ - Trạng thái: ${selectedCreateAsset.status}. Giá trị được chụp lại từ danh mục trên máy chủ khi lưu.`}
+              message={`${selectedCreateAsset.code} - ${selectedCreateAsset.name} (Nguyên giá ${Number(selectedCreateAsset.originalPrice || 0).toLocaleString('vi-VN')} ₫)`}
             />
           )}
 
@@ -766,12 +765,10 @@ export const AssetDisposalModule: React.FC = () => {
         {approveTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
             <Alert
-              message={`Xác nhận phê duyệt: ${approveTarget.disposalCode}`}
-              description={`Tài sản: "${approveTarget.assetName}" | Nguyên giá: ${(Number(approveTarget.originalCost) || 0).toLocaleString('vi-VN')} ₫ | Giá trị còn lại: ${(Number(approveTarget.netBookValue) || 0).toLocaleString('vi-VN')} ₫. Phê duyệt chỉ chuyển sang bước xử lý; tiền thực tế và chi phí sẽ ghi ở bước hoàn tất.`}
+              message={`Phê duyệt ${approveTarget.disposalCode}: ${approveTarget.assetName} (còn lại ${(Number(approveTarget.netBookValue) || 0).toLocaleString('vi-VN')} ₫)`}
               type="info"
               showIcon
             />
-            <Alert type="warning" showIcon message="Bước này chưa xác nhận đã bán, thu tiền, ghi sổ kế toán hoặc xóa dữ liệu." />
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
               <Button onClick={() => setApproveModalOpen(false)}>Hủy</Button>
@@ -793,7 +790,7 @@ export const AssetDisposalModule: React.FC = () => {
       <Modal title={`Ghi nhận kết quả xử lý ${finalizeTarget?.disposalCode || ''}`} open={finalizeModalOpen} onCancel={() => setFinalizeModalOpen(false)} footer={null} width={620}>
         {finalizeTarget && (
           <Form form={finalizeForm} layout="vertical" onFinish={handleFinalize} style={{ marginTop: 14 }}>
-            <Alert type="info" showIcon message={`Tài sản ${finalizeTarget.assetCode} - Giá trị còn lại ${Number(finalizeTarget.netBookValue || 0).toLocaleString('vi-VN')} ₫`} description="Chỉ nhập số tiền, bên nhận và thao tác thực tế đã có bằng chứng. Kết quả chỉ được ghi trong hồ sơ nội bộ; chưa tự tạo hóa đơn hoặc xác nhận dòng tiền; bút toán sổ cái được ghi riêng ở phần chi tiết." />
+            <Alert type="info" showIcon message={`Tài sản ${finalizeTarget.assetCode} - Giá trị còn lại ${Number(finalizeTarget.netBookValue || 0).toLocaleString('vi-VN')} ₫`} />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
               <Form.Item name="actualDisposalPrice" label={finalizeTarget.disposalMethod.startsWith('Bán') ? 'Giá bán chưa thuế (VNĐ)' : 'Số tiền thu thực tế (VNĐ)'} rules={[{ required: true }]}>
                 <Input type="number" min={0} step={1} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setFinalPrice(Number(event.target.value) || 0)} />
@@ -848,9 +845,9 @@ export const AssetDisposalModule: React.FC = () => {
             {finalizeTarget.disposalMethod.startsWith('Bán') && <div style={{ marginBottom: 12, color: 'var(--text-muted, #64748B)' }}>
               Thuế GTGT {(Number(vatOf(finalPrice, finalVatRate)) || 0).toLocaleString('vi-VN')} ₫, tổng thu {(Number((finalPrice + vatOf(finalPrice, finalVatRate))) || 0).toLocaleString('vi-VN')} ₫. Hóa đơn đầu ra cần được ghi riêng ở Tài chính, Hóa đơn.
             </div>}
-            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 10, borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', marginBottom: 12 }}>
+            <div style={{ marginBottom: 12 }}>
               <Checkbox checked={finalizeWipeChecked} onChange={(e) => setFinalizeWipeChecked(Boolean(e.target.checked))}>
-                <span style={{ fontSize: 12.5 }}>Tôi ghi nhận đã thực hiện xóa dữ liệu. Đây là khai báo của người dùng, hệ thống không kiểm chứng kỹ thuật.</span>
+                <span style={{ fontSize: 12.5 }}>Xác nhận đã xóa dữ liệu thiết bị</span>
               </Checkbox>
             </div>
             {disposalNeedsDataWipe(finalizeTarget.category, finalizeTarget.disposalMethod) && <Alert type="warning" showIcon message="Hồ sơ này bắt buộc ghi nhận thao tác xóa dữ liệu trước khi hoàn tất." style={{ marginBottom: 12 }} />}

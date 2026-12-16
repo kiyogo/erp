@@ -287,7 +287,7 @@ export const TrainingModule: React.FC = () => {
 
       {/* MODAL: Mở khóa đào tạo mới */}
       <Modal
-        title="Lập Kế Hoạch &amp; Khai Giảng Khóa Đào Tạo Mới"
+        title="Lập Kế Hoạch và Khai Giảng Khóa Đào Tạo Mới"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -359,7 +359,7 @@ export const TrainingModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Khóa Đào Tạo */}
       <Drawer
-        title="Thông Tin Khóa Học &amp; Danh Sách Học Viên Đăng Ký"
+        title="Thông Tin Khóa Học và Danh Sách Học Viên Đăng Ký"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

@@ -364,7 +364,7 @@ export const EmployeeTimesheetModule: React.FC = () => {
 
       {/* DRAWER: Chi tiết chấm công ngày */}
       <Drawer
-        title="Nhật Ký Chấm Công &amp; Dữ Liệu Quẹt Thẻ"
+        title="Nhật Ký Chấm Công và Dữ Liệu Quẹt Thẻ"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={460}

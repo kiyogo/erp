@@ -698,8 +698,7 @@ export const AssetTransferModule: React.FC = () => {
         {receiveTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
             <Alert
-              message="Xác nhận tiếp nhận tài sản đến đích"
-              description={`Xác nhận lô hàng "${receiveTarget.assetName}" (Vận đơn: ${receiveTarget.trackingCode}) đã được giao an toàn đến ${receiveTarget.toLocation}.`}
+              message={`Tiếp nhận: ${receiveTarget.assetName} (${receiveTarget.trackingCode}) tại ${receiveTarget.toLocation}`}
               type="success"
               showIcon
             />

@@ -529,7 +529,7 @@ export const BusinessTravelModule: React.FC = () => {
             </div>
           </div>
 
-          <Form.Item name="destination" label="Địa điểm đến & Đối tác làm việc" rules={[{ required: true }]}>
+          <Form.Item name="destination" label="Địa điểm đến và Đối tác làm việc" rules={[{ required: true }]}>
             <Input placeholder="Ví dụ: TP. Hồ Chí Minh - Làm việc với Ngân hàng ACB" />
           </Form.Item>
 
@@ -576,7 +576,7 @@ export const BusinessTravelModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Chuyến Công Tác & Quyết Toán */}
       <Drawer
-        title="Hồ Sơ Chuyến Công Tác &amp; Quyết Toán Tài Chính"
+        title="Hồ Sơ Chuyến Công Tác và Quyết Toán Tài Chính"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={640}
@@ -708,7 +708,6 @@ export const BusinessTravelModule: React.FC = () => {
                 Ghi quyết toán nội bộ
               </Button>}
             </div>
-            <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 11.5 }}>Quyết toán này lưu chi phí và chứng từ nội bộ; chưa ghi Sổ Cái, thu/hoàn tiền hoặc xác nhận giao dịch ngân hàng.</div>
           </div>
         )}
       </Drawer>
@@ -734,7 +733,6 @@ export const BusinessTravelModule: React.FC = () => {
             {!invoiceFile && settlingTravel?.invoiceFileName && <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', marginTop: 5 }}>Đã lưu: {settlingTravel.invoiceFileName} (để trống nếu giữ tệp hiện tại)</div>}
           </div>
           <Form.Item name="settlementNote" label="Ghi chú quyết toán"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Có thể lưu chi phí trước, hồ sơ sẽ chờ hóa đơn cho đến khi thêm mã tham chiếu hoặc tệp chứng từ. Thao tác không tạo bút toán hay lệnh chuyển tiền.</div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
             <Button onClick={() => setSettlementOpen(false)} disabled={settlementSaving}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={settlementSaving} disabled={settlementSaving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu quyết toán</Button>

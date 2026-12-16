@@ -88,11 +88,6 @@ export const OverviewMetricDeck: React.FC<OverviewMetricDeckProps> = ({ domain, 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {title && <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)', fontWeight: 400 }}>{title}</span>}
-          {updatedAt && (
-            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-              Cập nhật: {new Date(updatedAt).toLocaleString('vi-VN')}
-            </span>
-          )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Input
@@ -131,9 +126,6 @@ export const OverviewMetricDeck: React.FC<OverviewMetricDeckProps> = ({ domain, 
               </div>
               <div style={{ fontSize: 12, color: metric.trend === 'up' ? '#16A34A' : metric.trend === 'down' ? '#DC2626' : 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 {metric.deltaLabel}
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)', marginTop: 4 }}>
-                {metric.formula}
               </div>
             </div>
           );

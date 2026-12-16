@@ -369,7 +369,7 @@ export const HeadcountModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Định Biên */}
       <Drawer
-        title="Chi Tiết Cơ Cấu Định Biên &amp; Quỹ Lương Vị Trí"
+        title="Chi Tiết Cơ Cấu Định Biên và Quỹ Lương Vị Trí"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

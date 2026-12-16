@@ -523,7 +523,7 @@ export const ReportsModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Báo Cáo Điều Hành */}
       <Drawer
-        title="Hồ Sơ Báo Cáo Điều Hành &amp; Thẩm Tra Dữ Liệu"
+        title="Hồ Sơ Báo Cáo Điều Hành và Thẩm Tra Dữ Liệu"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={600}

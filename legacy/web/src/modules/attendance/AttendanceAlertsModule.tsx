@@ -422,7 +422,7 @@ export const AttendanceAlertsModule: React.FC = () => {
 
       {/* DRAWER: Xử Lý Giải Trình & Vi Phạm */}
       <Drawer
-        title="Hồ Sơ Giải Trình Bất Thường &amp; Xử Lý Chuyên Cần"
+        title="Hồ Sơ Giải Trình Bất Thường và Xử Lý Chuyên Cần"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

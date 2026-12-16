@@ -484,7 +484,7 @@ export const EmployeeProfileModule: React.FC<{ initialStep?: number }> = ({ init
           <Form.Item name="address" label="Địa chỉ cư trú" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="bankName" label="Ngân hàng & Chi nhánh" rules={[{ required: true }]}>
+          <Form.Item name="bankName" label="Ngân hàng và Chi nhánh" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
           <Form.Item name="bankAccount" label="Số tài khoản ngân hàng" rules={[{ required: true }]}>

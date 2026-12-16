@@ -470,7 +470,7 @@ export const DocumentsModule: React.FC = () => {
       </div>
 
       <Modal
-        title={editingDoc ? 'Cập nhật hồ sơ văn bản' : 'Ban Hành Văn Bản Quy Phạm & Hồ Sơ Lưu Trữ Mới'}
+        title={editingDoc ? 'Cập nhật hồ sơ văn bản' : 'Ban Hành Văn Bản Quy Phạm và Hồ Sơ Lưu Trữ Mới'}
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -551,7 +551,7 @@ export const DocumentsModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="storageLocation" label="Vị trí lưu kho vật lý & Cloud">
+            <Form.Item name="storageLocation" label="Vị trí lưu kho vật lý và Cloud">
               <Input placeholder="Ví dụ: Kệ A1-Box 02 Keangnam Landmark 72" />
             </Form.Item>
             <Form.Item name="tags" label="Thẻ từ khóa tìm kiếm">
@@ -589,7 +589,7 @@ export const DocumentsModule: React.FC = () => {
 
       {/* DRAWER: Thẩm Định Chi Tiết Hồ Sơ & Kiểm Tra Mã Băm SHA-256 */}
       <Drawer
-        title="Thẩm Định Chi Tiết Hồ Sơ Văn Thư &amp; Ký Số Điện Tử"
+        title="Thẩm Định Chi Tiết Hồ Sơ Văn Thư và Ký Số Điện Tử"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={680}

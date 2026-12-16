@@ -290,7 +290,7 @@ export const CertificatesModule: React.FC = () => {
 
       {/* MODAL: Thêm chứng chỉ mới */}
       <Modal
-        title="Khai Báo &amp; Đăng Ký Chứng Chỉ Chuyên Môn Quốc Tế"
+        title="Khai Báo và Đăng Ký Chứng Chỉ Chuyên Môn Quốc Tế"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -368,7 +368,7 @@ export const CertificatesModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Văn Bằng & Chứng Chỉ */}
       <Drawer
-        title="Hồ Sơ Văn Bằng &amp; Chứng Chỉ Số Quốc Tế"
+        title="Hồ Sơ Văn Bằng và Chứng Chỉ Số Quốc Tế"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

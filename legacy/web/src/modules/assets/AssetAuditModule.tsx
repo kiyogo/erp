@@ -595,8 +595,7 @@ export const AssetAuditModule: React.FC = () => {
         {activeAuditTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
             <Alert
-              message={`Đang kiểm kê: ${activeAuditTarget.auditCode}`}
-              description={`Địa điểm: ${activeAuditTarget.location} | Đã quét: ${activeAuditTarget.actualCount} / ${activeAuditTarget.bookCount} thiết bị`}
+              message={`Kiểm kê ${activeAuditTarget.auditCode} - ${activeAuditTarget.location} (${activeAuditTarget.actualCount}/${activeAuditTarget.bookCount})`}
               type="info"
               showIcon
             />
@@ -780,8 +779,7 @@ export const AssetAuditModule: React.FC = () => {
         {activeAuditTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
             <Alert
-              message={`Xử lý chênh lệch: ${activeAuditTarget.auditCode}`}
-              description={`Số lượng lệch: ${activeAuditTarget.discrepancy} thiết bị | Số lượng hư hỏng: ${activeAuditTarget.damagedCount} thiết bị.`}
+              message={`${activeAuditTarget.auditCode}: lệch ${activeAuditTarget.discrepancy}, hư hỏng ${activeAuditTarget.damagedCount} thiết bị`}
               type="warning"
               showIcon
             />

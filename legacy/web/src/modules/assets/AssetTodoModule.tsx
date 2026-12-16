@@ -452,7 +452,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
                         setDetailItem(r);
                         setDrawerOpen(true);
                       }}
-                      title="Xem chi tiết & checklist việc"
+                      title="Xem chi tiết và checklist việc"
                     >
                       Chi tiết
                     </Button>
@@ -581,7 +581,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
 
       {/* MODAL: Tạo nhiệm vụ quản trị tài sản mới */}
       <Modal
-        title="Tạo Nhiệm Vụ &amp; Yêu Cầu Xử Lý Tài Sản Mới"
+        title="Tạo Nhiệm Vụ và Yêu Cầu Xử Lý Tài Sản Mới"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -650,7 +650,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
             </Form.Item>
           </div>
 
-          <Form.Item name="notes" label="Ghi chú chi tiết & Hướng dẫn kỹ thuật">
+          <Form.Item name="notes" label="Ghi chú chi tiết và Hướng dẫn kỹ thuật">
             <Input.TextArea rows={2} placeholder="Nhập các yêu cầu lưu ý đặc biệt khi xử lý..." />
           </Form.Item>
 
@@ -665,7 +665,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
 
       {/* DRAWER: Xem Chi Tiết & Checklist Nhiệm Vụ */}
       <Drawer
-        title="Chi Tiết Nhiệm Vụ &amp; Phiếu Xử Lý Kỹ Thuật"
+        title="Chi Tiết Nhiệm Vụ và Phiếu Xử Lý Kỹ Thuật"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={620}
@@ -770,7 +770,7 @@ export const AssetTodoModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mod
 
       {/* MODAL: Nghiệm thu hoàn tất nhiệm vụ */}
       <Modal
-        title="Biên Bản Nghiệm Thu &amp; Hoàn Tất Nhiệm Vụ Quản Trị"
+        title="Biên Bản Nghiệm Thu và Hoàn Tất Nhiệm Vụ Quản Trị"
         open={completeModalOpen}
         onCancel={() => setCompleteModalOpen(false)}
         footer={null}

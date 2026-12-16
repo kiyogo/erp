@@ -435,7 +435,7 @@ export const WorkflowsModule: React.FC = () => {
                       setDetailItem(r);
                       setDrawerOpen(true);
                     }}
-                    title="Xem sơ đồ luồng & cấu hình ma trận duyệt"
+                    title="Xem sơ đồ luồng và cấu hình ma trận duyệt"
                   >
                     Xem luồng
                   </Button>
@@ -456,7 +456,7 @@ export const WorkflowsModule: React.FC = () => {
 
       {/* MODAL: Thiết Kế / Tạo Quy Trình Số Mới 100% trường nhập */}
       <Modal
-        title="Thiết Kế &amp; Định Nghĩa Luồng Quy Trình Số Mới"
+        title="Thiết Kế và Định Nghĩa Luồng Quy Trình Số Mới"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -525,7 +525,7 @@ export const WorkflowsModule: React.FC = () => {
             <Input placeholder="Ví dụ: Quy trình Đề xuất Tuyển dụng Nhân sự & Ký Hợp đồng Thử việc" />
           </Form.Item>
 
-          <Form.Item name="description" label="Mục đích & Phạm vi áp dụng chi tiết" rules={[{ required: true }]}>
+          <Form.Item name="description" label="Mục đích và Phạm vi áp dụng chi tiết" rules={[{ required: true }]}>
             <Input.TextArea rows={2} placeholder="Mô tả điều kiện khởi tạo, hồ sơ đính kèm bắt buộc..." />
           </Form.Item>
 
@@ -623,7 +623,7 @@ export const WorkflowsModule: React.FC = () => {
 
       {/* DRAWER: Xem Sơ Đồ Luồng & Cấu Hình Ma Trận Phê Duyệt */}
       <Drawer
-        title="Sơ Đồ Luồng Phê Duyệt BPMN &amp; Ma Trận Cấp Thẩm Quyền"
+        title="Sơ Đồ Luồng Phê Duyệt BPMN và Ma Trận Cấp Thẩm Quyền"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={680}

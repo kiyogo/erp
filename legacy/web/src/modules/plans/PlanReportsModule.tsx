@@ -349,7 +349,7 @@ export const PlanReportsModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Hiệu Suất Đơn Vị */}
       <Drawer
-        title="Hồ Sơ Hiệu Suất Kế Hoạch &amp; Phân Bổ Ngân Sách"
+        title="Hồ Sơ Hiệu Suất Kế Hoạch và Phân Bổ Ngân Sách"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={560}

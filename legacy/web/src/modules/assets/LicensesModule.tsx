@@ -412,7 +412,7 @@ export const LicensesModule: React.FC = () => {
                       setShowKey(false);
                       setDrawerOpen(true);
                     }}
-                    title="Xem chi tiết & danh sách phân bổ ghế"
+                    title="Xem chi tiết và danh sách phân bổ ghế"
                   >
                     Xem ghế
                   </Button>
@@ -426,7 +426,7 @@ export const LicensesModule: React.FC = () => {
 
       {/* MODAL: Đăng ký License Mới 100% trường nhập */}
       <Modal
-        title="Đăng Ký Bản Quyền Phần Mềm &amp; SaaS Mới"
+        title="Đăng Ký Bản Quyền Phần Mềm và SaaS Mới"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -544,7 +544,7 @@ export const LicensesModule: React.FC = () => {
             {vendorOrigin === 'foreign' ? 'Nhà cung cấp nước ngoài không có hóa đơn GTGT; kiểm tra thuế nhà thầu nước ngoài.' : `Thuế GTGT ${(Number(vatOf(costNet, costVatRate)) || 0).toLocaleString('vi-VN')} ₫, tổng thanh toán ${(Number((costNet + vatOf(costNet, costVatRate))) || 0).toLocaleString('vi-VN')} ₫.`} Cách hạch toán do hệ thống xác định sau khi lưu.
           </div>
 
-          <Form.Item name="notes" label="Ghi chú điều khoản hợp đồng & Bảo mật">
+          <Form.Item name="notes" label="Ghi chú điều khoản hợp đồng và Bảo mật">
             <Input.TextArea rows={2} placeholder="Nhập các điều khoản gia hạn hoặc tài khoản quản trị..." />
           </Form.Item>
 
@@ -559,7 +559,7 @@ export const LicensesModule: React.FC = () => {
 
       {/* DRAWER: Hồ sơ License & Danh sách Phân Bổ Ghế (Seat Ledger) */}
       <Drawer
-        title="Hồ Sơ Bản Quyền &amp; Sổ Phân Bổ Ghế"
+        title="Hồ Sơ Bản Quyền và Sổ Phân Bổ Ghế"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={680}

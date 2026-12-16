@@ -551,7 +551,7 @@ export const AdminUsersModule: React.FC = () => {
 
       {/* Add User Modal */}
       <Modal
-        title={editingUser ? 'Cập nhật tài khoản người dùng' : 'Tạo Mới Tài Khoản Người Dùng & Phân Quyền'}
+        title={editingUser ? 'Cập nhật tài khoản người dùng' : 'Tạo Mới Tài Khoản Người Dùng và Phân Quyền'}
         open={modalOpen}
         onCancel={() => {
           if (saving) return;
@@ -680,7 +680,7 @@ export const AdminUsersModule: React.FC = () => {
 
       {/* DRAWER: Hồ sơ tài khoản người dùng */}
       <Drawer
-        title="Hồ Sơ Nhân Sự Quản Trị &amp; Đặc Quyền Hệ Thống"
+        title="Hồ Sơ Nhân Sự Quản Trị và Đặc Quyền Hệ Thống"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

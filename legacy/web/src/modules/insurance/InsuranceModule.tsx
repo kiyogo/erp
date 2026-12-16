@@ -661,7 +661,6 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
       {/* /admin/insurance/contributions */}
       {activePage === 'contributions' && (
         <div className="transparent-table-card">
-          <p>Đối chiếu tiền trích từ phiếu lương với phiếu chi bảo hiểm đã hoàn thành. Cần kiểm tra biên nhận ngoài hệ thống trước khi xác nhận đã nộp.</p>
           <KTable
             dataSource={contributions}
             columns={[
@@ -744,9 +743,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
       {/* /admin/insurance/voluntary */}
       {activePage === 'voluntary' && (
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
-          <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary, #0F172A)' }}>BHXH tự nguyện</h1>
-          <div style={{ marginTop: 4, marginBottom: 18, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Danh sách người tham gia BHXH tự nguyện được quản lý tách biệt với lao động bắt buộc.</div>
-          <p>Chỉ hiển thị hợp đồng còn hiệu lực ghi rõ bảo hiểm tự nguyện. Dữ liệu hợp đồng chưa xác nhận quá trình đóng.</p>
+          <h1 style={{ margin: 0, fontSize: 20, marginBottom: 14, color: 'var(--text-primary, #0F172A)' }}>BHXH tự nguyện</h1>
           <KTable dataSource={contracts.filter(c=>c.status==='Còn hiệu lực' && /tự nguyện/iu.test(c.insuranceType || ''))}
             pagination={{pageSize:8}} columns={[
               {title:'Mã nhân viên',dataIndex:'employeeCode',key:'employeeCode'},

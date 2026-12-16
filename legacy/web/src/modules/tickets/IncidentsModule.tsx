@@ -612,7 +612,6 @@ export const IncidentsModule: React.FC = () => {
                     {!breach.authorityNotifiedAt && <Button onClick={() => openNotify('authorityNotifiedAt')}>Ghi nhận đã thông báo cơ quan</Button>}
                     {!breach.subjectsNotifiedAt && <Button onClick={() => openNotify('subjectsNotifiedAt')}>Ghi nhận đã thông báo chủ thể dữ liệu</Button>}
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 8 }}>Hệ thống chỉ nhắc hạn và ghi nhận thời điểm; việc gửi thông báo (Mẫu số 08) do bạn thực hiện với cơ quan có thẩm quyền.</div>
                 </div>
               );
             })()}

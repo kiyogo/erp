@@ -796,8 +796,7 @@ export const AssetRepairsModule: React.FC = () => {
         {completeTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
             <Alert
-              message="Ghi nhận nghiệm thu sửa chữa"
-              description={`Nhập chi phí và kết quả kiểm tra thực tế của tài sản ${completeTarget.assetCode} - ${completeTarget.assetName}.`}
+              message={`Nghiệm thu sửa chữa: ${completeTarget.assetCode} - ${completeTarget.assetName}`}
               type="success"
               showIcon
             />

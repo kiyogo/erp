@@ -359,7 +359,7 @@ export const LeaveSummaryModule: React.FC = () => {
 
       {/* MODAL: Điều chỉnh quỹ phép */}
       <Modal
-        title="Điều Chỉnh Hạn Mức Quỹ Phép Năm &amp; Thâm Niên"
+        title="Điều Chỉnh Hạn Mức Quỹ Phép Năm và Thâm Niên"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -456,7 +456,7 @@ export const LeaveSummaryModule: React.FC = () => {
 
       {/* DRAWER: Sổ Theo Dõi Quỹ Phép Cá Nhân */}
       <Drawer
-        title="Sổ Theo Dõi Quỹ Phép Năm &amp; Lịch Sử Nghỉ Phép"
+        title="Sổ Theo Dõi Quỹ Phép Năm và Lịch Sử Nghỉ Phép"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

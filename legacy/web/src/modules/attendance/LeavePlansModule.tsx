@@ -309,7 +309,7 @@ export const LeavePlansModule: React.FC = () => {
 
       {/* MODAL: Đăng ký kế hoạch nghỉ mới */}
       <Modal
-        title="Đăng Ký Kế Hoạch Nghỉ Dài Hạn &amp; Phương Án Bàn Giao"
+        title="Đăng Ký Kế Hoạch Nghỉ Dài Hạn và Phương Án Bàn Giao"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -388,7 +388,7 @@ export const LeavePlansModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Kế Hoạch & Bàn Giao */}
       <Drawer
-        title="Kế Hoạch Nghỉ Dài Ngày &amp; Biên Bản Bàn Giao"
+        title="Kế Hoạch Nghỉ Dài Ngày và Biên Bản Bàn Giao"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

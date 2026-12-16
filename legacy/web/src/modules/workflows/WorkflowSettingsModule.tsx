@@ -489,7 +489,7 @@ export const WorkflowSettingsModule: React.FC = () => {
                   />
                 </Form.Item>
 
-                <Form.Item name="encryptionStandard" label="Tiêu chuẩn mã băm & Chữ ký điện tử">
+                <Form.Item name="encryptionStandard" label="Tiêu chuẩn mã băm và Chữ ký điện tử">
                   <Select
                     options={[
                       { label: 'SHA-256 with RSA-2048', value: 'rsa_2048' },

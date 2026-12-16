@@ -371,7 +371,7 @@ export const PerformanceReviewModule: React.FC = () => {
 
       {/* MODAL: Thêm phiếu đánh giá mới */}
       <Modal
-        title={editingReview ? 'Sửa phiếu đánh giá chờ phê duyệt' : 'Lập Phiếu Đánh Giá Hiệu Suất & Thưởng KPI Mới'}
+        title={editingReview ? 'Sửa phiếu đánh giá chờ phê duyệt' : 'Lập Phiếu Đánh Giá Hiệu Suất và Thưởng KPI Mới'}
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -411,7 +411,6 @@ export const PerformanceReviewModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 10 }}>Có thể nhập đủ ba trụ cột bên dưới để máy chủ tính điểm tổng hợp; nếu chưa có, để trống cả ba và nhập điểm quản lý.</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Form.Item name="productivityScore" label="Năng suất"><Input type="number" min={0} max={60} step={0.01} /></Form.Item>
             <Form.Item name="disciplineScore" label="Kỷ luật"><Input type="number" min={0} max={20} step={0.01} /></Form.Item>

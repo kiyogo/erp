@@ -195,3 +195,12 @@ test('SettingsAppearance exposes dialogAutoCloseMode and adheres to AGENTS.md fl
   assert.doesNotMatch(src, /<(?:b|strong)\b/);
   assert.doesNotMatch(src, /OptionButton/);
 });
+
+test('OverviewMetricDeck and InventoryModule keep cards concise and use custom DatePicker for dates', () => {
+  const deckSrc = readFileSync(path.join(webRoot, 'src/components/OverviewMetricDeck.tsx'), 'utf8');
+  const invSrc = readFileSync(path.join(webRoot, 'src/modules/finance/InventoryModule.tsx'), 'utf8');
+  const themeSrc = readFileSync(path.join(webRoot, 'src/custom-ui/theme.css'), 'utf8');
+  assert.doesNotMatch(deckSrc, /Cập nhật:\s*\{new Date/);
+  assert.doesNotMatch(invSrc, /<input[^>]*type="date"/);
+  assert.match(themeSrc, /\.ant-table-wrapper \.ant-table-content[\s\S]*overflow-x:\s*auto/);
+});

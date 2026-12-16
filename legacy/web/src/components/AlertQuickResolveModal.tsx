@@ -745,8 +745,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           <Alert
             type="error"
             showIcon
-            message={`Không dùng tên ví thanh toán ("${buyerFieldWarning}") làm khách hàng`}
-            description='Đổi thành "Bán cho người tiêu dùng" hoặc tên khách hàng thật.'
+            message={`Không dùng "${buyerFieldWarning}" làm khách hàng: đổi sang "Bán cho người tiêu dùng" hoặc tên khách hàng thật.`}
           />
         )}
 

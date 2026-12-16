@@ -258,7 +258,7 @@ export const TimesheetModule: React.FC = () => {
 
       {/* DRAWER: Chi Tiết Công Cá Nhân 31 Ngày */}
       <Drawer
-        title={`Bảng Chấm Công Chi Tiết & Lịch Sử Điểm Danh Tháng ${selectedMonth}`}
+        title={`Bảng Chấm Công Chi Tiết và Lịch Sử Điểm Danh Tháng ${selectedMonth}`}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={580}

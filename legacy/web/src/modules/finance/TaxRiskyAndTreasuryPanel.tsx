@@ -304,10 +304,9 @@ export const TaxRiskyAndTreasuryPanel: React.FC<{ mode: 'treasury' | 'riskyScan'
           showIcon
           message={
             exposure.matchedCount > 0
-              ? `Phát hiện ${exposure.matchedCount} chứng từ hoặc hóa đơn đầu vào liên quan tới NCC thuộc danh sách theo dõi rủi ro`
-              : `Chưa phát hiện chứng từ mua hàng hoặc HĐĐT đầu vào nào trùng MST/tên với ${exposure.riskyCount} hồ sơ NCC đang theo dõi`
+              ? `${exposure.matchedCount} chứng từ liên quan NCC rủi ro (${fmtVnd(exposure.totalExposureVnd)}, GTGT ${fmtVnd(exposure.totalVatAtRiskVnd)})`
+              : `Không có chứng từ trùng MST/tên với ${exposure.riskyCount} NCC đang theo dõi`
           }
-          description={`Tổng giá trị giao dịch liên quan: ${fmtVnd(exposure.totalExposureVnd)} - Thuế GTGT cần rà soát điều kiện khấu trừ: ${fmtVnd(exposure.totalVatAtRiskVnd)}.`}
         />
       )}
 

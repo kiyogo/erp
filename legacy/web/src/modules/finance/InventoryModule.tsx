@@ -8,7 +8,7 @@ import { inventoryApi, inventoryProvisionApi, inventoryReconciliationApi, type I
 import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
 import type { LedgerSourceKind } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
-import { Button, Card, Modal, Progress, Tag, message } from '../../custom-ui';
+import { Button, Card, DatePicker, Modal, Progress, Tag, message } from '../../custom-ui';
 import { buildWarehouseLayout, type WarehouseLocation } from './warehouseLayoutRules';
 import { ThirdPartyStockPanel } from './AccountingDepthPanels';
 import { InventoryUomAndFourMethodsPanel } from './InventoryUomAndFourMethodsPanel';
@@ -717,7 +717,6 @@ export const InventoryModule: React.FC = () => {
           {!warehouseLayout.unlocatedItems.length && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Tất cả mặt hàng có tồn đã được gán vào vị trí đang khai báo.</div>}
         </Card>
         <div id="warehouse-layout-recommendations"><Card title="Đề xuất tối ưu vị trí" style={cardStyle}>
-          <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12, marginBottom: 10 }}>Đề xuất chỉ dựa trên giao dịch xuất kho, giao hàng, tiêu thụ lắp ráp, tháo dỡ và kiểm kê giảm trong 365 ngày gần nhất. Hệ thống không tự chuyển vị trí.</div>
           <KTable viewKeyPrefix="legacy-inventory-warehouse-recommendations" dataSource={warehouseLayout.suggestions} rowKey={(row: { item: InventoryItem; warehouse: string }) => `${row.item.key}-${row.warehouse}`} pagination={{ pageSize: 10 }} columns={[
             { title: 'SKU', key: 'sku', render: (_: unknown, row: { item: InventoryItem }) => <span>{row.item.sku}</span> },
             { title: 'Mặt hàng', key: 'name', render: (_: unknown, row: { item: InventoryItem }) => row.item.name },
@@ -755,7 +754,7 @@ export const InventoryModule: React.FC = () => {
 
       {(isImport || isExport || isTransfer || isAudit || (isAssembly && !currentPath.endsWith('/production'))) && <Card title={`${title} đã ghi nhận`} style={cardStyle}><KTable viewKeyPrefix={`legacy-inventory-${currentPath.split('/').pop()}`} dataSource={pageTransactions} columns={transactionColumns} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} /></Card>}
 
-      {isAssembly && currentPath.endsWith('/production') && <Card title="Lệnh sản xuất và lắp ráp đã ghi nhận" style={cardStyle}><div style={{ marginBottom: 12, color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Lệnh sản xuất tiêu thụ vật tư theo tồn thực, tính giá thành từ chi phí các thành phần và nhập thành phẩm vào kho.</div><KTable viewKeyPrefix="legacy-inventory-production" dataSource={pageTransactions.filter((entry) => entry.type === 'Lắp ráp')} columns={transactionColumns} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} /></Card>}
+      {isAssembly && currentPath.endsWith('/production') && <Card title="Lệnh sản xuất và lắp ráp đã ghi nhận" style={cardStyle}><KTable viewKeyPrefix="legacy-inventory-production" dataSource={pageTransactions.filter((entry) => entry.type === 'Lắp ráp')} columns={transactionColumns} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} /></Card>}
 
       {isDelivery && <Card title="Phiếu giao hàng và trạng thái vận chuyển" style={cardStyle}><KTable viewKeyPrefix="legacy-inventory-delivery" dataSource={pageTransactions} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} columns={[
         { title: 'Mã phiếu', dataIndex: 'transactionCode', key: 'code', render: (code: string) => <span>{code}</span> },
@@ -796,7 +795,6 @@ export const InventoryModule: React.FC = () => {
             <div>Giá trị tồn trong kho: <span>{money(reconciliation.inventoryValue)}</span></div>
             <div>Số dư sổ cái (TK 152, 153, 155, 156): <span>{money(reconciliation.ledgerBalance)}</span></div>
             <div style={{ color: reconciliation.difference === 0 ? '#16A34A' : '#D97706' }}>Chênh lệch: {money(reconciliation.difference)}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Sổ cái chỉ có hàng mua đã ghi sổ từ chứng từ mua và giá vốn đã ghi sổ từ phiếu xuất; chưa có số dư đầu kỳ, kiểm kê, điều chuyển nên chênh lệch có thể khác 0.</div>
           </div> : <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa tải được số liệu đối chiếu.</div>}
         </Card>
         <div style={{ gridColumn: '1 / -1' }}>
@@ -807,7 +805,7 @@ export const InventoryModule: React.FC = () => {
       {isCharts && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
         <Card title="Phân bổ giá trị tồn theo kho" style={cardStyle}>{[...warehouseValue.entries()].sort((a, b) => b[1] - a[1]).map(([name, value]) => { const percent = totalInventoryValue ? Math.round(value / totalInventoryValue * 1000) / 10 : 0; return <div key={name} style={{ margin: '10px 0' }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>{name}</span><span>{money(value)} ({percent}%)</span></div><Progress percent={percent} strokeColor="#009688" /></div>; })}{!warehouseValue.size && <div>Chưa có tồn kho để phân tích.</div>}</Card>
         <Card title="Cơ cấu tồn theo danh mục" style={cardStyle}>{[...categoryValue.entries()].sort((a, b) => b[1].value - a[1].value).map(([name, value]) => { const percent = totalInventoryValue ? Math.round(value.value / totalInventoryValue * 1000) / 10 : 0; return <div key={name} style={{ margin: '10px 0' }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>{name}</span><span>{(Number(value.quantity) || 0).toLocaleString('vi-VN')} chiếc - {money(value.value)}</span></div><Progress percent={percent} strokeColor="#2563EB" /></div>; })}{!categoryValue.size && <div>Chưa có danh mục để phân tích.</div>}</Card>
-        <Card title="Luân chuyển hàng 12 tháng" style={cardStyle}><div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginBottom: 8 }}>Lượng xuất kho thực ghi nhận; số ngày tồn là ước tính theo tồn hiện tại và tốc độ xuất kỳ này.</div>{[...categoryValue.entries()].map(([name, value]) => { const annualOutflow = outflowByCategory.get(name) || 0; const days = annualOutflow > 0 ? Math.round(value.quantity * 365 / annualOutflow) : null; const turnover = value.quantity > 0 ? annualOutflow / value.quantity : 0; return <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid var(--border-color, #E2E8F0)', padding: '8px 0', fontSize: 12 }}><span><div>{name}</div><div style={{ color: 'var(--text-muted, #64748B)' }}>Xuất 12 tháng: {(Number(annualOutflow) || 0).toLocaleString('vi-VN')} - {turnover.toFixed(1)} vòng tương đương</div></span><Tag color={days !== null && days <= 30 ? 'success' : 'blue'}>{days === null ? 'Chưa có lịch sử xuất' : `~${days} ngày tồn`}</Tag></div>; })}{!categoryValue.size && <div>Chưa có dữ liệu để tính luân chuyển.</div>}</Card>
+        <Card title="Luân chuyển hàng 12 tháng" style={cardStyle}>{[...categoryValue.entries()].map(([name, value]) => { const annualOutflow = outflowByCategory.get(name) || 0; const days = annualOutflow > 0 ? Math.round(value.quantity * 365 / annualOutflow) : null; const turnover = value.quantity > 0 ? annualOutflow / value.quantity : 0; return <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid var(--border-color, #E2E8F0)', padding: '8px 0', fontSize: 12 }}><span><div>{name}</div><div style={{ color: 'var(--text-muted, #64748B)' }}>Xuất 12 tháng: {(Number(annualOutflow) || 0).toLocaleString('vi-VN')} - {turnover.toFixed(1)} vòng tương đương</div></span><Tag color={days !== null && days <= 30 ? 'success' : 'blue'}>{days === null ? 'Chưa có lịch sử xuất' : `~${days} ngày tồn`}</Tag></div>; })}{!categoryValue.size && <div>Chưa có dữ liệu để tính luân chuyển.</div>}</Card>
       </div>}
 
       {isReports && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -819,8 +817,8 @@ export const InventoryModule: React.FC = () => {
         </div>
         <Card title="Bộ lọc và sổ giao dịch" style={cardStyle}>
           <div style={{ ...gridStyle, marginBottom: 12 }}>
-            <Field label="Từ ngày"><input type="date" style={fieldStyle} value={reportFilter.from} onChange={(event) => setReportFilter((value) => ({ ...value, from: event.target.value }))} /></Field>
-            <Field label="Đến ngày"><input type="date" style={fieldStyle} value={reportFilter.to} onChange={(event) => setReportFilter((value) => ({ ...value, to: event.target.value }))} /></Field>
+            <Field label="Từ ngày"><DatePicker style={{ width: '100%' }} value={reportFilter.from} onChange={(val) => setReportFilter((value) => ({ ...value, from: val }))} /></Field>
+            <Field label="Đến ngày"><DatePicker style={{ width: '100%' }} value={reportFilter.to} onChange={(val) => setReportFilter((value) => ({ ...value, to: val }))} /></Field>
             <Field label="Loại phiếu"><select style={fieldStyle} value={reportFilter.type} onChange={(event) => setReportFilter((value) => ({ ...value, type: event.target.value }))}><option value="">Tất cả giao dịch</option>{['Nhập kho', 'Xuất kho', 'Điều chuyển', 'Kiểm kê', 'Giao hàng', 'Lắp ráp', 'Tháo dỡ'].map((type) => <option key={type}>{type}</option>)}</select></Field>
             <Field label="Kho"><select style={fieldStyle} value={reportFilter.warehouse} onChange={(event) => setReportFilter((value) => ({ ...value, warehouse: event.target.value }))}><option value="">Tất cả kho</option>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>
             <Field label="Tìm mã phiếu / SKU / mặt hàng"><input style={fieldStyle} value={reportFilter.query} onChange={(event) => setReportFilter((value) => ({ ...value, query: event.target.value }))} /></Field>
@@ -829,7 +827,7 @@ export const InventoryModule: React.FC = () => {
         </Card>
       </div>}
 
-      {isCategories && <Card title="Nhóm danh mục đang sử dụng" style={cardStyle}><div style={{ marginBottom: 10, fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nhóm hàng được chỉnh sửa tại thông tin từng mặt hàng; các tên dưới đây lấy từ mặt hàng thật và cấu hình kho.</div><KTable viewKeyPrefix="legacy-inventory-categories" dataSource={[...new Set([...settings.categoryNames, ...data.map((item) => item.category).filter(Boolean)])].map((category) => ({ key: category, category, count: data.filter((item) => item.category === category).length, quantity: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0), 0), value: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0) * Number(item.unitPrice || 0), 0) }))} rowKey="key" columns={[{ title: 'Tên nhóm hàng', dataIndex: 'category', key: 'category', render: (value: string) => <span>{value}</span> }, { title: 'Mặt hàng', dataIndex: 'count', key: 'count' }, { title: 'Tồn', dataIndex: 'quantity', key: 'quantity' }, { title: 'Giá trị tồn', dataIndex: 'value', key: 'value', render: (value: number) => money(value) }]} /></Card>}
+      {isCategories && <Card title="Nhóm danh mục đang sử dụng" style={cardStyle}><KTable viewKeyPrefix="legacy-inventory-categories" dataSource={[...new Set([...settings.categoryNames, ...data.map((item) => item.category).filter(Boolean)])].map((category) => ({ key: category, category, count: data.filter((item) => item.category === category).length, quantity: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0), 0), value: data.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.stockQty || 0) * Number(item.unitPrice || 0), 0) }))} rowKey="key" columns={[{ title: 'Tên nhóm hàng', dataIndex: 'category', key: 'category', render: (value: string) => <span>{value}</span> }, { title: 'Mặt hàng', dataIndex: 'count', key: 'count' }, { title: 'Tồn', dataIndex: 'quantity', key: 'quantity' }, { title: 'Giá trị tồn', dataIndex: 'value', key: 'value', render: (value: number) => money(value) }]} /></Card>}
 
       {isSettings && <Card title="Thiết lập vận hành kho" style={cardStyle}><form onSubmit={saveSettings} onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'TEXTAREA' && (e.target as HTMLElement).tagName !== 'BUTTON') e.preventDefault(); }}>
         <div style={gridStyle}>
@@ -880,12 +878,11 @@ export const InventoryModule: React.FC = () => {
             })}
           </div>}
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}><label><input type="checkbox" checked={Boolean(productDraft.lotManaged)} onChange={(event) => updateProduct('lotManaged', event.target.checked)} /> Quản lý số lô và hạn dùng</label><label><input type="checkbox" checked={Boolean(productDraft.barcodeManaged)} onChange={(event) => updateProduct('barcodeManaged', event.target.checked)} /> Bắt buộc Barcode / QR</label></div>
-          {!editingProduct && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Số lượng tồn chỉ thay đổi qua phiếu nhập, xuất, điều chuyển, lắp ráp hoặc kiểm kê.</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button onClick={() => setModalOpen(false)}>Hủy</Button><Button htmlType="submit" type="primary" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu mặt hàng</Button></div>
         </form> : <form onSubmit={submitTransaction} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 10 }}>
           <div style={gridStyle}>
             <Field label="Mã phiếu"><input required maxLength={100} style={fieldStyle} value={transactionDraft.transactionCode || ''} onChange={(event) => updateTransaction('transactionCode', event.target.value)} /></Field>
-            <Field label="Ngày giao dịch"><input required type="date" style={fieldStyle} value={transactionDraft.transactionDate || today} onChange={(event) => updateTransaction('transactionDate', event.target.value)} /></Field>
+            <Field label="Ngày giao dịch"><DatePicker style={{ width: '100%' }} value={transactionDraft.transactionDate || today} onChange={(val) => updateTransaction('transactionDate', val)} /></Field>
             {isAssembly && <Field label="Loại lệnh"><select style={fieldStyle} value={transactionDraft.type} onChange={(event) => updateTransaction('type', event.target.value)}><option>Lắp ráp</option><option>Tháo dỡ</option></select></Field>}
             {!isImport && !isAssembly && <Field label="Kho xuất / kho kiểm kê"><select style={fieldStyle} value={transactionDraft.sourceWarehouse} onChange={(event) => updateTransaction('sourceWarehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
             {(isImport || isTransfer) && <Field label="Kho nhận"><select style={fieldStyle} value={transactionDraft.destinationWarehouse} onChange={(event) => updateTransaction('destinationWarehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
@@ -938,7 +935,7 @@ export const InventoryModule: React.FC = () => {
               {isImport && <Field label="Đơn giá nhập"><input required type="number" min={0} style={fieldStyle} value={line.unitCost} onChange={(event) => updateLine(index, 'unitCost', event.target.value)} /></Field>}
               {isAudit && <Field label="Đơn giá điều chỉnh"><input type="number" min={0} style={fieldStyle} value={line.unitCost} onChange={(event) => updateLine(index, 'unitCost', event.target.value)} /></Field>}
               {product?.lotManaged && <Field label="Số lô"><input required={isImport || isAudit || assemblyOutput} style={fieldStyle} value={line.lotCode} onChange={(event) => updateLine(index, 'lotCode', event.target.value)} /></Field>}
-              {product?.lotManaged && requiresExpiry && <Field label="Hạn sử dụng khi tăng tồn"><input required type="date" style={fieldStyle} value={line.expiryDate} onChange={(event) => updateLine(index, 'expiryDate', event.target.value)} /></Field>}
+              {product?.lotManaged && requiresExpiry && <Field label="Hạn sử dụng khi tăng tồn"><DatePicker style={{ width: '100%' }} value={line.expiryDate} onChange={(val) => updateLine(index, 'expiryDate', val)} /></Field>}
               {isAssembly && <Field label="Kho"><select style={fieldStyle} value={line.warehouse} onChange={(event) => updateLine(index, 'warehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
               {(isImport || isExport || isTransfer) && (
                 <Field label={`Serial / IMEI (${String(line.serialNumbers || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).length} mã)`}>
@@ -953,7 +950,6 @@ export const InventoryModule: React.FC = () => {
             </div><div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, color: 'var(--text-muted, #64748B)', fontSize: 11 }}><span>{product ? `Tồn hiện tại: ${product.stockQty} ${product.unit} - ${product.warehouse}` : 'Chọn mặt hàng để xem tồn'}</span>{draftLines.length > 1 && <Button danger onClick={() => setDraftLines((current) => current.filter((_, row) => row !== index))}>Bỏ dòng</Button>}</div></div>;
           })}
           {isDelivery && <Field label="Ghi chú giao hàng"><textarea style={{ ...fieldStyle, minHeight: 60 }} value={transactionDraft.notes} onChange={(event) => updateTransaction('notes', event.target.value)} /></Field>}
-          {isAssembly && <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Chi phí thành phẩm được tính từ giá vốn thực tế của các dòng thành phần đã xuất.</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button onClick={() => setModalOpen(false)}>Hủy</Button><Button htmlType="submit" type="primary" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Ghi nhận phiếu</Button></div>
         </form>}
       </Modal>
@@ -973,12 +969,10 @@ export const InventoryModule: React.FC = () => {
       </Modal>
       <Modal open={Boolean(returnShipment)} onCancel={() => { if (!saving) setReturnShipment(null); }} footer={null} width={720} title="Nhận hàng giao thất bại về kho">
         {returnShipment && <form onSubmit={submitShipmentReturn} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 10 }}>
-          <div style={{ padding: 10, borderRadius: 8, background: '#FFF7ED', color: '#9A3412', fontSize: 12 }}>
-            Chỉ nhập số lượng đã nhận thực tế và còn dùng được. Hệ thống trả hàng về kho xuất ban đầu, giữ lô và giá vốn đã giao; hàng hỏng hoặc thiếu không được cộng vào tồn.
-          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nhập đúng số lượng nhận lại còn dùng được.</div>
           <div style={gridStyle}>
             <Field label="Mã phiếu nhận trả"><input disabled style={fieldStyle} value={returnCode} /></Field>
-            <Field label="Ngày thực nhận"><input required type="date" style={fieldStyle} value={returnDate} onChange={(event) => setReturnDate(event.target.value)} /></Field>
+            <Field label="Ngày thực nhận"><DatePicker style={{ width: '100%' }} value={returnDate} onChange={(val) => setReturnDate(val)} /></Field>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {returnLinesPager.pageItems.map((line, pageIdx) => {
@@ -997,7 +991,7 @@ export const InventoryModule: React.FC = () => {
         </form>}
       </Modal>
       <Modal open={provisionOpen} onCancel={() => { if (!saving) setProvisionOpen(false); }} footer={null} width={820} title="Lập dự phòng giảm giá hàng tồn kho">
-        <div style={{ color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>Nhập giá trị thuần có thể thực hiện được (giá bán ước tính trừ chi phí bán) trên một đơn vị cho từng mặt hàng cần đánh giá; để trống là không lập. Chỉ lập khi giá gốc cao hơn giá thuần. Tồn kho lấy theo hiện tại nên chỉ lập cho hôm nay; mặt hàng đã có dự phòng kỳ trước mà để trống sẽ được hoàn nhập.</div>
+        <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Nhập giá thuần có thể thực hiện trên 1 đơn vị; để trống nếu không lập.</div>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left' }}><th>Mặt hàng</th><th>Tồn</th><th>Giá gốc / đơn vị</th><th style={{ width: 170 }}>Giá thuần / đơn vị</th><th style={{ textAlign: 'right' }}>Dự phòng</th></tr></thead>
           <tbody>

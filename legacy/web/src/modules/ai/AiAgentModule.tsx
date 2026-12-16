@@ -2463,8 +2463,7 @@ export const AiAgentModule: React.FC = () => {
                 <Alert
                   type="warning"
                   showIcon
-                  message="Chưa có kết nối nào đang hoạt động"
-                  description="Chuyển sang thẻ Kết nối để đăng nhập Codex, Claude, Google Gemini, GitHub Copilot hoặc nhập API Key."
+                  message="Chưa có kết nối AI: vào thẻ Kết nối để đăng nhập hoặc nhập API Key."
                 />
               </div>
             )}
@@ -3191,8 +3190,7 @@ export const AiAgentModule: React.FC = () => {
               <Alert
                 type="info"
                 showIcon
-                message={`Callback trực tiếp về đúng tên miền: ${typeof window !== 'undefined' ? `${window.location.origin}/api/v1/ai/oauth/callback` : '/api/v1/ai/oauth/callback'}`}
-                description="Sau khi bấm đồng ý ở tab mới, hệ thống tự động nhận kết quả, đóng tab và lưu kết nối mà không cần sao chép hay dán đường dẫn."
+                message={`Callback: ${typeof window !== 'undefined' ? `${window.location.origin}/api/v1/ai/oauth/callback` : '/api/v1/ai/oauth/callback'}`}
               />
             </div>
           )}
