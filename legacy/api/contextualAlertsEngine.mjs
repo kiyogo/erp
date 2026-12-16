@@ -28,6 +28,36 @@ function isGenericItemNamePlain(name) {
   return ['', 'dich vu cong nghe thong tin', 'hang hoa, dich vu', 'hang hoa dich vu', 'dich vu so', 'nap so du dich vu tra truoc', 'wallet_topup', 'dv01'].includes(norm);
 }
 
+const NON_BANK_STATEMENT_PREFIXES = [
+  'non-bank-settlement:',
+  'platform-fee:',
+  'intermediary:',
+  'offset:',
+  'wallet-settlement:',
+];
+
+const NON_BANK_ACCOUNT_OR_MEMO_RE = /(thesieure|gachthe|momo|zalopay|vnpay|shopeepay|shopee|tiktok|lazada|tiki|sendo|vi dien tu|trung gian|san tmdt|phi san|phi gach the|nap the|chiet khau the|khau tru san|bu tru cong no|phi ngan hang|phi chuyen khoan|phi duy tri|phi sms|rut tien|nop tien mat)/i;
+
+function foldPlainAscii(raw) {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isNonBankSettlementVoucher(c = {}) {
+  const sd = String(c.source_document || '').trim().toLowerCase();
+  if (NON_BANK_STATEMENT_PREFIXES.some((px) => sd.startsWith(px))) return true;
+  const acct = foldPlainAscii(c.account_name || '');
+  const memo = foldPlainAscii(`${c.category || ''} ${c.note || ''}`);
+  if (NON_BANK_ACCOUNT_OR_MEMO_RE.test(acct)) return true;
+  if (NON_BANK_ACCOUNT_OR_MEMO_RE.test(memo)) return true;
+  return false;
+}
+
 export function findBankCashVouchersMissingStatement({
   cashRows = [],
   bankRows = [],
@@ -39,6 +69,7 @@ export function findBankCashVouchersMissingStatement({
   return cashRows.filter((c) => {
     if (c.status !== 'Đã hoàn thành' || c.source !== 'bank') return false;
     if (hasUploadedEvidence('cash_transaction', c.id)) return false;
+    if (isNonBankSettlementVoucher(c)) return false;
     const sd = String(c.source_document || '').trim();
     if (sd.startsWith('bank-tx:') && bankById.has(sd.slice('bank-tx:'.length).trim())) return false;
     const linkedBank = cashToBankMap.get(c.id);
@@ -1071,10 +1102,11 @@ export async function evaluateContextualAlerts(dbConn = db, {
   // Per NĐ 123/2020/NĐ-CP & Luật Kế toán 88/2015/QH13: B2C retail receipts already backed by a CQT E-Invoice (< 20M) do NOT require fabricating an individual Sales Order.
   const cashInMissingSales = cashRows.filter((c) => {
     if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Thu') return false;
-    const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
-    if (/(vốn góp|góp vốn|vay|lãi tiền gửi|hoàn ứng|thu hộ|nội bộ|chuyển quỹ|chuyển tiền|xác nhận liên kết|xác nhận ký hợp đồng)/.test(desc)) return false;
+    const desc = foldPlainAscii(`${c.category || ''} ${c.note || ''}`);
+    if (/(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy|chuyen tien|rut tien|hoan tien|hoan thue|ky quy|dat coc|bu tru cong no|xac nhan lien ket|xac nhan ky hop dong)/.test(desc)) return false;
     if (hasUploadedEvidence('cash_transaction', c.id)) return false;
     const sd = String(c.source_document || '');
+    if (NON_BANK_STATEMENT_PREFIXES.some((px) => sd.toLowerCase().startsWith(px))) return false;
     const bankIdFromSrc = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length) : '';
     const hasSrcSale = Boolean(sd && !sd.startsWith('bank-tx:') && !sd.startsWith('einvoice:'));
     const hasSaleLink = hasSrcSale || hasLinkedDoc('cash_transaction', c.id, saleDocIds);
@@ -1153,10 +1185,12 @@ export async function evaluateContextualAlerts(dbConn = db, {
   const cashOutMissingPurchase = cashRows.filter((c) => {
     if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Chi') return false;
     if (toVndInt(c.amount) <= 0) return false;
-    const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
-    if (/(lương|bhxh|bảo hiểm|thuế|nsnn|nội bộ|chuyển quỹ|tạm ứng|phí ngân hàng)/.test(desc)) return false;
+    const desc = foldPlainAscii(`${c.category || ''} ${c.note || ''}`);
+    if (/(luong|bhxh|bao hiem|thue|nsnn|noi bo|chuyen quy|tam ung|phi ngan hang|phi chuyen khoan|phi san|phi giao dich|phi cong thanh toan|chiet khau the|khau tru san|hoan tien|tra no vay|tra lai vay|rut tien|nop tien|co tuc|chia loi nhuan|ky quy|dat coc|bu tru cong no)/.test(desc)) return false;
     if (hasUploadedEvidence('cash_transaction', c.id)) return false;
-    const hasSrc = Boolean(c.source_document && !String(c.source_document).startsWith('bank-tx:'));
+    const sd = String(c.source_document || '');
+    if (NON_BANK_STATEMENT_PREFIXES.some((px) => sd.toLowerCase().startsWith(px))) return false;
+    const hasSrc = Boolean(sd && !sd.startsWith('bank-tx:'));
     const hasPurchaseLink = hasLinkedDoc('cash_transaction', c.id, purchaseDocIds);
     const hasInputInvLink = hasLinkedDoc('cash_transaction', c.id, inputInvIds);
     return !hasSrc && !hasPurchaseLink && !hasInputInvLink;
@@ -1372,7 +1406,12 @@ export async function evaluateContextualAlerts(dbConn = db, {
       varianceAmount: 0,
     });
   } else if (activeShopSources.length > 0) {
-    const shopsMissingItem = activeShopSources.filter((s) => !String(s.default_item_name || '').trim());
+    const shopProductCounts = new Map();
+    const activeProdRows = await dbConn.prepare("SELECT shop_id, COUNT(*) AS cnt FROM shop_source_products WHERE status = 'active' GROUP BY shop_id").all().catch(() => []);
+    for (const pr of activeProdRows) {
+      shopProductCounts.set(pr.shop_id, Number(pr.cnt || 0));
+    }
+    const shopsMissingItem = activeShopSources.filter((s) => !String(s.default_item_name || '').trim() && (shopProductCounts.get(s.id) || 0) === 0);
     if (shopsMissingItem.length > 0) {
       addDetected({
         ruleKey: 'REVENUE_SOURCE_MISSING_ITEM:einvoices',

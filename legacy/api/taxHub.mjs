@@ -2900,7 +2900,7 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
     return { created: false, skipped: true, reason: 'missing_revenue_source' };
   }
 
-  const policy = options.policy || await getActiveTaxPolicy().catch(() => defaultTaxPolicy());
+  const policy = options.policy || await getStoredPolicy().catch(() => getActiveTaxPolicy() || defaultTaxPolicy());
   const cfg = options.sepayConfig || await getSePayConfigInternal();
   const totalAmount = Math.round(Math.abs(Number(cashRow.amount || bankRow.amount || 0)));
   if (totalAmount <= 0) {
@@ -3075,7 +3075,7 @@ async function ensureAutoDraftsFromBankCashIfNeeded(policy = null) {
 }
 
 async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', policy = null } = {}) {
-  const effectivePolicy = policy || await getActiveTaxPolicy().catch(() => defaultTaxPolicy());
+  const effectivePolicy = policy || await getStoredPolicy().catch(() => getActiveTaxPolicy() || defaultTaxPolicy());
   const sepayConfig = await getSePayConfigInternal();
   const where = [
     "source = 'bank'",

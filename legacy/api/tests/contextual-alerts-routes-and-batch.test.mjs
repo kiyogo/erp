@@ -756,3 +756,162 @@ test('CASH_BANK_VOUCHER_MISSING_STATEMENT banner and modal counts match identica
   assert.equal(prefillRes.data.affectedItems.some((it) => it.code === 'PTNH-OLD-MATCHED'), false, 'Older >500 bank-linked voucher must NEVER leak into missing-statement modal');
   assert.equal(prefillRes.data.affectedItems.some((it) => it.code === 'PTNH-MISSING-4K'), true, 'Truly unlinked PTNH-MISSING-4K must appear in modal');
 });
+
+test('Non-bank platform fees and intermediary wallets never raise false statement/purchase alerts, fix_cash_missing_statement marks 1388, and productId without payment prefix is honored', async () => {
+  const now = new Date().toISOString();
+  const feeOutId = randomUUID();
+  const cardInId = randomUUID();
+  const resolveTargetId = randomUUID();
+
+  // 1) Platform fee out voucher (Phí sàn Shopee) — should NOT trigger CASH_BANK_VOUCHER_MISSING_STATEMENT or CASH_OUT_WITHOUT_PURCHASE_DOC
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, created_by, created_at, updated_at
+    ) VALUES (?, 'PC-PHISAN-01', 'Chi', 'bank', 'Phí sàn thương mại điện tử', 45000, '2026-12-16', 'Shopee', 'Ví sàn Shopee', 'Đã hoàn thành', 'Phí sàn cố định và phí thanh toán tháng 12', '', ?, ?, ?)
+  `).run(feeOutId, adminId, now, now);
+
+  // 2) Card topup intermediary voucher (TheSieuRe) — should NOT trigger CASH_BANK_VOUCHER_MISSING_STATEMENT
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, created_by, created_at, updated_at
+    ) VALUES (?, 'PT-THESIEURE-01', 'Thu', 'bank', 'Thu nạp thẻ chiết khấu', 16100, '2026-12-16', 'VIETTEL', 'TheSieuRe (kiyovn)', 'Đã hoàn thành', 'Nạp thẻ VIETTEL - Phí 19.5%', '', ?, ?, ?)
+  `).run(cardInId, adminId, now, now);
+
+  // 3) Truly unlinked MBBank voucher to test mark_platform_or_intermediary resolution (112 -> 1388)
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, journal_lines_json, created_by, created_at, updated_at
+    ) VALUES (?, 'PTNH-RESOLVE-1388', 'Thu', 'bank', 'Thu tiền bán hàng', 12000, '2026-12-16', 'Bán cho người tiêu dùng', 'MBBank (6666662018)', 'Đã hoàn thành', 'Thu tiền hóa đơn bán hàng số 88', '', ?, ?, ?, ?)
+  `).run(
+    resolveTargetId,
+    JSON.stringify([
+      { debitAccount: '112', creditAccount: '511', amount: 12000, description: 'Thu tiền bán hàng' },
+    ]),
+    adminId,
+    now,
+    now,
+  );
+
+  // 4) Revenue source with empty default_item_name BUT active product WITHOUT paymentCodePrefix
+  const noPrefixShopRes = await apiJson('/shop-sources', {
+    method: 'POST',
+    token,
+    body: {
+      code: 'NOPREFIXSHOP',
+      name: 'Kênh bán chọn tay sản phẩm',
+      defaultBuyerName: DEFAULT_CONSUMER_BUYER_NAME,
+      defaultItemName: 'Gói tạm',
+      defaultVatRate: 10,
+    },
+  });
+  assert.equal(noPrefixShopRes.status, 201);
+  const noPrefixShopId = noPrefixShopRes.data.shop.id;
+  // Clear default_item_name in DB to simulate shop whose items live strictly in shop_source_products
+  sqliteConn.prepare(`UPDATE shop_sources SET default_item_name = '' WHERE id = ?`).run(noPrefixShopId);
+
+  const manualProdRes = await apiJson(`/shop-sources/${encodeURIComponent(noPrefixShopId)}/products`, {
+    method: 'POST',
+    token,
+    body: {
+      code: 'SP-TAY-01',
+      name: 'Gói Thiết Kế Logo Chuyên Nghiệp',
+      unit: 'Gói',
+      unitPrice: 500000,
+      vatRate: 8,
+      paymentCodePrefix: '',
+      isDefault: false,
+    },
+  });
+  assert.equal(manualProdRes.status, 201);
+  const manualProdId = manualProdRes.data.product.id;
+
+  // Evaluate alerts
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const listRes = await apiJson('/alerts?status=open', { token });
+
+  // Check REVENUE_SOURCE_MISSING_ITEM does NOT falsely flag NOPREFIXSHOP
+  const missingItemAlert = listRes.data.alerts.find((a) => a.alertCode === 'REVENUE_SOURCE_MISSING_ITEM');
+  if (missingItemAlert) {
+    const pf = await apiJson(`/alerts/${encodeURIComponent(missingItemAlert.id)}/prefill`, { token });
+    assert.equal(
+      (pf.data.affectedItems || []).some((it) => it.id === noPrefixShopId || it.code === 'NOPREFIXSHOP'),
+      false,
+      'Shop with active shop_source_products must NOT trigger REVENUE_SOURCE_MISSING_ITEM',
+    );
+  }
+
+  // Check CASH_BANK_VOUCHER_MISSING_STATEMENT excludes PC-PHISAN-01 and PT-THESIEURE-01
+  const stmtAlert = listRes.data.alerts.find((a) => a.alertCode === 'CASH_BANK_VOUCHER_MISSING_STATEMENT');
+  assert.ok(stmtAlert, 'Expected CASH_BANK_VOUCHER_MISSING_STATEMENT for PTNH-RESOLVE-1388');
+  const stmtPrefill = await apiJson(`/alerts/${encodeURIComponent(stmtAlert.id)}/prefill`, { token });
+  const stmtCodes = (stmtPrefill.data.affectedItems || []).map((it) => it.code);
+  assert.equal(stmtCodes.includes('PC-PHISAN-01'), false, 'Platform fee voucher must NOT require bank statement');
+  assert.equal(stmtCodes.includes('PT-THESIEURE-01'), false, 'Intermediary wallet voucher must NOT require bank statement');
+  assert.equal(stmtCodes.includes('PTNH-RESOLVE-1388'), true, 'Truly unlinked MBBank voucher must appear');
+
+  // Check CASH_OUT_WITHOUT_PURCHASE_DOC excludes PC-PHISAN-01
+  const outNoDocAlert = listRes.data.alerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
+  if (outNoDocAlert) {
+    const outPf = await apiJson(`/alerts/${encodeURIComponent(outNoDocAlert.id)}/prefill`, { token });
+    assert.equal(
+      (outPf.data.affectedItems || []).some((it) => it.code === 'PC-PHISAN-01'),
+      false,
+      'Platform fee voucher must NOT require supplier purchase invoice',
+    );
+  }
+
+  // Resolve PTNH-RESOLVE-1388 via mark_platform_or_intermediary
+  const fixStmtRes = await apiJson(`/alerts/${encodeURIComponent(stmtAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'fix_cash_missing_statement',
+      values: { actionMode: 'mark_platform_or_intermediary', note: 'Phí / đối soát qua ví trung gian' },
+      selectedItemIds: [resolveTargetId],
+    },
+  });
+  assert.equal(fixStmtRes.status, 200);
+  const fixedRow = sqliteConn.prepare('SELECT source_document, account_name, journal_lines_json FROM finance_cash_transactions WHERE id = ?').get(resolveTargetId);
+  assert.ok(String(fixedRow.source_document || '').startsWith('non-bank-settlement:'), 'source_document should record non-bank-settlement');
+  assert.ok(String(fixedRow.journal_lines_json || '').includes('"1388"'), 'Journal lines should reclassify 112 -> 1388');
+
+  // Test assign_shop_source with explicit productId (product without payment code prefix)
+  const bankForShopId = randomUUID();
+  const cashForShopId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-MANUAL-PROD-1', 'FT-MANPROD-1', '2026-12-16', 'in', 540000, 'Chuyen khoan khong co ma thanh toan', ?, ?)
+  `).run(bankForShopId, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, shop_id, created_by, created_at, updated_at
+    ) VALUES (?, 'PTNH-MANPROD-1', 'Thu', 'bank', 'Thu tiền bán hàng', 540000, '2026-12-16', 'Bán cho người tiêu dùng', 'MBBank (6666662018)', 'Đã hoàn thành', 'Chuyen khoan khong co ma thanh toan', ?, '', ?, ?, ?)
+  `).run(cashForShopId, `bank-tx:${bankForShopId}`, adminId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const listAfter = await apiJson('/alerts?status=open', { token });
+  const noShopAlert = listAfter.data.alerts.find((a) => a.alertCode === 'CASH_TX_MISSING_REVENUE_SOURCE');
+  assert.ok(noShopAlert, 'Expected CASH_TX_MISSING_REVENUE_SOURCE alert');
+  const noShopPf = await apiJson(`/alerts/${encodeURIComponent(noShopAlert.id)}/prefill`, { token });
+  assert.ok(
+    (noShopPf.data.fields || []).some((f) => f.name === 'productId' && f.type === 'product_select'),
+    'assign_shop_source prefill must expose productId product_select field',
+  );
+
+  const assignRes = await apiJson(`/alerts/${encodeURIComponent(noShopAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'assign_shop_source',
+      values: { shopId: noPrefixShopId, productId: manualProdId },
+      selectedItemIds: [`cash_transaction:${cashForShopId}`],
+    },
+  });
+  assert.equal(assignRes.status, 200);
+  const updatedCash = sqliteConn.prepare('SELECT shop_id FROM finance_cash_transactions WHERE id = ?').get(cashForShopId);
+  assert.equal(updatedCash.shop_id, noPrefixShopId, 'Cash voucher shop_id must be updated');
+  const byBankInv = sqliteConn.prepare('SELECT id, status, shop_id, items_json, vat_rate FROM tax_hub_einvoices WHERE bank_tx_id = ? OR cash_transaction_id = ?').all(bankForShopId, cashForShopId);
+  const createdInv = byBankInv.find((r) => String(r.items_json || '').includes('Gói Thiết Kế Logo Chuyên Nghiệp'));
+  assert.ok(createdInv, `Draft e-invoice must be generated using explicitly chosen productId. Found=${JSON.stringify(byBankInv)}, logs=${serverLogs.slice(-1000)}`);
+});
