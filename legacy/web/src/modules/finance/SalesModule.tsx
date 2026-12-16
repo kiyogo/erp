@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -746,7 +746,7 @@ const SalesDocumentsModule: React.FC = () => {
     setModalOpen(true);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const sp = new URLSearchParams(location.search || '');
     if (sp.get('openCreate') === '1') {
       openCreateModal();

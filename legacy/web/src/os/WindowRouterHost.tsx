@@ -1,13 +1,15 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  MemoryRouter,
-  Routes,
-  Route,
+  Router,
+  NavigationType,
   useLocation,
-  useNavigate,
+  parsePath,
+  createPath,
   UNSAFE_LocationContext,
   UNSAFE_NavigationContext,
   UNSAFE_RouteContext,
+  type Navigator,
+  type To,
 } from 'react-router-dom';
 import { GenericModulePage } from '../components/generic/GenericModulePage';
 import { ElevatedAuthScope, useAuth } from '../context/AuthContext';
@@ -91,81 +93,55 @@ interface BridgeProps {
   settingsRenderer?: React.ReactNode;
 }
 
-const WindowLocationBridge: React.FC<BridgeProps> = ({
+const normalizeTo = (to: To, basePathname: string): { pathname: string; search: string; hash: string; full: string } => {
+  if (typeof to === 'string') {
+    const parsed = parsePath(to);
+    const pathname = parsed.pathname || basePathname || '/';
+    const search = parsed.search || '';
+    const hash = parsed.hash || '';
+    return { pathname, search, hash, full: createPath({ pathname, search, hash }) };
+  }
+  const pathname = to.pathname || basePathname || '/';
+  const search = to.search || '';
+  const hash = to.hash || '';
+  return { pathname, search, hash, full: createPath({ pathname, search, hash }) };
+};
+
+const isOuterFullscreenPath = (pathname: string): boolean => (
+  pathname === '/login' ||
+  pathname.startsWith('/files/document') ||
+  pathname.startsWith('/document/') ||
+  pathname.startsWith('/share/')
+);
+
+const WindowLocationContent: React.FC<BridgeProps> = ({
   windowId,
   app,
   currentPath,
   availableApps,
-  onOuterNavigate,
   filesRenderer,
   settingsRenderer,
 }) => {
   const location = useLocation();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const isAdmin = String(user?.role || '').trim().toUpperCase() === 'ADMIN';
   const navigateWindow = useOsStore((s) => s.navigateWindow);
   const openApp = useOsStore((s) => s.openApp);
-  const lastSyncedStorePath = useRef(currentPath);
 
-  // Store -> MemoryRouter sync (Back/Forward buttons or in-app sidebar click)
-  useEffect(() => {
+  const foreignOwner = findOsAppForPath(location.pathname, availableApps);
+  const isForeignRoute = Boolean(foreignOwner && foreignOwner.id !== app.id);
+
+  // Guard in case window was opened/initialized directly with a foreign path
+  useLayoutEffect(() => {
+    if (!isForeignRoute || !foreignOwner) return;
     const locFull = `${location.pathname}${location.search}${location.hash}`;
-    if (currentPath && currentPath !== locFull && currentPath !== lastSyncedStorePath.current) {
-      lastSyncedStorePath.current = currentPath;
-      navigate(currentPath, { replace: true });
-    }
-  }, [currentPath, location.pathname, location.search, location.hash, navigate]);
+    openApp(foreignOwner, locFull);
+    navigateWindow(windowId, app.defaultPath, undefined, { replace: true });
+  }, [isForeignRoute, foreignOwner, location.pathname, location.search, location.hash, app.defaultPath, openApp, navigateWindow, windowId]);
 
-  // MemoryRouter -> Store sync (internal module navigate() calls)
-  useEffect(() => {
-    const locFull = `${location.pathname}${location.search}${location.hash}`;
-    if (!locFull || locFull === currentPath) {
-      lastSyncedStorePath.current = currentPath;
-      return;
-    }
-
-    // Full-screen routes outside OS window
-    if (
-      location.pathname === '/login' ||
-      location.pathname.startsWith('/files/document') ||
-      location.pathname.startsWith('/document/') ||
-      location.pathname.startsWith('/share/')
-    ) {
-      onOuterNavigate(locFull);
-      return;
-    }
-
-    const ownerApp = findOsAppForPath(location.pathname, availableApps);
-    if (ownerApp && ownerApp.id !== app.id) {
-      // Cross-app navigation: open target app window and restore this window to a safe in-app route
-      // (prevents infinite reopen loops if currentPath itself redirects to another app)
-      const safeFallback =
-        findOsAppForPath(currentPath.split('?')[0], availableApps)?.id === app.id && currentPath !== locFull
-          ? currentPath
-          : app.defaultPath;
-      openApp(ownerApp, locFull);
-      lastSyncedStorePath.current = safeFallback;
-      navigateWindow(windowId, safeFallback);
-      navigate(safeFallback, { replace: true });
-      return;
-    }
-
-    lastSyncedStorePath.current = locFull;
-    navigateWindow(windowId, locFull);
-  }, [
-    location.pathname,
-    location.search,
-    location.hash,
-    currentPath,
-    app.id,
-    availableApps,
-    navigate,
-    navigateWindow,
-    onOuterNavigate,
-    openApp,
-    windowId,
-  ]);
+  if (isForeignRoute) {
+    return null;
+  }
 
   if (app.customChrome === 'files') {
     return <>{filesRenderer || <OsFilesApp />}</>;
@@ -221,22 +197,90 @@ export const WindowRouterHost: React.FC<WindowRouterHostProps> = ({
   filesRenderer,
   settingsRenderer,
 }) => {
+  const navigateWindow = useOsStore((s) => s.navigateWindow);
+  const openApp = useOsStore((s) => s.openApp);
+  const goBackWindow = useOsStore((s) => s.goBackWindow);
+  const goForwardWindow = useOsStore((s) => s.goForwardWindow);
+
+  const effectivePath = currentPath || app.defaultPath;
+  const parsedPath = useMemo(() => parsePath(effectivePath), [effectivePath]);
+  const navSeqRef = useRef(0);
+  const locStateRef = useRef<{ path: string; state: unknown; key: string }>({
+    path: effectivePath,
+    state: null,
+    key: 'win-init',
+  });
+  const navTypeRef = useRef<NavigationType>(NavigationType.Pop);
+
+  const currentLocation = useMemo(() => ({
+    pathname: parsedPath.pathname || '/',
+    search: parsedPath.search || '',
+    hash: parsedPath.hash || '',
+    state: locStateRef.current.path === effectivePath ? locStateRef.current.state : null,
+    key: locStateRef.current.path === effectivePath ? locStateRef.current.key : `${windowId}:${effectivePath}`,
+  }), [parsedPath.pathname, parsedPath.search, parsedPath.hash, effectivePath, windowId]);
+
+  const currentBasePathname = currentLocation.pathname;
+
+  const windowNavigator = useMemo<Navigator>(() => {
+    const handleNavigate = (to: To, replace: boolean, state?: unknown) => {
+      const target = normalizeTo(to, currentBasePathname);
+      if (isOuterFullscreenPath(target.pathname)) {
+        onOuterNavigate(target.full);
+        return;
+      }
+      const ownerApp = findOsAppForPath(target.pathname, availableApps);
+      if (ownerApp && ownerApp.id !== app.id) {
+        // Intercept BEFORE changing current window location -> zero flash/render in wrong window
+        openApp(ownerApp, target.full);
+        return;
+      }
+      navTypeRef.current = replace ? NavigationType.Replace : NavigationType.Push;
+      navSeqRef.current += 1;
+      locStateRef.current = {
+        path: target.full,
+        state: state ?? null,
+        key: `${windowId}:${navSeqRef.current}`,
+      };
+      navigateWindow(windowId, target.full, undefined, { replace });
+    };
+
+    return {
+      createHref: (to: To) => normalizeTo(to, currentBasePathname).full,
+      push: (to: To, state?: unknown) => handleNavigate(to, false, state),
+      replace: (to: To, state?: unknown) => handleNavigate(to, true, state),
+      go: (delta: number) => {
+        navTypeRef.current = NavigationType.Pop;
+        if (delta < 0) goBackWindow(windowId);
+        else if (delta > 0) goForwardWindow(windowId);
+      },
+      encodeLocation: (to: To) => {
+        const norm = normalizeTo(to, currentBasePathname);
+        return { pathname: norm.pathname, search: norm.search, hash: norm.hash };
+      },
+    };
+  }, [currentBasePathname, availableApps, app.id, windowId, onOuterNavigate, openApp, navigateWindow, goBackWindow, goForwardWindow]);
+
   return (
     <WindowErrorBoundary>
       <UNSAFE_LocationContext.Provider value={null as any}>
         <UNSAFE_NavigationContext.Provider value={null as any}>
           <UNSAFE_RouteContext.Provider value={{ outlet: null, matches: [], isDataRoute: false }}>
-            <MemoryRouter initialEntries={[currentPath || app.defaultPath]}>
-              <WindowLocationBridge
+            <Router
+              location={currentLocation}
+              navigationType={navTypeRef.current}
+              navigator={windowNavigator}
+            >
+              <WindowLocationContent
                 windowId={windowId}
                 app={app}
-                currentPath={currentPath}
+                currentPath={effectivePath}
                 availableApps={availableApps}
                 onOuterNavigate={onOuterNavigate}
                 filesRenderer={filesRenderer}
                 settingsRenderer={settingsRenderer}
               />
-            </MemoryRouter>
+            </Router>
           </UNSAFE_RouteContext.Provider>
         </UNSAFE_NavigationContext.Provider>
       </UNSAFE_LocationContext.Provider>

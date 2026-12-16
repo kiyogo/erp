@@ -15,6 +15,7 @@ import {
 import { Button, DatePicker, Input, Modal, Select, Tag, message } from '../custom-ui';
 import { alertsApi, type ContextualAlertRecord, type ContextualAlertSummary } from '../api/endpoints';
 import { AlertQuickResolveModal } from './AlertQuickResolveModal';
+import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from './InlineBankCashSyncModal';
 import { useDomainEventInvalidation } from '../services/domainEvents';
 import { KTable } from './KTable';
 
@@ -269,6 +270,10 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   const [centerStatus, setCenterStatus] = useState('open');
   const [centerGrouped, setCenterGrouped] = useState<'grouped' | 'detailed'>('grouped');
   const [quickResolveTarget, setQuickResolveTarget] = useState<ContextualAlertRecord | null>(null);
+  const [bankSyncState, setBankSyncState] = useState<{ open: boolean; transferType: 'all' | 'in' | 'out'; bankAccountId?: string }>({
+    open: false,
+    transferType: 'in',
+  });
   const [exceptionTarget, setExceptionTarget] = useState<ContextualAlertRecord | null>(null);
   const [exceptionReason, setExceptionReason] = useState('');
   const [exceptionExpiry, setExceptionExpiry] = useState('');
@@ -354,6 +359,16 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
       const route = typeof al.actionPayload?.route === 'string' && al.actionPayload.route.trim()
         ? al.actionPayload.route.trim()
         : '/admin/finance/cash/transactions?openBankSync=1&transferType=in';
+      const syncPreset = parseBankSyncPresetFromRoute(route);
+      if (syncPreset || al.alertCode === 'BANK_INFLOW_UNCLASSIFIED') {
+        setCenterOpen(false);
+        setBankSyncState({
+          open: true,
+          transferType: syncPreset?.transferType || 'in',
+          bankAccountId: syncPreset?.bankAccountId,
+        });
+        return;
+      }
       setCenterOpen(false);
       navigate(route);
       return;
@@ -734,6 +749,18 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         alert={quickResolveTarget}
         onClose={() => setQuickResolveTarget(null)}
         onResolved={() => void loadAlerts(false)}
+      />
+
+      <InlineBankCashSyncModal
+        open={bankSyncState.open}
+        transferType={bankSyncState.transferType}
+        bankAccountId={bankSyncState.bankAccountId}
+        onClose={() => setBankSyncState((prev) => ({ ...prev, open: false }))}
+        onPosted={() => void loadAlerts(false)}
+        onOpenSettings={(tab) => {
+          setBankSyncState((prev) => ({ ...prev, open: false }));
+          navigate(tab ? `/admin/finance/cash/settings?tab=${tab}` : '/admin/finance/cash/settings');
+        }}
       />
     </div>
   );

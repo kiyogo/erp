@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { DepartmentSelect, PartnerNameField, PositionSelect } from '../finance/FinanceMasterSelects';
@@ -489,17 +489,6 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
   };
 
   useEffect(() => {
-    const sp = new URLSearchParams(location.search || '');
-    if (sp.get('openCreate') === '1') {
-      handleOpenCreateModal();
-      sp.delete('openCreate');
-      const nextSearch = sp.toString();
-      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search]);
-
-  useEffect(() => {
     const contact = (location.state as any)?.crmContactDraft;
     if (!contact || laborOnly) return;
     handleOpenUploadModal();
@@ -559,7 +548,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     setModalOpen(true);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const sp = new URLSearchParams(location.search || '');
     if (sp.get('openCreate') === '1') {
       handleOpenCreateModal();
@@ -607,17 +596,6 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     });
     setModalOpen(true);
   };
-
-  useEffect(() => {
-    const sp = new URLSearchParams(location.search || '');
-    if (sp.get('openCreate') === '1') {
-      handleOpenCreateModal();
-      sp.delete('openCreate');
-      const nextSearch = sp.toString();
-      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search]);
 
   const handleSelectEmployee = async (emp: EnterpriseEmployee) => {
     if (!emp?.id) {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   PlusOutlined,
@@ -23,7 +23,7 @@ import {
 } from '@ant-design/icons';
 import { BankLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
-import { useDomainEventInvalidation } from '../../services/domainEvents';
+import { useDomainEventInvalidation, emitLocalDomainInvalidation } from '../../services/domainEvents';
 import { KTable } from '../../components/KTable';
 import { ColumnConfigModal, useTableColumnConfig } from '../../components/common/ColumnConfigModal';
 import { PrintPreviewModal, type PrintPreviewDocument } from '../../components/common/PrintPreviewModal';
@@ -183,40 +183,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<EnterpriseCashTransaction | null>(null);
   const [tx360, setTx360] = useState<{ glEntries: any[]; linkedDocs: any[]; loading: boolean }>({ glEntries: [], linkedDocs: [], loading: false });
-  const [autoSyncOpen, setAutoSyncOpen] = useState(false);
-  const [autoSyncLoading, setAutoSyncLoading] = useState(false);
-  const [autoSyncSubmitting, setAutoSyncSubmitting] = useState(false);
-  const [bankSyncSummaries, setBankSyncSummaries] = useState<TaxHubBankCashSummaryItem[]>([]);
-  const [selectedSyncBankId, setSelectedSyncBankId] = useState<string>('');
-  const [autoPostMode, setAutoPostMode] = useState<'auto' | 'manual'>('auto');
-  const [batchFilters, setBatchFilters] = useState<BankCashBatchFilterState>(DEFAULT_BANK_CASH_BATCH_FILTER);
-  const [batchVoucherStatus, setBatchVoucherStatus] = useState<'auto' | 'Đã hoàn thành' | 'Chờ duyệt'>('auto');
-  const [batchDepartment, setBatchDepartment] = useState('');
-  const [batchStaffEmployeeId, setBatchStaffEmployeeId] = useState('');
-  const [autoSyncPreview, setAutoSyncPreview] = useState<TaxHubUnpostedBankCashItem[]>([]);
-  const autoSyncInitialMapRef = useRef<Map<string, TaxHubUnpostedBankCashItem>>(new Map());
-  const autoSyncEditedMapRef = useRef<Map<string, TaxHubUnpostedBankCashItem>>(new Map());
-  const selectedBatchRowMapRef = useRef<Map<string, TaxHubUnpostedBankCashItem>>(new Map());
-  const autoSyncRequestIdRef = useRef(0);
-  const [batchTotalFiltered, setBatchTotalFiltered] = useState(0);
-  const [batchTotalUnfiltered, setBatchTotalUnfiltered] = useState(0);
-  const [batchServerCategories, setBatchServerCategories] = useState<string[]>([]);
-  const [batchFilteredSummary, setBatchFilteredSummary] = useState<{ totalInVnd: number; totalOutVnd: number }>({ totalInVnd: 0, totalOutVnd: 0 });
-  const [autoSyncAccountingCtx, setAutoSyncAccountingCtx] = useState<TaxHubUnpostedBankPreviewResponse['accountingContext'] | null>(null);
-  const [autoSyncBankInfo, setAutoSyncBankInfo] = useState<TaxHubUnpostedBankPreviewResponse['bankAccount'] | null>(null);
-  const [autoSyncAutomationSummary, setAutoSyncAutomationSummary] = useState<TaxHubUnpostedBankPreviewResponse['automationSummary'] | null>(null);
-  const [reconcilingWebInModal, setReconcilingWebInModal] = useState(false);
-  const batchTableSectionRef = useRef<HTMLDivElement>(null);
-  const [selectedBatchKeys, setSelectedBatchKeys] = useState<string[]>([]);
-  const [batchPage, setBatchPage] = useState(1);
-  const [batchPageSize, setBatchPageSize] = useState(20);
-  const [bulkCategory, setBulkCategory] = useState('');
-  const [bulkCounterAccount, setBulkCounterAccount] = useState('');
-  const [bulkRecipient, setBulkRecipient] = useState('');
-  const [bulkDescription, setBulkDescription] = useState('');
-  const [bulkBusiness, setBulkBusiness] = useState('');
-  const [bulkShopId, setBulkShopId] = useState('');
-  const [bulkShopMeta, setBulkShopMeta] = useState<{ code: string; name: string } | null>(null);
+  const [autoSyncState, setAutoSyncState] = useState<{
+    open: boolean;
+    transferType: 'all' | 'in' | 'out';
+    bankAccountId?: string;
+  }>({ open: false, transferType: 'all' });
 
   useEffect(() => {
     if (!drawerOpen || !selectedTransaction) return;
@@ -295,28 +266,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     }
   };
 
-  const loadBankSyncSummary = async (preferredBankId?: string) => {
-    setAutoSyncLoading(true);
-    try {
-      const { data: res } = await taxHubApi.getBankCashSyncSummary(preferredBankId || selectedSyncBankId || undefined);
-      const list = Array.isArray(res?.bankAccounts) ? res.bankAccounts : [];
-      setBankSyncSummaries(list);
-      const nextId = (preferredBankId && list.some((b) => b.id === preferredBankId) ? preferredBankId : '')
-        || (selectedSyncBankId && list.some((b) => b.id === selectedSyncBankId) ? selectedSyncBankId : '')
-        || list[0]?.id
-        || '';
-      if (nextId) setSelectedSyncBankId(nextId);
-      setAutoPostMode(res?.autoPostCashTransactions ? 'auto' : 'manual');
-    } catch {
-      setBankSyncSummaries([]);
-    } finally {
-      setAutoSyncLoading(false);
-    }
-  };
-
   useEffect(() => {
     void loadCategories();
-    void loadBankSyncSummary();
     void financePaymentAccountsApi.getAccounts().then(response => {
       if (!Array.isArray(response.data?.accounts)) throw new Error('Dữ liệu tài khoản không hợp lệ.');
       setCashAccounts(response.data.accounts);
@@ -919,239 +870,20 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     });
   };
 
-  const totalUnpostedBankTx = bankSyncSummaries.reduce((sum, item) => sum + Number(item.unpostedCount || 0), 0);
-  const selectedSyncBank = bankSyncSummaries.find((b) => b.id === selectedSyncBankId) || bankSyncSummaries[0] || null;
-
-  const evaluateBatchRowLaw = (
-    item: TaxHubUnpostedBankCashItem,
-    ctx: TaxHubUnpostedBankPreviewResponse['accountingContext'] | null = autoSyncAccountingCtx,
-  ): { ok: boolean; errors: string[] } => {
-    const errors: string[] = [];
-    const regime = ctx?.regime || 'TT99';
-    const validSet = new Set((ctx?.validPostingOptions || []).map((o) => o.code.toUpperCase()));
-    const cashPrefix = regime === 'TT132' ? '1112' : '112';
-    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-    if (!item.date || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) errors.push('Ngày hạch toán phải đúng định dạng.');
-    else if (item.date > todayStr) errors.push('Ngày hạch toán không được ở tương lai.');
-    if (!String(item.category || '').trim()) errors.push('Thiếu loại phiếu thu chi.');
-    if (!String(item.recipientOrPayer || '').trim()) errors.push('Thiếu đối tượng nộp hoặc nhận.');
-    if (!String(item.description || '').trim()) errors.push('Thiếu diễn giải hạch toán.');
-    const debit = String(item.debitAccount || '').replace(/^TK\s*/i, '').trim().toUpperCase();
-    const credit = String(item.creditAccount || '').replace(/^TK\s*/i, '').trim().toUpperCase();
-    if (!/^\d{3,6}$/.test(debit) || !/^\d{3,6}$/.test(credit)) {
-      errors.push('TK Nợ và TK Có phải là mã tài khoản hợp lệ.');
-    } else {
-      if (debit === credit) errors.push('TK Nợ và TK Có không được trùng nhau.');
-      if (validSet.size > 0) {
-        if (!validSet.has(debit)) errors.push(`TK Nợ ${debit} không thuộc tài khoản chi tiết ${regime}.`);
-        if (!validSet.has(credit)) errors.push(`TK Có ${credit} không thuộc tài khoản chi tiết ${regime}.`);
-      }
-      if (item.voucherType === 'Thu' && !debit.startsWith(cashPrefix)) {
-        errors.push(`Phiếu Thu bắt buộc hạch toán TK Nợ nhóm ${cashPrefix}.`);
-      }
-      if (item.voucherType === 'Chi' && !credit.startsWith(cashPrefix)) {
-        errors.push(`Phiếu Chi bắt buộc hạch toán TK Có nhóm ${cashPrefix}.`);
-      }
-    }
-    return { ok: errors.length === 0, errors };
-  };
-
-  const updateBatchFilter = <K extends keyof BankCashBatchFilterState>(
-    key: K,
-    value: BankCashBatchFilterState[K],
-  ) => {
-    setBatchFilters((prev) => ({ ...prev, [key]: value }));
-    setBatchPage(1);
-  };
-
-  const resetAllBatchFilters = () => {
-    setBatchFilters(DEFAULT_BANK_CASH_BATCH_FILTER);
-    setBatchPage(1);
-  };
-
-  const selectedBatchKeySet = useMemo(() => new Set(selectedBatchKeys), [selectedBatchKeys]);
-
-  const displayedBatchRows = useMemo(() => {
-    if (batchFilters.onlySelected) {
-      const selectedList = selectedBatchKeys
-        .map((id) => autoSyncEditedMapRef.current.get(id) || selectedBatchRowMapRef.current.get(id) || autoSyncPreview.find((r) => r.bankTxId === id))
-        .filter((r): r is TaxHubUnpostedBankCashItem => Boolean(r));
-      const filteredSel = filterAndSortBankCashBatch(selectedList, batchFilters, selectedBatchKeySet);
-      const start = (batchPage - 1) * batchPageSize;
-      return filteredSel.slice(start, start + batchPageSize);
-    }
-    return autoSyncPreview;
-  }, [autoSyncPreview, batchFilters, selectedBatchKeys, selectedBatchKeySet, batchPage, batchPageSize]);
-
-  const activeBatchFilterCount = useMemo(
-    () => countActiveBatchFilters(batchFilters),
-    [batchFilters],
-  );
-
-  const buildPreviewParamsFromFilters = (
-    targetBankId: string,
-    filters: BankCashBatchFilterState,
-    page: number,
-    limit: number,
-    syncGatewayFirst = false,
-  ) => {
-    const minAmt = parseNumericFilterInput(filters.minAmount);
-    const maxAmt = parseNumericFilterInput(filters.maxAmount);
-    return {
-      bankAccountId: targetBankId || undefined,
-      syncGatewayFirst,
-      page,
-      limit,
-      transferType: filters.transferType !== 'all' ? filters.transferType : undefined,
-      dateFrom: filters.dateFrom || undefined,
-      dateTo: filters.dateTo || undefined,
-      contentQuery: filters.contentQuery.trim() || undefined,
-      contentMode: filters.contentMode !== 'include' ? filters.contentMode : undefined,
-      counterpartyQuery: filters.counterpartyQuery.trim() || undefined,
-      minAmount: minAmt !== null ? minAmt : undefined,
-      maxAmount: maxAmt !== null ? maxAmt : undefined,
-      invoiceFilter: filters.invoiceFilter !== 'all' ? filters.invoiceFilter : undefined,
-      legalFilter: filters.legalFilter !== 'all' ? filters.legalFilter : undefined,
-      sourceFilter: filters.sourceFilter && filters.sourceFilter !== 'all' ? filters.sourceFilter : undefined,
-      categoryFilter: filters.categoryFilter.trim() || undefined,
-      shopId: filters.shopFilter || undefined,
-      sortBy: filters.sortBy || 'date_desc',
-    };
-  };
-
-  const loadAutoSyncPreview = async (options?: {
-    bankId?: string;
-    syncGatewayFirst?: boolean;
-    page?: number;
-    pageSize?: number;
-    filters?: BankCashBatchFilterState;
-    resetSelection?: boolean;
-  }) => {
-    const requestId = ++autoSyncRequestIdRef.current;
-    setAutoSyncLoading(true);
-    try {
-      const targetBankId = options?.bankId !== undefined ? options.bankId : selectedSyncBankId;
-      const targetFilters = options?.filters ?? batchFilters;
-      const targetPage = options?.page ?? batchPage;
-      const targetSize = options?.pageSize ?? batchPageSize;
-
-      const { data: res } = await taxHubApi.getUnpostedBankPreview(
-        buildPreviewParamsFromFilters(targetBankId, targetFilters, targetPage, targetSize, Boolean(options?.syncGatewayFirst)),
-      );
-      if (requestId !== autoSyncRequestIdRef.current) return 0;
-
-      if (res.gatewaySync?.error) {
-        message.warning(`Chưa lấy thêm sao kê từ API ngân hàng: ${res.gatewaySync.error}`);
-      } else if (options?.syncGatewayFirst && res.gatewaySync) {
-        message.success(`Đã lấy ${res.gatewaySync.fetched || 0} giao dịch từ ngân hàng (thêm mới ${res.gatewaySync.imported || 0}).`);
-      }
-
-      if (options?.resetSelection) {
-        autoSyncInitialMapRef.current = new Map();
-        autoSyncEditedMapRef.current = new Map();
-        selectedBatchRowMapRef.current = new Map();
-        setSelectedBatchKeys([]);
-      }
-
-      const rawRows = Array.isArray(res.items) ? res.items : [];
-      const mergedRows = rawRows.map((r) => {
-        if (!autoSyncInitialMapRef.current.has(r.bankTxId)) {
-          autoSyncInitialMapRef.current.set(r.bankTxId, { ...r });
-        }
-        const edited = autoSyncEditedMapRef.current.get(r.bankTxId);
-        return edited ? { ...edited } : r;
-      });
-
-      setAutoSyncBankInfo(res.bankAccount || null);
-      setAutoSyncAccountingCtx(res.accountingContext || null);
-      setAutoSyncAutomationSummary(res.automationSummary || null);
-      setAutoSyncPreview(mergedRows);
-      setBatchTotalFiltered(Number(res.pagination?.total ?? res.totalUnposted ?? mergedRows.length));
-      setBatchTotalUnfiltered(Number(res.totalUnfiltered ?? res.totalUnposted ?? mergedRows.length));
-      setBatchServerCategories(Array.isArray(res.availableCategories) ? res.availableCategories : []);
-      setBatchFilteredSummary({
-        totalInVnd: Number(res.summary?.totalInVnd ?? 0),
-        totalOutVnd: Number(res.summary?.totalOutVnd ?? 0),
-      });
-      setBatchPage(Number(res.pagination?.page || targetPage));
-      setBatchPageSize(Number(res.pagination?.pageSize || targetSize));
-      return Number(res.totalUnfiltered ?? res.totalUnposted ?? mergedRows.length);
-    } catch (error: any) {
-      if (requestId !== autoSyncRequestIdRef.current) return 0;
-      setAutoSyncPreview([]);
-      setBatchTotalFiltered(0);
-      setBatchTotalUnfiltered(0);
-      message.error(error?.response?.data?.message || 'Không tải được bảng kê thu chi ngân hàng.');
-      return 0;
-    } finally {
-      if (requestId === autoSyncRequestIdRef.current) {
-        setAutoSyncLoading(false);
-      }
-    }
-  };
-
-  useEffect(() => {
-    if (!autoSyncOpen || batchFilters.onlySelected) return;
-    const isTextFilter = Boolean(batchFilters.contentQuery || batchFilters.counterpartyQuery || batchFilters.minAmount || batchFilters.maxAmount);
-    const timer = setTimeout(() => {
-      void loadAutoSyncPreview({ page: 1, pageSize: batchPageSize, filters: batchFilters });
-    }, isTextFilter ? 280 : 0);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    batchFilters.transferType,
-    batchFilters.dateFrom,
-    batchFilters.dateTo,
-    batchFilters.contentQuery,
-    batchFilters.contentMode,
-    batchFilters.counterpartyQuery,
-    batchFilters.minAmount,
-    batchFilters.maxAmount,
-    batchFilters.invoiceFilter,
-    batchFilters.legalFilter,
-    batchFilters.sourceFilter,
-    batchFilters.categoryFilter,
-    batchFilters.shopFilter,
-    batchFilters.sortBy,
-    batchFilters.onlySelected,
-  ]);
-
-  const handleApplyBatchSearch = async () => {
-    setBatchPage(1);
-    if (!batchFilters.onlySelected) {
-      await loadAutoSyncPreview({ page: 1, pageSize: batchPageSize, filters: batchFilters });
-    }
-    batchTableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  };
-
-  const openAutoSyncDialog = async (preset?: { transferType?: 'all' | 'in' | 'out'; bankAccountId?: string }) => {
-    const initialFilters: BankCashBatchFilterState = {
-      ...DEFAULT_BANK_CASH_BATCH_FILTER,
-      ...(preset?.transferType ? { transferType: preset.transferType } : {}),
-    };
-    setAutoSyncOpen(true);
-    setBatchFilters(initialFilters);
-    setSelectedBatchKeys([]);
-    autoSyncInitialMapRef.current = new Map();
-    autoSyncEditedMapRef.current = new Map();
-    selectedBatchRowMapRef.current = new Map();
-    setBatchPage(1);
-    await loadBankSyncSummary();
-    await loadAutoSyncPreview({
-      bankId: preset?.bankAccountId || selectedSyncBankId || bankSyncSummaries[0]?.id || undefined,
-      page: 1,
-      pageSize: batchPageSize,
-      filters: initialFilters,
-      resetSelection: true,
+  const openAutoSyncDialog = (preset?: { transferType?: 'all' | 'in' | 'out'; bankAccountId?: string }) => {
+    setAutoSyncState({
+      open: true,
+      transferType: preset?.transferType || 'all',
+      bankAccountId: preset?.bankAccountId,
     });
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const sp = new URLSearchParams(location.search || '');
     if (sp.get('openBankSync') === '1') {
       const tType = sp.get('transferType');
       const bankId = sp.get('bankAccountId') || undefined;
-      void openAutoSyncDialog({
+      openAutoSyncDialog({
         transferType: tType === 'in' || tType === 'out' ? tType : 'all',
         bankAccountId: bankId,
       });
@@ -1168,271 +900,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search]);
-
-  const updateBatchPreviewRow = (bankTxId: string, patch: Partial<TaxHubUnpostedBankCashItem>) => {
-    setAutoSyncPreview((prev) => prev.map((row) => {
-      if (row.bankTxId !== bankTxId) return row;
-      const updated = { ...row, ...patch };
-      const check = evaluateBatchRowLaw(updated);
-      const finalRow = { ...updated, legalOk: check.ok, legalErrors: check.errors };
-      autoSyncEditedMapRef.current.set(bankTxId, finalRow);
-      if (selectedBatchRowMapRef.current.has(bankTxId)) {
-        selectedBatchRowMapRef.current.set(bankTxId, finalRow);
-      }
-      return finalRow;
-    }));
-  };
-
-  const applyBulkMappingToSelected = () => {
-    const keySet = new Set(selectedBatchKeys);
-    if (!keySet.size) {
-      message.warning('Hãy tích chọn ít nhất 1 dòng trong bảng để gán nhanh.');
-      return;
-    }
-    if (
-      !bulkCategory.trim()
-      && !bulkCounterAccount.trim()
-      && !bulkRecipient.trim()
-      && !bulkDescription.trim()
-      && !bulkBusiness.trim()
-      && !bulkShopId
-    ) {
-      message.warning('Hãy nhập hoặc chọn ít nhất 1 thông tin cần gán nhanh.');
-      return;
-    }
-    const regime = autoSyncAccountingCtx?.regime || 'TT99';
-    const cashPrefix = regime === 'TT132' ? '1112' : '112';
-    const transformRow = (row: TaxHubUnpostedBankCashItem) => {
-      const next = { ...row };
-      if (bulkCategory.trim()) next.category = bulkCategory.trim();
-      if (bulkShopId) {
-        next.shopId = bulkShopId;
-        next.shopCode = bulkShopMeta?.code || next.shopCode || '';
-        next.shopName = bulkShopMeta?.name || next.shopName || '';
-      }
-      if (bulkRecipient.trim()) {
-        next.recipientOrPayer = bulkRecipient.trim();
-        next.payerName = bulkRecipient.trim();
-      }
-      if (bulkDescription.trim()) {
-        next.description = renderQuickDescriptionTemplate(bulkDescription, next);
-      }
-      if (bulkBusiness.trim()) next.business = bulkBusiness.trim();
-      if (bulkCounterAccount.trim()) {
-        const cleanAcc = bulkCounterAccount.trim().toUpperCase();
-        if (next.voucherType === 'Thu') next.creditAccount = cleanAcc;
-        else next.debitAccount = cleanAcc;
-        if (next.voucherType === 'Thu' && !next.debitAccount.startsWith(cashPrefix)) {
-          next.debitAccount = autoSyncBankInfo?.ledgerAccountCode || (regime === 'TT132' ? '1112' : '1121');
-        }
-        if (next.voucherType === 'Chi' && !next.creditAccount.startsWith(cashPrefix)) {
-          next.creditAccount = autoSyncBankInfo?.ledgerAccountCode || (regime === 'TT132' ? '1112' : '1121');
-        }
-      }
-      const check = evaluateBatchRowLaw(next);
-      return { ...next, legalOk: check.ok, legalErrors: check.errors };
-    };
-
-    for (const id of keySet) {
-      const existing = autoSyncEditedMapRef.current.get(id) || selectedBatchRowMapRef.current.get(id) || autoSyncPreview.find((r) => r.bankTxId === id);
-      if (existing) {
-        const mapped = transformRow(existing);
-        autoSyncEditedMapRef.current.set(id, mapped);
-        selectedBatchRowMapRef.current.set(id, mapped);
-      }
-    }
-    setAutoSyncPreview((prev) => prev.map((row) => (keySet.has(row.bankTxId) ? (autoSyncEditedMapRef.current.get(row.bankTxId) || row) : row)));
-    message.success(`Đã áp dụng gán nhanh cho ${(Number(keySet.size) || 0).toLocaleString('vi-VN')} dòng đã chọn.`);
-  };
-
-  const resetSelectedBatchRowsToDefault = () => {
-    const keySet = new Set(selectedBatchKeys);
-    if (!keySet.size) {
-      message.warning('Hãy tích chọn ít nhất 1 dòng cần khôi phục mặc định.');
-      return;
-    }
-    const initialMap = autoSyncInitialMapRef.current;
-    for (const id of keySet) {
-      autoSyncEditedMapRef.current.delete(id);
-      const original = initialMap.get(id);
-      if (original && selectedBatchRowMapRef.current.has(id)) {
-        selectedBatchRowMapRef.current.set(id, { ...original });
-      }
-    }
-    setAutoSyncPreview((prev) => prev.map((row) => {
-      if (!keySet.has(row.bankTxId)) return row;
-      const original = initialMap.get(row.bankTxId);
-      return original ? { ...original } : row;
-    }));
-    message.success(`Đã khôi phục gợi ý hạch toán mặc định cho ${(Number(keySet.size) || 0).toLocaleString('vi-VN')} dòng.`);
-  };
-
-  const handleExportBatchExcel = async () => {
-    let targetRows: TaxHubUnpostedBankCashItem[] = [];
-    if (selectedBatchKeys.length > 0) {
-      targetRows = selectedBatchKeys
-        .map((id) => autoSyncEditedMapRef.current.get(id) || selectedBatchRowMapRef.current.get(id) || autoSyncPreview.find((r) => r.bankTxId === id))
-        .filter((r): r is TaxHubUnpostedBankCashItem => Boolean(r));
-    } else if (batchTotalFiltered <= autoSyncPreview.length) {
-      targetRows = autoSyncPreview;
-    } else {
-      try {
-        const { data: res } = await taxHubApi.getUnpostedBankPreview(
-          buildPreviewParamsFromFilters(selectedSyncBankId, batchFilters, 1, Math.min(10000, Math.max(batchTotalFiltered, 100))),
-        );
-        targetRows = (res.items || []).map((r) => autoSyncEditedMapRef.current.get(r.bankTxId) || r);
-      } catch {
-        targetRows = autoSyncPreview;
-      }
-    }
-    if (!targetRows.length) {
-      message.warning('Không có dòng thu chi ngân hàng nào để xuất tệp.');
-      return;
-    }
-    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-    const headers = [
-      'STT',
-      'Mã giao dịch ngân hàng',
-      'Loại phiếu',
-      'Loại giao dịch',
-      'Ngày hạch toán',
-      'Ngày chứng từ',
-      'Đối tượng nộp nhận',
-      'Loại phiếu thu chi',
-      'Diễn giải hạch toán',
-      'Nội dung chuyển tiền gốc',
-      'TK Nợ',
-      'TK Có',
-      'Số tiền (VND)',
-      'Nguồn thu',
-      'Nghiệp vụ',
-      'Chứng từ gốc',
-      'Hóa đơn liên kết',
-      'Tài khoản ngân hàng',
-      'Tình trạng hợp lệ',
-    ];
-    const rows = targetRows.map((item, idx) => [
-      idx + 1,
-      item.reference || item.paymentCode || item.referenceCode || item.bankTxId,
-      item.voucherType === 'Thu' ? 'Phiếu Thu NH' : 'Phiếu Chi NH',
-      item.voucherType,
-      item.date,
-      item.voucherDate || item.date,
-      item.recipientOrPayer,
-      item.category,
-      item.description,
-      item.content || '',
-      item.debitAccount,
-      item.creditAccount,
-      Number(item.amount || 0),
-      item.shopCode ? `${item.shopCode} - ${item.shopName || ''}` : (item.shopName || item.shopId || ''),
-      item.business,
-      item.sourceDocument,
-      item.invoiceNumber ? `${item.invoiceNumber} (${item.invoiceRef})` : '',
-      item.bankAccountName,
-      item.legalOk ? 'Hợp lệ' : item.legalErrors.join('; '),
-    ]);
-    downloadFile(`Thu_chi_ngan_hang_${todayStr}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
-    message.success(`Đã xuất nhanh ${(Number(targetRows.length) || 0).toLocaleString('vi-VN')} dòng thu chi ra tệp Excel.`);
-  };
-
-  const handleSaveAutoPostPreference = async () => {
-    setAutoSyncSubmitting(true);
-    try {
-      const autoVal = autoPostMode === 'auto';
-      if (selectedSyncBank?.provider === 'pay2s') {
-        await taxHubApi.savePay2SConfig({ autoPostCashTransactions: autoVal });
-      } else if (selectedSyncBank?.provider === 'sepay') {
-        await taxHubApi.saveSePayConfig({ autoPostCashTransactions: autoVal });
-      } else {
-        await Promise.all([
-          taxHubApi.saveSePayConfig({ autoPostCashTransactions: autoVal }),
-          taxHubApi.savePay2SConfig({ autoPostCashTransactions: autoVal }),
-        ]);
-      }
-      message.success(autoVal ? 'Đã bật tự động ghi thu chi khi ngân hàng có giao dịch mới.' : 'Đã chuyển sang chế độ ghi thu chi thủ công.');
-      await loadBankSyncSummary(selectedSyncBankId);
-      if (getDialogAutoCloseEnabled()) {
-        setAutoSyncOpen(false);
-      }
-    } catch (error: any) {
-      message.error(error?.response?.data?.message || 'Không lưu được cấu hình thu chi tự động.');
-    } finally {
-      setAutoSyncSubmitting(false);
-    }
-  };
-
-  const handleSyncBankToCashNow = async () => {
-    if (!selectedSyncBankId) {
-      message.warning('Hãy chọn tài khoản ngân hàng cần đồng bộ.');
-      return;
-    }
-    const chosenItems = selectedBatchKeys
-      .map((id) => autoSyncEditedMapRef.current.get(id) || selectedBatchRowMapRef.current.get(id) || autoSyncPreview.find((item) => item.bankTxId === id))
-      .filter((item): item is TaxHubUnpostedBankCashItem => Boolean(item));
-    if (!chosenItems.length) {
-      message.warning('Hãy chọn ít nhất 1 dòng thu chi trong bảng để ghi sổ.');
-      return;
-    }
-    const invalidChosen = chosenItems.filter((item) => !item.legalOk);
-    if (invalidChosen.length > 0) {
-      message.error(`Có ${invalidChosen.length} dòng thiếu hoặc sai thông tin hạch toán (${invalidChosen[0].legalErrors[0] || 'Kiểm tra lại TK Nợ/Có'}).`);
-      return;
-    }
-
-    const staffEmp = batchStaffEmployeeId ? employees.find((e) => e.id === batchStaffEmployeeId) : undefined;
-    const staffCode = staffEmp ? (staffEmp.employeeCode || staffEmp.code || '') : '';
-    const enrichedItems = chosenItems.map((item) => ({
-      ...item,
-      department: batchDepartment || item.department || '',
-      staffEmployeeCode: staffCode || item.staffEmployeeCode || '',
-      status: batchVoucherStatus === 'auto' ? (item.status || 'Đã hoàn thành') : batchVoucherStatus,
-    }));
-
-    setAutoSyncSubmitting(true);
-    let totalPosted = 0;
-    let totalSkipped = 0;
-    try {
-      let totalDraftEInvoices = 0;
-      let totalSalesDocs = 0;
-      const chunkSize = 400;
-      for (let i = 0; i < enrichedItems.length; i += chunkSize) {
-        const chunk = enrichedItems.slice(i, i + chunkSize);
-        const { data: res } = await taxHubApi.postBankTransactionsToCash({
-          bankAccountId: selectedSyncBankId,
-          items: chunk,
-          defaultStatus: batchVoucherStatus === 'Chờ duyệt' ? 'Chờ duyệt' : 'Đã hoàn thành',
-          autoPostCashTransactions: autoPostMode === 'auto',
-        });
-        totalPosted += Number(res.postedCount || 0);
-        totalSkipped += Number(res.skippedCount || 0);
-        totalSalesDocs += Number((res as any).salesDocCreatedCount || 0);
-        totalDraftEInvoices += Number((res as any).draftEInvoiceCreatedCount || 0);
-      }
-      const syncParts: string[] = [];
-      if (totalSalesDocs > 0) syncParts.push(`${totalSalesDocs.toLocaleString('vi-VN')} đơn bán hàng`);
-      if (totalDraftEInvoices > 0) syncParts.push(`${totalDraftEInvoices.toLocaleString('vi-VN')} bản nháp hóa đơn`);
-      const draftNote = syncParts.length > 0 ? `, tự động tạo ${syncParts.join(' và ')}` : '';
-      message.success(`Đã ghi ${(Number(totalPosted) || 0).toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${draftNote}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
-      await Promise.all([
-        loadData(),
-        loadBankSyncSummary(selectedSyncBankId),
-        financePaymentAccountsApi.getAccounts().then(response => {
-          if (Array.isArray(response.data?.accounts)) setCashAccounts(response.data.accounts);
-        }).catch(() => {}),
-        dataService.refreshGenericData('finance_general_ledger').catch(() => {}),
-      ]);
-      if (getDialogAutoCloseEnabled()) {
-        setAutoSyncOpen(false);
-      } else {
-        await loadAutoSyncPreview({ bankId: selectedSyncBankId, page: 1, pageSize: batchPageSize, resetSelection: true });
-      }
-    } catch (error: any) {
-      message.error(error?.response?.data?.message || 'Đồng bộ thu chi từ ngân hàng thất bại.');
-    } finally {
-      setAutoSyncSubmitting(false);
-    }
-  };
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
@@ -2068,16 +1535,677 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         )}
       </Drawer>
 
+      <BankCashSyncModal
+        open={autoSyncState.open}
+        transferType={autoSyncState.transferType}
+        bankAccountId={autoSyncState.bankAccountId}
+        onClose={() => setAutoSyncState((prev) => ({ ...prev, open: false }))}
+        onPosted={async () => {
+          await loadData();
+          void financePaymentAccountsApi.getAccounts().then((response) => {
+            if (Array.isArray(response.data?.accounts)) setCashAccounts(response.data.accounts);
+          }).catch(() => {});
+          void dataService.refreshGenericData('finance_general_ledger').catch(() => {});
+        }}
+        onOpenSettings={(tab) => {
+          setAutoSyncState((prev) => ({ ...prev, open: false }));
+          navigate(tab ? `/admin/finance/cash/settings?tab=${tab}` : '/admin/finance/cash/settings');
+        }}
+      />
+    </div>
+  );
+};
+
+export interface BankCashSyncModalProps {
+  open: boolean;
+  onClose: () => void;
+  transferType?: 'all' | 'in' | 'out';
+  bankAccountId?: string;
+  onPosted?: () => void | Promise<void>;
+  onOpenSettings?: (tab?: string) => void;
+}
+
+export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
+  open,
+  onClose,
+  transferType = 'all',
+  bankAccountId,
+  onPosted,
+  onOpenSettings,
+}) => {
+  const navigate = useNavigate();
+  const [autoSyncLoading, setAutoSyncLoading] = useState(false);
+  const [autoSyncSubmitting, setAutoSyncSubmitting] = useState(false);
+  const [bankSyncSummaries, setBankSyncSummaries] = useState<TaxHubBankCashSummaryItem[]>([]);
+  const [selectedSyncBankId, setSelectedSyncBankId] = useState<string>('');
+  const [autoPostMode, setAutoPostMode] = useState<'auto' | 'manual'>('auto');
+  const [batchFilters, setBatchFilters] = useState<BankCashBatchFilterState>(DEFAULT_BANK_CASH_BATCH_FILTER);
+  const [batchVoucherStatus, setBatchVoucherStatus] = useState<'auto' | 'Đã hoàn thành' | 'Chờ duyệt'>('auto');
+  const [batchDepartment, setBatchDepartment] = useState('');
+  const [batchStaffEmployeeId, setBatchStaffEmployeeId] = useState('');
+  const [autoSyncPreview, setAutoSyncPreview] = useState<TaxHubUnpostedBankCashItem[]>([]);
+  const autoSyncInitialMapRef = useRef<Map<string, TaxHubUnpostedBankCashItem>>(new Map());
+  const autoSyncEditedMapRef = useRef<Map<string, TaxHubUnpostedBankCashItem>>(new Map());
+  const selectedBatchRowMapRef = useRef<Map<string, TaxHubUnpostedBankCashItem>>(new Map());
+  const autoSyncRequestIdRef = useRef(0);
+  const [batchTotalFiltered, setBatchTotalFiltered] = useState(0);
+  const [batchTotalUnfiltered, setBatchTotalUnfiltered] = useState(0);
+  const [batchServerCategories, setBatchServerCategories] = useState<string[]>([]);
+  const [batchFilteredSummary, setBatchFilteredSummary] = useState<{ totalInVnd: number; totalOutVnd: number }>({ totalInVnd: 0, totalOutVnd: 0 });
+  const [autoSyncAccountingCtx, setAutoSyncAccountingCtx] = useState<TaxHubUnpostedBankPreviewResponse['accountingContext'] | null>(null);
+  const [autoSyncBankInfo, setAutoSyncBankInfo] = useState<TaxHubUnpostedBankPreviewResponse['bankAccount'] | null>(null);
+  const [autoSyncAutomationSummary, setAutoSyncAutomationSummary] = useState<TaxHubUnpostedBankPreviewResponse['automationSummary'] | null>(null);
+  const [reconcilingWebInModal, setReconcilingWebInModal] = useState(false);
+  const batchTableSectionRef = useRef<HTMLDivElement>(null);
+  const [selectedBatchKeys, setSelectedBatchKeys] = useState<string[]>([]);
+  const [batchPage, setBatchPage] = useState(1);
+  const [batchPageSize, setBatchPageSize] = useState(20);
+  const [bulkCategory, setBulkCategory] = useState('');
+  const [bulkCounterAccount, setBulkCounterAccount] = useState('');
+  const [bulkRecipient, setBulkRecipient] = useState('');
+  const [bulkDescription, setBulkDescription] = useState('');
+  const [bulkBusiness, setBulkBusiness] = useState('');
+  const [bulkShopId, setBulkShopId] = useState('');
+  const [bulkShopMeta, setBulkShopMeta] = useState<{ code: string; name: string } | null>(null);
+  const [cashCategories, setCashCategories] = useState<Record<'Thu' | 'Chi', string[]>>({ Thu: [], Chi: [] });
+  const [chartAccounts, setChartAccounts] = useState<FinanceChartAccount[]>([]);
+  const [accountingRegime, setAccountingRegime] = useState('');
+  const [employees, setEmployees] = useState<EnterpriseEmployee[]>([]);
+  const [syncCategoryModalOpen, setSyncCategoryModalOpen] = useState(false);
+  const [syncCategoryForm] = Form.useForm();
+  const skipFilterEffectRef = useRef(false);
+  const wasOpenRef = useRef(false);
+
+  const selectedSyncBank = bankSyncSummaries.find((b) => b.id === selectedSyncBankId) || bankSyncSummaries[0] || null;
+  const activePostingAccounts = useMemo(
+    () => chartAccounts.filter((account) =>
+      account.accountingRegime === accountingRegime
+      && account.status === 'Đang sử dụng'
+      && !chartAccounts.some((child) => child.accountingRegime === accountingRegime && child.parentCode === account.code),
+    ),
+    [chartAccounts, accountingRegime],
+  );
+
+  const loadCategories = async () => {
+    try {
+      const [income, expense] = await Promise.all([
+        financeCashApi.getCategories('Thu'),
+        financeCashApi.getCategories('Chi'),
+      ]);
+      if (Array.isArray(income.data?.data) && Array.isArray(expense.data?.data)) {
+        setCashCategories({ Thu: income.data.data, Chi: expense.data.data });
+      }
+    } catch {
+      // ignore transient error inside sync dialog
+    }
+  };
+
+  const loadBankSyncSummary = async (preferredBankId?: string): Promise<string> => {
+    try {
+      const { data: res } = await taxHubApi.getBankCashSyncSummary(preferredBankId || selectedSyncBankId || undefined);
+      const list = Array.isArray(res?.bankAccounts) ? res.bankAccounts : [];
+      setBankSyncSummaries(list);
+      const nextId = (preferredBankId && list.some((b) => b.id === preferredBankId) ? preferredBankId : '')
+        || (selectedSyncBankId && list.some((b) => b.id === selectedSyncBankId) ? selectedSyncBankId : '')
+        || list[0]?.id
+        || '';
+      if (nextId) setSelectedSyncBankId(nextId);
+      setAutoPostMode(res?.autoPostCashTransactions ? 'auto' : 'manual');
+      return nextId;
+    } catch {
+      setBankSyncSummaries([]);
+      return '';
+    }
+  };
+
+  const evaluateBatchRowLaw = (
+    item: TaxHubUnpostedBankCashItem,
+    ctx: TaxHubUnpostedBankPreviewResponse['accountingContext'] | null = autoSyncAccountingCtx,
+  ): { ok: boolean; errors: string[] } => {
+    const errors: string[] = [];
+    const regime = ctx?.regime || 'TT99';
+    const validSet = new Set((ctx?.validPostingOptions || []).map((o) => o.code.toUpperCase()));
+    const cashPrefix = regime === 'TT132' ? '1112' : '112';
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+    if (!item.date || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) errors.push('Ngày hạch toán phải đúng định dạng.');
+    else if (item.date > todayStr) errors.push('Ngày hạch toán không được ở tương lai.');
+    if (!String(item.category || '').trim()) errors.push('Thiếu loại phiếu thu chi.');
+    if (!String(item.recipientOrPayer || '').trim()) errors.push('Thiếu đối tượng nộp hoặc nhận.');
+    if (!String(item.description || '').trim()) errors.push('Thiếu diễn giải hạch toán.');
+    const debit = String(item.debitAccount || '').replace(/^TK\s*/i, '').trim().toUpperCase();
+    const credit = String(item.creditAccount || '').replace(/^TK\s*/i, '').trim().toUpperCase();
+    if (!/^\d{3,6}$/.test(debit) || !/^\d{3,6}$/.test(credit)) {
+      errors.push('TK Nợ và TK Có phải là mã tài khoản hợp lệ.');
+    } else {
+      if (debit === credit) errors.push('TK Nợ và TK Có không được trùng nhau.');
+      if (validSet.size > 0) {
+        if (!validSet.has(debit)) errors.push(`TK Nợ ${debit} không thuộc tài khoản chi tiết ${regime}.`);
+        if (!validSet.has(credit)) errors.push(`TK Có ${credit} không thuộc tài khoản chi tiết ${regime}.`);
+      }
+      if (item.voucherType === 'Thu' && !debit.startsWith(cashPrefix)) {
+        errors.push(`Phiếu Thu bắt buộc hạch toán TK Nợ nhóm ${cashPrefix}.`);
+      }
+      if (item.voucherType === 'Chi' && !credit.startsWith(cashPrefix)) {
+        errors.push(`Phiếu Chi bắt buộc hạch toán TK Có nhóm ${cashPrefix}.`);
+      }
+    }
+    return { ok: errors.length === 0, errors };
+  };
+
+  const updateBatchFilter = <K extends keyof BankCashBatchFilterState>(
+    key: K,
+    value: BankCashBatchFilterState[K],
+  ) => {
+    setBatchFilters((prev) => ({ ...prev, [key]: value }));
+    setBatchPage(1);
+  };
+
+  const resetAllBatchFilters = () => {
+    setBatchFilters(DEFAULT_BANK_CASH_BATCH_FILTER);
+    setBatchPage(1);
+  };
+
+  const selectedBatchKeySet = useMemo(() => new Set(selectedBatchKeys), [selectedBatchKeys]);
+
+  const displayedBatchRows = useMemo(() => {
+    if (batchFilters.onlySelected) {
+      const selectedList = selectedBatchKeys
+        .map((id) => autoSyncEditedMapRef.current.get(id) || selectedBatchRowMapRef.current.get(id) || autoSyncPreview.find((r) => r.bankTxId === id))
+        .filter((r): r is TaxHubUnpostedBankCashItem => Boolean(r));
+      const filteredSel = filterAndSortBankCashBatch(selectedList, batchFilters, selectedBatchKeySet);
+      const start = (batchPage - 1) * batchPageSize;
+      return filteredSel.slice(start, start + batchPageSize);
+    }
+    return autoSyncPreview;
+  }, [autoSyncPreview, batchFilters, selectedBatchKeys, selectedBatchKeySet, batchPage, batchPageSize]);
+
+  const buildPreviewParamsFromFilters = (
+    targetBankId: string,
+    filters: BankCashBatchFilterState,
+    page: number,
+    limit: number,
+    syncGatewayFirst = false,
+  ) => {
+    const minAmt = parseNumericFilterInput(filters.minAmount);
+    const maxAmt = parseNumericFilterInput(filters.maxAmount);
+    return {
+      bankAccountId: targetBankId || undefined,
+      syncGatewayFirst,
+      page,
+      limit,
+      transferType: filters.transferType !== 'all' ? filters.transferType : undefined,
+      dateFrom: filters.dateFrom || undefined,
+      dateTo: filters.dateTo || undefined,
+      contentQuery: filters.contentQuery.trim() || undefined,
+      contentMode: filters.contentMode !== 'include' ? filters.contentMode : undefined,
+      counterpartyQuery: filters.counterpartyQuery.trim() || undefined,
+      minAmount: minAmt !== null ? minAmt : undefined,
+      maxAmount: maxAmt !== null ? maxAmt : undefined,
+      invoiceFilter: filters.invoiceFilter !== 'all' ? filters.invoiceFilter : undefined,
+      legalFilter: filters.legalFilter !== 'all' ? filters.legalFilter : undefined,
+      sourceFilter: filters.sourceFilter && filters.sourceFilter !== 'all' ? filters.sourceFilter : undefined,
+      categoryFilter: filters.categoryFilter.trim() || undefined,
+      shopId: filters.shopFilter || undefined,
+      sortBy: filters.sortBy || 'date_desc',
+    };
+  };
+
+  const loadAutoSyncPreview = async (options?: {
+    bankId?: string;
+    syncGatewayFirst?: boolean;
+    page?: number;
+    pageSize?: number;
+    filters?: BankCashBatchFilterState;
+    resetSelection?: boolean;
+  }) => {
+    const requestId = ++autoSyncRequestIdRef.current;
+    setAutoSyncLoading(true);
+    try {
+      const targetBankId = options?.bankId !== undefined ? options.bankId : selectedSyncBankId;
+      const targetFilters = options?.filters ?? batchFilters;
+      const targetPage = options?.page ?? batchPage;
+      const targetSize = options?.pageSize ?? batchPageSize;
+
+      const { data: res } = await taxHubApi.getUnpostedBankPreview(
+        buildPreviewParamsFromFilters(targetBankId, targetFilters, targetPage, targetSize, Boolean(options?.syncGatewayFirst)),
+      );
+      if (requestId !== autoSyncRequestIdRef.current) return 0;
+
+      if (res.gatewaySync?.error) {
+        message.warning(`Chưa lấy thêm sao kê từ API ngân hàng: ${res.gatewaySync.error}`);
+      } else if (options?.syncGatewayFirst && res.gatewaySync) {
+        message.success(`Đã lấy ${res.gatewaySync.fetched || 0} giao dịch từ ngân hàng (thêm mới ${res.gatewaySync.imported || 0}).`);
+      }
+
+      if (options?.resetSelection) {
+        autoSyncInitialMapRef.current = new Map();
+        autoSyncEditedMapRef.current = new Map();
+        selectedBatchRowMapRef.current = new Map();
+        setSelectedBatchKeys([]);
+      }
+
+      const rawRows = Array.isArray(res.items) ? res.items : [];
+      const mergedRows = rawRows.map((r) => {
+        if (!autoSyncInitialMapRef.current.has(r.bankTxId)) {
+          autoSyncInitialMapRef.current.set(r.bankTxId, { ...r });
+        }
+        const edited = autoSyncEditedMapRef.current.get(r.bankTxId);
+        return edited ? { ...edited } : r;
+      });
+
+      setAutoSyncBankInfo(res.bankAccount || null);
+      setAutoSyncAccountingCtx(res.accountingContext || null);
+      setAutoSyncAutomationSummary(res.automationSummary || null);
+      setAutoSyncPreview(mergedRows);
+      setBatchTotalFiltered(Number(res.pagination?.total ?? res.totalUnposted ?? mergedRows.length));
+      setBatchTotalUnfiltered(Number(res.totalUnfiltered ?? res.totalUnposted ?? mergedRows.length));
+      setBatchServerCategories(Array.isArray(res.availableCategories) ? res.availableCategories : []);
+      setBatchFilteredSummary({
+        totalInVnd: Number(res.summary?.totalInVnd ?? 0),
+        totalOutVnd: Number(res.summary?.totalOutVnd ?? 0),
+      });
+      setBatchPage(Number(res.pagination?.page || targetPage));
+      setBatchPageSize(Number(res.pagination?.pageSize || targetSize));
+      return Number(res.totalUnfiltered ?? res.totalUnposted ?? mergedRows.length);
+    } catch (error: any) {
+      if (requestId !== autoSyncRequestIdRef.current) return 0;
+      setAutoSyncPreview([]);
+      setBatchTotalFiltered(0);
+      setBatchTotalUnfiltered(0);
+      message.error(error?.response?.data?.message || 'Không tải được bảng kê thu chi ngân hàng.');
+      return 0;
+    } finally {
+      if (requestId === autoSyncRequestIdRef.current) {
+        setAutoSyncLoading(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
+    if (!justOpened) return;
+
+    const initialFilters: BankCashBatchFilterState = {
+      ...DEFAULT_BANK_CASH_BATCH_FILTER,
+      ...(transferType ? { transferType } : {}),
+    };
+    skipFilterEffectRef.current = true;
+    setBatchFilters(initialFilters);
+    setSelectedBatchKeys([]);
+    autoSyncInitialMapRef.current = new Map();
+    autoSyncEditedMapRef.current = new Map();
+    selectedBatchRowMapRef.current = new Map();
+    setBatchPage(1);
+    setAutoSyncLoading(true);
+
+    void (async () => {
+      if (cashCategories.Thu.length === 0 && cashCategories.Chi.length === 0) {
+        void loadCategories();
+      }
+      if (employees.length === 0) {
+        void employeesApi.getAll().then((response) => setEmployees(response.data.data.filter((e) => e.isActive))).catch(() => {});
+      }
+      if (chartAccounts.length === 0) {
+        const cached = dataService.getGenericData('finance_chart_of_accounts');
+        if (Array.isArray(cached) && cached.length > 0) setChartAccounts(cached);
+        else void dataService.refreshGenericData('finance_chart_of_accounts').then((rows) => { if (Array.isArray(rows)) setChartAccounts(rows); }).catch(() => {});
+      }
+      if (!accountingRegime) {
+        void systemApi.getCompanyProfile().then(({ data: r }) => setAccountingRegime(String(r.profile?.accountingRegime || ''))).catch(() => {});
+      }
+      const resolvedBankId = await loadBankSyncSummary(bankAccountId);
+      await loadAutoSyncPreview({
+        bankId: bankAccountId || resolvedBankId || undefined,
+        page: 1,
+        pageSize: batchPageSize,
+        filters: initialFilters,
+        resetSelection: true,
+      });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, transferType, bankAccountId]);
+
+  useEffect(() => {
+    if (!open || batchFilters.onlySelected) return;
+    if (skipFilterEffectRef.current) {
+      skipFilterEffectRef.current = false;
+      return;
+    }
+    const isTextFilter = Boolean(batchFilters.contentQuery || batchFilters.counterpartyQuery || batchFilters.minAmount || batchFilters.maxAmount);
+    const timer = setTimeout(() => {
+      void loadAutoSyncPreview({ page: 1, pageSize: batchPageSize, filters: batchFilters });
+    }, isTextFilter ? 280 : 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    batchFilters.transferType,
+    batchFilters.dateFrom,
+    batchFilters.dateTo,
+    batchFilters.contentQuery,
+    batchFilters.contentMode,
+    batchFilters.counterpartyQuery,
+    batchFilters.minAmount,
+    batchFilters.maxAmount,
+    batchFilters.invoiceFilter,
+    batchFilters.legalFilter,
+    batchFilters.sourceFilter,
+    batchFilters.categoryFilter,
+    batchFilters.shopFilter,
+    batchFilters.sortBy,
+    batchFilters.onlySelected,
+  ]);
+
+  const handleApplyBatchSearch = async () => {
+    setBatchPage(1);
+    if (!batchFilters.onlySelected) {
+      await loadAutoSyncPreview({ page: 1, pageSize: batchPageSize, filters: batchFilters });
+    }
+    batchTableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const updateBatchPreviewRow = (bankTxId: string, patch: Partial<TaxHubUnpostedBankCashItem>) => {
+    setAutoSyncPreview((prev) => prev.map((row) => {
+      if (row.bankTxId !== bankTxId) return row;
+      const updated = { ...row, ...patch };
+      const check = evaluateBatchRowLaw(updated);
+      const finalRow = { ...updated, legalOk: check.ok, legalErrors: check.errors };
+      autoSyncEditedMapRef.current.set(bankTxId, finalRow);
+      if (selectedBatchRowMapRef.current.has(bankTxId)) {
+        selectedBatchRowMapRef.current.set(bankTxId, finalRow);
+      }
+      return finalRow;
+    }));
+  };
+
+  const applyBulkMappingToSelected = () => {
+    const keySet = new Set(selectedBatchKeys);
+    if (!keySet.size) {
+      message.warning('Hãy tích chọn ít nhất 1 dòng trong bảng để gán nhanh.');
+      return;
+    }
+    if (
+      !bulkCategory.trim()
+      && !bulkCounterAccount.trim()
+      && !bulkRecipient.trim()
+      && !bulkDescription.trim()
+      && !bulkBusiness.trim()
+      && !bulkShopId
+    ) {
+      message.warning('Hãy nhập hoặc chọn ít nhất 1 thông tin cần gán nhanh.');
+      return;
+    }
+    const regime = autoSyncAccountingCtx?.regime || 'TT99';
+    const cashPrefix = regime === 'TT132' ? '1112' : '112';
+    const transformRow = (row: TaxHubUnpostedBankCashItem) => {
+      const next = { ...row };
+      if (bulkCategory.trim()) next.category = bulkCategory.trim();
+      if (bulkShopId) {
+        next.shopId = bulkShopId;
+        next.shopCode = bulkShopMeta?.code || next.shopCode || '';
+        next.shopName = bulkShopMeta?.name || next.shopName || '';
+      }
+      if (bulkRecipient.trim()) {
+        next.recipientOrPayer = bulkRecipient.trim();
+        next.payerName = bulkRecipient.trim();
+      }
+      if (bulkDescription.trim()) {
+        next.description = renderQuickDescriptionTemplate(bulkDescription, next);
+      }
+      if (bulkBusiness.trim()) next.business = bulkBusiness.trim();
+      if (bulkCounterAccount.trim()) {
+        const cleanAcc = bulkCounterAccount.trim().toUpperCase();
+        if (next.voucherType === 'Thu') next.creditAccount = cleanAcc;
+        else next.debitAccount = cleanAcc;
+        if (next.voucherType === 'Thu' && !next.debitAccount.startsWith(cashPrefix)) {
+          next.debitAccount = autoSyncBankInfo?.ledgerAccountCode || (regime === 'TT132' ? '1112' : '1121');
+        }
+        if (next.voucherType === 'Chi' && !next.creditAccount.startsWith(cashPrefix)) {
+          next.creditAccount = autoSyncBankInfo?.ledgerAccountCode || (regime === 'TT132' ? '1112' : '1121');
+        }
+      }
+      const check = evaluateBatchRowLaw(next);
+      return { ...next, legalOk: check.ok, legalErrors: check.errors };
+    };
+
+    for (const id of keySet) {
+      const existing = autoSyncEditedMapRef.current.get(id) || selectedBatchRowMapRef.current.get(id) || autoSyncPreview.find((r) => r.bankTxId === id);
+      if (existing) {
+        const mapped = transformRow(existing);
+        autoSyncEditedMapRef.current.set(id, mapped);
+        selectedBatchRowMapRef.current.set(id, mapped);
+      }
+    }
+    setAutoSyncPreview((prev) => prev.map((row) => (keySet.has(row.bankTxId) ? (autoSyncEditedMapRef.current.get(row.bankTxId) || row) : row)));
+    message.success(`Đã áp dụng gán nhanh cho ${(Number(keySet.size) || 0).toLocaleString('vi-VN')} dòng đã chọn.`);
+  };
+
+  const resetSelectedBatchRowsToDefault = () => {
+    const keySet = new Set(selectedBatchKeys);
+    if (!keySet.size) {
+      message.warning('Hãy tích chọn ít nhất 1 dòng cần khôi phục mặc định.');
+      return;
+    }
+    const initialMap = autoSyncInitialMapRef.current;
+    for (const id of keySet) {
+      autoSyncEditedMapRef.current.delete(id);
+      const original = initialMap.get(id);
+      if (original && selectedBatchRowMapRef.current.has(id)) {
+        selectedBatchRowMapRef.current.set(id, { ...original });
+      }
+    }
+    setAutoSyncPreview((prev) => prev.map((row) => {
+      if (!keySet.has(row.bankTxId)) return row;
+      const original = initialMap.get(row.bankTxId);
+      return original ? { ...original } : row;
+    }));
+    message.success(`Đã khôi phục gợi ý hạch toán mặc định cho ${(Number(keySet.size) || 0).toLocaleString('vi-VN')} dòng.`);
+  };
+
+  const handleExportBatchExcel = async () => {
+    let targetRows: TaxHubUnpostedBankCashItem[] = [];
+    if (selectedBatchKeys.length > 0) {
+      targetRows = selectedBatchKeys
+        .map((id) => autoSyncEditedMapRef.current.get(id) || selectedBatchRowMapRef.current.get(id) || autoSyncPreview.find((r) => r.bankTxId === id))
+        .filter((r): r is TaxHubUnpostedBankCashItem => Boolean(r));
+    } else if (batchTotalFiltered <= autoSyncPreview.length) {
+      targetRows = autoSyncPreview;
+    } else {
+      try {
+        const { data: res } = await taxHubApi.getUnpostedBankPreview(
+          buildPreviewParamsFromFilters(selectedSyncBankId, batchFilters, 1, Math.min(10000, Math.max(batchTotalFiltered, 100))),
+        );
+        targetRows = (res.items || []).map((r) => autoSyncEditedMapRef.current.get(r.bankTxId) || r);
+      } catch {
+        targetRows = autoSyncPreview;
+      }
+    }
+    if (!targetRows.length) {
+      message.warning('Không có dòng thu chi ngân hàng nào để xuất tệp.');
+      return;
+    }
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+    const headers = [
+      'STT',
+      'Mã giao dịch ngân hàng',
+      'Loại phiếu',
+      'Loại giao dịch',
+      'Ngày hạch toán',
+      'Ngày chứng từ',
+      'Đối tượng nộp nhận',
+      'Loại phiếu thu chi',
+      'Diễn giải hạch toán',
+      'Nội dung chuyển tiền gốc',
+      'TK Nợ',
+      'TK Có',
+      'Số tiền (VND)',
+      'Nguồn thu',
+      'Nghiệp vụ',
+      'Chứng từ gốc',
+      'Hóa đơn liên kết',
+      'Tài khoản ngân hàng',
+      'Tình trạng hợp lệ',
+    ];
+    const rows = targetRows.map((item, idx) => [
+      idx + 1,
+      item.reference || item.paymentCode || item.referenceCode || item.bankTxId,
+      item.voucherType === 'Thu' ? 'Phiếu Thu NH' : 'Phiếu Chi NH',
+      item.voucherType,
+      item.date,
+      item.voucherDate || item.date,
+      item.recipientOrPayer,
+      item.category,
+      item.description,
+      item.content || '',
+      item.debitAccount,
+      item.creditAccount,
+      Number(item.amount || 0),
+      item.shopCode ? `${item.shopCode} - ${item.shopName || ''}` : (item.shopName || item.shopId || ''),
+      item.business,
+      item.sourceDocument,
+      item.invoiceNumber ? `${item.invoiceNumber} (${item.invoiceRef})` : '',
+      item.bankAccountName,
+      item.legalOk ? 'Hợp lệ' : item.legalErrors.join('; '),
+    ]);
+    downloadFile(`Thu_chi_ngan_hang_${todayStr}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
+    message.success(`Đã xuất nhanh ${(Number(targetRows.length) || 0).toLocaleString('vi-VN')} dòng thu chi ra tệp Excel.`);
+  };
+
+  const handleSaveAutoPostPreference = async () => {
+    setAutoSyncSubmitting(true);
+    try {
+      const autoVal = autoPostMode === 'auto';
+      if (selectedSyncBank?.provider === 'pay2s') {
+        await taxHubApi.savePay2SConfig({ autoPostCashTransactions: autoVal });
+      } else if (selectedSyncBank?.provider === 'sepay') {
+        await taxHubApi.saveSePayConfig({ autoPostCashTransactions: autoVal });
+      } else {
+        await Promise.all([
+          taxHubApi.saveSePayConfig({ autoPostCashTransactions: autoVal }),
+          taxHubApi.savePay2SConfig({ autoPostCashTransactions: autoVal }),
+        ]);
+      }
+      message.success(autoVal ? 'Đã bật tự động ghi thu chi khi ngân hàng có giao dịch mới.' : 'Đã chuyển sang chế độ ghi thu chi thủ công.');
+      await loadBankSyncSummary(selectedSyncBankId);
+      if (getDialogAutoCloseEnabled()) {
+        onClose();
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không lưu được cấu hình thu chi tự động.');
+    } finally {
+      setAutoSyncSubmitting(false);
+    }
+  };
+
+  const handleSyncBankToCashNow = async () => {
+    if (!selectedSyncBankId) {
+      message.warning('Hãy chọn tài khoản ngân hàng cần đồng bộ.');
+      return;
+    }
+    const chosenItems = selectedBatchKeys
+      .map((id) => autoSyncEditedMapRef.current.get(id) || selectedBatchRowMapRef.current.get(id) || autoSyncPreview.find((item) => item.bankTxId === id))
+      .filter((item): item is TaxHubUnpostedBankCashItem => Boolean(item));
+    if (!chosenItems.length) {
+      message.warning('Hãy chọn ít nhất 1 dòng thu chi trong bảng để ghi sổ.');
+      return;
+    }
+    const invalidChosen = chosenItems.filter((item) => !item.legalOk);
+    if (invalidChosen.length > 0) {
+      message.error(`Có ${invalidChosen.length} dòng thiếu hoặc sai thông tin hạch toán (${invalidChosen[0].legalErrors[0] || 'Kiểm tra lại TK Nợ/Có'}).`);
+      return;
+    }
+
+    const staffEmp = batchStaffEmployeeId ? employees.find((e) => e.id === batchStaffEmployeeId) : undefined;
+    const staffCode = staffEmp ? (staffEmp.employeeCode || staffEmp.code || '') : '';
+    const enrichedItems = chosenItems.map((item) => ({
+      ...item,
+      department: batchDepartment || item.department || '',
+      staffEmployeeCode: staffCode || item.staffEmployeeCode || '',
+      status: batchVoucherStatus === 'auto' ? (item.status || 'Đã hoàn thành') : batchVoucherStatus,
+    }));
+
+    setAutoSyncSubmitting(true);
+    let totalPosted = 0;
+    let totalSkipped = 0;
+    try {
+      let totalDraftEInvoices = 0;
+      let totalSalesDocs = 0;
+      const chunkSize = 400;
+      for (let i = 0; i < enrichedItems.length; i += chunkSize) {
+        const chunk = enrichedItems.slice(i, i + chunkSize);
+        const { data: res } = await taxHubApi.postBankTransactionsToCash({
+          bankAccountId: selectedSyncBankId,
+          items: chunk,
+          defaultStatus: batchVoucherStatus === 'Chờ duyệt' ? 'Chờ duyệt' : 'Đã hoàn thành',
+          autoPostCashTransactions: autoPostMode === 'auto',
+        });
+        totalPosted += Number(res.postedCount || 0);
+        totalSkipped += Number(res.skippedCount || 0);
+        totalSalesDocs += Number((res as any).salesDocCreatedCount || 0);
+        totalDraftEInvoices += Number((res as any).draftEInvoiceCreatedCount || 0);
+      }
+      const syncParts: string[] = [];
+      if (totalSalesDocs > 0) syncParts.push(`${totalSalesDocs.toLocaleString('vi-VN')} đơn bán hàng`);
+      if (totalDraftEInvoices > 0) syncParts.push(`${totalDraftEInvoices.toLocaleString('vi-VN')} bản nháp hóa đơn`);
+      const draftNote = syncParts.length > 0 ? `, tự động tạo ${syncParts.join(' và ')}` : '';
+      message.success(`Đã ghi ${(Number(totalPosted) || 0).toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${draftNote}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
+      emitLocalDomainInvalidation(['cash', 'bank', 'sales', 'einvoices', 'ledger', 'alerts', 'overviews']);
+      await Promise.all([
+        loadBankSyncSummary(selectedSyncBankId),
+        Promise.resolve(onPosted?.()),
+      ]);
+      if (getDialogAutoCloseEnabled()) {
+        onClose();
+      } else {
+        await loadAutoSyncPreview({ bankId: selectedSyncBankId, page: 1, pageSize: batchPageSize, resetSelection: true });
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Đồng bộ thu chi từ ngân hàng thất bại.');
+    } finally {
+      setAutoSyncSubmitting(false);
+    }
+  };
+
+  const handleAddSyncCategory = async (values: { type?: 'Thu' | 'Chi'; name: string }) => {
+    const type: 'Thu' | 'Chi' = values.type === 'Chi' ? 'Chi' : 'Thu';
+    const name = String(values.name || '').trim();
+    try {
+      await financeCashApi.addCategory(type, name);
+      setCashCategories((current) => ({ ...current, [type]: Array.from(new Set([...current[type], name])) }));
+      syncCategoryForm.resetFields();
+      setSyncCategoryModalOpen(false);
+      message.success('Đã thêm loại phiếu.');
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể thêm loại phiếu. Vui lòng thử lại.');
+    }
+  };
+
+  const openSettingsTarget = (tab?: string) => {
+    onClose();
+    if (onOpenSettings) {
+      onOpenSettings(tab);
+      return;
+    }
+    navigate(tab ? `/admin/finance/cash/settings?tab=${tab}` : '/admin/finance/cash/settings');
+  };
+
+  if (!open) return null;
+
+  return (
+    <>
       <Modal
         title={`Lập và đồng bộ thu chi từ ngân hàng${autoSyncBankInfo ? ` - ${autoSyncBankInfo.displayName}` : ''}`}
         className="cash-voucher-dialog"
-        open={autoSyncOpen}
-        loading={autoSyncLoading}
+        open={open}
         confirmLoading={autoSyncSubmitting}
-        onCancel={() => !autoSyncSubmitting && setAutoSyncOpen(false)}
+        onCancel={() => !autoSyncSubmitting && onClose()}
         footer={
           <>
-            <Button disabled={autoSyncSubmitting} onClick={() => setAutoSyncOpen(false)}>Đóng</Button>
+            <Button disabled={autoSyncSubmitting} onClick={onClose}>Đóng</Button>
             <Button disabled={autoSyncSubmitting} onClick={() => void handleSaveAutoPostPreference()}>Lưu chế độ tự động</Button>
             <Button icon={<DownloadOutlined />} disabled={!batchTotalFiltered && !selectedBatchKeys.length} onClick={() => void handleExportBatchExcel()}>
               {selectedBatchKeys.length > 0
@@ -2426,7 +2554,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
-              {/* Top control strip matching Lập phiếu thu / chi header */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
                   <Select
@@ -2466,7 +2593,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     aria-label="Thêm loại phiếu thu chi"
                     title="Thêm loại phiếu mới"
                     icon={<PlusOutlined />}
-                    onClick={() => { categoryForm.resetFields(); setCategoryModalOpen(true); }}
+                    onClick={() => {
+                      syncCategoryForm.resetFields();
+                      syncCategoryForm.setFieldsValue({ type: batchFilters.transferType === 'out' ? 'Chi' : 'Thu' });
+                      setSyncCategoryModalOpen(true);
+                    }}
                   >
                     Thêm loại phiếu
                   </Button>
@@ -2491,13 +2622,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   >
                     Đối chiếu Web tích hợp
                   </Button>
-                  <Button
-                    icon={<SettingOutlined />}
-                    onClick={() => {
-                      setAutoSyncOpen(false);
-                      navigate('/admin/finance/cash/settings');
-                    }}
-                  >
+                  <Button icon={<SettingOutlined />} onClick={() => openSettingsTarget()}>
                     Cài đặt Web và Quy tắc
                   </Button>
                   <Button loading={autoSyncLoading} icon={<ReloadOutlined />} onClick={() => void loadAutoSyncPreview()}>
@@ -2519,18 +2644,12 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   <span>
                     {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedShopPaymentCodeCount || 0} dòng khớp Mã TT Nguồn thu, ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật).`}
                   </span>
-                  <Button
-                    onClick={() => {
-                      setAutoSyncOpen(false);
-                      navigate('/admin/finance/cash/settings?tab=rules');
-                    }}
-                  >
+                  <Button onClick={() => openSettingsTarget('rules')}>
                     Tùy chỉnh quy tắc diễn giải
                   </Button>
                 </div>
               )}
 
-              {/* Filter & metadata 4-column grid */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>Tìm kiếm và lọc giao dịch ngân hàng</span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -2757,7 +2876,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </div>
               </div>
 
-              {/* Bulk row mapper for selected rows */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                   Gán nhanh cho các dòng đã tích chọn trong bảng
@@ -2851,7 +2969,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 />
               )}
 
-              {/* Selection toolbar and live summary (fixed button slots so ticking never shifts layout) */}
               <div ref={batchTableSectionRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ color: 'var(--text-primary, #0F172A)', whiteSpace: 'nowrap' }}>
@@ -2864,9 +2981,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                       else selectCurrentPageRows();
                     }}
                   >
-                    {allCurrentPageSelected
-                      ? 'Bỏ chọn trang này'
-                      : 'Chọn trang này'}
+                    {allCurrentPageSelected ? 'Bỏ chọn trang này' : 'Chọn trang này'}
                   </Button>
                   <Button
                     disabled={!effectiveTotalRows && !selectedBatchKeys.length}
@@ -2878,9 +2993,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                       }
                     }}
                   >
-                    {selectedBatchKeys.length > 0 && selectedBatchKeys.length >= effectiveTotalRows
-                      ? 'Bỏ chọn'
-                      : 'Chọn đang lọc'}
+                    {selectedBatchKeys.length > 0 && selectedBatchKeys.length >= effectiveTotalRows ? 'Bỏ chọn' : 'Chọn đang lọc'}
                   </Button>
                   <Button
                     type={batchFilters.onlySelected ? 'primary' : 'default'}
@@ -2940,6 +3053,32 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           );
         })()}
       </Modal>
-    </div>
+
+      <Modal
+        title="Thêm loại phiếu thu chi"
+        open={syncCategoryModalOpen}
+        onCancel={() => { setSyncCategoryModalOpen(false); syncCategoryForm.resetFields(); }}
+        footer={null}
+        width={420}
+      >
+        <Form form={syncCategoryForm} layout="vertical" onFinish={handleAddSyncCategory}>
+          <Form.Item name="type" label="Loại chứng từ" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: 'Thu', label: 'Phiếu thu' },
+                { value: 'Chi', label: 'Phiếu chi' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="name" label="Tên loại phiếu" rules={[{ required: true, whitespace: true, max: 100, message: 'Hãy nhập tên loại phiếu, tối đa 100 ký tự.' }]}>
+            <Input maxLength={100} placeholder="Nhập tên loại phiếu" />
+          </Form.Item>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <Button onClick={() => { setSyncCategoryModalOpen(false); syncCategoryForm.resetFields(); }}>Hủy</Button>
+            <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu loại phiếu</Button>
+          </div>
+        </Form>
+      </Modal>
+    </>
   );
 };

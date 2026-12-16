@@ -69,3 +69,32 @@ test('OS window content container and action toolbars enforce min-width: 0 and f
   const contracts = readSrc('modules/hr/ContractsModule.tsx');
   assert.ok(contracts.includes("display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'"), 'Contracts toolbar must wrap on narrow windows');
 });
+
+test('Bank sync dialog opens inline without route jumps, and cross-app OS navigation avoids render-phase window flash', () => {
+  const inlineWrapper = readSrc('components/InlineBankCashSyncModal.tsx');
+  assert.ok(inlineWrapper.includes('parseBankSyncPresetFromRoute'), 'Inline launcher must export parseBankSyncPresetFromRoute helper');
+
+  for (const rel of [
+    'components/ContextualAlertBanner.tsx',
+    'components/AlertQuickResolveModal.tsx',
+    'components/notification/NotificationDropdown.tsx',
+    'os/OsTaskbar.tsx',
+  ]) {
+    const src = readSrc(rel);
+    assert.ok(src.includes('InlineBankCashSyncModal'), `${rel} must render InlineBankCashSyncModal cleanly in place`);
+  }
+
+  const host = readSrc('os/WindowRouterHost.tsx');
+  assert.ok(host.includes('windowNavigator') && host.includes('Router'), 'WindowRouterHost must intercept cross-app navigation before mutating source window location');
+
+  const store = readSrc('os/osStore.ts');
+  assert.ok(store.includes('options?: { replace?: boolean }'), 'osStore.navigateWindow must support history replacement without pushing duplicate entries');
+
+  const purchasing = readSrc('modules/finance/PurchasingModule.tsx');
+  const contracts = readSrc('modules/hr/ContractsModule.tsx');
+  const sales = readSrc('modules/finance/SalesModule.tsx');
+  const cash = readSrc('modules/finance/CashTransactionsModule.tsx');
+  assert.equal((purchasing.match(/sp\.get\('openCreate'\) === '1'/g) || []).length, 1, 'PurchasingModule must not duplicate openCreate listener');
+  assert.equal((contracts.match(/sp\.get\('openCreate'\) === '1'/g) || []).length, 1, 'ContractsModule must not duplicate openCreate listener');
+  assert.ok(purchasing.includes('useLayoutEffect') && contracts.includes('useLayoutEffect') && sales.includes('useLayoutEffect') && cash.includes('useLayoutEffect'), 'Query-param dialog listeners must run in useLayoutEffect before paint');
+});

@@ -215,7 +215,7 @@ interface OsStoreState {
   snapWindow: (id: string, snap: OsSnapZone) => void;
   restoreWindow: (id: string) => void;
   updateWindowRect: (id: string, rect: OsWindowRect) => void;
-  navigateWindow: (id: string, nextPath: string, titleOverride?: string) => void;
+  navigateWindow: (id: string, nextPath: string, titleOverride?: string, options?: { replace?: boolean }) => void;
   goBackWindow: (id: string) => void;
   goForwardWindow: (id: string) => void;
   minimizeAllWindows: () => void;
@@ -566,19 +566,22 @@ export const useOsStore = create<OsStoreState>((set, get) => ({
       ),
     })),
 
-  navigateWindow: (id, nextPath, titleOverride) =>
+  navigateWindow: (id, nextPath, titleOverride, options) =>
     set((state) => ({
       windows: state.windows.map((w) => {
         if (w.id !== id) return w;
         if (w.currentPath === nextPath) {
           return titleOverride ? { ...w, title: titleOverride } : w;
         }
-        const history = [...w.history.slice(0, w.historyIndex + 1), nextPath];
+        const history = options?.replace && w.history.length > 0
+          ? [...w.history.slice(0, w.historyIndex), nextPath, ...w.history.slice(w.historyIndex + 1)]
+          : [...w.history.slice(0, w.historyIndex + 1), nextPath];
+        const historyIndex = options?.replace ? Math.max(0, w.historyIndex) : history.length - 1;
         return {
           ...w,
           currentPath: nextPath,
           history,
-          historyIndex: history.length - 1,
+          historyIndex,
           title: titleOverride || w.title,
         };
       }),

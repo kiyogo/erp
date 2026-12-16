@@ -12,6 +12,7 @@ import {
 import { dataService, AppNotification } from '../../services/dataService';
 import { alertsApi, type ContextualAlertRecord } from '../../api/endpoints';
 import { AlertQuickResolveModal } from '../AlertQuickResolveModal';
+import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from '../InlineBankCashSyncModal';
 import { groupContextualAlerts } from '../ContextualAlertBanner';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
 
@@ -21,6 +22,10 @@ export const NotificationDropdown: React.FC = () => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [systemAlerts, setSystemAlerts] = useState<ContextualAlertRecord[]>([]);
   const [quickResolveAlert, setQuickResolveAlert] = useState<ContextualAlertRecord | null>(null);
+  const [bankSyncState, setBankSyncState] = useState<{ open: boolean; transferType: 'all' | 'in' | 'out'; bankAccountId?: string }>({
+    open: false,
+    transferType: 'in',
+  });
   const containerRef = useRef<HTMLDivElement>(null);
 
   const loadNotifications = () => {
@@ -230,6 +235,22 @@ export const NotificationDropdown: React.FC = () => {
                       key={`sys-alert-${grp.alertCode}`}
                       onClick={() => {
                         setOpen(false);
+                        const route = typeof al.actionPayload?.route === 'string' ? al.actionPayload.route : '';
+                        const syncPreset = parseBankSyncPresetFromRoute(route);
+                        if (al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.actionType === 'open_native_dialog') {
+                          if (syncPreset || al.alertCode === 'BANK_INFLOW_UNCLASSIFIED') {
+                            setBankSyncState({
+                              open: true,
+                              transferType: syncPreset?.transferType || 'in',
+                              bankAccountId: syncPreset?.bankAccountId,
+                            });
+                            return;
+                          }
+                          if (route) {
+                            navigate(route);
+                            return;
+                          }
+                        }
                         setQuickResolveAlert(al);
                       }}
                       style={{
@@ -398,6 +419,21 @@ export const NotificationDropdown: React.FC = () => {
         onResolved={() => {
           void loadSystemAlerts();
           void dataService.refreshNotifications().then(setNotifications);
+        }}
+      />
+
+      <InlineBankCashSyncModal
+        open={bankSyncState.open}
+        transferType={bankSyncState.transferType}
+        bankAccountId={bankSyncState.bankAccountId}
+        onClose={() => setBankSyncState((prev) => ({ ...prev, open: false }))}
+        onPosted={() => {
+          void loadSystemAlerts();
+          void dataService.refreshNotifications().then(setNotifications);
+        }}
+        onOpenSettings={(tab) => {
+          setBankSyncState((prev) => ({ ...prev, open: false }));
+          navigate(tab ? `/admin/finance/cash/settings?tab=${tab}` : '/admin/finance/cash/settings');
         }}
       />
     </div>

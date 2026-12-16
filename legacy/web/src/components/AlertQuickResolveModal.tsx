@@ -39,6 +39,7 @@ import {
 } from '../modules/finance/FinanceMasterSelects';
 import { KTable } from './KTable';
 import { DocumentLinkInspectorModal } from './DocumentLinkInspectorModal';
+import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from './InlineBankCashSyncModal';
 import { dataService } from '../services/dataService';
 import { emitLocalDomainInvalidation } from '../services/domainEvents';
 
@@ -140,6 +141,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 }) => {
   const navigate = useNavigate();
   const [form] = Form.useForm();
+  const [bankSyncState, setBankSyncState] = useState<{ open: boolean; transferType: 'all' | 'in' | 'out'; bankAccountId?: string }>({
+    open: false,
+    transferType: 'all',
+  });
   const evidenceFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -378,6 +383,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const openRouteTarget = (targetRoute: string) => {
     if (!targetRoute) return;
     setActionDialogOpen(false);
+    const syncPreset = parseBankSyncPresetFromRoute(targetRoute);
+    if (syncPreset) {
+      onClose();
+      setBankSyncState({
+        open: true,
+        transferType: syncPreset.transferType,
+        bankAccountId: syncPreset.bankAccountId,
+      });
+      return;
+    }
     onClose();
     if (onOpenRoute) {
       onOpenRoute(targetRoute);
@@ -1211,6 +1226,23 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         entityId={inspectLinkTarget?.entityId || ''}
         title={inspectLinkTarget?.title}
         onClose={() => setInspectLinkTarget(null)}
+      />
+
+      <InlineBankCashSyncModal
+        open={bankSyncState.open}
+        transferType={bankSyncState.transferType}
+        bankAccountId={bankSyncState.bankAccountId}
+        onClose={() => setBankSyncState((prev) => ({ ...prev, open: false }))}
+        onPosted={() => {
+          void dataService.refreshNotifications();
+          onResolved();
+        }}
+        onOpenSettings={(tab) => {
+          setBankSyncState((prev) => ({ ...prev, open: false }));
+          const settingsRoute = tab ? `/admin/finance/cash/settings?tab=${tab}` : '/admin/finance/cash/settings';
+          if (onOpenRoute) onOpenRoute(settingsRoute);
+          else navigate(settingsRoute);
+        }}
       />
     </>
   );

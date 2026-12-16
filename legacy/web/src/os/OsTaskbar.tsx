@@ -12,6 +12,7 @@ import {
 import { dataService, type AppNotification } from '../services/dataService';
 import { alertsApi, type ContextualAlertRecord } from '../api/endpoints';
 import { AlertQuickResolveModal } from '../components/AlertQuickResolveModal';
+import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from '../components/InlineBankCashSyncModal';
 import { groupContextualAlerts } from '../components/ContextualAlertBanner';
 import { useDomainEventInvalidation } from '../services/domainEvents';
 import { useAppearanceSettings } from '../hooks/useAppearanceSettings';
@@ -84,6 +85,10 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [systemAlerts, setSystemAlerts] = useState<ContextualAlertRecord[]>([]);
   const [quickResolveAlert, setQuickResolveAlert] = useState<ContextualAlertRecord | null>(null);
+  const [bankSyncState, setBankSyncState] = useState<{ open: boolean; transferType: 'all' | 'in' | 'out'; bankAccountId?: string }>({
+    open: false,
+    transferType: 'in',
+  });
   const [bouncingAppId, setBouncingAppId] = useState<string | null>(null);
   const [hoveredAppId, setHoveredAppId] = useState<string | null>(null);
   const hoverCloseTimer = useRef<number | null>(null);
@@ -490,6 +495,23 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                     type="button"
                     onClick={() => {
                       closeAllFlyouts();
+                      const route = typeof al.actionPayload?.route === 'string' ? al.actionPayload.route : '';
+                      const syncPreset = parseBankSyncPresetFromRoute(route);
+                      if (al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.actionType === 'open_native_dialog') {
+                        if (syncPreset || al.alertCode === 'BANK_INFLOW_UNCLASSIFIED') {
+                          setBankSyncState({
+                            open: true,
+                            transferType: syncPreset?.transferType || 'in',
+                            bankAccountId: syncPreset?.bankAccountId,
+                          });
+                          return;
+                        }
+                        if (route) {
+                          const target = findOsAppForPath(route, apps);
+                          if (target) openApp(target, route);
+                          return;
+                        }
+                      }
                       setQuickResolveAlert(al);
                     }}
                     style={{
@@ -658,6 +680,23 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
         onOpenRoute={(route) => {
           const target = findOsAppForPath(route, apps);
           if (target) openApp(target, route);
+        }}
+      />
+
+      <InlineBankCashSyncModal
+        open={bankSyncState.open}
+        transferType={bankSyncState.transferType}
+        bankAccountId={bankSyncState.bankAccountId}
+        onClose={() => setBankSyncState((prev) => ({ ...prev, open: false }))}
+        onPosted={() => {
+          void loadSystemAlerts();
+          void dataService.refreshNotifications().then(setNotifications);
+        }}
+        onOpenSettings={(tab) => {
+          setBankSyncState((prev) => ({ ...prev, open: false }));
+          const settingsRoute = tab ? `/admin/finance/cash/settings?tab=${tab}` : '/admin/finance/cash/settings';
+          const target = findOsAppForPath(settingsRoute, apps);
+          if (target) openApp(target, settingsRoute);
         }}
       />
     </>

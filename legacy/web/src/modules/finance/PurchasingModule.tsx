@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -430,17 +430,6 @@ const PurchasingDocumentsModule: React.FC = () => {
     setModalOpen(true);
   };
 
-  useEffect(() => {
-    const sp = new URLSearchParams(location.search || '');
-    if (sp.get('openCreate') === '1') {
-      openCreateModal();
-      sp.delete('openCreate');
-      const nextSearch = sp.toString();
-      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search]);
-
   const openCreateModal = (defaultSubtype?: string) => {
     setEditingDoc(null);
     form.resetFields();
@@ -464,7 +453,7 @@ const PurchasingDocumentsModule: React.FC = () => {
     setModalOpen(true);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const sp = new URLSearchParams(location.search || '');
     if (sp.get('openCreate') === '1') {
       openCreateModal();
