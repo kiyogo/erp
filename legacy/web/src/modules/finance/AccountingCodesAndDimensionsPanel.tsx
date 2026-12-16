@@ -2,7 +2,7 @@ import { CoaAccountSelect } from './FinanceMasterSelects';
 import React, { useEffect, useState } from 'react';
 import { DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Button, Card, Form, Input, Modal, Segmented, Select, Switch, Tag, message } from '../../custom-ui';
+import { Button, Card, DatePicker, Form, Input, Modal, Segmented, Select, Switch, Tag, message } from '../../custom-ui';
 import { generalLedgerApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 
@@ -699,8 +699,8 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
               ]).map((d) => ({ value: d.key, label: d.label }))}
               style={{ width: 220 }}
             />
-            <Input type="date" value={pnlFrom} onChange={(e) => setPnlFrom(e.target.value)} style={{ width: 160 }} />
-            <Input type="date" value={pnlTo} onChange={(e) => setPnlTo(e.target.value)} style={{ width: 160 }} />
+            <DatePicker value={pnlFrom} placeholder="Từ ngày" onChange={(val) => setPnlFrom(val)} style={{ width: 160 }} />
+            <DatePicker value={pnlTo} placeholder="Đến ngày" onChange={(val) => setPnlTo(val)} style={{ width: 160 }} />
             <Button type="primary" loading={pnlLoading} onClick={() => void loadDimensionPnl()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Tổng hợp báo cáo
             </Button>

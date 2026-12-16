@@ -1386,8 +1386,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       <Modal title="Chọn chứng từ tham chiếu" open={referenceOpen} onCancel={() => setReferenceOpen(false)} footer={null} width="min(1200px, calc(100vw - 32px))">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Select style={{ width: 180 }} value={referenceType} onChange={value => { setReferenceType(value as typeof referenceType); setReferencePage(1); }} options={[{ label: 'Tất cả chứng từ', value: 'all' }, { label: 'Phiếu thu / chi', value: 'cash' }, { label: 'Bán hàng', value: 'sale' }, { label: 'Mua hàng', value: 'purchase' }, { label: 'Hóa đơn', value: 'invoice' }]} />
-          <Input aria-label="Từ ngày" type="date" value={referenceFrom} onChange={event => { setReferenceFrom(event.target.value); setReferencePage(1); }} style={{ width: 160 }} />
-          <Input aria-label="Đến ngày" type="date" value={referenceTo} onChange={event => { setReferenceTo(event.target.value); setReferencePage(1); }} style={{ width: 160 }} />
+          <DatePicker aria-label="Từ ngày" placeholder="Từ ngày" value={referenceFrom} onChange={val => { setReferenceFrom(val); setReferencePage(1); }} style={{ width: 160 }} />
+          <DatePicker aria-label="Đến ngày" placeholder="Đến ngày" value={referenceTo} onChange={val => { setReferenceTo(val); setReferencePage(1); }} style={{ width: 160 }} />
           <Input placeholder="Tìm số chứng từ, diễn giải hoặc đối tượng" value={referenceSearch} onChange={event => { setReferenceSearch(event.target.value); setReferencePage(1); }} style={{ width: 300 }} />
         </div>
         <KTable dataSource={referenceRows} loading={referenceLoading} columns={[
@@ -1438,9 +1438,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         width={580}
       >
         {selectedTransaction && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {/* Voucher Header */}
-            <div style={{ padding: 14, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+            <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: 18, color: selectedTransaction.type === 'Thu' ? '#16A34A' : '#DC2626', marginTop: 4 }}>
@@ -1457,7 +1457,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             </div>
 
             {/* Voucher Details */}
-            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+            <div>
               <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>
                 Nội dung thanh toán và số tiền
               </div>
@@ -1502,7 +1502,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             </div>
 
             {/* 360° Linked Accounting & Source Documents */}
-            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
               <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Liên kết 360° (Sổ cái, chứng từ nguồn, hạch toán)</div>
               {tx360.loading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tải dữ liệu liên kết...</div>}
               <div>
@@ -1525,7 +1525,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <div style={{ color: 'var(--text-muted, #64748B)' }}>Chi tiết định khoản ({selectedTransaction.journalLines.length} dòng):</div>
                   {selectedTransaction.journalLines.map((line: any, idx: number) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 8px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 4 }}>
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                       <span>Nợ {line.debitAccount || '-'} / Có {line.creditAccount || '-'} - {line.description || ''}</span>
                       <span>{Number(line.amount || 0).toLocaleString('vi-VN')} ₫</span>
                     </div>

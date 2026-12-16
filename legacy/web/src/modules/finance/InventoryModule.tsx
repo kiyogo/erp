@@ -8,7 +8,7 @@ import { inventoryApi, inventoryProvisionApi, inventoryReconciliationApi, type I
 import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
 import type { LedgerSourceKind } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
-import { Button, Card, DatePicker, Modal, Progress, Tag, Alert, message } from '../../custom-ui';
+import { Button, Card, DatePicker, Modal, Progress, Select, Tag, Alert, message } from '../../custom-ui';
 import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { buildWarehouseLayout, type WarehouseLocation } from './warehouseLayoutRules';
 import { ThirdPartyStockPanel } from './AccountingDepthPanels';
@@ -859,8 +859,22 @@ export const InventoryModule: React.FC = () => {
           <div style={{ ...gridStyle, marginBottom: 4 }}>
             <Field label="Từ ngày"><DatePicker style={{ width: '100%' }} value={reportFilter.from} onChange={(val) => setReportFilter((value) => ({ ...value, from: val }))} /></Field>
             <Field label="Đến ngày"><DatePicker style={{ width: '100%' }} value={reportFilter.to} onChange={(val) => setReportFilter((value) => ({ ...value, to: val }))} /></Field>
-            <Field label="Loại phiếu"><select style={fieldStyle} value={reportFilter.type} onChange={(event) => setReportFilter((value) => ({ ...value, type: event.target.value }))}><option value="">Tất cả giao dịch</option>{['Nhập kho', 'Xuất kho', 'Điều chuyển', 'Kiểm kê', 'Giao hàng', 'Lắp ráp', 'Tháo dỡ'].map((type) => <option key={type}>{type}</option>)}</select></Field>
-            <Field label="Kho"><select style={fieldStyle} value={reportFilter.warehouse} onChange={(event) => setReportFilter((value) => ({ ...value, warehouse: event.target.value }))}><option value="">Tất cả kho</option>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>
+            <Field label="Loại phiếu">
+              <Select
+                style={{ width: '100%' }}
+                value={reportFilter.type}
+                onChange={(val) => setReportFilter((value) => ({ ...value, type: String(val ?? '') }))}
+                options={[{ value: '', label: 'Tất cả giao dịch' }, ...['Nhập kho', 'Xuất kho', 'Điều chuyển', 'Kiểm kê', 'Giao hàng', 'Lắp ráp', 'Tháo dỡ'].map((type) => ({ value: type, label: type }))]}
+              />
+            </Field>
+            <Field label="Kho">
+              <Select
+                style={{ width: '100%' }}
+                value={reportFilter.warehouse}
+                onChange={(val) => setReportFilter((value) => ({ ...value, warehouse: String(val ?? '') }))}
+                options={[{ value: '', label: 'Tất cả kho' }, ...warehouseValues.map((warehouse) => ({ value: warehouse, label: warehouse }))]}
+              />
+            </Field>
             <Field label="Tìm mã phiếu / SKU / mặt hàng"><input style={fieldStyle} value={reportFilter.query} onChange={(event) => setReportFilter((value) => ({ ...value, query: event.target.value }))} /></Field>
           </div>
           <KTable viewKeyPrefix="legacy-inventory-reports" dataSource={reportTransactions} columns={transactionColumns} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} />
@@ -871,8 +885,22 @@ export const InventoryModule: React.FC = () => {
 
       {isSettings && <Card title="Thiết lập vận hành kho" style={cardStyle}><form onSubmit={saveSettings} onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'TEXTAREA' && (e.target as HTMLElement).tagName !== 'BUTTON') e.preventDefault(); }}>
         <div style={gridStyle}>
-          <Field label="Phương pháp xuất kho áp dụng"><select style={fieldStyle} value={settings.issueMethodMode} onChange={(event) => setSettings((current) => ({ ...current, issueMethodMode: event.target.value as InventorySettings['issueMethodMode'] }))}><option>Mỗi mặt hàng</option><option>Dùng chung</option></select></Field>
-          <Field label="Phương pháp chung"><select style={fieldStyle} value={settings.issueMethod} onChange={(event) => setSettings((current) => ({ ...current, issueMethod: event.target.value as InventorySettings['issueMethod'] }))}><option>FIFO</option><option>Bình quân</option></select></Field>
+          <Field label="Phương pháp xuất kho áp dụng">
+            <Select
+              style={{ width: '100%' }}
+              value={settings.issueMethodMode}
+              onChange={(val) => setSettings((current) => ({ ...current, issueMethodMode: val as InventorySettings['issueMethodMode'] }))}
+              options={[{ value: 'Mỗi mặt hàng', label: 'Mỗi mặt hàng' }, { value: 'Dùng chung', label: 'Dùng chung' }]}
+            />
+          </Field>
+          <Field label="Phương pháp chung">
+            <Select
+              style={{ width: '100%' }}
+              value={settings.issueMethod}
+              onChange={(val) => setSettings((current) => ({ ...current, issueMethod: (val === 'Bình quân' ? 'Bình quân' : 'FIFO') as InventorySettings['issueMethod'] }))}
+              options={[{ value: 'FIFO', label: 'FIFO' }, { value: 'Bình quân', label: 'Bình quân' }]}
+            />
+          </Field>
           <Field label="Tên kho (mỗi dòng một kho)"><textarea style={{ ...fieldStyle, minHeight: 96 }} value={settings.warehouseNames.join('\n')} onChange={(event) => setSettings((current) => ({ ...current, warehouseNames: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) }))} /></Field>
           <Field label="Nhóm hàng (mỗi dòng một nhóm)"><textarea style={{ ...fieldStyle, minHeight: 96 }} value={settings.categoryNames.join('\n')} onChange={(event) => setSettings((current) => ({ ...current, categoryNames: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) }))} /></Field>
         </div>
@@ -894,27 +922,71 @@ export const InventoryModule: React.FC = () => {
             <Field label="Tồn tối thiểu"><input type="number" min={0} step={1} style={fieldStyle} value={productDraft.minQty ?? 0} onChange={(event) => updateProduct('minQty', event.target.value)} /></Field>
             <Field label="Tồn tối đa (0 = không giới hạn)"><input type="number" min={0} step={1} style={fieldStyle} value={productDraft.maxQty ?? 0} onChange={(event) => updateProduct('maxQty', event.target.value)} /></Field>
             <Field label="Đơn giá vốn"><input type="number" min={0} step={1} style={fieldStyle} value={productDraft.unitPrice ?? 0} onChange={(event) => updateProduct('unitPrice', event.target.value)} /></Field>
-            <Field label="Kho mặc định"><select style={fieldStyle} value={productDraft.warehouse || warehouseValues[0]} onChange={(event) => changeProductWarehouse(event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>
+            <Field label="Kho mặc định">
+              <Select
+                style={{ width: '100%' }}
+                value={productDraft.warehouse || warehouseValues[0]}
+                onChange={(val) => changeProductWarehouse(String(val || warehouseValues[0] || ''))}
+                options={warehouseValues.map((warehouse) => ({ value: warehouse, label: warehouse }))}
+              />
+            </Field>
             <Field label="Vị trí lưu trữ">
-              {activeLocationsFor(productDraft.warehouse || warehouseValues[0]).length ? <select style={fieldStyle} value={productDraft.storageLocation || ''} onChange={(event) => updateStorageAssignment(productDraft.warehouse || warehouseValues[0], event.target.value)}>
-                <option value="">Chưa gán vị trí</option>
-                {productDraft.storageLocation && !activeLocationsFor(productDraft.warehouse || warehouseValues[0]).some((location) => location.code === productDraft.storageLocation) && <option value={productDraft.storageLocation}>Vị trí đang lưu: {productDraft.storageLocation}</option>}
-                {activeLocationsFor(productDraft.warehouse || warehouseValues[0]).map((location) => <option key={location.key} value={location.code}>{location.code}{location.zone ? ` - ${location.zone}` : ''}{location.shelf ? ` - ${location.shelf}` : ''}</option>)}
-              </select> : <input maxLength={160} style={fieldStyle} value={productDraft.storageLocation || ''} onChange={(event) => updateProduct('storageLocation', event.target.value)} />}
+              {activeLocationsFor(productDraft.warehouse || warehouseValues[0]).length ? (
+                <Select
+                  style={{ width: '100%' }}
+                  showSearch
+                  optionFilterProp="label"
+                  value={productDraft.storageLocation || ''}
+                  onChange={(val) => updateStorageAssignment(productDraft.warehouse || warehouseValues[0], String(val ?? ''))}
+                  options={[
+                    { value: '', label: 'Chưa gán vị trí' },
+                    ...(productDraft.storageLocation && !activeLocationsFor(productDraft.warehouse || warehouseValues[0]).some((location) => location.code === productDraft.storageLocation)
+                      ? [{ value: productDraft.storageLocation, label: `Vị trí đang lưu: ${productDraft.storageLocation}` }]
+                      : []),
+                    ...activeLocationsFor(productDraft.warehouse || warehouseValues[0]).map((location) => ({
+                      value: location.code,
+                      label: `${location.code}${location.zone ? ` - ${location.zone}` : ''}${location.shelf ? ` - ${location.shelf}` : ''}`,
+                    })),
+                  ]}
+                />
+              ) : <input maxLength={160} style={fieldStyle} value={productDraft.storageLocation || ''} onChange={(event) => updateProduct('storageLocation', event.target.value)} />}
             </Field>
             <Field label="Barcode / QR"><input style={fieldStyle} value={productDraft.barcode || ''} onChange={(event) => updateProduct('barcode', event.target.value)} /></Field>
-            <Field label="Phương pháp xuất kho"><select style={fieldStyle} value={productDraft.issueMethod || 'FIFO'} onChange={(event) => updateProduct('issueMethod', event.target.value)}><option>FIFO</option><option>Bình quân</option></select></Field>
+            <Field label="Phương pháp xuất kho">
+              <Select
+                style={{ width: '100%' }}
+                value={productDraft.issueMethod || 'FIFO'}
+                onChange={(val) => updateProduct('issueMethod', String(val || 'FIFO'))}
+                options={[{ value: 'FIFO', label: 'FIFO' }, { value: 'Bình quân', label: 'Bình quân' }]}
+              />
+            </Field>
           </div>
           {!!additionalProductWarehouses.length && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
             {additionalProductWarehouses.map((warehouse) => {
               const choices = activeLocationsFor(warehouse);
               const assigned = productDraft.storageAssignments?.find((entry: { warehouse: string }) => entry.warehouse === warehouse)?.locationCode || '';
               if (!choices.length) return null;
-              return <Field key={warehouse} label={`Vị trí tại ${warehouse}`}><select style={fieldStyle} value={assigned} onChange={(event) => updateStorageAssignment(warehouse, event.target.value)}>
-                <option value="">Chưa gán vị trí</option>
-                {assigned && !choices.some((location) => location.code === assigned) && <option value={assigned}>Vị trí đang lưu: {assigned}</option>}
-                {choices.map((location) => <option key={location.key} value={location.code}>{location.code}{location.zone ? ` - ${location.zone}` : ''}{location.shelf ? ` - ${location.shelf}` : ''}</option>)}
-              </select></Field>;
+              return (
+                <Field key={warehouse} label={`Vị trí tại ${warehouse}`}>
+                  <Select
+                    style={{ width: '100%' }}
+                    showSearch
+                    optionFilterProp="label"
+                    value={assigned}
+                    onChange={(val) => updateStorageAssignment(warehouse, String(val ?? ''))}
+                    options={[
+                      { value: '', label: 'Chưa gán vị trí' },
+                      ...(assigned && !choices.some((location) => location.code === assigned)
+                        ? [{ value: assigned, label: `Vị trí đang lưu: ${assigned}` }]
+                        : []),
+                      ...choices.map((location) => ({
+                        value: location.code,
+                        label: `${location.code}${location.zone ? ` - ${location.zone}` : ''}${location.shelf ? ` - ${location.shelf}` : ''}`,
+                      })),
+                    ]}
+                  />
+                </Field>
+              );
             })}
           </div>}
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}><label><input type="checkbox" checked={Boolean(productDraft.lotManaged)} onChange={(event) => updateProduct('lotManaged', event.target.checked)} /> Quản lý số lô và hạn dùng</label><label><input type="checkbox" checked={Boolean(productDraft.barcodeManaged)} onChange={(event) => updateProduct('barcodeManaged', event.target.checked)} /> Bắt buộc Barcode / QR</label></div>
@@ -923,10 +995,46 @@ export const InventoryModule: React.FC = () => {
           <div style={gridStyle}>
             <Field label="Mã phiếu"><input required maxLength={100} style={fieldStyle} value={transactionDraft.transactionCode || ''} onChange={(event) => updateTransaction('transactionCode', event.target.value)} /></Field>
             <Field label="Ngày giao dịch"><DatePicker style={{ width: '100%' }} value={transactionDraft.transactionDate || today} onChange={(val) => updateTransaction('transactionDate', val)} /></Field>
-            {isAssembly && <Field label="Loại lệnh"><select style={fieldStyle} value={transactionDraft.type} onChange={(event) => updateTransaction('type', event.target.value)}><option>Lắp ráp</option><option>Tháo dỡ</option></select></Field>}
-            {!isImport && !isAssembly && <Field label="Kho xuất / kho kiểm kê"><select style={fieldStyle} value={transactionDraft.sourceWarehouse} onChange={(event) => updateTransaction('sourceWarehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
-            {(isImport || isTransfer) && <Field label="Kho nhận"><select style={fieldStyle} value={transactionDraft.destinationWarehouse} onChange={(event) => updateTransaction('destinationWarehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
-            {(isExport || isAssembly) && <Field label="Kho sản xuất / nhận thành phẩm"><select style={fieldStyle} value={transactionDraft.destinationWarehouse} onChange={(event) => updateTransaction('destinationWarehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
+            {isAssembly && (
+              <Field label="Loại lệnh">
+                <Select
+                  style={{ width: '100%' }}
+                  value={transactionDraft.type}
+                  onChange={(val) => updateTransaction('type', String(val || 'Lắp ráp'))}
+                  options={[{ value: 'Lắp ráp', label: 'Lắp ráp' }, { value: 'Tháo dỡ', label: 'Tháo dỡ' }]}
+                />
+              </Field>
+            )}
+            {!isImport && !isAssembly && (
+              <Field label="Kho xuất / kho kiểm kê">
+                <Select
+                  style={{ width: '100%' }}
+                  value={transactionDraft.sourceWarehouse}
+                  onChange={(val) => updateTransaction('sourceWarehouse', String(val || ''))}
+                  options={warehouseValues.map((warehouse) => ({ value: warehouse, label: warehouse }))}
+                />
+              </Field>
+            )}
+            {(isImport || isTransfer) && (
+              <Field label="Kho nhận">
+                <Select
+                  style={{ width: '100%' }}
+                  value={transactionDraft.destinationWarehouse}
+                  onChange={(val) => updateTransaction('destinationWarehouse', String(val || ''))}
+                  options={warehouseValues.map((warehouse) => ({ value: warehouse, label: warehouse }))}
+                />
+              </Field>
+            )}
+            {(isExport || isAssembly) && (
+              <Field label="Kho sản xuất / nhận thành phẩm">
+                <Select
+                  style={{ width: '100%' }}
+                  value={transactionDraft.destinationWarehouse}
+                  onChange={(val) => updateTransaction('destinationWarehouse', String(val || ''))}
+                  options={warehouseValues.map((warehouse) => ({ value: warehouse, label: warehouse }))}
+                />
+              </Field>
+            )}
             {(isExport || isAssembly) && <Field label="Lý do / lệnh liên quan"><input required maxLength={255} style={fieldStyle} value={transactionDraft.reason} onChange={(event) => updateTransaction('reason', event.target.value)} /></Field>}
             {isDelivery && <><Field label="Người nhận"><input required maxLength={255} style={fieldStyle} value={transactionDraft.recipient} onChange={(event) => updateTransaction('recipient', event.target.value)} /></Field><Field label="Địa chỉ giao hàng"><input required maxLength={500} style={fieldStyle} value={transactionDraft.deliveryAddress} onChange={(event) => updateTransaction('deliveryAddress', event.target.value)} /></Field><Field label="Đơn vị vận chuyển"><input style={fieldStyle} value={transactionDraft.carrier} onChange={(event) => updateTransaction('carrier', event.target.value)} /></Field><Field label="Mã vận đơn"><input style={fieldStyle} value={transactionDraft.trackingNumber} onChange={(event) => updateTransaction('trackingNumber', event.target.value)} /></Field></>}
             {isAudit && <Field label="Nguyên nhân chênh lệch, biên bản kiểm kê"><input maxLength={255} style={fieldStyle} value={transactionDraft.reason} onChange={(event) => updateTransaction('reason', event.target.value)} /></Field>}
@@ -968,15 +1076,43 @@ export const InventoryModule: React.FC = () => {
             const assemblyOutput = isAssembly && (transactionDraft.type === 'Lắp ráp' ? line.direction === 'Thành phẩm' : line.direction === 'Thành phần');
             const auditLotQty = product?.lots?.filter((lot) => lot.warehouse === transactionDraft.sourceWarehouse && lot.lotCode === line.lotCode).reduce((sum, lot) => sum + lot.quantity, 0) || 0;
             const requiresExpiry = isImport || assemblyOutput || isAudit && Number(line.actualQty) > auditLotQty;
-            return <div key={line.id} style={{ padding: 10, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}><div style={{ ...gridStyle, gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))' }}>
-              <Field label="Mặt hàng"><select required style={fieldStyle} value={line.productKey} onChange={(event) => updateLine(index, 'productKey', event.target.value)}><option value="">Chọn mặt hàng</option>{data.map((item) => <option key={item.key} value={item.key}>{item.sku} - {item.name}</option>)}</select></Field>
-              {isAssembly && <Field label={transactionDraft.type === 'Lắp ráp' ? 'Vai trò (thành phần xuất / thành phẩm nhập)' : 'Vai trò (thành phẩm xuất / thành phần nhập)'}><select style={fieldStyle} value={line.direction} onChange={(event) => updateLine(index, 'direction', event.target.value as DraftLine['direction'])}><option>Thành phần</option><option>Thành phẩm</option></select></Field>}
+            return <div key={line.id} style={{ padding: '10px 0' }}><div style={{ ...gridStyle, gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))' }}>
+              <Field label="Mặt hàng">
+                <Select
+                  style={{ width: '100%' }}
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Chọn mặt hàng"
+                  value={line.productKey || undefined}
+                  onChange={(val) => updateLine(index, 'productKey', String(val || ''))}
+                  options={data.map((item) => ({ value: item.key, label: `${item.sku} - ${item.name}` }))}
+                />
+              </Field>
+              {isAssembly && (
+                <Field label={transactionDraft.type === 'Lắp ráp' ? 'Vai trò (thành phần xuất / thành phẩm nhập)' : 'Vai trò (thành phẩm xuất / thành phần nhập)'}>
+                  <Select
+                    style={{ width: '100%' }}
+                    value={line.direction}
+                    onChange={(val) => updateLine(index, 'direction', val as DraftLine['direction'])}
+                    options={[{ value: 'Thành phần', label: 'Thành phần' }, { value: 'Thành phẩm', label: 'Thành phẩm' }]}
+                  />
+                </Field>
+              )}
               {isAudit ? <Field label="Số lượng thực tế"><input required type="number" min={0} step="0.001" style={fieldStyle} value={line.actualQty} onChange={(event) => updateLine(index, 'actualQty', event.target.value)} /></Field> : <Field label="Số lượng"><input required type="number" min="0.001" step="0.001" style={fieldStyle} value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} /></Field>}
               {isImport && <Field label="Đơn giá nhập"><input required type="number" min={0} style={fieldStyle} value={line.unitCost} onChange={(event) => updateLine(index, 'unitCost', event.target.value)} /></Field>}
               {isAudit && <Field label="Đơn giá điều chỉnh"><input type="number" min={0} style={fieldStyle} value={line.unitCost} onChange={(event) => updateLine(index, 'unitCost', event.target.value)} /></Field>}
               {product?.lotManaged && <Field label="Số lô"><input required={isImport || isAudit || assemblyOutput} style={fieldStyle} value={line.lotCode} onChange={(event) => updateLine(index, 'lotCode', event.target.value)} /></Field>}
               {product?.lotManaged && requiresExpiry && <Field label="Hạn sử dụng khi tăng tồn"><DatePicker style={{ width: '100%' }} value={line.expiryDate} onChange={(val) => updateLine(index, 'expiryDate', val)} /></Field>}
-              {isAssembly && <Field label="Kho"><select style={fieldStyle} value={line.warehouse} onChange={(event) => updateLine(index, 'warehouse', event.target.value)}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>}
+              {isAssembly && (
+                <Field label="Kho">
+                  <Select
+                    style={{ width: '100%' }}
+                    value={line.warehouse}
+                    onChange={(val) => updateLine(index, 'warehouse', String(val || ''))}
+                    options={warehouseValues.map((warehouse) => ({ value: warehouse, label: warehouse }))}
+                  />
+                </Field>
+              )}
               {(isImport || isExport || isTransfer) && (
                 <Field label={`Serial / IMEI (${String(line.serialNumbers || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).length} mã)`}>
                   <input
@@ -996,13 +1132,27 @@ export const InventoryModule: React.FC = () => {
       <Modal open={locationModalOpen} onCancel={() => { if (!saving) setLocationModalOpen(false); }} footer={null} width={720} title={editingLocation ? 'Cập nhật vị trí kho' : 'Thêm vị trí kho'}>
         <form onSubmit={submitLocation} style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 10 }}>
           <div style={gridStyle}>
-            <Field label="Kho"><select required style={fieldStyle} value={locationDraft.warehouse || warehouseValues[0]} onChange={(event) => setLocationDraft((current) => ({ ...current, warehouse: event.target.value }))}>{warehouseValues.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}</select></Field>
+            <Field label="Kho">
+              <Select
+                style={{ width: '100%' }}
+                value={locationDraft.warehouse || warehouseValues[0]}
+                onChange={(val) => setLocationDraft((current) => ({ ...current, warehouse: String(val || warehouseValues[0] || '') }))}
+                options={warehouseValues.map((warehouse) => ({ value: warehouse, label: warehouse }))}
+              />
+            </Field>
             <Field label="Mã vị trí"><input required maxLength={80} style={fieldStyle} value={locationDraft.code || ''} onChange={(event) => setLocationDraft((current) => ({ ...current, code: event.target.value }))} /></Field>
             <Field label="Khu vực"><input maxLength={80} style={fieldStyle} value={locationDraft.zone || ''} onChange={(event) => setLocationDraft((current) => ({ ...current, zone: event.target.value }))} /></Field>
             <Field label="Kệ / ngăn"><input maxLength={80} style={fieldStyle} value={locationDraft.shelf || ''} onChange={(event) => setLocationDraft((current) => ({ ...current, shelf: event.target.value }))} /></Field>
             <Field label="Sức chứa mặt hàng"><input required type="number" min={1} max={1000000} step={1} style={fieldStyle} value={locationDraft.capacityItems ?? 10} onChange={(event) => setLocationDraft((current) => ({ ...current, capacityItems: event.target.value }))} /></Field>
             <Field label="Thứ tự lấy hàng"><input required type="number" min={1} max={100000} step={1} style={fieldStyle} value={locationDraft.pickOrder ?? 1} onChange={(event) => setLocationDraft((current) => ({ ...current, pickOrder: event.target.value }))} /></Field>
-            <Field label="Trạng thái"><select style={fieldStyle} value={locationDraft.status || 'Đang hoạt động'} onChange={(event) => setLocationDraft((current) => ({ ...current, status: event.target.value }))}><option>Đang hoạt động</option><option>Tạm ngưng</option></select></Field>
+            <Field label="Trạng thái">
+              <Select
+                style={{ width: '100%' }}
+                value={locationDraft.status || 'Đang hoạt động'}
+                onChange={(val) => setLocationDraft((current) => ({ ...current, status: String(val || 'Đang hoạt động') }))}
+                options={[{ value: 'Đang hoạt động', label: 'Đang hoạt động' }, { value: 'Tạm ngưng', label: 'Tạm ngưng' }]}
+              />
+            </Field>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button disabled={saving} onClick={() => setLocationModalOpen(false)}>Hủy</Button><Button htmlType="submit" type="primary" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu vị trí</Button></div>
         </form>

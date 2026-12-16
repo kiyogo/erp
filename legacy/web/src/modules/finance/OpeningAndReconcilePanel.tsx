@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DeleteOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SwapOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Input, Modal, Select, Tag, message } from '../../custom-ui';
+import { Alert, Button, Card, DatePicker, Input, Modal, Select, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import {
   financeDocumentsApi,
@@ -213,7 +213,7 @@ export const OpeningBalancesTab: React.FC<{
           </div>
           <div>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngày mở sổ</div>
-            <Input type="date" value={entryDate} style={{ width: 170 }} onChange={(e) => setEntryDate(e.target.value)} />
+            <DatePicker value={entryDate} style={{ width: 170 }} onChange={(val) => setEntryDate(val)} />
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
             <Tag color={check.diff === 0 && check.totalDebit > 0 ? 'success' : 'warning'}>

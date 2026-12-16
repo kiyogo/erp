@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import { DownOutlined, RightOutlined } from '@ant-design/icons';
 import api from '../../api/axios';
-import {Button} from '../../custom-ui';
+import {Button, Select} from '../../custom-ui';
 
 type Filing = {scope:'D02'|'HSB',ref:string,code:string};
 type Result = {company:string,providers:{id:string,type:string,enabled:boolean,canVerify:boolean,protocol:string,format?:string}[],events:{
@@ -91,13 +91,31 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
       </div>)}
     </div>}
     {filings&&<p>Định dạng nội bộ KIYOVN - {xml?'XMLDSig với USB Token hoặc HSM':'CMS đính kèm'}. Đây là bước kiểm tra nội bộ trước khi chuyển qua đối tác.</p>}
-    {filings&&<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-      <select aria-label="Đầu nối BHXH" disabled={busy} value={partner} onChange={e=>{setPartner(e.target.value);setVerified(false);setNotice('');setFile(undefined);}}>
-        <option value="">Chọn đầu nối</option>{providers.map(p=><option key={p.id} disabled={!p.canVerify} value={p.id}>{p.id} - {p.format==='xml'?'XML':'CMS'}{!p.canVerify?' (chưa cấu hình chứng thư)':p.enabled?'':' (chỉ kiểm tra)'}</option>)}
-      </select>
-      <select aria-label="Hồ sơ BHXH" disabled={busy} value={record} onChange={e=>{setRecord(e.target.value);setFile(undefined);setVerified(false);setNotice('');}}>
-        <option value="">Chọn hồ sơ</option>{filings.map(f=><option key={f.scope+':'+f.ref} value={f.scope+':'+f.ref}>{f.scope} - {f.code}</option>)}
-      </select>
+    {filings&&<div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+      <Select
+        aria-label="Đầu nối BHXH"
+        style={{ minWidth: 210 }}
+        allowClear
+        placeholder="Chọn đầu nối"
+        disabled={busy}
+        value={partner || undefined}
+        onChange={(val)=>{setPartner(String(val||''));setVerified(false);setNotice('');setFile(undefined);}}
+        options={providers.map((p)=>({
+          value: p.id,
+          disabled: !p.canVerify,
+          label: `${p.id} - ${p.format==='xml'?'XML':'CMS'}${!p.canVerify?' (chưa cấu hình chứng thư)':p.enabled?'':' (chỉ kiểm tra)'}`,
+        }))}
+      />
+      <Select
+        aria-label="Hồ sơ BHXH"
+        style={{ minWidth: 210 }}
+        allowClear
+        placeholder="Chọn hồ sơ"
+        disabled={busy}
+        value={record || undefined}
+        onChange={(val)=>{setRecord(String(val||''));setFile(undefined);setVerified(false);setNotice('');}}
+        options={filings.map((f)=>({ value: `${f.scope}:${f.ref}`, label: `${f.scope} - ${f.code}` }))}
+      />
       <Button disabled={busy||!selected||!partner} onClick={()=>void prepare()}>Tải bản để ký</Button>
       <label>Tệp {xml?'XML':'CMS'} đã ký <input accept={xml?'.xml':'.p7m,.cms,.der'} key={record+partner} disabled={busy||!record||!partner} type="file" onChange={e=>{setFile(e.target.files?.[0]);setVerified(false);setNotice('');}}/></label>
       <Button disabled={busy||!selected||!partner||!file} onClick={()=>void submit(true)}>Xác thực chữ ký</Button>
