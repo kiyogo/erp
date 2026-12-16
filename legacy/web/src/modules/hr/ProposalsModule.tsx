@@ -157,7 +157,7 @@ export const ProposalsModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[['all', 'Tất cả'], ['Chờ duyệt', 'Chờ tiếp nhận'], ['Đã duyệt', 'Đã duyệt'], ['Từ chối', 'Từ chối']].map(([key, label]) => <Button key={key} onClick={() => setStatusFilter(key as typeof statusFilter)} style={{ background: statusFilter === key ? '#E0F2F1' : '#FFFFFF', borderColor: statusFilter === key ? '#009688' : '#CBD5E1', color: statusFilter === key ? '#00796B' : '#475569' }}>{label}</Button>)}
         </div>
-        <div style={{ display: 'flex', gap: 8 }}><Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Mã, nhân viên, nội dung..." allowClear style={{ width: 260 }} /><Button icon={<ReloadOutlined />} onClick={() => void loadData()}>Làm mới</Button></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Mã, nhân viên, nội dung..." allowClear style={{ width: 260 }} /><Button icon={<ReloadOutlined />} onClick={() => void loadData()}>Làm mới</Button></div>
       </div>
 
       <Spin spinning={loading} tip="Đang tải kiến nghị..."><div className="transparent-table-card"><KTable dataSource={filteredProposals} columns={columns} rowKey="key" pagination={{ pageSize: 8 }} /></div></Spin>

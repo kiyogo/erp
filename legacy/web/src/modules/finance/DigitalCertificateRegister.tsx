@@ -286,7 +286,7 @@ export const DigitalCertificateRegister: React.FC<{ mode: CertificateMode }> = (
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>{TITLES[mode]}</div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} placeholder="Tìm theo số serial, nhà cung cấp hoặc người ký" value={searchText} onChange={(event) => setSearchText(event.target.value)} style={{ width: 320 }} allowClear />
           <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ subjectName: companyName, signType: 'Cloud CA', certKind: 'public' }); setSignerRole('legal_representative'); setCreateOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
             Đăng ký chứng thư

@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BellOutlined,
   CheckOutlined,
@@ -254,6 +255,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   showCenterButton = true,
   isHostFallback = false,
 }) => {
+  const navigate = useNavigate();
   const hostCtx = useContext(AlertBannerHostContext);
   useEffect(() => {
     if (isHostFallback || !hostCtx) return;
@@ -493,7 +495,15 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+                    {(al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE') && (
+                      <Button
+                        icon={<SyncOutlined />}
+                        onClick={() => navigate('/admin/finance/cash/transactions?openBankSync=1&transferType=in')}
+                      >
+                        Mở Thu chi NH
+                      </Button>
+                    )}
                     <Button
                       type="primary"
                       icon={<FormOutlined />}

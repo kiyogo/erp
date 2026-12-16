@@ -430,6 +430,17 @@ const PurchasingDocumentsModule: React.FC = () => {
     setModalOpen(true);
   };
 
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('openCreate') === '1') {
+      openCreateModal();
+      sp.delete('openCreate');
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
+
   const openCreateModal = (defaultSubtype?: string) => {
     setEditingDoc(null);
     form.resetFields();
@@ -452,6 +463,17 @@ const PurchasingDocumentsModule: React.FC = () => {
     });
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('openCreate') === '1') {
+      openCreateModal();
+      sp.delete('openCreate');
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
@@ -613,7 +635,7 @@ const PurchasingDocumentsModule: React.FC = () => {
               style={{ width: 340, borderRadius: 6 }}
               allowClear
             />
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
               <Button
                 type="primary"

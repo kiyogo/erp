@@ -193,6 +193,8 @@ html.app-booting *,
   margin-inline: 0 !important;
   width: 100% !important;
   max-width: 100% !important;
+  min-width: 0 !important;
+  overflow-x: hidden !important;
   box-sizing: border-box !important;
 }
 
@@ -612,18 +614,27 @@ button:hover,
   margin: 0 !important;
   padding: 10px 0 !important;
   display: flex !important;
+  flex-wrap: wrap !important;
   align-items: center !important;
   justify-content: flex-end !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  gap: 8px !important;
   border: none !important;
   border-radius: 0 !important;
   background: transparent !important;
   background-color: transparent !important;
   box-shadow: none !important;
   transition: none !important;
+  box-sizing: border-box !important;
 }
 
-.transparent-table-card .ant-table-wrapper .ant-pagination-container .ant-pagination {
+.transparent-table-card .ant-table-wrapper .ant-pagination-container .ant-pagination,
+.ant-pagination {
   margin: 0 !important;
+  max-width: 100% !important;
+  flex-wrap: wrap !important;
 }
 
 /* Keep the pagination frame clean and borderless */

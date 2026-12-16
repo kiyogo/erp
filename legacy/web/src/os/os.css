@@ -496,6 +496,9 @@ html.theme-dark .kiyovn-os-window.is-focused {
    ============================================================================ */
 .kiyovn-os-window-body {
   flex: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
   display: flex;
   overflow: hidden;
@@ -564,15 +567,29 @@ html.theme-dark .kiyovn-os-window.is-focused {
   background: var(--os-accent, #009688);
 }
 
-.kiyovn-os-app-content {
-  flex: 1;
-  min-width: 0;
+.kiyovn-os-app-content,
+.kiyovn-os-app-content.kiyovn-main-content {
+  flex: 1 1 0% !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
   min-height: 0;
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: hidden !important;
   background: var(--bg-page, #F8FAFC);
   border-top: 1px solid var(--os-glass-border);
   position: relative;
+  box-sizing: border-box !important;
+}
+
+.kiyovn-os-app-content > div,
+.kiyovn-os-app-content > main,
+.kiyovn-os-app-content > section {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
 }
 
 .kiyovn-os-app-sidebar + .kiyovn-os-app-content {

@@ -489,6 +489,17 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
   };
 
   useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('openCreate') === '1') {
+      handleOpenCreateModal();
+      sp.delete('openCreate');
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
+
+  useEffect(() => {
     const contact = (location.state as any)?.crmContactDraft;
     if (!contact || laborOnly) return;
     handleOpenUploadModal();
@@ -548,6 +559,17 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     setModalOpen(true);
   };
 
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('openCreate') === '1') {
+      handleOpenCreateModal();
+      sp.delete('openCreate');
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
+
   const handleOpenEditModal = (record: EnterpriseContractItem) => {
     setEditingContract(record);
     setMissingEmployeeFields([]);
@@ -585,6 +607,17 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
     });
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('openCreate') === '1') {
+      handleOpenCreateModal();
+      sp.delete('openCreate');
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   const handleSelectEmployee = async (emp: EnterpriseEmployee) => {
     if (!emp?.id) {
@@ -1244,7 +1277,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
             placeholder="Tìm theo mã HĐ, tên đối tác, MST, nhân sự..."
@@ -2022,7 +2055,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       {/* ========================================================================= */}
       <Modal
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <BankOutlined style={{ color: '#009688', fontSize: 18 }} />
             <span style={{ fontSize: 15 }}>
               Danh sách nhân sự
@@ -2120,7 +2153,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
       {/* ========================================================================= */}
       <Modal
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <FilePdfOutlined style={{ color: '#EF4444', fontSize: 20 }} />
             <span style={{ fontSize: 15 }}>
               Xem trước văn bản mẫu: {activePreviewTemplateData?.name || activePreviewTemplate}
@@ -2231,7 +2264,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         open={isAddBankModalOpen}
         onCancel={() => setIsAddBankModalOpen(false)}
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <BankOutlined style={{ color: '#009688' }} />
             <span>Thêm mới tài khoản ngân hàng</span>
           </div>

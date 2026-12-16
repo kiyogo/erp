@@ -55,6 +55,11 @@ const INTERMEDIARY_BUYER_RE = /\b(?:vi\s+)?momo\b|dich\s+vu\s+di\s+dong\s+truc\s
 
 const SHARED_BULK_DIALOG_KINDS = new Set([
   'assign_shop_source',
+  'create_cash_voucher',
+  'create_sales_order',
+  'create_purchase_order',
+  'create_or_update_contract',
+  'create_or_post_input_invoice',
   'fix_einvoice_buyer_name',
   'fix_sales_doc_buyer',
   'fix_cash_intermediary_buyer',
@@ -73,6 +78,17 @@ const SHARED_BULK_DIALOG_KINDS = new Set([
   'fix_gl_entry_date',
   'update_digital_cert',
   'update_asset_useful_life',
+  'fix_duplicate_employee_phone',
+]);
+
+const PER_ITEM_UNIQUE_FIELD_NAMES = new Set([
+  'code',
+  'transactionDate',
+  'docDate',
+  'amount',
+  'description',
+  'issuedDate',
+  'totalAmount',
 ]);
 
 function foldVi(raw: string): string {
@@ -144,6 +160,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [actionDialogOpen, setActionDialogOpen] = useState(false);
   const [actionQueue, setActionQueue] = useState<AlertPrefillAffectedItem[]>([]);
   const [queueIndex, setQueueIndex] = useState<number>(0);
+  const [stepMode, setStepMode] = useState(false);
 
   // Per-dialog evidence state (reset on every new item in queue)
   const [uploadedAttachments, setUploadedAttachments] = useState<AlertEvidenceAttachmentRecord[]>([]);
@@ -243,7 +260,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const requiresEvidence = Boolean(guide?.requiresEvidence);
   const existingEvidenceOptions = prefill?.existingEvidenceOptions || [];
   const isNavOnly = prefill?.dialogKind === 'navigate_generic_issued' || prefill?.dialogKind === 'navigate_intermediary_issued';
-  const isSharedBulk = prefill?.resolveMode === 'bulk_shared' || SHARED_BULK_DIALOG_KINDS.has(prefill?.dialogKind || '');
+  const isSharedBulk = !stepMode && (prefill?.resolveMode === 'bulk_shared' || SHARED_BULK_DIALOG_KINDS.has(prefill?.dialogKind || ''));
   const hasListMode = affectedItems.length > 0;
   const currentQueueItem = !isSharedBulk && actionQueue[queueIndex] ? actionQueue[queueIndex] : null;
 
@@ -291,9 +308,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       return;
     }
     resetEvidenceState();
+    setStepMode(false);
     setActionQueue(itemsToProcess);
     setQueueIndex(0);
-    if (isSharedBulk) {
+    if (itemsToProcess.length > 1 && (prefill?.resolveMode === 'bulk_shared' || SHARED_BULK_DIALOG_KINDS.has(prefill?.dialogKind || ''))) {
       loadFormValues(prefill.initialValues || itemsToProcess[0]?.values || {});
     } else {
       loadFormValues(itemsToProcess[0]?.values || prefill.initialValues || {});
@@ -380,9 +398,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   useEffect(() => {
     if (!open || !prefill) return;
     if (actionDialogOpen) {
-      const targetVals = isSharedBulk
+      const targetVals = isSharedBulk && actionQueue.length > 1
         ? (prefill.initialValues || actionQueue[0]?.values || {})
-        : (actionQueue[queueIndex]?.values || prefill.initialValues || {});
+        : (actionQueue[queueIndex]?.values || actionQueue[0]?.values || prefill.initialValues || {});
       form.resetFields();
       form.setFieldsValue(targetVals);
       setMetaValues(targetVals);
@@ -390,7 +408,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       const candidateBuyer = String(targetVals.partnerName || targetVals.buyerName || targetVals.counterparty || '');
       setBuyerFieldWarning(isIntermediaryClient(candidateBuyer) ? candidateBuyer : '');
     }
-  }, [open, actionDialogOpen, queueIndex, activeAlertId]);
+  }, [open, actionDialogOpen, queueIndex, activeAlertId, stepMode]);
 
   const hasValidEvidence = !requiresEvidence || uploadedAttachments.length > 0 || Boolean(linkedEvidenceId);
 
@@ -510,7 +528,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const visibleFields = useMemo(() => {
     const fields = prefill?.fields || [];
     const kind = prefill?.dialogKind || '';
+    const isBatchSharedPerItem = isSharedBulk && actionQueue.length > 1 && [
+      'create_cash_voucher',
+      'create_sales_order',
+      'create_purchase_order',
+      'create_or_post_input_invoice',
+    ].includes(kind);
     return fields.filter((field) => {
+      if (isBatchSharedPerItem && PER_ITEM_UNIQUE_FIELD_NAMES.has(field.name)) {
+        return false;
+      }
       if (kind === 'fix_sales_doc_buyer' && field.name === 'partnerName') {
         const mode = watchedFormValues.actionMode ?? metaValues.actionMode;
         if (mode === 'cancel_duplicate') return false;
@@ -521,7 +548,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       }
       return true;
     });
-  }, [prefill?.fields, prefill?.dialogKind, watchedFormValues, metaValues]);
+  }, [prefill?.fields, prefill?.dialogKind, watchedFormValues, metaValues, isSharedBulk, actionQueue.length]);
 
   const renderFieldControl = (field: AlertPrefillField) => {
     const isBuyerField = ['partnerName', 'buyerName', 'counterparty', 'defaultBuyerName'].includes(field.name);
@@ -605,34 +632,35 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     if (!prefill) return null;
     const hasSavedEvidenceChoices = existingEvidenceOptions.length > 0;
     const isPurchaseInvoiceMode = prefill.dialogKind === 'create_purchase_order' || prefill.dialogKind === 'create_or_post_input_invoice';
-    const itemHeadline = currentQueueItem
-      ? (currentQueueItem.docLines && currentQueueItem.docLines.length > 0
-        ? currentQueueItem.docLines.join(' / ')
-        : (currentQueueItem.code || currentQueueItem.label))
+    const headlineItem = currentQueueItem || (actionQueue.length === 1 ? actionQueue[0] : null);
+    const itemHeadline = headlineItem
+      ? (headlineItem.docLines && headlineItem.docLines.length > 0
+        ? headlineItem.docLines.join(' / ')
+        : (headlineItem.code || headlineItem.label))
       : '';
     const singleFormNote = !hasListMode ? (prefill.problemSummary || prefill.hint || prefill.alert.message) : '';
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
-        {currentQueueItem && (
+        {headlineItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, lineHeight: 1.45 }}>
             <div style={{ fontSize: 13.5, color: '#0F172A' }}>
               {itemHeadline}
-              {currentQueueItem.date ? ` (${formatDateVnDisplay(currentQueueItem.date)})` : ''}
-              {typeof currentQueueItem.amount === 'number' && currentQueueItem.amount > 0
-                ? ` - ${currentQueueItem.amount.toLocaleString('vi-VN')} đ`
+              {headlineItem.date ? ` (${formatDateVnDisplay(headlineItem.date)})` : ''}
+              {typeof headlineItem.amount === 'number' && headlineItem.amount > 0
+                ? ` - ${headlineItem.amount.toLocaleString('vi-VN')} đ`
                 : ''}
             </div>
-            {currentQueueItem.issueText && (currentQueueItem.severity === 'error' || currentQueueItem.severity === 'blocker') && (
+            {headlineItem.issueText && (headlineItem.severity === 'error' || headlineItem.severity === 'blocker') && (
               <div style={{ fontSize: 12.5, color: '#B91C1C' }}>
-                {currentQueueItem.issueText}
+                {headlineItem.issueText}
               </div>
             )}
           </div>
         )}
 
-        {hasListMode && isSharedBulk && actionQueue.length > 0 && (
+        {hasListMode && isSharedBulk && actionQueue.length > 1 && (
           <div style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.45 }}>
-            Áp dụng cho {actionQueue.length} mục đã chọn.
+            Áp dụng hàng loạt cho {actionQueue.length} mục đã chọn (tự động giữ nguyên ngày, số tiền và chứng từ gốc từng dòng).
           </div>
         )}
 
@@ -781,20 +809,22 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const listPrimaryLabel = isNavOnly
     ? (prefill?.submitLabel || 'Mở danh sách')
     : selectedCount > 1
-      ? (isSharedBulk ? `Tiếp tục (${selectedCount} mục)` : `Xử lý lần lượt (${selectedCount} mục)`)
+      ? `Áp dụng cho ${selectedCount} mục đã chọn`
       : (prefill?.submitLabel || 'Xử lý');
 
   const baseActionTitle = displayTitle.replace(/\s*\([^)]*\)\s*$/, '').trim() || displayTitle;
   const actionDialogTitle = !isSharedBulk && actionQueue.length > 1
     ? `${baseActionTitle} (${queueIndex + 1}/${actionQueue.length})`
-    : displayTitle;
+    : isSharedBulk && actionQueue.length > 1
+      ? `${baseActionTitle} (${actionQueue.length} mục đã chọn)`
+      : displayTitle;
 
   const actionSubmitLabel = !isSharedBulk && actionQueue.length > 1
     ? (queueIndex + 1 < actionQueue.length
         ? `Lưu mục ${queueIndex + 1}/${actionQueue.length} và tiếp`
         : `Lưu mục cuối (${actionQueue.length}/${actionQueue.length})`)
     : isSharedBulk && actionQueue.length > 1
-      ? `${prefill?.submitLabel || 'Lưu'} (${actionQueue.length} mục)`
+      ? `Áp dụng cho ${actionQueue.length} mục`
       : (prefill?.submitLabel || 'Lưu');
 
   const hideSeparatePartyColumn = prefill?.dialogKind === 'fix_cross_doc_buyer_mismatch';
@@ -930,7 +960,12 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {targetRoute && (
+              {prefill?.nativeDialogRoute && (
+                <Button icon={<ExportOutlined />} onClick={() => openRouteTarget(prefill.nativeDialogRoute!)}>
+                  {prefill.nativeDialogLabel || 'Mở giao diện thu chi NH'}
+                </Button>
+              )}
+              {targetRoute && targetRoute !== prefill?.nativeDialogRoute && (
                 <Button icon={<ExportOutlined />} onClick={() => openRouteTarget(targetRoute)}>
                   Mở trang chi tiết
                 </Button>
@@ -1061,16 +1096,27 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         }}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <Button
                 disabled={saving}
                 onClick={() => {
                   setActionDialogOpen(false);
+                  setStepMode(false);
                   resetEvidenceState();
                 }}
               >
                 Quay lại danh sách
               </Button>
+              {prefill?.nativeDialogRoute && (
+                <Button disabled={saving} icon={<ExportOutlined />} onClick={() => openRouteTarget(prefill.nativeDialogRoute!)}>
+                  {prefill.nativeDialogLabel || 'Mở giao diện thu chi NH'}
+                </Button>
+              )}
+              {isSharedBulk && actionQueue.length > 1 && ['create_cash_voucher', 'create_sales_order', 'create_purchase_order', 'create_or_post_input_invoice'].includes(prefill?.dialogKind || '') && (
+                <Button disabled={saving} onClick={() => { setQueueIndex(0); setStepMode(true); }}>
+                  Sửa từng mục
+                </Button>
+              )}
               {!isSharedBulk && actionQueue.length > 1 && queueIndex + 1 < actionQueue.length && (
                 <Button disabled={saving} onClick={handleSkipCurrentItem}>
                   Bỏ qua mục này
