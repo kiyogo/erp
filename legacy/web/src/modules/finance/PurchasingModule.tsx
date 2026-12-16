@@ -499,16 +499,14 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
             )}
             <LiveTransformSvgPreview
               beforeTitle="Hiện tại"
-              beforeBadge="Thiếu hóa đơn"
               beforeRows={[
                 { label: 'Phiếu chi', value: alertBridge.sourceCashLabel || 'Khoản chi mua hàng', isError: false },
-                { label: 'Chứng từ và Hóa đơn', value: 'Chưa gắn chứng từ mua hàng hợp lệ', isError: true },
+                { label: 'Hóa đơn mua hàng', value: 'Chưa gắn chứng từ hợp lệ', isError: true },
               ]}
               afterTitle="Sau khi lưu"
-              afterBadge="Đã đối khớp"
               afterRows={[
-                { label: 'Nhà cung cấp', value: watchedPartner || 'Nhà cung cấp trên hóa đơn', isSuccess: true },
-                { label: 'Chứng từ và Tệp HĐ', value: `${formatMoney(subTotal + vatAmount)} (${uploadedAttachments.length > 0 ? `${uploadedAttachments.length} tệp` : linkedEvidenceId ? 'HĐ đã lưu' : 'Gắn hóa đơn'})`, isSuccess: true },
+                { label: 'Phiếu chi', value: `${watchedPartner || 'Nhà cung cấp'} (${formatMoney(subTotal + vatAmount)})`, isSuccess: true },
+                { label: 'Hóa đơn mua hàng', value: uploadedAttachments.length > 0 ? `Đã đính kèm ${uploadedAttachments.length} tệp` : linkedEvidenceId ? 'Gắn hóa đơn đã lưu' : 'Đã đối khớp hóa đơn', isSuccess: true },
               ]}
             />
             {alertBridge.requiresEvidence && (

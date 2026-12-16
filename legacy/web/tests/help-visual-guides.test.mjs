@@ -55,14 +55,23 @@ test('Pure dynamic SVG illustrations avoid gray wrapper / verbose text and Alert
   const visualScene = readSrc('components/common/HelpVisualScene.tsx');
   assert.ok(visualScene.includes('<svg'), 'HelpVisualScene must render pure vector <svg> scenes');
   assert.ok(visualScene.includes('export const LiveTransformSvgPreview'), 'HelpVisualScene must export LiveTransformSvgPreview');
+  assert.ok(visualScene.includes('SvgKTableDiff') && visualScene.includes('SvgChoiceTabsBar'), 'HelpVisualScene must render native KIYOVN KTable and Tabs in SVG');
+  assert.ok(visualScene.includes('var(--antd-bg-container') && visualScene.includes('var(--antd-bg-subtle'), 'HelpVisualScene must bind to KIYOVN theme CSS variables');
   assert.doesNotMatch(visualScene, /Minh họa màn hình thật/, 'HelpVisualScene must not render verbose header label');
   assert.doesNotMatch(visualScene, /Bấm từng bước bên dưới/, 'HelpVisualScene must not render verbose instruction badge');
+  assert.doesNotMatch(visualScene, /Khớp 100%/i, 'HelpVisualScene must not render Khớp 100% badges');
+
+  const catalogSrc = readSrc('components/common/helpGuidesCatalog.ts');
+  assert.doesNotMatch(catalogSrc, /Khớp 100%/i, 'helpGuidesCatalog must not contain Khớp 100% badges');
+  assert.doesNotMatch(catalogSrc, /\b(wrongBadge|rightBadge)\s*:/, 'helpGuidesCatalog must not define noisy corner badges');
 
   const helpBtn = readSrc('components/common/HelpGuideButton.tsx');
   assert.doesNotMatch(helpBtn, /activeStep === idx \+ 1/, 'HelpGuideButton must not render duplicate numbered text list below the SVG');
 
   const alertModal = readSrc('components/AlertQuickResolveModal.tsx');
   assert.ok(alertModal.includes('LiveTransformSvgPreview'), 'AlertQuickResolveModal must embed LiveTransformSvgPreview in update dialogs');
+  assert.doesNotMatch(alertModal, /Khớp 100%/i, 'AlertQuickResolveModal must not render Khớp 100% badges');
+  assert.doesNotMatch(alertModal, /\b(beforeBadge|afterBadge)\s*:/, 'AlertQuickResolveModal must not pass noisy preview corner badges');
   assert.ok(alertModal.includes('ShopProductSelect'), 'AlertQuickResolveModal must support product_select via ShopProductSelect');
   assert.ok(alertModal.includes('PurchaseVoucherModal'), 'AlertQuickResolveModal must reuse original PurchaseVoucherModal');
   assert.ok(alertModal.includes('InputEInvoiceCreateModal'), 'AlertQuickResolveModal must reuse original InputEInvoiceCreateModal');

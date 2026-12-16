@@ -120,26 +120,39 @@ export interface HelpVisualSceneProps {
   onInteractiveAction?: (optionKey: string) => void;
 }
 
-const FONT_FAMILY = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+const FONT_FAMILY = 'var(--antd-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)';
+
+const UI = {
+  surface: 'var(--antd-bg-container, #FFFFFF)',
+  subtle: 'var(--antd-bg-subtle, #F8FAFC)',
+  border: 'var(--antd-border, #E2E8F0)',
+  controlBorder: 'var(--antd-border, #D9D9D9)',
+  text: 'var(--text-primary, #0F172A)',
+  textSecondary: 'var(--text-secondary, #475569)',
+  textMuted: 'var(--text-muted, #64748B)',
+  primary: 'var(--antd-primary, #009688)',
+  primaryBg: 'var(--antd-primary-bg, #E0F2F1)',
+  danger: 'var(--antd-danger, #DC2626)',
+};
 
 const TONE_HEX: Record<string, string> = {
-  accent: '#009688',
+  accent: UI.primary,
   success: '#15803D',
   warning: '#B45309',
-  danger: '#DC2626',
-  error: '#CF1322',
-  muted: '#64748B',
-  neutral: '#0F172A',
-  default: '#0F172A',
+  danger: UI.danger,
+  error: UI.danger,
+  muted: UI.textMuted,
+  neutral: UI.text,
+  default: UI.text,
 };
 
 const TAG_SVG: Record<string, { fill: string; stroke: string; text: string }> = {
   success: { fill: '#F0FDF4', stroke: '#BBF7D0', text: '#15803D' },
   error: { fill: '#FFF2F0', stroke: '#FECACA', text: '#CF1322' },
   warning: { fill: '#FFFBEB', stroke: '#FDE68A', text: '#B45309' },
-  accent: { fill: '#F0FDFA', stroke: '#99F6E4', text: '#00796B' },
-  muted: { fill: '#F8FAFC', stroke: '#E2E8F0', text: '#475569' },
-  default: { fill: '#FFFFFF', stroke: '#E2E8F0', text: '#475569' },
+  accent: { fill: 'var(--antd-primary-bg, #F0FDFA)', stroke: 'var(--antd-primary-border, #99F6E4)', text: 'var(--antd-primary, #00796B)' },
+  muted: { fill: UI.subtle, stroke: UI.border, text: UI.textSecondary },
+  default: { fill: UI.surface, stroke: UI.border, text: UI.textSecondary },
 };
 
 function clip(text: string | undefined, maxChars: number): string {
@@ -269,16 +282,16 @@ const SvgButton: React.FC<{
   onSelectStep: (step: number) => void;
 }> = ({ x, y, w, h = 32, label, primary, danger, icon, stepIndex, activeStep, onSelectStep }) => {
   const active = Boolean(stepIndex && stepIndex === activeStep);
-  const fill = danger ? '#DC2626' : primary ? '#009688' : '#FFFFFF';
-  const stroke = danger ? '#DC2626' : primary ? '#009688' : '#D9D9D9';
-  const textFill = danger || primary ? '#FFFFFF' : '#0F172A';
+  const fill = danger ? UI.danger : primary ? UI.primary : UI.surface;
+  const stroke = danger ? UI.danger : primary ? UI.primary : UI.controlBorder;
+  const textFill = danger || primary ? '#FFFFFF' : UI.text;
   const hasIcon = Boolean(icon && icon !== 'none');
   const display = clip(label, Math.max(8, Math.floor((w - (hasIcon ? 34 : 20)) / 7)));
 
   return (
     <g
       role={stepIndex ? 'button' : undefined}
-      style={{ cursor: stepIndex ? 'pointer' : 'default' }}
+      style={{ cursor: stepIndex ? 'pointer' : 'default', outline: 'none' }}
       onClick={() => stepIndex && onSelectStep(stepIndex)}
     >
       {active && (
@@ -289,7 +302,7 @@ const SvgButton: React.FC<{
           height={h + 6}
           rx={9}
           fill="none"
-          stroke="#009688"
+          stroke={UI.primary}
           strokeWidth="2"
         />
       )}
@@ -325,9 +338,9 @@ const SvgControlBox: React.FC<{
   onSelectStep: (step: number) => void;
 }> = ({ x, y, w, h = 32, value, kind = 'input', error, success, stepIndex, activeStep, onSelectStep }) => {
   const active = Boolean(stepIndex && stepIndex === activeStep);
-  const stroke = error ? '#DC2626' : success ? '#009688' : '#D9D9D9';
-  const fill = error ? '#FFF2F0' : success ? '#F0FDFA' : '#FFFFFF';
-  const textFill = error ? '#CF1322' : kind === 'search' ? '#94A3B8' : '#0F172A';
+  const stroke = error ? UI.danger : success ? UI.primary : UI.controlBorder;
+  const fill = UI.surface;
+  const textFill = error ? UI.danger : kind === 'search' ? UI.textMuted : UI.text;
   const leftPad = kind === 'upload' || kind === 'search' ? 28 : 11;
   const rightPad = kind === 'select' || kind === 'date' ? 26 : 11;
   const display = clip(value, Math.max(8, Math.floor((w - leftPad - rightPad) / 6.8)));
@@ -335,7 +348,7 @@ const SvgControlBox: React.FC<{
   return (
     <g
       role={stepIndex ? 'button' : undefined}
-      style={{ cursor: stepIndex ? 'pointer' : 'default' }}
+      style={{ cursor: stepIndex ? 'pointer' : 'default', outline: 'none' }}
       onClick={() => stepIndex && onSelectStep(stepIndex)}
     >
       {active && (
@@ -346,13 +359,13 @@ const SvgControlBox: React.FC<{
           height={h + 6}
           rx={9}
           fill="none"
-          stroke="#009688"
+          stroke={UI.primary}
           strokeWidth="2"
         />
       )}
       <rect x={x} y={y} width={w} height={h} rx={6} fill={fill} stroke={stroke} strokeWidth="1" />
-      {kind === 'upload' && <SvgIconGlyph icon="upload" x={x + 10} y={y + 10} color="#009688" />}
-      {kind === 'search' && <SvgIconGlyph icon="search" x={x + 10} y={y + 10} color="#94A3B8" />}
+      {kind === 'upload' && <SvgIconGlyph icon="upload" x={x + 10} y={y + 10} color={UI.primary} />}
+      {kind === 'search' && <SvgIconGlyph icon="search" x={x + 10} y={y + 10} color={UI.textMuted} />}
       <text
         x={x + leftPad}
         y={y + h / 2 + 4.5}
@@ -367,14 +380,14 @@ const SvgControlBox: React.FC<{
         <path
           d={`M ${x + w - 16} ${y + 13} L ${x + w - 12} ${y + 18} L ${x + w - 8} ${y + 13}`}
           fill="none"
-          stroke="#64748B"
+          stroke={UI.textMuted}
           strokeWidth="1.4"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       )}
       {kind === 'date' && (
-        <g transform={`translate(${x + w - 20}, ${y + 9})`} fill="none" stroke="#64748B" strokeWidth="1.2">
+        <g transform={`translate(${x + w - 20}, ${y + 9})`} fill="none" stroke={UI.textMuted} strokeWidth="1.2">
           <rect x="1" y="2.5" width="11" height="10" rx="1.5" />
           <line x1="1" y1="5.8" x2="12" y2="5.8" />
           <line x1="4" y1="1" x2="4" y2="3.5" />
@@ -382,6 +395,243 @@ const SvgControlBox: React.FC<{
         </g>
       )}
       <SvgBadgeNumber cx={x + w} cy={y} step={stepIndex} active={active} onClick={() => stepIndex && onSelectStep(stepIndex)} />
+    </g>
+  );
+};
+
+interface SvgTabLayoutItem {
+  key: string;
+  label: string;
+  active: boolean;
+  x: number;
+  y: number;
+  w: number;
+}
+
+function layoutSvgChoiceTabs(
+  choices?: Array<{ key: string; label: string; active: boolean }>,
+): { items: SvgTabLayoutItem[]; rowBaselines: number[]; height: number } {
+  if (!choices || choices.length === 0) return { items: [], rowBaselines: [], height: 0 };
+  const items: SvgTabLayoutItem[] = [];
+  const rowBaselines: number[] = [];
+  let curX = 2;
+  let curY = 0;
+  for (const ch of choices) {
+    const w = Math.min(260, Math.max(72, Math.round(ch.label.length * 6.8 + 12)));
+    if (curX > 2 && curX + w > 678) {
+      rowBaselines.push(curY + 34);
+      curX = 2;
+      curY += 38;
+    }
+    items.push({ key: ch.key, label: ch.label, active: ch.active, x: curX, y: curY, w });
+    curX += w + 18;
+  }
+  rowBaselines.push(curY + 34);
+  return { items, rowBaselines, height: curY + 46 };
+}
+
+const SvgChoiceTabsBar: React.FC<{
+  layout: { items: SvgTabLayoutItem[]; rowBaselines: number[]; height: number };
+  onSelect?: (key: string) => void;
+}> = ({ layout, onSelect }) => {
+  if (layout.items.length === 0) return null;
+  return (
+    <g>
+      {layout.rowBaselines.map((by, i) => (
+        <line key={i} x1={1} y1={by} x2={679} y2={by} stroke={UI.border} strokeWidth="1" />
+      ))}
+      {layout.items.map((ch) => (
+        <g
+          key={ch.key}
+          role="button"
+          style={{ cursor: 'pointer', outline: 'none' }}
+          onClick={() => onSelect?.(ch.key)}
+        >
+          <rect x={ch.x - 4} y={ch.y} width={ch.w + 8} height={34} fill="transparent" />
+          <text
+            x={ch.x + ch.w / 2}
+            y={ch.y + 21}
+            textAnchor="middle"
+            fill={ch.active ? UI.primary : UI.textSecondary}
+            fontSize="13.5"
+            fontFamily={FONT_FAMILY}
+            fontWeight="400"
+          >
+            {clip(ch.label, Math.floor(ch.w / 6.6))}
+          </text>
+          {ch.active && (
+            <rect x={ch.x} y={ch.y + 32.5} width={ch.w} height={2} rx={1} fill={UI.primary} />
+          )}
+        </g>
+      ))}
+    </g>
+  );
+};
+
+interface DiffTableRow {
+  label: string;
+  value: string;
+  isError?: boolean;
+  isSuccess?: boolean;
+}
+
+function measureSvgDiffTable(
+  beforeRows: DiffTableRow[],
+  afterRows: DiffTableRow[],
+): { sameLabels: boolean; rowCount: number; rowH: number; tableH: number } {
+  const safeBefore = beforeRows.slice(0, 3);
+  const safeAfter = afterRows.slice(0, 3);
+  const sameLabels =
+    safeBefore.length > 0 &&
+    safeBefore.length === safeAfter.length &&
+    safeBefore.every(
+      (b, idx) => b.label.trim().toLowerCase() === (safeAfter[idx]?.label || '').trim().toLowerCase(),
+    );
+  const rowCount = Math.max(1, safeBefore.length, safeAfter.length);
+  const rowH = sameLabels ? 42 : 50;
+  return { sameLabels, rowCount, rowH, tableH: 36 + rowCount * rowH };
+}
+
+const SvgKTableDiff: React.FC<{
+  top: number;
+  beforeTitle: string;
+  afterTitle: string;
+  beforeRows: DiffTableRow[];
+  afterRows: DiffTableRow[];
+}> = ({ top, beforeTitle, afterTitle, beforeRows, afterRows }) => {
+  const safeBefore = beforeRows.slice(0, 3);
+  const safeAfter = afterRows.slice(0, 3);
+  const { sameLabels, rowCount, rowH, tableH } = measureSvgDiffTable(safeBefore, safeAfter);
+
+  return (
+    <g>
+      <rect
+        x={1}
+        y={top}
+        width={678}
+        height={tableH}
+        rx={6}
+        fill={UI.surface}
+        stroke={UI.border}
+        strokeWidth="1"
+      />
+      <path
+        d={`M 1.5 ${top + 6} Q 1.5 ${top + 0.5} 7 ${top + 0.5} L 673 ${top + 0.5} Q 678.5 ${top + 0.5} 678.5 ${top + 6} L 678.5 ${top + 36} L 1.5 ${top + 36} Z`}
+        fill={UI.subtle}
+      />
+      <line x1={1} y1={top + 36} x2={679} y2={top + 36} stroke={UI.border} strokeWidth="1" />
+
+      {sameLabels ? (
+        <>
+          <text x={14} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+            Mục
+          </text>
+          <text x={182} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+            {clip(beforeTitle, 28)}
+          </text>
+          <text x={438} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+            {clip(afterTitle, 28)}
+          </text>
+
+          {safeBefore.map((bRow, idx) => {
+            const aRow = safeAfter[idx];
+            const ry = top + 36 + idx * rowH;
+            const bVal = String(bRow.value || '').trim();
+            const aVal = String(aRow?.value || '').trim();
+            const changed = bVal.toLowerCase() !== aVal.toLowerCase();
+            const beforeFill = changed && bRow.isError !== false ? UI.danger : UI.text;
+            const afterFill = changed && aRow?.isSuccess !== false ? UI.primary : UI.text;
+            return (
+              <g key={idx}>
+                {idx > 0 && <line x1={1} y1={ry} x2={679} y2={ry} stroke={UI.border} strokeWidth="1" />}
+                <text x={14} y={ry + 25.5} fill={UI.textSecondary} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
+                  {clip(bRow.label, 22)}
+                </text>
+                <text x={182} y={ry + 25.5} fill={beforeFill} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
+                  {clip(bVal, 31)}
+                </text>
+                {changed && (
+                  <path
+                    d={`M 415 ${ry + 21} L 427 ${ry + 21} M 423 ${ry + 17.5} L 427 ${ry + 21} L 423 ${ry + 24.5}`}
+                    fill="none"
+                    stroke={UI.textMuted}
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+                <text x={438} y={ry + 25.5} fill={afterFill} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
+                  {clip(aVal, 32)}
+                </text>
+              </g>
+            );
+          })}
+        </>
+      ) : (
+        <>
+          <text x={14} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+            {clip(beforeTitle, 38)}
+          </text>
+          <text x={358} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+            {clip(afterTitle, 38)}
+          </text>
+
+          {Array.from({ length: rowCount }).map((_, idx) => {
+            const bRow = safeBefore[idx];
+            const aRow = safeAfter[idx];
+            const ry = top + 36 + idx * rowH;
+            return (
+              <g key={idx}>
+                {idx > 0 && <line x1={1} y1={ry} x2={679} y2={ry} stroke={UI.border} strokeWidth="1" />}
+                {bRow && (
+                  <>
+                    <text x={14} y={ry + 18} fill={UI.textMuted} fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
+                      {clip(bRow.label, 44)}
+                    </text>
+                    <text
+                      x={14}
+                      y={ry + 37}
+                      fill={bRow.isError !== false ? UI.danger : UI.text}
+                      fontSize="13"
+                      fontFamily={FONT_FAMILY}
+                      fontWeight="400"
+                    >
+                      {clip(bRow.value, 42)}
+                    </text>
+                  </>
+                )}
+                {bRow && aRow && (
+                  <path
+                    d={`M 334 ${ry + 25} L 346 ${ry + 25} M 342 ${ry + 21.5} L 346 ${ry + 25} L 342 ${ry + 28.5}`}
+                    fill="none"
+                    stroke={UI.textMuted}
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+                {aRow && (
+                  <>
+                    <text x={358} y={ry + 18} fill={UI.textMuted} fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
+                      {clip(aRow.label, 44)}
+                    </text>
+                    <text
+                      x={358}
+                      y={ry + 37}
+                      fill={aRow.isSuccess !== false ? UI.primary : UI.text}
+                      fontSize="13"
+                      fontFamily={FONT_FAMILY}
+                      fontWeight="400"
+                    >
+                      {clip(aRow.value, 42)}
+                    </text>
+                  </>
+                )}
+              </g>
+            );
+          })}
+        </>
+      )}
     </g>
   );
 };
@@ -403,47 +653,21 @@ export interface LiveTransformSvgPreviewProps {
 }
 
 /**
- * Flat, zero-gray-wrapper interactive SVG preview embedded directly inside update dialogs
+ * Native KIYOVN KTable + Tabs interactive SVG preview embedded directly inside update dialogs
  * so users always see clearly what changes into what before clicking Apply/Save.
  */
 export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = ({
-  beforeTitle = 'Trước khi sửa',
-  beforeBadge = 'Hiện tại',
+  beforeTitle = 'Hiện tại',
   beforeRows,
   afterTitle = 'Sau khi áp dụng',
-  afterBadge = 'Kết quả mới',
   afterRows,
-  actionLabel,
   interactiveChoices,
   onSelectChoice,
 }) => {
-  const safeBefore = beforeRows.slice(0, 3);
-  const safeAfter = afterRows.slice(0, 3);
-  const maxRows = Math.max(1, safeBefore.length, safeAfter.length);
-  const choiceLayout = (() => {
-    if (!interactiveChoices || interactiveChoices.length === 0) return { items: [], height: 0 };
-    const items: Array<{ key: string; label: string; active?: boolean; x: number; y: number; w: number }> = [];
-    let curX = 4;
-    let curY = 2;
-    for (const ch of interactiveChoices) {
-      const w = Math.min(268, estimatePillWidth(ch.label, 84, 6.7, 22));
-      if (curX > 4 && curX + w > 676) {
-        curX = 4;
-        curY += 38;
-      }
-      items.push({ key: ch.key, label: ch.label, active: ch.active, x: curX, y: curY, w });
-      curX += w + 8;
-    }
-    return { items, height: curY + 40 };
-  })();
-  const cardTop = choiceLayout.height + 4;
-  const rowH = 44;
-  const cardH = Math.max(118, 42 + maxRows * rowH + (actionLabel ? 14 : 8));
-  const totalH = cardTop + cardH + 6;
-  const leftX = 4;
-  const cardW = 304;
-  const rightX = 372;
-  const arrowY = cardTop + Math.round(cardH / 2);
+  const tabLayout = layoutSvgChoiceTabs(interactiveChoices);
+  const tableTop = tabLayout.height > 0 ? tabLayout.height : 1;
+  const { tableH } = measureSvgDiffTable(beforeRows, afterRows);
+  const totalH = tableTop + tableH + 2;
 
   return (
     <svg
@@ -453,139 +677,14 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
       aria-label="Minh họa thay đổi trước và sau"
       style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
     >
-      {choiceLayout.items.length > 0 && (
-        <g>
-          {choiceLayout.items.map((ch) => (
-            <g
-              key={ch.key}
-              role="button"
-              style={{ cursor: 'pointer', outline: 'none' }}
-              onClick={() => onSelectChoice?.(ch.key)}
-            >
-              <rect
-                x={ch.x}
-                y={ch.y}
-                width={ch.w}
-                height={32}
-                rx={6}
-                fill={ch.active ? '#E0F2F1' : '#FFFFFF'}
-                stroke={ch.active ? '#009688' : '#E2E8F0'}
-                strokeWidth="1"
-              />
-              <text
-                x={ch.x + ch.w / 2}
-                y={ch.y + 20.5}
-                textAnchor="middle"
-                fill={ch.active ? '#00796B' : '#334155'}
-                fontSize="12.5"
-                fontFamily={FONT_FAMILY}
-                fontWeight="400"
-              >
-                {clip(ch.label, Math.floor((ch.w - 14) / 6.7))}
-              </text>
-            </g>
-          ))}
-        </g>
-      )}
-
-      {/* Left card: Before */}
-      <rect x={leftX} y={cardTop} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
-      <circle cx={leftX + 18} cy={cardTop + 21} r={6.5} fill="#DC2626" />
-      <path
-        d={`M ${leftX + 15.5} ${cardTop + 18.5} L ${leftX + 20.5} ${cardTop + 23.5} M ${leftX + 20.5} ${cardTop + 18.5} L ${leftX + 15.5} ${cardTop + 23.5}`}
-        stroke="#FFFFFF"
-        strokeWidth="1.4"
-        strokeLinecap="round"
+      <SvgChoiceTabsBar layout={tabLayout} onSelect={onSelectChoice} />
+      <SvgKTableDiff
+        top={tableTop}
+        beforeTitle={beforeTitle}
+        afterTitle={afterTitle}
+        beforeRows={beforeRows}
+        afterRows={afterRows}
       />
-      <text x={leftX + 30} y={cardTop + 25} fill="#CF1322" fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-        {clip(beforeTitle, 26)}
-      </text>
-      {beforeBadge && (() => {
-        const bw = estimatePillWidth(beforeBadge, 46, 6.4, 14);
-        return (
-          <g>
-            <rect x={leftX + cardW - bw - 10} y={cardTop + 11} width={bw} height={20} rx={4} fill="#FFF2F0" stroke="#FFCCC7" strokeWidth="1" />
-            <text x={leftX + cardW - bw / 2 - 10} y={cardTop + 24.5} textAnchor="middle" fill="#CF1322" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(beforeBadge, 14)}
-            </text>
-          </g>
-        );
-      })()}
-
-      {safeBefore.map((row, idx) => {
-        const ry = cardTop + 38 + idx * rowH;
-        const isErr = row.isError !== false;
-        return (
-          <g key={idx}>
-            {isErr && (
-              <rect x={leftX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#FFF2F0" stroke="none" />
-            )}
-            <text x={leftX + 18} y={ry + 14} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(row.label, 38)}
-            </text>
-            <text x={leftX + 18} y={ry + 31} fill={isErr ? '#CF1322' : '#0F172A'} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(row.value, 36)}
-            </text>
-          </g>
-        );
-      })}
-
-      {/* Center transformation arrow */}
-      <g>
-        <circle cx={340} cy={arrowY} r={16} fill="#E0F2F1" stroke="none" />
-        <path
-          d={`M 332 ${arrowY} L 347 ${arrowY} M 342 ${arrowY - 5} L 348 ${arrowY} L 342 ${arrowY + 5}`}
-          fill="none"
-          stroke="#009688"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </g>
-
-      {/* Right card: After */}
-      <rect x={rightX} y={cardTop} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
-      <circle cx={rightX + 18} cy={cardTop + 21} r={6.5} fill="#009688" />
-      <path
-        d={`M ${rightX + 15} ${cardTop + 21} L ${rightX + 17.3} ${cardTop + 23.4} L ${rightX + 21.5} ${cardTop + 18.6}`}
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <text x={rightX + 30} y={cardTop + 25} fill="#00796B" fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-        {clip(afterTitle, 26)}
-      </text>
-      {afterBadge && (() => {
-        const bw = estimatePillWidth(afterBadge, 46, 6.4, 14);
-        return (
-          <g>
-            <rect x={rightX + cardW - bw - 10} y={cardTop + 11} width={bw} height={20} rx={4} fill="#E0F2F1" stroke="#B2DFDB" strokeWidth="1" />
-            <text x={rightX + cardW - bw / 2 - 10} y={cardTop + 24.5} textAnchor="middle" fill="#00796B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(afterBadge, 14)}
-            </text>
-          </g>
-        );
-      })()}
-
-      {safeAfter.map((row, idx) => {
-        const ry = cardTop + 38 + idx * rowH;
-        const isOk = row.isSuccess !== false;
-        return (
-          <g key={idx}>
-            {isOk && (
-              <rect x={rightX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#F0FDFA" stroke="none" />
-            )}
-            <text x={rightX + 18} y={ry + 14} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(row.label, 38)}
-            </text>
-            <text x={rightX + 18} y={ry + 31} fill={isOk ? '#00796B' : '#0F172A'} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(row.value, 36)}
-            </text>
-          </g>
-        );
-      })}
     </svg>
   );
 };
@@ -595,7 +694,6 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
   activeStep,
   onSelectStep,
   liveContext,
-  stepLabels = [],
   onInteractiveAction,
 }) => {
   const [selectedOptionKey, setSelectedOptionKey] = useState<string>(
@@ -604,7 +702,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
 
   const effectiveTitle = liveContext?.screenTitle || spec.screenTitle;
 
-  /* 1. DIFF_FIX: Pure SVG Before (Red) -> After (Teal) directly clickable inside SVG */
+  /* 1. DIFF_FIX: Native KIYOVN KTable + Tabs + Action Row directly clickable inside SVG */
   if (spec.mode === 'diff_fix') {
     const interactiveOptions = liveContext?.interactiveOptions || [];
     const activeOption = interactiveOptions.find((o) => o.key === selectedOptionKey) || interactiveOptions[0];
@@ -638,20 +736,27 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
           { label: liveContext.rightLabel || 'Sau khi sửa', value: liveContext.rightValue, isSuccess: true },
         ];
       }
-      return spec.rightRows || [];
+      if (spec.rightRows && spec.rightRows.length > 0) return spec.rightRows;
+      if (rightFieldLabel && rightFieldValue) {
+        return [{ label: rightFieldLabel, value: rightFieldValue, isSuccess: true }];
+      }
+      return [];
     })().slice(0, 3);
 
-    const hasOptions = interactiveOptions.length > 0;
-    const topOffset = hasOptions ? 40 : 4;
-    const leftRowsH = Math.max(1, wrongRows.length) * 44;
-    const rightContentH = (rightFieldLabel && rightFieldValue ? 58 : 0) + rightRows.length * 44 + 46;
-    const cardH = Math.max(156, 44 + Math.max(leftRowsH, rightContentH));
-    const totalH = topOffset + cardH + 10;
-    const leftX = 4;
-    const cardW = 304;
-    const rightX = 372;
-    const arrowY = topOffset + Math.round(cardH / 2);
-    const btnW = Math.min(240, estimatePillWidth(rightActionLabel, 96, 7.1, 38));
+    const tabLayout = layoutSvgChoiceTabs(
+      interactiveOptions.map((opt) => ({
+        key: opt.key,
+        label: opt.label,
+        active: opt.key === (activeOption?.key || ''),
+      })),
+    );
+    const tableTop = tabLayout.height > 0 ? tabLayout.height : 1;
+    const { tableH } = measureSvgDiffTable(wrongRows, rightRows);
+    const hasField = Boolean(rightFieldLabel && rightFieldValue);
+    const actionTop = tableTop + tableH + 14;
+    const btnW = Math.min(230, estimatePillWidth(rightActionLabel, 96, 7.0, 36));
+    const controlY = hasField ? actionTop + 20 : actionTop;
+    const totalH = controlY + 38;
 
     return (
       <svg
@@ -659,139 +764,34 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         width="100%"
         role="img"
         aria-label={`Minh họa ${effectiveTitle}`}
-        style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent' }}
+        style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
       >
-        {hasOptions && (() => {
-          let cx = 4;
-          return (
-            <g>
-              {interactiveOptions.map((opt) => {
-                const w = Math.min(218, estimatePillWidth(opt.label, 84, 6.7, 24));
-                const x = cx;
-                cx += w + 8;
-                const active = opt.key === (activeOption?.key || '');
-                return (
-                  <g
-                    key={opt.key}
-                    role="button"
-                    style={{ cursor: 'pointer', outline: 'none' }}
-                    onClick={() => {
-                      setSelectedOptionKey(opt.key);
-                      onInteractiveAction?.(opt.key);
-                    }}
-                  >
-                    <rect
-                      x={x}
-                      y={2}
-                      width={w}
-                      height={32}
-                      rx={6}
-                      fill={active ? '#E0F2F1' : '#FFFFFF'}
-                      stroke={active ? '#009688' : '#E2E8F0'}
-                      strokeWidth="1"
-                    />
-                    <text x={x + w / 2} y={22.5} textAnchor="middle" fill={active ? '#00796B' : '#334155'} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
-                      {clip(opt.label, Math.floor((w - 14) / 6.7))}
-                    </text>
-                  </g>
-                );
-              })}
-            </g>
-          );
-        })()}
-
-        {/* Left: Wrong / Current state */}
-        <rect x={leftX} y={topOffset} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
-        <circle cx={leftX + 18} cy={topOffset + 21} r={6.5} fill="#DC2626" />
-        <path
-          d={`M ${leftX + 15.5} ${topOffset + 18.5} L ${leftX + 20.5} ${topOffset + 23.5} M ${leftX + 20.5} ${topOffset + 18.5} L ${leftX + 15.5} ${topOffset + 23.5}`}
-          stroke="#FFFFFF"
-          strokeWidth="1.4"
-          strokeLinecap="round"
+        <SvgChoiceTabsBar
+          layout={tabLayout}
+          onSelect={(key) => {
+            setSelectedOptionKey(key);
+            onInteractiveAction?.(key);
+          }}
         />
-        <text x={leftX + 30} y={topOffset + 25} fill="#CF1322" fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-          {clip(spec.wrongTitle || 'Đang sai', 25)}
-        </text>
-        {spec.wrongBadge && (() => {
-          const bw = estimatePillWidth(spec.wrongBadge, 44, 6.4, 14);
-          return (
-            <g>
-              <rect x={leftX + cardW - bw - 10} y={topOffset + 11} width={bw} height={20} rx={4} fill="#FFF2F0" stroke="#FECACA" strokeWidth="1" />
-              <text x={leftX + cardW - bw / 2 - 10} y={topOffset + 24.5} textAnchor="middle" fill="#CF1322" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-                {clip(spec.wrongBadge, 14)}
-              </text>
-            </g>
-          );
-        })()}
-
-        {wrongRows.map((row, idx) => {
-          const ry = topOffset + 40 + idx * 44;
-          return (
-            <g key={idx}>
-              {row.isError && (
-                <rect x={leftX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#FFF2F0" stroke="none" />
-              )}
-              <text x={leftX + 18} y={ry + 14} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-                {clip(row.label, 38)}
-              </text>
-              <text x={leftX + 18} y={ry + 31} fill={row.isError ? '#CF1322' : '#0F172A'} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-                {clip(row.value, 36)}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Center arrow */}
-        <g>
-          <circle cx={340} cy={arrowY} r={16} fill="#E0F2F1" stroke="none" />
-          <path
-            d={`M 332 ${arrowY} L 347 ${arrowY} M 342 ${arrowY - 5} L 348 ${arrowY} L 342 ${arrowY + 5}`}
-            fill="none"
-            stroke="#009688"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </g>
-
-        {/* Right: Fix / Correct state */}
-        <rect x={rightX} y={topOffset} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
-        <circle cx={rightX + 18} cy={topOffset + 21} r={6.5} fill="#009688" />
-        <path
-          d={`M ${rightX + 15} ${topOffset + 21} L ${rightX + 17.3} ${topOffset + 23.4} L ${rightX + 21.5} ${topOffset + 18.6}`}
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+        <SvgKTableDiff
+          top={tableTop}
+          beforeTitle={spec.wrongTitle || 'Hiện tại'}
+          afterTitle={spec.rightTitle || 'Sau khi sửa'}
+          beforeRows={wrongRows}
+          afterRows={rightRows}
         />
-        <text x={rightX + 30} y={topOffset + 25} fill="#00796B" fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-          {clip(spec.rightTitle || 'Sau khi sửa', 25)}
-        </text>
-        {spec.rightBadge && (() => {
-          const bw = estimatePillWidth(spec.rightBadge, 44, 6.4, 14);
-          return (
-            <g>
-              <rect x={rightX + cardW - bw - 10} y={topOffset + 11} width={bw} height={20} rx={4} fill="#F0FDFA" stroke="#99F6E4" strokeWidth="1" />
-              <text x={rightX + cardW - bw / 2 - 10} y={topOffset + 24.5} textAnchor="middle" fill="#00796B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-                {clip(spec.rightBadge, 14)}
-              </text>
-            </g>
-          );
-        })()}
 
-        {rightFieldLabel && rightFieldValue && (
+        {hasField && (
           <g>
-            <text x={rightX + 12} y={topOffset + 52} fill="#475569" fontSize="12" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(rightFieldLabel, 38)}
+            <text x={2} y={actionTop + 13} fill={UI.textSecondary} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+              {clip(rightFieldLabel, 56)}
             </text>
             <SvgControlBox
-              x={rightX + 12}
-              y={topOffset + 59}
-              w={cardW - 24}
-              value={rightFieldValue}
+              x={1}
+              y={controlY}
+              w={Math.max(200, 678 - btnW - 12)}
+              value={rightFieldValue || ''}
               kind={spec.rightFieldKind || 'select'}
-              success
               stepIndex={1}
               activeStep={activeStep}
               onSelectStep={onSelectStep}
@@ -799,32 +799,14 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
           </g>
         )}
 
-        {rightRows.map((row, idx) => {
-          const base = topOffset + (rightFieldLabel && rightFieldValue ? 102 : 40);
-          const ry = base + idx * 44;
-          return (
-            <g key={idx}>
-              {row.isSuccess && (
-                <rect x={rightX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#F0FDFA" stroke="none" />
-              )}
-              <text x={rightX + 18} y={ry + 14} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-                {clip(row.label, 38)}
-              </text>
-              <text x={rightX + 18} y={ry + 31} fill={row.isSuccess ? '#00796B' : '#0F172A'} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-                {clip(row.value, 36)}
-              </text>
-            </g>
-          );
-        })}
-
         <SvgButton
-          x={rightX + cardW - btnW - 12}
-          y={topOffset + cardH - 42}
+          x={679 - btnW}
+          y={controlY}
           w={btnW}
           label={rightActionLabel}
           primary
           icon={spec.rightActionIcon || 'save'}
-          stepIndex={rightFieldLabel ? 2 : 1}
+          stepIndex={hasField ? 2 : 1}
           activeStep={activeStep}
           onSelectStep={onSelectStep}
         />
@@ -857,12 +839,11 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       }
     }
     const rowCount = curCol > 0 ? curRow + 1 : curRow;
-    const fieldsEndY = 44 + rowCount * 62;
+    const fieldsEndY = 6 + rowCount * 62;
     const bannerY = fieldsEndY + (spec.bannerText ? 4 : 0);
     const bannerH = spec.bannerText ? 38 : 0;
     const footerY = bannerY + bannerH + (spec.footerButtons?.length ? 12 : 0);
-    const cardH = footerY + (spec.footerButtons?.length ? 44 : 12);
-    const totalH = cardH + 10;
+    const totalH = footerY + (spec.footerButtons?.length ? 40 : 8);
 
     const bannerStyle = spec.bannerTone === 'warning'
       ? { fill: '#FFFBEB', stroke: '#FDE68A', text: '#B45309' }
@@ -870,7 +851,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         ? { fill: '#FFF2F0', stroke: '#FECACA', text: '#CF1322' }
         : spec.bannerTone === 'success'
           ? { fill: '#F0FDF4', stroke: '#BBF7D0', text: '#15803D' }
-          : { fill: '#F0FDFA', stroke: '#99F6E4', text: '#00796B' };
+          : { fill: UI.primaryBg, stroke: 'var(--antd-primary-border, #99F6E4)', text: UI.primary };
     const bannerActive = Boolean(spec.bannerStepIndex && spec.bannerStepIndex === activeStep);
 
     return (
@@ -879,21 +860,16 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         width="100%"
         role="img"
         aria-label={`Minh họa ${effectiveTitle}`}
-        style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent' }}
+        style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
       >
-        <rect x={4} y={4} width={672} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
-        <text x={18} y={29} fill="#0F172A" fontSize="14.5" fontFamily={FONT_FAMILY} fontWeight="400">
-          {clip(effectiveTitle, 64)}
-        </text>
-
         {layoutItems.map((it, idx) => {
-          const fy = 44 + it.row * 62;
-          const fx = it.span === 2 || it.col === 0 ? 18 : 346;
-          const fw = it.span === 2 ? 644 : 316;
+          const fy = 6 + it.row * 62;
+          const fx = it.span === 2 || it.col === 0 ? 1 : 347;
+          const fw = it.span === 2 ? 678 : 332;
           return (
             <g key={idx}>
-              <text x={fx} y={fy + 13} fill="#475569" fontSize="12" fontFamily={FONT_FAMILY} fontWeight="400">
-                {clip(it.field.label, it.span === 2 ? 70 : 36)}
+              <text x={fx} y={fy + 13} fill={UI.textSecondary} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+                {clip(it.field.label, it.span === 2 ? 72 : 38)}
               </text>
               <SvgControlBox
                 x={fx}
@@ -914,23 +890,23 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         {spec.bannerText && (
           <g
             role={spec.bannerStepIndex ? 'button' : undefined}
-            style={{ cursor: spec.bannerStepIndex ? 'pointer' : 'default' }}
+            style={{ cursor: spec.bannerStepIndex ? 'pointer' : 'default', outline: 'none' }}
             onClick={() => spec.bannerStepIndex && onSelectStep(spec.bannerStepIndex)}
           >
             {bannerActive && (
-              <rect x={15} y={bannerY - 3} width={650} height={38} rx={9} fill="none" stroke="#009688" strokeWidth="2" />
+              <rect x={-2} y={bannerY - 3} width={684} height={38} rx={9} fill="none" stroke={UI.primary} strokeWidth="2" />
             )}
-            <rect x={18} y={bannerY} width={644} height={32} rx={6} fill={bannerStyle.fill} stroke={bannerStyle.stroke} strokeWidth="1" />
-            <text x={30} y={bannerY + 20.5} fill={bannerStyle.text} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(spec.bannerText, 86)}
+            <rect x={1} y={bannerY} width={678} height={32} rx={6} fill={bannerStyle.fill} stroke={bannerStyle.stroke} strokeWidth="1" />
+            <text x={13} y={bannerY + 20.5} fill={bannerStyle.text} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+              {clip(spec.bannerText, 88)}
             </text>
-            <SvgBadgeNumber cx={662} cy={bannerY} step={spec.bannerStepIndex} active={bannerActive} onClick={() => spec.bannerStepIndex && onSelectStep(spec.bannerStepIndex)} />
+            <SvgBadgeNumber cx={679} cy={bannerY} step={spec.bannerStepIndex} active={bannerActive} onClick={() => spec.bannerStepIndex && onSelectStep(spec.bannerStepIndex)} />
           </g>
         )}
 
         {spec.footerButtons && spec.footerButtons.length > 0 && (() => {
           const widths = spec.footerButtons.map((b) => Math.min(220, estimatePillWidth(b.label, 72, 7.1, b.icon && b.icon !== 'none' ? 38 : 24)));
-          let rx = 662;
+          let rx = 679;
           const positions = widths.map(() => 0);
           for (let i = widths.length - 1; i >= 0; i -= 1) {
             rx -= widths[i];
@@ -974,11 +950,11 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
   const tableRowH = 44;
   const tableH = columns.length > 0 ? 36 + Math.max(1, rows.length) * tableRowH : 0;
   const contentBottom = Math.max(46, tableY + tableH);
-  const totalH = contentBottom + 12;
+  const totalH = contentBottom + 10;
 
   const btnWidths = toolbarButtons.map((b) => Math.min(200, estimatePillWidth(b.label, 72, 7.0, b.icon && b.icon !== 'none' ? 38 : 22)));
   const totalBtnW = btnWidths.reduce((s, w) => s + w, 0) + Math.max(0, btnWidths.length - 1) * 8;
-  const searchW = spec.searchPlaceholder ? Math.min(230, Math.max(140, 668 - totalBtnW - 150)) : 0;
+  const searchW = spec.searchPlaceholder ? Math.min(230, Math.max(140, 676 - totalBtnW - 150)) : 0;
 
   return (
     <svg
@@ -986,16 +962,16 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       width="100%"
       role="img"
       aria-label={`Minh họa ${effectiveTitle}`}
-      style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent' }}
+      style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
     >
-      {/* Top Toolbar directly on flat white canvas */}
-      <text x={4} y={24} fill="#0F172A" fontSize="14.5" fontFamily={FONT_FAMILY} fontWeight="400">
+      {/* Top Toolbar directly on flat canvas */}
+      <text x={2} y={24} fill={UI.text} fontSize="14.5" fontFamily={FONT_FAMILY} fontWeight="400">
         {clip(effectiveTitle, spec.searchPlaceholder ? 22 : 34)}
       </text>
 
       {spec.searchPlaceholder && searchW >= 120 && (
         <SvgControlBox
-          x={Math.min(210, 676 - totalBtnW - searchW - 10)}
+          x={Math.min(210, 679 - totalBtnW - searchW - 10)}
           y={4}
           w={searchW}
           value={spec.searchPlaceholder}
@@ -1007,7 +983,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       )}
 
       {toolbarButtons.length > 0 && (() => {
-        let rx = 676;
+        let rx = 679;
         const pos = btnWidths.map(() => 0);
         for (let i = btnWidths.length - 1; i >= 0; i -= 1) {
           rx -= btnWidths[i];
@@ -1038,24 +1014,24 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       {/* Optional KPI Metric Strip */}
       {metrics.length > 0 && (() => {
         const gap = 10;
-        const mw = Math.floor((672 - gap * (metrics.length - 1)) / metrics.length);
+        const mw = Math.floor((678 - gap * (metrics.length - 1)) / metrics.length);
         return (
           <g>
             {metrics.map((m, idx) => {
-              const mx = 4 + idx * (mw + gap);
+              const mx = 1 + idx * (mw + gap);
               const active = Boolean(m.stepIndex && m.stepIndex === activeStep);
               return (
                 <g
                   key={idx}
                   role={m.stepIndex ? 'button' : undefined}
-                  style={{ cursor: m.stepIndex ? 'pointer' : 'default' }}
+                  style={{ cursor: m.stepIndex ? 'pointer' : 'default', outline: 'none' }}
                   onClick={() => m.stepIndex && onSelectStep(m.stepIndex)}
                 >
                   {active && (
-                    <rect x={mx - 3} y={metricsY - 3} width={mw + 6} height={metricsH + 6} rx={11} fill="none" stroke="#009688" strokeWidth="2" />
+                    <rect x={mx - 3} y={metricsY - 3} width={mw + 6} height={metricsH + 6} rx={9} fill="none" stroke={UI.primary} strokeWidth="2" />
                   )}
-                  <rect x={mx} y={metricsY} width={mw} height={metricsH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
-                  <text x={mx + 12} y={metricsY + 22} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
+                  <rect x={mx} y={metricsY} width={mw} height={metricsH} rx={6} fill={UI.surface} stroke={UI.border} strokeWidth="1" />
+                  <text x={mx + 12} y={metricsY + 22} fill={UI.textMuted} fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
                     {clip(m.label, Math.floor((mw - 24) / 6.3))}
                   </text>
                   <text x={mx + 12} y={metricsY + 46} fill={TONE_HEX[m.tone || 'neutral']} fontSize="15.5" fontFamily={FONT_FAMILY} fontWeight="400">
@@ -1072,23 +1048,23 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       {/* Exact KIYOVN KTable in SVG */}
       {columns.length > 0 && (() => {
         const actionColW = hasActionCol ? 116 : 0;
-        const usableW = 672 - actionColW;
+        const usableW = 678 - actionColW;
         const colW = Math.floor(usableW / columns.length);
         return (
           <g>
-            <rect x={4} y={tableY} width={672} height={tableH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
+            <rect x={1} y={tableY} width={678} height={tableH} rx={6} fill={UI.surface} stroke={UI.border} strokeWidth="1" />
             <path
-              d={`M 4 ${tableY + 8} Q 4 ${tableY} 12 ${tableY} L 668 ${tableY} Q 676 ${tableY} 676 ${tableY + 8} L 676 ${tableY + 36} L 4 ${tableY + 36} Z`}
-              fill="#F8FAFC"
+              d={`M 1.5 ${tableY + 6} Q 1.5 ${tableY + 0.5} 7 ${tableY + 0.5} L 673 ${tableY + 0.5} Q 678.5 ${tableY + 0.5} 678.5 ${tableY + 6} L 678.5 ${tableY + 36} L 1.5 ${tableY + 36} Z`}
+              fill={UI.subtle}
             />
-            <line x1={4} y1={tableY + 36} x2={676} y2={tableY + 36} stroke="#E2E8F0" strokeWidth="1" />
+            <line x1={1} y1={tableY + 36} x2={679} y2={tableY + 36} stroke={UI.border} strokeWidth="1" />
 
             {columns.map((col, idx) => (
               <text
                 key={idx}
-                x={16 + idx * colW}
+                x={14 + idx * colW}
                 y={tableY + 22.5}
-                fill="#64748B"
+                fill={UI.textMuted}
                 fontSize="12.5"
                 fontFamily={FONT_FAMILY}
                 fontWeight="400"
@@ -1097,22 +1073,18 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
               </text>
             ))}
             {hasActionCol && (
-              <text x={662} y={tableY + 22.5} textAnchor="end" fill="#64748B" fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+              <text x={665} y={tableY + 22.5} textAnchor="end" fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
                 Thao tác
               </text>
             )}
 
             {rows.map((row, rIdx) => {
               const ry = tableY + 36 + rIdx * tableRowH;
-              const rowFill = row.highlightError ? '#FFF2F0' : row.highlightSuccess ? '#F0FDFA' : 'transparent';
               return (
                 <g key={rIdx}>
-                  {rowFill !== 'transparent' && (
-                    <rect x={5} y={ry} width={670} height={tableRowH} fill={rowFill} />
-                  )}
-                  {rIdx > 0 && <line x1={4} y1={ry} x2={676} y2={ry} stroke="#E2E8F0" strokeWidth="1" />}
+                  {rIdx > 0 && <line x1={1} y1={ry} x2={679} y2={ry} stroke={UI.border} strokeWidth="1" />}
                   {row.cells.map((cell, cIdx) => {
-                    const cx = 16 + cIdx * colW;
+                    const cx = 14 + cIdx * colW;
                     const active = Boolean(cell.stepIndex && cell.stepIndex === activeStep);
                     const tagPalette = TAG_SVG[cell.tone || 'default'] || TAG_SVG.default;
                     const maxChars = Math.max(8, Math.floor((colW - (cell.stepIndex ? 34 : 16)) / 6.8));
@@ -1123,11 +1095,11 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
                         <g
                           key={cIdx}
                           role={cell.stepIndex ? 'button' : undefined}
-                          style={{ cursor: cell.stepIndex ? 'pointer' : 'default' }}
+                          style={{ cursor: cell.stepIndex ? 'pointer' : 'default', outline: 'none' }}
                           onClick={() => cell.stepIndex && onSelectStep(cell.stepIndex)}
                         >
                           {active && (
-                            <rect x={cx - 3} y={ry + 8} width={tw + 6} height={28} rx={7} fill="none" stroke="#009688" strokeWidth="2" />
+                            <rect x={cx - 3} y={ry + 8} width={tw + 6} height={28} rx={7} fill="none" stroke={UI.primary} strokeWidth="2" />
                           )}
                           <rect x={cx} y={ry + 11} width={tw} height={22} rx={4} fill={tagPalette.fill} stroke={tagPalette.stroke} strokeWidth="1" />
                           <text x={cx + 8} y={ry + 25.5} fill={tagPalette.text} fontSize="12" fontFamily={FONT_FAMILY} fontWeight="400">
@@ -1142,11 +1114,11 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
                       <g
                         key={cIdx}
                         role={cell.stepIndex ? 'button' : undefined}
-                        style={{ cursor: cell.stepIndex ? 'pointer' : 'default' }}
+                        style={{ cursor: cell.stepIndex ? 'pointer' : 'default', outline: 'none' }}
                         onClick={() => cell.stepIndex && onSelectStep(cell.stepIndex)}
                       >
                         {active && (
-                          <rect x={cx - 4} y={ry + 9} width={textW + (cell.stepIndex ? 24 : 8)} height={26} rx={6} fill="#F0FDFA" stroke="#009688" strokeWidth="1.8" />
+                          <rect x={cx - 4} y={ry + 9} width={textW + (cell.stepIndex ? 24 : 8)} height={26} rx={6} fill={UI.primaryBg} stroke={UI.primary} strokeWidth="1.8" />
                         )}
                         <text x={cx} y={ry + 26.5} fill={TONE_HEX[cell.tone || 'default']} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
                           {txt}
@@ -1160,7 +1132,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
                     const aw = Math.min(104, estimatePillWidth(row.actionLabel, 64, 6.8, 20));
                     return (
                       <SvgButton
-                        x={664 - aw}
+                        x={666 - aw}
                         y={ry + 6}
                         w={aw}
                         h={32}

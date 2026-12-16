@@ -144,7 +144,6 @@ function buildLiveTransformPreview(
   watched: Record<string, any>,
   meta: Record<string, any>,
   sampleItem: AlertPrefillAffectedItem | null,
-  selectedCount: number,
   onSetFieldValue: (name: string, value: any) => void,
 ): LiveTransformSvgPreviewProps | null {
   if (!prefill) return null;
@@ -152,7 +151,6 @@ function buildLiveTransformPreview(
   if (kind === 'navigate_generic_issued' || kind === 'navigate_intermediary_issued') return null;
   const v = { ...meta, ...watched };
   const docCode = sampleItem?.docLines?.[0] || sampleItem?.code || 'Chứng từ đã chọn';
-  const countBadge = selectedCount > 1 ? `${selectedCount} mục` : '1 mục';
   const amountText = typeof sampleItem?.amount === 'number' && sampleItem.amount > 0
     ? `${sampleItem.amount.toLocaleString('vi-VN')} đ`
     : (Number(v.amount || v.totalAmount || 0) > 0 ? `${Math.round(Number(v.amount || v.totalAmount)).toLocaleString('vi-VN')} đ` : '');
@@ -170,14 +168,12 @@ function buildLiveTransformPreview(
         ? saleName
         : cashName;
     return {
-      beforeTitle: 'Đang bị lệch tên',
-      beforeBadge: countBadge,
+      beforeTitle: 'Hiện tại',
       beforeRows: [
         { label: 'Đơn bán / Hóa đơn', value: saleName, isError: strat !== 'from_einvoice_or_consumer' },
         { label: 'Phiếu thu ngân hàng', value: cashName, isError: strat !== 'prefer_real_name' },
       ],
       afterTitle: 'Sau khi đồng bộ',
-      afterBadge: 'Khớp 100%',
       afterRows: [
         { label: 'Đơn bán / Hóa đơn', value: chosenName, isSuccess: true },
         { label: 'Phiếu thu ngân hàng', value: chosenName, isSuccess: true },
@@ -193,54 +189,37 @@ function buildLiveTransformPreview(
 
   if (kind === 'fix_cash_missing_statement') {
     const mode = String(v.actionMode || 'mark_platform_or_intermediary');
-    const afterMap: Record<string, { badge: string; rows: Array<{ label: string; value: string; isSuccess?: boolean }> }> = {
-      mark_platform_or_intermediary: {
-        badge: 'TK 1388',
-        rows: [
-          { label: 'Nguồn đối soát', value: 'Ví trung gian / Phí sàn (không cần sao kê NH)', isSuccess: true },
-          { label: 'Hạch toán Sổ cái', value: 'Đổi TK 112 sang TK 1388', isSuccess: true },
-        ],
-      },
-      switch_to_petty: {
-        badge: 'TK 111',
-        rows: [
-          { label: 'Nguồn tiền mới', value: 'Quỹ tiền mặt (không qua ngân hàng)', isSuccess: true },
-          { label: 'Hạch toán Sổ cái', value: 'Đổi TK 112 sang TK 111', isSuccess: true },
-        ],
-      },
-      mark_debt_offset: {
-        badge: 'TK 131/331',
-        rows: [
-          { label: 'Nguồn đối soát', value: 'Bù trừ công nợ trực tiếp', isSuccess: true },
-          { label: 'Hạch toán Sổ cái', value: 'Đổi TK 112 sang công nợ đối trừ', isSuccess: true },
-        ],
-      },
-      link_bank_tx: {
-        badge: 'Khớp sao kê',
-        rows: [
-          { label: 'Sao kê ngân hàng', value: v.bankTxId ? 'Đã gắn giao dịch sao kê tương ứng' : 'Chọn dòng sao kê ở ô bên dưới', isSuccess: true },
-          { label: 'Hạch toán Sổ cái', value: 'Giữ nguyên TK 112 (đủ bằng chứng)', isSuccess: true },
-        ],
-      },
-      cancel_voucher: {
-        badge: 'Đã hủy',
-        rows: [
-          { label: 'Trạng thái phiếu', value: 'Chuyển sang Đã hủy', isSuccess: true },
-          { label: 'Tác động sổ sách', value: 'Loại khỏi số dư và cảnh báo', isSuccess: true },
-        ],
-      },
+    const afterMap: Record<string, Array<{ label: string; value: string; isSuccess?: boolean }>> = {
+      mark_platform_or_intermediary: [
+        { label: 'Nguồn đối soát', value: 'Ví trung gian / Phí sàn', isSuccess: true },
+        { label: 'Hạch toán Sổ cái', value: 'TK 1388', isSuccess: true },
+      ],
+      switch_to_petty: [
+        { label: 'Nguồn đối soát', value: 'Quỹ tiền mặt', isSuccess: true },
+        { label: 'Hạch toán Sổ cái', value: 'TK 111', isSuccess: true },
+      ],
+      mark_debt_offset: [
+        { label: 'Nguồn đối soát', value: 'Bù trừ công nợ', isSuccess: true },
+        { label: 'Hạch toán Sổ cái', value: 'TK 131 / 331', isSuccess: true },
+      ],
+      link_bank_tx: [
+        { label: 'Nguồn đối soát', value: v.bankTxId ? 'Đã gắn sao kê ngân hàng' : 'Chọn sao kê ở ô bên dưới', isSuccess: true },
+        { label: 'Hạch toán Sổ cái', value: 'Giữ TK 112 (đủ sao kê)', isSuccess: true },
+      ],
+      cancel_voucher: [
+        { label: 'Nguồn đối soát', value: 'Đã hủy phiếu', isSuccess: true },
+        { label: 'Hạch toán Sổ cái', value: 'Gỡ khỏi số dư', isSuccess: true },
+      ],
     };
     const picked = afterMap[mode] || afterMap.mark_platform_or_intermediary;
     return {
-      beforeTitle: 'Phiếu NH thiếu sao kê',
-      beforeBadge: countBadge,
+      beforeTitle: 'Hiện tại',
       beforeRows: [
-        { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
-        { label: 'Nguồn hiện tại', value: 'Tiền gửi NH (TK 112) chưa có sao kê', isError: true },
+        { label: 'Nguồn đối soát', value: 'Tiền gửi NH chưa có sao kê', isError: true },
+        { label: 'Hạch toán Sổ cái', value: 'TK 112 (thiếu bằng chứng)', isError: true },
       ],
       afterTitle: 'Sau khi xử lý',
-      afterBadge: picked.badge,
-      afterRows: picked.rows,
+      afterRows: picked,
       interactiveChoices: [
         { key: 'mark_platform_or_intermediary', label: 'Phí sàn / Ví trung gian', active: mode === 'mark_platform_or_intermediary' },
         { key: 'switch_to_petty', label: 'Quỹ tiền mặt', active: mode === 'switch_to_petty' },
@@ -253,17 +232,15 @@ function buildLiveTransformPreview(
 
   if (kind === 'assign_shop_source') {
     return {
-      beforeTitle: 'Chưa gắn Nguồn thu',
-      beforeBadge: countBadge,
+      beforeTitle: 'Hiện tại',
       beforeRows: [
-        { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
-        { label: 'Nguồn thu và Sản phẩm', value: 'Chưa xác định (chưa lập nháp HĐĐT)', isError: true },
+        { label: 'Nguồn thu', value: 'Chưa xác định', isError: true },
+        { label: 'Sản phẩm và HĐĐT', value: 'Chưa lập nháp HĐĐT', isError: true },
       ],
       afterTitle: 'Sau khi gắn',
-      afterBadge: 'Đồng bộ đủ',
       afterRows: [
-        { label: 'Nguồn thu', value: v.shopId ? 'Đã chọn Nguồn thu áp dụng' : 'Chọn Nguồn thu ở ô bên dưới', isSuccess: true },
-        { label: 'Sản phẩm và HĐĐT', value: v.productId ? 'Dùng đúng sản phẩm đã chọn + Nháp HĐĐT' : 'Tự động tạo Đơn bán và Nháp HĐĐT', isSuccess: true },
+        { label: 'Nguồn thu', value: v.shopId ? 'Đã chọn Nguồn thu' : 'Chọn Nguồn thu bên dưới', isSuccess: true },
+        { label: 'Sản phẩm và HĐĐT', value: v.productId ? 'Theo SP đã chọn + Nháp HĐĐT' : 'Tự tạo Đơn bán và Nháp HĐĐT', isSuccess: true },
       ],
     };
   }
@@ -274,27 +251,35 @@ function buildLiveTransformPreview(
     const isCancelDup = kind === 'fix_sales_doc_buyer' && mode === 'cancel_duplicate';
     const isCrm = kind === 'fix_crm_intermediary_customer';
     return {
-      beforeTitle: 'Đang ghi tên trung gian',
-      beforeBadge: countBadge,
-      beforeRows: [
-        { label: 'Chứng từ / Hồ sơ', value: docCode, isError: false },
-        { label: isCrm ? 'Phân loại sai' : 'Người mua sai', value: sampleItem?.party || 'Ví điện tử / Cổng trung gian', isError: true },
-      ],
-      afterTitle: 'Sau khi sửa',
-      afterBadge: isCancelDup ? 'Hủy trùng' : 'Đúng luật',
-      afterRows: isCancelDup
+      beforeTitle: 'Hiện tại',
+      beforeRows: isCancelDup
         ? [
-            { label: 'Chứng từ bị trùng', value: docCode, isSuccess: true },
-            { label: 'Trạng thái mới', value: 'Đã hủy (không lặp doanh thu)', isSuccess: true },
+            { label: 'Chứng từ', value: docCode, isError: false },
+            { label: 'Trạng thái', value: 'Đang hoạt động (trùng)', isError: true },
           ]
         : isCrm
           ? [
-              { label: 'Đơn vị trung gian', value: sampleItem?.party || docCode, isSuccess: true },
-              { label: 'Phân loại mới', value: 'Đối tác / Nhà cung cấp dịch vụ thanh toán', isSuccess: true },
+              { label: 'Đối tượng', value: sampleItem?.party || docCode, isError: false },
+              { label: 'Phân loại', value: 'Khách hàng mua hàng', isError: true },
             ]
           : [
-              { label: 'Chứng từ / Nguồn thu', value: docCode, isSuccess: true },
-              { label: 'Người mua mới', value: nextBuyer, isSuccess: true },
+              { label: 'Chứng từ', value: docCode, isError: false },
+              { label: 'Người mua', value: sampleItem?.party || 'Ví điện tử / Cổng trung gian', isError: true },
+            ],
+      afterTitle: 'Sau khi sửa',
+      afterRows: isCancelDup
+        ? [
+            { label: 'Chứng từ', value: docCode, isSuccess: false },
+            { label: 'Trạng thái', value: 'Đã hủy (không lặp doanh thu)', isSuccess: true },
+          ]
+        : isCrm
+          ? [
+              { label: 'Đối tượng', value: sampleItem?.party || docCode, isSuccess: false },
+              { label: 'Phân loại', value: 'Đối tác dịch vụ thanh toán', isSuccess: true },
+            ]
+          : [
+              { label: 'Chứng từ', value: docCode, isSuccess: false },
+              { label: 'Người mua', value: nextBuyer, isSuccess: true },
             ],
       ...(kind === 'fix_sales_doc_buyer'
         ? {
@@ -312,18 +297,17 @@ function buildLiveTransformPreview(
     const decision = String(v.decision || v.status || (kind === 'cancel_duplicate_vouchers' ? 'Đã hủy' : 'Đã hoàn thành'));
     const decField = (prefill.fields || []).find((f) => f.type === 'select');
     const decOpts = decField?.options || [];
+    const docLabel = `${docCode}${amountText ? ` (${amountText})` : ''}`;
     return {
-      beforeTitle: kind === 'cancel_duplicate_vouchers' ? 'Phiếu nghi trùng lặp' : 'Chứng từ chờ duyệt',
-      beforeBadge: countBadge,
+      beforeTitle: 'Hiện tại',
       beforeRows: [
-        { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
-        { label: 'Trạng thái hiện tại', value: kind === 'cancel_duplicate_vouchers' ? 'Lặp số tiền và ngày' : 'Chờ duyệt (chưa vào báo cáo)', isError: true },
+        { label: 'Chứng từ', value: docLabel, isError: false },
+        { label: 'Trạng thái', value: kind === 'cancel_duplicate_vouchers' ? 'Nghi trùng lặp' : 'Chờ duyệt', isError: true },
       ],
       afterTitle: 'Sau khi cập nhật',
-      afterBadge: 'Đã chốt',
       afterRows: [
-        { label: 'Trạng thái mới', value: decOpts.find((o) => o.value === decision)?.label || decision, isSuccess: true },
-        { label: 'Đồng bộ Sổ cái', value: decision.includes('hủy') ? 'Gỡ khỏi số dư và doanh thu' : 'Cập nhật ngay vào số dư và báo cáo', isSuccess: true },
+        { label: 'Chứng từ', value: docLabel, isSuccess: false },
+        { label: 'Trạng thái', value: decOpts.find((o) => o.value === decision)?.label || decision, isSuccess: true },
       ],
       ...(decField && decOpts.length >= 2 && decOpts.length <= 3
         ? {
@@ -336,19 +320,16 @@ function buildLiveTransformPreview(
 
   if (kind === 'create_cash_voucher') {
     const pm = String(v.paymentMethod || 'Chuyển khoản');
-    const typeLabel = v.type === 'Chi' ? 'Phiếu Chi' : 'Phiếu Thu';
     return {
-      beforeTitle: 'Chưa ghi sổ Thu chi',
-      beforeBadge: countBadge,
+      beforeTitle: 'Hiện tại',
       beforeRows: [
-        { label: 'Giao dịch gốc', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
-        { label: 'Trạng thái sổ', value: 'Chưa lập phiếu và chưa hạch toán', isError: true },
+        { label: 'Hình thức', value: 'Chưa ghi sổ Thu chi', isError: true },
+        { label: 'Đối tượng', value: 'Chưa lập phiếu', isError: true },
       ],
       afterTitle: 'Sau khi ghi sổ',
-      afterBadge: typeLabel,
       afterRows: [
         { label: 'Hình thức', value: pm, isSuccess: true },
-        { label: 'Đối tượng và Nguồn thu', value: `${v.counterparty || 'Bán cho người tiêu dùng'}${v.productId ? ' (có SP)' : ''}`, isSuccess: true },
+        { label: 'Đối tượng', value: `${v.counterparty || 'Bán cho người tiêu dùng'}${v.productId ? ' (có SP)' : ''}`, isSuccess: true },
       ],
       interactiveChoices: [
         { key: 'Chuyển khoản', label: 'Chuyển khoản NH', active: pm === 'Chuyển khoản' },
@@ -367,19 +348,19 @@ function buildLiveTransformPreview(
   const afterValDisplay = firstSelect
     ? (firstSelect.options?.find((o) => String(o.value) === String(rawAfterVal))?.label || String(rawAfterVal || 'Giá trị đã chọn'))
     : String(rawAfterVal || prefill.submitLabel || 'Giá trị mới');
+  const docLabel = `${docCode}${amountText ? ` (${amountText})` : ''}`;
+  const fieldLabel = firstField?.label || 'Trạng thái';
 
   return {
     beforeTitle: 'Hiện tại',
-    beforeBadge: countBadge,
     beforeRows: [
-      { label: 'Chứng từ / Mục', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
-      { label: 'Vấn đề đang gặp', value: sampleItem?.issueText || sampleItem?.summary || prefill.problemSummary || 'Cần bổ sung hoặc đồng bộ lại', isError: true },
+      { label: 'Chứng từ', value: docLabel, isError: false },
+      { label: fieldLabel, value: sampleItem?.issueText || sampleItem?.summary || prefill.problemSummary || 'Cần bổ sung', isError: true },
     ],
     afterTitle: 'Sau khi áp dụng',
-    afterBadge: 'Đã xử lý',
     afterRows: [
-      { label: firstField?.label || 'Giá trị mới', value: afterValDisplay, isSuccess: true },
-      { label: 'Trạng thái cảnh báo', value: 'Tự động cập nhật dữ liệu và đóng cảnh báo', isSuccess: true },
+      { label: 'Chứng từ', value: docLabel, isSuccess: false },
+      { label: fieldLabel, value: afterValDisplay, isSuccess: true },
     ],
     ...(firstSelect && firstSelect.options && firstSelect.options.length >= 2 && firstSelect.options.length <= 3
       ? {
@@ -1072,7 +1053,6 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       watchedFormValues,
       metaValues,
       headlineItem || sampleHelpItem,
-      hasListMode ? (isSharedBulk ? actionQueue.length : 1) : 1,
       (fieldName, fieldVal) => {
         form.setFieldsValue({ [fieldName]: fieldVal });
         setWatchedFormValues((prev) => ({ ...prev, [fieldName]: fieldVal }));

@@ -1475,16 +1475,14 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
             )}
             <LiveTransformSvgPreview
               beforeTitle="Hiện tại"
-              beforeBadge="Thiếu đơn bán"
               beforeRows={[
                 { label: 'Phiếu thu', value: alertBridge.sourceCashLabel || 'Khoản thu bán hàng', isError: false },
-                { label: 'Đơn bán và Hóa đơn', value: 'Chưa gắn chứng từ bán hàng', isError: true },
+                { label: 'Đơn bán hàng', value: 'Chưa gắn chứng từ bán hàng', isError: true },
               ]}
               afterTitle="Sau khi lưu"
-              afterBadge="Đã liên kết"
               afterRows={[
-                { label: 'Khách hàng', value: watchedPartner || 'Bán cho người tiêu dùng', isSuccess: true },
-                { label: 'Chứng từ tạo mới', value: `${formatMoney(subTotal + vatAmount)}${includeEInvoiceDraft && selectedShopId ? ' + Nháp HĐĐT' : ''}`, isSuccess: true },
+                { label: 'Phiếu thu', value: `${watchedPartner || 'Bán cho người tiêu dùng'} (${formatMoney(subTotal + vatAmount)})`, isSuccess: true },
+                { label: 'Đơn bán hàng', value: includeEInvoiceDraft && selectedShopId ? 'Tạo Đơn bán + Nháp HĐĐT' : 'Đã lập và gắn Đơn bán', isSuccess: true },
               ]}
             />
           </div>

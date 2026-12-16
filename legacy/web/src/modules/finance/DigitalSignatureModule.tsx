@@ -71,7 +71,7 @@ export const DigitalSignatureModule: React.FC = () => {
     }
 
     setIsVerifying(true);
-    message.loading({ content: `Đang quét và bóc tách 100% dữ liệu chữ ký số chuẩn X.509 trong tệp "${verifyingFile.name}"...`, key: 'verifying' });
+    message.loading({ content: `Đang quét và bóc tách dữ liệu chữ ký số chuẩn X.509 trong tệp "${verifyingFile.name}"...`, key: 'verifying' });
 
     try {
       const result = await verifyDocumentSignatures(verifyingFile);
@@ -126,7 +126,7 @@ export const DigitalSignatureModule: React.FC = () => {
                 </div>
               )}
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
-                {isEmployeeVerifyRoute ? 'Kiểm tra chữ ký số' : 'Hệ thống Kiểm tra & Xác minh Chữ ký số 100% Chi tiết'}
+                {isEmployeeVerifyRoute ? 'Kiểm tra chữ ký số' : 'Kiểm tra và xác minh chữ ký số'}
               </h3>
               {!isEmployeeVerifyRoute && (
                 <p style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginTop: 6, maxWidth: 680, margin: '6px auto 16px' }}>

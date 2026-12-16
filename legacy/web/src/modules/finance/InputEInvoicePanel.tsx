@@ -194,16 +194,14 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
         {sourceHeadline && (
           <LiveTransformSvgPreview
             beforeTitle="Hiện tại"
-            beforeBadge="Thiếu hóa đơn"
             beforeRows={[
               { label: 'Khoản chi', value: sourceHeadline, isError: false },
               { label: 'Hóa đơn đầu vào', value: 'Chưa gắn hóa đơn người bán', isError: true },
             ]}
             afterTitle="Sau khi lưu"
-            afterBadge="Đủ chứng từ"
             afterRows={[
-              { label: 'Hóa đơn và Người bán', value: `${watched.invoiceNumber || 'Số HĐ'} - ${watched.sellerName || 'Nhà cung cấp'}`, isSuccess: true },
-              { label: 'Tổng thanh toán và Thuế', value: `${money(previewTotal)} (VAT ${previewRate >= 0 ? `${previewRate}%` : 'KCT'})`, isSuccess: true },
+              { label: 'Khoản chi', value: `${watched.invoiceNumber || 'Số HĐ'} - ${watched.sellerName || 'Nhà cung cấp'}`, isSuccess: true },
+              { label: 'Hóa đơn đầu vào', value: `${money(previewTotal)} (VAT ${previewRate >= 0 ? `${previewRate}%` : 'KCT'})`, isSuccess: true },
             ]}
           />
         )}

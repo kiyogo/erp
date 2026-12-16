@@ -325,7 +325,7 @@ export const AssetAuditModule: React.FC = () => {
               { label: 'Tất cả trạng thái', value: 'all' },
               { label: 'Đang tiến hành kiểm đếm', value: 'Đang tiến hành kiểm đếm' },
               { label: 'Chờ đối soát và giải trình', value: 'Chờ đối soát & Giải trình' },
-              { label: 'Đã hoàn tất và khớp 100%', value: 'Đã hoàn tất & Khớp 100%' },
+              { label: 'Đã hoàn tất và khớp sổ', value: 'Đã hoàn tất & Khớp 100%' },
               { label: 'Đã trình HĐQT phê duyệt', value: 'Đã trình HĐQT phê duyệt' },
             ]}
           />
@@ -449,7 +449,7 @@ export const AssetAuditModule: React.FC = () => {
                 if (s.includes('Đang')) col = 'processing';
                 if (s.includes('Chờ')) col = 'warning';
                 if (s.includes('trình HĐQT')) col = 'purple';
-                return <Tag color={col}>{s}</Tag>;
+                return <Tag color={col}>{s === 'Đã hoàn tất & Khớp 100%' ? 'Đã hoàn tất và khớp sổ' : s}</Tag>;
               },
             },
             {
