@@ -1456,6 +1456,10 @@ export async function initDatabaseSchema() {
       default_bank_account_id TEXT NOT NULL DEFAULT '',
       default_revenue_account TEXT NOT NULL DEFAULT '511',
       default_receivable_account TEXT NOT NULL DEFAULT '131',
+      payment_code_prefix TEXT NOT NULL DEFAULT '',
+      payment_code_suffix_from INTEGER NOT NULL DEFAULT 3,
+      payment_code_suffix_to INTEGER NOT NULL DEFAULT 10,
+      payment_code_suffix_type TEXT NOT NULL DEFAULT 'digits',
       tax_mode TEXT NOT NULL DEFAULT 'enterprise_vat',
       allowed_user_ids_json TEXT NOT NULL DEFAULT '[]',
       status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -1933,6 +1937,10 @@ export async function initDatabaseSchema() {
       ['default_buyer_email', "TEXT NOT NULL DEFAULT ''"],
       ['buyer_name_template', "TEXT NOT NULL DEFAULT ''"],
       ['item_name_template', "TEXT NOT NULL DEFAULT ''"],
+      ['payment_code_prefix', "TEXT NOT NULL DEFAULT ''"],
+      ['payment_code_suffix_from', 'INTEGER NOT NULL DEFAULT 3'],
+      ['payment_code_suffix_to', 'INTEGER NOT NULL DEFAULT 10'],
+      ['payment_code_suffix_type', "TEXT NOT NULL DEFAULT 'digits'"],
     ]],
   ]) {
     const existingCols = new Set(isPg

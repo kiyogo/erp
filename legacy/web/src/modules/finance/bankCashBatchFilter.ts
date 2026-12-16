@@ -3,7 +3,7 @@ import type { TaxHubUnpostedBankCashItem } from '../../api/endpoints';
 export type BankBatchContentMode = 'include' | 'exclude';
 export type BankBatchInvoiceFilter = 'all' | 'has_invoice' | 'issued_without_cash' | 'no_invoice';
 export type BankBatchLegalFilter = 'all' | 'valid' | 'invalid';
-export type BankBatchSourceFilter = 'all' | 'external_web' | 'auto_rule' | 'default';
+export type BankBatchSourceFilter = 'all' | 'external_web' | 'shop_payment_code' | 'auto_rule' | 'default';
 export type BankBatchSortBy = 'date_asc' | 'date_desc' | 'amount_desc' | 'amount_asc' | 'content_asc';
 
 export interface BankCashBatchFilterState {
@@ -161,6 +161,7 @@ export function filterAndSortBankCashBatch(
 
     const srcFilter = filters.sourceFilter || 'all';
     if (srcFilter === 'external_web' && row.matchedBy !== 'external_web') return false;
+    if (srcFilter === 'shop_payment_code' && row.matchedBy !== 'shop_payment_code') return false;
     if (srcFilter === 'auto_rule' && row.matchedBy !== 'auto_rule') return false;
     if (srcFilter === 'default' && row.matchedBy && row.matchedBy !== 'default') return false;
 

@@ -1591,6 +1591,9 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [selectedOrgUnitName, setSelectedOrgUnitName] = useState('');
+  const [quickPayPrefix, setQuickPayPrefix] = useState('');
+  const [quickPayTo, setQuickPayTo] = useState(10);
+  const [quickPayType, setQuickPayType] = useState<'digits' | 'alphanumeric' | 'letters'>('digits');
   const [createForm] = Form.useForm();
 
   const loadShops = useCallback(async () => {
@@ -1627,6 +1630,10 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
         defaultUnit: safeTrim(vals.defaultUnit) || 'Lần',
         defaultVatRate: vals.defaultVatRate !== undefined && vals.defaultVatRate !== '' ? Number(vals.defaultVatRate) : 10,
         defaultRevenueAccount: safeTrim(vals.defaultRevenueAccount) || '511',
+        paymentCodePrefix: safeTrim(vals.paymentCodePrefix).toUpperCase(),
+        paymentCodeSuffixFrom: Number(vals.paymentCodeSuffixFrom ?? 3) || 3,
+        paymentCodeSuffixTo: Number(vals.paymentCodeSuffixTo ?? 10) || 10,
+        paymentCodeSuffixType: (vals.paymentCodeSuffixType || 'digits') as 'digits' | 'alphanumeric' | 'letters',
       });
       const created = data.shop;
       setShops((prev) => [...prev.filter((s) => s.id !== created.id), created]);
@@ -1675,7 +1682,19 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
               e.stopPropagation();
               createForm.resetFields();
               setSelectedOrgUnitName('');
-              createForm.setFieldsValue({ channelType: 'web', defaultRevenueAccount: '511', defaultUnit: 'Lần', defaultVatRate: '10' });
+              setQuickPayPrefix('');
+              setQuickPayTo(10);
+              setQuickPayType('digits');
+              createForm.setFieldsValue({
+                channelType: 'web',
+                defaultRevenueAccount: '511',
+                defaultUnit: 'Lần',
+                defaultVatRate: '10',
+                paymentCodePrefix: '',
+                paymentCodeSuffixFrom: 3,
+                paymentCodeSuffixTo: 10,
+                paymentCodeSuffixType: 'digits',
+              });
               setCreateOpen(true);
             }}
           />
@@ -1684,7 +1703,7 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
       <Modal
         open={createOpen}
         title="Thêm Nguồn thu"
-        width={540}
+        width={640}
         onCancel={() => setCreateOpen(false)}
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -1754,6 +1773,44 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
             <Form.Item name="defaultRevenueAccount" label="Tài khoản doanh thu mặc định">
               <Input placeholder="511" maxLength={20} />
             </Form.Item>
+            <div style={{ gridColumn: '1 / -1', fontSize: 13, color: '#0F766E' }}>
+              Cấu trúc mã thanh toán (tự động đồng bộ sao kê ngân hàng)
+            </div>
+            <Form.Item name="paymentCodePrefix" label="Tiền tố" extra="2-5 ký tự chữ cái">
+              <Input
+                placeholder="DH"
+                maxLength={10}
+                onChange={(e) => {
+                  const up = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
+                  setQuickPayPrefix(up);
+                  createForm.setFieldsValue({ paymentCodePrefix: up });
+                }}
+              />
+            </Form.Item>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, alignItems: 'start' }}>
+              <Form.Item name="paymentCodeSuffixFrom" label="Hậu tố Từ">
+                <Select options={[3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: `Từ ${n} ký tự` }))} />
+              </Form.Item>
+              <Form.Item name="paymentCodeSuffixTo" label="Đến">
+                <Select
+                  onChange={(v: number) => setQuickPayTo(Number(v) || 10)}
+                  options={[3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: `Đến ${n} ký tự` }))}
+                />
+              </Form.Item>
+              <Form.Item name="paymentCodeSuffixType" label="Là">
+                <Select
+                  onChange={(v: any) => setQuickPayType((v || 'digits') as 'digits' | 'alphanumeric' | 'letters')}
+                  options={[
+                    { value: 'digits', label: 'Số nguyên' },
+                    { value: 'alphanumeric', label: 'Chữ và số' },
+                    { value: 'letters', label: 'Chữ cái' },
+                  ]}
+                />
+              </Form.Item>
+            </div>
+            <div style={{ gridColumn: '1 / -1', fontSize: 12.5, color: '#64748B' }}>
+              {`Ví dụ: ${(quickPayPrefix || 'DH')}${quickPayType === 'letters' ? 'A'.repeat(quickPayTo) : quickPayType === 'alphanumeric' ? '1A'.repeat(Math.ceil(quickPayTo / 2)).slice(0, quickPayTo) : '1'.repeat(quickPayTo)}`}
+            </div>
           </div>
         </Form>
       </Modal>

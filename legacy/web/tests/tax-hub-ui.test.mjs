@@ -104,6 +104,21 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.match(cashSettings, /Quy tắc tự động điền Diễn giải/);
   assert.doesNotMatch(cashSettings, /Cảnh báo thiếu sao kê/);
   assert.doesNotMatch(cash, /Có .*phiếu thu chi ngân hàng chưa có sao kê/);
+
+  // 9. Stage 1 & 2 UI checks: single native Mở Thu chi button (no Liên kết UUID input / duplicate banners), plus Cấu trúc mã thanh toán on Nguồn thu
+  const banner = read('src/components/ContextualAlertBanner.tsx');
+  assert.match(banner, /Mở Thu chi/);
+  assert.doesNotMatch(banner, /Mở Thu chi NH/);
+  assert.doesNotMatch(banner, />Liên kết</);
+  const inspector = read('src/components/DocumentLinkInspectorModal.tsx');
+  assert.doesNotMatch(inspector, /Nhập ID hoặc mã phiếu/);
+  assert.match(inspector, /Chọn giao dịch hoặc chứng từ cần gắn/);
+  const shopPanel = read('src/modules/finance/ShopSourcesPanel.tsx');
+  assert.match(shopPanel, /Cấu trúc mã thanh toán/);
+  assert.match(shopPanel, /paymentCodePrefix/);
+  assert.match(shopPanel, /Số nguyên/);
+  const einvMod = read('src/modules/finance/EInvoiceModule.tsx');
+  assert.doesNotMatch(einvMod, /Chưa có Nguồn thu nào dù đã có hóa đơn điện tử/);
 });
 
 test('Zero legacy kiyomc.com / KMCNAP hardcoded references in legacy/web/src', () => {

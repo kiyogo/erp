@@ -1394,6 +1394,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     let totalSkipped = 0;
     try {
       let totalDraftEInvoices = 0;
+      let totalSalesDocs = 0;
       const chunkSize = 400;
       for (let i = 0; i < enrichedItems.length; i += chunkSize) {
         const chunk = enrichedItems.slice(i, i + chunkSize);
@@ -1405,11 +1406,13 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         });
         totalPosted += Number(res.postedCount || 0);
         totalSkipped += Number(res.skippedCount || 0);
+        totalSalesDocs += Number((res as any).salesDocCreatedCount || 0);
         totalDraftEInvoices += Number((res as any).draftEInvoiceCreatedCount || 0);
       }
-      const draftNote = totalDraftEInvoices > 0
-        ? `, tự động tạo ${(Number(totalDraftEInvoices) || 0).toLocaleString('vi-VN')} bản nháp hóa đơn Chờ phát hành`
-        : '';
+      const syncParts: string[] = [];
+      if (totalSalesDocs > 0) syncParts.push(`${totalSalesDocs.toLocaleString('vi-VN')} đơn bán hàng`);
+      if (totalDraftEInvoices > 0) syncParts.push(`${totalDraftEInvoices.toLocaleString('vi-VN')} bản nháp hóa đơn`);
+      const draftNote = syncParts.length > 0 ? `, tự động tạo ${syncParts.join(' và ')}` : '';
       message.success(`Đã ghi ${(Number(totalPosted) || 0).toLocaleString('vi-VN')} phiếu Thu chi từ ${selectedSyncBank?.displayName || 'ngân hàng'}${draftNote}${totalSkipped > 0 ? ` (${totalSkipped} giao dịch đã ghi trước đó)` : ''}.`);
       await Promise.all([
         loadData(),
@@ -2389,7 +2392,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   />
                   {row.voucherType === 'Thu' && !row.invoiceNumber && (
                     row.shopId ? (
-                      <span style={{ fontSize: 11.5, color: '#0F766E' }}>Có Nguồn thu - tạo nháp HĐĐT khi ghi thu</span>
+                      <span style={{ fontSize: 11.5, color: '#0F766E' }}>
+                        {row.matchedProductName
+                          ? `SP: ${row.matchedProductName} - tạo đơn bán và tạo nháp HĐĐT khi ghi thu`
+                          : 'Có Nguồn thu - tạo đơn bán và tạo nháp HĐĐT khi ghi thu'}
+                      </span>
                     ) : (
                       <Tag color="warning">Chưa chọn Nguồn thu - chưa lập nháp HĐĐT</Tag>
                     )
@@ -2507,10 +2514,10 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 </div>
               </div>
 
-              {autoSyncAutomationSummary && (autoSyncAutomationSummary.matchedWebCount > 0 || autoSyncAutomationSummary.matchedRuleCount > 0 || autoSyncAutomationSummary.activeIntegrationsCount > 0) && (
+              {autoSyncAutomationSummary && ((autoSyncAutomationSummary.matchedWebCount || 0) > 0 || (autoSyncAutomationSummary.matchedShopPaymentCodeCount || 0) > 0 || (autoSyncAutomationSummary.matchedRuleCount || 0) > 0 || autoSyncAutomationSummary.activeIntegrationsCount > 0) && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
                   <span>
-                    {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật).`}
+                    {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedShopPaymentCodeCount || 0} dòng khớp Mã TT Nguồn thu, ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật).`}
                   </span>
                   <Button
                     onClick={() => {
@@ -2732,6 +2739,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     onChange={(val: string) => updateBatchFilter('sourceFilter', (val || 'all') as BankBatchSourceFilter)}
                     options={[
                       { value: 'all', label: 'Tất cả nguồn nhận diện' },
+                      { value: 'shop_payment_code', label: 'Đã khớp Mẫu mã TT Nguồn thu' },
                       { value: 'external_web', label: 'Đã khớp Web tích hợp' },
                       { value: 'auto_rule', label: 'Đã khớp Quy tắc tự động' },
                       { value: 'default', label: 'Mặc định chưa khớp quy tắc' },

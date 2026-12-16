@@ -513,3 +513,174 @@ test('E-Invoice issuance requires active Nguồn thu across Bank->Cash->Invoice 
     await new Promise((resolve) => mockSePay.close(resolve));
   }
 });
+
+test('Nguon thu payment code pattern (Cấu trúc mã thanh toán) auto-syncs webhook/preview bank->cash->product->sales doc + einvoice draft, and alerts avoid [object Object] & open_link_inspector', async () => {
+  const banksRes = await apiJson('/finance/bank-accounts', { token });
+  const bankAcc = (banksRes.data?.accounts || banksRes.data?.data || []).find((a) => String(a.accountNumber || '').includes('6666662018'));
+  assert.ok(bankAcc);
+  const bankAccId = bankAcc.key || bankAcc.id;
+
+  // 1. Insert an unposted bank inflow BEFORE creating the alphanumeric payment code shop
+  const retroBankId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, provider, provider_tx_id, bank_account_id, account_number, transfer_type, amount, transaction_date, reference_code, content, raw_json, created_at, updated_at
+    ) VALUES (?, 'sepay', 'TX-RETRO-KMA1', ?, '6666662018', 'in', 250000, '2026-12-16', 'FT-RETRO-1', 'MBVCB.123.KMA9A8B7C.CT', '{}', ?, ?)
+  `).run(retroBankId, bankAccId, nowIso, nowIso);
+
+  // Verify BANK_INFLOW_UNCLASSIFIED uses single native bank sync button & never open_link_inspector
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const alertEvalRes = await apiJson('/alerts?status=open&limit=200', { token });
+  assert.equal(alertEvalRes.status, 200);
+  const openAlerts = alertEvalRes.data.alerts || [];
+  assert.ok(!openAlerts.some((a) => a.actionType === 'open_link_inspector'), 'Zero open alerts may emit open_link_inspector');
+  const bankUnclassAlert = openAlerts.find((a) => a.alertCode === 'BANK_INFLOW_UNCLASSIFIED' && a.entityId === retroBankId);
+  assert.ok(bankUnclassAlert, 'Expected BANK_INFLOW_UNCLASSIFIED alert');
+  assert.equal(bankUnclassAlert.actionType, 'open_native_dialog');
+  assert.equal(bankUnclassAlert.actionLabel, 'Mở Thu chi');
+  assert.equal(bankUnclassAlert.actionPayload?.route, '/admin/finance/cash/transactions?openBankSync=1&transferType=in');
+
+  // Verify create_cash_voucher prefill/resolve NEVER produces MBBank ([object Object]) on encrypted bank_accounts
+  const resolveManualRes = await apiJson(`/alerts/${encodeURIComponent(bankUnclassAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'create_cash_voucher',
+      values: {
+        type: 'Thu',
+        transactionDate: '2026-12-16',
+        amount: 250000,
+        paymentMethod: 'Chuyển khoản',
+        bankAccountId: bankAccId,
+        counterparty: 'Bán cho người tiêu dùng',
+        description: 'Thu test decrypted bank account name',
+      },
+      selectedItemIds: [`bank_transaction:${retroBankId}`],
+    },
+  });
+  assert.equal(resolveManualRes.status, 200, JSON.stringify(resolveManualRes.data));
+  const resolvedCash = sqliteConn.prepare('SELECT account_name FROM finance_cash_transactions WHERE source_document = ?').get(`bank-tx:${retroBankId}`);
+  assert.ok(resolvedCash && !String(resolvedCash.account_name).includes('[object Object]'), `Expected decrypted account name, got "${resolvedCash?.account_name}"`);
+  assert.ok(String(resolvedCash.account_name).includes('6666662018'), `Expected 6666662018 in "${resolvedCash.account_name}"`);
+
+  // 2. Create Nguon thu with DH 3..10 digits (example DH1111111111) + additional priced product VPS150 (150,000)
+  const dhShopRes = await apiJson('/shop-sources', {
+    method: 'POST',
+    token,
+    body: {
+      code: 'SHOP-DH-AUTO',
+      name: 'Nguồn thu DH Auto Sync',
+      paymentCodePrefix: 'dh',
+      paymentCodeSuffixFrom: 3,
+      paymentCodeSuffixTo: 10,
+      paymentCodeSuffixType: 'digits',
+      defaultItemCode: 'BASE-50',
+      defaultItemName: 'Gói cơ bản 50k',
+      defaultUnit: 'Lần',
+      defaultVatRate: 10,
+    },
+  });
+  assert.equal(dhShopRes.status, 201, JSON.stringify(dhShopRes.data));
+  assert.equal(dhShopRes.data.shop.paymentCodePrefix, 'DH');
+  assert.equal(dhShopRes.data.shop.paymentCodeSuffixFrom, 3);
+  assert.equal(dhShopRes.data.shop.paymentCodeSuffixTo, 10);
+  assert.equal(dhShopRes.data.shop.paymentCodeSuffixType, 'digits');
+  assert.equal(dhShopRes.data.shop.paymentCodeExample, 'DH1111111111');
+
+  // Duplicate active prefix MUST return 409
+  const dupPrefixRes = await apiJson('/shop-sources', {
+    method: 'POST',
+    token,
+    body: { code: 'SHOP-DH-DUP', name: 'Trùng tiền tố DH', paymentCodePrefix: 'DH', defaultItemName: 'Test' },
+  });
+  assert.equal(dupPrefixRes.status, 409);
+
+  const addProdRes = await apiJson(`/shop-sources/${encodeURIComponent(dhShopRes.data.shop.id)}/products`, {
+    method: 'POST',
+    token,
+    body: { code: 'VPS150', name: 'VPS Pro 150k', unit: 'Tháng', unitPrice: 150000, vatRate: 10 },
+  });
+  assert.equal(addProdRes.status, 201, JSON.stringify(addProdRes.data));
+
+  // Create alphanumeric shop KMA (4..10) + backfill an unposted inflow to test unposted-preview auto recognition
+  const unpostedKmaId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, provider, provider_tx_id, bank_account_id, account_number, transfer_type, amount, transaction_date, reference_code, content, raw_json, created_at, updated_at
+    ) VALUES (?, 'sepay', 'TX-KMA-PREVIEW', ?, '6666662018', 'in', 99000, '2026-12-16', 'FT-KMA-99', 'THANH TOAN KMA12B90X', '{}', ?, ?)
+  `).run(unpostedKmaId, bankAccId, nowIso, nowIso);
+
+  const kmaShopRes = await apiJson('/shop-sources', {
+    method: 'POST',
+    token,
+    body: {
+      code: 'SHOP-KMA',
+      name: 'Nguồn thu KMA',
+      paymentCodePrefix: 'KMA',
+      paymentCodeSuffixFrom: 4,
+      paymentCodeSuffixTo: 10,
+      paymentCodeSuffixType: 'alphanumeric',
+      defaultItemCode: 'KMA-GOI',
+      defaultItemName: 'Dịch vụ KMA tự động',
+      defaultUnit: 'Gói',
+      defaultVatRate: 8,
+    },
+  });
+  assert.equal(kmaShopRes.status, 201, JSON.stringify(kmaShopRes.data));
+  assert.ok((kmaShopRes.data.syncStats?.matchedBankCount || 0) >= 1, 'Creating shop with paymentCodePrefix must retroactively tag matching bank inflow');
+
+  const previewKma = await apiJson(`/tax-hub/bank-transactions/unposted-preview?bankAccountId=${encodeURIComponent(bankAccId)}&q=KMA12B90X`, { token });
+  assert.equal(previewKma.status, 200);
+  const kmaRow = (previewKma.data.items || []).find((it) => it.bankTxId === unpostedKmaId);
+  assert.ok(kmaRow, 'Expected unposted KMA preview item');
+  assert.equal(kmaRow.matchedBy, 'shop_payment_code');
+  assert.equal(kmaRow.shopId, kmaShopRes.data.shop.id);
+  assert.equal(kmaRow.paymentCode, 'KMA12B90X');
+  assert.equal(kmaRow.matchedProductName, 'Dịch vụ KMA tự động');
+
+  // 3. Enable autoPostCashTransactions on SePay & send real webhook with DH1234567890 -> full auto bank->cash->product(VPS Pro 150k)->DBH sales doc + e-invoice draft!
+  const cfgAutoRes = await apiJson('/integrations/sepay/config', {
+    method: 'PUT',
+    token,
+    body: { enabled: true, webhookAuthMode: 'none', autoPostCashTransactions: true },
+  });
+  assert.equal(cfgAutoRes.status, 200);
+
+  const webhookAutoRes = await apiJson('/integrations/sepay/webhook', {
+    method: 'POST',
+    body: {
+      id: 99887766,
+      gateway: 'MBBank',
+      accountNumber: '6666662018',
+      transferType: 'in',
+      transferAmount: 150000,
+      transactionDate: '2026-12-16 14:20:00',
+      referenceCode: 'FT2635099887766',
+      content: 'KHACH CHUYEN TIEN DH1234567890',
+    },
+  });
+  assert.equal(webhookAutoRes.status, 200, JSON.stringify(webhookAutoRes.data));
+
+  const autoBank = sqliteConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE provider_tx_id = ?').get('99887766');
+  assert.ok(autoBank, 'Webhook bank row must be persisted');
+  assert.equal(autoBank.shop_id, dhShopRes.data.shop.id);
+  assert.equal(autoBank.payment_code, 'DH1234567890');
+
+  const autoCash = sqliteConn.prepare('SELECT * FROM finance_cash_transactions WHERE source_document = ?').get(`bank-tx:${autoBank.id}`);
+  assert.ok(autoCash && autoCash.status === 'Đã hoàn thành', 'Webhook with autoPostCashTransactions must auto-create completed cash receipt');
+  assert.equal(autoCash.shop_id, dhShopRes.data.shop.id);
+
+  const autoEinv = sqliteConn.prepare('SELECT * FROM tax_hub_einvoices WHERE bank_tx_id = ?').get(autoBank.id);
+  assert.ok(autoEinv && autoEinv.status === 'draft', 'Auto cash sync must auto-create draft e-invoice');
+  assert.equal(autoEinv.shop_id, dhShopRes.data.shop.id);
+  const autoItems = JSON.parse(autoEinv.items_json || '[]');
+  assert.equal(autoItems[0]?.item_name, 'VPS Pro 150k', 'Price-matched product VPS150 (150,000đ) must populate draft e-invoice item');
+
+  const autoSaleLink = sqliteConn.prepare("SELECT * FROM document_links WHERE source_type = 'cash_transaction' AND source_id = ? AND target_type = 'finance_document' AND link_type = 'sales_order_settlement'").get(autoCash.id);
+  assert.ok(autoSaleLink, 'Auto cash sync must auto-create & link Chứng từ bán hàng');
+  const autoSaleDoc = sqliteConn.prepare('SELECT * FROM finance_documents WHERE id = ?').get(autoSaleLink.target_id);
+  assert.ok(autoSaleDoc && autoSaleDoc.document_type === 'sale' && autoSaleDoc.amount === 150000);
+  assert.equal(autoSaleDoc.shop_id, dhShopRes.data.shop.id);
+  const orderToInvLink = sqliteConn.prepare("SELECT * FROM document_links WHERE source_type = 'finance_document' AND source_id = ? AND target_type = 'tax_hub_einvoice' AND target_id = ? AND link_type = 'order_to_invoice'").get(autoSaleDoc.id, autoEinv.id);
+  assert.ok(orderToInvLink, 'Auto-created sales order must link directly to draft e-invoice');
+});

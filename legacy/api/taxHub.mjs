@@ -78,6 +78,10 @@ import {
   applyCashAutomationToDraft,
   reconcileExternalTransactions,
 } from './cashIntegrationsEngine.mjs';
+import {
+  extractShopPaymentCodeMatch,
+  resolveBestShopProductForShopTx,
+} from './shopSourcesEngine.mjs';
 
 export const TAX_HUB_SCOPES = [
   'commerce:write',
@@ -1930,17 +1934,26 @@ async function upsertBankTransactions(normalizedRows, policy) {
   let matched = 0;
   let manualReview = 0;
   const ts = nowIso();
-  const knownBankAccounts = await getDecryptedBankAccounts().catch(() => []);
+  const [knownBankAccounts, activeShopSources] = await Promise.all([
+    getDecryptedBankAccounts().catch(() => []),
+    db.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []),
+  ]);
 
   for (const item of normalizedRows) {
     const matchedBankForItem = matchDecryptedBankAccount(knownBankAccounts, item.accountNumber, item.bankAccountId || '');
     const resolvedBankAccountId = String(item.bankAccountId || matchedBankForItem?.id || '').trim();
-    const existing = await db.prepare('SELECT id, bank_account_id FROM tax_hub_bank_transactions WHERE provider = ? AND provider_tx_id = ?')
+    const shopPayMatch = item.transferType === 'in'
+      ? extractShopPaymentCodeMatch({ paymentCode: item.paymentCode, content: item.content, referenceCode: item.referenceCode }, activeShopSources)
+      : null;
+    const existing = await db.prepare('SELECT id, bank_account_id, shop_id, payment_code FROM tax_hub_bank_transactions WHERE provider = ? AND provider_tx_id = ?')
       .get(item.provider, item.providerTxId);
     if (existing) {
-      if (!existing.bank_account_id && resolvedBankAccountId) {
-        await db.prepare('UPDATE tax_hub_bank_transactions SET bank_account_id = ?, updated_at = ? WHERE id = ?')
-          .run(resolvedBankAccountId, ts, existing.id);
+      const nextBankId = existing.bank_account_id || resolvedBankAccountId;
+      const nextShopId = existing.shop_id || shopPayMatch?.shop?.id || '';
+      const nextPayCode = existing.payment_code || shopPayMatch?.paymentCode || '';
+      if (nextBankId !== (existing.bank_account_id || '') || nextShopId !== (existing.shop_id || '') || nextPayCode !== (existing.payment_code || '')) {
+        await db.prepare('UPDATE tax_hub_bank_transactions SET bank_account_id = ?, shop_id = ?, payment_code = ?, updated_at = ? WHERE id = ?')
+          .run(nextBankId, nextShopId, nextPayCode, ts, existing.id);
       }
       duplicates += 1;
       continue;
@@ -1953,7 +1966,7 @@ async function upsertBankTransactions(normalizedRows, policy) {
       amount: item.amount,
       transactionDate: item.transactionDate,
     }, policy);
-    let paymentCode = String(item.paymentCode || classification.matchedCode || '').trim().toUpperCase();
+    let paymentCode = String(item.paymentCode || shopPayMatch?.paymentCode || classification.matchedCode || '').trim().toUpperCase();
 
     // Kiem tra trung giao dich giua nhieu cong (SePay + Pay2S bao cung 1 giao dich chuyen khoan)
     const crossDup = await findCrossProviderDuplicateBankTx(item, paymentCode);
@@ -1967,14 +1980,18 @@ async function upsertBankTransactions(normalizedRows, policy) {
       }
       const enrichedRef = crossDup.reference_code || item.referenceCode || '';
       const enrichedCode = crossDup.payment_code || paymentCode || '';
-      await db.prepare('UPDATE tax_hub_bank_transactions SET reference_code = ?, payment_code = ?, raw_json = ?, updated_at = ? WHERE id = ?')
-        .run(enrichedRef, enrichedCode, JSON.stringify({ ...existingRaw, _duplicateProviders: dupProviders }), ts, crossDup.id);
+      const enrichedShop = crossDup.shop_id || shopPayMatch?.shop?.id || '';
+      await db.prepare('UPDATE tax_hub_bank_transactions SET reference_code = ?, payment_code = ?, shop_id = ?, raw_json = ?, updated_at = ? WHERE id = ?')
+        .run(enrichedRef, enrichedCode, enrichedShop, JSON.stringify({ ...existingRaw, _duplicateProviders: dupProviders }), ts, crossDup.id);
       continue;
     }
 
-    // Neu giao dich co ma thanh toan khop voi su kien khach hang, tuyet doi khong phan loai nham la intermediary_settlement.
-    let isIntermediarySettlement = classification.isIntermediarySettlement && !paymentCode;
+    // Neu giao dich co ma thanh toan khop voi su kien khach hang hoac mau ma Nguon thu, tuyet doi khong phan loai nham la intermediary_settlement.
+    let isIntermediarySettlement = classification.isIntermediarySettlement && !paymentCode && !shopPayMatch;
     let flags = [...classification.flags];
+    if (shopPayMatch) {
+      flags = flags.filter((f) => f !== 'INTERMEDIARY_SETTLEMENT');
+    }
     if (!paymentCode && item.transferType === 'in') {
       const upperContent = String(item.content || '').toUpperCase();
       const tokens = upperContent.match(/\b[A-Z0-9]{6,24}\b/g) || [];
@@ -1991,6 +2008,7 @@ async function upsertBankTransactions(normalizedRows, policy) {
       }
     }
 
+    const resolvedShopIdForBank = String(shopPayMatch?.shop?.id || matchedBankForItem?.defaultShopId || '').trim();
     const id = randomUUID();
     const initialStatus = item.transferType === 'out'
       ? 'expense'
@@ -2000,12 +2018,12 @@ async function upsertBankTransactions(normalizedRows, policy) {
     await db.prepare(`INSERT INTO tax_hub_bank_transactions (
       id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
       amount, reference_code, payment_code, content, probable_app, matched_event_id,
-      reconcile_status, flags_json, raw_json, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`)
+      reconcile_status, flags_json, raw_json, shop_id, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`)
       .run(
         id, resolvedBankAccountId, item.provider, item.providerTxId, item.bankBrand, item.accountNumber, item.transactionDate, item.transferType,
         item.amount, item.referenceCode, paymentCode, item.content, classification.probableApp,
-        initialStatus, JSON.stringify(flags), JSON.stringify(item.raw || {}), ts, ts
+        initialStatus, JSON.stringify(flags), JSON.stringify(item.raw || {}), resolvedShopIdForBank, ts, ts
       );
     imported += 1;
     const inserted = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
@@ -2574,7 +2592,7 @@ function extractCreditAccountFromCashRow(cashRow) {
   return '';
 }
 
-async function resolveActiveShopSourceForEInvoice(shopIdCandidate = '', productIdCandidate = '', appCodeCandidate = '') {
+async function resolveActiveShopSourceForEInvoice(shopIdCandidate = '', productIdCandidate = '', appCodeCandidate = '', amount = 0, matchText = '') {
   const sid = String(shopIdCandidate || '').trim();
   const pid = String(productIdCandidate || '').trim();
   const appCode = String(appCodeCandidate || '').trim().toLowerCase();
@@ -2589,14 +2607,179 @@ async function resolveActiveShopSourceForEInvoice(shopIdCandidate = '', productI
   if (!shop || shop.status !== 'active') {
     return { shop: shop || null, isActive: false, product: null };
   }
-  let product = null;
-  if (pid) {
-    product = await db.prepare("SELECT * FROM shop_source_products WHERE id = ? AND shop_id = ? AND status = 'active' LIMIT 1").get(pid, shop.id).catch(() => null);
-  }
-  if (!product) {
-    product = await db.prepare("SELECT * FROM shop_source_products WHERE shop_id = ? AND status = 'active' ORDER BY is_default DESC, created_at ASC LIMIT 1").get(shop.id).catch(() => null);
-  }
+  const bestProd = await resolveBestShopProductForShopTx(db, shop, amount, matchText, pid).catch(() => null);
+  const product = bestProd && bestProd.name
+    ? {
+        id: bestProd.id || '',
+        code: bestProd.code || shop.default_item_code || '',
+        name: bestProd.name,
+        unit: bestProd.unit || shop.default_unit || 'Lần',
+        vat_rate: bestProd.vatRate,
+      }
+    : null;
   return { shop, isActive: true, product };
+}
+
+async function insertDocLinkIdempotent(payload) {
+  const {
+    companyId = '',
+    shopId = '',
+    direction = 'in',
+    sourceType,
+    sourceId,
+    targetType,
+    targetId,
+    linkType,
+    allocatedAmount = 0,
+    matchRule = 'auto_bank_shop_sync',
+    note = '',
+    actorId = 'system',
+    ts = nowIso(),
+  } = payload;
+  if (!sourceType || !sourceId || !targetType || !targetId || !linkType) return;
+  const existing = await db.prepare(`
+    SELECT id FROM document_links
+    WHERE source_type = ? AND source_id = ? AND target_type = ? AND target_id = ? AND link_type = ? AND status = 'active'
+    LIMIT 1
+  `).get(sourceType, sourceId, targetType, targetId, linkType).catch(() => null);
+  if (existing) return;
+  await db.prepare(`
+    INSERT INTO document_links (
+      id, company_id, shop_id, direction, source_type, source_id, target_type, target_id,
+      link_type, allocated_amount, currency, exchange_rate, certainty, status,
+      match_rule, version, note, metadata_json, confirmed_by, confirmed_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VND', 1, 'confirmed', 'active', ?, 1, ?, '{}', ?, ?, ?, ?)
+  `).run(
+    randomUUID(),
+    companyId,
+    shopId,
+    direction,
+    sourceType,
+    sourceId,
+    targetType,
+    targetId,
+    linkType,
+    Math.max(0, Math.round(Number(allocatedAmount || 0))),
+    matchRule,
+    note,
+    actorId || 'system',
+    ts,
+    ts,
+    ts,
+  ).catch(() => {});
+}
+
+async function ensureSalesOrderFromBankCash({
+  bankRow,
+  cashRow,
+  linkedShop,
+  effectiveShopId,
+  itemName,
+  totalAmount,
+  vatRate,
+  vatAmount,
+  buyerName,
+  buyerTaxCode,
+  externalId,
+  txDateIso,
+  actorId,
+  ts,
+}) {
+  if (!effectiveShopId || !linkedShop || totalAmount <= 0 || !bankRow?.id || !cashRow?.id) {
+    return { salesDocId: '', salesDocCode: '', created: false };
+  }
+  const existingLink = await db.prepare(`
+    SELECT dl.source_id, dl.target_id, dl.source_type, dl.target_type, fd.id AS fd_id, fd.code AS fd_code
+    FROM document_links dl
+    JOIN finance_documents fd ON fd.id = CASE WHEN dl.target_type = 'finance_document' THEN dl.target_id ELSE dl.source_id END
+    WHERE dl.status = 'active'
+      AND fd.document_type = 'sale'
+      AND fd.status <> 'Đã hủy'
+      AND (
+        (dl.source_type = 'cash_transaction' AND dl.source_id = ? AND dl.target_type = 'finance_document')
+        OR (dl.source_type = 'bank_transaction' AND dl.source_id = ? AND dl.target_type = 'finance_document')
+        OR (dl.target_type = 'cash_transaction' AND dl.target_id = ? AND dl.source_type = 'finance_document')
+        OR (dl.target_type = 'bank_transaction' AND dl.target_id = ? AND dl.source_type = 'finance_document')
+      )
+    LIMIT 1
+  `).get(cashRow.id, bankRow.id, cashRow.id, bankRow.id).catch(() => null);
+  if (existingLink?.fd_id) {
+    return { salesDocId: existingLink.fd_id, salesDocCode: existingLink.fd_code || '', created: false };
+  }
+
+  let creatorId = String(actorId || cashRow.created_by || '').trim();
+  if (!creatorId) {
+    const adminRow = await db.prepare("SELECT id FROM users WHERE role = 'ADMIN' ORDER BY created_at ASC LIMIT 1").get().catch(() => null);
+    const anyUser = adminRow || await db.prepare('SELECT id FROM users ORDER BY created_at ASC LIMIT 1').get().catch(() => null);
+    creatorId = String(anyUser?.id || '').trim();
+  }
+  if (!creatorId) return { salesDocId: '', salesDocCode: '', created: false };
+
+  const salesDocId = randomUUID();
+  const datePart = String(txDateIso || ts).slice(0, 10).replace(/-/g, '') || ts.slice(0, 10).replace(/-/g, '');
+  const salesDocCode = `DBH-${datePart}-${randomBytes(3).toString('hex').toUpperCase()}`;
+  const docDate = String(txDateIso || ts).slice(0, 10);
+  const safeDesc = String(`${itemName || linkedShop.name || 'Bán hàng'}${externalId ? ` (${externalId})` : ''}`).slice(0, 400);
+
+  try {
+    await db.prepare(`
+      INSERT INTO finance_documents (
+        id, document_type, code, subtype, partner_name, description,
+        amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount,
+        shop_id, created_by, created_at, updated_at
+      ) VALUES (?, 'sale', ?, 'Đơn bán hàng', ?, ?, ?, ?, ?, ?, 'Đã duyệt', ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      salesDocId,
+      salesDocCode,
+      buyerName || DEFAULT_CONSUMER_BUYER_NAME,
+      safeDesc,
+      totalAmount,
+      totalAmount,
+      docDate,
+      docDate,
+      buyerTaxCode || '',
+      Math.max(0, Math.round(Number(vatRate || 0))),
+      Math.max(0, Math.round(Number(vatAmount || 0))),
+      effectiveShopId,
+      creatorId,
+      ts,
+      ts,
+    );
+  } catch {
+    return { salesDocId: '', salesDocCode: '', created: false };
+  }
+
+  await insertDocLinkIdempotent({
+    companyId: linkedShop.company_id || '',
+    shopId: effectiveShopId,
+    direction: 'in',
+    sourceType: 'cash_transaction',
+    sourceId: cashRow.id,
+    targetType: 'finance_document',
+    targetId: salesDocId,
+    linkType: 'sales_order_settlement',
+    allocatedAmount: totalAmount,
+    matchRule: 'auto_bank_shop_sync',
+    note: `Thu tiền ${cashRow.code || ''} từ Nguồn thu ${linkedShop.code || ''}`,
+    actorId: creatorId,
+    ts,
+  });
+  await insertDocLinkIdempotent({
+    companyId: linkedShop.company_id || '',
+    shopId: effectiveShopId,
+    direction: 'in',
+    sourceType: 'bank_transaction',
+    sourceId: bankRow.id,
+    targetType: 'finance_document',
+    targetId: salesDocId,
+    linkType: 'sales_order_settlement',
+    allocatedAmount: totalAmount,
+    matchRule: 'auto_bank_shop_sync',
+    note: `Sao kê ${externalId || bankRow.id}`,
+    actorId: creatorId,
+    ts,
+  });
+  return { salesDocId, salesDocCode, created: true };
 }
 
 export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options = {}) {
@@ -2617,7 +2800,15 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
     const bAcc = await db.prepare('SELECT default_shop_id FROM finance_bank_accounts WHERE id = ? LIMIT 1').get(cashRow.source_account_id).catch(() => null);
     candidateShopId = String(bAcc?.default_shop_id || '').trim();
   }
-  const { shop: linkedShop, isActive: shopIsActive, product: defaultShopProduct } = await resolveActiveShopSourceForEInvoice(candidateShopId, '', appCode);
+  const candidateTotalVnd = Math.round(Math.abs(Number(cashRow.amount || bankRow.amount || 0)));
+  const matchText = `${bankRow.payment_code || ''} ${cashRow.reference || ''} ${bankRow.content || ''} ${cashRow.note || ''}`;
+  const { shop: linkedShop, isActive: shopIsActive, product: defaultShopProduct } = await resolveActiveShopSourceForEInvoice(
+    candidateShopId,
+    options.preferredProductId || '',
+    appCode,
+    candidateTotalVnd,
+    matchText,
+  );
   const effectiveShopId = shopIsActive && linkedShop?.id ? linkedShop.id : '';
 
   const ts = nowIso();
@@ -2765,6 +2956,23 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
   const envMode = cfg.einvoiceEnvironment === 'sandbox' ? 'sandbox' : 'production';
   const rowId = randomUUID();
 
+  const salesEnsured = await ensureSalesOrderFromBankCash({
+    bankRow,
+    cashRow,
+    linkedShop,
+    effectiveShopId,
+    itemName,
+    totalAmount,
+    vatRate,
+    vatAmount,
+    buyerName: buyer.name,
+    buyerTaxCode: buyer.taxCode,
+    externalId,
+    txDateIso,
+    actorId: options.actorId || cashRow.created_by || '',
+    ts,
+  });
+
   await db.prepare(`INSERT INTO tax_hub_einvoices (
     id, event_id, bank_tx_id, cash_transaction_id, company_id, shop_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
     template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
@@ -2780,7 +2988,35 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
       JSON.stringify(buyer), JSON.stringify(items), ts, ts,
     );
 
-  return { created: true, skipped: false, einvoiceId: rowId, referenceCode, status: 'draft', shopId: effectiveShopId };
+  if (salesEnsured?.salesDocId) {
+    await insertDocLinkIdempotent({
+      companyId: linkedShop.company_id || '',
+      shopId: effectiveShopId,
+      direction: 'in',
+      sourceType: 'finance_document',
+      sourceId: salesEnsured.salesDocId,
+      targetType: 'tax_hub_einvoice',
+      targetId: rowId,
+      linkType: 'order_to_invoice',
+      allocatedAmount: totalAmount,
+      matchRule: 'auto_bank_shop_sync',
+      note: `Hóa đơn nháp từ đơn ${salesEnsured.salesDocCode}`,
+      actorId: options.actorId || cashRow.created_by || 'system',
+      ts,
+    });
+  }
+
+  return {
+    created: true,
+    skipped: false,
+    einvoiceId: rowId,
+    referenceCode,
+    status: 'draft',
+    shopId: effectiveShopId,
+    salesDocCreated: Boolean(salesEnsured?.created),
+    salesDocId: salesEnsured?.salesDocId || '',
+    salesDocCode: salesEnsured?.salesDocCode || '',
+  };
 }
 
 let lastAutoDraftSyncWatermark = '';
@@ -3036,15 +3272,18 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
       } catch { /* non-fatal */ }
     }
 
-    // Tự động tạo bản nháp Hóa đơn điện tử (Chờ phát hành) cho phiếu Thu doanh thu đã đi qua luồng Ngân hàng -> Sổ Thu chi
+    // Tự động tạo bản nháp Hóa đơn điện tử + Chứng từ bán hàng đồng bộ từ Nguồn thu -> Sổ Thu chi
     let draftEInvoiceCreated = false;
     let draftEInvoiceId = '';
     let draftEInvoiceReference = '';
+    let salesDocCreated = false;
+    let salesDocId = '';
+    let salesDocCode = '';
     let draftSkippedReason = skipDraftForThisItem ? 'explicit_skip' : '';
     if (v.txType === 'Thu' && bankRow.transfer_type === 'in' && !skipDraftForThisItem) {
       try {
         const draftRes = await ensureDraftEInvoiceFromBankCashVoucher(
-          { ...bankRow, shop_id: resolvedShopId || bankRow.shop_id || '' },
+          { ...bankRow, shop_id: resolvedShopId || bankRow.shop_id || '', payment_code: mergedDraft.paymentCode || bankRow.payment_code || '' },
           {
             id,
             code,
@@ -3060,8 +3299,9 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
             reference: v.reference,
             creditAccount: v.creditAccount,
             shop_id: resolvedShopId,
+            created_by: createdBy,
           },
-          { policy: options.policy },
+          { policy: options.policy, actorId: createdBy, preferredProductId: mergedDraft.matchedProductId || '' },
         );
         if (draftRes.created) {
           draftEInvoiceCreated = true;
@@ -3069,6 +3309,11 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
           draftEInvoiceReference = draftRes.referenceCode;
         } else if (draftRes.reason) {
           draftSkippedReason = String(draftRes.reason);
+        }
+        if (draftRes.salesDocCreated) {
+          salesDocCreated = true;
+          salesDocId = draftRes.salesDocId || '';
+          salesDocCode = draftRes.salesDocCode || '';
         }
       } catch (draftErr) {
         draftSkippedReason = 'error';
@@ -3092,6 +3337,8 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
       debitAccount: v.debitAccount,
       creditAccount: v.creditAccount,
       draftEInvoiceCreated,
+      salesDocCreated,
+      ...(salesDocId ? { salesDocId, salesDocCode } : {}),
       ...(draftEInvoiceId ? { draftEInvoiceId, draftEInvoiceReference } : {}),
       ...(draftSkippedReason ? { draftSkippedReason } : {}),
     };
@@ -6607,6 +6854,7 @@ export async function handleTaxHubRequest({
       if (invoiceFilter === 'no_invoice' && Boolean(draft.invoiceNumber)) continue;
 
       if (sourceFilter === 'external_web' && draft.matchedBy !== 'external_web') continue;
+      if (sourceFilter === 'shop_payment_code' && draft.matchedBy !== 'shop_payment_code') continue;
       if (sourceFilter === 'auto_rule' && draft.matchedBy !== 'auto_rule') continue;
       if (sourceFilter === 'default' && draft.matchedBy && draft.matchedBy !== 'default') continue;
 
@@ -6680,6 +6928,7 @@ export async function handleTaxHubRequest({
     const items = filteredUnposted.slice(offset, offset + limit);
 
     const matchedWebCount = filteredUnposted.filter((it) => it.matchedBy === 'external_web').length;
+    const matchedShopPaymentCodeCount = filteredUnposted.filter((it) => it.matchedBy === 'shop_payment_code').length;
     const matchedRuleCount = filteredUnposted.filter((it) => it.matchedBy === 'auto_rule').length;
 
     sendJson(response, 200, {
@@ -6703,6 +6952,7 @@ export async function handleTaxHubRequest({
         activeRulesCount: automationCtx.activeRules.length,
         activeIntegrationsCount: [...automationCtx.integrationById.values()].filter((i) => Number(i.is_active) === 1).length,
         matchedWebCount,
+        matchedShopPaymentCodeCount,
         matchedRuleCount,
       },
       gatewaySync,
@@ -6864,18 +7114,20 @@ export async function handleTaxHubRequest({
         : null;
 
       const draftEInvoiceCreatedCount = results.filter((r) => r.draftEInvoiceCreated).length;
+      const salesDocCreatedCount = results.filter((r) => r.salesDocCreated).length;
       const draftSkippedMissingShopCount = results.filter((r) => r.draftSkippedReason === 'missing_revenue_source').length;
       await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash_batch', 'finance_cash_transactions', selectedBank?.id || 'batch', {
         bankAccountId: selectedBank?.id || '',
         requestedCount: customItems.length,
         postedCount,
         skippedCount,
+        salesDocCreatedCount,
         draftEInvoiceCreatedCount,
         draftSkippedMissingShopCount,
         einvoiceLedgerSync,
         regime: accountingCtx.regime,
       });
-      sendJson(response, 200, { postedCount, skippedCount, draftEInvoiceCreatedCount, draftSkippedMissingShopCount, results, gatewaySync, einvoiceLedgerSync });
+      sendJson(response, 200, { postedCount, skippedCount, salesDocCreatedCount, draftEInvoiceCreatedCount, draftSkippedMissingShopCount, results, gatewaySync, einvoiceLedgerSync });
       return true;
     }
 
@@ -6948,17 +7200,19 @@ export async function handleTaxHubRequest({
       : null;
 
     const draftEInvoiceCreatedCount = results.filter((r) => r.draftEInvoiceCreated).length;
+    const salesDocCreatedCount = results.filter((r) => r.salesDocCreated).length;
     const draftSkippedMissingShopCount = results.filter((r) => r.draftSkippedReason === 'missing_revenue_source').length;
     await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash', 'finance_cash_transactions', selectedBank?.id || accountNumber || 'batch', {
       bankAccountId: selectedBank?.id || '',
       postedCount,
       skippedCount,
+      salesDocCreatedCount,
       draftEInvoiceCreatedCount,
       draftSkippedMissingShopCount,
       einvoiceLedgerSync,
       autoPostCashTransactions: body.autoPostCashTransactions,
     });
-    sendJson(response, 200, { postedCount, skippedCount, draftEInvoiceCreatedCount, draftSkippedMissingShopCount, einvoiceLedgerSync, results, gatewaySync });
+    sendJson(response, 200, { postedCount, skippedCount, salesDocCreatedCount, draftEInvoiceCreatedCount, draftSkippedMissingShopCount, einvoiceLedgerSync, results, gatewaySync });
     return true;
   }
 
@@ -7315,9 +7569,15 @@ export async function handleTaxHubRequest({
       }
 
       // Insert genuinely new bank transaction from statement
-      let paymentCode = work.paymentCode;
-      let isIntermediarySettlement = Boolean(work.cls.isIntermediarySettlement && !paymentCode);
-      let flags = [...work.cls.flags];
+      const activeShopsForStmt = await db.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []);
+      const stmtShopMatch = work.transferType === 'in'
+        ? extractShopPaymentCodeMatch({ paymentCode: work.paymentCode, content: work.contentText, referenceCode: work.refRaw }, activeShopsForStmt)
+        : null;
+      let paymentCode = work.paymentCode || stmtShopMatch?.paymentCode || '';
+      let isIntermediarySettlement = Boolean(work.cls.isIntermediarySettlement && !paymentCode && !stmtShopMatch);
+      let flags = stmtShopMatch
+        ? work.cls.flags.filter((f) => f !== 'INTERMEDIARY_SETTLEMENT')
+        : [...work.cls.flags];
       if (isIntermediarySettlement && work.transferType === 'in') {
         const upperContent = work.contentText.toUpperCase();
         const tokens = upperContent.match(/\b[A-Z0-9]{6,24}\b/g) || [];
@@ -7354,11 +7614,12 @@ export async function handleTaxHubRequest({
         ...(work.counterpartyAccText ? { counterAccountNumber: work.counterpartyAccText } : {}),
       };
 
+      const stmtShopId = String(stmtShopMatch?.shop?.id || selectedBank.defaultShopId || '').trim();
       await db.prepare(`INSERT INTO tax_hub_bank_transactions (
         id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
         amount, reference_code, payment_code, content, probable_app, matched_event_id,
-        reconcile_status, flags_json, raw_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`)
+        reconcile_status, flags_json, raw_json, shop_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`)
         .run(
           id,
           selectedBank.id,
@@ -7376,6 +7637,7 @@ export async function handleTaxHubRequest({
           initialStatus,
           JSON.stringify(flags),
           JSON.stringify(rawJsonObj),
+          stmtShopId,
           ts,
           ts,
         );

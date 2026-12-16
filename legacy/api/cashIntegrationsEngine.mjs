@@ -1,6 +1,10 @@
 // Dong co quy tac tu dong dien dien giai, thiet lap mac dinh thu chi, doi chieu web tich hop va canh bao sao ke ngan hang.
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
+import {
+  extractShopPaymentCodeMatch,
+  pickBestShopProductInList,
+} from './shopSourcesEngine.mjs';
 
 const SETTING_DRAFT_DEFAULTS = 'finance_cash_draft_defaults_v1';
 const SETTING_RULES_INITIALIZED = 'finance_cash_auto_rules_initialized_v1';
@@ -447,12 +451,20 @@ export function extractBankSearchTokens(bankRow, extraPrefixes = []) {
 
 export async function loadCashAutomationContext() {
   await ensureCashAutoRulesInitialized();
-  const [rulesRows, integrationsRows, extTxRows, draftDefaults] = await Promise.all([
+  const [rulesRows, integrationsRows, extTxRows, draftDefaults, shopSourcesRows, shopProductsRows] = await Promise.all([
     db.prepare('SELECT * FROM finance_cash_auto_rules ORDER BY priority ASC, created_at ASC').all().catch(() => []),
     db.prepare('SELECT * FROM finance_cash_web_integrations ORDER BY created_at ASC').all().catch(() => []),
     db.prepare("SELECT * FROM finance_cash_external_transactions WHERE status <> 'cancelled' ORDER BY occurred_at DESC, created_at DESC").all().catch(() => []),
     getCashDraftDefaultSettings(),
+    db.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []),
+    db.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
   ]);
+  const shopProductsByShopId = new Map();
+  for (const prod of shopProductsRows || []) {
+    const arr = shopProductsByShopId.get(prod.shop_id) || [];
+    arr.push(prod);
+    shopProductsByShopId.set(prod.shop_id, arr);
+  }
 
   const activeRules = rulesRows.filter((r) => Number(r.is_active) === 1);
   const integrationById = new Map();
@@ -500,6 +512,8 @@ export async function loadCashAutomationContext() {
     extByBankTxId,
     extByToken,
     draftDefaults,
+    shopSources: shopSourcesRows || [],
+    shopProductsByShopId,
   };
 }
 
@@ -645,6 +659,24 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
 
   const extMatch = automationCtx ? matchExternalTxForBankRow(bankRow, automationCtx) : null;
   const matchedIntegrationId = extMatch?.integration?.id || '';
+  const shopMatch = isIn && automationCtx?.shopSources
+    ? extractShopPaymentCodeMatch({
+      paymentCode: baseDraft.paymentCode || bankRow.payment_code,
+      content: bankRow.content,
+      referenceCode: bankRow.reference_code,
+    }, automationCtx.shopSources)
+    : null;
+  const shopForProduct = shopMatch?.shop || (baseDraft.shopId && automationCtx?.shopSources
+    ? automationCtx.shopSources.find((s) => s.id === baseDraft.shopId) || null
+    : null);
+  const matchedProduct = shopForProduct
+    ? pickBestShopProductInList(
+      shopForProduct,
+      automationCtx?.shopProductsByShopId?.get(shopForProduct.id) || [],
+      baseDraft.amount,
+      `${shopMatch?.paymentCode || baseDraft.paymentCode || ''} ${bankRow.content || ''}`,
+    )
+    : null;
   // Skip keyword auto-rules when an issued e-invoice is already linked (so revenue invoices keep standard customer accounting)
   const canMatchKeywordRules = !linkedEinvoice || Boolean(extMatch?.extTx);
   const matchedRule = automationCtx && canMatchKeywordRules
@@ -707,12 +739,20 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     const nextShopId = pick(
       ruleV.shopId,
       intV.shopId,
-      matchedRule?.shop_id || extMatch?.integration?.default_shop_id || draft.shopId || '',
+      matchedRule?.shop_id || extMatch?.integration?.default_shop_id || draft.shopId || shopMatch?.shop?.id || '',
     );
 
     return {
       ...draft,
       ...(nextShopId ? { shopId: nextShopId } : {}),
+      ...(shopMatch?.paymentCode && !draft.paymentCode ? { paymentCode: shopMatch.paymentCode } : {}),
+      ...(matchedProduct ? {
+        matchedProductId: matchedProduct.id || '',
+        matchedProductCode: matchedProduct.code || '',
+        matchedProductName: matchedProduct.name || '',
+        matchedProductUnit: matchedProduct.unit || '',
+        matchedProductVatRate: matchedProduct.vatRate,
+      } : {}),
       ...(counterpartyType ? { counterpartyType } : {}),
       ...(counterpartyContactId ? { counterpartyContactId } : {}),
       recipientOrPayer: nextRecipient,
@@ -815,7 +855,59 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     }, integrationVd, ruleVd, tplVars);
   }
 
-  // Priority 2: Intermediary settlement (configurable category & counter account in defaults)
+  // Priority 2: Revenue Source Payment Code Pattern (Cấu trúc mã thanh toán của Nguồn thu)
+  if (isIn && shopMatch?.shop && !matchedRule) {
+    const matchedShopObj = shopMatch.shop;
+    const category = 'Thu tiền bán hàng';
+    const customerName = String(matchedShopObj.default_buyer_name || '').trim() || resolvedBaseCounterparty;
+    const counterCode = pickValidCode(validSet, [matchedShopObj.default_receivable_account || '131', defaults.incomeCreditAccount, '131', '511'], '131');
+    const productLabel = matchedProduct?.name || matchedShopObj.default_item_name || matchedShopObj.name;
+    const tplVars = {
+      category,
+      counterparty: customerName,
+      customerName,
+      orderCode: shopMatch.paymentCode || baseDraft.paymentCode || baseDraft.referenceCode || '',
+      serviceName: productLabel,
+      bankName,
+      provider: providerName,
+      content: bankRow.content || '',
+      amount: baseDraft.amount,
+      date: baseDraft.date,
+    };
+    const renderedDesc = productLabel
+      ? `Thu tiền bán ${productLabel}${shopMatch.paymentCode ? ` (${shopMatch.paymentCode})` : ''}`
+      : `${category} - ${matchedShopObj.name}${shopMatch.paymentCode ? ` (${shopMatch.paymentCode})` : ''}`;
+
+    return applyVoucherExtras({
+      ...baseDraft,
+      shopId: matchedShopObj.id,
+      shopCode: matchedShopObj.code || '',
+      shopName: matchedShopObj.name || '',
+      paymentCode: shopMatch.paymentCode || baseDraft.paymentCode,
+      reference: baseDraft.reference || shopMatch.paymentCode,
+      category,
+      recipientOrPayer: customerName,
+      payerName: customerName,
+      description: renderedDesc,
+      business: buildDefaultBusiness(category, tplVars),
+      debitAccount: bankLedgerCode,
+      creditAccount: counterCode,
+      skipAutoDraftEInvoice: false,
+      autoPostToCash: true,
+      matchedBy: 'shop_payment_code',
+      matchedRuleId: '',
+      matchedRuleName: `Mẫu mã TT: ${matchedShopObj.code} (${matchedShopObj.payment_code_prefix})`,
+      externalTxId: '',
+      externalOrderCode: shopMatch.paymentCode || '',
+      externalIntegrationId: '',
+      externalIntegrationName: '',
+      externalServiceName: productLabel || '',
+      externalCustomerName: customerName,
+      externalAmountMismatch: false,
+    }, null, null, tplVars);
+  }
+
+  // Priority 3: Intermediary settlement (configurable category & counter account in defaults)
   if (isIn && bankRow.reconcile_status === 'intermediary_settlement') {
     const category = defaults.intermediaryCategory;
     const counterCode = pickValidCode(validSet, [defaults.intermediaryCreditAccount, '1388', '131'], '1388');

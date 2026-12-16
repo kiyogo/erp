@@ -2500,7 +2500,12 @@ export interface TaxHubUnpostedBankCashItem {
   sourceDocumentNote?: string;
   skipAutoDraftEInvoice?: boolean;
   autoPostToCash?: boolean;
-  matchedBy?: 'external_web' | 'auto_rule' | 'default';
+  matchedBy?: 'external_web' | 'shop_payment_code' | 'auto_rule' | 'default';
+  matchedProductId?: string;
+  matchedProductCode?: string;
+  matchedProductName?: string;
+  matchedProductUnit?: string;
+  matchedProductVatRate?: number;
   matchedRuleId?: string;
   matchedRuleName?: string;
   externalTxId?: string;
@@ -2534,6 +2539,7 @@ export interface TaxHubUnpostedBankPreviewResponse {
     activeRulesCount: number;
     activeIntegrationsCount: number;
     matchedWebCount: number;
+    matchedShopPaymentCodeCount?: number;
     matchedRuleCount: number;
   };
   gatewaySync?: any;
@@ -3273,6 +3279,11 @@ export interface ShopSourceRecord {
   defaultBankAccountId: string;
   defaultRevenueAccount: string;
   defaultReceivableAccount: string;
+  paymentCodePrefix?: string;
+  paymentCodeSuffixFrom?: number;
+  paymentCodeSuffixTo?: number;
+  paymentCodeSuffixType?: 'digits' | 'alphanumeric' | 'letters';
+  paymentCodeExample?: string;
   defaultItemName?: string;
   defaultItemCode?: string;
   defaultUnit?: string;
