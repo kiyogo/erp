@@ -1577,11 +1577,16 @@ td.ant-table-column-sort {
   gap: 4px !important;
 }
 
-.ant-tag-blue,
 .ant-tag-processing {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #00796b !important;
+  background: #e0f2f1 !important;
+  border-color: #b2dfdb !important;
+}
+
+.ant-tag-blue {
+  color: #0284c7 !important;
+  background: #f0f9ff !important;
+  border-color: #bae6fd !important;
 }
 
 .ant-tag-cyan {
@@ -1598,10 +1603,8 @@ td.ant-table-column-sort {
 
 .ant-table-cell .ant-btn-sm,
 .ant-table-cell .ant-btn-small {
-  width: 24px !important;
-  height: 24px !important;
-  min-width: 24px !important;
-  padding: 0 !important;
+  height: 32px !important;
+  min-width: 32px !important;
   border-radius: 6px !important;
   display: inline-flex !important;
   align-items: center !important;
@@ -1637,8 +1640,9 @@ td.ant-table-column-sort {
 .ant-select-focused .ant-select-selector,
 .ant-select-selector:focus,
 .ant-select-selector:active {
-  box-shadow: none !important;
-  border-color: var(--color-border, #d9d9d9) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgba(0, 150, 136, 0.12) !important;
+  border-color: var(--accent-primary, #009688) !important;
 }
 
 .ant-btn:focus,
@@ -2736,4 +2740,41 @@ button:hover,
 .ant-btn-link:hover,
 .ant-tag {
   text-decoration: none !important;
+}
+
+/* Global elimination of browser-native orange/yellow focus rings across modals, buttons, controls & SVG */
+:root,
+html,
+body {
+  accent-color: #009688;
+}
+
+*:focus,
+*:focus-visible,
+.ant-modal,
+.ant-modal:focus,
+.ant-modal:focus-visible,
+.ant-drawer,
+.ant-drawer:focus,
+.ant-drawer:focus-visible,
+.ant-drawer-content-wrapper:focus,
+.ant-drawer-content-wrapper:focus-visible,
+button:focus,
+button:focus-visible,
+a:focus,
+a:focus-visible,
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible,
+[role="button"]:focus,
+[role="button"]:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible,
+svg:focus,
+svg *:focus,
+svg *:focus-visible {
+  outline: none !important;
 }

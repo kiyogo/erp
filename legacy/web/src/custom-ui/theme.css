@@ -34,6 +34,12 @@
 }
 
 /* Base resets */
+:root,
+html,
+body {
+  accent-color: #009688;
+}
+
 body {
   margin: 0;
   color: var(--antd-text);
@@ -42,6 +48,37 @@ body {
   background-color: var(--antd-bg-layout);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+*:focus,
+*:focus-visible,
+.ant-modal,
+.ant-modal:focus,
+.ant-modal:focus-visible,
+.ant-drawer,
+.ant-drawer:focus,
+.ant-drawer:focus-visible,
+.ant-drawer-content-wrapper,
+.ant-drawer-content-wrapper:focus,
+.ant-drawer-content-wrapper:focus-visible,
+button:focus,
+button:focus-visible,
+a:focus,
+a:focus-visible,
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible,
+[role="button"]:focus,
+[role="button"]:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible,
+svg:focus,
+svg *:focus,
+svg *:focus-visible {
+  outline: none !important;
 }
 
 /* Layout */
@@ -330,9 +367,9 @@ textarea.ant-input {
 
 .ant-input:focus,
 .ant-input-focused {
-  border-color: var(--antd-primary-hover) !important;
-  box-shadow: 0 0 0 2px rgba(5, 145, 255, 0.1) !important;
-  outline: 0;
+  border-color: var(--antd-primary, #009688) !important;
+  box-shadow: 0 0 0 2px rgba(0, 150, 136, 0.12) !important;
+  outline: none !important;
 }
 
 .ant-input-affix-wrapper {
@@ -355,9 +392,9 @@ textarea.ant-input {
 
 .ant-input-affix-wrapper-focused,
 .ant-input-affix-wrapper:focus-within {
-  border-color: var(--antd-primary-hover) !important;
-  box-shadow: 0 0 0 2px rgba(5, 145, 255, 0.1) !important;
-  outline: 0;
+  border-color: var(--antd-primary, #009688) !important;
+  box-shadow: 0 0 0 2px rgba(0, 150, 136, 0.12) !important;
+  outline: none !important;
 }
 
 .ant-input-affix-wrapper input {
@@ -1926,10 +1963,16 @@ textarea.ant-input {
   gap: 16px !important;
   display: flex !important;
   flex-direction: column !important;
-  border: 1px solid rgba(117, 130, 148, 0.22) !important;
+  border: 1px solid var(--antd-border, #E2E8F0) !important;
   border-radius: 10px !important;
   box-shadow: 0 20px 48px rgba(15, 23, 42, 0.14), 0 4px 14px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
   box-sizing: border-box !important;
+  outline: none !important;
+}
+
+.ant-modal:focus,
+.ant-modal:focus-visible {
+  outline: none !important;
 }
 
 .ant-modal-header,

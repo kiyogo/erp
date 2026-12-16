@@ -68,4 +68,12 @@ test('Pure dynamic SVG illustrations avoid gray wrapper / verbose text and Alert
   assert.ok(alertModal.includes('InputEInvoiceCreateModal'), 'AlertQuickResolveModal must reuse original InputEInvoiceCreateModal');
   assert.ok(alertModal.includes('SalesVoucherModal'), 'AlertQuickResolveModal must reuse original SalesVoucherModal');
   assert.ok(alertModal.includes('ShopSourceFormModal'), 'AlertQuickResolveModal must reuse original ShopSourceFormModal');
+
+  const themeCss = readSrc('custom-ui/theme.css');
+  const indexCss = readSrc('index.css');
+  const customUi = readSrc('custom-ui/index.tsx');
+  assert.ok(themeCss.includes('accent-color: #009688') && indexCss.includes('accent-color: #009688'), 'Global accent-color must match KIYOVN #009688');
+  assert.ok(themeCss.includes('.ant-modal:focus-visible') && indexCss.includes('*:focus-visible'), 'Global CSS must suppress browser-native orange focus outlines');
+  assert.doesNotMatch(themeCss, /rgba\(5,\s*145,\s*255/, 'Theme CSS must not leak legacy AntD blue focus shadows');
+  assert.doesNotMatch(customUi, /container\.focus\(\{ preventScroll: true \}\)/, 'Modal must not programmatically focus its outer container and trigger browser focus rings');
 });

@@ -231,8 +231,8 @@ const SvgBadgeNumber: React.FC<{ cx: number; cy: number; step?: number; active: 
   return (
     <g
       role="button"
-      tabIndex={0}
-      style={{ cursor: 'pointer' }}
+      tabIndex={-1}
+      style={{ cursor: 'pointer', outline: 'none' }}
       onClick={(e) => {
         e.stopPropagation();
         onClick?.();
@@ -429,12 +429,12 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
       const w = Math.min(268, estimatePillWidth(ch.label, 84, 6.7, 22));
       if (curX > 4 && curX + w > 676) {
         curX = 4;
-        curY += 36;
+        curY += 38;
       }
       items.push({ key: ch.key, label: ch.label, active: ch.active, x: curX, y: curY, w });
       curX += w + 8;
     }
-    return { items, height: curY + 38 };
+    return { items, height: curY + 40 };
   })();
   const cardTop = choiceLayout.height + 4;
   const rowH = 44;
@@ -451,7 +451,7 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
       width="100%"
       role="img"
       aria-label="Minh họa thay đổi trước và sau"
-      style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent' }}
+      style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
     >
       {choiceLayout.items.length > 0 && (
         <g>
@@ -459,22 +459,22 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
             <g
               key={ch.key}
               role="button"
-              style={{ cursor: 'pointer' }}
+              style={{ cursor: 'pointer', outline: 'none' }}
               onClick={() => onSelectChoice?.(ch.key)}
             >
               <rect
                 x={ch.x}
                 y={ch.y}
                 width={ch.w}
-                height={30}
+                height={32}
                 rx={6}
                 fill={ch.active ? '#E0F2F1' : '#FFFFFF'}
-                stroke={ch.active ? '#009688' : '#CBD5E1'}
-                strokeWidth={ch.active ? 1.5 : 1}
+                stroke={ch.active ? '#009688' : '#E2E8F0'}
+                strokeWidth="1"
               />
               <text
                 x={ch.x + ch.w / 2}
-                y={ch.y + 19}
+                y={ch.y + 20.5}
                 textAnchor="middle"
                 fill={ch.active ? '#00796B' : '#334155'}
                 fontSize="12.5"
@@ -489,7 +489,7 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
       )}
 
       {/* Left card: Before */}
-      <rect x={leftX} y={cardTop} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#FECACA" strokeWidth="1" />
+      <rect x={leftX} y={cardTop} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
       <circle cx={leftX + 18} cy={cardTop + 21} r={6.5} fill="#DC2626" />
       <path
         d={`M ${leftX + 15.5} ${cardTop + 18.5} L ${leftX + 20.5} ${cardTop + 23.5} M ${leftX + 20.5} ${cardTop + 18.5} L ${leftX + 15.5} ${cardTop + 23.5}`}
@@ -504,7 +504,7 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
         const bw = estimatePillWidth(beforeBadge, 46, 6.4, 14);
         return (
           <g>
-            <rect x={leftX + cardW - bw - 10} y={cardTop + 11} width={bw} height={20} rx={4} fill="#FFF2F0" stroke="#FECACA" strokeWidth="1" />
+            <rect x={leftX + cardW - bw - 10} y={cardTop + 11} width={bw} height={20} rx={4} fill="#FFF2F0" stroke="#FFCCC7" strokeWidth="1" />
             <text x={leftX + cardW - bw / 2 - 10} y={cardTop + 24.5} textAnchor="middle" fill="#CF1322" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
               {clip(beforeBadge, 14)}
             </text>
@@ -518,7 +518,7 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
         return (
           <g key={idx}>
             {isErr && (
-              <rect x={leftX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#FFF2F0" stroke="#FECACA" strokeWidth="1" />
+              <rect x={leftX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#FFF2F0" stroke="none" />
             )}
             <text x={leftX + 18} y={ry + 14} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
               {clip(row.label, 38)}
@@ -532,7 +532,7 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
 
       {/* Center transformation arrow */}
       <g>
-        <circle cx={340} cy={arrowY} r={16} fill="#F0FDFA" stroke="#99F6E4" strokeWidth="1" />
+        <circle cx={340} cy={arrowY} r={16} fill="#E0F2F1" stroke="none" />
         <path
           d={`M 332 ${arrowY} L 347 ${arrowY} M 342 ${arrowY - 5} L 348 ${arrowY} L 342 ${arrowY + 5}`}
           fill="none"
@@ -544,7 +544,7 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
       </g>
 
       {/* Right card: After */}
-      <rect x={rightX} y={cardTop} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#99F6E4" strokeWidth="1" />
+      <rect x={rightX} y={cardTop} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
       <circle cx={rightX + 18} cy={cardTop + 21} r={6.5} fill="#009688" />
       <path
         d={`M ${rightX + 15} ${cardTop + 21} L ${rightX + 17.3} ${cardTop + 23.4} L ${rightX + 21.5} ${cardTop + 18.6}`}
@@ -561,7 +561,7 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
         const bw = estimatePillWidth(afterBadge, 46, 6.4, 14);
         return (
           <g>
-            <rect x={rightX + cardW - bw - 10} y={cardTop + 11} width={bw} height={20} rx={4} fill="#F0FDFA" stroke="#99F6E4" strokeWidth="1" />
+            <rect x={rightX + cardW - bw - 10} y={cardTop + 11} width={bw} height={20} rx={4} fill="#E0F2F1" stroke="#B2DFDB" strokeWidth="1" />
             <text x={rightX + cardW - bw / 2 - 10} y={cardTop + 24.5} textAnchor="middle" fill="#00796B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
               {clip(afterBadge, 14)}
             </text>
@@ -575,7 +575,7 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
         return (
           <g key={idx}>
             {isOk && (
-              <rect x={rightX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#F0FDFA" stroke="#99F6E4" strokeWidth="1" />
+              <rect x={rightX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#F0FDFA" stroke="none" />
             )}
             <text x={rightX + 18} y={ry + 14} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
               {clip(row.label, 38)}
@@ -674,7 +674,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
                   <g
                     key={opt.key}
                     role="button"
-                    style={{ cursor: 'pointer' }}
+                    style={{ cursor: 'pointer', outline: 'none' }}
                     onClick={() => {
                       setSelectedOptionKey(opt.key);
                       onInteractiveAction?.(opt.key);
@@ -684,13 +684,13 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
                       x={x}
                       y={2}
                       width={w}
-                      height={30}
+                      height={32}
                       rx={6}
                       fill={active ? '#E0F2F1' : '#FFFFFF'}
-                      stroke={active ? '#009688' : '#CBD5E1'}
-                      strokeWidth={active ? 1.5 : 1}
+                      stroke={active ? '#009688' : '#E2E8F0'}
+                      strokeWidth="1"
                     />
-                    <text x={x + w / 2} y={21} textAnchor="middle" fill={active ? '#00796B' : '#334155'} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+                    <text x={x + w / 2} y={22.5} textAnchor="middle" fill={active ? '#00796B' : '#334155'} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
                       {clip(opt.label, Math.floor((w - 14) / 6.7))}
                     </text>
                   </g>
@@ -701,7 +701,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         })()}
 
         {/* Left: Wrong / Current state */}
-        <rect x={leftX} y={topOffset} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#FECACA" strokeWidth="1" />
+        <rect x={leftX} y={topOffset} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
         <circle cx={leftX + 18} cy={topOffset + 21} r={6.5} fill="#DC2626" />
         <path
           d={`M ${leftX + 15.5} ${topOffset + 18.5} L ${leftX + 20.5} ${topOffset + 23.5} M ${leftX + 20.5} ${topOffset + 18.5} L ${leftX + 15.5} ${topOffset + 23.5}`}
@@ -729,7 +729,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
           return (
             <g key={idx}>
               {row.isError && (
-                <rect x={leftX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#FFF2F0" stroke="#FECACA" strokeWidth="1" />
+                <rect x={leftX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#FFF2F0" stroke="none" />
               )}
               <text x={leftX + 18} y={ry + 14} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
                 {clip(row.label, 38)}
@@ -743,7 +743,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
 
         {/* Center arrow */}
         <g>
-          <circle cx={340} cy={arrowY} r={16} fill="#F0FDFA" stroke="#99F6E4" strokeWidth="1" />
+          <circle cx={340} cy={arrowY} r={16} fill="#E0F2F1" stroke="none" />
           <path
             d={`M 332 ${arrowY} L 347 ${arrowY} M 342 ${arrowY - 5} L 348 ${arrowY} L 342 ${arrowY + 5}`}
             fill="none"
@@ -755,7 +755,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         </g>
 
         {/* Right: Fix / Correct state */}
-        <rect x={rightX} y={topOffset} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#99F6E4" strokeWidth="1" />
+        <rect x={rightX} y={topOffset} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
         <circle cx={rightX + 18} cy={topOffset + 21} r={6.5} fill="#009688" />
         <path
           d={`M ${rightX + 15} ${topOffset + 21} L ${rightX + 17.3} ${topOffset + 23.4} L ${rightX + 21.5} ${topOffset + 18.6}`}
@@ -805,7 +805,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
           return (
             <g key={idx}>
               {row.isSuccess && (
-                <rect x={rightX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#F0FDFA" stroke="#99F6E4" strokeWidth="1" />
+                <rect x={rightX + 10} y={ry} width={cardW - 20} height={38} rx={6} fill="#F0FDFA" stroke="none" />
               )}
               <text x={rightX + 18} y={ry + 14} fill="#64748B" fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
                 {clip(row.label, 38)}

@@ -3781,13 +3781,11 @@ export const Modal: ModalComponent = ({
       const raf = typeof window !== 'undefined' ? window.requestAnimationFrame(() => {
         const container = overlayRef.current;
         if (!container) return;
-        const firstFocusable = container.querySelector<HTMLElement>(
-          'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])',
+        const firstInput = container.querySelector<HTMLElement>(
+          'input:not([disabled]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea:not([disabled])',
         );
-        if (firstFocusable && typeof firstFocusable.focus === 'function') {
-          firstFocusable.focus({ preventScroll: true });
-        } else if (typeof container.focus === 'function') {
-          container.focus({ preventScroll: true });
+        if (firstInput && typeof firstInput.focus === 'function') {
+          firstInput.focus({ preventScroll: true });
         }
       }) : 0;
       return () => {
@@ -3795,13 +3793,7 @@ export const Modal: ModalComponent = ({
       };
     }
     if (!effectiveOpen) {
-      const prev = previousFocusRef.current;
       previousFocusRef.current = null;
-      if (prev && prev.isConnected && typeof prev.focus === 'function') {
-        window.requestAnimationFrame(() => {
-          if (prev.isConnected) prev.focus({ preventScroll: true });
-        });
-      }
     }
     return undefined;
   }, [effectiveOpen, shouldRender, overlayRef]);
@@ -3920,6 +3912,7 @@ export const Modal: ModalComponent = ({
             padding: '20px 22px',
             gap: 16,
             border: 'none',
+            outline: 'none',
             ...style,
             top: undefined,
           }}
@@ -4256,6 +4249,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
           minWidth: 0,
           boxSizing: 'border-box',
           pointerEvents: 'auto',
+          outline: 'none',
         }}
       >
         {isBusy && (

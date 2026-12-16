@@ -143,8 +143,8 @@ const DEFAULT_SETTINGS: InventorySettings = {
 };
 
 const fieldStyle: React.CSSProperties = {
-  width: '100%', minHeight: 36, padding: '7px 10px', boxSizing: 'border-box',
-  border: '1px solid #CBD5E1', borderRadius: 6, background: 'var(--bg-surface, #FFFFFF)', color: 'var(--text-primary, #0F172A)', fontSize: 13,
+  width: '100%', height: 32, minHeight: 32, padding: '4px 11px', boxSizing: 'border-box',
+  border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, background: 'var(--bg-surface, #FFFFFF)', color: 'var(--text-primary, #0F172A)', fontSize: 14, outline: 'none',
 };
 const labelStyle: React.CSSProperties = { display: 'block', marginBottom: 5, color: 'var(--text-secondary, #475569)', fontSize: 12 };
 const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 };

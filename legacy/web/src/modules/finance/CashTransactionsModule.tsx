@@ -1136,9 +1136,12 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           </div>
 
           {activeVoucherType === 'Chi' && /linh ki[eệ]n/i.test(reviewCategory) && (
-            <div role="status" style={{ padding: 10, marginBottom: 12, borderLeft: '3px solid #d97706' }}>
-              Mua linh kiện máy tính? Kiểm tra chứng từ gốc trước khi lưu. Nếu mua để bán, đối chiếu nhập kho.
-              Nếu dùng sửa chữa hoặc nâng cấp, kiểm tra hồ sơ thiết bị. Khoản ứng trước có thể chưa có phiếu nhập.
+            <div style={{ marginBottom: 12 }}>
+              <Alert
+                type="warning"
+                showIcon
+                message="Mua linh kiện máy tính: kiểm tra chứng từ gốc trước khi lưu, đối chiếu nhập kho nếu mua để bán hoặc hồ sơ thiết bị nếu dùng sửa chữa, nâng cấp."
+              />
             </div>
           )}
           <div style={{ marginBottom: 14, display: 'grid', gridTemplateColumns: 'minmax(230px, 1fr) minmax(300px, 2.5fr) minmax(170px, 1fr) minmax(170px, 1fr)', gridTemplateAreas: '"party name date total" "payer address voucherDate total" "staff reason documents code" "reference source account status" "department sourceDocument sourceDocument shop"', columnGap: 14, rowGap: 3, alignItems: 'start' }}>
