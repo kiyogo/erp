@@ -1,24 +1,32 @@
-import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  DeleteOutlined,
+  PaperClipOutlined,
   PlusOutlined,
   SearchOutlined,
   ReloadOutlined,
   ShoppingOutlined,
   SafetyCertificateOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { Modal, Form, Input, Select, DatePicker, Button, message, Tag, Progress, Segmented, Checkbox, Switch, Alert } from '../../custom-ui';
 import {
+  alertsApi,
+  documentLinksApi,
   financeDocumentsApi,
   financeLedgerPostingApi,
   financePaymentAccountsApi,
   inventoryApi,
+  type AlertEvidenceAttachmentRecord,
   type FinanceDocument,
   type FinancePaymentAccount,
 } from '../../api/endpoints';
+import { LiveTransformSvgPreview } from '../../components/common/HelpVisualScene';
+import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 import { ContactSelect } from '../crm/ContactSelect';
 import { TradeTermsFields } from './TradeTermsFields';
 import { TaxCodeLookupButton } from './TaxCodeLookupModal';
@@ -60,6 +68,735 @@ const purchaseStatusOptions = [
   { label: 'Đã hủy', value: 'Đã hủy' },
 ];
 
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được tệp.'));
+    reader.onload = () => {
+      const s = String(reader.result || '');
+      const idx = s.indexOf(',');
+      resolve(idx >= 0 ? s.slice(idx + 1) : s);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export interface PurchaseVoucherAlertBridge {
+  alertId: string;
+  alertCode: string;
+  sourceCashId?: string;
+  sourceCashLabel?: string;
+  requiresEvidence?: boolean;
+  existingEvidenceOptions?: Array<{ value: string; label: string }>;
+}
+
+export interface PurchaseVoucherInitialPreset {
+  subtype?: string;
+  partnerName?: string;
+  taxCode?: string;
+  description?: string;
+  documentDate?: string;
+  dueDate?: string;
+  subTotal?: number;
+  vatRate?: number;
+  expenseAccount?: string;
+  purchaseMode?: PurchaseBusinessMode;
+  invoiceMode?: 'with_invoice' | 'without_invoice' | 'pending_invoice';
+  status?: string;
+}
+
+export interface PurchaseVoucherModalProps {
+  open: boolean;
+  editingDoc?: FinanceDocument | null;
+  initialPreset?: PurchaseVoucherInitialPreset | null;
+  alertBridge?: PurchaseVoucherAlertBridge | null;
+  paymentAccounts?: FinancePaymentAccount[];
+  onCancel: () => void;
+  onSaved?: (doc?: FinanceDocument) => void;
+}
+
+/** Dialog gốc Chứng từ mua hàng hợp nhất (dùng chung tại Mua hàng và Cảnh báo thiếu hóa đơn mua hàng). */
+export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
+  open,
+  editingDoc = null,
+  initialPreset = null,
+  alertBridge = null,
+  paymentAccounts: externalPaymentAccounts,
+  onCancel,
+  onSaved,
+}) => {
+  const [form] = Form.useForm();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [uploadedAttachments, setUploadedAttachments] = useState<AlertEvidenceAttachmentRecord[]>([]);
+  const [linkedEvidenceId, setLinkedEvidenceId] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const [internalPaymentAccounts, setInternalPaymentAccounts] = useState<FinancePaymentAccount[]>([]);
+  const paymentAccounts = externalPaymentAccounts || internalPaymentAccounts;
+  const [purchaseMode, setPurchaseMode] = useState<PurchaseBusinessMode>('domestic_stock');
+  const [paymentMode, setPaymentMode] = useState<VoucherPaymentMode>('credit');
+  const [paymentAccountId, setPaymentAccountId] = useState('');
+  const [invoiceMode, setInvoiceMode] = useState<'with_invoice' | 'without_invoice' | 'pending_invoice'>('with_invoice');
+  const [freightCost, setFreightCost] = useState(0);
+  const [expenseAccount, setExpenseAccount] = useState('6427');
+  const [autoStockIn, setAutoStockIn] = useState(true);
+  const [autoPostLedger, setAutoPostLedger] = useState(false);
+  const [showAccounts, setShowAccounts] = useState(true);
+  const [subTotal, setSubTotal] = useState(0);
+  const [lines, setLines] = useState<DocumentLineDraft[]>([]);
+  const [vatRate, setVatRate] = useState(8);
+  const [documentDate, setDocumentDate] = useState(currentBusinessDate());
+  const [watchedPartner, setWatchedPartner] = useState('');
+
+  useEffect(() => {
+    if (!open || externalPaymentAccounts) return;
+    void financePaymentAccountsApi.getAccounts()
+      .then((res) => setInternalPaymentAccounts(res.data?.accounts || []))
+      .catch(() => setInternalPaymentAccounts([]));
+  }, [open, externalPaymentAccounts]);
+
+  useEffect(() => {
+    if (!open) return;
+    form.resetFields();
+    setUploadedAttachments([]);
+    setLinkedEvidenceId('');
+    if (editingDoc) {
+      const net = Math.max(0, editingDoc.amount - (editingDoc.vatAmount || 0));
+      setSupplierId('');
+      setSubTotal(net);
+      setVatRate(editingDoc.vatRate || 0);
+      setDocumentDate(editingDoc.documentDate || currentBusinessDate());
+      setLines(Array.isArray(editingDoc.lines) ? editingDoc.lines.map((l, idx) => ({
+        id: `${editingDoc.key}-${idx}`,
+        itemKey: l.itemKey,
+        name: l.name,
+        unit: l.unit || '',
+        quantity: String(l.quantity),
+        unitPrice: String(l.unitPrice),
+        discount: l.discount ? String(l.discount) : '',
+      })) : []);
+      const termsMeta = (editingDoc.terms || {}) as Record<string, any>;
+      setFreightCost(Number(termsMeta.freightCost || 0));
+      setPurchaseMode(termsMeta.purchaseMode || 'domestic_stock');
+      setInvoiceMode(termsMeta.invoiceMode || 'with_invoice');
+      setExpenseAccount(termsMeta.expenseAccount || '6427');
+      setPaymentMode('credit');
+      setPaymentAccountId('');
+      setAutoStockIn(false);
+      setAutoPostLedger(false);
+      setWatchedPartner(editingDoc.partnerName || '');
+      form.setFieldsValue({
+        subtype: editingDoc.subtype,
+        partnerName: editingDoc.partnerName,
+        taxCode: editingDoc.taxCode,
+        description: editingDoc.description,
+        documentDate: editingDoc.documentDate,
+        dueDate: editingDoc.dueDate,
+        subTotal: net,
+        vatRate: editingDoc.vatRate,
+        status: editingDoc.status,
+        ...(editingDoc.terms || {}),
+      });
+    } else {
+      const p = initialPreset || {};
+      const initDate = p.documentDate || currentBusinessDate();
+      const initVat = p.vatRate !== undefined ? Number(p.vatRate) : 8;
+      const initNet = Number(p.subTotal || 0);
+      const initMode = p.purchaseMode || (alertBridge ? 'domestic_non_stock' : 'domestic_stock');
+      setSupplierId('');
+      setSubTotal(initNet);
+      setLines([]);
+      setFreightCost(0);
+      setVatRate(initVat);
+      setPurchaseMode(initMode);
+      setPaymentMode('credit');
+      setPaymentAccountId('');
+      setInvoiceMode(p.invoiceMode || 'with_invoice');
+      setExpenseAccount(p.expenseAccount || '6427');
+      setAutoStockIn(initMode === 'domestic_stock' || initMode === 'import_stock');
+      setAutoPostLedger(false);
+      setDocumentDate(initDate);
+      setWatchedPartner(p.partnerName || '');
+      form.setFieldsValue({
+        subtype: p.subtype || (alertBridge ? 'Hóa đơn đầu vào' : 'Đơn mua hàng'),
+        partnerName: p.partnerName || '',
+        taxCode: p.taxCode || '',
+        description: p.description || '',
+        documentDate: initDate,
+        dueDate: p.dueDate || '',
+        subTotal: initNet > 0 ? initNet : undefined,
+        vatRate: initVat,
+        status: p.status || (alertBridge ? 'Đã nhận hàng' : 'Chờ xử lý'),
+      });
+    }
+  }, [open, editingDoc, initialPreset, alertBridge, form]);
+
+  const vatAmount = vatOf(subTotal, vatRate);
+  const selectedPaymentAccount = paymentAccounts.find((a) => a.key === paymentAccountId);
+  const paymentChannel: VoucherPaymentChannel = paymentAccountId === 'petty:Quỹ tiền mặt' || selectedPaymentAccount?.source === 'petty' ? 'cash' : 'bank';
+  const nonCashVatCheck = useMemo(
+    () =>
+      evaluateNonCashVatRule({
+        totalAmount: subTotal + vatAmount,
+        vatAmount,
+        paymentMode: alertBridge ? 'immediate' : paymentMode,
+        paymentChannel: alertBridge ? 'bank' : paymentChannel,
+        documentDate,
+      }),
+    [subTotal, vatAmount, alertBridge, paymentMode, paymentChannel, documentDate],
+  );
+  const suggestedJournal = useMemo(
+    () =>
+      suggestPurchaseVoucherAccounts({
+        mode: purchaseMode,
+        paymentMode,
+        paymentChannel,
+        netAmount: subTotal,
+        vatAmount,
+        freightCost,
+        expenseAccount,
+        vatDeductible: invoiceMode === 'with_invoice' && nonCashVatCheck.eligible,
+      }),
+    [purchaseMode, paymentMode, paymentChannel, subTotal, vatAmount, freightCost, expenseAccount, invoiceMode, nonCashVatCheck.eligible],
+  );
+  const allocatedFreight = useMemo(
+    () =>
+      allocatePurchaseFreightCosts(
+        lines.map((l) => ({
+          id: l.id,
+          name: l.name || 'Mặt hàng',
+          amount: Math.max(0, (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) - (Number(l.discount) || 0)),
+        })),
+        freightCost,
+      ),
+    [lines, freightCost],
+  );
+
+  const handleUploadFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (!files.length || !alertBridge) return;
+    setUploadingEvidence(true);
+    try {
+      const added: AlertEvidenceAttachmentRecord[] = [];
+      for (const file of files) {
+        if (file.size > 10 * 1024 * 1024) {
+          message.error(`Tệp "${file.name}" vượt quá 10 MB.`);
+          continue;
+        }
+        const b64 = await readFileAsBase64(file);
+        const { data } = await alertsApi.uploadEvidence({
+          alertId: alertBridge.alertId,
+          alertCode: alertBridge.alertCode,
+          entityType: alertBridge.sourceCashId ? 'cash_transaction' : undefined,
+          entityId: alertBridge.sourceCashId || undefined,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          contentBase64: b64,
+        });
+        if (data?.attachment) added.push(data.attachment);
+      }
+      if (added.length > 0) {
+        setUploadedAttachments((prev) => [...prev, ...added]);
+        message.success(`Đã đính kèm ${added.length} tệp hóa đơn.`);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tải lên được tệp hóa đơn.');
+    } finally {
+      setUploadingEvidence(false);
+    }
+  };
+
+  const handleSave = async (values: any) => {
+    if (saving) return;
+    const net = Number(values.subTotal) || 0;
+    const rate = Number(values.vatRate) || 0;
+    const vat = vatOf(net, rate);
+    const amount = net + vat;
+    const linesProblem = linesDraftProblem(lines);
+    if (linesProblem) {
+      message.error(linesProblem);
+      return;
+    }
+    if (!editingDoc && paymentMode === 'immediate' && !paymentAccountId) {
+      message.error('Chọn tài khoản tiền mặt hoặc ngân hàng để thanh toán ngay.');
+      return;
+    }
+    if (alertBridge?.requiresEvidence && uploadedAttachments.length === 0 && !linkedEvidenceId) {
+      message.error('Cần tải tệp hóa đơn mua hàng hoặc chọn hóa đơn đã lưu trước khi lưu.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const docDate = values.documentDate || currentBusinessDate();
+      const nonCashEligible = invoiceMode === 'with_invoice' && nonCashVatCheck.eligible;
+      const mergedTerms = {
+        ...termsFromValues(values),
+        freightCost,
+        purchaseMode,
+        invoiceMode,
+        expenseAccount,
+        nonCashVatEligible: nonCashEligible,
+      };
+      if (editingDoc) {
+        await financeDocumentsApi.update(editingDoc.key, {
+          subtype: values.subtype || editingDoc.subtype,
+          partnerName: values.partnerName,
+          description: values.description || '',
+          amount,
+          documentDate: docDate,
+          dueDate: values.dueDate || '',
+          status: values.status || editingDoc.status,
+          taxCode: values.taxCode || '',
+          vatRate: rate,
+          vatAmount: vat,
+          terms: mergedTerms,
+          lines: lines.length ? linesPayload(lines) : [],
+        });
+        message.success(`Đã cập nhật chứng từ ${editingDoc.code}.`);
+        onSaved?.(editingDoc);
+        onCancel();
+        return;
+      }
+      const createdRes = await financeDocumentsApi.create({
+        documentType: 'purchase',
+        subtype: values.subtype || (invoiceMode === 'with_invoice' ? 'Hóa đơn đầu vào' : 'Đơn mua hàng'),
+        partnerName: values.partnerName,
+        description: values.description || '',
+        amount,
+        paidAmount: alertBridge?.sourceCashId ? amount : 0,
+        documentDate: docDate,
+        dueDate: values.dueDate || '',
+        status: values.status || (alertBridge ? 'Đã nhận hàng' : 'Chờ xử lý'),
+        taxCode: values.taxCode || '',
+        vatRate: rate,
+        vatAmount: vat,
+        ...(values.supplierId ? { supplierId: values.supplierId } : {}),
+        ...(lines.length ? { lines: linesPayload(lines) } : {}),
+        terms: mergedTerms,
+      });
+      const createdDoc = createdRes.data?.document;
+      const completedSteps: string[] = [`Chứng từ ${createdDoc?.code || 'mua hàng'}`];
+      const followUpErrors: string[] = [];
+
+      if (createdDoc && alertBridge?.sourceCashId) {
+        await documentLinksApi.confirm({
+          direction: 'out',
+          sourceType: 'cash_transaction',
+          sourceId: alertBridge.sourceCashId,
+          targetType: 'finance_document',
+          targetId: createdDoc.key,
+          linkType: 'purchase_order_settlement',
+          allocatedAmount: createdDoc.amount,
+          certainty: 'confirmed',
+          matchRule: 'manual_purchase_modal',
+          note: `Bổ sung chứng từ mua hàng ${createdDoc.code} cho phiếu chi`,
+        }).catch(() => {});
+        if (linkedEvidenceId.includes(':')) {
+          const sep = linkedEvidenceId.indexOf(':');
+          const evType = linkedEvidenceId.slice(0, sep);
+          const evId = linkedEvidenceId.slice(sep + 1);
+          if (evType && evId) {
+            await documentLinksApi.confirm({
+              direction: 'out',
+              sourceType: 'cash_transaction',
+              sourceId: alertBridge.sourceCashId,
+              targetType: evType,
+              targetId: evId,
+              linkType: 'input_invoice_settlement',
+              allocatedAmount: createdDoc.amount,
+              certainty: 'confirmed',
+              matchRule: 'manual_purchase_modal',
+              note: `Gắn hóa đơn đầu vào cho ${createdDoc.code}`,
+            }).catch(() => {});
+          }
+        }
+        await alertsApi.evaluate().catch(() => {});
+        emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'einvoices', 'overviews']);
+      }
+
+      if (createdDoc && !alertBridge && paymentMode === 'immediate' && paymentAccountId && createdDoc.status !== 'Đã hủy') {
+        try {
+          const payRes = await financeDocumentsApi.pay(createdDoc.key, {
+            amount: createdDoc.amount,
+            date: docDate,
+            sourceAccountId: paymentAccountId,
+            reference: createdDoc.code,
+            note: `Thanh toán ngay theo ${createdDoc.code}`,
+          });
+          completedSteps.push(`Phiếu chi ${payRes.data?.transaction?.code || ''}`.trim());
+        } catch (err: any) {
+          followUpErrors.push(`Thanh toán ngay: ${err?.response?.data?.message || 'chưa thực hiện được'}`);
+        }
+      }
+
+      const isStockPurchase = purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock';
+      if (createdDoc && isStockPurchase && autoStockIn && lines.some((l) => l.itemKey)) {
+        const stockLines = lines.filter((l) => l.itemKey);
+        for (const line of stockLines) {
+          const alloc = allocatedFreight.find((a) => a.id === line.id);
+          const qty = Number(line.quantity) || 1;
+          const landedUnitPrice = alloc && qty > 0 ? Math.round(alloc.landedCost / qty) : Number(line.unitPrice) || 0;
+          try {
+            await inventoryApi.createTransaction({
+              type: 'Nhập kho',
+              itemKey: line.itemKey,
+              quantity: qty,
+              unitPrice: landedUnitPrice,
+              date: docDate,
+              partner: values.partnerName,
+              reference: createdDoc.code,
+              notes: `Nhập kho theo ${createdDoc.code}${alloc?.allocatedFreight ? ` (gồm phân bổ chi phí mua ${formatMoney(alloc.allocatedFreight)})` : ''}`,
+            });
+            completedSteps.push(`Nhập kho ${line.name}`);
+          } catch (err: any) {
+            followUpErrors.push(`Nhập kho ${line.name}: ${err?.response?.data?.message || 'chưa tạo được phiếu'}`);
+          }
+        }
+      }
+
+      if (createdDoc && autoPostLedger && createdDoc.status !== 'Đã hủy') {
+        try {
+          const accountMap: Record<string, string> = {};
+          if (!isStockPurchase && expenseAccount) accountMap['156'] = expenseAccount;
+          if (!nonCashEligible) accountMap['1331'] = isStockPurchase ? '1561' : (expenseAccount || '6427');
+          await financeLedgerPostingApi.post('documents', createdDoc.key, Object.keys(accountMap).length ? accountMap : undefined);
+          completedSteps.push('Đã ghi Sổ cái');
+        } catch (err: any) {
+          followUpErrors.push(`Ghi sổ cái: ${err?.response?.data?.message || 'chưa ghi được'}`);
+        }
+      }
+
+      if (followUpErrors.length > 0) {
+        message.warning(`Đã lưu ${completedSteps.join(', ')}. Còn bước cần xử lý lại: ${followUpErrors.join('; ')}.`);
+      } else {
+        message.success(`Đã hoàn tất đồng bộ: ${completedSteps.join(' - ')}.`);
+      }
+      onSaved?.(createdDoc);
+      onCancel();
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể lưu chứng từ mua hàng.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={editingDoc ? `Cập nhật chứng từ mua hàng: ${editingDoc.code}` : 'Chứng từ mua hàng hợp nhất'}
+      open={open}
+      onCancel={() => !saving && onCancel()}
+      footer={null}
+      width={1000}
+      destroyOnClose
+    >
+      <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 10, maxHeight: '78vh', overflowY: 'auto', paddingRight: 8 }}>
+        {alertBridge && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 14 }}>
+            {alertBridge.sourceCashLabel && (
+              <div style={{ fontSize: 13.5, color: '#0F172A' }}>{alertBridge.sourceCashLabel}</div>
+            )}
+            <LiveTransformSvgPreview
+              beforeTitle="Hiện tại"
+              beforeBadge="Thiếu hóa đơn"
+              beforeRows={[
+                { label: 'Phiếu chi', value: alertBridge.sourceCashLabel || 'Khoản chi mua hàng', isError: false },
+                { label: 'Chứng từ và Hóa đơn', value: 'Chưa gắn chứng từ mua hàng hợp lệ', isError: true },
+              ]}
+              afterTitle="Sau khi lưu"
+              afterBadge="Đã đối khớp"
+              afterRows={[
+                { label: 'Nhà cung cấp', value: watchedPartner || 'Nhà cung cấp trên hóa đơn', isSuccess: true },
+                { label: 'Chứng từ và Tệp HĐ', value: `${formatMoney(subTotal + vatAmount)} (${uploadedAttachments.length > 0 ? `${uploadedAttachments.length} tệp` : linkedEvidenceId ? 'HĐ đã lưu' : 'Gắn hóa đơn'})`, isSuccess: true },
+              ]}
+            />
+            {alertBridge.requiresEvidence && (
+              <div style={{ display: 'grid', gridTemplateColumns: (alertBridge.existingEvidenceOptions?.length || 0) > 0 ? '1fr 1fr' : '1fr', gap: 14 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Hóa đơn mua hàng *</span>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      accept=".pdf,.xml,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv,.docx,.doc,.txt"
+                      style={{ display: 'none' }}
+                      onChange={(e) => void handleUploadFiles(e)}
+                    />
+                    <Button htmlType="button" icon={<UploadOutlined />} loading={uploadingEvidence} onClick={() => fileInputRef.current?.click()}>
+                      Chọn tệp
+                    </Button>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>PDF, XML, ảnh (tối đa 10 MB)</span>
+                  </div>
+                </div>
+                {(alertBridge.existingEvidenceOptions?.length || 0) > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn hóa đơn đã lưu</span>
+                    <Select
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      value={linkedEvidenceId || undefined}
+                      placeholder="Chọn hóa đơn"
+                      options={alertBridge.existingEvidenceOptions || []}
+                      onChange={(val: string) => setLinkedEvidenceId(val || '')}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+            {uploadedAttachments.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {uploadedAttachments.map((att) => (
+                  <div
+                    key={att.id}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <PaperClipOutlined style={{ color: '#0F766E' }} />
+                      <span style={{ fontSize: 13, color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{att.fileName}</span>
+                    </div>
+                    <Button
+                      htmlType="button"
+                      danger
+                      icon={<DeleteOutlined />}
+                      aria-label={`Xóa tệp ${att.fileName}`}
+                      onClick={async () => {
+                        try {
+                          await alertsApi.deleteEvidence(att.id);
+                        } catch (delErr: any) {
+                          message.warning(delErr?.response?.data?.message || 'Không thể xóa tệp đính kèm trên máy chủ.');
+                        }
+                        setUploadedAttachments((prev) => prev.filter((a) => a.id !== att.id));
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14 }}>
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ mua hàng</div>
+            <Select
+              value={purchaseMode}
+              style={{ width: '100%' }}
+              onChange={(val) => setPurchaseMode(val as PurchaseBusinessMode)}
+              options={[
+                { value: 'domestic_stock', label: '1. Mua hàng trong nước nhập kho' },
+                { value: 'domestic_non_stock', label: '2. Mua hàng trong nước không qua kho' },
+                { value: 'import_stock', label: '3. Mua hàng nhập khẩu nhập kho' },
+                { value: 'import_non_stock', label: '4. Mua hàng nhập khẩu không qua kho' },
+              ]}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Trạng thái hóa đơn đầu vào</div>
+            <Select
+              value={invoiceMode}
+              style={{ width: '100%' }}
+              onChange={(val) => setInvoiceMode(val as 'with_invoice' | 'without_invoice' | 'pending_invoice')}
+              options={[
+                { value: 'with_invoice', label: 'Nhận kèm hóa đơn' },
+                { value: 'pending_invoice', label: 'Chưa nhận hóa đơn (nhận sau)' },
+                { value: 'without_invoice', label: 'Không kèm hóa đơn' },
+              ]}
+            />
+          </div>
+          {!alertBridge && (
+            <div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Thanh toán</div>
+              <Segmented
+                value={paymentMode}
+                onChange={(val) => setPaymentMode(val as VoucherPaymentMode)}
+                options={[
+                  { value: 'credit', label: 'Chưa thanh toán (Công nợ)' },
+                  { value: 'immediate', label: 'Thanh toán ngay' },
+                ]}
+              />
+            </div>
+          )}
+          {!alertBridge && paymentMode === 'immediate' && !editingDoc && (
+            <div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Tài khoản chi tiền</div>
+              <BankAccountSelect
+                includePettyCash
+                value={paymentAccountId || undefined}
+                placeholder="Chọn quỹ tiền mặt hoặc ngân hàng"
+                onChange={(val) => setPaymentAccountId(val)}
+              />
+            </div>
+          )}
+        </div>
+
+        {nonCashVatCheck.warning && (
+          <Alert
+            type={nonCashVatCheck.eligible ? 'info' : 'warning'}
+            showIcon
+            style={{ marginBottom: 14 }}
+            message={nonCashVatCheck.warning}
+          />
+        )}
+
+        {(purchaseMode === 'import_stock' || purchaseMode === 'import_non_stock') && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 14 }}
+            message="Nghiệp vụ mua hàng, dịch vụ từ nhà cung cấp nước ngoài: kiểm tra nghĩa vụ thuế nhà thầu (01/NTNN theo TT 103/2014/TT-BTC) hoặc tờ khai hải quan."
+          />
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14 }}>
+          {(purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock') && (
+            <Checkbox checked={autoStockIn} onChange={(e) => setAutoStockIn(Boolean(e.target.checked))}>Tự động lập phiếu nhập kho (theo dòng mặt hàng kho)</Checkbox>
+          )}
+          <Checkbox checked={autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Tự động ghi Sổ cái sau khi lưu</Checkbox>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hiển thị định khoản</span>
+            <Switch checked={showAccounts} onChange={(checked) => setShowAccounts(Boolean(checked))} />
+          </div>
+        </div>
+
+        <Form.Item name="subtype" label="Phân loại chứng từ" rules={[{ required: true }]}>
+          <Select options={[{ label: 'Đơn mua hàng', value: 'Đơn mua hàng' }, { label: 'Hợp đồng mua', value: 'Hợp đồng mua' }, { label: 'Hóa đơn đầu vào', value: 'Hóa đơn đầu vào' }]} />
+        </Form.Item>
+        <Form.Item name="supplierId" label="Nhà cung cấp trong danh bạ">
+          <ContactSelect
+            type="supplier"
+            allowClear
+            onSelectContact={(selected) => {
+              setSupplierId(selected?.key || '');
+              if (selected) {
+                setWatchedPartner(selected.name);
+                form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
+              } else {
+                setWatchedPartner('');
+                form.setFieldsValue({ partnerName: '', taxCode: '' });
+              }
+            }}
+          />
+        </Form.Item>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <Form.Item name="partnerName" label="Tên nhà cung cấp" rules={[{ required: true, whitespace: true }]}>
+            <Input disabled={!!supplierId} onChange={(e) => setWatchedPartner(e.target.value)} />
+          </Form.Item>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+            <Form.Item name="taxCode" label="Mã số thuế nhà cung cấp" style={{ flex: 1 }}>
+              <Input placeholder="10 số, 13 số hoặc số định danh 12 số" />
+            </Form.Item>
+            <div style={{ marginBottom: 14 }}>
+              <TaxCodeLookupButton
+                getTaxCode={() => String(form.getFieldValue('taxCode') || '')}
+                onApply={(found) => {
+                  if (found.name && !supplierId) setWatchedPartner(found.name);
+                  form.setFieldsValue({
+                    taxCode: found.mst,
+                    ...(found.name && !supplierId ? { partnerName: found.name } : {}),
+                  });
+                }}
+              />
+            </div>
+          </div>
+        </div>
+        <Form.Item name="description" label="Nội dung hàng hóa, dịch vụ">
+          <Input.TextArea rows={2} />
+        </Form.Item>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <Form.Item name="documentDate" label="Ngày chứng từ" rules={[{ required: true }]}>
+            <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => setDocumentDate(dateStr)} />
+          </Form.Item>
+          <Form.Item name="dueDate" label="Hạn thanh toán">
+            <DatePicker placeholder="Chọn hạn thanh toán" />
+          </Form.Item>
+        </div>
+        <DocumentLinesEditor value={lines} onChange={(next) => {
+          setLines(next);
+          if (next.length) { setSubTotal(linesNet(next)); form.setFieldsValue({ subTotal: linesNet(next) }); }
+        }} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
+            <Input type="number" min={1} disabled={lines.length > 0} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSubTotal(Number(event.target.value) || 0)} />
+          </Form.Item>
+          <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true }]}>
+            <Select options={vatRateOptions(documentDate)} onChange={(value: number) => setVatRate(Number(value) || 0)} />
+          </Form.Item>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Chi phí mua hàng phân bổ (vận chuyển, bốc dỡ)</div>
+            <Input type="number" min={0} value={freightCost} onChange={(e) => setFreightCost(Math.max(0, Number(e.target.value) || 0))} />
+          </div>
+          {(purchaseMode === 'domestic_non_stock' || purchaseMode === 'import_non_stock') && (
+            <div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tài khoản chi phí hoặc tài sản</div>
+              <CoaAccountSelect
+                value={expenseAccount}
+                onChange={(val) => setExpenseAccount(val || '6427')}
+              />
+            </div>
+          )}
+        </div>
+        {freightCost > 0 && allocatedFreight.length > 0 && (
+          <div style={{ marginBottom: 14, fontSize: 12.5 }}>
+            <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Phân bổ chi phí mua hàng vào giá trị nhập kho</div>
+            {allocatedFreight.map((row) => (
+              <div key={row.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: 'var(--text-secondary, #475569)' }}>
+                <span>{row.name}</span>
+                <span>Giá mua {formatMoney(row.baseAmount)} + Phí {formatMoney(row.allocatedFreight)} = Giá nhập {formatMoney(row.landedCost)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
+          Thuế GTGT {formatMoney(vatAmount)}, chi phí mua {formatMoney(freightCost)}, tổng giá trị <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount + freightCost)}</span>
+        </div>
+        {showAccounts && suggestedJournal.lines.length > 0 && (
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead>
+                <tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                  <th style={{ padding: '4px 0', fontWeight: 400 }}>Tài khoản</th>
+                  <th style={{ padding: '4px 0', fontWeight: 400 }}>Diễn giải</th>
+                  <th style={{ padding: '4px 0', fontWeight: 400, textAlign: 'right' }}>Nợ</th>
+                  <th style={{ padding: '4px 0', fontWeight: 400, textAlign: 'right' }}>Có</th>
+                </tr>
+              </thead>
+              <tbody>
+                {suggestedJournal.lines.map((line, idx) => (
+                  <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+                    <td style={{ padding: '5px 0', color: '#009688' }}>{line.account}</td>
+                    <td style={{ padding: '5px 0', color: 'var(--text-secondary, #475569)' }}>{line.label}</td>
+                    <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '-'}</td>
+                    <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Form.Item name="status" label="Trạng thái" initialValue="Chờ xử lý">
+          <Select options={purchaseStatusOptions} />
+        </Form.Item>
+        <TradeTermsFields withInvoice={invoiceMode === 'with_invoice'} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 18 }}>
+          <HelpGuideButton guideKey="purchasing_form" />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button htmlType="button" disabled={saving} onClick={onCancel}>Hủy</Button>
+            <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+              Lưu chứng từ
+            </Button>
+          </div>
+        </div>
+      </Form>
+    </Modal>
+  );
+};
+
 const PurchasingDocumentsModule: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -80,23 +817,9 @@ const PurchasingDocumentsModule: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [supplierId, setSupplierId] = useState('');
   const [paymentAccounts, setPaymentAccounts] = useState<FinancePaymentAccount[]>([]);
-  const [purchaseMode, setPurchaseMode] = useState<PurchaseBusinessMode>('domestic_stock');
-  const [paymentMode, setPaymentMode] = useState<VoucherPaymentMode>('credit');
-  const [paymentAccountId, setPaymentAccountId] = useState('');
-  const [invoiceMode, setInvoiceMode] = useState<'with_invoice' | 'without_invoice' | 'pending_invoice'>('with_invoice');
-  const [freightCost, setFreightCost] = useState(0);
-  const [expenseAccount, setExpenseAccount] = useState('6427');
-  const [autoStockIn, setAutoStockIn] = useState(true);
-  const [autoPostLedger, setAutoPostLedger] = useState(false);
-  const [showAccounts, setShowAccounts] = useState(true);
-  const [subTotal, setSubTotal] = useState(0);
-  const [lines, setLines] = useState<DocumentLineDraft[]>([]);
+  const [createPreset, setCreatePreset] = useState<PurchaseVoucherInitialPreset | null>(null);
   const [linesTarget, setLinesTarget] = useState<FinanceDocument | null>(null);
-  const [vatRate, setVatRate] = useState(10);
-  const [documentDate, setDocumentDate] = useState(currentBusinessDate());
-  const [form] = Form.useForm();
   const { posted: ledgerPosted, reload: reloadLedgerPostings } = useLedgerPostings();
   const [ledgerTarget, setLedgerTarget] = useState<{ kind: LedgerSourceKind; key: string; title: string } | null>(null);
   const [payTarget, setPayTarget] = useState<PayableDocument | null>(null);
@@ -156,191 +879,6 @@ const PurchasingDocumentsModule: React.FC = () => {
     return Array.from(totals, ([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
   }, [validData]);
 
-  const vatAmount = vatOf(subTotal, vatRate);
-  const selectedPaymentAccount = paymentAccounts.find((a) => a.key === paymentAccountId);
-  const paymentChannel: VoucherPaymentChannel = paymentAccountId === 'petty:Quỹ tiền mặt' || selectedPaymentAccount?.source === 'petty' ? 'cash' : 'bank';
-  const nonCashVatCheck = useMemo(
-    () =>
-      evaluateNonCashVatRule({
-        totalAmount: subTotal + vatAmount,
-        vatAmount,
-        paymentMode,
-        paymentChannel,
-        documentDate,
-      }),
-    [subTotal, vatAmount, paymentMode, paymentChannel, documentDate],
-  );
-  const suggestedJournal = useMemo(
-    () =>
-      suggestPurchaseVoucherAccounts({
-        mode: purchaseMode,
-        paymentMode,
-        paymentChannel,
-        netAmount: subTotal,
-        vatAmount,
-        freightCost,
-        expenseAccount,
-        vatDeductible: invoiceMode === 'with_invoice' && nonCashVatCheck.eligible,
-      }),
-    [purchaseMode, paymentMode, paymentChannel, subTotal, vatAmount, freightCost, expenseAccount, invoiceMode, nonCashVatCheck.eligible],
-  );
-  const allocatedFreight = useMemo(
-    () =>
-      allocatePurchaseFreightCosts(
-        lines.map((l) => ({
-          id: l.id,
-          name: l.name || 'Mặt hàng',
-          amount: Math.max(0, (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) - (Number(l.discount) || 0)),
-        })),
-        freightCost,
-      ),
-    [lines, freightCost],
-  );
-
-  const handleCreate = async (values: any) => {
-    if (saving) return;
-    const net = Number(values.subTotal) || 0;
-    const rate = Number(values.vatRate) || 0;
-    const vat = vatOf(net, rate);
-    const amount = net + vat;
-    const linesProblem = linesDraftProblem(lines);
-    if (linesProblem) {
-      message.error(linesProblem);
-      return;
-    }
-    if (!editingDoc && paymentMode === 'immediate' && !paymentAccountId) {
-      message.error('Chọn tài khoản tiền mặt hoặc ngân hàng để thanh toán ngay.');
-      return;
-    }
-    setSaving(true);
-    try {
-      const docDate = values.documentDate || currentBusinessDate();
-      const nonCashEligible = invoiceMode === 'with_invoice' && nonCashVatCheck.eligible;
-      const mergedTerms = {
-        ...termsFromValues(values),
-        freightCost,
-        purchaseMode,
-        invoiceMode,
-        expenseAccount,
-        nonCashVatEligible: nonCashEligible,
-      };
-      if (editingDoc) {
-        await financeDocumentsApi.update(editingDoc.key, {
-          subtype: values.subtype || editingDoc.subtype,
-          partnerName: values.partnerName,
-          description: values.description || '',
-          amount,
-          documentDate: docDate,
-          dueDate: values.dueDate || '',
-          status: values.status || editingDoc.status,
-          taxCode: values.taxCode || '',
-          vatRate: rate,
-          vatAmount: vat,
-          terms: mergedTerms,
-          lines: lines.length ? linesPayload(lines) : [],
-        });
-        message.success(`Đã cập nhật chứng từ ${editingDoc.code}.`);
-        setModalOpen(false);
-        setEditingDoc(null);
-        form.resetFields();
-        await loadData();
-        return;
-      }
-      const createdRes = await financeDocumentsApi.create({
-        documentType: 'purchase',
-        subtype: values.subtype || (invoiceMode === 'with_invoice' ? 'Hóa đơn đầu vào' : 'Đơn mua hàng'),
-        partnerName: values.partnerName,
-        description: values.description || '',
-        amount,
-        paidAmount: 0,
-        documentDate: docDate,
-        dueDate: values.dueDate || '',
-        status: values.status || 'Chờ xử lý',
-        taxCode: values.taxCode || '',
-        vatRate: rate,
-        vatAmount: vat,
-        ...(values.supplierId ? { supplierId: values.supplierId } : {}),
-        ...(lines.length ? { lines: linesPayload(lines) } : {}),
-        terms: mergedTerms,
-      });
-      const createdDoc = createdRes.data?.document;
-      const completedSteps: string[] = [`Chứng từ ${createdDoc?.code || 'mua hàng'}`];
-      const followUpErrors: string[] = [];
-
-      if (createdDoc && paymentMode === 'immediate' && paymentAccountId && createdDoc.status !== 'Đã hủy') {
-        try {
-          const payRes = await financeDocumentsApi.pay(createdDoc.key, {
-            amount: createdDoc.amount,
-            date: docDate,
-            sourceAccountId: paymentAccountId,
-            reference: createdDoc.code,
-            note: `Thanh toán ngay theo ${createdDoc.code}`,
-          });
-          completedSteps.push(`Phiếu chi ${payRes.data?.transaction?.code || ''}`.trim());
-        } catch (err: any) {
-          followUpErrors.push(`Thanh toán ngay: ${err?.response?.data?.message || 'chưa thực hiện được'}`);
-        }
-      }
-
-      const isStockPurchase = purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock';
-      if (createdDoc && isStockPurchase && autoStockIn && lines.some((l) => l.itemKey)) {
-        const stockLines = lines.filter((l) => l.itemKey);
-        for (const line of stockLines) {
-          const alloc = allocatedFreight.find((a) => a.id === line.id);
-          const qty = Number(line.quantity) || 1;
-          const landedUnitPrice = alloc && qty > 0 ? Math.round(alloc.landedCost / qty) : Number(line.unitPrice) || 0;
-          try {
-            await inventoryApi.createTransaction({
-              type: 'Nhập kho',
-              itemKey: line.itemKey,
-              quantity: qty,
-              unitPrice: landedUnitPrice,
-              date: docDate,
-              partner: values.partnerName,
-              reference: createdDoc.code,
-              notes: `Nhập kho theo ${createdDoc.code}${alloc?.allocatedFreight ? ` (gồm phân bổ chi phí mua ${formatMoney(alloc.allocatedFreight)})` : ''}`,
-            });
-            completedSteps.push(`Nhập kho ${line.name}`);
-          } catch (err: any) {
-            followUpErrors.push(`Nhập kho ${line.name}: ${err?.response?.data?.message || 'chưa tạo được phiếu'}`);
-          }
-        }
-      }
-
-      if (createdDoc && autoPostLedger && createdDoc.status !== 'Đã hủy') {
-        try {
-          const accountMap: Record<string, string> = {};
-          if (!isStockPurchase && expenseAccount) accountMap['156'] = expenseAccount;
-          if (!nonCashEligible) accountMap['1331'] = isStockPurchase ? '1561' : (expenseAccount || '6427');
-          await financeLedgerPostingApi.post('documents', createdDoc.key, Object.keys(accountMap).length ? accountMap : undefined);
-          completedSteps.push('Đã ghi Sổ cái');
-          await reloadLedgerPostings();
-        } catch (err: any) {
-          followUpErrors.push(`Ghi sổ cái: ${err?.response?.data?.message || 'chưa ghi được'}`);
-        }
-      }
-
-      if (followUpErrors.length > 0) {
-        message.warning(`Đã lưu ${completedSteps.join(', ')}. Còn bước cần xử lý lại: ${followUpErrors.join('; ')}.`);
-      } else {
-        message.success(`Đã hoàn tất đồng bộ: ${completedSteps.join(' - ')}.`);
-      }
-      setModalOpen(false);
-      setSupplierId('');
-      setLines([]);
-      setFreightCost(0);
-      setPaymentMode('credit');
-      setPaymentAccountId('');
-      setAutoPostLedger(false);
-      form.resetFields();
-      await loadData();
-    } catch (error: any) {
-      message.error(error?.response?.data?.message || 'Không thể lưu chứng từ mua hàng.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const columns = [
     {
       title: 'Mã chứng từ',
@@ -393,60 +931,13 @@ const PurchasingDocumentsModule: React.FC = () => {
 
   const openEditModal = (record: FinanceDocument) => {
     setEditingDoc(record);
-    form.resetFields();
-    const net = Math.max(0, record.amount - (record.vatAmount || 0));
-    setSubTotal(net);
-    setVatRate(record.vatRate || 0);
-    setDocumentDate(record.documentDate || currentBusinessDate());
-    setLines(Array.isArray(record.lines) ? record.lines.map((l, idx) => ({
-      id: `${record.key}-${idx}`,
-      itemKey: l.itemKey,
-      name: l.name,
-      unit: l.unit || '',
-      quantity: String(l.quantity),
-      unitPrice: String(l.unitPrice),
-      discount: l.discount ? String(l.discount) : '',
-    })) : []);
-    const termsMeta = (record.terms || {}) as Record<string, any>;
-    setFreightCost(Number(termsMeta.freightCost || 0));
-    setPurchaseMode(termsMeta.purchaseMode || 'domestic_stock');
-    setInvoiceMode(termsMeta.invoiceMode || 'with_invoice');
-    setExpenseAccount(termsMeta.expenseAccount || '6427');
-    setPaymentMode('credit');
-    setPaymentAccountId('');
-    setAutoStockIn(false);
-    setAutoPostLedger(false);
-    form.setFieldsValue({
-      subtype: record.subtype,
-      partnerName: record.partnerName,
-      taxCode: record.taxCode,
-      description: record.description,
-      documentDate: record.documentDate,
-      dueDate: record.dueDate,
-      subTotal: net,
-      vatRate: record.vatRate,
-      status: record.status,
-      ...(record.terms || {}),
-    });
+    setCreatePreset(null);
     setModalOpen(true);
   };
 
   const openCreateModal = (defaultSubtype?: string) => {
     setEditingDoc(null);
-    form.resetFields();
-    setSupplierId('');
-    setSubTotal(0);
-    setLines([]);
-    setFreightCost(0);
-    setVatRate(8);
-    setPurchaseMode('domestic_stock');
-    setPaymentMode('credit');
-    setPaymentAccountId('');
-    setInvoiceMode('with_invoice');
-    setAutoStockIn(true);
-    setAutoPostLedger(false);
-    setDocumentDate(currentBusinessDate());
-    form.setFieldsValue({
+    setCreatePreset({
       subtype: defaultSubtype || (isContracts ? 'Hợp đồng mua' : isInputInvoices ? 'Hóa đơn đầu vào' : 'Đơn mua hàng'),
       documentDate: currentBusinessDate(),
       vatRate: 8,
@@ -648,217 +1139,17 @@ const PurchasingDocumentsModule: React.FC = () => {
       <DocumentLinesModal document={linesTarget} onClose={() => setLinesTarget(null)} />
       <DocumentPaymentModal target={payTarget} onClose={() => setPayTarget(null)} onPaid={() => void loadData()} />
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => void reloadLedgerPostings()} />
-      <Modal title="Chứng từ mua hàng hợp nhất" open={modalOpen} onCancel={() => { setModalOpen(false); setSupplierId(''); }} footer={null} width={1000}>
-        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '76vh', overflowY: 'auto', paddingRight: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14 }}>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ mua hàng</div>
-              <Select
-                value={purchaseMode}
-                style={{ width: '100%' }}
-                onChange={(val) => setPurchaseMode(val as PurchaseBusinessMode)}
-                options={[
-                  { value: 'domestic_stock', label: '1. Mua hàng trong nước nhập kho' },
-                  { value: 'domestic_non_stock', label: '2. Mua hàng trong nước không qua kho' },
-                  { value: 'import_stock', label: '3. Mua hàng nhập khẩu nhập kho' },
-                  { value: 'import_non_stock', label: '4. Mua hàng nhập khẩu không qua kho' },
-                ]}
-              />
-            </div>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Trạng thái hóa đơn đầu vào</div>
-              <Select
-                value={invoiceMode}
-                style={{ width: '100%' }}
-                onChange={(val) => setInvoiceMode(val as 'with_invoice' | 'without_invoice' | 'pending_invoice')}
-                options={[
-                  { value: 'with_invoice', label: 'Nhận kèm hóa đơn' },
-                  { value: 'pending_invoice', label: 'Chưa nhận hóa đơn (nhận sau)' },
-                  { value: 'without_invoice', label: 'Không kèm hóa đơn' },
-                ]}
-              />
-            </div>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Thanh toán</div>
-              <Segmented
-                value={paymentMode}
-                onChange={(val) => setPaymentMode(val as VoucherPaymentMode)}
-                options={[
-                  { value: 'credit', label: 'Chưa thanh toán (Công nợ)' },
-                  { value: 'immediate', label: 'Thanh toán ngay' },
-                ]}
-              />
-            </div>
-            {paymentMode === 'immediate' && !editingDoc && (
-              <div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Tài khoản chi tiền</div>
-                <BankAccountSelect
-                  includePettyCash
-                  value={paymentAccountId || undefined}
-                  placeholder="Chọn quỹ tiền mặt hoặc ngân hàng"
-                  onChange={(val) => setPaymentAccountId(val)}
-                />
-              </div>
-            )}
-          </div>
-
-          {nonCashVatCheck.warning && (
-            <Alert
-              type={nonCashVatCheck.eligible ? 'info' : 'warning'}
-              showIcon
-              style={{ marginBottom: 14 }}
-              message={nonCashVatCheck.warning}
-            />
-          )}
-
-          {(purchaseMode === 'import_stock' || purchaseMode === 'import_non_stock') && (
-            <Alert
-              type="info"
-              showIcon
-              style={{ marginBottom: 14 }}
-              message="Nghiệp vụ mua hàng, dịch vụ từ nhà cung cấp nước ngoài: kiểm tra nghĩa vụ thuế nhà thầu (01/NTNN theo TT 103/2014/TT-BTC) hoặc tờ khai hải quan."
-            />
-          )}
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14, padding: '8px 12px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
-            {(purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock') && (
-              <Checkbox checked={autoStockIn} onChange={(e) => setAutoStockIn(Boolean(e.target.checked))}>Tự động lập phiếu nhập kho (theo dòng mặt hàng kho)</Checkbox>
-            )}
-            <Checkbox checked={autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Tự động ghi Sổ cái sau khi lưu</Checkbox>
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hiển thị định khoản</span>
-              <Switch checked={showAccounts} onChange={(checked) => setShowAccounts(Boolean(checked))} />
-            </div>
-          </div>
-
-          <Form.Item name="subtype" label="Phân loại chứng từ" rules={[{ required: true }]}>
-            <Select options={[{ label: 'Đơn mua hàng', value: 'Đơn mua hàng' }, { label: 'Hợp đồng mua', value: 'Hợp đồng mua' }, { label: 'Hóa đơn đầu vào', value: 'Hóa đơn đầu vào' }]} />
-          </Form.Item>
-          <Form.Item name="supplierId" label="Nhà cung cấp trong danh bạ">
-            <ContactSelect type="supplier" allowClear
-              onSelectContact={(selected) => {
-                setSupplierId(selected?.key || '');
-                if (selected) {
-                  form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
-                } else {
-                  form.setFieldsValue({ partnerName: '', taxCode: '' });
-                  message.info('Đã bỏ chọn nhà cung cấp trong danh bạ; hãy nhập tên và MST mới nếu nhập tay.');
-                }
-              }} />
-          </Form.Item>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="partnerName" label="Tên nhà cung cấp" rules={[{ required: true, whitespace: true }]}>
-              <Input disabled={!!supplierId} />
-            </Form.Item>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
-              <Form.Item name="taxCode" label="Mã số thuế nhà cung cấp" style={{ flex: 1 }}>
-                <Input placeholder="10 số, 13 số hoặc số định danh 12 số" />
-              </Form.Item>
-              <div style={{ marginBottom: 14 }}>
-                <TaxCodeLookupButton
-                  getTaxCode={() => String(form.getFieldValue('taxCode') || '')}
-                  onApply={(found) => {
-                    form.setFieldsValue({
-                      taxCode: found.mst,
-                      ...(found.name && !supplierId ? { partnerName: found.name } : {}),
-                    });
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-          <Form.Item name="description" label="Nội dung hàng hóa, dịch vụ">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="documentDate" label="Ngày chứng từ" rules={[{ required: true }]}>
-              <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => setDocumentDate(dateStr)} />
-            </Form.Item>
-            <Form.Item name="dueDate" label="Hạn thanh toán">
-              <DatePicker placeholder="Chọn hạn thanh toán" />
-            </Form.Item>
-          </div>
-          <DocumentLinesEditor value={lines} onChange={(next) => {
-            setLines(next);
-            if (next.length) { setSubTotal(linesNet(next)); form.setFieldsValue({ subTotal: linesNet(next) }); }
-          }} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
-              <Input type="number" min={1} disabled={lines.length > 0} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSubTotal(Number(event.target.value) || 0)} />
-            </Form.Item>
-            <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true }]}>
-              <Select options={vatRateOptions(documentDate)} onChange={(value: number) => setVatRate(Number(value) || 0)} />
-            </Form.Item>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
-            <div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Chi phí mua hàng phân bổ (vận chuyển, bốc dỡ)</div>
-              <Input type="number" min={0} value={freightCost} onChange={(e) => setFreightCost(Math.max(0, Number(e.target.value) || 0))} />
-            </div>
-            {(purchaseMode === 'domestic_non_stock' || purchaseMode === 'import_non_stock') && (
-              <div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tài khoản chi phí hoặc tài sản</div>
-                <CoaAccountSelect
-                  value={expenseAccount}
-                  onChange={(val) => setExpenseAccount(val || '6427')}
-                />
-              </div>
-            )}
-          </div>
-          {freightCost > 0 && allocatedFreight.length > 0 && (
-            <div style={{ marginBottom: 14, padding: 10, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, fontSize: 12.5 }}>
-              <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Phân bổ chi phí mua hàng vào giá trị nhập kho</div>
-              {allocatedFreight.map((row) => (
-                <div key={row.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: 'var(--text-secondary, #475569)' }}>
-                  <span>{row.name}</span>
-                  <span>Giá mua {formatMoney(row.baseAmount)} + Phí {formatMoney(row.allocatedFreight)} = Giá nhập {formatMoney(row.landedCost)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
-            Thuế GTGT {formatMoney(vatAmount)}, chi phí mua {formatMoney(freightCost)}, tổng giá trị <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount + freightCost)}</span>
-          </div>
-          {showAccounts && suggestedJournal.lines.length > 0 && (
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                <thead>
-                  <tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
-                    <th style={{ padding: '4px 0', fontWeight: 400 }}>Tài khoản</th>
-                    <th style={{ padding: '4px 0', fontWeight: 400 }}>Diễn giải</th>
-                    <th style={{ padding: '4px 0', fontWeight: 400, textAlign: 'right' }}>Nợ</th>
-                    <th style={{ padding: '4px 0', fontWeight: 400, textAlign: 'right' }}>Có</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {suggestedJournal.lines.map((line, idx) => (
-                    <tr key={`${line.account}-${idx}`} style={{ borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
-                      <td style={{ padding: '5px 0', color: '#009688' }}>{line.account}</td>
-                      <td style={{ padding: '5px 0', color: 'var(--text-secondary, #475569)' }}>{line.label}</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.debit ? formatMoney(line.debit) : '-'}</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right' }}>{line.credit ? formatMoney(line.credit) : '-'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <Form.Item name="status" label="Trạng thái" initialValue="Chờ xử lý">
-            <Select options={purchaseStatusOptions} />
-          </Form.Item>
-          <TradeTermsFields withInvoice={invoiceMode === 'with_invoice'} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 18 }}>
-            <HelpGuideButton guideKey="purchasing_form" />
-            <div style={{ display: 'flex', gap: 8 }}>
-              <Button onClick={() => { setModalOpen(false); setEditingDoc(null); }}>Hủy</Button>
-              <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-                Lưu chứng từ
-              </Button>
-            </div>
-          </div>
-        </Form>
-      </Modal>
+      <PurchaseVoucherModal
+        open={modalOpen}
+        editingDoc={editingDoc}
+        initialPreset={createPreset}
+        paymentAccounts={paymentAccounts}
+        onCancel={() => { setModalOpen(false); setEditingDoc(null); setCreatePreset(null); }}
+        onSaved={() => {
+          void loadData();
+          void reloadLedgerPostings();
+        }}
+      />
       <Modal
         title={`Hủy chứng từ ${cancelTarget?.code || ''}`}
         open={Boolean(cancelTarget)}

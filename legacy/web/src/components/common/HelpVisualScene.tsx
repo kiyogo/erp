@@ -420,9 +420,23 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
   const safeBefore = beforeRows.slice(0, 3);
   const safeAfter = afterRows.slice(0, 3);
   const maxRows = Math.max(1, safeBefore.length, safeAfter.length);
-  const hasChoices = Boolean(interactiveChoices && interactiveChoices.length > 0);
-  const choiceBarH = hasChoices ? 40 : 0;
-  const cardTop = choiceBarH + 4;
+  const choiceLayout = (() => {
+    if (!interactiveChoices || interactiveChoices.length === 0) return { items: [], height: 0 };
+    const items: Array<{ key: string; label: string; active?: boolean; x: number; y: number; w: number }> = [];
+    let curX = 4;
+    let curY = 2;
+    for (const ch of interactiveChoices) {
+      const w = Math.min(268, estimatePillWidth(ch.label, 84, 6.7, 22));
+      if (curX > 4 && curX + w > 676) {
+        curX = 4;
+        curY += 36;
+      }
+      items.push({ key: ch.key, label: ch.label, active: ch.active, x: curX, y: curY, w });
+      curX += w + 8;
+    }
+    return { items, height: curY + 38 };
+  })();
+  const cardTop = choiceLayout.height + 4;
   const rowH = 44;
   const cardH = Math.max(118, 42 + maxRows * rowH + (actionLabel ? 14 : 8));
   const totalH = cardTop + cardH + 6;
@@ -439,48 +453,40 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
       aria-label="Minh họa thay đổi trước và sau"
       style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent' }}
     >
-      {hasChoices && (() => {
-        let curX = 4;
-        return (
-          <g>
-            {interactiveChoices!.map((ch) => {
-              const w = Math.min(218, estimatePillWidth(ch.label, 84, 6.7, 24));
-              const cx = curX;
-              curX += w + 8;
-              return (
-                <g
-                  key={ch.key}
-                  role="button"
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => onSelectChoice?.(ch.key)}
-                >
-                  <rect
-                    x={cx}
-                    y={2}
-                    width={w}
-                    height={30}
-                    rx={6}
-                    fill={ch.active ? '#E0F2F1' : '#FFFFFF'}
-                    stroke={ch.active ? '#009688' : '#CBD5E1'}
-                    strokeWidth={ch.active ? 1.5 : 1}
-                  />
-                  <text
-                    x={cx + w / 2}
-                    y={21}
-                    textAnchor="middle"
-                    fill={ch.active ? '#00796B' : '#334155'}
-                    fontSize="12.5"
-                    fontFamily={FONT_FAMILY}
-                    fontWeight="400"
-                  >
-                    {clip(ch.label, Math.floor((w - 14) / 6.7))}
-                  </text>
-                </g>
-              );
-            })}
-          </g>
-        );
-      })()}
+      {choiceLayout.items.length > 0 && (
+        <g>
+          {choiceLayout.items.map((ch) => (
+            <g
+              key={ch.key}
+              role="button"
+              style={{ cursor: 'pointer' }}
+              onClick={() => onSelectChoice?.(ch.key)}
+            >
+              <rect
+                x={ch.x}
+                y={ch.y}
+                width={ch.w}
+                height={30}
+                rx={6}
+                fill={ch.active ? '#E0F2F1' : '#FFFFFF'}
+                stroke={ch.active ? '#009688' : '#CBD5E1'}
+                strokeWidth={ch.active ? 1.5 : 1}
+              />
+              <text
+                x={ch.x + ch.w / 2}
+                y={ch.y + 19}
+                textAnchor="middle"
+                fill={ch.active ? '#00796B' : '#334155'}
+                fontSize="12.5"
+                fontFamily={FONT_FAMILY}
+                fontWeight="400"
+              >
+                {clip(ch.label, Math.floor((ch.w - 14) / 6.7))}
+              </text>
+            </g>
+          ))}
+        </g>
+      )}
 
       {/* Left card: Before */}
       <rect x={leftX} y={cardTop} width={cardW} height={cardH} rx={8} fill="#FFFFFF" stroke="#FECACA" strokeWidth="1" />

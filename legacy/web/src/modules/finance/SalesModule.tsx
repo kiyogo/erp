@@ -24,6 +24,8 @@ import { SalesPricePolicyPanel } from './SalesPricePolicyPanel';
 import { EcommerceChannelsPanel } from './EcommerceChannelsPanel';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { HelpGuideButton } from '../../components/common/HelpGuideButton';
+import { LiveTransformSvgPreview } from '../../components/common/HelpVisualScene';
+import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
 import { LedgerPostingModal, isLedgerPosted, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
@@ -35,9 +37,11 @@ import type { LedgerSourceKind } from '../../api/endpoints';
 import { termsFromValues, vatOf } from './tradeTerms';
 import { vatRateOptions } from './vatRateRules';
 import {
+  alertsApi,
   collectionsApi,
   crmContactsApi,
   crmPromotionsApi,
+  documentLinksApi,
   financeDocumentsApi,
   financeLedgerPostingApi,
   financePaymentAccountsApi,
@@ -1255,6 +1259,386 @@ const SalesDocumentsModule: React.FC = () => {
       <CustomerCreditLimitsModal open={creditLimitsOpen} onClose={() => setCreditLimitsOpen(false)} />
       <MultiOptionQuoteAndHandoverModal document={quoteOptionsTarget} onClose={() => setQuoteOptionsTarget(null)} />
     </div>
+  );
+};
+
+export interface SalesVoucherAlertBridge {
+  alertId: string;
+  alertCode: string;
+  sourceCashId?: string;
+  sourceCashLabel?: string;
+}
+
+export interface SalesVoucherModalProps {
+  open: boolean;
+  initialPreset?: {
+    subtype?: string;
+    partnerName?: string;
+    taxCode?: string;
+    description?: string;
+    documentDate?: string;
+    dueDate?: string;
+    subTotal?: number;
+    vatRate?: number;
+    shopId?: string;
+    productId?: string;
+    status?: string;
+  } | null;
+  alertBridge?: SalesVoucherAlertBridge | null;
+  onCancel: () => void;
+  onSaved?: (doc?: FinanceDocument) => void;
+}
+
+/** Dialog gốc Chứng từ bán hàng hợp nhất (dùng khi mở từ Cảnh báo tạo Đơn bán hàng). */
+export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
+  open,
+  initialPreset = null,
+  alertBridge = null,
+  onCancel,
+  onSaved,
+}) => {
+  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  const [saleMode, setSaleMode] = useState<SaleBusinessMode>('domestic_goods');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [selectedShopId, setSelectedShopId] = useState('');
+  const [selectedShopProductId, setSelectedShopProductId] = useState('');
+  const [subTotal, setSubTotal] = useState(0);
+  const [vatRate, setVatRate] = useState(8);
+  const [documentDate, setDocumentDate] = useState(currentBusinessDate());
+  const [lines, setLines] = useState<DocumentLineDraft[]>([]);
+  const [includeEInvoiceDraft, setIncludeEInvoiceDraft] = useState(true);
+  const [autoPostLedger, setAutoPostLedger] = useState(false);
+  const [watchedPartner, setWatchedPartner] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    const p = initialPreset || {};
+    const initDate = p.documentDate || currentBusinessDate();
+    const initVat = p.vatRate !== undefined ? Number(p.vatRate) : 8;
+    const initNet = Number(p.subTotal || 0);
+    setSaleMode('domestic_goods');
+    setSelectedCustomerId('');
+    setSelectedShopId(p.shopId || '');
+    setSelectedShopProductId(p.productId || '');
+    setSubTotal(initNet);
+    setVatRate(initVat);
+    setDocumentDate(initDate);
+    setLines([]);
+    setIncludeEInvoiceDraft(Boolean(p.shopId));
+    setAutoPostLedger(false);
+    setWatchedPartner(p.partnerName || 'Bán cho người tiêu dùng');
+    form.resetFields();
+    form.setFieldsValue({
+      subtype: p.subtype || 'Đơn bán hàng',
+      partnerName: p.partnerName || 'Bán cho người tiêu dùng',
+      taxCode: p.taxCode || '',
+      description: p.description || '',
+      documentDate: initDate,
+      dueDate: p.dueDate || initDate,
+      subTotal: initNet > 0 ? initNet : undefined,
+      vatRate: initVat,
+      shopId: p.shopId || '',
+      status: p.status || 'Đã duyệt',
+    });
+  }, [open, initialPreset, form]);
+
+  const vatAmount = vatOf(subTotal, vatRate);
+
+  const handleSave = async (values: any) => {
+    if (saving) return;
+    const net = Number(values.subTotal) || 0;
+    const rate = Number(values.vatRate) || 0;
+    const vat = vatOf(net, rate);
+    const amount = net + vat;
+    const linesProblem = linesDraftProblem(lines);
+    if (linesProblem) {
+      message.error(linesProblem);
+      return;
+    }
+    if (includeEInvoiceDraft && (values.subtype || 'Đơn bán hàng') !== 'Báo giá' && !values.shopId) {
+      message.error('Vui lòng chọn Nguồn thu trước khi lập kèm Hóa đơn điện tử.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const docDate = values.documentDate || currentBusinessDate();
+      const createdRes = await financeDocumentsApi.create({
+        documentType: 'sale',
+        subtype: values.subtype || 'Đơn bán hàng',
+        partnerName: values.partnerName,
+        description: values.description || '',
+        amount,
+        paidAmount: alertBridge?.sourceCashId ? amount : 0,
+        documentDate: docDate,
+        dueDate: values.dueDate || docDate,
+        status: values.status || 'Đã duyệt',
+        taxCode: values.taxCode || '',
+        vatRate: rate,
+        vatAmount: vat,
+        shopId: values.shopId || '',
+        terms: { ...termsFromValues(values), saleMode },
+        ...(lines.length ? { lines: linesPayload(lines) } : {}),
+        ...(values.customerId ? { customerId: values.customerId } : {}),
+        ...(values.salespersonId ? { salespersonId: values.salespersonId } : {}),
+      });
+      const createdDoc = createdRes.data?.document;
+      const followUpErrors: string[] = [];
+      if (createdDoc && alertBridge?.sourceCashId) {
+        try {
+          await documentLinksApi.confirm({
+            direction: 'in',
+            sourceType: 'cash_transaction',
+            sourceId: alertBridge.sourceCashId,
+            targetType: 'finance_document',
+            targetId: createdDoc.key,
+            linkType: 'sales_order_settlement',
+            allocatedAmount: createdDoc.amount,
+            certainty: 'confirmed',
+            matchRule: 'manual_sales_modal',
+            note: `Bổ sung chứng từ bán hàng ${createdDoc.code} cho phiếu thu`,
+          });
+        } catch (linkErr: any) {
+          followUpErrors.push(`Liên kết phiếu thu: ${linkErr?.response?.data?.message || 'chưa gắn được'}`);
+        }
+      }
+      if (createdDoc && includeEInvoiceDraft && createdDoc.subtype !== 'Báo giá' && (createdDoc.shopId || values.shopId)) {
+        try {
+          await taxHubApi.createEInvoiceFromSalesDoc({
+            salesDocId: createdDoc.key,
+            shopId: createdDoc.shopId || values.shopId || undefined,
+            vatRate: Number(rate),
+            itemName: lines.length === 0 ? (values.description || createdDoc.description || undefined) : undefined,
+            items: lines.length > 0
+              ? lines.map((l) => {
+                const qty = Number(l.quantity) || 1;
+                const unitPrice = Number(l.unitPrice) || 0;
+                return {
+                  item_code: '',
+                  item_name: l.name,
+                  unit: l.unit || 'Lần',
+                  quantity: qty,
+                  unit_price: unitPrice,
+                  amount: Math.max(0, Math.round(qty * unitPrice) - (Number(l.discount) || 0)),
+                  tax_rate: Number(rate),
+                };
+              })
+              : undefined,
+            buyer: {
+              name: values.partnerName,
+              taxCode: values.taxCode || '',
+              type: values.taxCode ? 'organization' : 'individual',
+            },
+            issueNow: false,
+          });
+        } catch (einvErr: any) {
+          followUpErrors.push(`Hóa đơn nháp: ${einvErr?.response?.data?.message || 'chưa tạo được'}`);
+        }
+      }
+      if (createdDoc && autoPostLedger && createdDoc.subtype !== 'Báo giá' && createdDoc.status !== 'Đã hủy') {
+        try {
+          const accountMap = saleMode === 'service' ? { '511': '5113' } : undefined;
+          await financeLedgerPostingApi.post('documents', createdDoc.key, accountMap);
+        } catch (glErr: any) {
+          followUpErrors.push(`Ghi sổ cái: ${glErr?.response?.data?.message || 'chưa ghi được'}`);
+        }
+      }
+      if (alertBridge) {
+        try {
+          await alertsApi.evaluate();
+        } catch (evalErr) {
+          console.warn('Không cập nhật được trạng thái cảnh báo sau khi lưu đơn bán:', evalErr);
+        }
+        emitLocalDomainInvalidation(['alerts', 'sales', 'cash', 'einvoices', 'overviews']);
+      }
+      if (followUpErrors.length > 0) {
+        message.warning(`Đã tạo chứng từ bán hàng ${createdDoc?.code || ''}, nhưng còn mục cần kiểm tra: ${followUpErrors.join('; ')}.`);
+      } else {
+        message.success(`Đã tạo chứng từ bán hàng ${createdDoc?.code || ''}.`);
+      }
+      onSaved?.(createdDoc);
+      onCancel();
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể lưu chứng từ bán hàng.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title="Chứng từ bán hàng hợp nhất" open={open} onCancel={() => !saving && onCancel()} footer={null} width={1000} destroyOnClose>
+      <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 10, maxHeight: '78vh', overflowY: 'auto', paddingRight: 8 }}>
+        {alertBridge && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 14 }}>
+            {alertBridge.sourceCashLabel && (
+              <div style={{ fontSize: 13.5, color: '#0F172A' }}>{alertBridge.sourceCashLabel}</div>
+            )}
+            <LiveTransformSvgPreview
+              beforeTitle="Hiện tại"
+              beforeBadge="Thiếu đơn bán"
+              beforeRows={[
+                { label: 'Phiếu thu', value: alertBridge.sourceCashLabel || 'Khoản thu bán hàng', isError: false },
+                { label: 'Đơn bán và Hóa đơn', value: 'Chưa gắn chứng từ bán hàng', isError: true },
+              ]}
+              afterTitle="Sau khi lưu"
+              afterBadge="Đã liên kết"
+              afterRows={[
+                { label: 'Khách hàng', value: watchedPartner || 'Bán cho người tiêu dùng', isSuccess: true },
+                { label: 'Chứng từ tạo mới', value: `${formatMoney(subTotal + vatAmount)}${includeEInvoiceDraft && selectedShopId ? ' + Nháp HĐĐT' : ''}`, isSuccess: true },
+              ]}
+            />
+          </div>
+        )}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 12 }}>
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ bán hàng</div>
+            <Select
+              value={saleMode}
+              style={{ width: '100%' }}
+              onChange={(val) => setSaleMode(val as SaleBusinessMode)}
+              options={[
+                { value: 'domestic_goods', label: '1. Bán hàng hóa trong nước' },
+                { value: 'service', label: '2. Bán dịch vụ trong nước' },
+                { value: 'export', label: '3. Bán hàng hóa, dịch vụ xuất khẩu' },
+              ]}
+            />
+          </div>
+          <Form.Item name="subtype" label="Phân loại chứng từ" rules={[{ required: true }]} style={{ marginBottom: 0 }}>
+            <Select options={[{ label: 'Đơn bán hàng', value: 'Đơn bán hàng' }, { label: 'Hợp đồng bán', value: 'Hợp đồng bán' }, { label: 'Báo giá', value: 'Báo giá' }]} />
+          </Form.Item>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14 }}>
+          <Checkbox checked={includeEInvoiceDraft} onChange={(e) => setIncludeEInvoiceDraft(Boolean(e.target.checked))}>Lập kèm hóa đơn điện tử nháp</Checkbox>
+          <Checkbox checked={autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Tự động ghi Sổ cái sau khi lưu</Checkbox>
+        </div>
+        <Form.Item name="customerId" label="Khách hàng trong danh bạ">
+          <ContactSelect
+            type="customer"
+            allowClear
+            onSelectContact={(selected) => {
+              setSelectedCustomerId(selected?.key || '');
+              if (selected) {
+                setWatchedPartner(selected.name);
+                form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
+              } else {
+                setWatchedPartner('Bán cho người tiêu dùng');
+                form.setFieldsValue({ partnerName: 'Bán cho người tiêu dùng', taxCode: '' });
+              }
+            }}
+          />
+        </Form.Item>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <Form.Item name="salespersonId" label="Nhân viên bán hàng">
+            <EmployeeSelect valueKey="id" allowClear placeholder="Chọn nhân viên phụ trách chứng từ" />
+          </Form.Item>
+          <Form.Item
+            name="shopId"
+            label="Nguồn thu"
+            rules={includeEInvoiceDraft ? [{ required: true, message: 'Chọn Nguồn thu để lập Hóa đơn điện tử' }] : undefined}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <ShopSourceSelect
+                allowClear
+                placeholder="Chọn nguồn thu cho chứng từ"
+                value={selectedShopId || undefined}
+                onChange={(sid, shop) => {
+                  setSelectedShopId(sid || '');
+                  setSelectedShopProductId('');
+                  form.setFieldsValue({ shopId: sid || '' });
+                  if (shop) {
+                    const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
+                    if (!lines.length && Number.isFinite(nextVat)) {
+                      setVatRate(nextVat);
+                      form.setFieldsValue({ vatRate: nextVat });
+                    }
+                    if (!String(form.getFieldValue('description') || '').trim() && shop.defaultItemName) {
+                      form.setFieldsValue({ description: shop.defaultItemName });
+                    }
+                  }
+                }}
+              />
+              {selectedShopId && (
+                <ShopProductSelect
+                  shopId={selectedShopId}
+                  value={selectedShopProductId || undefined}
+                  allowClear
+                  placeholder="Chọn sản phẩm từ nguồn thu"
+                  onChange={(pid, prod) => {
+                    setSelectedShopProductId(pid || '');
+                    if (prod) {
+                      const prodVat = Number.isFinite(Number(prod.vatRate)) && Number(prod.vatRate) >= 0 ? Number(prod.vatRate) : vatRate;
+                      setVatRate(prodVat);
+                      form.setFieldsValue({ vatRate: prodVat, description: prod.name });
+                      if (Number(prod.unitPrice || 0) > 0 && lines.length === 0) {
+                        const price = Math.round(Number(prod.unitPrice || 0));
+                        setLines([{ id: crypto.randomUUID(), name: prod.name, unit: prod.unit || 'Lần', quantity: '1', unitPrice: String(price), discount: '' }]);
+                        setSubTotal(price);
+                        form.setFieldsValue({ subTotal: price });
+                      }
+                    }
+                  }}
+                />
+              )}
+            </div>
+          </Form.Item>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <Form.Item name="partnerName" label="Tên khách hàng" rules={[{ required: true, whitespace: true }]}>
+            <Input disabled={!!selectedCustomerId} onChange={(e) => setWatchedPartner(e.target.value)} />
+          </Form.Item>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+            <Form.Item name="taxCode" label="Mã số thuế khách hàng" style={{ flex: 1 }}>
+              <Input placeholder="10 số, 13 số hoặc số định danh 12 số" />
+            </Form.Item>
+            <div style={{ marginBottom: 14 }}>
+              <TaxCodeLookupButton
+                getTaxCode={() => String(form.getFieldValue('taxCode') || '')}
+                onApply={(found) => {
+                  if (found.name && !selectedCustomerId) setWatchedPartner(found.name);
+                  form.setFieldsValue({ taxCode: found.mst, ...(found.name && !selectedCustomerId ? { partnerName: found.name } : {}) });
+                }}
+              />
+            </div>
+          </div>
+        </div>
+        <Form.Item name="description" label="Nội dung hàng hóa / dịch vụ">
+          <Input.TextArea rows={2} />
+        </Form.Item>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <Form.Item name="documentDate" label="Ngày chứng từ" rules={[{ required: true }]}>
+            <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => setDocumentDate(dateStr)} />
+          </Form.Item>
+          <Form.Item name="dueDate" label="Hạn thanh toán">
+            <DatePicker placeholder="Chọn hạn thanh toán" />
+          </Form.Item>
+        </div>
+        <DocumentLinesEditor value={lines} onChange={(next) => {
+          setLines(next);
+          if (next.length) { setSubTotal(linesNet(next)); form.setFieldsValue({ subTotal: linesNet(next) }); }
+        }} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
+            <Input type="number" min={1} disabled={lines.length > 0} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubTotal(Number(e.target.value) || 0)} />
+          </Form.Item>
+          <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true }]}>
+            <Select options={vatRateOptions(documentDate)} onChange={(value: number) => setVatRate(Number(value) || 0)} />
+          </Form.Item>
+        </div>
+        <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
+          Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount)}</span>.
+        </div>
+        <Form.Item name="status" label="Trạng thái" initialValue="Đã duyệt">
+          <Select options={salesStatusOptions} />
+        </Form.Item>
+        <TradeTermsFields />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+          <Button htmlType="button" disabled={saving} onClick={onCancel}>Hủy</Button>
+          <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+            Lưu chứng từ
+          </Button>
+        </div>
+      </Form>
+    </Modal>
   );
 };
 

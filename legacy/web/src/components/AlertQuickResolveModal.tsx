@@ -35,11 +35,17 @@ import {
   BankAccountSelect,
   CoaAccountSelect,
   DepartmentSelect,
+  ShopProductSelect,
+  ShopSourceFormModal,
   ShopSourceSelect,
 } from '../modules/finance/FinanceMasterSelects';
+import { PurchaseVoucherModal, type PurchaseVoucherAlertBridge, type PurchaseVoucherInitialPreset } from '../modules/finance/PurchasingModule';
+import { InputEInvoiceCreateModal } from '../modules/finance/InputEInvoicePanel';
+import { SalesVoucherModal, type SalesVoucherAlertBridge } from '../modules/finance/SalesModule';
 import { KTable } from './KTable';
 import { DocumentLinkInspectorModal } from './DocumentLinkInspectorModal';
 import { HelpGuideButton } from './common/HelpGuideButton';
+import { LiveTransformSvgPreview, type LiveTransformSvgPreviewProps } from './common/HelpVisualScene';
 import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from './InlineBankCashSyncModal';
 import { dataService } from '../services/dataService';
 import { emitLocalDomainInvalidation } from '../services/domainEvents';
@@ -77,6 +83,7 @@ const SHARED_BULK_DIALOG_KINDS = new Set([
   'fix_einvoice_draft_item',
   'fix_einvoice_vat_math',
   'fix_einvoice_future_date',
+  'fix_cash_missing_statement',
   'fix_gl_entry_date',
   'update_digital_cert',
   'update_asset_useful_life',
@@ -132,6 +139,261 @@ function formatDateVnDisplay(iso?: string): string {
   return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 }
 
+function buildLiveTransformPreview(
+  prefill: AlertPrefillResponse | null,
+  watched: Record<string, any>,
+  meta: Record<string, any>,
+  sampleItem: AlertPrefillAffectedItem | null,
+  selectedCount: number,
+  onSetFieldValue: (name: string, value: any) => void,
+): LiveTransformSvgPreviewProps | null {
+  if (!prefill) return null;
+  const kind = prefill.dialogKind || '';
+  if (kind === 'navigate_generic_issued' || kind === 'navigate_intermediary_issued') return null;
+  const v = { ...meta, ...watched };
+  const docCode = sampleItem?.docLines?.[0] || sampleItem?.code || 'Chứng từ đã chọn';
+  const countBadge = selectedCount > 1 ? `${selectedCount} mục` : '1 mục';
+  const amountText = typeof sampleItem?.amount === 'number' && sampleItem.amount > 0
+    ? `${sampleItem.amount.toLocaleString('vi-VN')} đ`
+    : (Number(v.amount || v.totalAmount || 0) > 0 ? `${Math.round(Number(v.amount || v.totalAmount)).toLocaleString('vi-VN')} đ` : '');
+
+  if (kind === 'fix_cross_doc_buyer_mismatch') {
+    const rawSum = String(sampleItem?.summary || '');
+    const mSale = rawSum.match(/Đơn bán:\s*"([^"]+)"/i);
+    const mCash = rawSum.match(/Phiếu thu:\s*"([^"]+)"/i);
+    const saleName = mSale?.[1] || 'Bán cho người tiêu dùng';
+    const cashName = mCash?.[1] || sampleItem?.party || 'Tên người chuyển tiền';
+    const strat = String(v.syncStrategy || 'prefer_real_name');
+    const chosenName = strat === 'force_consumer'
+      ? 'Bán cho người tiêu dùng'
+      : strat === 'from_einvoice_or_consumer'
+        ? saleName
+        : cashName;
+    return {
+      beforeTitle: 'Đang bị lệch tên',
+      beforeBadge: countBadge,
+      beforeRows: [
+        { label: 'Đơn bán / Hóa đơn', value: saleName, isError: strat !== 'from_einvoice_or_consumer' },
+        { label: 'Phiếu thu ngân hàng', value: cashName, isError: strat !== 'prefer_real_name' },
+      ],
+      afterTitle: 'Sau khi đồng bộ',
+      afterBadge: 'Khớp 100%',
+      afterRows: [
+        { label: 'Đơn bán / Hóa đơn', value: chosenName, isSuccess: true },
+        { label: 'Phiếu thu ngân hàng', value: chosenName, isSuccess: true },
+      ],
+      interactiveChoices: [
+        { key: 'prefer_real_name', label: 'Lấy tên người chuyển tiền', active: strat === 'prefer_real_name' },
+        { key: 'from_einvoice_or_consumer', label: 'Lấy tên Đơn bán / HĐ', active: strat === 'from_einvoice_or_consumer' },
+        { key: 'force_consumer', label: 'Ghi Bán cho người tiêu dùng', active: strat === 'force_consumer' },
+      ],
+      onSelectChoice: (nextKey) => onSetFieldValue('syncStrategy', nextKey),
+    };
+  }
+
+  if (kind === 'fix_cash_missing_statement') {
+    const mode = String(v.actionMode || 'mark_platform_or_intermediary');
+    const afterMap: Record<string, { badge: string; rows: Array<{ label: string; value: string; isSuccess?: boolean }> }> = {
+      mark_platform_or_intermediary: {
+        badge: 'TK 1388',
+        rows: [
+          { label: 'Nguồn đối soát', value: 'Ví trung gian / Phí sàn (không cần sao kê NH)', isSuccess: true },
+          { label: 'Hạch toán Sổ cái', value: 'Đổi TK 112 sang TK 1388', isSuccess: true },
+        ],
+      },
+      switch_to_petty: {
+        badge: 'TK 111',
+        rows: [
+          { label: 'Nguồn tiền mới', value: 'Quỹ tiền mặt (không qua ngân hàng)', isSuccess: true },
+          { label: 'Hạch toán Sổ cái', value: 'Đổi TK 112 sang TK 111', isSuccess: true },
+        ],
+      },
+      mark_debt_offset: {
+        badge: 'TK 131/331',
+        rows: [
+          { label: 'Nguồn đối soát', value: 'Bù trừ công nợ trực tiếp', isSuccess: true },
+          { label: 'Hạch toán Sổ cái', value: 'Đổi TK 112 sang công nợ đối trừ', isSuccess: true },
+        ],
+      },
+      link_bank_tx: {
+        badge: 'Khớp sao kê',
+        rows: [
+          { label: 'Sao kê ngân hàng', value: v.bankTxId ? 'Đã gắn giao dịch sao kê tương ứng' : 'Chọn dòng sao kê ở ô bên dưới', isSuccess: true },
+          { label: 'Hạch toán Sổ cái', value: 'Giữ nguyên TK 112 (đủ bằng chứng)', isSuccess: true },
+        ],
+      },
+      cancel_voucher: {
+        badge: 'Đã hủy',
+        rows: [
+          { label: 'Trạng thái phiếu', value: 'Chuyển sang Đã hủy', isSuccess: true },
+          { label: 'Tác động sổ sách', value: 'Loại khỏi số dư và cảnh báo', isSuccess: true },
+        ],
+      },
+    };
+    const picked = afterMap[mode] || afterMap.mark_platform_or_intermediary;
+    return {
+      beforeTitle: 'Phiếu NH thiếu sao kê',
+      beforeBadge: countBadge,
+      beforeRows: [
+        { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+        { label: 'Nguồn hiện tại', value: 'Tiền gửi NH (TK 112) chưa có sao kê', isError: true },
+      ],
+      afterTitle: 'Sau khi xử lý',
+      afterBadge: picked.badge,
+      afterRows: picked.rows,
+      interactiveChoices: [
+        { key: 'mark_platform_or_intermediary', label: 'Phí sàn / Ví trung gian', active: mode === 'mark_platform_or_intermediary' },
+        { key: 'switch_to_petty', label: 'Quỹ tiền mặt', active: mode === 'switch_to_petty' },
+        { key: 'mark_debt_offset', label: 'Bù trừ công nợ', active: mode === 'mark_debt_offset' },
+        { key: 'link_bank_tx', label: 'Gắn sao kê NH', active: mode === 'link_bank_tx' },
+      ],
+      onSelectChoice: (nextKey) => onSetFieldValue('actionMode', nextKey),
+    };
+  }
+
+  if (kind === 'assign_shop_source') {
+    return {
+      beforeTitle: 'Chưa gắn Nguồn thu',
+      beforeBadge: countBadge,
+      beforeRows: [
+        { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+        { label: 'Nguồn thu và Sản phẩm', value: 'Chưa xác định (chưa lập nháp HĐĐT)', isError: true },
+      ],
+      afterTitle: 'Sau khi gắn',
+      afterBadge: 'Đồng bộ đủ',
+      afterRows: [
+        { label: 'Nguồn thu', value: v.shopId ? 'Đã chọn Nguồn thu áp dụng' : 'Chọn Nguồn thu ở ô bên dưới', isSuccess: true },
+        { label: 'Sản phẩm và HĐĐT', value: v.productId ? 'Dùng đúng sản phẩm đã chọn + Nháp HĐĐT' : 'Tự động tạo Đơn bán và Nháp HĐĐT', isSuccess: true },
+      ],
+    };
+  }
+
+  if (['fix_einvoice_buyer_name', 'fix_sales_doc_buyer', 'fix_cash_intermediary_buyer', 'fix_crm_intermediary_customer', 'reset_shop_buyer_default'].includes(kind)) {
+    const mode = String(v.actionMode || 'replace_buyer');
+    const nextBuyer = String(v.buyerName || v.partnerName || v.counterparty || v.defaultBuyerName || 'Bán cho người tiêu dùng').trim() || 'Bán cho người tiêu dùng';
+    const isCancelDup = kind === 'fix_sales_doc_buyer' && mode === 'cancel_duplicate';
+    const isCrm = kind === 'fix_crm_intermediary_customer';
+    return {
+      beforeTitle: 'Đang ghi tên trung gian',
+      beforeBadge: countBadge,
+      beforeRows: [
+        { label: 'Chứng từ / Hồ sơ', value: docCode, isError: false },
+        { label: isCrm ? 'Phân loại sai' : 'Người mua sai', value: sampleItem?.party || 'Ví điện tử / Cổng trung gian', isError: true },
+      ],
+      afterTitle: 'Sau khi sửa',
+      afterBadge: isCancelDup ? 'Hủy trùng' : 'Đúng luật',
+      afterRows: isCancelDup
+        ? [
+            { label: 'Chứng từ bị trùng', value: docCode, isSuccess: true },
+            { label: 'Trạng thái mới', value: 'Đã hủy (không lặp doanh thu)', isSuccess: true },
+          ]
+        : isCrm
+          ? [
+              { label: 'Đơn vị trung gian', value: sampleItem?.party || docCode, isSuccess: true },
+              { label: 'Phân loại mới', value: 'Đối tác / Nhà cung cấp dịch vụ thanh toán', isSuccess: true },
+            ]
+          : [
+              { label: 'Chứng từ / Nguồn thu', value: docCode, isSuccess: true },
+              { label: 'Người mua mới', value: nextBuyer, isSuccess: true },
+            ],
+      ...(kind === 'fix_sales_doc_buyer'
+        ? {
+            interactiveChoices: [
+              { key: 'replace_buyer', label: 'Đổi sang tên khách chuẩn', active: mode !== 'cancel_duplicate' },
+              { key: 'cancel_duplicate', label: 'Hủy đơn bị tạo trùng', active: mode === 'cancel_duplicate' },
+            ],
+            onSelectChoice: (nextKey: string) => onSetFieldValue('actionMode', nextKey),
+          }
+        : {}),
+    };
+  }
+
+  if (kind === 'approve_cash_vouchers' || kind === 'approve_pending_documents' || kind === 'cancel_duplicate_vouchers') {
+    const decision = String(v.decision || v.status || (kind === 'cancel_duplicate_vouchers' ? 'Đã hủy' : 'Đã hoàn thành'));
+    const decField = (prefill.fields || []).find((f) => f.type === 'select');
+    const decOpts = decField?.options || [];
+    return {
+      beforeTitle: kind === 'cancel_duplicate_vouchers' ? 'Phiếu nghi trùng lặp' : 'Chứng từ chờ duyệt',
+      beforeBadge: countBadge,
+      beforeRows: [
+        { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+        { label: 'Trạng thái hiện tại', value: kind === 'cancel_duplicate_vouchers' ? 'Lặp số tiền và ngày' : 'Chờ duyệt (chưa vào báo cáo)', isError: true },
+      ],
+      afterTitle: 'Sau khi cập nhật',
+      afterBadge: 'Đã chốt',
+      afterRows: [
+        { label: 'Trạng thái mới', value: decOpts.find((o) => o.value === decision)?.label || decision, isSuccess: true },
+        { label: 'Đồng bộ Sổ cái', value: decision.includes('hủy') ? 'Gỡ khỏi số dư và doanh thu' : 'Cập nhật ngay vào số dư và báo cáo', isSuccess: true },
+      ],
+      ...(decField && decOpts.length >= 2 && decOpts.length <= 3
+        ? {
+            interactiveChoices: decOpts.map((o) => ({ key: o.value, label: o.label, active: decision === o.value })),
+            onSelectChoice: (nextKey: string) => onSetFieldValue(decField.name, nextKey),
+          }
+        : {}),
+    };
+  }
+
+  if (kind === 'create_cash_voucher') {
+    const pm = String(v.paymentMethod || 'Chuyển khoản');
+    const typeLabel = v.type === 'Chi' ? 'Phiếu Chi' : 'Phiếu Thu';
+    return {
+      beforeTitle: 'Chưa ghi sổ Thu chi',
+      beforeBadge: countBadge,
+      beforeRows: [
+        { label: 'Giao dịch gốc', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+        { label: 'Trạng thái sổ', value: 'Chưa lập phiếu và chưa hạch toán', isError: true },
+      ],
+      afterTitle: 'Sau khi ghi sổ',
+      afterBadge: typeLabel,
+      afterRows: [
+        { label: 'Hình thức', value: pm, isSuccess: true },
+        { label: 'Đối tượng và Nguồn thu', value: `${v.counterparty || 'Bán cho người tiêu dùng'}${v.productId ? ' (có SP)' : ''}`, isSuccess: true },
+      ],
+      interactiveChoices: [
+        { key: 'Chuyển khoản', label: 'Chuyển khoản NH', active: pm === 'Chuyển khoản' },
+        { key: 'Tiền mặt', label: 'Tiền mặt', active: pm === 'Tiền mặt' },
+        { key: 'Ví trung gian / Phí sàn', label: 'Ví trung gian / Phí sàn', active: pm === 'Ví trung gian / Phí sàn' },
+        { key: 'Bù trừ công nợ', label: 'Bù trừ công nợ', active: pm === 'Bù trừ công nợ' },
+      ],
+      onSelectChoice: (nextKey) => onSetFieldValue('paymentMethod', nextKey),
+    };
+  }
+
+  // Universal dynamic Before -> After SVG fallback for ALL other update dialogs
+  const firstSelect = (prefill.fields || []).find((f) => f.type === 'select' && f.options && f.options.length > 0);
+  const firstField = firstSelect || (prefill.fields || []).find((f) => !PER_ITEM_UNIQUE_FIELD_NAMES.has(f.name)) || (prefill.fields || [])[0];
+  const rawAfterVal = firstField ? v[firstField.name] : '';
+  const afterValDisplay = firstSelect
+    ? (firstSelect.options?.find((o) => String(o.value) === String(rawAfterVal))?.label || String(rawAfterVal || 'Giá trị đã chọn'))
+    : String(rawAfterVal || prefill.submitLabel || 'Giá trị mới');
+
+  return {
+    beforeTitle: 'Hiện tại',
+    beforeBadge: countBadge,
+    beforeRows: [
+      { label: 'Chứng từ / Mục', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+      { label: 'Vấn đề đang gặp', value: sampleItem?.issueText || sampleItem?.summary || prefill.problemSummary || 'Cần bổ sung hoặc đồng bộ lại', isError: true },
+    ],
+    afterTitle: 'Sau khi áp dụng',
+    afterBadge: 'Đã xử lý',
+    afterRows: [
+      { label: firstField?.label || 'Giá trị mới', value: afterValDisplay, isSuccess: true },
+      { label: 'Trạng thái cảnh báo', value: 'Tự động cập nhật dữ liệu và đóng cảnh báo', isSuccess: true },
+    ],
+    ...(firstSelect && firstSelect.options && firstSelect.options.length >= 2 && firstSelect.options.length <= 3
+      ? {
+          interactiveChoices: firstSelect.options.map((o) => ({
+            key: String(o.value),
+            label: o.label,
+            active: String(rawAfterVal) === String(o.value),
+          })),
+          onSelectChoice: (nextKey: string) => onSetFieldValue(firstSelect.name, nextKey),
+        }
+      : {}),
+  };
+}
+
 export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   open,
   alert,
@@ -175,6 +437,27 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [evidenceNote, setEvidenceNote] = useState<string>('');
   const [buyerFieldWarning, setBuyerFieldWarning] = useState<string>('');
 
+  // Reused REAL original module dialogs when opening single-item Sửa / Thêm from Alerts (zero duplicate dialogs)
+  const [nativePurchaseModal, setNativePurchaseModal] = useState<{
+    open: boolean;
+    item?: AlertPrefillAffectedItem | null;
+    preset?: PurchaseVoucherInitialPreset | null;
+    bridge?: PurchaseVoucherAlertBridge | null;
+  }>({ open: false });
+  const [nativeInputInvModal, setNativeInputInvModal] = useState<{
+    open: boolean;
+    item?: AlertPrefillAffectedItem | null;
+    preset?: any;
+    headline?: string;
+  }>({ open: false });
+  const [nativeSalesModal, setNativeSalesModal] = useState<{
+    open: boolean;
+    item?: AlertPrefillAffectedItem | null;
+    preset?: any;
+    bridge?: SalesVoucherAlertBridge | null;
+  }>({ open: false });
+  const [nativeShopModalOpen, setNativeShopModalOpen] = useState(false);
+
   const resetEvidenceState = () => {
     setUploadedAttachments([]);
     setLinkedEvidenceId('');
@@ -201,6 +484,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     setActionDialogOpen(false);
     setActionQueue([]);
     setQueueIndex(0);
+    setNativePurchaseModal({ open: false });
+    setNativeInputInvModal({ open: false });
+    setNativeSalesModal({ open: false });
+    setNativeShopModalOpen(false);
     resetEvidenceState();
     const allIds = (data.affectedItems || []).map((it) => String(it?.id || '')).filter(Boolean);
     setCheckedItemIds(allIds);
@@ -313,6 +600,109 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       message.warning('Vui lòng chọn ít nhất 1 mục trong danh sách.');
       return;
     }
+
+    // Reuse REAL original module dialogs for single-item creation/editing instead of stripped-down duplicate forms
+    if (itemsToProcess.length === 1) {
+      const single = itemsToProcess[0];
+      const v = single?.values || prefill.initialValues || {};
+      const itemCode = single.docLines?.[0] || single.code || single.label || '';
+      const amtStr = typeof single.amount === 'number' && single.amount > 0 ? ` - ${single.amount.toLocaleString('vi-VN')} đ` : '';
+      const dateStr = single.date ? ` (${formatDateVnDisplay(single.date)})` : '';
+      const headline = `${itemCode}${dateStr}${amtStr}`;
+
+      if (prefill.dialogKind === 'create_purchase_order') {
+        const cashId = single.entityType === 'cash_transaction'
+          ? single.entityId
+          : (String(v.sourceEntityType || '') === 'cash_transaction' ? String(v.sourceEntityId || '') : '');
+        const purpose = String(v.purpose || '');
+        setViewingItem(null);
+        setNativePurchaseModal({
+          open: true,
+          item: single,
+          preset: {
+            subtype: 'Hóa đơn đầu vào',
+            partnerName: String(v.partnerName || single.party || '').replace(/^(Đối tác nhận tiền|Chưa ghi.*)$/i, '').trim(),
+            description: String(v.description || single.summary || ''),
+            documentDate: String(v.docDate || single.date || ''),
+            subTotal: Math.max(0, Math.round(Number(v.amount || single.amount || 0))),
+            vatRate: 0,
+            purchaseMode: purpose === 'inventory' ? 'domestic_stock' : 'domestic_non_stock',
+            expenseAccount: purpose === 'fixed_asset' ? '211' : '6427',
+            invoiceMode: 'with_invoice',
+            status: 'Đã nhận hàng',
+          },
+          bridge: {
+            alertId: activeAlertId || prefill.alert.id,
+            alertCode: prefill.alert.alertCode,
+            sourceCashId: cashId || undefined,
+            sourceCashLabel: headline,
+            requiresEvidence: Boolean(prefill.complianceGuide?.requiresEvidence),
+            existingEvidenceOptions: prefill.existingEvidenceOptions || [],
+          },
+        });
+        return;
+      }
+
+      if (prefill.dialogKind === 'create_or_post_input_invoice') {
+        const cashId = single.entityType === 'cash_transaction' ? single.entityId : String(v.cashTransactionId || '');
+        const bankTxId = single.entityType === 'bank_transaction' ? single.entityId : String(v.bankTxId || '');
+        const total = Math.max(0, Math.round(Number(v.totalAmount || v.amount || single.amount || 0)));
+        const rate = Number(v.vatRate ?? 8);
+        const subtotal = rate > 0 && total > 0 ? Math.round(total / (1 + rate / 100)) : total;
+        setViewingItem(null);
+        setNativeInputInvModal({
+          open: true,
+          item: single,
+          headline,
+          preset: {
+            invoiceSeries: String(v.invoiceSeries || '1C26T'),
+            invoiceNumber: String(v.invoiceNumber || ''),
+            invoiceDate: String(v.issuedDate || single.date || ''),
+            sellerName: String(v.sellerName || single.party || '').replace(/^(Đối tác nhận tiền|Chưa ghi.*)$/i, '').trim(),
+            sellerTaxCode: String(v.sellerTaxCode || ''),
+            subtotalAmount: subtotal,
+            vatRate: rate,
+            paymentMethod: 'CK',
+            expenseAccount: '6427',
+            notes: String(v.note || single.summary || ''),
+            cashTransactionId: cashId || undefined,
+            bankTxId: bankTxId || undefined,
+          },
+        });
+        return;
+      }
+
+      if (prefill.dialogKind === 'create_sales_order') {
+        const cashId = single.entityType === 'cash_transaction'
+          ? single.entityId
+          : (String(v.sourceEntityType || '') === 'cash_transaction' ? String(v.sourceEntityId || '') : '');
+        const total = Math.max(0, Math.round(Number(v.amount || single.amount || 0)));
+        setViewingItem(null);
+        setNativeSalesModal({
+          open: true,
+          item: single,
+          preset: {
+            subtype: 'Đơn bán hàng',
+            partnerName: String(v.partnerName || single.party || 'Bán cho người tiêu dùng'),
+            description: String(v.description || single.summary || ''),
+            documentDate: String(v.docDate || single.date || ''),
+            subTotal: total,
+            vatRate: 0,
+            shopId: String(v.shopId || ''),
+            productId: String(v.productId || ''),
+            status: 'Đã duyệt',
+          },
+          bridge: {
+            alertId: activeAlertId || prefill.alert.id,
+            alertCode: prefill.alert.alertCode,
+            sourceCashId: cashId || undefined,
+            sourceCashLabel: headline,
+          },
+        });
+        return;
+      }
+    }
+
     resetEvidenceState();
     setStepMode(false);
     setActionQueue(itemsToProcess);
@@ -560,7 +950,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       }
       if (kind === 'create_cash_voucher' && field.name === 'bankAccountId') {
         const pm = watchedFormValues.paymentMethod ?? metaValues.paymentMethod;
-        if (pm === 'Tiền mặt') return false;
+        if (pm === 'Tiền mặt' || pm === 'Ví trung gian / Phí sàn' || pm === 'Bù trừ công nợ') return false;
+      }
+      if (kind === 'fix_cash_missing_statement' && field.name === 'bankTxId') {
+        const mode = watchedFormValues.actionMode ?? metaValues.actionMode;
+        if (mode !== 'link_bank_tx') return false;
       }
       return true;
     });
@@ -616,6 +1010,24 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         <ShopSourceSelect
           disabled={field.disabled}
           placeholder={field.placeholder || 'Chọn nguồn thu'}
+          onChange={(sid) => {
+            form.setFieldsValue({ [field.name]: sid || '', productId: '' });
+            setWatchedFormValues((prev) => ({ ...prev, [field.name]: sid || '', productId: '' }));
+          }}
+        />
+      );
+    }
+    if (field.type === 'product_select') {
+      const currentShopId = String(watchedFormValues.shopId || metaValues.shopId || '');
+      return (
+        <ShopProductSelect
+          shopId={currentShopId}
+          disabled={field.disabled}
+          placeholder={field.placeholder || 'Chọn sản phẩm thuộc nguồn thu'}
+          onChange={(pid) => {
+            form.setFieldsValue({ [field.name]: pid || '' });
+            setWatchedFormValues((prev) => ({ ...prev, [field.name]: pid || '' }));
+          }}
         />
       );
     }
@@ -655,6 +1067,17 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         : (headlineItem.code || headlineItem.label))
       : '';
     const singleFormNote = !hasListMode ? (prefill.problemSummary || prefill.hint || prefill.alert.message) : '';
+    const livePreviewProps = buildLiveTransformPreview(
+      prefill,
+      watchedFormValues,
+      metaValues,
+      headlineItem || sampleHelpItem,
+      hasListMode ? (isSharedBulk ? actionQueue.length : 1) : 1,
+      (fieldName, fieldVal) => {
+        form.setFieldsValue({ [fieldName]: fieldVal });
+        setWatchedFormValues((prev) => ({ ...prev, [fieldName]: fieldVal }));
+      },
+    );
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
         {headlineItem && (
@@ -674,8 +1097,18 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           </div>
         )}
 
+        {livePreviewProps && <LiveTransformSvgPreview {...livePreviewProps} />}
+
         {singleFormNote && (
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            {prefill.dialogKind === 'create_shop_source' ? (
+              <Button
+                htmlType="button"
+                onClick={() => setNativeShopModalOpen(true)}
+              >
+                Mở đầy đủ cấu hình Nguồn thu
+              </Button>
+            ) : <span />}
             <HelpGuideButton
               guideKey={prefill.dialogKind}
               title={(prefill.dialogTitle || alert?.title || 'Hướng dẫn').replace(/\s*\([^)]*\)\s*$/, '').trim()}
@@ -988,7 +1421,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     <>
       {/* Modal 1: Clean List Modal (stays open underneath when Step 2 Action Dialog opens on top) */}
       <Modal
-        open={open}
+        open={open && !(prefill && !hasListMode && prefill.dialogKind === 'create_shop_source')}
         title={displayTitle}
         width={hasListMode ? 1180 : 780}
         autoCloseAfterSubmit={false}
@@ -1248,6 +1681,82 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           </div>
         )}
       </Modal>
+
+      {/* Reused REAL original module modals for single-item resolution */}
+      <PurchaseVoucherModal
+        open={open && nativePurchaseModal.open}
+        initialPreset={nativePurchaseModal.preset || null}
+        alertBridge={nativePurchaseModal.bridge || null}
+        onCancel={() => setNativePurchaseModal({ open: false })}
+        onSaved={() => {
+          const doneId = nativePurchaseModal.item?.id;
+          setNativePurchaseModal({ open: false });
+          void dataService.refreshNotifications();
+          onResolved();
+          if (doneId) {
+            const remaining = affectedItems.filter((it) => it.id !== doneId);
+            setPrefill((prev) => prev ? { ...prev, affectedItems: remaining, totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1) } : prev);
+            setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
+            if (remaining.length === 0) onClose();
+          }
+        }}
+      />
+
+      <InputEInvoiceCreateModal
+        open={open && nativeInputInvModal.open}
+        initialPreset={nativeInputInvModal.preset}
+        sourceHeadline={nativeInputInvModal.headline}
+        onCancel={() => setNativeInputInvModal({ open: false })}
+        onSaved={() => {
+          const doneId = nativeInputInvModal.item?.id;
+          setNativeInputInvModal({ open: false });
+          void dataService.refreshNotifications();
+          onResolved();
+          if (doneId) {
+            const remaining = affectedItems.filter((it) => it.id !== doneId);
+            setPrefill((prev) => prev ? { ...prev, affectedItems: remaining, totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1) } : prev);
+            setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
+            if (remaining.length === 0) onClose();
+          }
+        }}
+      />
+
+      <SalesVoucherModal
+        open={open && nativeSalesModal.open}
+        initialPreset={nativeSalesModal.preset || null}
+        alertBridge={nativeSalesModal.bridge || null}
+        onCancel={() => setNativeSalesModal({ open: false })}
+        onSaved={() => {
+          const doneId = nativeSalesModal.item?.id;
+          setNativeSalesModal({ open: false });
+          void dataService.refreshNotifications();
+          onResolved();
+          if (doneId) {
+            const remaining = affectedItems.filter((it) => it.id !== doneId);
+            setPrefill((prev) => prev ? { ...prev, affectedItems: remaining, totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1) } : prev);
+            setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
+            if (remaining.length === 0) onClose();
+          }
+        }}
+      />
+
+      <ShopSourceFormModal
+        open={open && (nativeShopModalOpen || Boolean(prefill && !hasListMode && prefill.dialogKind === 'create_shop_source'))}
+        onCancel={() => {
+          setNativeShopModalOpen(false);
+          if (prefill && !hasListMode && prefill.dialogKind === 'create_shop_source') {
+            onClose();
+          }
+        }}
+        onSaved={async () => {
+          setNativeShopModalOpen(false);
+          await alertsApi.evaluate().catch(() => {});
+          emitLocalDomainInvalidation(['alerts', 'shops', 'einvoices', 'cash', 'bank', 'sales', 'overviews']);
+          void dataService.refreshNotifications();
+          onResolved();
+          onClose();
+        }}
+      />
 
       <DocumentLinkInspectorModal
         open={Boolean(inspectLinkTarget)}

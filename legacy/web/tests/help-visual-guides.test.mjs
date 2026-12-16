@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HELP_GUIDES, ROUTE_GUIDE_RULES, buildDynamicFallbackVisual, resolveHelpGuideForPath } from '../src/components/common/helpGuidesCatalog.ts';
+
+const webDir = fileURLToPath(new URL('..', import.meta.url));
+const readSrc = (rel) => readFileSync(path.join(webDir, 'src', rel), 'utf8');
 
 test('Every registered help guide defines a pixel-exact dynamic visual scene and plain steps', () => {
   const keys = Object.keys(HELP_GUIDES);
@@ -43,4 +49,23 @@ test('resolveHelpGuideForPath maps all ERP routes to bespoke visual guides or cl
   const unknown = resolveHelpGuideForPath('/custom/unknown-route', 'Phân hệ tùy chỉnh');
   assert.equal(unknown.title, 'Phân hệ tùy chỉnh');
   assert.ok(unknown.steps.length >= 2);
+});
+
+test('Pure dynamic SVG illustrations avoid gray wrapper / verbose text and AlertQuickResolveModal embeds live SVG + reuses original module dialogs', () => {
+  const visualScene = readSrc('components/common/HelpVisualScene.tsx');
+  assert.ok(visualScene.includes('<svg'), 'HelpVisualScene must render pure vector <svg> scenes');
+  assert.ok(visualScene.includes('export const LiveTransformSvgPreview'), 'HelpVisualScene must export LiveTransformSvgPreview');
+  assert.doesNotMatch(visualScene, /Minh họa màn hình thật/, 'HelpVisualScene must not render verbose header label');
+  assert.doesNotMatch(visualScene, /Bấm từng bước bên dưới/, 'HelpVisualScene must not render verbose instruction badge');
+
+  const helpBtn = readSrc('components/common/HelpGuideButton.tsx');
+  assert.doesNotMatch(helpBtn, /activeStep === idx \+ 1/, 'HelpGuideButton must not render duplicate numbered text list below the SVG');
+
+  const alertModal = readSrc('components/AlertQuickResolveModal.tsx');
+  assert.ok(alertModal.includes('LiveTransformSvgPreview'), 'AlertQuickResolveModal must embed LiveTransformSvgPreview in update dialogs');
+  assert.ok(alertModal.includes('ShopProductSelect'), 'AlertQuickResolveModal must support product_select via ShopProductSelect');
+  assert.ok(alertModal.includes('PurchaseVoucherModal'), 'AlertQuickResolveModal must reuse original PurchaseVoucherModal');
+  assert.ok(alertModal.includes('InputEInvoiceCreateModal'), 'AlertQuickResolveModal must reuse original InputEInvoiceCreateModal');
+  assert.ok(alertModal.includes('SalesVoucherModal'), 'AlertQuickResolveModal must reuse original SalesVoucherModal');
+  assert.ok(alertModal.includes('ShopSourceFormModal'), 'AlertQuickResolveModal must reuse original ShopSourceFormModal');
 });

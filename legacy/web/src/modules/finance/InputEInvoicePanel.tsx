@@ -16,6 +16,7 @@ import { CoaAccountSelect, PartnerNameField } from './FinanceMasterSelects';
 import {
   Alert,
   Button,
+  DatePicker,
   Form,
   Input,
   Modal,
@@ -24,8 +25,10 @@ import {
   Tag,
   message,
 } from '../../custom-ui';
-import { inputEInvoicesApi } from '../../api/endpoints';
+import { alertsApi, documentLinksApi, inputEInvoicesApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
+import { LiveTransformSvgPreview } from '../../components/common/HelpVisualScene';
+import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 
 const PRIMARY_BTN: React.CSSProperties = { backgroundColor: '#009688', borderColor: '#009688' };
 const money = (v: number) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN')} ₫`;
@@ -48,6 +51,238 @@ function parseExcelMoney(raw: any): number {
   return Math.round(Number(s.replace(/[^\d.-]/g, '')) || 0);
 }
 
+export interface InputEInvoiceCreateModalProps {
+  open: boolean;
+  initialPreset?: {
+    templateCode?: string;
+    invoiceSeries?: string;
+    invoiceNumber?: string;
+    invoiceDate?: string;
+    sellerTaxCode?: string;
+    sellerName?: string;
+    subtotalAmount?: number;
+    vatRate?: number;
+    paymentMethod?: string;
+    expenseAccount?: string;
+    cqtCode?: string;
+    notes?: string;
+    cashTransactionId?: string;
+    bankTxId?: string;
+  };
+  sourceHeadline?: string;
+  onCancel: () => void;
+  onSaved?: (created?: any) => void;
+}
+
+/** Dialog gốc dùng chung cho nhập Hóa đơn điện tử đầu vào (dùng tại Hóa đơn đầu vào và Cảnh báo). */
+export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> = ({
+  open,
+  initialPreset,
+  sourceHeadline,
+  onCancel,
+  onSaved,
+}) => {
+  const [form] = Form.useForm();
+  const [busy, setBusy] = useState(false);
+  const [watched, setWatched] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    const defaults = {
+      templateCode: initialPreset?.templateCode || '1',
+      invoiceSeries: initialPreset?.invoiceSeries || '',
+      invoiceNumber: initialPreset?.invoiceNumber || '',
+      invoiceDate: initialPreset?.invoiceDate || new Date().toISOString().slice(0, 10),
+      sellerTaxCode: initialPreset?.sellerTaxCode || '',
+      sellerName: initialPreset?.sellerName || '',
+      subtotalAmount: initialPreset?.subtotalAmount && initialPreset.subtotalAmount > 0 ? initialPreset.subtotalAmount : undefined,
+      vatRate: initialPreset?.vatRate !== undefined ? initialPreset.vatRate : 8,
+      paymentMethod: initialPreset?.paymentMethod || 'CK',
+      expenseAccount: initialPreset?.expenseAccount || '6427',
+      cqtCode: initialPreset?.cqtCode || '',
+      notes: initialPreset?.notes || '',
+    };
+    form.resetFields();
+    form.setFieldsValue(defaults);
+    setWatched(defaults);
+  }, [open, initialPreset, form]);
+
+  useEffect(() => {
+    if (!form || typeof (form as any).subscribe !== 'function') return;
+    return (form as any).subscribe(() => {
+      try {
+        setWatched({ ...(form.getFieldsValue() || {}) });
+      } catch {}
+    });
+  }, [form]);
+
+  const handleManualCreate = async (values: any) => {
+    setBusy(true);
+    try {
+      const subtotal = Math.round(Number(values.subtotalAmount || 0));
+      const rate = Number(values.vatRate ?? 10);
+      const vat = values.vatAmount !== undefined && values.vatAmount !== ''
+        ? Math.round(Number(values.vatAmount))
+        : (rate > 0 ? Math.round((subtotal * rate) / 100) : 0);
+      const total = subtotal + vat;
+      const res = await inputEInvoicesApi.create({
+        templateCode: values.templateCode || '1',
+        invoiceSeries: values.invoiceSeries || '',
+        invoiceNumber: values.invoiceNumber,
+        invoiceDate: values.invoiceDate,
+        cqtCode: values.cqtCode || '',
+        sellerTaxCode: values.sellerTaxCode || '',
+        sellerName: values.sellerName,
+        paymentMethod: values.paymentMethod || 'CK',
+        subtotalAmount: subtotal,
+        vatRate: rate,
+        vatAmount: vat,
+        totalAmount: total,
+        expenseAccount: values.expenseAccount || '6427',
+        notes: values.notes || '',
+        ...(initialPreset?.bankTxId ? { bankTxId: initialPreset.bankTxId } : {}),
+      });
+      const created = (res.data as any)?.data || (res.data as any)?.invoice || res.data;
+      const createdId = String(created?.id || '').trim();
+      if (createdId && initialPreset?.cashTransactionId) {
+        await documentLinksApi.confirm({
+          direction: 'out',
+          sourceType: 'cash_transaction',
+          sourceId: initialPreset.cashTransactionId,
+          targetType: 'tax_hub_input_einvoice',
+          targetId: createdId,
+          linkType: 'input_invoice_settlement',
+          allocatedAmount: total,
+          certainty: 'confirmed',
+          matchRule: 'manual_input_invoice_modal',
+          note: `HĐ đầu vào ${values.invoiceSeries ? `${values.invoiceSeries}-` : ''}${values.invoiceNumber}`,
+        }).catch(() => {});
+      }
+      if (sourceHeadline || initialPreset?.cashTransactionId) {
+        await alertsApi.evaluate().catch(() => {});
+        emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'einvoices', 'overviews']);
+      }
+      message.success('Đã thêm hóa đơn đầu vào.');
+      form.resetFields();
+      onSaved?.(created);
+      onCancel();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thêm được hóa đơn đầu vào.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const previewSub = Math.round(Number(watched.subtotalAmount || 0));
+  const previewRate = Number(watched.vatRate ?? 8);
+  const previewVat = previewRate > 0 ? Math.round((previewSub * previewRate) / 100) : 0;
+  const previewTotal = previewSub + previewVat;
+
+  return (
+    <Modal
+      title="Nhập hóa đơn điện tử đầu vào"
+      open={open}
+      onCancel={() => !busy && onCancel()}
+      footer={null}
+      width={760}
+      destroyOnClose
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 8 }}>
+        {sourceHeadline && (
+          <div style={{ fontSize: 13.5, color: '#0F172A' }}>{sourceHeadline}</div>
+        )}
+        {sourceHeadline && (
+          <LiveTransformSvgPreview
+            beforeTitle="Hiện tại"
+            beforeBadge="Thiếu hóa đơn"
+            beforeRows={[
+              { label: 'Khoản chi', value: sourceHeadline, isError: false },
+              { label: 'Hóa đơn đầu vào', value: 'Chưa gắn hóa đơn người bán', isError: true },
+            ]}
+            afterTitle="Sau khi lưu"
+            afterBadge="Đủ chứng từ"
+            afterRows={[
+              { label: 'Hóa đơn và Người bán', value: `${watched.invoiceNumber || 'Số HĐ'} - ${watched.sellerName || 'Nhà cung cấp'}`, isSuccess: true },
+              { label: 'Tổng thanh toán và Thuế', value: `${money(previewTotal)} (VAT ${previewRate >= 0 ? `${previewRate}%` : 'KCT'})`, isSuccess: true },
+            ]}
+          />
+        )}
+        <Form form={form} layout="vertical" onFinish={handleManualCreate}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14 }}>
+            <Form.Item name="templateCode" label="Mẫu số" style={{ marginBottom: 0 }}>
+              <Input placeholder="1" />
+            </Form.Item>
+            <Form.Item name="invoiceSeries" label="Ký hiệu" style={{ marginBottom: 0 }}>
+              <Input placeholder="C26TAA" />
+            </Form.Item>
+            <Form.Item name="invoiceNumber" label="Số hóa đơn" rules={[{ required: true, message: 'Nhập số hóa đơn' }]} style={{ marginBottom: 0 }}>
+              <Input placeholder="00001234" />
+            </Form.Item>
+            <Form.Item name="invoiceDate" label="Ngày lập" rules={[{ required: true, message: 'Chọn ngày lập' }]} style={{ marginBottom: 0 }}>
+              <DatePicker placeholder="Chọn ngày lập" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="sellerTaxCode" label="MST người bán" style={{ marginBottom: 0 }}>
+              <Input placeholder="0101234567" />
+            </Form.Item>
+            <Form.Item name="sellerName" label="Tên người bán" rules={[{ required: true, message: 'Nhập tên người bán' }]} style={{ marginBottom: 0 }}>
+              <PartnerNameField
+                type="supplier"
+                allowWalkIn
+                placeholder="Chọn nhà cung cấp"
+                onSelectContact={(contact) => {
+                  if (contact?.taxCode) form.setFieldsValue({ sellerTaxCode: contact.taxCode });
+                }}
+              />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="subtotalAmount" label="Tiền chưa thuế (VND)" rules={[{ required: true, message: 'Nhập tiền hàng' }]} style={{ marginBottom: 0 }}>
+              <Input type="number" placeholder="1000000" />
+            </Form.Item>
+            <Form.Item name="vatRate" label="Thuế suất GTGT" style={{ marginBottom: 0 }}>
+              <Select
+                options={[
+                  { value: 8, label: '8%' },
+                  { value: 10, label: '10%' },
+                  { value: 5, label: '5%' },
+                  { value: 0, label: '0%' },
+                  { value: -2, label: 'Không chịu thuế' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="paymentMethod" label="Hình thức thanh toán" style={{ marginBottom: 0 }}>
+              <Select
+                options={[
+                  { value: 'CK', label: 'Chuyển khoản' },
+                  { value: 'TM/CK', label: 'Tiền mặt / Chuyển khoản' },
+                  { value: 'TM', label: 'Tiền mặt' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="expenseAccount" label="TK chi phí / kho" style={{ marginBottom: 0 }}>
+              <CoaAccountSelect placeholder="Chọn TK chi phí hoặc kho (VD: 6427, 1561, 153, 242, 211)" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>
+            <Form.Item name="cqtCode" label="Mã CQT" style={{ marginBottom: 0 }}>
+              <Input placeholder="Mã cơ quan thuế nếu có" />
+            </Form.Item>
+            <Form.Item name="notes" label="Ghi chú" style={{ marginBottom: 0 }}>
+              <Input placeholder="Nội dung dịch vụ, hàng hóa mua vào" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <Button htmlType="button" disabled={busy} onClick={onCancel}>Hủy</Button>
+            <Button type="primary" htmlType="submit" style={PRIMARY_BTN} loading={busy}>Lưu hóa đơn đầu vào</Button>
+          </div>
+        </Form>
+      </div>
+    </Modal>
+  );
+};
+
 export const InputEInvoicePanel: React.FC = () => {
   const [rows, setRows] = useState<any[]>([]);
   const [summary, setSummary] = useState({
@@ -66,7 +301,6 @@ export const InputEInvoicePanel: React.FC = () => {
   const [complianceFilter, setComplianceFilter] = useState<'all' | 'risk_non_cash' | 'deductible' | 'unposted'>('all');
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [createForm] = Form.useForm();
 
   const [linkTarget, setLinkTarget] = useState<any>(null);
   const [selectedBankTxId, setSelectedBankTxId] = useState('');
@@ -177,41 +411,6 @@ export const InputEInvoicePanel: React.FC = () => {
     } finally {
       setBusy(false);
       if (excelInputRef.current) excelInputRef.current.value = '';
-    }
-  };
-
-  const handleManualCreate = async (values: any) => {
-    setBusy(true);
-    try {
-      const subtotal = Math.round(Number(values.subtotalAmount || 0));
-      const rate = Number(values.vatRate ?? 10);
-      const vat = values.vatAmount !== undefined && values.vatAmount !== ''
-        ? Math.round(Number(values.vatAmount))
-        : (rate > 0 ? Math.round((subtotal * rate) / 100) : 0);
-      await inputEInvoicesApi.create({
-        templateCode: values.templateCode || '1',
-        invoiceSeries: values.invoiceSeries || '',
-        invoiceNumber: values.invoiceNumber,
-        invoiceDate: values.invoiceDate,
-        cqtCode: values.cqtCode || '',
-        sellerTaxCode: values.sellerTaxCode || '',
-        sellerName: values.sellerName,
-        paymentMethod: values.paymentMethod || 'CK',
-        subtotalAmount: subtotal,
-        vatRate: rate,
-        vatAmount: vat,
-        totalAmount: subtotal + vat,
-        expenseAccount: values.expenseAccount || '6427',
-        notes: values.notes || '',
-      });
-      message.success('Đã thêm hóa đơn đầu vào.');
-      setCreateOpen(false);
-      createForm.resetFields();
-      await load();
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thêm được hóa đơn đầu vào.');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -368,17 +567,7 @@ export const InputEInvoicePanel: React.FC = () => {
             type="primary"
             style={PRIMARY_BTN}
             icon={<PlusOutlined />}
-            onClick={() => {
-              createForm.resetFields();
-              createForm.setFieldsValue({
-                templateCode: '1',
-                invoiceDate: new Date().toISOString().slice(0, 10),
-                paymentMethod: 'CK',
-                vatRate: 8,
-                expenseAccount: '6427',
-              });
-              setCreateOpen(true);
-            }}
+            onClick={() => setCreateOpen(true)}
           >
             Nhập tay HĐ đầu vào
           </Button>
@@ -487,85 +676,11 @@ export const InputEInvoicePanel: React.FC = () => {
         />
       </div>
 
-      <Modal
-        title="Nhập hóa đơn điện tử đầu vào"
+      <InputEInvoiceCreateModal
         open={createOpen}
-        onCancel={() => !busy && setCreateOpen(false)}
-        footer={null}
-        width={720}
-      >
-        <Form form={createForm} layout="vertical" onFinish={handleManualCreate} style={{ marginTop: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14 }}>
-            <Form.Item name="templateCode" label="Mẫu số" style={{ marginBottom: 0 }}>
-              <Input placeholder="1" />
-            </Form.Item>
-            <Form.Item name="invoiceSeries" label="Ký hiệu" style={{ marginBottom: 0 }}>
-              <Input placeholder="C26TAA" />
-            </Form.Item>
-            <Form.Item name="invoiceNumber" label="Số hóa đơn" rules={[{ required: true, message: 'Nhập số hóa đơn' }]} style={{ marginBottom: 0 }}>
-              <Input placeholder="00001234" />
-            </Form.Item>
-            <Form.Item name="invoiceDate" label="Ngày lập" rules={[{ required: true, message: 'Chọn ngày lập' }]} style={{ marginBottom: 0 }}>
-              <Input type="date" />
-            </Form.Item>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>
-            <Form.Item name="sellerTaxCode" label="MST người bán" style={{ marginBottom: 0 }}>
-              <Input placeholder="0101234567" />
-            </Form.Item>
-            <Form.Item name="sellerName" label="Tên người bán" rules={[{ required: true, message: 'Nhập tên người bán' }]} style={{ marginBottom: 0 }}>
-              <PartnerNameField
-                type="supplier"
-                allowWalkIn
-                placeholder="Chọn nhà cung cấp"
-                onSelectContact={(contact) => {
-                  if (contact?.taxCode) createForm.setFieldsValue({ sellerTaxCode: contact.taxCode });
-                }}
-              />
-            </Form.Item>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14, marginTop: 14 }}>
-            <Form.Item name="subtotalAmount" label="Tiền chưa thuế (VND)" rules={[{ required: true, message: 'Nhập tiền hàng' }]} style={{ marginBottom: 0 }}>
-              <Input type="number" placeholder="1000000" />
-            </Form.Item>
-            <Form.Item name="vatRate" label="Thuế suất GTGT" style={{ marginBottom: 0 }}>
-              <Select
-                options={[
-                  { value: 8, label: '8%' },
-                  { value: 10, label: '10%' },
-                  { value: 5, label: '5%' },
-                  { value: 0, label: '0%' },
-                  { value: -2, label: 'Không chịu thuế' },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="paymentMethod" label="Hình thức thanh toán" style={{ marginBottom: 0 }}>
-              <Select
-                options={[
-                  { value: 'CK', label: 'Chuyển khoản' },
-                  { value: 'TM/CK', label: 'Tiền mặt / Chuyển khoản' },
-                  { value: 'TM', label: 'Tiền mặt' },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="expenseAccount" label="TK chi phí / kho" style={{ marginBottom: 0 }}>
-              <CoaAccountSelect placeholder="Chọn TK chi phí hoặc kho (VD: 6427, 1561, 153, 242, 211)" />
-            </Form.Item>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>
-            <Form.Item name="cqtCode" label="Mã CQT" style={{ marginBottom: 0 }}>
-              <Input placeholder="Mã cơ quan thuế nếu có" />
-            </Form.Item>
-            <Form.Item name="notes" label="Ghi chú" style={{ marginBottom: 0 }}>
-              <Input placeholder="Nội dung dịch vụ, hàng hóa mua vào" />
-            </Form.Item>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-            <Button disabled={busy} onClick={() => setCreateOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" style={PRIMARY_BTN} loading={busy}>Lưu hóa đơn đầu vào</Button>
-          </div>
-        </Form>
-      </Modal>
+        onCancel={() => setCreateOpen(false)}
+        onSaved={() => void load()}
+      />
 
       <Modal
         title={linkTarget ? `Gắn chứng từ thanh toán cho HĐ ${linkTarget.invoiceNumber}` : 'Gắn chứng từ thanh toán'}

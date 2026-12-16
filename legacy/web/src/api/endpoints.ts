@@ -3112,7 +3112,7 @@ export interface InlineValidationWarning {
 export interface AlertPrefillField {
   name: string;
   label: string;
-  type: 'text' | 'number' | 'date' | 'select' | 'department_select' | 'shop_select' | 'bank_select' | 'coa_select';
+  type: 'text' | 'number' | 'date' | 'select' | 'department_select' | 'shop_select' | 'product_select' | 'bank_select' | 'coa_select';
   required?: boolean;
   disabled?: boolean;
   span?: number;
