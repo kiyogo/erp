@@ -6,7 +6,7 @@ import { todayVietnamIso } from '../src/utils/vnDate.ts';
 
 const source = readFileSync(new URL('../src/modules/documents/DocumentsModule.tsx', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, jsx: ts.JsxEmit.React } });
-const imports = { react: 'react', '@ant-design/icons': 'icons', 'react-router-dom': 'router', '../../components/KTable': 'ui', '../../custom-ui': 'ui', '../../api/endpoints': 'api', '../../services/dataService': 'services', '../../utils/fileExporter': 'exporter', '../../utils/fileStorage': 'storage', '../../utils/vnDate': 'vnDate', '../../components/editor/DocxEditorModal': 'editor' };
+const imports = { react: 'react', '@ant-design/icons': 'icons', 'react-router-dom': 'router', '../../components/KTable': 'ui', '../../components/common/HelpGuideButton': 'help', '../../custom-ui': 'ui', '../../api/endpoints': 'api', '../../services/dataService': 'services', '../../utils/fileExporter': 'exporter', '../../utils/fileStorage': 'storage', '../../utils/vnDate': 'vnDate', '../../components/editor/DocxEditorModal': 'editor' };
 const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['"];?/g, (_, names, path) => {
   assert.ok(imports[path], `Unexpected import ${path}`);
   const target = `globalThis.__enterpriseDocTest.${imports[path]}`;
@@ -48,7 +48,7 @@ async function setup(name) {
     return { data: { record: stored } };
   };
   globalThis.__enterpriseDocTest = {
-    react, ui, icons: new Proxy({}, { get: (_, key) => String(key) }), router: { useLocation: () => ({ pathname: '/admin/documents' }) }, editor: { DocxEditorModal: 'DocxEditorModal' }, vnDate: { todayVietnamIso },
+    react, ui, help: { HelpGuideButton: 'HelpGuideButton' }, icons: new Proxy({}, { get: (_, key) => String(key) }), router: { useLocation: () => ({ pathname: '/admin/documents' }) }, editor: { DocxEditorModal: 'DocxEditorModal' }, vnDate: { todayVietnamIso },
     storage: { saveFileBlob: async (key, blob) => { cacheWrites.push({ key, blob }); if (cacheGate) await cacheGate.promise; } },
     services: { dataService: { getGenericData: () => records, subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); }, refreshGenericData: async () => { for (const listener of listeners) listener(); return records; } } },
     api: {

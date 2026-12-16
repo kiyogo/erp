@@ -19,6 +19,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip, Progress } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { DepartmentSelect, PositionSelect } from '../finance/FinanceMasterSelects';
 import { adminRolesApi, adminSessionsApi, AdminRoleRecord, employeesApi, usersApi } from '../../api/endpoints';
@@ -535,6 +536,7 @@ export const AdminUsersModule: React.FC = () => {
           >
             Thêm tài khoản
           </Button>
+          <HelpGuideButton guideKey="admin_users" />
         </div>
       </div>
 

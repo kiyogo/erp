@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DeleteOutlined, ReloadOutlined, RollbackOutlined, SearchOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Button, Input, message, Modal, Pagination, Select, Tag } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { adminTrashApi, type AdminTrashItem } from '../../api/endpoints';
 import { emitLocalDomainInvalidation, useDomainEventInvalidation } from '../../services/domainEvents';
 
@@ -229,7 +230,10 @@ export const AdminTrashModule: React.FC = () => {
           <Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} placeholder="Tìm tên, mã bản ghi hoặc phân hệ..." value={searchText} onChange={event => { setSearchText(event.target.value); setPage(1); }} style={{ width: 320, maxWidth: '100%' }} allowClear />
           <Select value={scope} onChange={value => { setScope(value); setPage(1); }} style={{ width: 230 }} options={[{ value: '', label: 'Tất cả phân hệ' }, ...scopes.map(value => ({ value, label: formatScopeLabel(value) }))]} />
         </div>
-        <Button icon={<ReloadOutlined />} onClick={() => void loadItems()} loading={loading}>Làm mới</Button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <HelpGuideButton guideKey="admin_trash" />
+          <Button icon={<ReloadOutlined />} onClick={() => void loadItems()} loading={loading}>Làm mới</Button>
+        </div>
       </div>
 
       <div className="transparent-table-card">

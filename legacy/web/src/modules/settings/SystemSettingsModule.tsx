@@ -12,6 +12,7 @@ import {
   CreditCardOutlined,
 } from '@ant-design/icons';
 import { Button, DatePicker, Input, Select, message, Tag, Card, Tooltip } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { CompanyProfile, EmailGatewayConfig, FinanceBankAccount, financeBankAccountsApi, systemApi } from '../../api/endpoints';
 import api from '../../api/axios';
 import { downloadFile, generateValidPdfBlob } from '../../utils/fileExporter';
@@ -187,6 +188,7 @@ export const SystemSettingsModule: React.FC = () => {
             In Thông Số (A4)
           </Button>
 
+          <HelpGuideButton guideKey="system_settings" />
           <Button
             type="primary"
             icon={<SaveOutlined />}

@@ -14,6 +14,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Tabs, Checkbox, Alert } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import api from '../../api/axios';
 import { CrmContact, CrmContactDuplicateMatch, CrmContactType, crmContactsApi, collectionsApi, financeDocumentsApi, financeCashApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -465,7 +466,8 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
             allowClear
           />
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <HelpGuideButton guideKey="crm_contacts" />
           <Button disabled={!visibleData.length} onClick={exportContacts}>Xuất Excel</Button>
           <Button
             type="primary"

@@ -14,6 +14,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Progress, Drawer } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { collectionsApi, employeesApi, type EnterpriseEmployee } from '../../api/endpoints';
@@ -686,6 +687,7 @@ export const OrgUnitsModule: React.FC = () => {
           >
             Thêm đơn vị mới
           </Button>
+          <HelpGuideButton guideKey="org_units" />
         </div>
       </div>
 

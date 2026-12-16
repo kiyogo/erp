@@ -29,6 +29,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { EmployeeQuickCreateDialog, EmployeeQuickFormFields } from './EmployeeQuickCreateDialog';
 import { Modal, Drawer, Form, Input, Select, Button, message, Tag, Progress, Card, Tooltip, Dropdown } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { exportRowsToXlsx } from '../../utils/fileExporter';
 import { EnterpriseEmployee, employeesApi, systemApi, collectionsApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
@@ -769,6 +770,7 @@ export const EmployeesModule: React.FC = () => {
           >
             Thêm nhân viên
           </Button>
+          <HelpGuideButton guideKey="employees" />
         </div>
       </div>
 

@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/modules/settings/SystemSettingsModule.tsx', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, jsx: ts.JsxEmit.React } });
-const imports = { react: 'react', '@ant-design/icons': 'icons', '../../custom-ui': 'ui', '../../api/endpoints': 'api', '../../api/axios': 'http', '../../utils/fileExporter': 'exporter' };
+const imports = { react: 'react', '@ant-design/icons': 'icons', '../../custom-ui': 'ui', '../../components/common/HelpGuideButton': 'help', '../../api/endpoints': 'api', '../../api/axios': 'http', '../../utils/fileExporter': 'exporter' };
 const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['"];?/g, (_, names, path) => {
   assert.ok(imports[path], `Unexpected import ${path}`);
   const target = `globalThis.__settingsTest.${imports[path]}`;
@@ -27,7 +27,7 @@ async function fixture(failLoad = false) {
   ui.Input = Object.assign(function Input() {}, { Password: 'Password' });
   ui.message = Object.fromEntries(['success', 'error', 'warning'].map(level => [level, text => messages.push({ level, text })]));
   globalThis.__settingsTest = {
-    react, ui, icons: new Proxy({}, { get: (_, key) => String(key) }), http: { get: async route => { assert.equal(route, '/health'); return { data: { database: 'connected' } }; } },
+    react, ui, help: { HelpGuideButton: 'HelpGuideButton' }, icons: new Proxy({}, { get: (_, key) => String(key) }), http: { get: async route => { assert.equal(route, '/health'); return { data: { database: 'connected' } }; } },
     api: {
       systemApi: {
         getCompanyProfile: async () => { if (failLoad) throw new Error('offline'); return { data: { profile: structuredClone(stored) } }; },

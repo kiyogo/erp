@@ -17,6 +17,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { dataService, LeaveRequest } from '../../services/dataService';
 import { collectionsApi } from '../../api/endpoints';
@@ -283,6 +284,7 @@ export const LeaveRequestsModule: React.FC = () => {
             Làm mới
           </Button>
 
+          <HelpGuideButton guideKey="leaves" />
           <Button icon={<DownloadOutlined />} onClick={() => downloadFile('Don_nghi_phep.xlsx', generateValidXlsxBlob([['Mã đơn', 'Nhân viên', 'Mã NV', 'Phòng ban', 'Loại nghỉ', 'Từ ngày', 'Đến ngày', 'Số ngày', 'Lý do', 'Trạng thái'], ...filteredData.map((item) => [item.code, item.employeeName, item.empCode || '', item.department, item.leaveType, item.startDate, item.endDate, item.daysCount, item.reason, item.status])]))}>
             Xuất Excel
           </Button>

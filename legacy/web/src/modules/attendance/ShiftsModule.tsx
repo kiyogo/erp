@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Drawer, Form, Input, Select, Button, message, Tag, Dropdown, Checkbox, TimeRangePicker } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { collectionsApi } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { timeRangeDetails, attendanceNumber } from './attendanceRules';
@@ -617,6 +618,7 @@ export const ShiftsModule: React.FC = () => {
           >
             Thêm ca làm việc
           </Button>
+          <HelpGuideButton guideKey="shifts" />
         </div>
       </div>
 

@@ -16,6 +16,7 @@ import { GlobalAlertBannerHost } from '../ContextualAlertBanner';
 import { KIYOVN_MENU_ITEMS } from '../../data/menuData';
 import { findItemByPath } from '../../utils/routeHelper';
 import { Modal, Form, Input, Select, Button, message } from '../../custom-ui';
+import { HelpGuideButton } from '../common/HelpGuideButton';
 import { dataService, generateEntityUuid } from '../../services/dataService';
 import { createSystemCode } from '../../utils/systemCode';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -775,7 +776,16 @@ const GenericFallbackPage: React.FC<{ currentPath: string; title: string }> = ({
           style={{ width: 340, borderRadius: 6 }}
           allowClear
         />
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <HelpGuideButton
+            title={title}
+            summary={`Quản lý danh sách ${title.toLowerCase()}, tìm kiếm, xuất Excel và thêm bản ghi mới.`}
+            steps={[
+              `Bấm Thêm mới để tạo 1 bản ghi trong ${title}.`,
+              'Dùng ô tìm kiếm để lọc nhanh theo mã hoặc tên.',
+            ]}
+            liveContext={{ screenTitle: title, primaryActionLabel: 'Thêm mới' }}
+          />
           <Button icon={<ReloadOutlined />} loading={refreshing} disabled={refreshing} onClick={loadData}>
             Làm mới
           </Button>

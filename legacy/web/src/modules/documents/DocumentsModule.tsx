@@ -20,6 +20,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Radio } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { saveFileBlob } from '../../utils/fileStorage';
 const DocxEditorModal = React.lazy(() => import('../../components/editor/DocxEditorModal').then((module) => ({ default: module.DocxEditorModal })));
@@ -463,6 +464,7 @@ export const DocumentsModule: React.FC = () => {
           <Button icon={<DownloadOutlined />} onClick={exportRegister}>
             Xuất Excel
           </Button>
+          <HelpGuideButton guideKey="documents" />
         </div>
       </div>
 

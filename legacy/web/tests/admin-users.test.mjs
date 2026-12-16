@@ -8,6 +8,7 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { target: t
 const imports = {
   react: 'globalThis.__adminUsersTest.react', '@ant-design/icons': 'globalThis.__adminUsersTest.icons',
   '../../components/KTable': 'globalThis.__adminUsersTest.ui', '../../custom-ui': 'globalThis.__adminUsersTest.ui',
+  '../../components/common/HelpGuideButton': 'globalThis.__adminUsersTest.ui',
   '../../api/endpoints': 'globalThis.__adminUsersTest.api', '../../services/dataService': 'globalThis.__adminUsersTest.services',
   '../../utils/fileExporter': 'globalThis.__adminUsersTest.exporter',
   '../hr/EmployeeSelect': 'globalThis.__adminUsersTest.ui',

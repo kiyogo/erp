@@ -32,6 +32,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Alert, Progress, Tooltip } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 
 export interface ApprovalStepDef {
@@ -336,6 +337,7 @@ export const WorkflowsModule: React.FC = () => {
           >
             Thiết kế quy trình mới
           </Button>
+          <HelpGuideButton guideKey="workflows" />
         </div>
       </div>
 

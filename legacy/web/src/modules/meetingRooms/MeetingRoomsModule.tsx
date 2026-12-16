@@ -13,6 +13,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Switch } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { collectionsApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { MeetingRoom, RoomBooking } from '../../services/dataService';
@@ -359,6 +360,7 @@ export const MeetingRoomsModule: React.FC = () => {
               {canManageRooms && <Button icon={<DesktopOutlined />} onClick={() => { roomForm.resetFields(); setRoomModalOpen(true); }}>
                 Thêm phòng họp
               </Button>}
+              <HelpGuideButton guideKey="meeting_rooms" />
               <Button icon={<ReloadOutlined />} onClick={() => void loadData()}>Tải lại</Button>
               <Button
                 type="primary"

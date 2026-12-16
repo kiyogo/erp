@@ -11,6 +11,7 @@ import {
   FilterOutlined,
 } from '@ant-design/icons';
 import { Button, Input, Select, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { dataService, Employee } from '../../services/dataService';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { attendanceDate, attendanceDaySummary, monthDayCount } from './attendanceRules';
@@ -143,6 +144,7 @@ export const TimesheetModule: React.FC = () => {
             </span>
           </div>
 
+          <HelpGuideButton guideKey="timesheet" />
           <TimesheetBoardDialog />
           <Button icon={<DownloadOutlined />} onClick={() => downloadFile(`Bang_cham_cong_${selectedMonth}.xlsx`, generateValidXlsxBlob([['Mã NV', 'Nhân viên', 'Phòng ban', ...daysInMonth.map((day) => `${selectedMonth}-${String(day).padStart(2, '0')}`), 'Ngày có cặp điểm danh', 'OT duyệt'], ...filteredEmployees.map((employee) => [employee.code, employee.name, employee.department, ...daysInMonth.map((day) => getAttendanceStatus(day, employee).code), daysInMonth.reduce((sum, day) => sum + getAttendanceStatus(day, employee).days, 0), employeeOtHours(employee)])]))}>
             Xuất Excel

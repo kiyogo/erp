@@ -23,6 +23,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { DepartmentSelect } from '../finance/FinanceMasterSelects';
 import { Button, Form, Input, Modal, Progress, Select, Spin, Tag, Upload, message } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { EnterpriseTask, TaskAssignee, TaskPriority, TaskReportAttachment, tasksApi, filesApi, collectionsApi, employeesApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { dataService } from '../../services/dataService';
@@ -1119,7 +1120,7 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
           <Button aria-pressed={viewMode === 'eisenhower'} onClick={() => { setFilterTab('all'); setViewMode('eisenhower'); }} style={{ background: viewMode === 'eisenhower' ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'eisenhower' ? '#009688' : '#CBD5E1', color: viewMode === 'eisenhower' ? '#00796B' : '#475569' }}>Ma trận Eisenhower</Button>
           <Button aria-pressed={viewMode === 'reports'} icon={<BarChartOutlined />} onClick={() => { setFilterTab('all'); setViewMode('reports'); }} style={{ background: viewMode === 'reports' ? '#E0F2F1' : '#FFF', borderColor: viewMode === 'reports' ? '#009688' : '#CBD5E1', color: viewMode === 'reports' ? '#00796B' : '#475569' }}>Báo cáo</Button>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} placeholder="Mã, tên việc, đơn vị, người làm..." value={searchText} onChange={(event) => setSearchText(event.target.value)} allowClear style={{ width: 270 }} /><Button icon={<ReloadOutlined />} onClick={() => void loadData()}>Tải lại</Button>{canCreateTask && <Button type="primary" icon={<PlusOutlined />} onClick={openCreateTask} style={{ background: '#009688', borderColor: '#009688' }}>Thêm nhiệm vụ</Button>}</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><Input prefix={<SearchOutlined style={{ color: '#94A3B8' }} />} placeholder="Mã, tên việc, đơn vị, người làm..." value={searchText} onChange={(event) => setSearchText(event.target.value)} allowClear style={{ width: 270 }} /><Button icon={<ReloadOutlined />} onClick={() => void loadData()}>Tải lại</Button>{canCreateTask && <Button type="primary" icon={<PlusOutlined />} onClick={openCreateTask} style={{ background: '#009688', borderColor: '#009688' }}>Thêm nhiệm vụ</Button>}<HelpGuideButton guideKey="tasks" /></div>
       </div>
 
       <Spin spinning={loading} tip="Đang tải nhiệm vụ...">

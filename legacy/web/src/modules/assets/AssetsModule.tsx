@@ -26,6 +26,7 @@ import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { KTable } from '../../components/KTable';
 import { companyHeading, useCompanyIdentity } from '../../services/companyIdentity';
 import { Modal, Drawer, Form, Input, Select, Button, message, Card, Tag, Table, Progress, Checkbox } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { ASSET_CLASS_OPTIONS, assetLifeGroupOptions } from './assetLifeGroups';
 import { dataService } from '../../services/dataService';
 import { collectionsApi } from '../../api/endpoints';
@@ -477,7 +478,8 @@ export const AssetsModule: React.FC = () => {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <HelpGuideButton guideKey="assets_list" />
               <Button icon={<DownloadOutlined />} onClick={() => exportAssetRows(filteredData, 'danh_muc_tai_san.xlsx', assetColumns)}>
                 Xuất Excel
               </Button>

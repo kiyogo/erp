@@ -17,6 +17,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { dataService, type HelpdeskTicket } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -321,6 +322,7 @@ export const TicketsModule: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => void loadData()} disabled={loading || saving} loading={loading}>
             Tải lại
           </Button>
+          <HelpGuideButton guideKey="tickets" />
           <Button icon={<DownloadOutlined />} onClick={exportTickets} disabled={loading || filteredData.length === 0}>
             Xuất Excel
           </Button>

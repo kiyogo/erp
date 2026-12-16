@@ -26,6 +26,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Card, Button, Input, Select, Tag, Modal, Form, message, Drawer, Progress, Alert } from '../../custom-ui';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { exportRecordToPdf, exportRowsToXlsx } from '../../utils/fileExporter';
 import { contributionReview } from './contributionReview';
 import { financeCashApi, contractsApi, employeesApi, type ContractPayload, type EnterpriseEmployee } from '../../api/endpoints';
@@ -274,11 +275,9 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
       {activePage === 'overview' && (
         <div className="kiyovn-overview-page" style={{ padding: 0 }}>
           <div className="kiyovn-overview-header">
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <h1 className="kiyovn-overview-title">Tổng quan bảo hiểm xã hội</h1>
-              <div className="kiyovn-overview-subtitle">
-                Theo dõi bảng lương, lao động tham gia BHXH, BHYT, BHTN và đối soát phiếu chi bảo hiểm kỳ {currentContribution?.period || 'hiện tại'} - Tách riêng BHXH 25,5% (DN 17,5%, NLĐ 8%), BHYT 4,5% (DN 3%, NLĐ 1,5%), BHTN 2% (DN 1%, NLĐ 1%) và KPCĐ 2% phần doanh nghiệp
-              </div>
+              <HelpGuideButton guideKey="insurance" />
             </div>
             <div className="kiyovn-overview-actions">
               <Button
