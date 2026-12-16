@@ -27,7 +27,7 @@ import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
 import { LedgerPostingModal, isLedgerPosted, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
-import { BankAccountSelect, ShopSourceSelect, type FinanceInventoryRecord } from './FinanceMasterSelects';
+import { BankAccountSelect, ShopProductSelect, ShopSourceSelect, type FinanceInventoryRecord } from './FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentModal';
 import type { FinanceDocument as PayableDocument, FinancePaymentAccount } from '../../api/endpoints';
@@ -128,6 +128,7 @@ const SalesDocumentsModule: React.FC = () => {
   const [quoteOptionsTarget, setQuoteOptionsTarget] = useState<FinanceDocument | null>(null);
   const [creditCheckAlert, setCreditCheckAlert] = useState<any | null>(null);
   const [selectedShopId, setSelectedShopId] = useState('');
+  const [selectedShopProductId, setSelectedShopProductId] = useState('');
   const [creatingEInvoiceDocId, setCreatingEInvoiceDocId] = useState('');
 
   useEffect(() => {
@@ -453,6 +454,7 @@ const SalesDocumentsModule: React.FC = () => {
       setIncludeEInvoiceDraft(false);
       setAutoPostLedger(false);
       setSelectedShopId('');
+      setSelectedShopProductId('');
       form.resetFields();
       await loadData();
     } catch (error: any) {
@@ -703,6 +705,7 @@ const SalesDocumentsModule: React.FC = () => {
     setIncludeEInvoiceDraft(false);
     setAutoPostLedger(false);
     setSelectedShopId(record.shopId || '');
+    setSelectedShopProductId('');
     form.setFieldsValue({
       subtype: record.subtype,
       partnerName: record.partnerName,
@@ -736,6 +739,7 @@ const SalesDocumentsModule: React.FC = () => {
     setIncludeEInvoiceDraft(false);
     setAutoPostLedger(false);
     setSelectedShopId('');
+    setSelectedShopProductId('');
     setDocumentDate(currentBusinessDate());
     form.setFieldsValue({
       subtype: defaultSubtype || (isQuotes ? 'Báo giá' : 'Đơn bán hàng'),
@@ -1024,25 +1028,64 @@ const SalesDocumentsModule: React.FC = () => {
               label="Nguồn thu"
               rules={includeEInvoiceDraft ? [{ required: true, message: 'Chọn Nguồn thu để lập Hóa đơn điện tử' }] : undefined}
             >
-              <ShopSourceSelect
-                allowClear
-                placeholder="Chọn nguồn thu cho chứng từ"
-                onChange={(sid, shop) => {
-                  setSelectedShopId(sid || '');
-                  if (shop) {
-                    const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
-                    if (!lines.length && Number.isFinite(nextVat)) {
-                      setVatRate(nextVat);
-                      form.setFieldsValue({ vatRate: nextVat });
-                      setPromotionPreview(null);
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <ShopSourceSelect
+                  allowClear
+                  placeholder="Chọn nguồn thu cho chứng từ"
+                  value={selectedShopId || undefined}
+                  onChange={(sid, shop) => {
+                    setSelectedShopId(sid || '');
+                    setSelectedShopProductId('');
+                    form.setFieldsValue({ shopId: sid || '' });
+                    if (shop) {
+                      const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
+                      if (!lines.length && Number.isFinite(nextVat)) {
+                        setVatRate(nextVat);
+                        form.setFieldsValue({ vatRate: nextVat });
+                        setPromotionPreview(null);
+                      }
+                      const curDesc = String(form.getFieldValue('description') || '').trim();
+                      if (!curDesc && shop.defaultItemName) {
+                        form.setFieldsValue({ description: shop.defaultItemName });
+                      }
                     }
-                    const curDesc = String(form.getFieldValue('description') || '').trim();
-                    if (!curDesc && shop.defaultItemName) {
-                      form.setFieldsValue({ description: shop.defaultItemName });
-                    }
-                  }
-                }}
-              />
+                  }}
+                />
+                {selectedShopId && (
+                  <ShopProductSelect
+                    shopId={selectedShopId}
+                    value={selectedShopProductId || undefined}
+                    allowClear
+                    placeholder="Chọn sản phẩm từ nguồn thu"
+                    onChange={(pid, prod) => {
+                      setSelectedShopProductId(pid || '');
+                      if (prod) {
+                        const prodVat = Number.isFinite(Number(prod.vatRate)) && Number(prod.vatRate) >= 0 ? Number(prod.vatRate) : vatRate;
+                        setVatRate(prodVat);
+                        form.setFieldsValue({
+                          vatRate: prodVat,
+                          description: prod.name,
+                        });
+                        if (Number(prod.unitPrice || 0) > 0 && lines.length === 0) {
+                          const price = Math.round(Number(prod.unitPrice || 0));
+                          const nextLines: DocumentLineDraft[] = [{
+                            id: crypto.randomUUID(),
+                            name: prod.name,
+                            unit: prod.unit || 'Lần',
+                            quantity: '1',
+                            unitPrice: String(price),
+                            discount: '',
+                          }];
+                          setLines(nextLines);
+                          setSubTotal(price);
+                          form.setFieldsValue({ subTotal: price });
+                        }
+                        setPromotionPreview(null);
+                      }
+                    }}
+                  />
+                )}
+              </div>
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>

@@ -58,7 +58,7 @@ import {
 } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
-import { BankAccountSelect, DepartmentSelect, ShopSourceSelect } from './FinanceMasterSelects';
+import { BankAccountSelect, DepartmentSelect, ShopProductSelect, ShopSourceSelect } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
 import { printCashVoucher } from './cashVoucherPrint';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -147,6 +147,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [form] = Form.useForm();
   const [reviewCategory, setReviewCategory] = useState('');
   const [splitShopMode, setSplitShopMode] = useState(false);
+  const [selectedManualShopId, setSelectedManualShopId] = useState('');
+  const [selectedManualProductId, setSelectedManualProductId] = useState('');
   const [shopAllocations, setShopAllocations] = useState<Array<CashShopAllocationLine & { rowId: string }>>([]);
   const [inlineWarnings, setInlineWarnings] = useState<InlineValidationWarning[]>([]);
   const [categoryForm] = Form.useForm();
@@ -566,6 +568,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     setReviewCategory('');
     setEditingTransaction(null);
     setSplitShopMode(false);
+    setSelectedManualShopId('');
+    setSelectedManualProductId('');
     setShopAllocations([]);
     setInlineWarnings([]);
     setPartyRefValue('other');
@@ -607,6 +611,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     setReviewCategory(transaction.category || '');
     const existingAllocs = Array.isArray(transaction.allocations) ? transaction.allocations : [];
     setSplitShopMode(existingAllocs.length > 0);
+    setSelectedManualShopId(transaction.shopId || '');
+    setSelectedManualProductId('');
     setShopAllocations(existingAllocs.map((a) => ({ ...a, rowId: crypto.randomUUID() })));
     setInlineWarnings([]);
     setDrawerOpen(false);
@@ -1196,10 +1202,29 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <Form.Item name="sourceDocument" label="Chứng từ gốc" style={{ marginBottom: 6, gridArea: 'sourceDocument' }}><Input maxLength={500} /></Form.Item>
             <Form.Item name="department" label="Phòng ban" style={{ marginBottom: 6, gridArea: 'department' }}><DepartmentSelect placeholder="Chọn hoặc thêm phòng ban" /></Form.Item>
             <Form.Item name="shopId" label="Nguồn thu" style={{ marginBottom: 6, gridArea: 'shop' }}>
-              <ShopSourceSelect
-                value={form.getFieldValue('shopId')}
-                onChange={(val) => form.setFieldsValue({ shopId: val })}
-              />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <ShopSourceSelect
+                  value={selectedManualShopId || form.getFieldValue('shopId') || undefined}
+                  onChange={(val) => {
+                    setSelectedManualShopId(val || '');
+                    setSelectedManualProductId('');
+                    form.setFieldsValue({ shopId: val || '' });
+                  }}
+                />
+                {activeVoucherType === 'Thu' && selectedManualShopId && (
+                  <ShopProductSelect
+                    shopId={selectedManualShopId}
+                    value={selectedManualProductId || undefined}
+                    placeholder="Chọn sản phẩm (tùy chọn)"
+                    onChange={(pid, prod) => {
+                      setSelectedManualProductId(pid || '');
+                      if (prod && !String(form.getFieldValue('note') || '').trim()) {
+                        form.setFieldsValue({ note: prod.name });
+                      }
+                    }}
+                  />
+                )}
+              </div>
             </Form.Item>
             <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'status' }}><Select disabled={Boolean(editingTransaction)} options={[{ label: 'Đã hoàn thành', value: 'Đã hoàn thành' }, { label: 'Chờ duyệt', value: 'Chờ duyệt' }]} /></Form.Item>
             <Form.Item label={activeVoucherType === 'Chi' ? 'Số phiếu chi' : 'Số phiếu thu'} style={{ marginBottom: 6, gridArea: 'code' }}><Input value={editingTransaction?.code || 'Tự cấp khi lưu'} disabled /></Form.Item>
@@ -1615,6 +1640,8 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
   const [bulkBusiness, setBulkBusiness] = useState('');
   const [bulkShopId, setBulkShopId] = useState('');
   const [bulkShopMeta, setBulkShopMeta] = useState<{ code: string; name: string } | null>(null);
+  const [bulkProductId, setBulkProductId] = useState('');
+  const [bulkProductMeta, setBulkProductMeta] = useState<{ code: string; name: string } | null>(null);
   const [cashCategories, setCashCategories] = useState<Record<'Thu' | 'Chi', string[]>>({ Thu: [], Chi: [] });
   const [chartAccounts, setChartAccounts] = useState<FinanceChartAccount[]>([]);
   const [accountingRegime, setAccountingRegime] = useState('');
@@ -1945,6 +1972,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
       && !bulkDescription.trim()
       && !bulkBusiness.trim()
       && !bulkShopId
+      && !bulkProductId
     ) {
       message.warning('Hãy nhập hoặc chọn ít nhất 1 thông tin cần gán nhanh.');
       return;
@@ -1958,6 +1986,11 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
         next.shopId = bulkShopId;
         next.shopCode = bulkShopMeta?.code || next.shopCode || '';
         next.shopName = bulkShopMeta?.name || next.shopName || '';
+      }
+      if (bulkProductId && next.voucherType === 'Thu') {
+        next.matchedProductId = bulkProductId;
+        next.matchedProductCode = bulkProductMeta?.code || next.matchedProductCode || '';
+        next.matchedProductName = bulkProductMeta?.name || next.matchedProductName || '';
       }
       if (bulkRecipient.trim()) {
         next.recipientOrPayer = bulkRecipient.trim();
@@ -2518,7 +2551,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
             {
               title: 'Nguồn thu',
               key: 'shopId',
-              width: 215,
+              width: 240,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <ShopSourceSelect
@@ -2533,6 +2566,20 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                     })}
                     style={{ width: '100%' }}
                   />
+                  {row.voucherType === 'Thu' && row.shopId && (
+                    <ShopProductSelect
+                      shopId={row.shopId}
+                      value={row.matchedProductId || undefined}
+                      allowClear
+                      placeholder="Chọn sản phẩm"
+                      onChange={(pid, prod) => updateBatchPreviewRow(row.bankTxId, {
+                        matchedProductId: pid || '',
+                        matchedProductCode: prod?.code || '',
+                        matchedProductName: prod?.name || '',
+                      })}
+                      style={{ width: '100%' }}
+                    />
+                  )}
                   {row.voucherType === 'Thu' && !row.invoiceNumber && (
                     row.shopId ? (
                       <span style={{ fontSize: 11.5, color: '#0F766E' }}>
@@ -2912,9 +2959,27 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                       onChange={(sid, shop) => {
                         setBulkShopId(sid || '');
                         setBulkShopMeta(shop ? { code: shop.code, name: shop.name } : null);
+                        if (sid !== bulkShopId) {
+                          setBulkProductId('');
+                          setBulkProductMeta(null);
+                        }
                       }}
                     />
                   </div>
+                  {bulkShopId && (
+                    <div style={{ width: 215 }}>
+                      <ShopProductSelect
+                        shopId={bulkShopId}
+                        value={bulkProductId || undefined}
+                        allowClear
+                        placeholder="Gán nhanh sản phẩm"
+                        onChange={(pid, prod) => {
+                          setBulkProductId(pid || '');
+                          setBulkProductMeta(prod ? { code: prod.code, name: prod.name } : null);
+                        }}
+                      />
+                    </div>
+                  )}
                   <Select
                     showSearch
                     allowClear

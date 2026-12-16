@@ -8,10 +8,10 @@ import {
   ReloadOutlined,
   ShopOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Form, Input, Modal, Popconfirm, Select, Tag, message } from '../../custom-ui';
+import { Button, Popconfirm, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { shopSourcesApi, type ShopSourceRecord, type ShopSourceReportRow } from '../../api/endpoints';
-import { DepartmentSelect } from './FinanceMasterSelects';
+import { ShopSourceFormModal } from './FinanceMasterSelects';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
 
 const DEFAULT_CONSUMER_BUYER = 'Bán cho người tiêu dùng';
@@ -24,29 +24,6 @@ const CHANNEL_LABELS: Record<string, string> = {
   other: 'Nguồn thu khác',
 };
 
-const TEMPLATE_TOKENS = [
-  { token: '{{buyer_name}}', label: 'Tên khách hàng API' },
-  { token: '{{buyer_tax_code}}', label: 'MST khách API' },
-  { token: '{{buyer_address}}', label: 'Địa chỉ API' },
-  { token: '{{buyer_email}}', label: 'Email API' },
-  { token: '{{product_name}}', label: 'Tên sản phẩm API' },
-  { token: '{{product_code}}', label: 'Mã sản phẩm API' },
-  { token: '{{order_code}}', label: 'Mã đơn hàng API' },
-];
-
-const INTERMEDIARY_RE = /\b(vi\s*momo|momo|dich\s+vu\s+di\s+dong\s+truc\s+tuyen|shopeepay|shopee\s*pay|airpay|zalopay|zalo\s*pay|zion|vnpay|vnpt\s*pay|viettel\s*pay|viettel\s*money|payoo|baokim|nganluong|onepay|9pay|appotapay|alepay|pay2s|sepay|napas|thesieure|gachthe)\b/i;
-
-function normalizeVi(raw: string): string {
-  return String(raw || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 const formatVnd = (n: number | undefined | null) => `${Math.round(Number(n || 0)).toLocaleString('vi-VN')} đ`;
 
 export const ShopSourcesPanel: React.FC = () => {
@@ -56,10 +33,6 @@ export const ShopSourcesPanel: React.FC = () => {
   const [report, setReport] = useState<ShopSourceReportRow[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ShopSourceRecord | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [selectedOrgUnitName, setSelectedOrgUnitName] = useState('');
-  const [watchedBuyerName, setWatchedBuyerName] = useState(DEFAULT_CONSUMER_BUYER);
-  const [form] = Form.useForm();
 
   const loadAll = async () => {
     setLoading(true);
@@ -87,109 +60,12 @@ export const ShopSourcesPanel: React.FC = () => {
 
   const openCreate = () => {
     setEditing(null);
-    setSelectedOrgUnitName('');
-    setWatchedBuyerName(DEFAULT_CONSUMER_BUYER);
-    form.resetFields();
-    form.setFieldsValue({
-      channelType: 'web',
-      defaultRevenueAccount: '511',
-      defaultReceivableAccount: '131',
-      defaultUnit: 'Lần',
-      defaultVatRate: '10',
-      defaultBuyerName: DEFAULT_CONSUMER_BUYER,
-      defaultBuyerTaxCode: '',
-      defaultBuyerAddress: '',
-      defaultBuyerEmail: '',
-      buyerNameTemplate: '{{buyer_name}}',
-      itemNameTemplate: '{{product_name}}',
-      status: 'active',
-    });
     setModalOpen(true);
   };
 
   const openEdit = (row: ShopSourceRecord) => {
     setEditing(row);
-    setSelectedOrgUnitName(row.orgUnitName || '');
-    const buyerName = row.defaultBuyerName || DEFAULT_CONSUMER_BUYER;
-    setWatchedBuyerName(buyerName);
-    form.resetFields();
-    form.setFieldsValue({
-      code: row.code,
-      name: row.name,
-      orgUnitId: row.orgUnitId || undefined,
-      channelType: row.channelType,
-      platform: row.platform,
-      defaultRevenueAccount: row.defaultRevenueAccount,
-      defaultReceivableAccount: row.defaultReceivableAccount,
-      defaultItemName: row.defaultItemName || '',
-      defaultItemCode: row.defaultItemCode || '',
-      defaultUnit: row.defaultUnit || 'Lần',
-      defaultVatRate: row.defaultVatRate !== undefined && row.defaultVatRate !== null ? String(row.defaultVatRate) : '10',
-      defaultBuyerName: buyerName,
-      defaultBuyerTaxCode: row.defaultBuyerTaxCode || '',
-      defaultBuyerAddress: row.defaultBuyerAddress || '',
-      defaultBuyerEmail: row.defaultBuyerEmail || '',
-      buyerNameTemplate: row.buyerNameTemplate || '',
-      itemNameTemplate: row.itemNameTemplate || '',
-      status: row.status,
-      notes: row.notes,
-    });
     setModalOpen(true);
-  };
-
-  const buyerIsIntermediary = INTERMEDIARY_RE.test(normalizeVi(watchedBuyerName));
-  const buyerIsCustom = Boolean(
-    watchedBuyerName.trim()
-    && !/\{\{.*\}\}/.test(watchedBuyerName)
-    && normalizeVi(watchedBuyerName) !== normalizeVi(DEFAULT_CONSUMER_BUYER),
-  );
-
-  const handleSave = async (vals: any) => {
-    const cleanBuyer = String(vals.defaultBuyerName || '').trim() || DEFAULT_CONSUMER_BUYER;
-    if (INTERMEDIARY_RE.test(normalizeVi(cleanBuyer))) {
-      message.error('Không được đặt tên người mua mặc định là ví điện tử hoặc đơn vị trung gian thanh toán. Hãy dùng "Bán cho người tiêu dùng".');
-      return;
-    }
-    setSaving(true);
-    try {
-      const payload = {
-        code: String(vals.code || '').trim().toUpperCase(),
-        name: String(vals.name || '').trim(),
-        orgUnitId: String(vals.orgUnitId || '').trim(),
-        orgUnitName: String(selectedOrgUnitName || '').trim(),
-        channelType: vals.channelType || 'web',
-        platform: String(vals.platform || '').trim(),
-        defaultRevenueAccount: String(vals.defaultRevenueAccount || '511').trim(),
-        defaultReceivableAccount: String(vals.defaultReceivableAccount || '131').trim(),
-        defaultItemName: String(vals.defaultItemName || '').trim(),
-        defaultItemCode: String(vals.defaultItemCode || '').trim(),
-        defaultUnit: String(vals.defaultUnit || 'Lần').trim() || 'Lần',
-        defaultVatRate: vals.defaultVatRate !== undefined && vals.defaultVatRate !== '' ? Number(vals.defaultVatRate) : 10,
-        defaultBuyerName: cleanBuyer,
-        defaultBuyerTaxCode: String(vals.defaultBuyerTaxCode || '').trim(),
-        defaultBuyerAddress: String(vals.defaultBuyerAddress || '').trim(),
-        defaultBuyerEmail: String(vals.defaultBuyerEmail || '').trim(),
-        buyerNameTemplate: String(vals.buyerNameTemplate || '').trim(),
-        itemNameTemplate: String(vals.itemNameTemplate || '').trim(),
-        status: vals.status === 'inactive' ? 'inactive' : 'active',
-        notes: String(vals.notes || '').trim(),
-      } as Partial<ShopSourceRecord>;
-      if (editing) {
-        const res = await shopSourcesApi.update(editing.id, payload);
-        const synced = Number((res.data as any)?.syncStats?.matchedBankCount || 0);
-        message.success(`Đã cập nhật nguồn thu ${payload.code}${synced > 0 ? ` và tự động khớp ${synced} giao dịch ngân hàng` : ''}.`);
-      } else {
-        const res = await shopSourcesApi.create(payload);
-        const synced = Number((res.data as any)?.syncStats?.matchedBankCount || 0);
-        message.success(`Đã tạo nguồn thu ${payload.code}${synced > 0 ? ` và tự động khớp ${synced} giao dịch ngân hàng` : ''}.`);
-      }
-      setModalOpen(false);
-      await loadAll();
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thể lưu nguồn thu.');
-    } finally {
-      setSaving(false);
-    }
   };
 
   const handleDelete = async (row: ShopSourceRecord) => {
@@ -265,7 +141,7 @@ export const ShopSourcesPanel: React.FC = () => {
             ),
           },
           {
-            title: 'Sản phẩm chính',
+            title: 'Sản phẩm',
             dataIndex: 'defaultItemName',
             key: 'defaultItemName',
             width: 220,
@@ -276,7 +152,11 @@ export const ShopSourcesPanel: React.FC = () => {
                   {r.defaultItemCode ? `${r.defaultItemCode} - ` : ''}{r.defaultUnit || 'Lần'} - VAT {r.defaultVatRate === -2 ? 'KCT' : r.defaultVatRate === -1 ? 'KKKNT' : `${r.defaultVatRate ?? 10}%`}
                 </div>
               </div>
-            ) : <Tag color="warning">Chưa khai báo mặt hàng</Tag>,
+            ) : (Number(r.productCount || 0) > 0 ? (
+              <Tag color="success">{r.productCount} sản phẩm</Tag>
+            ) : (
+              <Tag color="warning">Chưa thêm sản phẩm</Tag>
+            )),
           },
           {
             title: 'Kênh bán',
@@ -342,187 +222,16 @@ export const ShopSourcesPanel: React.FC = () => {
         />
       </div>
 
-      <Modal
+      <ShopSourceFormModal
         open={modalOpen}
-        title={editing ? `Cập nhật nguồn thu: ${editing.code}` : 'Thêm Nguồn thu'}
-        width={760}
+        editing={editing}
         onCancel={() => setModalOpen(false)}
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
-            <div>
-              {editing && (
-                <Button
-                  icon={<AppstoreOutlined />}
-                  onClick={() => {
-                    setModalOpen(false);
-                    navigate(`/admin/finance/cash/settings/products?shopId=${encodeURIComponent(editing.id)}`);
-                  }}
-                >
-                  Quản lý danh sách Sản phẩm ({editing.productCount || 0})
-                </Button>
-              )}
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-              <Button
-                type="primary"
-                loading={saving}
-                disabled={buyerIsIntermediary}
-                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                onClick={() => void form.submit()}
-              >
-                Lưu
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        <Form form={form} layout="vertical" onFinish={handleSave}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <Form.Item name="code" label="Mã nguồn thu" rules={[{ required: true, message: 'Nhập mã nguồn thu' }]}>
-              <Input placeholder="Ví dụ: KISHOP" maxLength={40} />
-            </Form.Item>
-            <Form.Item name="name" label="Tên hiển thị" rules={[{ required: true, message: 'Nhập tên nguồn thu' }]}>
-              <Input placeholder="Ví dụ: Nguồn thu Website chính" maxLength={160} />
-            </Form.Item>
-            <Form.Item name="orgUnitId" label="Thuộc đơn vị">
-              <DepartmentSelect
-                valueKey="id"
-                placeholder="Chọn đơn vị trực thuộc"
-                onSelectDepartment={(unit) => setSelectedOrgUnitName(unit?.name || '')}
-                onCreated={(unit) => setSelectedOrgUnitName(unit?.name || '')}
-              />
-            </Form.Item>
-            <Form.Item name="channelType" label="Kênh bán" rules={[{ required: true }]}>
-              <Select
-                options={Object.entries(CHANNEL_LABELS).map(([k, label]) => ({ value: k, label }))}
-              />
-            </Form.Item>
-            <Form.Item name="platform" label="Nền tảng / Sàn">
-              <Input placeholder="Web, Shopee, POS..." maxLength={80} />
-            </Form.Item>
-            <Form.Item name="status" label="Trạng thái">
-              <Select
-                options={[
-                  { value: 'active', label: 'Đang hoạt động' },
-                  { value: 'inactive', label: 'Ngưng hoạt động' },
-                ]}
-              />
-            </Form.Item>
-
-            <div style={{ gridColumn: '1 / -1', fontSize: 13.5, color: '#0F766E', paddingTop: 4 }}>
-              Cấu hình Người mua và biến mẫu API web ngoài
-            </div>
-
-            {buyerIsIntermediary && (
-              <div style={{ gridColumn: '1 / -1' }}>
-                <Alert
-                  type="error"
-                  showIcon
-                  message={`Không dùng tên ví thanh toán làm người mua (nên để "${DEFAULT_CONSUMER_BUYER}")`}
-                />
-              </div>
-            )}
-
-            {!buyerIsIntermediary && buyerIsCustom && (
-              <div style={{ gridColumn: '1 / -1' }}>
-                <Alert
-                  type="warning"
-                  showIcon
-                  message={`Tên người mua khác mặc định "${DEFAULT_CONSUMER_BUYER}"`}
-                />
-              </div>
-            )}
-
-            <Form.Item name="defaultBuyerName" label="Tên người mua mặc định" rules={[{ required: true, message: 'Nhập tên người mua mặc định' }]}>
-              <Input
-                placeholder={DEFAULT_CONSUMER_BUYER}
-                maxLength={200}
-                onChange={(e) => setWatchedBuyerName(e.target.value)}
-              />
-            </Form.Item>
-            <Form.Item name="buyerNameTemplate" label="Mẫu tên người mua từ API web ngoài">
-              <Input placeholder="{{buyer_name}}" maxLength={200} />
-            </Form.Item>
-            <Form.Item name="defaultBuyerTaxCode" label="Mã số thuế người mua mặc định">
-              <Input placeholder="Để trống hoặc {{buyer_tax_code}}" maxLength={40} />
-            </Form.Item>
-            <Form.Item name="defaultBuyerEmail" label="Email nhận hóa đơn mặc định">
-              <Input placeholder="Để trống hoặc {{buyer_email}}" maxLength={160} />
-            </Form.Item>
-            <Form.Item name="defaultBuyerAddress" label="Địa chỉ người mua mặc định" style={{ gridColumn: '1 / -1' }}>
-              <Input placeholder="Để trống hoặc {{buyer_address}}" maxLength={300} />
-            </Form.Item>
-
-            <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: 12.5, color: '#64748B' }}>Biến mẫu API web ngoài:</span>
-              {TEMPLATE_TOKENS.map((t) => (
-                <button
-                  key={t.token}
-                  type="button"
-                  title={`Bấm để chèn ${t.token} (${t.label})`}
-                  onClick={() => {
-                    const targetField = t.token.includes('product') ? 'itemNameTemplate' : 'buyerNameTemplate';
-                    const cur = String(form.getFieldValue(targetField) || '').trim();
-                    form.setFieldsValue({ [targetField]: cur ? `${cur} ${t.token}` : t.token });
-                  }}
-                  style={{
-                    border: '1px solid #CBD5E1',
-                    background: '#FFFFFF',
-                    color: '#0F766E',
-                    borderRadius: 6,
-                    padding: '4px 10px',
-                    fontSize: 13,
-                    cursor: 'pointer',
-                    height: 32,
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  {t.token}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ gridColumn: '1 / -1', fontSize: 13.5, color: '#0F766E', paddingTop: 4 }}>
-              Sản phẩm chính mặc định (thêm nhiều sản phẩm có ảnh trong mục Sản phẩm)
-            </div>
-
-            <Form.Item name="defaultItemName" label="Tên hàng hóa, dịch vụ mặc định" rules={[{ required: true, message: 'Nhập tên hàng hóa, dịch vụ của nguồn thu' }]}>
-              <Input placeholder="Nhập tên sản phẩm hoặc dịch vụ thực tế" maxLength={240} />
-            </Form.Item>
-            <Form.Item name="itemNameTemplate" label="Mẫu tên sản phẩm từ API web ngoài">
-              <Input placeholder="{{product_name}}" maxLength={240} />
-            </Form.Item>
-            <Form.Item name="defaultItemCode" label="Mã hàng hóa">
-              <Input placeholder="Ví dụ: DV1" maxLength={40} />
-            </Form.Item>
-            <Form.Item name="defaultUnit" label="Đơn vị tính">
-              <Input placeholder="Lần" maxLength={40} />
-            </Form.Item>
-            <Form.Item name="defaultVatRate" label="Thuế suất GTGT">
-              <Select
-                options={[
-                  { value: '10', label: '10%' },
-                  { value: '8', label: '8% (Giảm thuế GTGT)' },
-                  { value: '5', label: '5%' },
-                  { value: '0', label: '0%' },
-                  { value: '-2', label: 'Không chịu thuế GTGT' },
-                  { value: '-1', label: 'Không kê khai tính nộp' },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="defaultRevenueAccount" label="Tài khoản doanh thu mặc định">
-              <Input placeholder="511" maxLength={20} />
-            </Form.Item>
-            <Form.Item name="defaultReceivableAccount" label="Tài khoản công nợ mặc định">
-              <Input placeholder="131" maxLength={20} />
-            </Form.Item>
-            <Form.Item name="notes" label="Ghi chú">
-              <Input placeholder="Ghi chú vận hành" maxLength={300} />
-            </Form.Item>
-          </div>
-        </Form>
-      </Modal>
+        onSaved={() => void loadAll()}
+        onManageProducts={(shop) => {
+          setModalOpen(false);
+          navigate(`/admin/finance/cash/settings/products?shopId=${encodeURIComponent(shop.id)}`);
+        }}
+      />
     </div>
   );
 };

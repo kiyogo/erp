@@ -29,6 +29,7 @@ import {
   type ShopSourceRecord,
 } from '../../api/endpoints';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
+import { invalidateShopProductsCache } from './FinanceMasterSelects';
 
 const formatVnd = (n: number | undefined | null) => `${Math.round(Number(n || 0)).toLocaleString('vi-VN')} đ`;
 
@@ -292,6 +293,7 @@ export const ShopProductsPage: React.FC = () => {
         message.success(`Đã thêm sản phẩm ${payload.code} vào nguồn thu${synced > 0 ? ` và tự động khớp ${synced} giao dịch ngân hàng` : ''}.`);
       }
       setModalOpen(false);
+      invalidateShopProductsCache(selectedShopId);
       await loadProducts(selectedShopId);
       await loadShops();
     } catch (err: any) {
@@ -305,6 +307,7 @@ export const ShopProductsPage: React.FC = () => {
     if (!selectedShopId) return;
     try {
       await shopSourcesApi.deleteProduct(selectedShopId, row.id);
+      invalidateShopProductsCache(selectedShopId);
       message.success(`Đã xóa sản phẩm ${row.code}.`);
       await loadProducts(selectedShopId);
       await loadShops();
