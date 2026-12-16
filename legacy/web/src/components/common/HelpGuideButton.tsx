@@ -1,0 +1,237 @@
+import React, { useState } from 'react';
+import { QuestionCircleOutlined } from '@ant-design/icons';
+import { Button, Modal } from '../../custom-ui';
+
+export interface HelpGuideEntry {
+  title: string;
+  summary: string;
+  steps: string[];
+}
+
+export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
+  fix_cross_doc_buyer_mismatch: {
+    title: 'Sửa tên khách bị lệch',
+    summary: 'Cùng 1 lần bán hàng nhưng Đơn bán, Hóa đơn và Phiếu thu đang ghi 2 tên khác nhau.',
+    steps: [
+      'Lấy tên người chuyển tiền: dùng tên thật từ ngân hàng (ví dụ: NGUYEN HUU DUY).',
+      'Lấy tên trên Đơn bán / Hóa đơn: giữ tên đã ghi khi bán.',
+      'Ghi Bán cho người tiêu dùng: dùng cho khách lẻ không lấy tên riêng.',
+    ],
+  },
+  create_purchase_order: {
+    title: 'Bổ sung hóa đơn mua hàng',
+    summary: 'Khoản tiền đã chi ra cần có hóa đơn của người bán để tính chi phí hợp lệ.',
+    steps: [
+      'Bấm Chọn tệp để tải ảnh hoặc file PDF/XML hóa đơn mua vào.',
+      'Chọn mục đích chi (mua hàng, thiết bị hoặc chi phí vận hành).',
+      'Bấm Lưu để gắn hóa đơn vào khoản chi.',
+    ],
+  },
+  create_sales_order: {
+    title: 'Lập đơn bán hàng',
+    summary: 'Tiền khách chuyển vào cần có Đơn bán hàng trước khi xuất Hóa đơn điện tử.',
+    steps: [
+      'Chọn Nguồn thu để hệ thống tự lấy tên hàng hóa và thuế suất.',
+      'Bấm Áp dụng để tự tạo đơn bán cho các dòng đã chọn.',
+    ],
+  },
+  assign_shop_source: {
+    title: 'Chọn Nguồn thu',
+    summary: 'Nguồn thu cho biết tiền này bán từ kênh nào để tự điền đúng tên hàng khi xuất hóa đơn.',
+    steps: [
+      'Chọn 1 Nguồn thu trong danh sách (hoặc bấm dấu + để tạo mới).',
+      'Bấm Áp dụng để gắn cho toàn bộ các dòng đã chọn.',
+    ],
+  },
+  fix_cash_missing_statement: {
+    title: 'Kiểm tra phiếu ngân hàng thiếu sao kê',
+    summary: 'Phiếu thu chi này ghi là tiền ngân hàng nhưng chưa khớp giao dịch trên sao kê.',
+    steps: [
+      'Nếu thực tế thu/chi bằng tiền mặt: chọn chuyển sang Quỹ tiền mặt.',
+      'Nếu có chuyển khoản: chọn đúng dòng sao kê ngân hàng để gắn vào.',
+    ],
+  },
+  fix_einvoice_buyer_name: {
+    title: 'Sửa tên người mua trên hóa đơn',
+    summary: 'Ví điện tử (MoMo, VNPay...) chỉ là bên chuyển tiền hộ, không phải khách mua hàng.',
+    steps: [
+      'Đổi tên người mua về "Bán cho người tiêu dùng" hoặc tên công ty/người mua thật.',
+      'Bấm Lưu để cập nhật lại bản nháp hóa đơn.',
+    ],
+  },
+  tax_declaration: {
+    title: 'Khai thuế và Hạn nộp',
+    summary: 'Theo dõi các kỳ thuế GTGT, TNDN, TNCN và ngày hết hạn nộp tiền.',
+    steps: [
+      'Bấm Lập hồ sơ mới, chọn loại thuế và khoảng ngày của kỳ.',
+      'Bấm Ước tính thuế để xem số tạm tính từ hóa đơn và sổ sách.',
+      'Kiểm tra lại các mục cảnh báo màu vàng (nếu có) trước khi bấm Lưu.',
+    ],
+  },
+  general_ledger: {
+    title: 'Sổ Cái và Bút toán',
+    summary: 'Nơi gom toàn bộ thu, chi, mua, bán của công ty để lập Báo cáo tài chính.',
+    steps: [
+      'Bình thường phần mềm tự ghi Sổ Cái khi bạn lập phiếu thu chi hoặc mua bán.',
+      'Chỉ cần bấm Hạch toán chứng từ mới khi có bút toán đặc biệt.',
+      'Cân Nợ - Có nghĩa là tổng bên Nợ bằng tổng bên Có.',
+    ],
+  },
+  cash_transactions: {
+    title: 'Thu, chi tiền',
+    summary: 'Ghi lại toàn bộ tiền thu vào và chi ra ở quỹ tiền mặt và ngân hàng.',
+    steps: [
+      'Bấm Thu chi tự động để lấy giao dịch từ ngân hàng ghi nhanh hàng loạt.',
+      'Bấm Lập phiếu thu / chi khi cần ghi tay từng khoản.',
+    ],
+  },
+  bank_sync_modal: {
+    title: 'Đồng bộ sao kê ngân hàng',
+    summary: 'Lấy các giao dịch mới từ ngân hàng để tạo nhanh phiếu thu chi và đơn bán.',
+    steps: [
+      'Chọn tài khoản ngân hàng và bấm Lấy sao kê mới từ API.',
+      'Tích chọn các dòng cần ghi rồi bấm Ghi phiếu thu chi ở góc dưới.',
+      'Bấm Bộ lọc nâng cao hoặc Gán nhanh khi cần xử lý nhiều dòng cùng lúc.',
+    ],
+  },
+  sales_orders: {
+    title: 'Chứng từ bán hàng',
+    summary: 'Ghi nhận đơn bán hàng hóa hoặc dịch vụ cho khách và theo dõi tiền khách chưa trả.',
+    steps: [
+      'Bấm Lập chứng từ bán hàng, chọn khách hàng, nguồn thu và mặt hàng.',
+      'Khi khách trả tiền, bấm Thu tiền ngay trên dòng đơn để tự tạo phiếu thu.',
+    ],
+  },
+  purchasing_orders: {
+    title: 'Chứng từ mua hàng',
+    summary: 'Ghi nhận hàng hóa, dịch vụ mua vào từ nhà cung cấp và theo dõi tiền cần trả.',
+    steps: [
+      'Bấm Lập chứng từ mua hàng, chọn nhà cung cấp và nhập số tiền.',
+      'Nếu có hóa đơn VAT, chọn Có hóa đơn và nhập số hóa đơn để khấu trừ thuế.',
+    ],
+  },
+  einvoice: {
+    title: 'Hóa đơn điện tử',
+    summary: 'Quản lý hóa đơn bán ra, bản nháp và đồng bộ trạng thái cơ quan thuế.',
+    steps: [
+      'Bấm Tạo nháp từ Thu chi hoặc Xuất từ ngân hàng để lên bản nháp nhanh.',
+      'Kiểm tra tên người mua, tên hàng và thuế suất trước khi bấm Phát hành.',
+    ],
+  },
+  cash_flow: {
+    title: 'Tổng quan dòng tiền (VND)',
+    summary: 'Xem tổng tiền mặt và tiền ngân hàng hiện có, tiền vào và tiền ra theo kỳ.',
+    steps: [
+      'Số liệu tổng hợp các khoản bằng VND đã hoàn thành.',
+      'Nếu công ty có tài khoản ngoại tệ, xem mục cảnh báo ngoại tệ ở bên dưới.',
+    ],
+  },
+  costing: {
+    title: 'Tính giá thành',
+    summary: 'Tính chi phí thực tế để làm ra sản phẩm hoặc hoàn thành đơn hàng/dự án.',
+    steps: [
+      'Nhập doanh thu kế hoạch riêng với doanh thu thực hiện để tính đúng lãi lỗ.',
+      'Chạy tính giá thành cuối kỳ sau khi đã nhập đủ chi phí và xuất kho.',
+    ],
+  },
+  inventory: {
+    title: 'Kho hàng',
+    summary: 'Theo dõi số lượng tồn kho, giá trị hàng và các phiếu nhập xuất.',
+    steps: [
+      'Thêm danh mục hàng hóa trước khi nhập kho hoặc bán hàng.',
+      'Kiểm tra cảnh báo tồn thấp để đặt mua kịp thời.',
+    ],
+  },
+  bank_accounts: {
+    title: 'Tài khoản ngân hàng và Trung gian',
+    summary: 'Quản lý các tài khoản ngân hàng công ty và ví/cổng thu hộ (MoMo, VNPay...).',
+    steps: [
+      'Bấm Thêm tài khoản để khai báo số tài khoản ngân hàng hoặc ví thu hộ.',
+      'Chọn Cổng kết nối sao kê (SePay, Pay2S) nếu muốn tự lấy giao dịch về phần mềm.',
+    ],
+  },
+  payroll: {
+    title: 'Bảng lương và Chi trả',
+    summary: 'Tính lương tháng, bảo hiểm, thuế TNCN và tạo phiếu chi trả lương.',
+    steps: [
+      'Kiểm tra bảng công trước khi chốt bảng lương.',
+      'Sau khi duyệt lương, bấm ghi sổ hoặc chi trả để tự hạch toán vào tài chính.',
+    ],
+  },
+  asset_depreciation: {
+    title: 'Khấu hao tài sản cố định',
+    summary: 'Chia đều giá trị máy móc, thiết bị vào chi phí hàng tháng theo thời gian sử dụng.',
+    steps: [
+      'Kiểm tra nguyên giá và số tháng khấu hao của từng tài sản.',
+      'Bấm chạy khấu hao tháng để tự tạo bút toán chi phí vào Sổ Cái.',
+    ],
+  },
+};
+
+export interface HelpGuideButtonProps {
+  guideKey?: string;
+  title?: string;
+  summary?: string;
+  steps?: string[];
+  label?: string;
+}
+
+export const HelpGuideButton: React.FC<HelpGuideButtonProps> = ({
+  guideKey,
+  title,
+  summary,
+  steps,
+  label,
+}) => {
+  const [open, setOpen] = useState(false);
+  const preset = guideKey ? HELP_GUIDES[guideKey] : undefined;
+  const resolvedTitle = title || preset?.title || 'Hướng dẫn nhanh';
+  const resolvedSummary = summary || preset?.summary || '';
+  const resolvedSteps = steps && steps.length > 0 ? steps : (preset?.steps || []);
+
+  if (!resolvedSummary && resolvedSteps.length === 0) return null;
+
+  return (
+    <>
+      <Button
+        htmlType="button"
+        className={label ? undefined : 'ant-btn-square-icon'}
+        icon={<QuestionCircleOutlined />}
+        aria-label={`Hướng dẫn: ${resolvedTitle}`}
+        title={`Hướng dẫn: ${resolvedTitle}`}
+        onClick={(e: any) => {
+          e?.stopPropagation?.();
+          setOpen(true);
+        }}
+      >
+        {label || null}
+      </Button>
+      <Modal
+        open={open}
+        title={resolvedTitle}
+        width={520}
+        onCancel={() => setOpen(false)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => setOpen(false)}>
+              Đã hiểu
+            </Button>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13.5, color: 'var(--text-primary, #0F172A)', lineHeight: 1.55 }}>
+          {resolvedSummary && <div>{resolvedSummary}</div>}
+          {resolvedSteps.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {resolvedSteps.map((step, idx) => (
+                <div key={idx} style={{ color: 'var(--text-secondary, #334155)' }}>
+                  {`${idx + 1}. ${step}`}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
+    </>
+  );
+};

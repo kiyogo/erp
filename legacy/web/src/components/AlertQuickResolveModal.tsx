@@ -39,6 +39,7 @@ import {
 } from '../modules/finance/FinanceMasterSelects';
 import { KTable } from './KTable';
 import { DocumentLinkInspectorModal } from './DocumentLinkInspectorModal';
+import { HelpGuideButton } from './common/HelpGuideButton';
 import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from './InlineBankCashSyncModal';
 import { dataService } from '../services/dataService';
 import { emitLocalDomainInvalidation } from '../services/domainEvents';
@@ -673,15 +674,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           </div>
         )}
 
-        {hasListMode && isSharedBulk && actionQueue.length > 1 && (
-          <div style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.45 }}>
-            Áp dụng hàng loạt cho {actionQueue.length} mục đã chọn (tự động giữ nguyên ngày, số tiền và chứng từ gốc từng dòng).
-          </div>
-        )}
-
         {singleFormNote && (
-          <div style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.45 }}>
-            {singleFormNote}
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <HelpGuideButton
+              guideKey={prefill.dialogKind}
+              title={(prefill.dialogTitle || alert?.title || 'Hướng dẫn').replace(/\s*\([^)]*\)\s*$/, '').trim()}
+              summary={singleFormNote}
+            />
           </div>
         )}
 
@@ -824,8 +823,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const listPrimaryLabel = isNavOnly
     ? (prefill?.submitLabel || 'Mở danh sách')
     : selectedCount > 1
-      ? `Áp dụng cho ${selectedCount} mục đã chọn`
-      : (prefill?.submitLabel || 'Xử lý');
+      ? `Sửa ${selectedCount} mục đã chọn`
+      : (prefill?.submitLabel || 'Sửa');
 
   const baseActionTitle = displayTitle.replace(/\s*\([^)]*\)\s*$/, '').trim() || displayTitle;
   const actionDialogTitle = !isSharedBulk && actionQueue.length > 1
@@ -1023,12 +1022,6 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         ) : prefill ? (
           hasListMode ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, maxWidth: '100%' }}>
-              {(prefill.problemSummary || prefill.alert.message) && (
-                <div style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.45 }}>
-                  {prefill.problemSummary || prefill.alert.message}
-                </div>
-              )}
-
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <Button onClick={toggleSelectAllFiltered}>
@@ -1037,6 +1030,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   <span style={{ fontSize: 13, color: '#475569' }}>
                     Đã chọn {selectedCount} / {totalAffectedCount}
                   </span>
+                  <HelpGuideButton
+                    guideKey={prefill.dialogKind}
+                    title={baseActionTitle}
+                    summary={prefill.problemSummary || prefill.alert.message}
+                  />
                 </div>
                 <Input
                   prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
@@ -1122,6 +1120,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               >
                 Quay lại danh sách
               </Button>
+              {prefill && (
+                <HelpGuideButton
+                  guideKey={prefill.dialogKind}
+                  title={baseActionTitle}
+                  summary={prefill.problemSummary || prefill.alert.message}
+                />
+              )}
               {prefill?.nativeDialogRoute && (
                 <Button disabled={saving} icon={<ExportOutlined />} onClick={() => openRouteTarget(prefill.nativeDialogRoute!)}>
                   {prefill.nativeDialogLabel || 'Mở giao diện thu chi NH'}

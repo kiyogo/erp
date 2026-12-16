@@ -541,7 +541,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             ? `Chọn Nguồn thu cho chứng từ bán hàng (${totalAffectedCount})`
             : `Chọn Nguồn thu cho phiếu thu chi (${totalAffectedCount})`,
       submitLabel: 'Gắn Nguồn thu',
-      problemSummary: 'Chọn các mục cần gắn Nguồn thu rồi bấm Xử lý.',
+      problemSummary: 'Chọn mục cần gắn Nguồn thu.',
       howToResolve: '',
       actionHint: '',
       hint: '',
@@ -3024,14 +3024,14 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       fields: [
         {
           name: 'syncStrategy',
-          label: 'Cách đồng bộ tên khách hàng',
+          label: 'Tên khách cần giữ',
           type: 'select',
           required: true,
           span: 2,
           options: [
-            { value: 'prefer_real_name', label: 'Giữ tên khách hàng thật (chỉ thay tên chung chung hoặc ví trung gian)' },
-            { value: 'from_einvoice_or_consumer', label: 'Theo tên trên Hóa đơn / Đơn bán' },
-            { value: 'force_consumer', label: 'Đổi về "Bán cho người tiêu dùng"' },
+            { value: 'prefer_real_name', label: 'Lấy tên người chuyển tiền' },
+            { value: 'from_einvoice_or_consumer', label: 'Lấy tên trên Đơn bán / Hóa đơn' },
+            { value: 'force_consumer', label: 'Ghi Bán cho người tiêu dùng' },
           ],
         },
       ],
