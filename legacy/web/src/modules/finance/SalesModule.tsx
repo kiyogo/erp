@@ -42,6 +42,7 @@ import {
   financePaymentAccountsApi,
   generalLedgerApi,
   inventoryApi,
+  taxHubApi,
   type CrmContact,
   type CrmPromotion,
   type FinanceDocument,
@@ -125,6 +126,8 @@ const SalesDocumentsModule: React.FC = () => {
   const [creditLimitsOpen, setCreditLimitsOpen] = useState(false);
   const [quoteOptionsTarget, setQuoteOptionsTarget] = useState<FinanceDocument | null>(null);
   const [creditCheckAlert, setCreditCheckAlert] = useState<any | null>(null);
+  const [selectedShopId, setSelectedShopId] = useState('');
+  const [creatingEInvoiceDocId, setCreatingEInvoiceDocId] = useState('');
 
   useEffect(() => {
     if (!modalOpen || !selectedCustomerId) {
@@ -289,6 +292,10 @@ const SalesDocumentsModule: React.FC = () => {
       message.error(linesProblem);
       return;
     }
+    if (!editingDoc && includeEInvoiceDraft && (values.subtype || 'Đơn bán hàng') !== 'Báo giá' && !values.shopId) {
+      message.error('Vui lòng chọn Nguồn thu trước khi lập kèm Hóa đơn điện tử.');
+      return;
+    }
     if (!editingDoc && paymentMode === 'immediate' && !paymentAccountId) {
       message.error('Chọn tài khoản tiền mặt hoặc ngân hàng để thu tiền ngay.');
       return;
@@ -382,29 +389,35 @@ const SalesDocumentsModule: React.FC = () => {
       }
 
       if (createdDoc && includeEInvoiceDraft && createdDoc.subtype !== 'Báo giá') {
-        const netSubtotal = Math.max(0, Math.round(createdDoc.amount - (createdDoc.vatAmount || 0)));
         try {
-          await collectionsApi.create('finance_einvoices', {
-            invoiceNumber: `NHAP-${createdDoc.code}`,
-            templateCode: '1',
-            symbol: 'C26T',
-            buyerName: values.partnerName,
-            buyerType: values.taxCode ? 'Tổ chức' : 'Cá nhân',
-            buyerTaxCode: values.taxCode || '',
-            issueDate: docDate,
-            totalAmount: netSubtotal,
-            vatRate: context.vatRate,
-            vatAmount: createdDoc.vatAmount || 0,
-            finalAmount: createdDoc.amount,
-            status: 'Hóa đơn nháp',
-            sourceDocumentId: createdDoc.key,
-            sourceDocumentCode: createdDoc.code,
-            ...(createdDoc.shopId || values.shopId ? { shopId: createdDoc.shopId || values.shopId } : {}),
-            paymentMethod: paymentMode === 'immediate' ? (paymentChannel === 'cash' ? 'Tiền mặt' : 'Chuyển khoản') : 'Chuyển khoản',
-            note: `Lập kèm từ ${createdDoc.code}`,
-            items: lines.length
-              ? lines.map((l) => ({ name: l.name, unit: l.unit || 'Lần', quantity: Number(l.quantity) || 1, unitPrice: Number(l.unitPrice) || 0 }))
-              : [{ name: values.description || createdDoc.subtype, unit: 'Lần', quantity: 1, unitPrice: Math.round(Number(values.subTotal) || 0) }],
+          await taxHubApi.createEInvoiceFromSalesDoc({
+            salesDocId: createdDoc.key,
+            shopId: createdDoc.shopId || values.shopId || undefined,
+            vatRate: Number(context.vatRate),
+            itemName: lines.length === 0 ? (values.description || createdDoc.description || undefined) : undefined,
+            items: lines.length > 0
+              ? lines.map((l) => {
+                const inv = l.itemKey ? inventoryItems.find((i) => i.key === l.itemKey) : undefined;
+                const qty = Number(l.quantity) || 1;
+                const unitPrice = Number(l.unitPrice) || 0;
+                const netLineAmt = Math.max(0, Math.round(qty * unitPrice) - (Number(l.discount) || 0));
+                return {
+                  item_code: inv?.sku || '',
+                  item_name: l.name,
+                  unit: l.unit || 'Lần',
+                  quantity: qty,
+                  unit_price: unitPrice,
+                  amount: netLineAmt,
+                  tax_rate: Number(context.vatRate),
+                };
+              })
+              : undefined,
+            buyer: {
+              name: values.partnerName,
+              taxCode: values.taxCode || '',
+              type: values.taxCode ? 'organization' : 'individual',
+            },
+            issueNow: false,
           });
           completedSteps.push('Hóa đơn điện tử nháp');
         } catch (err: any) {
@@ -438,12 +451,47 @@ const SalesDocumentsModule: React.FC = () => {
       setIncludeStockOut(false);
       setIncludeEInvoiceDraft(false);
       setAutoPostLedger(false);
+      setSelectedShopId('');
       form.resetFields();
       await loadData();
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể lưu chứng từ bán hàng.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCreateOrIssueEInvoice = async (record: FinanceDocument, issueNow: boolean) => {
+    if (record.subtype === 'Báo giá' || isAdjustment(record) || record.status === 'Đã hủy') return;
+    if (!record.shopId) {
+      message.error(`Chứng từ ${record.code} chưa chọn Nguồn thu. Vui lòng gắn Nguồn thu trước khi lập hoặc xuất Hóa đơn điện tử.`);
+      return;
+    }
+    setCreatingEInvoiceDocId(record.key);
+    try {
+      if (record.einvoiceId && record.einvoiceSource === 'tax_hub' && issueNow) {
+        await taxHubApi.issueEInvoice(record.einvoiceId, {});
+      } else {
+        await taxHubApi.createEInvoiceFromSalesDoc({
+          salesDocId: record.key,
+          shopId: record.shopId,
+          vatRate: record.vatRate,
+          itemName: !record.lines?.length ? (record.description || undefined) : undefined,
+          issueNow,
+        });
+      }
+      message.success(issueNow ? `Đã gửi phát hành Hóa đơn ĐT cho ${record.code}.` : `Đã tạo bản nháp Hóa đơn ĐT từ ${record.code}.`);
+      await loadData();
+    } catch (error: any) {
+      const errData = error?.response?.data || {};
+      if (errData.requiresConfirmation && !errData.cannotBypass) {
+        message.warning(errData.message || `Hóa đơn từ ${record.code} cần xác nhận thêm thông tin tại mục Hóa đơn điện tử.`);
+      } else {
+        message.error(errData.message || `Không thể ${issueNow ? 'phát hành' : 'lập nháp'} Hóa đơn ĐT từ ${record.code}.`);
+      }
+      await loadData();
+    } finally {
+      setCreatingEInvoiceDocId('');
     }
   };
 
@@ -544,6 +592,59 @@ const SalesDocumentsModule: React.FC = () => {
     documentPaymentColumn((record) => setPayTarget(record)),
     ledgerPostingColumn('documents', ledgerPosted, (key, title) => setLedgerTarget({ kind: 'documents', key, title }), (record) => record.code),
     {
+      title: 'Hóa đơn ĐT',
+      key: 'einvoiceStatus',
+      width: 220,
+      render: (_: unknown, record: FinanceDocument) => {
+        if (record.subtype === 'Báo giá' || isAdjustment(record) || record.status === 'Đã hủy') {
+          return <span style={{ color: 'var(--text-muted, #94A3B8)' }}>-</span>;
+        }
+        const st = String(record.einvoiceStatus || '').toLowerCase();
+        const isIssued = st === 'issued' || st === 'adjusted';
+        const isProcessing = st === 'processing';
+        const hasShop = Boolean(String(record.shopId || '').trim());
+        const locked = record.status === 'Đã hủy' || record.paidAmount > 0 || isLedgerPosted(ledgerPosted, 'documents', record.key);
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+            {isIssued ? (
+              <Tag color="success">{`Đã xuất ${record.einvoiceNumber || record.einvoiceReferenceCode || ''}`.trim()}</Tag>
+            ) : isProcessing ? (
+              <Tag color="processing">{`Đang xử lý ${record.einvoiceReferenceCode || ''}`.trim()}</Tag>
+            ) : record.einvoiceId ? (
+              <Tag color={st === 'failed' ? 'error' : 'warning'}>{`${st === 'failed' ? 'Lỗi' : 'Nháp'} ${record.einvoiceReferenceCode || ''}`.trim()}</Tag>
+            ) : !hasShop ? (
+              <Tag color="warning">Chưa có Nguồn thu</Tag>
+            ) : (
+              <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chưa lập HĐĐT</span>
+            )}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {isIssued ? (
+                <Button onClick={() => navigate('/admin/finance/e-invoice/list')}>Xem HĐĐT</Button>
+              ) : !hasShop ? (
+                !locked ? <Button onClick={() => openEditModal(record)}>Gắn Nguồn thu</Button> : null
+              ) : record.einvoiceId && record.einvoiceSource === 'tax_hub' ? (
+                <Button
+                  type="primary"
+                  loading={creatingEInvoiceDocId === record.key}
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => void handleCreateOrIssueEInvoice(record, true)}
+                >
+                  Xuất HĐĐT
+                </Button>
+              ) : !record.einvoiceId ? (
+                <Button
+                  loading={creatingEInvoiceDocId === record.key}
+                  onClick={() => void handleCreateOrIssueEInvoice(record, false)}
+                >
+                  Lập HĐĐT
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
       title: 'Thao tác',
       key: 'actions',
       width: 140,
@@ -600,6 +701,7 @@ const SalesDocumentsModule: React.FC = () => {
     setIncludeStockOut(false);
     setIncludeEInvoiceDraft(false);
     setAutoPostLedger(false);
+    setSelectedShopId(record.shopId || '');
     form.setFieldsValue({
       subtype: record.subtype,
       partnerName: record.partnerName,
@@ -632,6 +734,7 @@ const SalesDocumentsModule: React.FC = () => {
     setIncludeStockOut(false);
     setIncludeEInvoiceDraft(false);
     setAutoPostLedger(false);
+    setSelectedShopId('');
     setDocumentDate(currentBusinessDate());
     form.setFieldsValue({
       subtype: defaultSubtype || (isQuotes ? 'Báo giá' : 'Đơn bán hàng'),
@@ -909,8 +1012,30 @@ const SalesDocumentsModule: React.FC = () => {
             <Form.Item name="salespersonId" label="Nhân viên bán hàng">
               <EmployeeSelect valueKey="id" allowClear placeholder="Chọn nhân viên phụ trách chứng từ" />
             </Form.Item>
-            <Form.Item name="shopId" label="Nguồn thu">
-              <ShopSourceSelect allowClear placeholder="Chọn nguồn thu cho chứng từ" />
+            <Form.Item
+              name="shopId"
+              label="Nguồn thu"
+              rules={includeEInvoiceDraft ? [{ required: true, message: 'Chọn Nguồn thu để lập Hóa đơn điện tử' }] : undefined}
+            >
+              <ShopSourceSelect
+                allowClear
+                placeholder="Chọn nguồn thu cho chứng từ"
+                onChange={(sid, shop) => {
+                  setSelectedShopId(sid || '');
+                  if (shop) {
+                    const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
+                    if (!lines.length && Number.isFinite(nextVat)) {
+                      setVatRate(nextVat);
+                      form.setFieldsValue({ vatRate: nextVat });
+                      setPromotionPreview(null);
+                    }
+                    const curDesc = String(form.getFieldValue('description') || '').trim();
+                    if (!curDesc && shop.defaultItemName) {
+                      form.setFieldsValue({ description: shop.defaultItemName });
+                    }
+                  }
+                }}
+              />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -988,10 +1113,14 @@ const SalesDocumentsModule: React.FC = () => {
           )}
           {includeEInvoiceDraft && (
             <Alert
-              type="info"
+              type={selectedShopId ? 'info' : 'warning'}
               showIcon
               style={{ marginBottom: 14 }}
-              message="Hóa đơn điện tử tạo kèm sẽ lưu thành bản Nháp nội bộ chưa ký số. Vào mục Hóa đơn điện tử để kiểm tra và phát hành mã CQT."
+              message={
+                selectedShopId
+                  ? 'Hóa đơn điện tử tạo kèm sẽ lưu thành bản nháp trong mục Hóa đơn điện tử theo đúng Nguồn thu và dữ liệu chứng từ đã chọn.'
+                  : 'Cần chọn Nguồn thu ở trên mới có thể lập kèm Hóa đơn điện tử cho chứng từ bán hàng này.'
+              }
             />
           )}
           <Form.Item name="status" label="Trạng thái" initialValue="Đang triển khai">

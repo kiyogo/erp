@@ -22,7 +22,8 @@ import {
   message,
 } from '../../custom-ui';
 import api from '../../api/axios';
-import { taxHubApi, type TaxHubEInvoice } from '../../api/endpoints';
+import { ShopSourceSelect } from './FinanceMasterSelects';
+import { shopSourcesApi, taxHubApi, type ShopSourceRecord, type TaxHubEInvoice } from '../../api/endpoints';
 
 async function openStoredEInvoiceFile(invoiceId: string, format: 'pdf' | 'xml') {
   try {
@@ -286,6 +287,8 @@ export const SyncedEInvoiceQueue: React.FC<{
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'voided_draft' | 'processing' | 'issued' | 'adjusted_replaced' | 'failed'>(initialStatusFilter);
   const [appFilter, setAppFilter] = useState<string>('all');
+  const [shopFilter, setShopFilter] = useState<string>('all');
+  const [shopSources, setShopSources] = useState<ShopSourceRecord[]>([]);
   const [availableAppCodes, setAvailableAppCodes] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -313,21 +316,27 @@ export const SyncedEInvoiceQueue: React.FC<{
     targetStatus = statusFilter,
     targetSearch = searchQuery,
     targetApp = appFilter,
+    targetShop = shopFilter,
   ) => {
     setLoading(true);
     try {
-      const { data } = await api.get('/tax-hub/einvoices/unified', {
-        params: {
-          source: 'synced',
-          draftsOnly: draftsOnly ? '1' : undefined,
-          status: targetStatus !== 'all' ? targetStatus : undefined,
-          appCode: targetApp && targetApp !== 'all' ? targetApp : undefined,
-          search: targetSearch.trim() || undefined,
-          page: targetPage,
-          pageSize: targetPageSize,
-        },
-      });
+      const [{ data }, shopsRes] = await Promise.all([
+        api.get('/tax-hub/einvoices/unified', {
+          params: {
+            source: 'synced',
+            draftsOnly: draftsOnly ? '1' : undefined,
+            status: targetStatus !== 'all' ? targetStatus : undefined,
+            appCode: targetApp && targetApp !== 'all' ? targetApp : undefined,
+            shopId: targetShop && targetShop !== 'all' ? targetShop : undefined,
+            search: targetSearch.trim() || undefined,
+            page: targetPage,
+            pageSize: targetPageSize,
+          },
+        }),
+        shopSourcesApi.list({ status: 'active' }).catch(() => ({ data: { shops: [] } })),
+      ]);
       setRows(Array.isArray(data?.data) ? data.data : []);
+      setShopSources(Array.isArray(shopsRes?.data?.shops) ? shopsRes.data.shops : []);
       if (Array.isArray(data?.availableAppCodes)) {
         setAvailableAppCodes(data.availableAppCodes.filter((c: string) => c && c !== 'ERP'));
       }
@@ -342,8 +351,8 @@ export const SyncedEInvoiceQueue: React.FC<{
   };
 
   useEffect(() => {
-    void load(page, pageSize, statusFilter, searchQuery, appFilter);
-  }, [draftsOnly, page, pageSize, statusFilter, appFilter]);
+    void load(page, pageSize, statusFilter, searchQuery, appFilter, shopFilter);
+  }, [draftsOnly, page, pageSize, statusFilter, appFilter, shopFilter]);
 
   const counts = useMemo(() => ({
     total: draftsOnly
@@ -382,6 +391,15 @@ export const SyncedEInvoiceQueue: React.FC<{
       checkRes = data;
     } catch {
       checkRes = null;
+    }
+    if ((checkRes?.blockingCount || 0) > 0) {
+      Modal.error({
+        title: `Không thể phát hành (${checkRes.blockingCount}/${checkRes.totalCandidates} hóa đơn chưa đủ điều kiện Nguồn thu / chứng từ nguồn)`,
+        content: Array.isArray(checkRes?.blockingReasons) && checkRes.blockingReasons.length > 0
+          ? checkRes.blockingReasons.join(' ')
+          : 'Bắt buộc gắn Nguồn thu đang hoạt động và chứng từ nguồn hợp lệ trước khi phát hành.',
+      });
+      return;
     }
     if ((checkRes?.intermediaryBuyerCount || 0) > 0 || (checkRes?.genericItemCount || 0) > 0 || (checkRes?.nonDefaultBuyerCount || 0) > 0) {
       const hasIntermediary = (checkRes?.intermediaryBuyerCount || 0) > 0;
@@ -464,6 +482,12 @@ export const SyncedEInvoiceQueue: React.FC<{
 
   const runAction = async (row: TaxHubEInvoice, action: 'issue' | 'sync') => {
     if (action === 'issue') {
+      if (!row.hasShopSource || row.shopActive === false || !row.readyToIssue) {
+        message.error(!row.hasShopSource || row.shopActive === false
+          ? `Hóa đơn ${row.referenceCode} chưa có Nguồn thu đang hoạt động. Bấm Sửa để chọn Nguồn thu trước khi phát hành.`
+          : `Hóa đơn ${row.referenceCode} chưa đủ chứng từ nguồn hợp lệ (Sao kê -> Phiếu Thu hoặc Chứng từ bán hàng) để phát hành.`);
+        return;
+      }
       const first: any = Array.isArray(row.items) && row.items.length > 0 ? row.items[0] : {};
       const itemName = String(first.item_name || first.name || '').trim();
       const isGeneric = ['dịch vụ công nghệ thông tin', 'hàng hóa, dịch vụ', 'dịch vụ số', 'nạp số dư dịch vụ trả trước', 'wallet_topup', ''].includes(itemName.toLowerCase());
@@ -504,6 +528,7 @@ export const SyncedEInvoiceQueue: React.FC<{
     const firstItem: any = Array.isArray(row.items) && row.items.length > 0 ? row.items[0] : {};
     editDraftForm.resetFields();
     editDraftForm.setFieldsValue({
+      shopId: row.shopId || undefined,
       buyerType: row.buyer?.type === 'organization' ? 'organization' : 'individual',
       buyerName: row.buyer?.name || 'Bán cho người tiêu dùng',
       buyerTaxCode: row.buyer?.taxCode || '',
@@ -525,6 +550,7 @@ export const SyncedEInvoiceQueue: React.FC<{
     setSubmitting(true);
     try {
       await taxHubApi.updateSyncedEInvoice(editingDraft.id, {
+        shopId: String(values.shopId || '').trim() || undefined,
         buyer: {
           type: values.buyerType === 'organization' ? 'organization' : 'individual',
           name: String(values.buyerName || 'Bán cho người tiêu dùng').trim(),
@@ -612,6 +638,17 @@ export const SyncedEInvoiceQueue: React.FC<{
               ...availableAppCodes.map((code) => ({ value: code, label: code })),
             ]}
           />
+          <Select
+            aria-label="Lọc theo Nguồn thu"
+            value={shopFilter}
+            style={{ width: 195 }}
+            onChange={(v: string) => { setShopFilter(v); setPage(1); setSelectedRowKeys([]); }}
+            options={[
+              { value: 'all', label: 'Tất cả Nguồn thu' },
+              { value: '__none__', label: 'Chưa có Nguồn thu' },
+              ...shopSources.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}` })),
+            ]}
+          />
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
             value={searchQuery}
@@ -687,6 +724,20 @@ export const SyncedEInvoiceQueue: React.FC<{
                   <div style={{ color: 'var(--text-primary, #0F172A)' }}>{code}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{r.appCode || 'API'}</div>
                 </div>
+              ),
+            },
+            {
+              title: 'Nguồn thu',
+              key: 'shopSource',
+              width: 170,
+              render: (_: unknown, r: TaxHubEInvoice) => (
+                r.hasShopSource && (r.shopCode || r.shopName) ? (
+                  <Tag color={r.shopActive === false ? 'error' : 'cyan'}>
+                    {`${r.shopCode ? `${r.shopCode}${r.shopName ? ` - ${r.shopName}` : ''}` : r.shopName}${r.shopActive === false ? ' (Ngừng)' : ''}`}
+                  </Tag>
+                ) : (
+                  <Tag color="error">Chưa có Nguồn thu</Tag>
+                )
               ),
             },
             {
@@ -794,7 +845,14 @@ export const SyncedEInvoiceQueue: React.FC<{
                       <Button icon={<EditOutlined />} disabled={submitting} onClick={() => openEditSyncedDraft(r)}>
                         Sửa
                       </Button>
-                      <Button type="primary" style={PRIMARY_BTN} icon={<SendOutlined />} disabled={submitting} onClick={() => void runAction(r, 'issue')}>
+                      <Button
+                        type="primary"
+                        style={!r.hasShopSource || r.shopActive === false || !r.readyToIssue ? undefined : PRIMARY_BTN}
+                        icon={<SendOutlined />}
+                        disabled={submitting || !r.hasShopSource || r.shopActive === false || !r.readyToIssue}
+                        title={!r.hasShopSource || r.shopActive === false ? 'Bắt buộc chọn Nguồn thu đang hoạt động trước khi phát hành.' : (!r.readyToIssue ? 'Cần có Chứng từ bán hàng hoặc Sao kê -> Phiếu Thu hoàn thành trước khi phát hành.' : 'Phát hành hóa đơn')}
+                        onClick={() => void runAction(r, 'issue')}
+                      >
                         Phát hành
                       </Button>
                     </>
@@ -866,6 +924,22 @@ export const SyncedEInvoiceQueue: React.FC<{
         width={760}
       >
         <Form form={editDraftForm} layout="vertical" onFinish={submitEditSyncedDraft} style={{ marginTop: 14 }}>
+          <Form.Item name="shopId" label="Nguồn thu" rules={[{ required: true, message: 'Vui lòng chọn Nguồn thu cho hóa đơn' }]} style={{ marginBottom: 14 }}>
+            <ShopSourceSelect
+              allowClear
+              placeholder="Chọn nguồn thu"
+              onChange={(_sid, shop) => {
+                if (shop) {
+                  editDraftForm.setFieldsValue({
+                    ...(shop.defaultItemName ? { itemName: shop.defaultItemName } : {}),
+                    ...(shop.defaultItemCode ? { itemCode: shop.defaultItemCode } : {}),
+                    ...(shop.defaultUnit ? { unit: shop.defaultUnit } : {}),
+                    ...(shop.defaultVatRate !== undefined && shop.defaultVatRate !== null ? { vatRate: String(shop.defaultVatRate) } : {}),
+                  });
+                }
+              }}
+            />
+          </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 14 }}>
             <Form.Item name="buyerType" label="Đối tượng mua" style={{ marginBottom: 0 }}>
               <Select options={[{ value: 'individual', label: 'Cá nhân / Người tiêu dùng' }, { value: 'organization', label: 'Doanh nghiệp / Tổ chức' }]} />

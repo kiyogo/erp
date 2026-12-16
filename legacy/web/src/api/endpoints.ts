@@ -669,6 +669,13 @@ export type FinanceDocument = {
   shopId?: string;
   shopCode?: string;
   shopName?: string;
+  einvoiceId?: string;
+  einvoiceReferenceCode?: string;
+  einvoiceNumber?: string;
+  einvoiceSeries?: string;
+  einvoiceStatus?: string;
+  einvoiceCqtCode?: string;
+  einvoiceSource?: string;
   createdAt: string;
   updatedAt: string;
   customerId?: string;
@@ -2365,6 +2372,17 @@ export interface TaxHubEInvoice {
   eventId: string;
   bankTxId?: string;
   cashTransactionId?: string;
+  companyId?: string;
+  shopId?: string;
+  shopCode?: string;
+  shopName?: string;
+  hasShopSource?: boolean;
+  shopActive?: boolean;
+  salesDocId?: string;
+  salesDocCode?: string;
+  hasBankAndCash?: boolean;
+  hasValidSalesDoc?: boolean;
+  hasValidSourceDoc?: boolean;
   appCode: string;
   externalId: string;
   referenceCode: string;
@@ -2566,6 +2584,16 @@ export interface TaxHubEInvoiceBankCandidate {
   invoiceNumber: string;
   invoiceStatus: string;
   cqtCode: string;
+  shopId?: string;
+  shopCode?: string;
+  shopName?: string;
+  shopActive?: boolean;
+  shopDefaultItemName?: string;
+  shopDefaultItemCode?: string;
+  shopDefaultUnit?: string;
+  shopDefaultVatRate?: number;
+  shopDefaultProductId?: string;
+  shopProducts?: Array<{ id: string; code: string; name: string; unit: string; unitPrice: number; vatRate: number; isDefault: boolean }>;
 }
 
 export interface TaxHubEInvoiceSyncSchedule {
@@ -2596,6 +2624,13 @@ export interface TaxHubEInvoiceItemSuggestion {
 
 export interface TaxHubPreIssueCheckResponse {
   totalCandidates: number;
+  blockingCount?: number;
+  canIssue?: boolean;
+  missingShopSourceCount?: number;
+  missingSourceDocCount?: number;
+  emptyItemNameCount?: number;
+  amountMismatchCount?: number;
+  blockingReasons?: string[];
   genericItemCount: number;
   vatMismatchCount: number;
   intermediaryBuyerCount?: number;
@@ -2612,6 +2647,9 @@ export interface TaxHubPreIssueCheckResponse {
     issuedDate: string;
     totalAmount: number;
     buyerName: string;
+    hasShopSource?: boolean;
+    hasValidSourceDoc?: boolean;
+    blockingReason?: string;
     hasIntermediaryBuyer?: boolean;
     intermediaryProvider?: string;
     hasNonDefaultBuyerName?: boolean;
@@ -2708,7 +2746,7 @@ export const taxHubApi = {
     syncGatewayFirst?: boolean;
     autoPostCashTransactions?: boolean;
   }) =>
-    api.post<{ postedCount: number; skippedCount: number; results: any[]; gatewaySync?: any }>('/tax-hub/bank-transactions/post-to-cash', payload, { timeout: 120000 }),
+    api.post<{ postedCount: number; skippedCount: number; draftEInvoiceCreatedCount?: number; draftSkippedMissingShopCount?: number; results: any[]; gatewaySync?: any }>('/tax-hub/bank-transactions/post-to-cash', payload, { timeout: 120000 }),
   importBankStatement: (payload: {
     bankAccountId: string;
     fileName?: string;
@@ -2770,20 +2808,24 @@ export const taxHubApi = {
   importSePayEInvoicesFile: (payload: { items?: any[]; rows?: any[]; csvText?: string }) =>
     api.post<{ totalInvoices: number; importedCount: number; createdCount: number; updatedCount: number; skippedCount: number; linkedParentCount: number; linkedBankCount: number; linkedCashCount: number; issuedWithoutCashCount: number }>('/tax-hub/einvoices/import-sepay-file', payload, { timeout: 180000 }),
   listEInvoiceBankCandidates: (params?: { bankAccountId?: string; onlySyncedToCash?: string | boolean; onlyUninvoiced?: string | boolean; search?: string; page?: number; pageSize?: number }) =>
-    api.get<{ data: TaxHubEInvoiceBankCandidate[]; bankAccounts: Array<{ id: string; bankName: string; accountNumber: string; displayName: string; provider: string }>; pagination: { page: number; pageSize: number; total: number; totalPages: number } }>('/tax-hub/einvoices/bank-candidates', { params }),
+    api.get<{ data: TaxHubEInvoiceBankCandidate[]; bankAccounts: Array<{ id: string; bankName: string; accountNumber: string; displayName: string; provider: string }>; shopSources?: ShopSourceRecord[]; pagination: { page: number; pageSize: number; total: number; totalPages: number } }>('/tax-hub/einvoices/bank-candidates', { params }),
   syncDraftsFromCash: (payload?: { dateFrom?: string; dateTo?: string }) =>
     api.post<{
       totalScanned: number;
       createdCount: number;
       relinkedIssuedCount: number;
       skippedNonRevenueCount: number;
+      skippedMissingShopCount?: number;
       skippedExistingCount: number;
       skippedNoBankTxCount: number;
     }>('/tax-hub/einvoices/sync-drafts-from-cash', payload || {}, { timeout: 60000 }),
   createEInvoiceFromBank: (payload: {
     bankTxId: string;
+    shopId?: string;
+    productId?: string;
     buyer?: Record<string, unknown>;
     items?: Array<Record<string, unknown>>;
+    itemCode?: string;
     itemName?: string;
     unit?: string;
     vatRate?: number;
@@ -2794,6 +2836,22 @@ export const taxHubApi = {
     confirmWarnings?: boolean;
   }) =>
     api.post<{ invoice: TaxHubEInvoice; providerResponse?: any }>('/tax-hub/einvoices/create-from-bank', payload, { timeout: 60000 }),
+  createEInvoiceFromSalesDoc: (payload: {
+    salesDocId: string;
+    shopId?: string;
+    productId?: string;
+    buyer?: Record<string, unknown>;
+    items?: Array<Record<string, unknown>>;
+    itemCode?: string;
+    itemName?: string;
+    unit?: string;
+    vatRate?: number;
+    templateCode?: string;
+    invoiceSeries?: string;
+    issueNow?: boolean;
+    confirmWarnings?: boolean;
+  }) =>
+    api.post<{ invoice: TaxHubEInvoice; providerResponse?: any }>('/tax-hub/einvoices/create-from-sales-doc', payload, { timeout: 60000 }),
   preIssueCheckEInvoices: (payload: { ids?: string[]; appCode?: string; limit?: number }) =>
     api.post<TaxHubPreIssueCheckResponse>('/tax-hub/einvoices/pre-issue-check', payload, { timeout: 60000 }),
   issueEInvoice: (id: string, payload?: Record<string, unknown>) =>
@@ -2815,6 +2873,9 @@ export const taxHubApi = {
   updateSyncedEInvoice: (
     id: string,
     payload: {
+      shopId?: string;
+      productId?: string;
+      applyShopDefaults?: boolean;
       buyer?: Record<string, unknown>;
       items?: Array<Record<string, unknown>>;
       itemCode?: string;

@@ -2463,17 +2463,26 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               key: 'shopId',
               width: 215,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
-                <ShopSourceSelect
-                  value={row.shopId || undefined}
-                  allowClear
-                  placeholder="Chọn nguồn thu"
-                  onChange={(sid, shop) => updateBatchPreviewRow(row.bankTxId, {
-                    shopId: sid || '',
-                    shopCode: shop?.code || '',
-                    shopName: shop?.name || '',
-                  })}
-                  style={{ width: '100%' }}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <ShopSourceSelect
+                    value={row.shopId || undefined}
+                    allowClear
+                    placeholder="Chọn nguồn thu"
+                    onChange={(sid, shop) => updateBatchPreviewRow(row.bankTxId, {
+                      shopId: sid || '',
+                      shopCode: shop?.code || '',
+                      shopName: shop?.name || '',
+                    })}
+                    style={{ width: '100%' }}
+                  />
+                  {row.voucherType === 'Thu' && !row.invoiceNumber && (
+                    row.shopId ? (
+                      <span style={{ fontSize: 11.5, color: '#0F766E' }}>Có Nguồn thu - tạo nháp HĐĐT khi ghi thu</span>
+                    ) : (
+                      <Tag color="warning">Chưa chọn Nguồn thu - chưa lập nháp HĐĐT</Tag>
+                    )
+                  )}
+                </div>
               ),
             },
             {

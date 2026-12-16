@@ -30,7 +30,8 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented, Checkbox } from '../../custom-ui';
 import api from '../../api/axios';
 import { ContactSelect } from '../crm/ContactSelect';
-import { collectionsApi, crmContactsApi, taxHubApi, type CrmContact, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate, type TaxHubEInvoiceSyncSchedule, type TaxHubEInvoiceItemSuggestion, type TaxHubPreIssueCheckResponse } from '../../api/endpoints';
+import { ShopSourceSelect } from './FinanceMasterSelects';
+import { collectionsApi, crmContactsApi, shopSourcesApi, taxHubApi, type CrmContact, type ShopSourceRecord, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate, type TaxHubEInvoiceSyncSchedule, type TaxHubEInvoiceItemSuggestion, type TaxHubPreIssueCheckResponse } from '../../api/endpoints';
 import { parseSePayExportFile, type ParsedSePayImportSummary } from './eInvoiceSepayImport';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -288,7 +289,11 @@ export const EInvoiceModule: React.FC = () => {
     return currentPath === '/finance/e-invoice/drafts' ? 'draft' : (qStatus || 'all');
   });
   const [appFilter, setAppFilter] = useState<string>('all');
+  const [shopFilter, setShopFilter] = useState<string>('all');
+  const [shopSources, setShopSources] = useState<ShopSourceRecord[]>([]);
   const [availableAppCodes, setAvailableAppCodes] = useState<string[]>([]);
+  const [editingSyncedShopId, setEditingSyncedShopId] = useState<string>('');
+  const [bankSelectedShopId, setBankSelectedShopId] = useState<string>('');
   const [selectedUnifiedKeys, setSelectedUnifiedKeys] = useState<Array<string | number>>([]);
   const [sepayCfg, setSepayCfg] = useState<any>({});
   const [listSourceFilter, setListSourceFilter] = useState<'all' | 'synced' | 'internal'>('all');
@@ -384,16 +389,17 @@ export const EInvoiceModule: React.FC = () => {
   const [invoiceLines, setInvoiceLines] = useState<EInvoiceLineDraft[]>(() => [blankInvoiceLine()]);
   const [searchText, setSearchText] = useState('');
 
-  const loadSyncedData = async (opts?: { page?: number; pageSize?: number; source?: string; legalStatus?: string; appCode?: string; search?: string }) => {
+  const loadSyncedData = async (opts?: { page?: number; pageSize?: number; source?: string; legalStatus?: string; appCode?: string; shopId?: string; search?: string }) => {
     const targetPage = opts?.page ?? unifiedPage;
     const targetPageSize = opts?.pageSize ?? unifiedPageSize;
     const targetSource = opts?.source ?? listSourceFilter;
     const targetLegalStatus = opts?.legalStatus ?? legalStatusFilter;
     const targetAppCode = opts?.appCode ?? appFilter;
+    const targetShopId = opts?.shopId ?? shopFilter;
     const targetSearch = opts?.search ?? searchText;
     setUnifiedLoading(true);
     try {
-      const [invRes, cfgRes] = await Promise.all([
+      const [invRes, cfgRes, shopsRes] = await Promise.all([
         api.get('/tax-hub/einvoices/unified', {
           params: {
             page: targetPage,
@@ -401,12 +407,15 @@ export const EInvoiceModule: React.FC = () => {
             source: targetSource !== 'all' ? targetSource : undefined,
             legalStatus: targetLegalStatus !== 'all' ? targetLegalStatus : undefined,
             appCode: targetAppCode && targetAppCode !== 'all' ? targetAppCode : undefined,
+            shopId: targetShopId && targetShopId !== 'all' ? targetShopId : undefined,
             search: targetSearch.trim() || undefined,
           },
         }),
         taxHubApi.getSePayConfig().catch(() => ({ data: { config: {} } })),
+        shopSourcesApi.list({ status: 'active' }).catch(() => ({ data: { shops: [] } })),
       ]);
       setUnifiedInvoices(Array.isArray(invRes.data?.data) ? invRes.data.data : []);
+      setShopSources(Array.isArray(shopsRes?.data?.shops) ? shopsRes.data.shops : []);
       if (Array.isArray(invRes.data?.availableAppCodes)) {
         setAvailableAppCodes(invRes.data.availableAppCodes);
       }
@@ -452,8 +461,8 @@ export const EInvoiceModule: React.FC = () => {
 
   useEffect(() => {
     setSelectedUnifiedKeys([]);
-    void loadSyncedData({ page: unifiedPage, pageSize: unifiedPageSize, source: listSourceFilter, legalStatus: legalStatusFilter, appCode: appFilter, search: searchText });
-  }, [unifiedPage, unifiedPageSize, listSourceFilter, legalStatusFilter, appFilter]);
+    void loadSyncedData({ page: unifiedPage, pageSize: unifiedPageSize, source: listSourceFilter, legalStatus: legalStatusFilter, appCode: appFilter, shopId: shopFilter, search: searchText });
+  }, [unifiedPage, unifiedPageSize, listSourceFilter, legalStatusFilter, appFilter, shopFilter]);
 
   useDomainEventInvalidation(['einvoices', 'cash', 'bank', 'ledger'], () => {
     void loadSyncedData();
@@ -708,6 +717,7 @@ export const EInvoiceModule: React.FC = () => {
         await dataService.updateGenericRecord('finance_einvoices', {
           key: editingRecord.key,
           invoiceNumber: String(values.invoiceNumber || '').trim(),
+          shopId: String(values.shopId || '').trim(),
           templateKey: values.templateKey || '',
           buyerName: String(values.buyerName || '').trim(),
           buyerType: values.buyerType || 'other',
@@ -906,6 +916,16 @@ export const EInvoiceModule: React.FC = () => {
     cashSyncStatus?: string;
     issuedWithoutCash?: boolean;
     readyToIssue?: boolean;
+    shopId?: string;
+    shopCode?: string;
+    shopName?: string;
+    hasShopSource?: boolean;
+    shopActive?: boolean;
+    salesDocId?: string;
+    salesDocCode?: string;
+    hasBankAndCash?: boolean;
+    hasValidSalesDoc?: boolean;
+    hasValidSourceDoc?: boolean;
     paymentDetermination?: string;
     paymentDeterminationLabel?: string;
     paymentDeterminationHint?: string;
@@ -982,6 +1002,16 @@ export const EInvoiceModule: React.FC = () => {
     cashSyncStatus: inv.cashSyncStatus || 'missing_cash',
     issuedWithoutCash: Boolean(inv.issuedWithoutCash),
     readyToIssue: Boolean(inv.readyToIssue),
+    shopId: inv.shopId || '',
+    shopCode: inv.shopCode || '',
+    shopName: inv.shopName || '',
+    hasShopSource: Boolean(inv.hasShopSource ?? inv.shopId),
+    shopActive: inv.shopActive !== undefined ? Boolean(inv.shopActive) : Boolean(inv.shopId),
+    salesDocId: inv.salesDocId || '',
+    salesDocCode: inv.salesDocCode || '',
+    hasBankAndCash: Boolean(inv.hasBankAndCash),
+    hasValidSalesDoc: Boolean(inv.hasValidSalesDoc),
+    hasValidSourceDoc: inv.hasValidSourceDoc !== undefined ? Boolean(inv.hasValidSourceDoc) : Boolean(inv.readyToIssue),
     paymentDetermination: inv.paymentDetermination || '',
     paymentDeterminationLabel: inv.paymentDeterminationLabel || '',
     paymentDeterminationHint: inv.paymentDeterminationHint || '',
@@ -1035,19 +1065,24 @@ export const EInvoiceModule: React.FC = () => {
 
   const openBankIssueModal = () => {
     bankIssueForm.resetFields();
-    const defaultVat = sepayCfg?.einvoiceDefaultVatRate !== null && sepayCfg?.einvoiceDefaultVatRate !== undefined
-      ? Number(sepayCfg.einvoiceDefaultVatRate)
-      : 10;
+    const firstShop = shopSources[0];
+    const defaultVat = firstShop?.defaultVatRate !== undefined && firstShop?.defaultVatRate !== null
+      ? Number(firstShop.defaultVatRate)
+      : (sepayCfg?.einvoiceDefaultVatRate !== null && sepayCfg?.einvoiceDefaultVatRate !== undefined
+        ? Number(sepayCfg.einvoiceDefaultVatRate)
+        : 10);
+    setBankSelectedShopId(firstShop?.id || '');
     bankIssueForm.setFieldsValue({
+      shopId: firstShop?.id || undefined,
       buyerType: 'individual',
-      buyerName: DEFAULT_CONSUMER_BUYER_NAME,
-      itemName: sepayCfg?.einvoiceDefaultItemName || warningSummary.dominantSpecificItem?.itemName || '',
-      unit: sepayCfg?.einvoiceDefaultUnit || warningSummary.dominantSpecificItem?.unit || 'Lần',
+      buyerName: firstShop?.defaultBuyerName || DEFAULT_CONSUMER_BUYER_NAME,
+      itemName: firstShop?.defaultItemName || sepayCfg?.einvoiceDefaultItemName || warningSummary.dominantSpecificItem?.itemName || '',
+      unit: firstShop?.defaultUnit || sepayCfg?.einvoiceDefaultUnit || warningSummary.dominantSpecificItem?.unit || 'Lần',
       vatRate: defaultVat,
       templateCode: sepayCfg?.einvoiceTemplateCode || '1',
       invoiceSeries: sepayCfg?.einvoiceSeries || 'C26TKN',
     });
-    setWatchedBankBuyer(DEFAULT_CONSUMER_BUYER_NAME);
+    setWatchedBankBuyer(firstShop?.defaultBuyerName || DEFAULT_CONSUMER_BUYER_NAME);
     setSelectedBankTxId('');
     setSelectedBankCandidateCache(null);
     setBankCandidatesSearch('');
@@ -1073,16 +1108,20 @@ export const EInvoiceModule: React.FC = () => {
     setSyncingDraftsFromCash(true);
     try {
       const { data: res } = await taxHubApi.syncDraftsFromCash();
+      const missingShopSkipped = Number(res.skippedMissingShopCount || 0);
       if (res.createdCount > 0 || res.relinkedIssuedCount > 0) {
         message.success(
           `Đã tạo ${(Number(res.createdCount) || 0).toLocaleString('vi-VN')} bản nháp Chờ phát hành từ Sổ Thu chi ngân hàng`
           + `${res.relinkedIssuedCount > 0 ? `, tự liên kết ${res.relinkedIssuedCount} hóa đơn đã xuất` : ''}`
-          + `${res.skippedNonRevenueCount > 0 ? ` (bỏ qua ${res.skippedNonRevenueCount} khoản không phải doanh thu)` : ''}.`,
+          + `${res.skippedNonRevenueCount > 0 ? ` (bỏ qua ${res.skippedNonRevenueCount} khoản không phải doanh thu)` : ''}`
+          + `${missingShopSkipped > 0 ? ` (bỏ qua ${missingShopSkipped} khoản chưa gắn Nguồn thu)` : ''}.`,
         );
         if (res.createdCount > 0) {
           setLegalStatusFilter('draft');
           setUnifiedPage(1);
         }
+      } else if (missingShopSkipped > 0) {
+        message.warning(`Có ${missingShopSkipped} khoản Thu ngân hàng chưa chọn Nguồn thu nên chưa được tạo bản nháp hóa đơn. Vui lòng gắn Nguồn thu trước.`);
       } else {
         message.info('Không có khoản Thu doanh thu mới nào từ ngân hàng cần tạo bản nháp.');
       }
@@ -1166,13 +1205,19 @@ export const EInvoiceModule: React.FC = () => {
     try {
       values = await bankIssueForm.validateFields();
     } catch {
-      message.error('Vui lòng kiểm tra thông tin người mua và hàng hóa, dịch vụ.');
+      message.error('Vui lòng kiểm tra thông tin Nguồn thu, người mua và hàng hóa, dịch vụ.');
+      return;
+    }
+    const chosenShopId = String(values.shopId || selectedBankCandidate.shopId || '').trim();
+    if (!chosenShopId) {
+      message.error('Bắt buộc chọn Nguồn thu đang hoạt động trước khi lập hoặc xuất hóa đơn.');
       return;
     }
     setBankIssueSubmitting(true);
     try {
       const { data: res } = await taxHubApi.createEInvoiceFromBank({
         bankTxId: selectedBankCandidate.bankTxId,
+        shopId: chosenShopId,
         buyer: {
           type: values.buyerType === 'organization' ? 'organization' : 'individual',
           name: String(values.buyerName || 'Bán cho người tiêu dùng').trim(),
@@ -1208,6 +1253,7 @@ export const EInvoiceModule: React.FC = () => {
             try {
               const { data: res2 } = await taxHubApi.createEInvoiceFromBank({
                 bankTxId: selectedBankCandidate.bankTxId,
+                shopId: chosenShopId,
                 buyer: {
                   type: values.buyerType === 'organization' ? 'organization' : 'individual',
                   name: String(values.buyerName || DEFAULT_CONSUMER_BUYER_NAME).trim(),
@@ -1272,7 +1318,7 @@ export const EInvoiceModule: React.FC = () => {
         };
       const { data: scan } = await taxHubApi.preIssueCheckEInvoices(payload);
       setPreIssueCheck(scan);
-      setPreIssueConfirmed(!scan.requiresConfirmation);
+      setPreIssueConfirmed(!(scan.requiresConfirmation || (scan.blockingCount || 0) > 0));
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không kiểm tra được dữ liệu hóa đơn trước khi phát hành.');
       setPreIssueModalOpen(false);
@@ -1283,6 +1329,10 @@ export const EInvoiceModule: React.FC = () => {
 
   const confirmAndRunPreIssue = async () => {
     if (!preIssueTarget || syncedBusy) return;
+    if ((preIssueCheck?.blockingCount || 0) > 0) {
+      message.error(preIssueCheck?.blockingReasons?.[0] || 'Còn hóa đơn chưa đủ điều kiện Nguồn thu hoặc chứng từ nguồn, không thể phát hành.');
+      return;
+    }
     const confirmWarnings = Boolean(preIssueCheck?.requiresConfirmation && preIssueConfirmed);
     setSyncedBusy(true);
     setJobDismissedAt('');
@@ -1443,7 +1493,9 @@ export const EInvoiceModule: React.FC = () => {
     const firstItem: any = Array.isArray(inv.items) && inv.items.length > 0 ? inv.items[0] : {};
     const initialBuyer = inv.buyer?.name || DEFAULT_CONSUMER_BUYER_NAME;
     syncedDraftForm.resetFields();
+    setEditingSyncedShopId(inv.shopId || '');
     syncedDraftForm.setFieldsValue({
+      shopId: inv.shopId || undefined,
       buyerType: inv.buyer?.type === 'organization' ? 'organization' : 'individual',
       buyerName: initialBuyer,
       buyerTaxCode: inv.buyer?.taxCode || '',
@@ -1466,6 +1518,7 @@ export const EInvoiceModule: React.FC = () => {
     setSyncedBusy(true);
     try {
       await taxHubApi.updateSyncedEInvoice(editingSyncedDraft.id, {
+        shopId: String(values.shopId || '').trim() || undefined,
         buyer: {
           type: values.buyerType === 'organization' ? 'organization' : 'individual',
           name: String(values.buyerName || DEFAULT_CONSUMER_BUYER_NAME).trim(),
@@ -2126,6 +2179,17 @@ export const EInvoiceModule: React.FC = () => {
                       ...availableAppCodes.map((code) => ({ value: code, label: code })),
                     ]}
                   />
+                  <Select
+                    aria-label="Lọc theo Nguồn thu"
+                    value={shopFilter}
+                    style={{ width: 205 }}
+                    onChange={(v: string) => { setShopFilter(v); setUnifiedPage(1); }}
+                    options={[
+                      { value: 'all', label: 'Tất cả Nguồn thu' },
+                      { value: '__none__', label: 'Chưa có Nguồn thu' },
+                      ...shopSources.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}` })),
+                    ]}
+                  />
                   <Input
                     prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
                     placeholder="Tìm số HĐ, mã tham chiếu, CQT, người mua, MST..."
@@ -2278,6 +2342,25 @@ export const EInvoiceModule: React.FC = () => {
                           <FileDoneOutlined /> {row.code}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.subCode}</div>
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Nguồn thu',
+                    key: 'shopSource',
+                    width: 175,
+                    render: (_: unknown, row: UnifiedEInvoiceRow) => (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        {row.hasShopSource && (row.shopCode || row.shopName) ? (
+                          <Tag color={row.shopActive === false ? 'error' : 'cyan'}>
+                            {`${row.shopCode ? `${row.shopCode}${row.shopName ? ` - ${row.shopName}` : ''}` : row.shopName}${row.shopActive === false ? ' (Ngừng)' : ''}`}
+                          </Tag>
+                        ) : (
+                          <Tag color="error">Chưa có Nguồn thu</Tag>
+                        )}
+                        {row.salesDocCode && (
+                          <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Đơn: {row.salesDocCode}</span>
+                        )}
                       </div>
                     ),
                   },
@@ -2442,7 +2525,13 @@ export const EInvoiceModule: React.FC = () => {
                         const inv = row.synced;
                         const linkedBankTxId = row.links?.bankTxId;
                         const linkedBankId = row.links?.bankAccountId;
-                        const blockedByCashGate = ['draft', 'failed'].includes(inv.status) && !row.readyToIssue;
+                        const missingShopOrFlow = !row.hasShopSource || row.shopActive === false || !row.readyToIssue;
+                        const blockedByCashGate = ['draft', 'failed'].includes(inv.status) && missingShopOrFlow;
+                        const blockReason = !row.hasShopSource || row.shopActive === false
+                          ? 'Bắt buộc gắn Nguồn thu đang hoạt động trước khi phát hành.'
+                          : row.hasValidSourceDoc === false
+                            ? 'Bắt buộc có Chứng từ bán hàng hoặc Sao kê ngân hàng -> Phiếu Thu hoàn thành.'
+                            : 'Chỉ được phát hành sau khi đồng bộ đầy đủ dữ liệu Nguồn thu và chứng từ nguồn.';
                         return (
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                             {row.cashSyncStatus === 'bank_only_no_cash' && linkedBankTxId && (
@@ -2466,7 +2555,7 @@ export const EInvoiceModule: React.FC = () => {
                                   type="primary"
                                   icon={<SendOutlined />}
                                   disabled={syncedBusy || blockedByCashGate}
-                                  title={blockedByCashGate ? 'Chỉ được phát hành sau khi giao dịch ngân hàng đã đồng bộ và hoàn thành phiếu Thu chi.' : 'Phát hành hóa đơn lên SePay'}
+                                  title={blockedByCashGate ? blockReason : 'Phát hành hóa đơn lên SePay'}
                                   style={blockedByCashGate ? undefined : { backgroundColor: '#009688', borderColor: '#009688' }}
                                   onClick={() => handleSyncedAction(inv, 'issue')}
                                 >
@@ -2658,6 +2747,30 @@ export const EInvoiceModule: React.FC = () => {
         width={760}
       >
         <Form form={syncedDraftForm} layout="vertical" onFinish={submitSyncedDraftEditor} style={{ marginTop: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8, alignItems: 'end', marginBottom: 14 }}>
+            <Form.Item name="shopId" label="Nguồn thu" rules={[{ required: true, message: 'Chọn Nguồn thu cho hóa đơn' }]} style={{ marginBottom: 0 }}>
+              <ShopSourceSelect
+                allowClear
+                placeholder="Chọn nguồn thu"
+                onChange={(sid) => setEditingSyncedShopId(sid || '')}
+              />
+            </Form.Item>
+            <Button
+              disabled={!editingSyncedShopId}
+              onClick={() => {
+                const shop = shopSources.find((s) => s.id === editingSyncedShopId);
+                if (!shop) return;
+                syncedDraftForm.setFieldsValue({
+                  ...(shop.defaultItemName ? { itemName: shop.defaultItemName } : {}),
+                  ...(shop.defaultItemCode ? { itemCode: shop.defaultItemCode } : {}),
+                  ...(shop.defaultUnit ? { unit: shop.defaultUnit } : {}),
+                  ...(shop.defaultVatRate !== undefined && shop.defaultVatRate !== null ? { vatRate: String(shop.defaultVatRate) } : {}),
+                });
+              }}
+            >
+              Điền theo Nguồn thu
+            </Button>
+          </div>
           {(() => {
             const interProv = detectIntermediaryBuyerClient(watchedSyncedBuyer);
             if (interProv) {
@@ -2766,6 +2879,20 @@ export const EInvoiceModule: React.FC = () => {
                   </Tag>
                 ))}
               </div>
+              {(preIssueCheck.blockingCount || 0) > 0 && (
+                <Alert
+                  type="error"
+                  showIcon
+                  message={`Bị chặn phát hành (${preIssueCheck.blockingCount}/${preIssueCheck.totalCandidates} hóa đơn chưa đủ điều kiện Nguồn thu hoặc chứng từ nguồn)`}
+                  description={(
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {(preIssueCheck.blockingReasons || []).map((reason, idx) => (
+                        <div key={idx}>{reason}</div>
+                      ))}
+                    </div>
+                  )}
+                />
+              )}
               {(preIssueCheck.intermediaryBuyerCount || 0) > 0 && (
                 <Alert
                   type="error"
@@ -2813,6 +2940,8 @@ export const EInvoiceModule: React.FC = () => {
                           <span style={{ color: c.hasIntermediaryBuyer ? '#B91C1C' : 'var(--text-primary, #0F172A)' }}>
                             {c.buyerName || DEFAULT_CONSUMER_BUYER_NAME}
                           </span>
+                          {c.hasShopSource === false && <Tag color="error">Thiếu Nguồn thu</Tag>}
+                          {c.hasValidSourceDoc === false && <Tag color="error">Thiếu chứng từ nguồn</Tag>}
                           {c.hasIntermediaryBuyer && <Tag color="error">Sai người mua - {c.intermediaryProvider || 'Trung gian'}</Tag>}
                           {!c.hasIntermediaryBuyer && c.hasNonDefaultBuyerName && <Tag color="warning">Khác mặc định</Tag>}
                         </div>
@@ -2868,7 +2997,7 @@ export const EInvoiceModule: React.FC = () => {
                   <Button
                     type="primary"
                     loading={syncedBusy}
-                    disabled={preIssueCheck.totalCandidates === 0 || (preIssueCheck.requiresConfirmation && !preIssueConfirmed)}
+                    disabled={(preIssueCheck.blockingCount || 0) > 0 || preIssueCheck.totalCandidates === 0 || (preIssueCheck.requiresConfirmation && !preIssueConfirmed)}
                     style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                     onClick={() => void confirmAndRunPreIssue()}
                   >
@@ -3175,7 +3304,18 @@ export const EInvoiceModule: React.FC = () => {
                   const id = val || '';
                   setSelectedBankTxId(id);
                   const found = bankCandidates.find((item) => item.bankTxId === id) || null;
-                  if (found) setSelectedBankCandidateCache(found);
+                  if (found) {
+                    setSelectedBankCandidateCache(found);
+                    if (found.shopId) {
+                      setBankSelectedShopId(found.shopId);
+                      bankIssueForm.setFieldsValue({
+                        shopId: found.shopId,
+                        ...(found.shopDefaultItemName ? { itemName: found.shopDefaultItemName } : {}),
+                        ...(found.shopDefaultUnit ? { unit: found.shopDefaultUnit } : {}),
+                        ...(found.shopDefaultVatRate !== undefined && found.shopDefaultVatRate !== null ? { vatRate: found.shopDefaultVatRate } : {}),
+                      });
+                    }
+                  }
                 }}
                 options={[
                   ...(selectedBankCandidateCache && selectedBankCandidateCache.bankTxId === selectedBankTxId && !bankCandidates.some((c) => c.bankTxId === selectedBankTxId)
@@ -3252,6 +3392,11 @@ export const EInvoiceModule: React.FC = () => {
                 ) : (
                   <Tag color="warning">Chưa có phiếu thu chi hoàn thành</Tag>
                 )}
+                {bankSelectedShopId || selectedBankCandidate.shopId ? (
+                  <Tag color="success">{`Nguồn thu: ${selectedBankCandidate.shopCode || selectedBankCandidate.shopName || 'Đã chọn'}`}</Tag>
+                ) : (
+                  <Tag color="error">Chưa gắn Nguồn thu</Tag>
+                )}
               </div>
               {!selectedBankCandidate.cashSynced && (
                 <Button
@@ -3265,6 +3410,27 @@ export const EInvoiceModule: React.FC = () => {
           )}
 
           <Form form={bankIssueForm} layout="vertical">
+            <Form.Item
+              name="shopId"
+              label="Nguồn thu"
+              rules={[{ required: true, message: 'Bắt buộc chọn Nguồn thu đang hoạt động' }]}
+              style={{ marginBottom: 14 }}
+            >
+              <ShopSourceSelect
+                allowClear
+                placeholder="Chọn Nguồn thu cho giao dịch ngân hàng này"
+                onChange={(sid, shop) => {
+                  setBankSelectedShopId(sid || '');
+                  if (shop) {
+                    bankIssueForm.setFieldsValue({
+                      ...(shop.defaultItemName ? { itemName: shop.defaultItemName } : {}),
+                      ...(shop.defaultUnit ? { unit: shop.defaultUnit } : {}),
+                      ...(shop.defaultVatRate !== undefined && shop.defaultVatRate !== null ? { vatRate: Number(shop.defaultVatRate) } : {}),
+                    });
+                  }
+                }}
+              />
+            </Form.Item>
             {(() => {
               const interProv = detectIntermediaryBuyerClient(watchedBankBuyer);
               if (interProv) {
@@ -3345,7 +3511,7 @@ export const EInvoiceModule: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button disabled={bankIssueSubmitting} onClick={() => setBankIssueModalOpen(false)}>Hủy</Button>
             <Button
-              disabled={bankIssueSubmitting || !selectedBankCandidate || !selectedBankCandidate.cashSynced}
+              disabled={bankIssueSubmitting || !selectedBankCandidate || !selectedBankCandidate.cashSynced || !bankSelectedShopId}
               onClick={() => void handleCreateFromBankSubmit(false)}
             >
               Lưu nháp gắn ngân hàng
@@ -3353,8 +3519,8 @@ export const EInvoiceModule: React.FC = () => {
             <Button
               type="primary"
               loading={bankIssueSubmitting}
-              disabled={!selectedBankCandidate || !selectedBankCandidate.cashSynced}
-              style={selectedBankCandidate?.cashSynced ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
+              disabled={!selectedBankCandidate || !selectedBankCandidate.cashSynced || !bankSelectedShopId}
+              style={selectedBankCandidate?.cashSynced && bankSelectedShopId ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined}
               onClick={() => void handleCreateFromBankSubmit(true)}
             >
               Xuất hóa đơn ngay
@@ -3377,6 +3543,23 @@ export const EInvoiceModule: React.FC = () => {
           </Form.Item>
           <Form.Item name="templateKey" label="Mẫu tham chiếu nội bộ">
             <Select allowClear placeholder="Chọn hồ sơ mẫu đã lưu" options={templates.map(template => ({ value: template.key, label: `${template.templateName} - ${template.templateType} - ${template.providerName}` }))} />
+          </Form.Item>
+          <Form.Item name="shopId" label="Nguồn thu" rules={[{ required: true, message: 'Vui lòng chọn Nguồn thu đang hoạt động' }]}>
+            <ShopSourceSelect
+              allowClear
+              placeholder="Chọn nguồn thu cho bản nháp hóa đơn"
+              onChange={(_sid, shop) => {
+                if (shop && invoiceLines.length > 0 && !invoiceLines[0].name.trim()) {
+                  setInvoiceLines((curr) => curr.map((ln, idx) => idx === 0 ? {
+                    ...ln,
+                    sku: shop.defaultItemCode || ln.sku || '',
+                    name: shop.defaultItemName || ln.name || '',
+                    unit: shop.defaultUnit || ln.unit || 'Lần',
+                    vatRate: shop.defaultVatRate !== undefined && shop.defaultVatRate !== null ? String(shop.defaultVatRate) : ln.vatRate,
+                  } : ln));
+                }
+              }}
+            />
           </Form.Item>
           {renderBuyerCustomerField(form)}
           <Form.Item name="buyerType" label="Loại khách hàng" initialValue="organization" rules={[{ required: true }]}>

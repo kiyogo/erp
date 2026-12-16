@@ -25,16 +25,30 @@ test('AlertQuickResolveModal supports batch shared resolution for cash, sales, p
   assert.ok(banner.includes('openBankSync=1&transferType=in'), 'Banner must link directly to Bank Sync modal for bank alerts');
 });
 
-test('CashTransactionsModule Hạch toán chi tiết & SalesModule expose Nguồn thu selector and deep-link handling', () => {
+test('SalesModule, EInvoiceModule, SePayEInvoicePanel, and CashTransactionsModule enforce active Nguồn thu & valid source flows before e-invoice draft/issue', () => {
+  const salesMod = readSrc('modules/finance/SalesModule.tsx');
+  assert.ok(salesMod.includes("title: 'Nguồn thu'"), 'SalesModule table must include Nguồn thu column');
+  assert.ok(salesMod.includes("title: 'Hóa đơn ĐT'"), 'SalesModule table must include Hóa đơn ĐT status and action column');
+  assert.ok(salesMod.includes('ShopSourceSelect'), 'SalesModule form must render ShopSourceSelect');
+  assert.ok(salesMod.includes("shopId: values.shopId || ''"), 'SalesModule must save shopId on create and update');
+  assert.ok(salesMod.includes('createEInvoiceFromSalesDoc'), 'SalesModule must route e-invoice creation through unified createEInvoiceFromSalesDoc');
+
+  const einvMod = readSrc('modules/finance/EInvoiceModule.tsx');
+  assert.ok(einvMod.includes('aria-label="Lọc theo Nguồn thu"'), 'EInvoiceModule must filter by Nguồn thu');
+  assert.ok(einvMod.includes("title: 'Nguồn thu'"), 'EInvoiceModule table must display Nguồn thu column');
+  assert.ok(einvMod.includes('blockingCount'), 'EInvoiceModule pre-issue check must block when blockingCount > 0');
+  assert.ok(einvMod.includes('!row.hasShopSource'), 'EInvoiceModule must gate issue action when Nguồn thu is missing');
+  assert.ok(einvMod.includes('ShopSourceSelect'), 'EInvoiceModule modals must render ShopSourceSelect');
+
+  const sepayPanel = readSrc('modules/finance/SePayEInvoicePanel.tsx');
+  assert.ok(sepayPanel.includes('aria-label="Lọc theo Nguồn thu"'), 'SePayEInvoicePanel must filter by Nguồn thu');
+  assert.ok(sepayPanel.includes('blockingCount'), 'SePayEInvoicePanel batch issue must block on blockingCount > 0');
+
   const cashMod = readSrc('modules/finance/CashTransactionsModule.tsx');
   assert.ok(cashMod.includes("title: 'Nguồn thu'"), 'Hạch toán chi tiết table must include Nguồn thu column');
   assert.ok(cashMod.includes('bulkShopId'), 'Bulk mapper must include quick Nguồn thu selector');
-  assert.ok(cashMod.includes("openBankSync"), 'CashTransactionsModule must open Bank Sync modal when navigated via ?openBankSync=1');
-
-  const salesMod = readSrc('modules/finance/SalesModule.tsx');
-  assert.ok(salesMod.includes("title: 'Nguồn thu'"), 'SalesModule table must include Nguồn thu column');
-  assert.ok(salesMod.includes('ShopSourceSelect'), 'SalesModule form must render ShopSourceSelect');
-  assert.ok(salesMod.includes("shopId: values.shopId || ''"), 'SalesModule must save shopId on create and update');
+  assert.ok(cashMod.includes('openBankSync'), 'CashTransactionsModule must open Bank Sync modal when navigated via ?openBankSync=1');
+  assert.ok(cashMod.includes('tạo nháp HĐĐT khi ghi thu'), 'CashTransactionsModule must show e-invoice readiness hint per Nguồn thu state');
 });
 
 test('AdminTrashModule supports unified multi-select restore/force-purge and obeys normal font weight rules', () => {
