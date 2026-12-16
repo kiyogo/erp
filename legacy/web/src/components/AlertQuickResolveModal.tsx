@@ -680,6 +680,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               guideKey={prefill.dialogKind}
               title={(prefill.dialogTitle || alert?.title || 'Hướng dẫn').replace(/\s*\([^)]*\)\s*$/, '').trim()}
               summary={singleFormNote}
+              liveContext={dynamicHelpContext}
             />
           </div>
         )}
@@ -843,6 +844,26 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   const hideSeparatePartyColumn = prefill?.dialogKind === 'fix_cross_doc_buyer_mismatch';
   const showPartyColumn = !hideSeparatePartyColumn && affectedItems.some((it) => Boolean(String(it.party || '').trim()));
+
+  const sampleHelpItem = currentQueueItem || actionQueue[0] || affectedItems.find((it) => checkedItemIds.includes(it.id)) || affectedItems[0] || null;
+  const dynamicHelpContext = useMemo(() => {
+    if (!prefill) return undefined;
+    const firstField = (prefill.fields || []).find((f) => !PER_ITEM_UNIQUE_FIELD_NAMES.has(f.name)) || (prefill.fields || [])[0];
+    const firstOpt = firstField?.options?.[0]?.label;
+    return {
+      screenTitle: (prefill.dialogTitle || alert?.title || 'Xử lý cảnh báo').replace(/\s*\([^)]*\)\s*$/, '').trim(),
+      docCode: sampleHelpItem?.docLines?.[0] || sampleHelpItem?.code || undefined,
+      wrongLabel: sampleHelpItem?.party ? 'Đang ghi trên chứng từ' : 'Nội dung đang bị cảnh báo',
+      wrongValue: sampleHelpItem?.summary || sampleHelpItem?.issueText || sampleHelpItem?.party || undefined,
+      rightValue: sampleHelpItem?.fixPreview || firstOpt || undefined,
+      amountText: typeof sampleHelpItem?.amount === 'number' && sampleHelpItem.amount > 0
+        ? `${sampleHelpItem.amount.toLocaleString('vi-VN')} ₫`
+        : undefined,
+      fieldLabel: firstField?.label || undefined,
+      fieldValue: firstOpt || undefined,
+      primaryActionLabel: prefill.submitLabel || 'Áp dụng',
+    };
+  }, [prefill, alert?.title, sampleHelpItem]);
 
   const tableColumns = [
     {
@@ -1034,6 +1055,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                     guideKey={prefill.dialogKind}
                     title={baseActionTitle}
                     summary={prefill.problemSummary || prefill.alert.message}
+                    liveContext={dynamicHelpContext}
                   />
                 </div>
                 <Input
@@ -1125,6 +1147,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   guideKey={prefill.dialogKind}
                   title={baseActionTitle}
                   summary={prefill.problemSummary || prefill.alert.message}
+                  liveContext={dynamicHelpContext}
                 />
               )}
               {prefill?.nativeDialogRoute && (

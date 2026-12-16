@@ -532,6 +532,12 @@ button:hover,
   padding: 0 !important;
 }
 
+@media (max-width: 640px) {
+  .kiyovn-help-diff-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
 .transparent-table-card .ant-card-body,
 .transparent-table-card .ant-table-wrapper,
 .transparent-table-card .ant-spin-nested-loading,
