@@ -28,6 +28,45 @@ function isGenericItemNamePlain(name) {
   return ['', 'dich vu cong nghe thong tin', 'hang hoa, dich vu', 'hang hoa dich vu', 'dich vu so', 'nap so du dich vu tra truoc', 'wallet_topup', 'dv01'].includes(norm);
 }
 
+export function findBankCashVouchersMissingStatement({
+  cashRows = [],
+  bankRows = [],
+  cashToBankMap = new Map(),
+  hasUploadedEvidence = () => false,
+  bankById: providedBankById = null,
+}) {
+  const bankById = providedBankById || new Map(bankRows.map((b) => [b.id, b]));
+  return cashRows.filter((c) => {
+    if (c.status !== 'Đã hoàn thành' || c.source !== 'bank') return false;
+    if (hasUploadedEvidence('cash_transaction', c.id)) return false;
+    const sd = String(c.source_document || '').trim();
+    if (sd.startsWith('bank-tx:') && bankById.has(sd.slice('bank-tx:'.length).trim())) return false;
+    const linkedBank = cashToBankMap.get(c.id);
+    if (linkedBank && bankById.has(linkedBank)) return false;
+    const expectedDir = c.transaction_type === 'Chi' ? 'out' : 'in';
+    const expectedAmt = toVndInt(c.amount);
+    const refNorm = String(c.reference || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const cashDate = String(c.transaction_date || '').slice(0, 10);
+    const fallbackBankHit = bankRows.find((b) => {
+      if (String(b.transfer_type || '').toLowerCase() !== expectedDir) return false;
+      if (toVndInt(b.amount) !== expectedAmt) return false;
+      if (refNorm.length >= 4) {
+        const pCode = String(b.payment_code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        const rCode = String(b.reference_code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        if (pCode === refNorm || rCode === refNorm || String(b.content || '').toUpperCase().includes(refNorm)) return true;
+      }
+      const bDate = String(b.transaction_date || '').slice(0, 10);
+      if (cashDate && bDate) {
+        const d1 = new Date(`${cashDate}T00:00:00Z`).getTime();
+        const d2 = new Date(`${bDate}T00:00:00Z`).getTime();
+        if (Number.isFinite(d1) && Number.isFinite(d2) && Math.abs(d1 - d2) <= 86_400_000) return true;
+      }
+      return false;
+    });
+    return !fallbackBankHit;
+  });
+}
+
 function formatDateVn(iso) {
   const s = String(iso || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s || '';
@@ -1149,35 +1188,13 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G4b. Completed bank cash vouchers missing linked bank statement (moved out of misplaced toolbar banner into unified Contextual Alerts)
-  const cashBankMissingStatement = cashRows.filter((c) => {
-    if (c.status !== 'Đã hoàn thành' || c.source !== 'bank') return false;
-    if (hasUploadedEvidence('cash_transaction', c.id)) return false;
-    const sd = String(c.source_document || '').trim();
-    if (sd.startsWith('bank-tx:') && bankById.has(sd.slice('bank-tx:'.length).trim())) return false;
-    const linkedBank = cashToBankMap.get(c.id);
-    if (linkedBank && bankById.has(linkedBank)) return false;
-    const expectedDir = c.transaction_type === 'Chi' ? 'out' : 'in';
-    const expectedAmt = toVndInt(c.amount);
-    const refNorm = String(c.reference || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-    const cashDate = String(c.transaction_date || '').slice(0, 10);
-    const fallbackBankHit = bankRows.find((b) => {
-      if (String(b.transfer_type || '').toLowerCase() !== expectedDir) return false;
-      if (toVndInt(b.amount) !== expectedAmt) return false;
-      if (refNorm.length >= 4) {
-        const pCode = String(b.payment_code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-        const rCode = String(b.reference_code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-        if (pCode === refNorm || rCode === refNorm || String(b.content || '').toUpperCase().includes(refNorm)) return true;
-      }
-      const bDate = String(b.transaction_date || '').slice(0, 10);
-      if (cashDate && bDate) {
-        const d1 = new Date(`${cashDate}T00:00:00Z`).getTime();
-        const d2 = new Date(`${bDate}T00:00:00Z`).getTime();
-        if (Number.isFinite(d1) && Number.isFinite(d2) && Math.abs(d1 - d2) <= 86_400_000) return true;
-      }
-      return false;
-    });
-    return !fallbackBankHit;
+    // G4b. Completed bank cash vouchers missing linked bank statement (moved out of misplaced toolbar banner into unified Contextual Alerts)
+  const cashBankMissingStatement = findBankCashVouchersMissingStatement({
+    cashRows,
+    bankRows,
+    cashToBankMap,
+    hasUploadedEvidence,
+    bankById,
   });
   if (cashBankMissingStatement.length > 0 && bankRows.length > 0) {
     const totalAmt = cashBankMissingStatement.reduce((s, c) => s + toVndInt(c.amount), 0);

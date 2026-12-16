@@ -696,3 +696,63 @@ test('Detects ALL unlinked business Chi vouchers including < 500k and auto-uses 
   });
   assert.equal(resolveBank.status, 200, `Expected 200 using built-in bank statement proof, got ${resolveBank.status}: ${JSON.stringify(resolveBank.data)}`);
 });
+
+test('CASH_BANK_VOUCHER_MISSING_STATEMENT banner and modal counts match identically even when >550 bank rows exist', async () => {
+  const now = new Date().toISOString();
+  const olderBankId = randomUUID();
+  const olderLinkedCashId = randomUUID();
+  const missingBankCashId = randomUUID();
+
+  // Insert an older matched bank transaction (beyond 500 newer rows)
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-OLD-01', 'FT-OLD-550', '2026-12-01', 'in', 16100, 'Nap the old row', ?, ?)
+  `).run(olderBankId, now, now);
+
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, created_by, created_at, updated_at
+    ) VALUES (?, 'PTNH-OLD-MATCHED', 'Thu', 'bank', 'Thu tiền bán hàng', 16100, '2026-12-01', 'VIETTEL', 'TheSieuRe (kiyovn)', 'Đã hoàn thành', 'Da gan sao ke cu', ?, ?, ?, ?)
+  `).run(olderLinkedCashId, `bank-tx:${olderBankId}`, adminId, now, now);
+
+  // Insert 550 newer bank transactions (and match each to cash so only missingBankCashId stays unlinked)
+  const insBank = sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', ?, ?, '2026-12-16', 'in', 2000, 'Fill 550 rows', ?, ?)
+  `);
+  const insCash = sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, created_by, created_at, updated_at
+    ) VALUES (?, ?, 'Thu', 'bank', 'Thu tiền bán hàng', 2000, '2026-12-16', 'Khach', 'MBBank (6666662018)', 'Đã hoàn thành', 'Bulk fill', ?, ?, ?, ?)
+  `);
+  for (let i = 0; i < 550; i++) {
+    const bId = randomUUID();
+    const cId = randomUUID();
+    insBank.run(bId, `SEPAY-FILL-${i}`, `FT-FILL-${i}`, now, now);
+    insCash.run(cId, `PTNH-FILL-${i}`, `bank-tx:${bId}`, adminId, now, now);
+  }
+
+  // Insert 1 truly unlinked bank cash voucher (4.000 d)
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, created_by, created_at, updated_at
+    ) VALUES (?, 'PTNH-MISSING-4K', 'Thu', 'bank', 'Thu tiền bán hàng', 4000, '2026-12-08', 'Bán cho người tiêu dùng', 'MBBank (6666662018)', 'Đã hoàn thành', 'Thu tiền hóa đơn 75', '', ?, ?, ?)
+  `).run(missingBankCashId, adminId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const listRes = await apiJson('/alerts?status=open', { token });
+  const missingAlert = listRes.data.alerts.find((a) => a.alertCode === 'CASH_BANK_VOUCHER_MISSING_STATEMENT');
+  assert.ok(missingAlert, 'Expected CASH_BANK_VOUCHER_MISSING_STATEMENT banner alert');
+  const mCount = missingAlert.title.match(/^(\d+)\s+phiếu thu chi ngân hàng chưa có sao kê/);
+  assert.ok(mCount, `Unexpected title format: ${missingAlert.title}`);
+  const bannerCount = Number(mCount[1]);
+  assert.ok(bannerCount >= 1);
+
+  const prefillRes = await apiJson(`/alerts/${encodeURIComponent(missingAlert.id)}/prefill`, { token });
+  assert.equal(prefillRes.status, 200);
+  assert.equal(prefillRes.data.affectedItems.length, bannerCount, `Modal count (${prefillRes.data.affectedItems.length}) MUST equal Banner count (${bannerCount})`);
+  assert.equal(prefillRes.data.affectedItems.some((it) => it.code === 'PTNH-OLD-MATCHED'), false, 'Older >500 bank-linked voucher must NEVER leak into missing-statement modal');
+  assert.equal(prefillRes.data.affectedItems.some((it) => it.code === 'PTNH-MISSING-4K'), true, 'Truly unlinked PTNH-MISSING-4K must appear in modal');
+});
