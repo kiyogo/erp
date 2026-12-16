@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 
 export type VisualIconKey =
   | 'plus'
@@ -399,75 +399,6 @@ const SvgControlBox: React.FC<{
   );
 };
 
-interface SvgTabLayoutItem {
-  key: string;
-  label: string;
-  active: boolean;
-  x: number;
-  y: number;
-  w: number;
-}
-
-function layoutSvgChoiceTabs(
-  choices?: Array<{ key: string; label: string; active: boolean }>,
-): { items: SvgTabLayoutItem[]; rowBaselines: number[]; height: number } {
-  if (!choices || choices.length === 0) return { items: [], rowBaselines: [], height: 0 };
-  const items: SvgTabLayoutItem[] = [];
-  const rowBaselines: number[] = [];
-  let curX = 2;
-  let curY = 0;
-  for (const ch of choices) {
-    const w = Math.min(260, Math.max(72, Math.round(ch.label.length * 6.8 + 12)));
-    if (curX > 2 && curX + w > 678) {
-      rowBaselines.push(curY + 34);
-      curX = 2;
-      curY += 38;
-    }
-    items.push({ key: ch.key, label: ch.label, active: ch.active, x: curX, y: curY, w });
-    curX += w + 18;
-  }
-  rowBaselines.push(curY + 34);
-  return { items, rowBaselines, height: curY + 46 };
-}
-
-const SvgChoiceTabsBar: React.FC<{
-  layout: { items: SvgTabLayoutItem[]; rowBaselines: number[]; height: number };
-  onSelect?: (key: string) => void;
-}> = ({ layout, onSelect }) => {
-  if (layout.items.length === 0) return null;
-  return (
-    <g>
-      {layout.rowBaselines.map((by, i) => (
-        <line key={i} x1={1} y1={by} x2={679} y2={by} stroke={UI.border} strokeWidth="1" />
-      ))}
-      {layout.items.map((ch) => (
-        <g
-          key={ch.key}
-          role="button"
-          style={{ cursor: 'pointer', outline: 'none' }}
-          onClick={() => onSelect?.(ch.key)}
-        >
-          <rect x={ch.x - 4} y={ch.y} width={ch.w + 8} height={34} fill="transparent" />
-          <text
-            x={ch.x + ch.w / 2}
-            y={ch.y + 21}
-            textAnchor="middle"
-            fill={ch.active ? UI.primary : UI.textSecondary}
-            fontSize="13.5"
-            fontFamily={FONT_FAMILY}
-            fontWeight="400"
-          >
-            {clip(ch.label, Math.floor(ch.w / 6.6))}
-          </text>
-          {ch.active && (
-            <rect x={ch.x} y={ch.y + 32.5} width={ch.w} height={2} rx={1} fill={UI.primary} />
-          )}
-        </g>
-      ))}
-    </g>
-  );
-};
-
 interface DiffTableRow {
   label: string;
   value: string;
@@ -488,8 +419,8 @@ function measureSvgDiffTable(
       (b, idx) => b.label.trim().toLowerCase() === (safeAfter[idx]?.label || '').trim().toLowerCase(),
     );
   const rowCount = Math.max(1, safeBefore.length, safeAfter.length);
-  const rowH = sameLabels ? 42 : 50;
-  return { sameLabels, rowCount, rowH, tableH: 36 + rowCount * rowH };
+  const rowH = sameLabels ? 36 : 44;
+  return { sameLabels, rowCount, rowH, tableH: 34 + rowCount * rowH };
 }
 
 const SvgKTableDiff: React.FC<{
@@ -508,7 +439,7 @@ const SvgKTableDiff: React.FC<{
       <rect
         x={1}
         y={top}
-        width={678}
+        width={738}
         height={tableH}
         rx={6}
         fill={UI.surface}
@@ -516,26 +447,26 @@ const SvgKTableDiff: React.FC<{
         strokeWidth="1"
       />
       <path
-        d={`M 1.5 ${top + 6} Q 1.5 ${top + 0.5} 7 ${top + 0.5} L 673 ${top + 0.5} Q 678.5 ${top + 0.5} 678.5 ${top + 6} L 678.5 ${top + 36} L 1.5 ${top + 36} Z`}
+        d={`M 1.5 ${top + 6} Q 1.5 ${top + 0.5} 7 ${top + 0.5} L 733 ${top + 0.5} Q 738.5 ${top + 0.5} 738.5 ${top + 6} L 738.5 ${top + 34} L 1.5 ${top + 34} Z`}
         fill={UI.subtle}
       />
-      <line x1={1} y1={top + 36} x2={679} y2={top + 36} stroke={UI.border} strokeWidth="1" />
+      <line x1={1} y1={top + 34} x2={739} y2={top + 34} stroke={UI.border} strokeWidth="1" />
 
       {sameLabels ? (
         <>
-          <text x={14} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
+          <text x={14} y={top + 21} fill={UI.textMuted} fontSize="12" fontFamily={FONT_FAMILY} fontWeight="400">
             Mục
           </text>
-          <text x={182} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
-            {clip(beforeTitle, 28)}
+          <text x={196} y={top + 21} fill={UI.textMuted} fontSize="12" fontFamily={FONT_FAMILY} fontWeight="400">
+            {clip(beforeTitle, 30)}
           </text>
-          <text x={438} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
-            {clip(afterTitle, 28)}
+          <text x={468} y={top + 21} fill={UI.textMuted} fontSize="12" fontFamily={FONT_FAMILY} fontWeight="400">
+            {clip(afterTitle, 30)}
           </text>
 
           {safeBefore.map((bRow, idx) => {
             const aRow = safeAfter[idx];
-            const ry = top + 36 + idx * rowH;
+            const ry = top + 34 + idx * rowH;
             const bVal = String(bRow.value || '').trim();
             const aVal = String(aRow?.value || '').trim();
             const changed = bVal.toLowerCase() !== aVal.toLowerCase();
@@ -543,25 +474,25 @@ const SvgKTableDiff: React.FC<{
             const afterFill = changed && aRow?.isSuccess !== false ? UI.primary : UI.text;
             return (
               <g key={idx}>
-                {idx > 0 && <line x1={1} y1={ry} x2={679} y2={ry} stroke={UI.border} strokeWidth="1" />}
-                <text x={14} y={ry + 25.5} fill={UI.textSecondary} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-                  {clip(bRow.label, 22)}
+                {idx > 0 && <line x1={1} y1={ry} x2={739} y2={ry} stroke={UI.border} strokeWidth="1" />}
+                <text x={14} y={ry + 22.5} fill={UI.textSecondary} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
+                  {clip(bRow.label, 24)}
                 </text>
-                <text x={182} y={ry + 25.5} fill={beforeFill} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-                  {clip(bVal, 31)}
+                <text x={196} y={ry + 22.5} fill={beforeFill} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
+                  {clip(bVal, 33)}
                 </text>
                 {changed && (
                   <path
-                    d={`M 415 ${ry + 21} L 427 ${ry + 21} M 423 ${ry + 17.5} L 427 ${ry + 21} L 423 ${ry + 24.5}`}
+                    d={`M 445 ${ry + 18} L 457 ${ry + 18} M 453 ${ry + 14.5} L 457 ${ry + 18} L 453 ${ry + 21.5}`}
                     fill="none"
                     stroke={UI.textMuted}
-                    strokeWidth="1.3"
+                    strokeWidth="1.25"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
                 )}
-                <text x={438} y={ry + 25.5} fill={afterFill} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
-                  {clip(aVal, 32)}
+                <text x={468} y={ry + 22.5} fill={afterFill} fontSize="13" fontFamily={FONT_FAMILY} fontWeight="400">
+                  {clip(aVal, 35)}
                 </text>
               </g>
             );
@@ -569,61 +500,61 @@ const SvgKTableDiff: React.FC<{
         </>
       ) : (
         <>
-          <text x={14} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
-            {clip(beforeTitle, 38)}
+          <text x={14} y={top + 21} fill={UI.textMuted} fontSize="12" fontFamily={FONT_FAMILY} fontWeight="400">
+            {clip(beforeTitle, 40)}
           </text>
-          <text x={358} y={top + 22.5} fill={UI.textMuted} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
-            {clip(afterTitle, 38)}
+          <text x={386} y={top + 21} fill={UI.textMuted} fontSize="12" fontFamily={FONT_FAMILY} fontWeight="400">
+            {clip(afterTitle, 40)}
           </text>
 
           {Array.from({ length: rowCount }).map((_, idx) => {
             const bRow = safeBefore[idx];
             const aRow = safeAfter[idx];
-            const ry = top + 36 + idx * rowH;
+            const ry = top + 34 + idx * rowH;
             return (
               <g key={idx}>
-                {idx > 0 && <line x1={1} y1={ry} x2={679} y2={ry} stroke={UI.border} strokeWidth="1" />}
+                {idx > 0 && <line x1={1} y1={ry} x2={739} y2={ry} stroke={UI.border} strokeWidth="1" />}
                 {bRow && (
                   <>
-                    <text x={14} y={ry + 18} fill={UI.textMuted} fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-                      {clip(bRow.label, 44)}
+                    <text x={14} y={ry + 16} fill={UI.textMuted} fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
+                      {clip(bRow.label, 46)}
                     </text>
                     <text
                       x={14}
-                      y={ry + 37}
+                      y={ry + 33}
                       fill={bRow.isError !== false ? UI.danger : UI.text}
                       fontSize="13"
                       fontFamily={FONT_FAMILY}
                       fontWeight="400"
                     >
-                      {clip(bRow.value, 42)}
+                      {clip(bRow.value, 45)}
                     </text>
                   </>
                 )}
                 {bRow && aRow && (
                   <path
-                    d={`M 334 ${ry + 25} L 346 ${ry + 25} M 342 ${ry + 21.5} L 346 ${ry + 25} L 342 ${ry + 28.5}`}
+                    d={`M 362 ${ry + 22} L 374 ${ry + 22} M 370 ${ry + 18.5} L 374 ${ry + 22} L 370 ${ry + 25.5}`}
                     fill="none"
                     stroke={UI.textMuted}
-                    strokeWidth="1.3"
+                    strokeWidth="1.25"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
                 )}
                 {aRow && (
                   <>
-                    <text x={358} y={ry + 18} fill={UI.textMuted} fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
-                      {clip(aRow.label, 44)}
+                    <text x={386} y={ry + 16} fill={UI.textMuted} fontSize="11.5" fontFamily={FONT_FAMILY} fontWeight="400">
+                      {clip(aRow.label, 46)}
                     </text>
                     <text
-                      x={358}
-                      y={ry + 37}
+                      x={386}
+                      y={ry + 33}
                       fill={aRow.isSuccess !== false ? UI.primary : UI.text}
                       fontSize="13"
                       fontFamily={FONT_FAMILY}
                       fontWeight="400"
                     >
-                      {clip(aRow.value, 42)}
+                      {clip(aRow.value, 45)}
                     </text>
                   </>
                 )}
@@ -653,7 +584,7 @@ export interface LiveTransformSvgPreviewProps {
 }
 
 /**
- * Native KIYOVN KTable + Tabs interactive SVG preview embedded directly inside update dialogs
+ * Native KIYOVN KTable 1:1-scaled SVG preview embedded directly inside update dialogs
  * so users always see clearly what changes into what before clicking Apply/Save.
  */
 export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = ({
@@ -661,23 +592,19 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
   beforeRows,
   afterTitle = 'Sau khi áp dụng',
   afterRows,
-  interactiveChoices,
-  onSelectChoice,
 }) => {
-  const tabLayout = layoutSvgChoiceTabs(interactiveChoices);
-  const tableTop = tabLayout.height > 0 ? tabLayout.height : 1;
+  const tableTop = 1;
   const { tableH } = measureSvgDiffTable(beforeRows, afterRows);
   const totalH = tableTop + tableH + 2;
 
   return (
     <svg
-      viewBox={`0 0 680 ${totalH}`}
+      viewBox={`0 0 740 ${totalH}`}
       width="100%"
       role="img"
       aria-label="Minh họa thay đổi trước và sau"
-      style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
+      style={{ display: 'block', width: '100%', maxWidth: 740, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
     >
-      <SvgChoiceTabsBar layout={tabLayout} onSelect={onSelectChoice} />
       <SvgKTableDiff
         top={tableTop}
         beforeTitle={beforeTitle}
@@ -694,19 +621,11 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
   activeStep,
   onSelectStep,
   liveContext,
-  onInteractiveAction,
 }) => {
-  const [selectedOptionKey, setSelectedOptionKey] = useState<string>(
-    liveContext?.interactiveOptions?.[0]?.key || '',
-  );
-
   const effectiveTitle = liveContext?.screenTitle || spec.screenTitle;
 
-  /* 1. DIFF_FIX: Native KIYOVN KTable + Tabs + Action Row directly clickable inside SVG */
+  /* 1. DIFF_FIX: Native KIYOVN KTable + Action Row directly clickable inside SVG */
   if (spec.mode === 'diff_fix') {
-    const interactiveOptions = liveContext?.interactiveOptions || [];
-    const activeOption = interactiveOptions.find((o) => o.key === selectedOptionKey) || interactiveOptions[0];
-
     const wrongRows = (() => {
       if (liveContext?.beforeRows && liveContext.beforeRows.length > 0) return liveContext.beforeRows;
       if (liveContext?.wrongValue) {
@@ -725,10 +644,9 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
 
     const rightFieldLabel = liveContext?.fieldLabel || spec.rightFieldLabel;
     const rightFieldValue = liveContext?.fieldValue || liveContext?.rightValue || spec.rightFieldValue;
-    const rightActionLabel = activeOption?.actionLabel || liveContext?.primaryActionLabel || spec.rightActionLabel || 'Áp dụng';
+    const rightActionLabel = liveContext?.primaryActionLabel || spec.rightActionLabel || 'Áp dụng';
 
     const rightRows = (() => {
-      if (activeOption?.afterRows?.length) return activeOption.afterRows;
       if (liveContext?.afterRows && liveContext.afterRows.length > 0) return liveContext.afterRows;
       if (liveContext?.rightValue && !rightFieldLabel) {
         return [
@@ -743,36 +661,22 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       return [];
     })().slice(0, 3);
 
-    const tabLayout = layoutSvgChoiceTabs(
-      interactiveOptions.map((opt) => ({
-        key: opt.key,
-        label: opt.label,
-        active: opt.key === (activeOption?.key || ''),
-      })),
-    );
-    const tableTop = tabLayout.height > 0 ? tabLayout.height : 1;
+    const tableTop = 1;
     const { tableH } = measureSvgDiffTable(wrongRows, rightRows);
     const hasField = Boolean(rightFieldLabel && rightFieldValue);
-    const actionTop = tableTop + tableH + 14;
+    const actionTop = tableTop + tableH + 12;
     const btnW = Math.min(230, estimatePillWidth(rightActionLabel, 96, 7.0, 36));
     const controlY = hasField ? actionTop + 20 : actionTop;
     const totalH = controlY + 38;
 
     return (
       <svg
-        viewBox={`0 0 680 ${totalH}`}
+        viewBox={`0 0 740 ${totalH}`}
         width="100%"
         role="img"
         aria-label={`Minh họa ${effectiveTitle}`}
-        style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
+        style={{ display: 'block', width: '100%', maxWidth: 740, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
       >
-        <SvgChoiceTabsBar
-          layout={tabLayout}
-          onSelect={(key) => {
-            setSelectedOptionKey(key);
-            onInteractiveAction?.(key);
-          }}
-        />
         <SvgKTableDiff
           top={tableTop}
           beforeTitle={spec.wrongTitle || 'Hiện tại'}
@@ -784,12 +688,12 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         {hasField && (
           <g>
             <text x={2} y={actionTop + 13} fill={UI.textSecondary} fontSize="12.5" fontFamily={FONT_FAMILY} fontWeight="400">
-              {clip(rightFieldLabel, 56)}
+              {clip(rightFieldLabel, 60)}
             </text>
             <SvgControlBox
               x={1}
               y={controlY}
-              w={Math.max(200, 678 - btnW - 12)}
+              w={Math.max(220, 738 - btnW - 12)}
               value={rightFieldValue || ''}
               kind={spec.rightFieldKind || 'select'}
               stepIndex={1}
@@ -800,7 +704,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         )}
 
         <SvgButton
-          x={679 - btnW}
+          x={739 - btnW}
           y={controlY}
           w={btnW}
           label={rightActionLabel}
@@ -860,7 +764,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         width="100%"
         role="img"
         aria-label={`Minh họa ${effectiveTitle}`}
-        style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
+        style={{ display: 'block', width: '100%', maxWidth: 680, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
       >
         {layoutItems.map((it, idx) => {
           const fy = 6 + it.row * 62;
@@ -962,7 +866,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       width="100%"
       role="img"
       aria-label={`Minh họa ${effectiveTitle}`}
-      style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
+      style={{ display: 'block', width: '100%', maxWidth: 680, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
     >
       {/* Top Toolbar directly on flat canvas */}
       <text x={2} y={24} fill={UI.text} fontSize="14.5" fontFamily={FONT_FAMILY} fontWeight="400">

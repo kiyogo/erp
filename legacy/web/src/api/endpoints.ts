@@ -3112,7 +3112,7 @@ export interface InlineValidationWarning {
 export interface AlertPrefillField {
   name: string;
   label: string;
-  type: 'text' | 'number' | 'date' | 'select' | 'department_select' | 'shop_select' | 'product_select' | 'bank_select' | 'coa_select';
+  type: 'text' | 'number' | 'date' | 'select' | 'department_select' | 'shop_select' | 'product_select' | 'debt_offset_select' | 'bank_select' | 'coa_select';
   required?: boolean;
   disabled?: boolean;
   span?: number;
@@ -3312,6 +3312,7 @@ export interface ShopSourceProductRecord {
   shopId: string;
   code: string;
   name: string;
+  itemType?: string;
   unit: string;
   unitPrice: number;
   vatRate: number;

@@ -7,6 +7,7 @@ import {
   FormOutlined,
   LinkOutlined,
   PaperClipOutlined,
+  PlusOutlined,
   SaveOutlined,
   SearchOutlined,
   UploadOutlined,
@@ -25,6 +26,7 @@ import {
 } from '../custom-ui';
 import {
   alertsApi,
+  debtOffsetApi,
   type AlertEvidenceAttachmentRecord,
   type AlertPrefillAffectedItem,
   type AlertPrefillField,
@@ -38,7 +40,9 @@ import {
   ShopProductSelect,
   ShopSourceFormModal,
   ShopSourceSelect,
+  VN_SETTLEMENT_FEE_ITEM_TYPES,
 } from '../modules/finance/FinanceMasterSelects';
+import { DebtOffsetModal } from '../modules/finance/DebtReconciliationPanel';
 import { PurchaseVoucherModal, type PurchaseVoucherAlertBridge, type PurchaseVoucherInitialPreset } from '../modules/finance/PurchasingModule';
 import { InputEInvoiceCreateModal } from '../modules/finance/InputEInvoicePanel';
 import { SalesVoucherModal, type SalesVoucherAlertBridge } from '../modules/finance/SalesModule';
@@ -144,7 +148,6 @@ function buildLiveTransformPreview(
   watched: Record<string, any>,
   meta: Record<string, any>,
   sampleItem: AlertPrefillAffectedItem | null,
-  onSetFieldValue: (name: string, value: any) => void,
 ): LiveTransformSvgPreviewProps | null {
   if (!prefill) return null;
   const kind = prefill.dialogKind || '';
@@ -178,55 +181,42 @@ function buildLiveTransformPreview(
         { label: 'Đơn bán / Hóa đơn', value: chosenName, isSuccess: true },
         { label: 'Phiếu thu ngân hàng', value: chosenName, isSuccess: true },
       ],
-      interactiveChoices: [
-        { key: 'prefer_real_name', label: 'Lấy tên người chuyển tiền', active: strat === 'prefer_real_name' },
-        { key: 'from_einvoice_or_consumer', label: 'Lấy tên Đơn bán / HĐ', active: strat === 'from_einvoice_or_consumer' },
-        { key: 'force_consumer', label: 'Ghi Bán cho người tiêu dùng', active: strat === 'force_consumer' },
-      ],
-      onSelectChoice: (nextKey) => onSetFieldValue('syncStrategy', nextKey),
     };
   }
 
   if (kind === 'fix_cash_missing_statement') {
-    const mode = String(v.actionMode || 'mark_platform_or_intermediary');
+    const mode = String(v.actionMode || 'verify_source_and_product');
     const afterMap: Record<string, Array<{ label: string; value: string; isSuccess?: boolean }>> = {
-      mark_platform_or_intermediary: [
-        { label: 'Nguồn đối soát', value: 'Ví trung gian / Phí sàn', isSuccess: true },
-        { label: 'Hạch toán Sổ cái', value: 'TK 1388', isSuccess: true },
+      verify_source_and_product: [
+        { label: 'Nguồn thu và Sản phẩm', value: v.shopId && v.productId ? 'Đã chọn Nguồn thu và Sản phẩm hợp lệ' : 'Chọn hoặc bấm + tạo ở ô bên dưới', isSuccess: true },
+        { label: 'Hạch toán Sổ cái', value: 'Đối soát trung gian (TK 1388)', isSuccess: true },
       ],
       switch_to_petty: [
         { label: 'Nguồn đối soát', value: 'Quỹ tiền mặt', isSuccess: true },
         { label: 'Hạch toán Sổ cái', value: 'TK 111', isSuccess: true },
       ],
       mark_debt_offset: [
-        { label: 'Nguồn đối soát', value: 'Bù trừ công nợ', isSuccess: true },
-        { label: 'Hạch toán Sổ cái', value: 'TK 131 / 331', isSuccess: true },
+        { label: 'Chứng từ bù trừ', value: v.debtOffsetId ? 'Đã gắn chứng từ bù trừ công nợ' : 'Chọn hoặc bấm + lập chứng từ bù trừ', isSuccess: true },
+        { label: 'Hạch toán Sổ cái', value: 'TK 131 / TK 331', isSuccess: true },
       ],
       link_bank_tx: [
-        { label: 'Nguồn đối soát', value: v.bankTxId ? 'Đã gắn sao kê ngân hàng' : 'Chọn sao kê ở ô bên dưới', isSuccess: true },
+        { label: 'Nguồn đối soát', value: v.bankTxId ? 'Đã gắn sao kê ngân hàng khớp tiền' : 'Chọn sao kê khớp tiền ở ô bên dưới', isSuccess: true },
         { label: 'Hạch toán Sổ cái', value: 'Giữ TK 112 (đủ sao kê)', isSuccess: true },
       ],
       cancel_voucher: [
-        { label: 'Nguồn đối soát', value: 'Đã hủy phiếu', isSuccess: true },
+        { label: 'Trạng thái phiếu', value: 'Đã hủy phiếu', isSuccess: true },
         { label: 'Hạch toán Sổ cái', value: 'Gỡ khỏi số dư', isSuccess: true },
       ],
     };
-    const picked = afterMap[mode] || afterMap.mark_platform_or_intermediary;
+    const picked = afterMap[mode] || afterMap.verify_source_and_product;
     return {
       beforeTitle: 'Hiện tại',
       beforeRows: [
-        { label: 'Nguồn đối soát', value: 'Tiền gửi NH chưa có sao kê', isError: true },
+        { label: picked[0]?.label || 'Nguồn đối soát', value: 'Tiền gửi NH chưa có sao kê khớp', isError: true },
         { label: 'Hạch toán Sổ cái', value: 'TK 112 (thiếu bằng chứng)', isError: true },
       ],
       afterTitle: 'Sau khi xử lý',
       afterRows: picked,
-      interactiveChoices: [
-        { key: 'mark_platform_or_intermediary', label: 'Phí sàn / Ví trung gian', active: mode === 'mark_platform_or_intermediary' },
-        { key: 'switch_to_petty', label: 'Quỹ tiền mặt', active: mode === 'switch_to_petty' },
-        { key: 'mark_debt_offset', label: 'Bù trừ công nợ', active: mode === 'mark_debt_offset' },
-        { key: 'link_bank_tx', label: 'Gắn sao kê NH', active: mode === 'link_bank_tx' },
-      ],
-      onSelectChoice: (nextKey) => onSetFieldValue('actionMode', nextKey),
     };
   }
 
@@ -281,15 +271,6 @@ function buildLiveTransformPreview(
               { label: 'Chứng từ', value: docCode, isSuccess: false },
               { label: 'Người mua', value: nextBuyer, isSuccess: true },
             ],
-      ...(kind === 'fix_sales_doc_buyer'
-        ? {
-            interactiveChoices: [
-              { key: 'replace_buyer', label: 'Đổi sang tên khách chuẩn', active: mode !== 'cancel_duplicate' },
-              { key: 'cancel_duplicate', label: 'Hủy đơn bị tạo trùng', active: mode === 'cancel_duplicate' },
-            ],
-            onSelectChoice: (nextKey: string) => onSetFieldValue('actionMode', nextKey),
-          }
-        : {}),
     };
   }
 
@@ -309,12 +290,6 @@ function buildLiveTransformPreview(
         { label: 'Chứng từ', value: docLabel, isSuccess: false },
         { label: 'Trạng thái', value: decOpts.find((o) => o.value === decision)?.label || decision, isSuccess: true },
       ],
-      ...(decField && decOpts.length >= 2 && decOpts.length <= 3
-        ? {
-            interactiveChoices: decOpts.map((o) => ({ key: o.value, label: o.label, active: decision === o.value })),
-            onSelectChoice: (nextKey: string) => onSetFieldValue(decField.name, nextKey),
-          }
-        : {}),
     };
   }
 
@@ -331,13 +306,6 @@ function buildLiveTransformPreview(
         { label: 'Hình thức', value: pm, isSuccess: true },
         { label: 'Đối tượng', value: `${v.counterparty || 'Bán cho người tiêu dùng'}${v.productId ? ' (có SP)' : ''}`, isSuccess: true },
       ],
-      interactiveChoices: [
-        { key: 'Chuyển khoản', label: 'Chuyển khoản NH', active: pm === 'Chuyển khoản' },
-        { key: 'Tiền mặt', label: 'Tiền mặt', active: pm === 'Tiền mặt' },
-        { key: 'Ví trung gian / Phí sàn', label: 'Ví trung gian / Phí sàn', active: pm === 'Ví trung gian / Phí sàn' },
-        { key: 'Bù trừ công nợ', label: 'Bù trừ công nợ', active: pm === 'Bù trừ công nợ' },
-      ],
-      onSelectChoice: (nextKey) => onSetFieldValue('paymentMethod', nextKey),
     };
   }
 
@@ -362,16 +330,6 @@ function buildLiveTransformPreview(
       { label: 'Chứng từ', value: docLabel, isSuccess: false },
       { label: fieldLabel, value: afterValDisplay, isSuccess: true },
     ],
-    ...(firstSelect && firstSelect.options && firstSelect.options.length >= 2 && firstSelect.options.length <= 3
-      ? {
-          interactiveChoices: firstSelect.options.map((o) => ({
-            key: String(o.value),
-            label: o.label,
-            active: String(rawAfterVal) === String(o.value),
-          })),
-          onSelectChoice: (nextKey: string) => onSetFieldValue(firstSelect.name, nextKey),
-        }
-      : {}),
   };
 }
 
@@ -438,6 +396,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     bridge?: SalesVoucherAlertBridge | null;
   }>({ open: false });
   const [nativeShopModalOpen, setNativeShopModalOpen] = useState(false);
+  const [debtOffsetModalOpen, setDebtOffsetModalOpen] = useState(false);
+  const [extraDebtOffsetOptions, setExtraDebtOffsetOptions] = useState<Array<{ value: string; label: string }>>([]);
 
   const resetEvidenceState = () => {
     setUploadedAttachments([]);
@@ -931,11 +891,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       }
       if (kind === 'create_cash_voucher' && field.name === 'bankAccountId') {
         const pm = watchedFormValues.paymentMethod ?? metaValues.paymentMethod;
-        if (pm === 'Tiền mặt' || pm === 'Ví trung gian / Phí sàn' || pm === 'Bù trừ công nợ') return false;
+        if (pm === 'Tiền mặt' || pm === 'Đối soát nguồn thu / Phí dịch vụ' || pm === 'Ví trung gian / Phí sàn' || pm === 'Bù trừ công nợ') return false;
       }
-      if (kind === 'fix_cash_missing_statement' && field.name === 'bankTxId') {
-        const mode = watchedFormValues.actionMode ?? metaValues.actionMode;
-        if (mode !== 'link_bank_tx') return false;
+      if (kind === 'fix_cash_missing_statement') {
+        const mode = String(watchedFormValues.actionMode ?? metaValues.actionMode ?? 'verify_source_and_product');
+        if (field.name === 'bankTxId' && mode !== 'link_bank_tx') return false;
+        if ((field.name === 'shopId' || field.name === 'productId') && mode !== 'verify_source_and_product') return false;
+        if (field.name === 'debtOffsetId' && mode !== 'mark_debt_offset') return false;
       }
       return true;
     });
@@ -1000,16 +962,57 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }
     if (field.type === 'product_select') {
       const currentShopId = String(watchedFormValues.shopId || metaValues.shopId || '');
+      const isNonBankSettlement = prefill?.dialogKind === 'fix_cash_missing_statement';
       return (
         <ShopProductSelect
           shopId={currentShopId}
           disabled={field.disabled}
+          allowedItemTypes={isNonBankSettlement ? VN_SETTLEMENT_FEE_ITEM_TYPES : undefined}
+          defaultItemType={isNonBankSettlement ? 'transaction_fee' : undefined}
           placeholder={field.placeholder || 'Chọn sản phẩm thuộc nguồn thu'}
           onChange={(pid) => {
             form.setFieldsValue({ [field.name]: pid || '' });
             setWatchedFormValues((prev) => ({ ...prev, [field.name]: pid || '' }));
           }}
         />
+      );
+    }
+    if (field.type === 'debt_offset_select') {
+      const mergedOpts = [...extraDebtOffsetOptions, ...(field.options || [])].filter(
+        (opt, idx, arr) => arr.findIndex((x) => x.value === opt.value) === idx,
+      );
+      return (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%' }}>
+          <Select
+            showSearch
+            allowClear
+            optionFilterProp="label"
+            disabled={field.disabled}
+            placeholder={field.placeholder || 'Chọn chứng từ bù trừ công nợ'}
+            style={{ flex: 1, minWidth: 0 }}
+            options={mergedOpts}
+            value={watchedFormValues[field.name] || undefined}
+            onChange={(val: string) => {
+              form.setFieldsValue({ [field.name]: val || '' });
+              setWatchedFormValues((prev) => ({ ...prev, [field.name]: val || '' }));
+            }}
+          />
+          {!field.disabled && (
+            <Button
+              className="ant-btn-square-icon"
+              htmlType="button"
+              aria-label="Tạo chứng từ bù trừ công nợ"
+              title="Tạo chứng từ bù trừ công nợ"
+              icon={<PlusOutlined />}
+              style={{ width: 32, minWidth: 32, height: 32, padding: 0 }}
+              onClick={(e: React.MouseEvent) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDebtOffsetModalOpen(true);
+              }}
+            />
+          )}
+        </div>
       );
     }
     if (field.type === 'bank_select') {
@@ -1053,10 +1056,6 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       watchedFormValues,
       metaValues,
       headlineItem || sampleHelpItem,
-      (fieldName, fieldVal) => {
-        form.setFieldsValue({ [fieldName]: fieldVal });
-        setWatchedFormValues((prev) => ({ ...prev, [fieldName]: fieldVal }));
-      },
     );
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
@@ -1735,6 +1734,40 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           void dataService.refreshNotifications();
           onResolved();
           onClose();
+        }}
+      />
+
+      <DebtOffsetModal
+        open={open && debtOffsetModalOpen}
+        onCancel={() => setDebtOffsetModalOpen(false)}
+        initialPartnerName={String(currentQueueItem?.party || sampleHelpItem?.party || '')}
+        initialDate={String(currentQueueItem?.date || sampleHelpItem?.date || '') || undefined}
+        initialAmount={Number(currentQueueItem?.amount || sampleHelpItem?.amount || 0)}
+        initialNote={String(watchedFormValues.note || currentQueueItem?.summary || '')}
+        onCreated={async (createdOffset) => {
+          setDebtOffsetModalOpen(false);
+          try {
+            const { data } = await debtOffsetApi.listCandidates();
+            const history = Array.isArray(data?.history) ? data.history : [];
+            const opts = history.map((h: any) => ({
+              value: String(h.id || h.key || ''),
+              label: `${h.voucherCode || h.key || ''} - ${h.partnerName || 'Đối tác'} - ${Math.round(Number(h.amount || 0)).toLocaleString('vi-VN')} đ${h.offsetDate ? ` (${h.offsetDate})` : ''}`,
+            })).filter((o) => o.value);
+            const createdId = String(createdOffset?.id || createdOffset?.key || opts[0]?.value || '');
+            if (createdId && !opts.some((o) => o.value === createdId)) {
+              opts.unshift({
+                value: createdId,
+                label: `${createdOffset?.voucherCode || createdId} - ${createdOffset?.partnerName || 'Đối tác'} - ${Math.round(Number(createdOffset?.amount || 0)).toLocaleString('vi-VN')} đ`,
+              });
+            }
+            setExtraDebtOffsetOptions(opts);
+            if (createdId) {
+              form.setFieldsValue({ debtOffsetId: createdId });
+              setWatchedFormValues((prev) => ({ ...prev, debtOffsetId: createdId }));
+            }
+          } catch {
+            // Keep existing options if refresh fails
+          }
         }}
       />
 

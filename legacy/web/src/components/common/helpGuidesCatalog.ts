@@ -173,9 +173,9 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
   },
   fix_cash_missing_statement: {
     title: 'Kiểm tra phiếu ngân hàng chưa có sao kê',
-    summary: 'Chọn đúng nguồn tiền thực tế cho phiếu (sao kê ngân hàng, ví trung gian / phí sàn, hoặc tiền mặt).',
+    summary: 'Chọn đúng nguồn tiền thực tế cho phiếu (đối chiếu Nguồn thu và Sản phẩm hợp lệ, Quỹ tiền mặt, hoặc Bù trừ công nợ).',
     steps: [
-      'Chọn Cách xử lý (Gắn sao kê, Phí sàn / Ví trung gian, hoặc Quỹ tiền mặt).',
+      'Chọn Cách xử lý (Đối chiếu Nguồn thu và Sản phẩm hợp lệ, Quỹ tiền mặt, hoặc Bù trừ công nợ).',
       'Bấm Áp dụng xử lý để cập nhật sổ sách.',
     ],
     visual: {
@@ -184,11 +184,11 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
       wrongTitle: 'Thiếu sao kê ngân hàng',
       wrongRows: [
         { label: 'Phiếu thu / chi', value: 'PTNH-004 (120.000 ₫)' },
-        { label: 'Nguồn đối chiếu', value: 'Chưa gắn sao kê hoặc ví trung gian', isError: true },
+        { label: 'Nguồn đối chiếu', value: 'Chưa gắn sao kê hoặc chứng từ đối soát', isError: true },
       ],
       rightTitle: 'Chuyển đúng nguồn thực tế',
       rightFieldLabel: 'Cách xử lý',
-      rightFieldValue: 'Phí sàn / Ví trung gian / Quỹ tiền mặt / Sao kê',
+      rightFieldValue: 'Đối chiếu Nguồn thu và Sản phẩm / Quỹ tiền mặt / Bù trừ công nợ',
       rightFieldKind: 'select',
       rightActionLabel: 'Áp dụng xử lý',
       rightActionIcon: 'save',

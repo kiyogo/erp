@@ -55,7 +55,8 @@ test('Pure dynamic SVG illustrations avoid gray wrapper / verbose text and Alert
   const visualScene = readSrc('components/common/HelpVisualScene.tsx');
   assert.ok(visualScene.includes('<svg'), 'HelpVisualScene must render pure vector <svg> scenes');
   assert.ok(visualScene.includes('export const LiveTransformSvgPreview'), 'HelpVisualScene must export LiveTransformSvgPreview');
-  assert.ok(visualScene.includes('SvgKTableDiff') && visualScene.includes('SvgChoiceTabsBar'), 'HelpVisualScene must render native KIYOVN KTable and Tabs in SVG');
+  assert.ok(visualScene.includes('SvgKTableDiff') && visualScene.includes('maxWidth: 740'), 'HelpVisualScene must render 1:1-scaled KIYOVN KTable in SVG without oversizing');
+  assert.doesNotMatch(visualScene, /SvgChoiceTabsBar/, 'LiveTransformSvgPreview must not render redundant top choice tab bar above select dropdowns');
   assert.ok(visualScene.includes('var(--antd-bg-container') && visualScene.includes('var(--antd-bg-subtle'), 'HelpVisualScene must bind to KIYOVN theme CSS variables');
   assert.doesNotMatch(visualScene, /Minh họa màn hình thật/, 'HelpVisualScene must not render verbose header label');
   assert.doesNotMatch(visualScene, /Bấm từng bước bên dưới/, 'HelpVisualScene must not render verbose instruction badge');
@@ -70,6 +71,9 @@ test('Pure dynamic SVG illustrations avoid gray wrapper / verbose text and Alert
 
   const alertModal = readSrc('components/AlertQuickResolveModal.tsx');
   assert.ok(alertModal.includes('LiveTransformSvgPreview'), 'AlertQuickResolveModal must embed LiveTransformSvgPreview in update dialogs');
+  assert.ok(alertModal.includes('DebtOffsetModal'), 'AlertQuickResolveModal must reuse DebtOffsetModal for debt offset resolution');
+  assert.ok(alertModal.includes('VN_SETTLEMENT_FEE_ITEM_TYPES'), 'AlertQuickResolveModal must enforce Vietnamese legal fee/service item types');
+  assert.doesNotMatch(alertModal, /interactiveChoices/, 'AlertQuickResolveModal must not duplicate select controls as top SVG tabs');
   assert.doesNotMatch(alertModal, /Khớp 100%/i, 'AlertQuickResolveModal must not render Khớp 100% badges');
   assert.doesNotMatch(alertModal, /\b(beforeBadge|afterBadge)\s*:/, 'AlertQuickResolveModal must not pass noisy preview corner badges');
   assert.ok(alertModal.includes('ShopProductSelect'), 'AlertQuickResolveModal must support product_select via ShopProductSelect');

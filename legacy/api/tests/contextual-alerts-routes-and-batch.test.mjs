@@ -860,19 +860,82 @@ test('Non-bank platform fees and intermediary wallets never raise false statemen
     );
   }
 
-  // Resolve PTNH-RESOLVE-1388 via mark_platform_or_intermediary
+  // Verify prefill does NOT expose link_bank_tx when no unused exact-amount matching bank statement exists,
+  // and does NOT default to hardcoded platform fee option
+  const modeField = (stmtPrefill.data.fields || []).find((f) => f.name === 'actionMode');
+  assert.ok(modeField, 'actionMode field must exist');
+  assert.equal(
+    (modeField.options || []).some((o) => o.value === 'link_bank_tx'),
+    false,
+    'link_bank_tx must be hidden when no unused exact-amount matching bank tx exists',
+  );
+  assert.equal(
+    (modeField.options || []).some((o) => o.value === 'mark_platform_or_intermediary'),
+    false,
+    'Hardcoded Phí sàn option must not appear in universal enterprise prefill',
+  );
+
+  // Verify backend strictly rejects linking to a wrong-amount bank statement (422)
+  const wrongAmtBankId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-WRONG-AMT-1', 'FT-WRONGAMT-1', '2026-12-16', 'in', 99000, 'Khac so tien', ?, ?)
+  `).run(wrongAmtBankId, now, now);
+  const badBankLinkRes = await apiJson(`/alerts/${encodeURIComponent(stmtAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'fix_cash_missing_statement',
+      values: { actionMode: 'link_bank_tx', bankTxId: wrongAmtBankId },
+      selectedItemIds: [resolveTargetId],
+    },
+  });
+  assert.equal(badBankLinkRes.status, 422, 'Must reject linking bank statement with mismatched amount');
+
+  // Verify mark_debt_offset rejects empty debtOffsetId (must create/select real debt offset voucher first)
+  const badOffsetRes = await apiJson(`/alerts/${encodeURIComponent(stmtAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'fix_cash_missing_statement',
+      values: { actionMode: 'mark_debt_offset', debtOffsetId: '' },
+      selectedItemIds: [resolveTargetId],
+    },
+  });
+  assert.equal(badOffsetRes.status, 422, 'mark_debt_offset must require a real debt offset voucher');
+
+  // Create a Vietnamese legal fee product (transaction_fee) under noPrefixShopId and resolve via verify_source_and_product
+  const feeProdRes = await apiJson(`/shop-sources/${encodeURIComponent(noPrefixShopId)}/products`, {
+    method: 'POST',
+    token,
+    body: {
+      code: 'PHI-GD-01',
+      name: 'Phí giao dịch thanh toán',
+      itemType: 'transaction_fee',
+      unit: 'Lần',
+      unitPrice: 12000,
+      vatRate: 10,
+      paymentCodePrefix: '',
+    },
+  });
+  assert.equal(feeProdRes.status, 201);
+  assert.equal(feeProdRes.data.product.itemType, 'transaction_fee');
+  const feeProdId = feeProdRes.data.product.id;
+
   const fixStmtRes = await apiJson(`/alerts/${encodeURIComponent(stmtAlert.id)}/quick-resolve`, {
     method: 'POST',
     token,
     body: {
       dialogKind: 'fix_cash_missing_statement',
-      values: { actionMode: 'mark_platform_or_intermediary', note: 'Phí / đối soát qua ví trung gian' },
+      values: { actionMode: 'verify_source_and_product', shopId: noPrefixShopId, productId: feeProdId, note: 'Đối chiếu phí giao dịch hợp lệ' },
       selectedItemIds: [resolveTargetId],
     },
   });
   assert.equal(fixStmtRes.status, 200);
-  const fixedRow = sqliteConn.prepare('SELECT source_document, account_name, journal_lines_json FROM finance_cash_transactions WHERE id = ?').get(resolveTargetId);
-  assert.ok(String(fixedRow.source_document || '').startsWith('non-bank-settlement:'), 'source_document should record non-bank-settlement');
+  const fixedRow = sqliteConn.prepare('SELECT shop_id, source_document, account_name, journal_lines_json FROM finance_cash_transactions WHERE id = ?').get(resolveTargetId);
+  assert.equal(fixedRow.shop_id, noPrefixShopId, 'shop_id must be linked to chosen revenue source');
+  assert.equal(fixedRow.source_document, `non-bank-settlement:product:${feeProdId}`, 'source_document should record product settlement');
   assert.ok(String(fixedRow.journal_lines_json || '').includes('"1388"'), 'Journal lines should reclassify 112 -> 1388');
 
   // Test assign_shop_source with explicit productId (product without payment code prefix)

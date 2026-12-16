@@ -2049,6 +2049,27 @@ async function fetchShopProductsCached(shopId: string, force = false): Promise<S
   return req;
 }
 
+export const VN_LEGAL_PRODUCT_ITEM_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'goods', label: 'Hàng hóa bán ra (TK 5111)' },
+  { value: 'service', label: 'Dịch vụ cung cấp (TK 5113)' },
+  { value: 'transaction_fee', label: 'Phí giao dịch thanh toán (TK 642 / 1388)' },
+  { value: 'platform_fee', label: 'Phí sàn thương mại điện tử (TK 641 / 1388)' },
+  { value: 'bank_fee', label: 'Phí dịch vụ ngân hàng (TK 6425)' },
+  { value: 'shipping_fee', label: 'Phí vận chuyển và giao nhận (TK 641 / 5113)' },
+  { value: 'payment_discount', label: 'Chiết khấu thanh toán và khuyến mại (TK 635 / 521)' },
+  { value: 'intermediary_clearing', label: 'Thu hộ và đối soát trung gian (TK 1388 / 3388)' },
+];
+
+export const VN_SETTLEMENT_FEE_ITEM_TYPES = [
+  'transaction_fee',
+  'platform_fee',
+  'bank_fee',
+  'shipping_fee',
+  'payment_discount',
+  'intermediary_clearing',
+  'service',
+];
+
 export interface ShopProductSelectProps {
   shopId?: string;
   value?: string;
@@ -2056,10 +2077,12 @@ export interface ShopProductSelectProps {
   placeholder?: string;
   allowClear?: boolean;
   disabled?: boolean;
+  allowedItemTypes?: string[];
+  defaultItemType?: string;
   style?: React.CSSProperties;
 }
 
-/** Chọn sản phẩm thuộc Nguồn thu (hoạt động cả khi sản phẩm không có mã thanh toán tự động), kèm nút + thêm nhanh sản phẩm. */
+/** Chọn sản phẩm thuộc Nguồn thu (hoạt động cả khi sản phẩm không có mã thanh toán tự động), kèm nút + thêm nhanh sản phẩm chuẩn luật VN. */
 export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
   shopId = '',
   value,
@@ -2067,11 +2090,19 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
   placeholder = 'Chọn sản phẩm',
   allowClear = true,
   disabled = false,
+  allowedItemTypes,
+  defaultItemType,
   style,
 }) => {
   const { user } = useAuth();
   const canCreate = user?.role === 'ADMIN' || Boolean(user?.delegatedPermissions?.finance?.create);
   const cleanShopId = safeTrim(shopId);
+  const itemTypeOptions = useMemo(() => {
+    if (!allowedItemTypes || allowedItemTypes.length === 0) return VN_LEGAL_PRODUCT_ITEM_TYPE_OPTIONS;
+    const allowSet = new Set(allowedItemTypes);
+    const filtered = VN_LEGAL_PRODUCT_ITEM_TYPE_OPTIONS.filter((o) => allowSet.has(o.value));
+    return filtered.length > 0 ? filtered : VN_LEGAL_PRODUCT_ITEM_TYPE_OPTIONS;
+  }, [allowedItemTypes]);
   const [products, setProducts] = useState<ShopSourceProductRecord[]>(() =>
     cleanShopId ? (shopProductsCache.get(cleanShopId)?.items || []) : [],
   );
@@ -2125,6 +2156,7 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
       const res = await shopSourcesApi.createProduct(cleanShopId, {
         code: safeTrim(vals.code).toUpperCase() || `SP-${String(products.length + 1).padStart(2, '0')}`,
         name: safeTrim(vals.name),
+        itemType: safeTrim(vals.itemType) || defaultItemType || itemTypeOptions[0]?.value || 'goods',
         unit: safeTrim(vals.unit) || 'Lần',
         unitPrice: Math.max(0, Math.round(Number(vals.unitPrice || 0))),
         vatRate: vals.vatRate !== undefined && vals.vatRate !== '' ? Number(vals.vatRate) : 10,
@@ -2139,7 +2171,7 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
       onChange?.(created.id, created);
       form.resetFields();
       setCreateOpen(false);
-      message.success(`Đã thêm sản phẩm ${created.name} và chọn tự động.`);
+      message.success(`Đã thêm ${created.name} và chọn tự động.`);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể thêm sản phẩm mới.');
     } finally {
@@ -2180,6 +2212,7 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
               form.resetFields();
               form.setFieldsValue({
                 code: `SP-${String(products.length + 1).padStart(2, '0')}`,
+                itemType: defaultItemType || itemTypeOptions[0]?.value || 'goods',
                 unit: 'Lần',
                 unitPrice: 0,
                 vatRate: '10',
@@ -2193,8 +2226,8 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
       {canCreate && (
         <Modal
           open={createOpen}
-          title="Thêm sản phẩm cho Nguồn thu"
-          width={620}
+          title="Thêm sản phẩm / dịch vụ cho Nguồn thu"
+          width={640}
           onCancel={() => !saving && setCreateOpen(false)}
           maskClosable={!saving}
           destroyOnClose
@@ -2215,12 +2248,15 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
         >
           <div onSubmit={(e) => e.stopPropagation()}>
             <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <Form.Item name="itemType" label="Phân loại theo quy định kế toán VN" rules={[{ required: true, message: 'Chọn phân loại hợp lệ' }]}>
+                <Select options={itemTypeOptions} />
+              </Form.Item>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
                 <Form.Item name="code" label="Mã sản phẩm" rules={[{ required: true, message: 'Nhập mã sản phẩm' }]}>
-                  <Input placeholder="Ví dụ: SP-01" maxLength={40} />
+                  <Input placeholder="Ví dụ: SP-01 hoặc PHI-GD" maxLength={40} />
                 </Form.Item>
-                <Form.Item name="name" label="Tên sản phẩm hoặc dịch vụ" rules={[{ required: true, message: 'Nhập tên sản phẩm' }]}>
-                  <Input placeholder="Tên hiển thị trên đơn bán và hóa đơn" maxLength={240} />
+                <Form.Item name="name" label="Tên sản phẩm, dịch vụ hoặc phí" rules={[{ required: true, message: 'Nhập tên sản phẩm' }]}>
+                  <Input placeholder="Ví dụ: Phí giao dịch thanh toán, Gói dịch vụ..." maxLength={240} />
                 </Form.Item>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
@@ -2235,10 +2271,10 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
                 </Form.Item>
               </div>
               <Form.Item name="paymentCodePrefix" label="Tiền tố mã thanh toán (tùy chọn)">
-                <Input placeholder="Để trống nếu chọn sản phẩm thủ công khi ghi thu" maxLength={5} />
+                <Input placeholder="Để trống nếu chọn thủ công khi ghi thu chi" maxLength={5} />
               </Form.Item>
               <Form.Item name="description" label="Mô tả thêm">
-                <Input placeholder="Mô tả ngắn gọn sản phẩm" maxLength={300} />
+                <Input placeholder="Mô tả ngắn gọn hàng hóa, dịch vụ hoặc loại phí" maxLength={300} />
               </Form.Item>
             </Form>
           </div>

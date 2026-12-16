@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { EyeOutlined, FilePdfOutlined, SearchOutlined, SwapOutlined } from '@ant-design/icons';
-import { Alert, Button, Checkbox, Input, Modal, Segmented, Select, Tag, message } from '../../custom-ui';
+import { Alert, Button, Checkbox, DatePicker, Input, Modal, Segmented, Select, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { debtOffsetApi, generalLedgerApi, type FinanceDocument } from '../../api/endpoints';
@@ -22,34 +22,40 @@ const BUCKET_LABEL: Record<string, { label: string; color: string }> = {
   over_90: { label: 'Quá hạn trên 90 ngày', color: 'error' },
 };
 
+export interface DebtOffsetModalProps {
+  open: boolean;
+  onCancel: () => void;
+  initialPartnerName?: string;
+  initialDate?: string;
+  initialAmount?: number;
+  initialNote?: string;
+  onCreated?: (offset: Record<string, any>) => void;
+}
+
 /**
- * Màn hình Đối chiếu công nợ và Phân tích tuổi nợ chi tiết từng Khách hàng (TK 131) hoặc Nhà cung cấp (TK 331),
- * hỗ trợ đối chiếu từng chứng từ và xuất Biên bản đối chiếu công nợ PDF / Excel.
+ * Dialog lập chứng từ Bù trừ công nợ (131 / 1388 với TK 331) dùng chung giữa màn Đối chiếu công nợ và Cảnh báo nhanh.
  */
-export const DebtReconciliationPanel: React.FC<{
-  side: 'receivable' | 'payable';
-  documents: FinanceDocument[];
-  loading?: boolean;
-}> = ({ side, documents, loading = false }) => {
-  const [debtSubTab, setDebtSubTab] = useState<'aging' | 'clearing' | 'reminder' | 'bad_debt_escrow'>('aging');
-  const [asOfDate, setAsOfDate] = useState(vietnamToday);
-  const [searchText, setSearchText] = useState('');
-  const [onlyOpenDebt, setOnlyOpenDebt] = useState(true);
-  const [onlyOverdue, setOnlyOverdue] = useState(false);
-  const [detailRow, setDetailRow] = useState<PartnerDebtAgingRow | null>(null);
-  const [offsetModalOpen, setOffsetModalOpen] = useState(false);
+export const DebtOffsetModal: React.FC<DebtOffsetModalProps> = ({
+  open,
+  onCancel,
+  initialPartnerName = '',
+  initialDate,
+  initialAmount = 0,
+  initialNote = '',
+  onCreated,
+}) => {
   const [offsetLoading, setOffsetLoading] = useState(false);
   const [offsetSubmitting, setOffsetSubmitting] = useState(false);
   const [offsetCandidates, setOffsetCandidates] = useState<any[]>([]);
   const [offsetHistory, setOffsetHistory] = useState<any[]>([]);
   const [selectedPartnerKey, setSelectedPartnerKey] = useState('');
-  const [offsetDate, setOffsetDate] = useState(vietnamToday);
-  const [offsetAmount, setOffsetAmount] = useState<number>(0);
-  const [offsetNote, setOffsetNote] = useState('');
+  const [offsetDate, setOffsetDate] = useState(() => initialDate || vietnamToday());
+  const [offsetAmount, setOffsetAmount] = useState<number>(initialAmount || 0);
+  const [offsetNote, setOffsetNote] = useState(initialNote || '');
   const [offsetMode, setOffsetMode] = useState<'ar_ap' | 'warranty_ap'>('ar_ap');
-  const [warrantyPartnerName, setWarrantyPartnerName] = useState('');
-  const [warrantyAmount, setWarrantyAmount] = useState<number>(0);
-  const [warrantyNote, setWarrantyNote] = useState('');
+  const [warrantyPartnerName, setWarrantyPartnerName] = useState(initialPartnerName || '');
+  const [warrantyAmount, setWarrantyAmount] = useState<number>(initialAmount || 0);
+  const [warrantyNote, setWarrantyNote] = useState(initialNote || '');
 
   const loadOffsetData = async () => {
     setOffsetLoading(true);
@@ -58,9 +64,16 @@ export const DebtReconciliationPanel: React.FC<{
       const cands = Array.isArray(data?.candidates) ? data.candidates : [];
       setOffsetCandidates(cands);
       setOffsetHistory(Array.isArray(data?.history) ? data.history : []);
-      if (cands.length > 0 && !cands.some((c) => c.partnerKey === selectedPartnerKey)) {
-        setSelectedPartnerKey(cands[0].partnerKey);
-        setOffsetAmount(Number(cands[0].maxOffsetAmount || 0));
+      if (cands.length > 0) {
+        const lowerTarget = String(initialPartnerName || '').trim().toLowerCase();
+        const preferred = lowerTarget
+          ? cands.find((c) => String(c.partnerName || '').toLowerCase().includes(lowerTarget))
+          : null;
+        const pick = preferred || cands[0];
+        setSelectedPartnerKey(pick.partnerKey);
+        setOffsetAmount(initialAmount > 0 ? Math.min(initialAmount, Number(pick.maxOffsetAmount || initialAmount)) : Number(pick.maxOffsetAmount || 0));
+      } else {
+        setSelectedPartnerKey('');
       }
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không tải được dữ liệu bù trừ công nợ.');
@@ -68,6 +81,16 @@ export const DebtReconciliationPanel: React.FC<{
       setOffsetLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!open) return;
+    setOffsetDate(initialDate || vietnamToday());
+    setOffsetNote(initialNote || '');
+    setWarrantyPartnerName(initialPartnerName || '');
+    setWarrantyAmount(initialAmount || 0);
+    setWarrantyNote(initialNote || '');
+    void loadOffsetData();
+  }, [open, initialPartnerName, initialDate, initialAmount, initialNote]);
 
   const selectedOffsetCandidate = useMemo(
     () => offsetCandidates.find((c) => c.partnerKey === selectedPartnerKey) || null,
@@ -91,6 +114,7 @@ export const DebtReconciliationPanel: React.FC<{
       message.success(`Đã lập chứng từ bù trừ công nợ ${data?.offset?.voucherCode || ''} (${formatMoney(offsetAmount)}, Nợ 331 / Có 131).`);
       setOffsetNote('');
       await loadOffsetData();
+      if (data?.offset) onCreated?.(data.offset);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thực hiện được bù trừ công nợ.');
     } finally {
@@ -112,16 +136,202 @@ export const DebtReconciliationPanel: React.FC<{
         amount: warrantyAmount,
         note: warrantyNote.trim() || undefined,
       });
-      message.success(`Đã ghi bút toán cấn trừ đòi hãng bảo hành ${data?.record?.voucherCode || ''} (${formatMoney(warrantyAmount)}, Nợ 331 / Có 1388).`);
+      message.success(`Đã ghi bút toán cấn trừ đối tác ${data?.record?.voucherCode || ''} (${formatMoney(warrantyAmount)}, Nợ 331 / Có 1388).`);
       setWarrantyPartnerName('');
       setWarrantyAmount(0);
       setWarrantyNote('');
+      if (data?.record) onCreated?.(data.record);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không ghi được bút toán bù trừ 1388 và 331.');
     } finally {
       setOffsetSubmitting(false);
     }
   };
+
+  return (
+    <Modal
+      title="Bù trừ công nợ (131 hoặc 1388 với TK 331)"
+      open={open}
+      onCancel={() => !offsetSubmitting && onCancel()}
+      footer={null}
+      width={880}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+        <Segmented
+          value={offsetMode}
+          onChange={(val: any) => setOffsetMode(val)}
+          options={[
+            { value: 'ar_ap', label: 'Phải thu (131) và Phải trả (331)' },
+            { value: 'warranty_ap', label: 'Phải thu khác (1388) và Phải trả (331)' },
+          ]}
+        />
+
+        {offsetMode === 'warranty_ap' ? (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Đối tác hoặc Nhà cung cấp</div>
+                <PartnerNameField
+                  type="supplier"
+                  allowWalkIn
+                  value={warrantyPartnerName}
+                  placeholder="Chọn đối tác hoặc nhà cung cấp"
+                  onChange={(name) => setWarrantyPartnerName(name)}
+                />
+              </div>
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày cấn trừ</div>
+                <DatePicker value={offsetDate} onChange={(val: string) => setOffsetDate(val || vietnamToday())} />
+              </div>
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Số tiền cấn trừ (VND)</div>
+                <Input
+                  type="number"
+                  min={0}
+                  value={warrantyAmount}
+                  onChange={(e: any) => setWarrantyAmount(Math.max(0, Number(e.target.value) || 0))}
+                />
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 13, marginBottom: 4 }}>Diễn giải chứng từ cấn trừ</div>
+              <Input
+                value={warrantyNote}
+                placeholder="Biên bản xác nhận cấn trừ công nợ hai bên"
+                onChange={(e: any) => setWarrantyNote(e.target.value)}
+              />
+            </div>
+            <div style={{ fontSize: 13, color: '#009688' }}>
+              Bút toán ghi Sổ Cái: Nợ TK 331 / Có TK 1388 = {formatMoney(warrantyAmount)}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button disabled={offsetSubmitting} onClick={onCancel}>Đóng</Button>
+              <Button
+                type="primary"
+                icon={<SwapOutlined />}
+                loading={offsetSubmitting}
+                disabled={!warrantyPartnerName.trim() || warrantyAmount <= 0}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                onClick={() => void handleSubmitWarrantyOffset()}
+              >
+                Ghi bút toán cấn trừ 1388 và 331
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            {offsetCandidates.length === 0 && !offsetLoading ? (
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>
+                Hiện chưa có đối tác nào phát sinh đồng thời công nợ Phải thu (131) và Phải trả (331) để bù trừ. Bạn có thể chuyển sang tab Phải thu khác (1388) và Phải trả (331) hoặc lập đủ đơn bán và đơn mua có công nợ trước.
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
+                  <div>
+                    <div style={{ fontSize: 13, marginBottom: 4 }}>Đối tác bù trừ</div>
+                    <Select
+                      value={selectedPartnerKey || undefined}
+                      placeholder="Chọn đối tác"
+                      style={{ width: '100%' }}
+                      onChange={(val: string) => {
+                        setSelectedPartnerKey(val);
+                        const hit = offsetCandidates.find((c) => c.partnerKey === val);
+                        if (hit) setOffsetAmount(Number(hit.maxOffsetAmount || 0));
+                      }}
+                      options={offsetCandidates.map((c) => ({
+                        value: c.partnerKey,
+                        label: `${c.partnerName}${c.taxCode ? ` (${c.taxCode})` : ''} - Tối đa ${formatMoney(c.maxOffsetAmount)}`,
+                      }))}
+                    />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày bù trừ</div>
+                    <DatePicker value={offsetDate} onChange={(val: string) => setOffsetDate(val || vietnamToday())} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, marginBottom: 4 }}>Số tiền bù trừ (VND)</div>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={selectedOffsetCandidate?.maxOffsetAmount || undefined}
+                      value={offsetAmount}
+                      onChange={(e: any) => setOffsetAmount(Math.max(0, Number(e.target.value) || 0))}
+                    />
+                  </div>
+                </div>
+
+                {selectedOffsetCandidate && (
+                  <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+                    <span>Phải thu 131: {formatMoney(selectedOffsetCandidate.receivableTotal)} ({selectedOffsetCandidate.salesVouchers.length} chứng từ)</span>
+                    <span>Phải trả 331: {formatMoney(selectedOffsetCandidate.payableTotal)} ({selectedOffsetCandidate.purchaseVouchers.length} chứng từ)</span>
+                    <span style={{ color: '#009688' }}>Bút toán: Nợ 331 / Có 131 = {formatMoney(offsetAmount)}</span>
+                  </div>
+                )}
+
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>Diễn giải chứng từ bù trừ</div>
+                  <Input value={offsetNote} onChange={(e: any) => setOffsetNote(e.target.value)} placeholder="Bù trừ công nợ theo biên bản đối chiếu hai bên" />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <Button disabled={offsetSubmitting} onClick={onCancel}>Đóng</Button>
+                  <Button
+                    type="primary"
+                    icon={<SwapOutlined />}
+                    loading={offsetSubmitting}
+                    disabled={!selectedOffsetCandidate || offsetAmount <= 0}
+                    style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                    onClick={() => void handleSubmitOffset()}
+                  >
+                    Thực hiện bù trừ và ghi Sổ Cái
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {offsetHistory.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: 13.5 }}>Lịch sử chứng từ bù trừ công nợ đã lập</div>
+                <div className="transparent-table-card">
+                  <KTable
+                    rowKey="key"
+                    pagination={{ pageSize: 5 }}
+                    dataSource={offsetHistory}
+                    exportFileName={`Lich_su_bu_tru_cong_no_${offsetDate}`}
+                    columns={[
+                      { title: 'Số chứng từ', dataIndex: 'voucherCode', key: 'voucherCode', width: 155 },
+                      { title: 'Ngày', dataIndex: 'offsetDate', key: 'offsetDate', width: 110 },
+                      { title: 'Đối tác', dataIndex: 'partnerName', key: 'partnerName' },
+                      { title: 'Số tiền bù trừ', dataIndex: 'amount', key: 'amount', width: 150, render: (v: number) => <span style={{ color: '#009688' }}>{formatMoney(v)}</span> },
+                      { title: 'Người lập', dataIndex: 'createdBy', key: 'createdBy', width: 150 },
+                    ]}
+                  />
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+};
+
+/**
+ * Màn hình Đối chiếu công nợ và Phân tích tuổi nợ chi tiết từng Khách hàng (TK 131) hoặc Nhà cung cấp (TK 331),
+ * hỗ trợ đối chiếu từng chứng từ và xuất Biên bản đối chiếu công nợ PDF / Excel.
+ */
+export const DebtReconciliationPanel: React.FC<{
+  side: 'receivable' | 'payable';
+  documents: FinanceDocument[];
+  loading?: boolean;
+}> = ({ side, documents, loading = false }) => {
+  const [debtSubTab, setDebtSubTab] = useState<'aging' | 'clearing' | 'reminder' | 'bad_debt_escrow'>('aging');
+  const [asOfDate, setAsOfDate] = useState(vietnamToday);
+  const [searchText, setSearchText] = useState('');
+  const [onlyOpenDebt, setOnlyOpenDebt] = useState(true);
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [detailRow, setDetailRow] = useState<PartnerDebtAgingRow | null>(null);
+  const [offsetModalOpen, setOffsetModalOpen] = useState(false);
 
   const isAr = side === 'receivable';
   const partnerTitle = isAr ? 'Khách hàng' : 'Nhà cung cấp';
@@ -260,10 +470,7 @@ export const DebtReconciliationPanel: React.FC<{
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button
             icon={<SwapOutlined />}
-            onClick={() => {
-              setOffsetModalOpen(true);
-              void loadOffsetData();
-            }}
+            onClick={() => setOffsetModalOpen(true)}
           >
             Bù trừ công nợ 131 / 1388 và 331
           </Button>
@@ -405,170 +612,10 @@ export const DebtReconciliationPanel: React.FC<{
         )}
       </Modal>
 
-      <Modal
-        title="Bù trừ công nợ (131 hoặc 1388 với TK 331)"
+      <DebtOffsetModal
         open={offsetModalOpen}
-        onCancel={() => !offsetSubmitting && setOffsetModalOpen(false)}
-        footer={null}
-        width={880}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <Segmented
-            value={offsetMode}
-            onChange={(val: any) => setOffsetMode(val)}
-            options={[
-              { value: 'ar_ap', label: 'Phải thu (131) và Phải trả (331)' },
-              { value: 'warranty_ap', label: 'Đòi hãng bảo hành (1388) và Phải trả (331)' },
-            ]}
-          />
-
-          {offsetMode === 'warranty_ap' ? (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
-                <div>
-                  <div style={{ fontSize: 13, marginBottom: 4 }}>Tên hãng hoặc Nhà cung cấp</div>
-                  <PartnerNameField
-                    type="supplier"
-                    allowWalkIn
-                    value={warrantyPartnerName}
-                    placeholder="Chọn hãng hoặc nhà cung cấp"
-                    onChange={(name) => setWarrantyPartnerName(name)}
-                  />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày cấn trừ</div>
-                  <Input type="date" value={offsetDate} onChange={(e: any) => setOffsetDate(e.target.value)} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, marginBottom: 4 }}>Số tiền cấn trừ (VND)</div>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={warrantyAmount}
-                    onChange={(e: any) => setWarrantyAmount(Math.max(0, Number(e.target.value) || 0))}
-                  />
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: 13, marginBottom: 4 }}>Diễn giải chứng từ cấn trừ</div>
-                <Input
-                  value={warrantyNote}
-                  placeholder="Biên bản xác nhận cấn trừ bảo hành hãng vào công nợ mua hàng"
-                  onChange={(e: any) => setWarrantyNote(e.target.value)}
-                />
-              </div>
-              <div style={{ fontSize: 13, color: '#009688' }}>
-                Bút toán ghi Sổ Cái: Nợ TK 331 / Có TK 1388 = {formatMoney(warrantyAmount)}
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <Button disabled={offsetSubmitting} onClick={() => setOffsetModalOpen(false)}>Đóng</Button>
-                <Button
-                  type="primary"
-                  icon={<SwapOutlined />}
-                  loading={offsetSubmitting}
-                  disabled={!warrantyPartnerName.trim() || warrantyAmount <= 0}
-                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                  onClick={() => void handleSubmitWarrantyOffset()}
-                >
-                  Ghi bút toán cấn trừ 1388 và 331
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-          {offsetCandidates.length === 0 && !offsetLoading ? (
-            <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>
-              Hiện chưa có đối tác nào phát sinh đồng thời công nợ Phải thu (131) và Phải trả (331) để bù trừ.
-            </div>
-          ) : (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 14 }}>
-                <div>
-                  <div style={{ fontSize: 13, marginBottom: 4 }}>Đối tác bù trừ</div>
-                  <Select
-                    value={selectedPartnerKey || undefined}
-                    placeholder="Chọn đối tác"
-                    style={{ width: '100%' }}
-                    onChange={(val: string) => {
-                      setSelectedPartnerKey(val);
-                      const hit = offsetCandidates.find((c) => c.partnerKey === val);
-                      if (hit) setOffsetAmount(Number(hit.maxOffsetAmount || 0));
-                    }}
-                    options={offsetCandidates.map((c) => ({
-                      value: c.partnerKey,
-                      label: `${c.partnerName}${c.taxCode ? ` (${c.taxCode})` : ''} - Tối đa ${formatMoney(c.maxOffsetAmount)}`,
-                    }))}
-                  />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, marginBottom: 4 }}>Ngày bù trừ</div>
-                  <Input type="date" value={offsetDate} onChange={(e: any) => setOffsetDate(e.target.value)} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, marginBottom: 4 }}>Số tiền bù trừ (VND)</div>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={selectedOffsetCandidate?.maxOffsetAmount || undefined}
-                    value={offsetAmount}
-                    onChange={(e: any) => setOffsetAmount(Math.max(0, Number(e.target.value) || 0))}
-                  />
-                </div>
-              </div>
-
-              {selectedOffsetCandidate && (
-                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                  <span>Phải thu 131: {formatMoney(selectedOffsetCandidate.receivableTotal)} ({selectedOffsetCandidate.salesVouchers.length} chứng từ)</span>
-                  <span>Phải trả 331: {formatMoney(selectedOffsetCandidate.payableTotal)} ({selectedOffsetCandidate.purchaseVouchers.length} chứng từ)</span>
-                  <span style={{ color: '#009688' }}>Bút toán: Nợ 331 / Có 131 = {formatMoney(offsetAmount)}</span>
-                </div>
-              )}
-
-              <div>
-                <div style={{ fontSize: 13, marginBottom: 4 }}>Diễn giải chứng từ bù trừ</div>
-                <Input value={offsetNote} onChange={(e: any) => setOffsetNote(e.target.value)} placeholder="Bù trừ công nợ theo biên bản đối chiếu hai bên" />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <Button disabled={offsetSubmitting} onClick={() => setOffsetModalOpen(false)}>Đóng</Button>
-                <Button
-                  type="primary"
-                  icon={<SwapOutlined />}
-                  loading={offsetSubmitting}
-                  disabled={!selectedOffsetCandidate || offsetAmount <= 0}
-                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                  onClick={() => void handleSubmitOffset()}
-                >
-                  Thực hiện bù trừ và ghi Sổ Cái
-                </Button>
-              </div>
-            </>
-          )}
-
-          {offsetHistory.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 13.5 }}>Lịch sử chứng từ bù trừ công nợ đã lập</div>
-              <div className="transparent-table-card">
-                <KTable
-                  rowKey="key"
-                  pagination={{ pageSize: 5 }}
-                  dataSource={offsetHistory}
-                  exportFileName={`Lich_su_bu_tru_cong_no_${asOfDate}`}
-                  columns={[
-                    { title: 'Số chứng từ', dataIndex: 'voucherCode', key: 'voucherCode', width: 155 },
-                    { title: 'Ngày', dataIndex: 'offsetDate', key: 'offsetDate', width: 110 },
-                    { title: 'Đối tác', dataIndex: 'partnerName', key: 'partnerName' },
-                    { title: 'Số tiền bù trừ', dataIndex: 'amount', key: 'amount', width: 150, render: (v: number) => <span style={{ color: '#009688' }}>{formatMoney(v)}</span> },
-                    { title: 'Người lập', dataIndex: 'createdBy', key: 'createdBy', width: 150 },
-                  ]}
-                />
-              </div>
-            </div>
-          )}
-            </>
-          )}
-        </div>
-      </Modal>
+        onCancel={() => setOffsetModalOpen(false)}
+      />
         </>
       )}
     </div>

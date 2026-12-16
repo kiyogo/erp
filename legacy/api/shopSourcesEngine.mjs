@@ -280,24 +280,65 @@ export async function applyShopPaymentCodePatternToExistingBankRows(dbConn = db,
 
 export const applyProductPaymentCodePatternToExistingBankRows = applyShopPaymentCodePatternToExistingBankRows;
 
+export const VN_LEGAL_PRODUCT_ITEM_TYPES = Object.freeze([
+  'goods',
+  'service',
+  'transaction_fee',
+  'platform_fee',
+  'bank_fee',
+  'shipping_fee',
+  'payment_discount',
+  'intermediary_clearing',
+]);
+
+export const VN_NON_BANK_FEE_ITEM_TYPES = Object.freeze([
+  'transaction_fee',
+  'platform_fee',
+  'bank_fee',
+  'shipping_fee',
+  'payment_discount',
+  'intermediary_clearing',
+]);
+
+export function parseProductItemType(rawDescription = '') {
+  const s = String(rawDescription || '');
+  const m = /^\[VN_ITEM_TYPE:([a-z_]+)\]\s*/i.exec(s);
+  if (m && VN_LEGAL_PRODUCT_ITEM_TYPES.includes(m[1].toLowerCase())) {
+    return { itemType: m[1].toLowerCase(), description: s.slice(m[0].length).trim() };
+  }
+  return { itemType: 'goods', description: s.trim() };
+}
+
+export function encodeProductDescriptionWithItemType(description = '', itemType = '') {
+  const cleanType = String(itemType || '').trim().toLowerCase();
+  const cleanDesc = parseProductItemType(description).description;
+  if (!cleanType || cleanType === 'goods') return cleanDesc;
+  if (!VN_LEGAL_PRODUCT_ITEM_TYPES.includes(cleanType)) {
+    throw createLinkError(422, 'Phân loại hàng hóa, dịch vụ hoặc phí không hợp lệ theo quy định kế toán Việt Nam.');
+  }
+  return cleanDesc ? `[VN_ITEM_TYPE:${cleanType}] ${cleanDesc}` : `[VN_ITEM_TYPE:${cleanType}]`;
+}
+
 export function normalizeShopProductRow(row) {
   if (!row) return null;
   const suffixFrom = Math.max(1, Math.min(20, Math.floor(Number(row.payment_code_suffix_from ?? 3) || 3)));
   const suffixTo = Math.max(suffixFrom, Math.min(20, Math.floor(Number(row.payment_code_suffix_to ?? 10) || 10)));
   const suffixType = PAYMENT_CODE_SUFFIX_TYPES.includes(row.payment_code_suffix_type) ? row.payment_code_suffix_type : 'digits';
   const prefix = String(row.payment_code_prefix || '').trim().toUpperCase();
+  const parsedDesc = parseProductItemType(row.description || '');
   return {
     id: row.id,
     shopId: row.shop_id,
     code: row.code,
     name: row.name,
+    itemType: parsedDesc.itemType,
     unit: row.unit || 'Lần',
     unitPrice: toVndInt(row.unit_price),
     vatRate: row.vat_rate !== undefined && row.vat_rate !== null && Number.isFinite(Number(row.vat_rate))
       ? Number(row.vat_rate)
       : 10,
     imageUrl: row.image_url || '',
-    description: row.description || '',
+    description: parsedDesc.description,
     apiSku: row.api_sku || '',
     paymentCodePrefix: prefix,
     paymentCodeSuffixFrom: suffixFrom,
@@ -913,6 +954,10 @@ export async function handleShopSourcesRequest({
           );
         }
       }
+      const encodedDesc = encodeProductDescriptionWithItemType(
+        String(body?.description || '').trim(),
+        String(body?.itemType || '').trim(),
+      );
       const now = new Date().toISOString();
       const prodId = randomUUID();
 
@@ -935,7 +980,7 @@ export async function handleShopSourcesRequest({
           unitPrice,
           vatRate,
           imageUrl,
-          String(body?.description || '').trim(),
+          encodedDesc,
           String(body?.apiSku || '').trim(),
           payPattern.paymentCodePrefix,
           payPattern.paymentCodeSuffixFrom,
@@ -1006,6 +1051,13 @@ export async function handleShopSourcesRequest({
           );
         }
       }
+      const nextItemType = body?.itemType !== undefined
+        ? String(body.itemType || '').trim()
+        : parseProductItemType(current.description || '').itemType;
+      const nextRawDesc = body?.description !== undefined
+        ? String(body.description || '').trim()
+        : parseProductItemType(current.description || '').description;
+      const encodedNextDesc = encodeProductDescriptionWithItemType(nextRawDesc, nextItemType);
       const now = new Date().toISOString();
 
       await db.transaction(async () => {
@@ -1025,7 +1077,7 @@ export async function handleShopSourcesRequest({
           unitPrice,
           vatRate,
           imageUrl,
-          body?.description !== undefined ? String(body.description || '').trim() : (current.description || ''),
+          encodedNextDesc,
           body?.apiSku !== undefined ? String(body.apiSku || '').trim() : (current.api_sku || ''),
           payPattern.paymentCodePrefix,
           payPattern.paymentCodeSuffixFrom,
