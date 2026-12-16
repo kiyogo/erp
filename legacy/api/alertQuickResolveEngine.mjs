@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
+import { tryDecryptSecret } from './crypto.mjs';
 import {
   createLinkError,
   emitDomainEvent,
@@ -2960,6 +2961,10 @@ export async function executeAlertQuickResolve(dbConn = db, {
         } else if (srcType === 'tax_hub_einvoice') {
           const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
           if (!e) continue;
+          if (['replaced', 'cancelled', 'voided_draft'].includes(String(e.status || ''))) {
+            skippedDuplicateCount += 1;
+            continue;
+          }
           const buyer = safeJsonParse(e.buyer_json, {});
           const eItems = safeJsonParse(e.items_json, []);
           docDate = String(e.issued_date || todayIsoVn()).slice(0, 10);
@@ -2992,7 +2997,9 @@ export async function executeAlertQuickResolve(dbConn = db, {
         }
       }
 
-      // Prevent duplicate finance_document link for the same source entity
+      // Prevent duplicate finance_document link for the same source entity (or companion cash/einvoice of the same payment!)
+      let companionType = '';
+      let companionId = '';
       if (srcType && srcId) {
         const existingLink = await dbConn.prepare(
           "SELECT id FROM document_links WHERE status = 'active' AND ((source_type = 'finance_document' AND target_type = ? AND target_id = ?) OR (target_type = 'finance_document' AND source_type = ? AND source_id = ?)) LIMIT 1",
@@ -3000,6 +3007,52 @@ export async function executeAlertQuickResolve(dbConn = db, {
         if (existingLink) {
           skippedDuplicateCount += 1;
           continue;
+        }
+        if (isSale) {
+          if (srcType === 'cash_transaction') {
+            const cRow = await dbConn.prepare('SELECT id, source_document FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+            const bankTxId = String(cRow?.source_document || '').startsWith('bank-tx:') ? String(cRow.source_document).slice('bank-tx:'.length) : '';
+            const linkedEinv = await dbConn.prepare(
+              "SELECT id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') AND (cash_transaction_id = ? OR (? <> '' AND bank_tx_id = ?)) ORDER BY created_at DESC LIMIT 1",
+            ).get(srcId, bankTxId, bankTxId).catch(() => null);
+            if (linkedEinv?.id) {
+              companionType = 'tax_hub_einvoice';
+              companionId = linkedEinv.id;
+            }
+          } else if (srcType === 'tax_hub_einvoice') {
+            const eRow = await dbConn.prepare('SELECT id, cash_transaction_id, bank_tx_id FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+            let linkedCashId = String(eRow?.cash_transaction_id || '').trim();
+            if (!linkedCashId && eRow?.bank_tx_id) {
+              const cByBank = await dbConn.prepare("SELECT id FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' LIMIT 1").get(`bank-tx:${eRow.bank_tx_id}`).catch(() => null);
+              if (cByBank?.id) linkedCashId = cByBank.id;
+            }
+            if (linkedCashId) {
+              companionType = 'cash_transaction';
+              companionId = linkedCashId;
+            }
+          }
+          if (companionType && companionId) {
+            const companionOrderLink = await dbConn.prepare(
+              "SELECT source_id FROM document_links WHERE status = 'active' AND source_type = 'finance_document' AND target_type = ? AND target_id = ? LIMIT 1",
+            ).get(companionType, companionId).catch(() => null);
+            if (companionOrderLink?.source_id) {
+              await insertDocLink(dbConn, {
+                shopId: shopIdVal,
+                direction: 'in',
+                sourceType: 'finance_document',
+                sourceId: companionOrderLink.source_id,
+                targetType: srcType,
+                targetId: srcId,
+                linkType: 'sales_order_settlement',
+                allocatedAmount: amount,
+                note: 'Liên kết vào Chứng từ bán hàng đã có của cùng giao dịch',
+                actorId,
+                now,
+              });
+              linkedExistingCount += 1;
+              continue;
+            }
+          }
         }
       }
 
@@ -3063,6 +3116,26 @@ export async function executeAlertQuickResolve(dbConn = db, {
           actorId,
           now,
         });
+        if (isSale && companionType && companionId) {
+          const hasComp = await dbConn.prepare(
+            "SELECT id FROM document_links WHERE status = 'active' AND source_type = 'finance_document' AND target_type = ? AND target_id = ? LIMIT 1",
+          ).get(companionType, companionId).catch(() => null);
+          if (!hasComp) {
+            await insertDocLink(dbConn, {
+              shopId: shopIdVal,
+              direction: 'in',
+              sourceType: 'finance_document',
+              sourceId: docId,
+              targetType: companionType,
+              targetId: companionId,
+              linkType: 'sales_order_settlement',
+              allocatedAmount: amount,
+              note: `Tự động liên kết chứng từ đối ứng (${docCode})`,
+              actorId,
+              now,
+            });
+          }
+        }
         if (!isSale && srcType === 'cash_transaction' && values.purpose) {
           await dbConn.prepare('UPDATE finance_cash_transactions SET purchase_purpose = ?, updated_at = ? WHERE id = ?')
             .run(normalizeText(values.purpose), now, srcId).catch(() => {});
@@ -3082,8 +3155,42 @@ export async function executeAlertQuickResolve(dbConn = db, {
   } else if (dialogKind === 'create_cash_voucher') {
     const itemsToProcess = batchIds.length > 0 ? batchIds : [null];
     let createdCount = 0;
+    let skippedDuplicateCount = 0;
     let lastSummary = '';
     const isBank = normalizeText(values.paymentMethod) !== 'Tiền mặt';
+    const bankAccRows = isBank
+      ? await dbConn.prepare('SELECT id, bank_name, account_number, ledger_account_code, currency FROM finance_bank_accounts').all().catch(() => [])
+      : [];
+    const decryptedBanks = bankAccRows.map((ba) => {
+      const decNum = String(tryDecryptSecret(ba.account_number || '', 'finance') || ba.account_number || '').trim();
+      return {
+        id: ba.id,
+        bankName: String(ba.bank_name || '').trim(),
+        accountNumber: decNum,
+        displayName: decNum ? `${ba.bank_name} (${decNum})` : String(ba.bank_name || 'Tiền gửi ngân hàng'),
+        ledgerAccountCode: String(ba.ledger_account_code || '112').replace(/^TK\s*/i, '').trim() || '112',
+        currency: String(ba.currency || 'VND').trim() || 'VND',
+      };
+    });
+    const findMatchedBank = (bankAccountId, accountNumber) => {
+      if (bankAccountId) {
+        const hit = decryptedBanks.find((x) => x.id === bankAccountId);
+        if (hit) return hit;
+      }
+      const normAcc = String(accountNumber || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      if (normAcc) {
+        const hit = decryptedBanks.find((x) => x.accountNumber.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() === normAcc);
+        if (hit) return hit;
+      }
+      return decryptedBanks.length === 1 ? decryptedBanks[0] : null;
+    };
+    const companyProfileRow = await dbConn.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
+    const accountingRegime = String(safeJsonParse(companyProfileRow?.setting_value, {}).accountingRegime || 'TT99');
+    const actorRow = actorId
+      ? await dbConn.prepare('SELECT name FROM users WHERE id = ? LIMIT 1').get(actorId).catch(() => null)
+      : null;
+    const actorName = String(actorRow?.name || 'Quản Trị Viên');
+
     for (const itemKey of itemsToProcess) {
       let srcType = normalizeText(values.sourceEntityType);
       let srcId = normalizeText(values.sourceEntityId);
@@ -3093,6 +3200,8 @@ export async function executeAlertQuickResolve(dbConn = db, {
       let counterparty = normalizeText(values.counterparty) || DEFAULT_CONSUMER_BUYER_NAME;
       let shopIdVal = normalizeText(values.shopId);
       let descVal = normalizeText(values.description);
+      let refCode = normalizeText(values.reference);
+      let matchedBank = isBank ? findMatchedBank(normalizeText(values.bankAccountId), '') : null;
 
       if (itemKey && itemKey.includes(':')) {
         const sep = itemKey.indexOf(':');
@@ -3101,6 +3210,13 @@ export async function executeAlertQuickResolve(dbConn = db, {
         if (srcType === 'bank_transaction') {
           const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
           if (!b) continue;
+          const dupCash = await dbConn.prepare(
+            "SELECT id FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' LIMIT 1",
+          ).get(`bank-tx:${srcId}`).catch(() => null);
+          if (dupCash) {
+            skippedDuplicateCount += 1;
+            continue;
+          }
           txType = String(b.transfer_type || 'in').toLowerCase() === 'out' ? 'Chi' : 'Thu';
           txDate = String(b.transaction_date || todayIsoVn()).slice(0, 10);
           amount = Math.max(1, toVndInt(b.amount));
@@ -3109,6 +3225,10 @@ export async function executeAlertQuickResolve(dbConn = db, {
             : normalizeText(b.counterparty_name || 'Đối tác nhận tiền');
           shopIdVal = b.shop_id || shopIdVal;
           descVal = normalizeText(b.content || `Thu chi từ sao kê ${b.reference_code || ''}`);
+          refCode = normalizeText(b.payment_code || b.reference_code || b.provider_tx_id || '');
+          if (isBank) {
+            matchedBank = findMatchedBank(b.bank_account_id, b.account_number) || matchedBank;
+          }
         } else if (srcType === 'tax_hub_einvoice') {
           const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
           if (!e) continue;
@@ -3119,6 +3239,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
           counterparty = sanitizeIntermediaryBuyerForPrefill(buyer.name || DEFAULT_CONSUMER_BUYER_NAME);
           shopIdVal = e.shop_id || shopIdVal;
           descVal = `Thu tiền hóa đơn ${e.invoice_number || e.reference_code}`;
+          refCode = normalizeText(e.invoice_number || e.reference_code || '');
         } else if (srcType === 'finance_document') {
           const d = await dbConn.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
           if (!d) continue;
@@ -3129,36 +3250,103 @@ export async function executeAlertQuickResolve(dbConn = db, {
             : normalizeText(d.partner_name || 'Đối tác');
           shopIdVal = d.shop_id || shopIdVal;
           descVal = `${txType === 'Chi' ? 'Chi thanh toán' : 'Thu công nợ'} chứng từ ${d.code}`;
+          refCode = normalizeText(d.code || '');
+        }
+      } else if (srcType === 'bank_transaction' && srcId) {
+        const dupCash = await dbConn.prepare(
+          "SELECT id FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' LIMIT 1",
+        ).get(`bank-tx:${srcId}`).catch(() => null);
+        if (dupCash) {
+          skippedDuplicateCount += 1;
+          continue;
+        }
+        const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+        if (b) {
+          refCode = refCode || normalizeText(b.payment_code || b.reference_code || b.provider_tx_id || '');
+          if (isBank && !matchedBank) {
+            matchedBank = findMatchedBank(b.bank_account_id, b.account_number);
+          }
         }
       }
       if (txType === 'Thu' && detectPaymentIntermediaryBuyer(counterparty).isIntermediary) {
         throw createLinkError(422, `Cảnh báo đỏ: Không ghi tên ví điện tử hoặc đơn vị trung gian thanh toán ("${counterparty}") làm đối tượng nộp tiền trên Phiếu thu. Hãy đổi thành "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc tên khách hàng thực tế.`);
       }
 
+      const cashAccountCode = isBank
+        ? (matchedBank?.ledgerAccountCode || (accountingRegime === 'TT132' ? '1112' : '112'))
+        : '111';
+      const partnerAccountCode = txType === 'Thu' ? '131' : '331';
+      const debitAccount = txType === 'Thu' ? cashAccountCode : partnerAccountCode;
+      const creditAccount = txType === 'Thu' ? partnerAccountCode : cashAccountCode;
+      const categoryLabel = txType === 'Thu' ? 'Thu tiền bán hàng' : 'Chi thanh toán';
+      const accountDisplayName = isBank
+        ? (matchedBank?.displayName || 'Tiền gửi ngân hàng')
+        : 'Tiền mặt tại quỹ';
+      const sourceAccountId = isBank ? (matchedBank?.id || null) : null;
+      const journalLines = [{
+        description: descVal || `${categoryLabel} - ${counterparty}`,
+        debitAccount,
+        creditAccount,
+        amount,
+        business: categoryLabel,
+      }];
+
       const txId = randomUUID();
-      const txCode = `${txType === 'Thu' ? 'PT' : 'PC'}-${todayIsoVn().replace(/-/g, '')}-${shortToken()}`;
+      const txCode = `${txType === 'Thu' ? (isBank ? 'PTNH' : 'PT') : (isBank ? 'PCNH' : 'PC')}-${txDate.replace(/-/g, '')}-${shortToken()}`;
       await dbConn.prepare(`
         INSERT INTO finance_cash_transactions (
           id, code, transaction_type, source, category, amount, transaction_date,
-          counterparty, account_name, status, note, source_document, shop_id, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã hoàn thành', ?, ?, ?, ?, ?, ?)
+          counterparty, account_name, status, note, journal_lines_json, voucher_date, currency,
+          reference, source_document, source_account_id, shop_id, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã hoàn thành', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         txId,
         txCode,
         txType,
         isBank ? 'bank' : 'petty',
-        txType === 'Thu' ? 'Thu tiền bán hàng' : 'Chi thanh toán',
+        categoryLabel,
         amount,
         txDate,
         counterparty,
-        isBank ? 'Tiền gửi ngân hàng' : 'Tiền mặt tại quỹ',
+        accountDisplayName,
         descVal,
+        JSON.stringify(journalLines),
+        txDate,
+        matchedBank?.currency || 'VND',
+        refCode,
         srcType === 'bank_transaction' && srcId ? `bank-tx:${srcId}` : '',
+        sourceAccountId,
         shopIdVal,
         actorId,
         now,
         now,
       );
+
+      // Ghi nhận bút toán vào Sổ Cái (finance_general_ledger) đồng bộ 100% với phiếu thu chi đã hoàn thành
+      const sourceReference = `cash-voucher:${txId}`;
+      const ledgerKey = `${sourceReference}:1`;
+      const glEntry = {
+        key: ledgerKey,
+        voucherCode: txCode,
+        entryDate: txDate,
+        description: descVal || `${categoryLabel} - ${counterparty}`,
+        business: categoryLabel,
+        debitAccount,
+        creditAccount,
+        amount,
+        author: actorName,
+        authorId: actorId,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'cash_voucher',
+        sourceReference,
+        accountingRegime,
+        createdAt: now,
+      };
+      await dbConn.prepare(`
+        INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)
+      `).run(randomUUID(), ledgerKey, actorId, JSON.stringify(glEntry), now, now).catch(() => {});
+
       if (srcType && srcId) {
         await insertDocLink(dbConn, {
           shopId: shopIdVal,
@@ -3173,7 +3361,15 @@ export async function executeAlertQuickResolve(dbConn = db, {
           actorId,
           now,
         });
-        if (srcType === 'finance_document') {
+        if (srcType === 'bank_transaction') {
+          await dbConn.prepare(
+            "UPDATE tax_hub_einvoices SET cash_transaction_id = ?, updated_at = ? WHERE bank_tx_id = ? AND (cash_transaction_id IS NULL OR cash_transaction_id = '')",
+          ).run(txId, now, srcId).catch(() => {});
+        } else if (srcType === 'tax_hub_einvoice') {
+          await dbConn.prepare(
+            "UPDATE tax_hub_einvoices SET cash_transaction_id = ?, updated_at = ? WHERE id = ? AND (cash_transaction_id IS NULL OR cash_transaction_id = '')",
+          ).run(txId, now, srcId).catch(() => {});
+        } else if (srcType === 'finance_document') {
           await dbConn.prepare('UPDATE finance_documents SET paid_amount = COALESCE(paid_amount, 0) + ?, updated_at = ? WHERE id = ?')
             .run(amount, now, srcId).catch(() => {});
         }
@@ -3181,10 +3377,12 @@ export async function executeAlertQuickResolve(dbConn = db, {
       createdCount += 1;
       lastSummary = `phiếu ${txType} ${txCode} (${amount.toLocaleString('vi-VN')} đ)`;
     }
-    affectedModules = ['alerts', 'cash', 'bank', 'einvoices', 'receivables', 'payables', 'overviews'];
+    affectedModules = ['alerts', 'cash', 'bank', 'einvoices', 'receivables', 'payables', 'overviews', 'general_ledger'];
     resultMessage = createdCount > 1
-      ? `Đã lập hàng loạt ${createdCount} phiếu thu chi và đối chiếu chứng từ gốc.`
-      : `Đã lập ${lastSummary} và đối chiếu chứng từ.`;
+      ? `Đã lập hàng loạt ${createdCount} phiếu thu chi và ghi Sổ Cái${skippedDuplicateCount > 0 ? ` (bỏ qua ${skippedDuplicateCount} giao dịch đã ghi trước đó)` : ''}.`
+      : createdCount === 1
+        ? `Đã lập ${lastSummary}, ghi Sổ Cái và đối chiếu chứng từ.`
+        : `Các giao dịch đã chọn đều đã có phiếu thu chi trước đó (${skippedDuplicateCount} mục).`;
   } else if (dialogKind === 'fix_einvoice_draft_item') {
     const itemName = normalizeText(values.itemName);
     if (!itemName) throw createLinkError(422, 'Vui lòng nhập Tên hàng hóa, dịch vụ.');

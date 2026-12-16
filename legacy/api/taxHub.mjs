@@ -958,6 +958,9 @@ export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
         }
       }));
     }
+    if (updated > 0) {
+      await syncEInvoicesToGeneralLedger({ policy: defaultTaxPolicy() }).catch(() => {});
+    }
     // Quietly backfill local PDF & XML copies on server disk for issued invoices
     const issuedRows = await db.prepare(
       `SELECT id, reference_code, issued_date, created_at, pdf_url, xml_url FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced') AND ((pdf_url IS NOT NULL AND pdf_url <> '') OR (xml_url IS NOT NULL AND xml_url <> '')) ORDER BY updated_at DESC LIMIT 500`
@@ -2140,11 +2143,14 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
   const validSet = accountingCtx?.validCodeSet;
   const expectedCashPrefix = accountingCtx?.regime === 'TT132' ? '1112' : '112';
   const rawBankLedger = normalizeLedgerAccountCode(matchedBank?.ledgerAccountCode || (accountingCtx?.regime === 'TT132' ? '1112' : '1121'));
-  const bankLedgerCode = (rawBankLedger.startsWith(expectedCashPrefix) && validSet?.has(rawBankLedger))
+  const isAllowedBankOrWalletLedger = (code) => Boolean(code && (code.startsWith(expectedCashPrefix) || code.startsWith('1388')));
+  const bankLedgerCode = (isAllowedBankOrWalletLedger(rawBankLedger) && (!validSet?.size || validSet.has(rawBankLedger)))
     ? rawBankLedger
-    : (validSet?.has('1121')
-      ? '1121'
-      : ([...(validSet || [])].find((c) => c.startsWith(expectedCashPrefix)) || (accountingCtx?.regime === 'TT132' ? '1112' : '112')));
+    : (rawBankLedger.startsWith('1388')
+      ? ([...(validSet || [])].find((c) => c.startsWith('1388')) || '1388')
+      : (validSet?.has('1121')
+        ? '1121'
+        : ([...(validSet || [])].find((c) => c.startsWith(expectedCashPrefix)) || (accountingCtx?.regime === 'TT132' ? '1112' : '112'))));
 
   const detectedCounterparty = String(extras.counterpartyName || extras.counterpartyAccount || '').trim();
   const fallbackCounterparty = detectedCounterparty || (isIn ? 'Khách hàng chuyển khoản' : 'Đối tác nhận tiền');
@@ -2232,11 +2238,15 @@ function validateBankCashItemLaw(bankRow, item, accountingCtx, options = {}) {
       }
     }
     const cashPrefix = accountingCtx?.regime === 'TT132' ? '1112' : '112';
-    if (txType === 'Thu' && !debitAccount.startsWith(cashPrefix)) {
-      errors.push(`Phiếu Thu tiền gửi ngân hàng bắt buộc hạch toán TK Nợ nhóm ${cashPrefix}.`);
+    const configuredLedger = normalizeLedgerAccountCode(options.matchedBank?.ledgerAccountCode || '');
+    const allowedPrefixes = [cashPrefix];
+    if (configuredLedger.startsWith('1388')) allowedPrefixes.push('1388');
+    const matchesAllowedCash = (acc) => allowedPrefixes.some((p) => acc.startsWith(p));
+    if (txType === 'Thu' && !matchesAllowedCash(debitAccount)) {
+      errors.push(`Phiếu Thu tiền gửi ngân hàng/ví trung gian bắt buộc hạch toán TK Nợ nhóm ${allowedPrefixes.join(' hoặc ')}.`);
     }
-    if (txType === 'Chi' && !creditAccount.startsWith(cashPrefix)) {
-      errors.push(`Phiếu Chi tiền gửi ngân hàng bắt buộc hạch toán TK Có nhóm ${cashPrefix}.`);
+    if (txType === 'Chi' && !matchesAllowedCash(creditAccount)) {
+      errors.push(`Phiếu Chi tiền gửi ngân hàng/ví trung gian bắt buộc hạch toán TK Có nhóm ${allowedPrefixes.join(' hoặc ')}.`);
     }
   }
 
@@ -2754,6 +2764,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
     || options.itemOverride?.createInvoiceDraft === false;
   const validation = validateBankCashItemLaw(bankRow, mergedDraft, accountingCtx, {
     projectedBalanceAfter: options.projectedBalanceAfter,
+    matchedBank,
   });
   if (!validation.ok) {
     return { ok: false, reason: 'validation_failed', errors: validation.errors };
@@ -2931,17 +2942,23 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
   };
 }
 
-async function syncEInvoicesToGeneralLedger({
+export async function syncEInvoicesToGeneralLedger({
   actorId = '',
   actorName = 'Hệ thống Hóa đơn điện tử',
   policy = defaultTaxPolicy(),
   accountingCtx = null,
 } = {}) {
   const ctx = accountingCtx || await loadCashPostingAccountingContext(policy, await getDecryptedBankAccounts());
-  const invRows = await db.prepare(
-    "SELECT id, reference_code, invoice_series, invoice_number, issued_date, created_at, subtotal_amount, vat_rate, vat_amount, total_amount, app_code, status FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date ASC"
+  const allInvRows = await db.prepare(
+    'SELECT id, reference_code, invoice_series, invoice_number, issued_date, created_at, subtotal_amount, vat_rate, vat_amount, total_amount, app_code, status, parent_einvoice_id FROM tax_hub_einvoices ORDER BY issued_date ASC'
   ).all();
-  if (!invRows.length) return { postedCount: 0, skippedCount: 0, totalInvoices: 0 };
+  const replacedParentIds = new Set(allInvRows.map((r) => String(r.parent_einvoice_id || '').trim()).filter(Boolean));
+  const invRows = allInvRows.filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')));
+  const obsoleteInvIds = new Set(
+    allInvRows
+      .filter((r) => ['replaced', 'cancelled', 'voided_draft'].includes(String(r.status || '')) || replacedParentIds.has(String(r.id || '')))
+      .map((r) => String(r.id || ''))
+  );
 
   let ownerId = String(actorId || '').trim();
   if (!ownerId) {
@@ -2950,8 +2967,27 @@ async function syncEInvoicesToGeneralLedger({
     ownerId = anyUser?.id || '';
   }
 
-  const existingGlRows = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE 'einvoice:%'").all();
-  const existingKeys = new Set(existingGlRows.map((r) => String(r.record_key || '')));
+  const existingGlRows = await db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE 'einvoice:%'").all();
+  const existingKeys = new Set();
+  let removedReplacedCount = 0;
+
+  // Loai bo but toan cu cua hoa don da bi thay the / huy (neu ky ke toan chua khoa so) de So Cai khop 100% HDDT con hieu luc.
+  for (const glRow of existingGlRows) {
+    const rk = String(glRow.record_key || '');
+    const m = /^einvoice:([^:]+):(rev|vat)$/.exec(rk);
+    if (m && obsoleteInvIds.has(m[1])) {
+      const payload = safeJsonParse(glRow.payload_json, {});
+      const glDate = String(payload.entryDate || '').slice(0, 10);
+      if (!findClosedPeriodForDate(glDate, ctx.closedRanges || [])) {
+        await db.prepare('DELETE FROM collection_records WHERE id = ?').run(glRow.id);
+        removedReplacedCount += 1;
+        continue;
+      }
+    }
+    existingKeys.add(rk);
+  }
+
+  if (!invRows.length) return { postedCount: 0, removedReplacedCount, skippedCount: 0, totalInvoices: 0 };
 
   const receivableCode = pickValidLedgerCode(ctx.validCodeSet, ['131', '1311'], '131');
   const revCode = pickValidLedgerCode(ctx.validCodeSet, ['5113', '511', '91111'], '511');
@@ -3034,7 +3070,7 @@ async function syncEInvoicesToGeneralLedger({
     }
   }
 
-  return { postedCount, skippedCount, totalInvoices: invRows.length };
+  return { postedCount, removedReplacedCount, skippedCount, totalInvoices: invRows.length };
 }
 
 async function runReconciliation() {
@@ -3942,8 +3978,10 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   }
 
   const countedEventIds = new Set(events.map((e) => e.id).filter(Boolean));
+  const replacedParentIds = new Set(einvoices.map((e) => String(e.parent_einvoice_id || '').trim()).filter(Boolean));
   for (const inv of einvoices) {
     if (!['issued', 'adjusted'].includes(String(inv.status || ''))) continue;
+    if (replacedParentIds.has(String(inv.id || ''))) continue;
     if (inv.event_id && countedEventIds.has(inv.event_id)) continue;
     const sub = Math.max(0, Number(inv.subtotal_amount || 0));
     const vat = Math.max(0, Number(inv.vat_amount || 0));
@@ -4142,10 +4180,11 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   const deductiblePurchaseBase = inputVatAnalysis.eligiblePurchaseBase;
   const recordedFeeInvoiceBase = inputVatAnalysis.recordedFeeInvoiceBase;
 
-  const invoiceCounts = { total: einvoices.length, draft: 0, processing: 0, issued: 0, adjusted: 0, failed: 0, voidedDraft: 0 };
+  const invoiceCounts = { total: einvoices.length, draft: 0, processing: 0, issued: 0, adjusted: 0, replaced: 0, failed: 0, voidedDraft: 0 };
   for (const inv of einvoices) {
     if (inv.status === 'issued') invoiceCounts.issued += 1;
-    else if (inv.status === 'adjusted' || inv.status === 'replaced') invoiceCounts.adjusted += 1;
+    else if (inv.status === 'replaced') invoiceCounts.replaced += 1;
+    else if (inv.status === 'adjusted') invoiceCounts.adjusted += 1;
     else if (inv.status === 'failed') invoiceCounts.failed += 1;
     else if (inv.status === 'voided_draft') invoiceCounts.voidedDraft += 1;
     else if (inv.status === 'processing' || inv.status === 'queued') invoiceCounts.processing += 1;
@@ -6378,7 +6417,7 @@ export async function handleTaxHubRequest({
 
       if (categoryFilter && String(draft.category || '').trim() !== categoryFilter) continue;
 
-      const legal = validateBankCashItemLaw(row, draft, accountingCtx, { projectedBalanceAfter });
+      const legal = validateBankCashItemLaw(row, draft, accountingCtx, { projectedBalanceAfter, matchedBank });
       if (legalFilter === 'valid' && !legal.ok) continue;
       if (legalFilter === 'invalid' && legal.ok) continue;
 
@@ -6565,7 +6604,7 @@ export async function handleTaxHubRequest({
         const currentBal = simBalances.has(bankKey) ? simBalances.get(bankKey) : null;
         const delta = bankRow.transfer_type === 'in' ? Math.round(Math.abs(Number(bankRow.amount || 0))) : -Math.round(Math.abs(Number(bankRow.amount || 0)));
         const projectedBalanceAfter = currentBal !== null ? (mergedDraft.status === 'Đã hoàn thành' ? currentBal + delta : currentBal) : null;
-        const legal = validateBankCashItemLaw(bankRow, mergedDraft, accountingCtx, { projectedBalanceAfter });
+        const legal = validateBankCashItemLaw(bankRow, mergedDraft, accountingCtx, { projectedBalanceAfter, matchedBank });
         if (!legal.ok) {
           violations.push({
             bankTxId: bankRow.id,
@@ -8527,6 +8566,7 @@ export async function handleTaxHubRequest({
     }
     if (nextStatus === 'issued' && (row.status !== 'issued' || (cqtCode && !row.cqt_code))) {
       await notifyOwningApp(row.app_code, 'invoice.issued', serializeEInvoiceRow(updated));
+      await syncEInvoicesToGeneralLedger({ policy }).catch(() => {});
     }
     return serializeEInvoiceRow(updated);
   }
@@ -9040,8 +9080,16 @@ export async function handleTaxHubRequest({
     const overrideItemName = String(itemName || '').trim();
     const overrideItemCode = String(itemCode || '').trim();
     const overrideUnit = String(unit || '').trim();
-    const defaultItemName = String(cfg?.einvoiceDefaultItemName || '').trim();
-    const defaultUnit = String(cfg?.einvoiceDefaultUnit || 'Lần').trim();
+    let inheritedShopId = String(row.shop_id || '').trim();
+    if (!inheritedShopId && row.app_code) {
+      const matchedShop = await db.prepare('SELECT id FROM shop_sources WHERE LOWER(code) = LOWER(?) LIMIT 1').get(String(row.app_code).trim()).catch(() => null);
+      if (matchedShop?.id) inheritedShopId = String(matchedShop.id);
+    }
+    const linkedShopRow = inheritedShopId
+      ? await db.prepare('SELECT * FROM shop_sources WHERE id = ? LIMIT 1').get(inheritedShopId).catch(() => null)
+      : null;
+    const defaultItemName = String(linkedShopRow?.default_item_name || '').trim();
+    const defaultUnit = String(linkedShopRow?.default_unit || cfg?.einvoiceDefaultUnit || 'Lần').trim();
     const nextItems = (Array.isArray(curItems) && curItems.length > 0 ? curItems : [{ name: '', unit: defaultUnit, quantity: 1, total_amount: totalAmt }]).map((it, idx, arr) => {
       const curName = String(it?.name || it?.item_name || '').trim();
       const betterName = overrideItemName
@@ -9103,18 +9151,20 @@ export async function handleTaxHubRequest({
       const trackingCode = res?.data?.tracking_code || childRef;
       const childId = randomUUID();
       const childEnv = 'production';
-      // Giữ nguyên XML/PDF/mã CQT của hóa đơn gốc; chỉ đánh dấu trạng thái đã bị thay thế và tạo bản ghi hóa đơn thay thế mới.
+      // Giữ nguyên XML/PDF/mã CQT của hóa đơn gốc; đánh dấu đã thay thế và kế thừa đầy đủ nguồn thu, sao kê, phiếu thu sang hóa đơn thay thế mới.
       await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
         .run('replaced', 'replace', ts, row.id);
       await db.prepare(`INSERT INTO tax_hub_einvoices (
-        id, event_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+        id, event_id, bank_tx_id, cash_transaction_id, company_id, shop_id,
+        app_code, external_id, reference_code, provider, environment, provider_account_id,
         template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
         subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
         tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
         provider_response_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'processing', ?, '', '', ?, 'replace', '', ?, ?, ?)`)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'processing', ?, '', '', ?, 'replace', '', ?, ?, ?)`)
         .run(
-          childId, row.event_id, row.app_code, `${row.external_id}-TT1`, childRef,
+          childId, row.event_id, row.bank_tx_id || '', row.cash_transaction_id || '', row.company_id || '', inheritedShopId,
+          row.app_code, `${row.external_id}-TT1`, childRef,
           childEnv, settings.providerAccountId,
           settings.resolvedTemplateCode || row.template_code || '1',
           settings.resolvedInvoiceSeries || row.invoice_series || 'C26TKN',
@@ -9123,6 +9173,7 @@ export async function handleTaxHubRequest({
           JSON.stringify(buyer), JSON.stringify(nextItems),
           trackingCode, row.id, JSON.stringify(res || {}), ts, ts,
         );
+      await syncEInvoicesToGeneralLedger({ policy }).catch(() => {});
       const updatedParent = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
       const childRow = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(childId);
       await notifyOwningApp(row.app_code, 'invoice.adjusted', {
@@ -9479,8 +9530,15 @@ export async function handleTaxHubRequest({
       const parentRow = existingBySeriesNum.get(`${origSeries}|${String(Number(origNum) || origNum)}`) || null;
       if (!parentRow || parentRow.id === entry.rowId) continue;
       const relType = entry.item.adjustmentType || 'replace';
-      await db.prepare(`UPDATE tax_hub_einvoices SET parent_einvoice_id = ?, adjustment_type = ?, updated_at = ? WHERE id = ? AND (parent_einvoice_id IS NULL OR parent_einvoice_id = '')`)
-        .run(parentRow.id, relType, ts, entry.rowId);
+      await db.prepare(`UPDATE tax_hub_einvoices SET
+        parent_einvoice_id = COALESCE(NULLIF(parent_einvoice_id, ''), ?),
+        adjustment_type = COALESCE(NULLIF(adjustment_type, ''), ?),
+        shop_id = COALESCE(NULLIF(shop_id, ''), (SELECT shop_id FROM tax_hub_einvoices WHERE id = ?)),
+        bank_tx_id = COALESCE(NULLIF(bank_tx_id, ''), (SELECT bank_tx_id FROM tax_hub_einvoices WHERE id = ?)),
+        cash_transaction_id = COALESCE(NULLIF(cash_transaction_id, ''), (SELECT cash_transaction_id FROM tax_hub_einvoices WHERE id = ?)),
+        updated_at = ?
+        WHERE id = ?`)
+        .run(parentRow.id, relType, parentRow.id, parentRow.id, parentRow.id, ts, entry.rowId);
       const targetParentStatus = relType === 'adjust' ? 'adjusted' : 'replaced';
       if (parentRow.status !== 'cancelled' && parentRow.status !== targetParentStatus) {
         await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
@@ -9488,6 +9546,8 @@ export async function handleTaxHubRequest({
       }
       linkedParentCount += 1;
     }
+
+    await syncEInvoicesToGeneralLedger({ actorId: actor.id, actorName: actor.name || actor.email || 'Hệ thống Hóa đơn điện tử', policy }).catch(() => {});
 
     const resultSummary = {
       totalInvoices: normalized.length,

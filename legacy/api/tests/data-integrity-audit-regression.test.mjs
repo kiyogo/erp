@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { computeElevenPointAuditReport } from '../misaGapP1Engine.mjs';
+import { computeThreeWayVatReconciliation } from '../vatClosingAndReconcile.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const apiRoot = path.resolve(__dirname, '..');
+
+test('static guardrail: zero wrong collection_records scope queries or nonexistent table/property reads across legacy/api', () => {
+  const mjsFiles = fs.readdirSync(apiRoot).filter((f) => f.endsWith('.mjs'));
+  const violations = [];
+  for (const file of mjsFiles) {
+    const content = fs.readFileSync(path.join(apiRoot, file), 'utf8');
+    const checks = [
+      { re: /collection_records\s+WHERE\s+scope\s*=\s*'(finance_documents|finance_input_einvoices|crm_contacts)'/i, label: 'wrong collection_records scope (real SQL table exists)' },
+      { re: /\bFROM\s+cash_transactions\b/i, label: 'nonexistent cash_transactions table (use finance_cash_transactions)' },
+      { re: /\blayers\?\.portal\b/, label: 'nonexistent threeWay.layers.portal property (use output/input.portal)' },
+    ];
+    for (const c of checks) {
+      if (c.re.test(content)) {
+        violations.push(`${file}: ${c.label}`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test('computeElevenPointAuditReport reads asset originalPrice and excludes replaced parent e-invoices', () => {
+  const report = computeElevenPointAuditReport({
+    from: '2026-01-01',
+    to: '2026-12-31',
+    glEntries: [
+      {
+        key: 'einvoice:child-1:rev',
+        entryDate: '2026-12-16',
+        debitAccount: '131',
+        creditAccount: '511',
+        amount: 100000,
+        status: 'Đã ghi sổ cái',
+      },
+      {
+        key: 'einvoice:child-1:vat',
+        entryDate: '2026-12-16',
+        debitAccount: '131',
+        creditAccount: '33311',
+        amount: 10000,
+        status: 'Đã ghi sổ cái',
+      },
+    ],
+    assets: [
+      {
+        code: 'TS-01',
+        name: 'Server X99',
+        originalPrice: 5437800,
+        accumulatedDepreciation: 6000000,
+      },
+    ],
+    outputEInvoices: [
+      {
+        id: 'parent-1',
+        status: 'issued',
+        issued_date: '2026-12-15',
+        vat_amount: 8000,
+        total_amount: 108000,
+      },
+      {
+        id: 'child-1',
+        parent_einvoice_id: 'parent-1',
+        status: 'issued',
+        issued_date: '2026-12-16',
+        vat_amount: 10000,
+        total_amount: 110000,
+      },
+    ],
+  });
+
+  const g5 = report.groups.find((g) => g.code === 'G05_FIXED_ASSETS');
+  assert.ok(g5, 'Group 5 must exist');
+  assert.equal(g5.issueCount, 1, 'Group 5 must detect over-depreciated asset using originalPrice');
+
+  const g7 = report.groups.find((g) => g.code === 'G07_VAT_TAX');
+  assert.ok(g7, 'Group 7 must exist');
+  assert.equal(g7.issueCount, 0, 'Group 7 must exclude superseded parent e-invoice and reconcile 10,000 == 10,000');
+  assert.equal(g7.status, 'passed');
+});
+
+test('computeThreeWayVatReconciliation returns output/input portal, register, and ledger VAT accurately', () => {
+  const rec = computeThreeWayVatReconciliation({
+    from: '2026-01-01',
+    to: '2026-12-31',
+    outputInvoices: [
+      { id: 'inv-1', status: 'issued', issued_date: '2026-12-15', invoice_number: '101', subtotal_amount: 100000, vat_amount: 10000 },
+      { id: 'inv-old', status: 'replaced', issued_date: '2026-12-14', invoice_number: '100', subtotal_amount: 92593, vat_amount: 7407 },
+    ],
+    inputInvoices: [],
+    summaryTotals: { taxableRevenue: 100000, outputVat: 10000, totalPurchaseBase: 0, eligibleDeductibleInputVat: 0 },
+    glEntries: [
+      {
+        entryDate: '2026-12-15',
+        debitAccount: '131',
+        creditAccount: '33311',
+        amount: 10000,
+        voucherCode: 'C26TKN101',
+        sourceModule: 'einvoice_output_vat',
+        sourceReference: 'einvoice:inv-1',
+        status: 'Đã ghi sổ cái',
+      },
+    ],
+  });
+  assert.equal(rec.output.portal.vatAmount, 10000);
+  assert.equal(rec.output.register.vatAmount, 10000);
+  assert.equal(rec.output.ledger.vatAmount, 10000);
+  assert.equal(rec.output.diffs.portalVsLedger, 0);
+  assert.equal(rec.output.status, 'matched');
+});
+
+test('source invariants: taxHub, alertQuickResolveEngine, shopSourcesEngine, and index.mjs preserve 1388 wallet, GL sync, and shop inheritance', () => {
+  const taxHubSrc = fs.readFileSync(path.join(apiRoot, 'taxHub.mjs'), 'utf8');
+  assert.match(taxHubSrc, /export async function syncEInvoicesToGeneralLedger/);
+  assert.match(taxHubSrc, /removedReplacedCount/);
+  assert.match(taxHubSrc, /inheritedShopId/);
+  assert.match(taxHubSrc, /startsWith\('1388'\)/);
+
+  const resolveSrc = fs.readFileSync(path.join(apiRoot, 'alertQuickResolveEngine.mjs'), 'utf8');
+  assert.match(resolveSrc, /source_account_id/);
+  assert.match(resolveSrc, /finance_general_ledger/);
+  assert.match(resolveSrc, /companionOrderLink/);
+
+  const shopSrc = fs.readFileSync(path.join(apiRoot, 'shopSourcesEngine.mjs'), 'utf8');
+  assert.match(shopSrc, /resolveOrgUnitNameById/);
+  assert.match(shopSrc, /replacedParentIds/);
+
+  const indexSrc = fs.readFileSync(path.join(apiRoot, 'index.mjs'), 'utf8');
+  assert.match(indexSrc, /allowedCashPrefixes\.push\('1388'\)/);
+  assert.match(indexSrc, /rec\.output\?\.portal\?\.vatAmount/);
+});

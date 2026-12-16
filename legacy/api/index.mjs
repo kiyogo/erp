@@ -7025,17 +7025,25 @@ async function postCashTransactionToLedger(transaction, id, actor, profile) {
   if (transaction.journalLines.reduce((sum, line) => sum + line.amount, 0) !== Number(transaction.amount)) {
     throw new HttpError(422, 'Tổng tiền các dòng hạch toán phải bằng số tiền phiếu.');
   }
-  const cashPrefix = transaction.source === 'petty' ? '111' : '112';
-  const cashAccount = line => String(transaction.type === 'Thu' ? line.debitAccount : line.creditAccount).replace(/^TK\s*/i, '').replace(/\s+/g, '');
-  if (transaction.journalLines.some(line => !cashAccount(line).startsWith(cashPrefix))) {
-    throw new HttpError(422, `Phiếu ${transaction.type.toLowerCase()} phải hạch toán ${transaction.type === 'Thu' ? 'Nợ' : 'Có'} vào tài khoản ${cashPrefix}.`);
-  }
-  await validateLedgerAccountLines(profile, transaction.journalLines);
   const accounts = await internalTransferAccounts();
   const source = accounts.find(account => account.key === transaction.sourceAccountId);
   if (!source || source.status !== 'Đang hoạt động' || source.source !== transaction.source) {
     throw new HttpError(422, 'Tài khoản nguồn không tồn tại hoặc đã ngừng hoạt động.');
   }
+  const bankForLedger = transaction.source === 'bank'
+    ? await db.prepare('SELECT ledger_account_code FROM finance_bank_accounts WHERE id = ?').get(source.key)
+    : null;
+  const configuredCashPrefix = String(bankForLedger?.ledger_account_code || '').replace(/^TK\s*/i, '').replace(/\s+/g, '');
+  const cashPrefix = transaction.source === 'petty' ? '111' : '112';
+  const allowedCashPrefixes = [cashPrefix];
+  if (transaction.source === 'bank' && configuredCashPrefix.startsWith('1388')) {
+    allowedCashPrefixes.push('1388');
+  }
+  const cashAccount = line => String(transaction.type === 'Thu' ? line.debitAccount : line.creditAccount).replace(/^TK\s*/i, '').replace(/\s+/g, '');
+  if (transaction.journalLines.some(line => !allowedCashPrefixes.some((p) => cashAccount(line).startsWith(p)))) {
+    throw new HttpError(422, `Phiếu ${transaction.type.toLowerCase()} phải hạch toán ${transaction.type === 'Thu' ? 'Nợ' : 'Có'} vào tài khoản ${allowedCashPrefixes.join(' hoặc ')}.`);
+  }
+  await validateLedgerAccountLines(profile, transaction.journalLines);
   if (transaction.type === 'Chi' && (!Number.isSafeInteger(source.balance) || source.balance < Number(transaction.amount))) {
     throw new HttpError(422, 'Số dư tài khoản nguồn không đủ.');
   }
@@ -7084,7 +7092,9 @@ async function createPostedCashVoucher({ id, actor, profile, timestamp, sourceAc
   const bank = account.source === 'bank' ? await db.prepare('SELECT ledger_account_code FROM finance_bank_accounts WHERE id = ?').get(account.key) : null;
   const defaultCash = account.source === 'petty' ? '111' : '112';
   const configuredCash = String(bank?.ledger_account_code || '').replace(/^TK\s*/i, '').trim();
-  const cashAccount = configuredCash.startsWith(defaultCash) ? configuredCash : defaultCash;
+  const cashAccount = (configuredCash.startsWith(defaultCash) || (account.source === 'bank' && configuredCash.startsWith('1388')))
+    ? configuredCash
+    : defaultCash;
   const resolved = await resolveLedgerLeafAccounts(profile, [{ account: partnerAccount }, { account: cashAccount }]);
   const journalLines = paymentJournalLines({ type, partnerAccount: resolved[0].account }, resolved[1].account, amount, description);
   const transaction = validateCashTransaction({
@@ -13492,35 +13502,32 @@ async function handleRequest(request, response) {
     await requireUser(request);
     const [limitsMap, contactRows, docRows] = await Promise.all([
       loadCreditLimitsMap(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
-      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+      db.prepare('SELECT id, code, name, contact_type, tier, credit_limit, status FROM crm_contacts').all(),
+      db.prepare("SELECT id, document_type, partner_name, amount, paid_amount, status FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'").all(),
     ]);
     const receivableByCustomer = new Map();
-    for (const r of docRows) {
-      const d = parseJsonObject(r.payload_json);
-      if (d.documentType !== 'sale' || d.status === 'Đã hủy') continue;
-      const rem = Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paidAmount || 0)));
-      const cid = String(d.partnerKey || d.partnerName || '').trim();
+    for (const d of docRows) {
+      const rem = Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paid_amount || 0)));
+      const cid = String(d.partner_name || '').trim();
       if (!cid || rem <= 0) continue;
       receivableByCustomer.set(cid, (receivableByCustomer.get(cid) || 0) + rem);
     }
     const items = contactRows
-      .map((r) => {
-        const c = parseJsonObject(r.payload_json);
-        const key = String(r.record_key || c.key || '');
+      .map((c) => {
+        const key = String(c.id || c.code || '');
         const limitObj = limitsMap[key] || {};
         const currentRec = (receivableByCustomer.get(key) || 0) + (c.name && receivableByCustomer.has(c.name) && key !== c.name ? receivableByCustomer.get(c.name) : 0);
         const evalRes = evaluateCustomerCreditLimit({
           customerKey: key,
           customerName: String(c.name || ''),
-          creditLimitVnd: Number(limitObj.creditLimitVnd || 0),
+          creditLimitVnd: Number(limitObj.creditLimitVnd || c.credit_limit || 0),
           currentReceivableVnd: currentRec,
           pendingOrderAmountVnd: 0,
         });
         return {
           ...evalRes,
           customerCode: String(c.code || ''),
-          customerGroup: String(limitObj.customerGroup || c.group || c.type || ''),
+          customerGroup: String(limitObj.customerGroup || c.tier || c.contact_type || ''),
           blockOnExceed: Boolean(limitObj.blockOnExceed),
           note: String(limitObj.note || ''),
           updatedAt: limitObj.updatedAt || '',
@@ -13576,13 +13583,11 @@ async function handleRequest(request, response) {
     const pendingOrderAmountVnd = Math.max(0, Math.round(Number(payload.pendingOrderAmountVnd || 0)));
     const limitsMap = await loadCreditLimitsMap();
     const limitObj = limitsMap[customerKey] || {};
-    const docRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all();
+    const docRows = await db.prepare("SELECT id, partner_name, amount, paid_amount FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'").all();
     let currentReceivableVnd = 0;
-    for (const r of docRows) {
-      const d = parseJsonObject(r.payload_json);
-      if (d.documentType !== 'sale' || d.status === 'Đã hủy') continue;
-      if (String(d.partnerKey || '') === customerKey || (payload.customerName && String(d.partnerName || '') === String(payload.customerName))) {
-        currentReceivableVnd += Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paidAmount || 0)));
+    for (const d of docRows) {
+      if ((payload.customerName && String(d.partner_name || '') === String(payload.customerName)) || String(d.partner_name || '') === customerKey) {
+        currentReceivableVnd += Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paid_amount || 0)));
       }
     }
     const evaluated = evaluateCustomerCreditLimit({
@@ -14035,7 +14040,7 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/catalog-code-review') {
     await requireUser(request);
     const [contacts, inv, assets, loans, orgUnits, empRows, statRow] = await Promise.all([
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
+      db.prepare('SELECT id, code, name, contact_type, roles_json FROM crm_contacts').all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
@@ -14043,7 +14048,13 @@ async function handleRequest(request, response) {
       db.prepare('SELECT id, employee_code, name AS full_name FROM users').all(),
       db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_stat_codes' LIMIT 1").get(),
     ]);
-    const parsedContacts = contacts.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
+    const parsedContacts = contacts.map((c) => ({
+      key: c.id,
+      code: c.code,
+      name: c.name,
+      type: c.contact_type,
+      roles: parseJsonArray(c.roles_json),
+    }));
     const review = scanCatalogCodeIssues({
       customers: parsedContacts.filter((c) => c.type === 'customer' || (Array.isArray(c.roles) && c.roles.includes('customer'))),
       suppliers: parsedContacts.filter((c) => c.type === 'supplier' || (Array.isArray(c.roles) && c.roles.includes('supplier'))),
@@ -14149,36 +14160,33 @@ async function handleRequest(request, response) {
       const isSale = reportId === 'ar_aging' || reportId === 'sales_register';
       title = isSale ? 'Bảng kê Bán hàng và Công nợ Phải thu (TK 131)' : 'Bảng kê Mua hàng và Công nợ Phải trả (TK 331)';
       headers = ['Số CT', 'Phân loại', 'Ngày CT', 'Hạn thanh toán', 'Đối tác', 'MST', 'Tổng tiền', 'Đã thanh toán', 'Còn lại', 'Trạng thái'];
-      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all();
+      const list = await db.prepare('SELECT code, subtype, document_date, due_date, partner_name, tax_code, amount, paid_amount, status FROM finance_documents WHERE document_type = ? ORDER BY document_date DESC, created_at DESC').all(isSale ? 'sale' : 'purchase');
       rows = list
-        .map((r) => parseJsonObject(r.payload_json))
-        .filter((d) => d.documentType === (isSale ? 'sale' : 'purchase') && inDate(d.documentDate))
+        .filter((d) => inDate(d.document_date))
         .map((d) => [
-          d.code || '', d.subtype || '', d.documentDate || '', d.dueDate || '', d.partnerName || '', d.taxCode || '',
-          Number(d.amount || 0), Number(d.paidAmount || 0), Math.max(0, Number(d.amount || 0) - Number(d.paidAmount || 0)), d.status || '',
+          d.code || '', d.subtype || '', d.document_date || '', d.due_date || '', d.partner_name || '', d.tax_code || '',
+          Number(d.amount || 0), Number(d.paid_amount || 0), Math.max(0, Number(d.amount || 0) - Number(d.paid_amount || 0)), d.status || '',
         ]);
     } else if (reportId === 'credit_limits') {
       title = 'Báo cáo kiểm soát Hạn mức tín dụng khách hàng (TK 131)';
       headers = ['Khách hàng', 'Công nợ hiện tại', 'Hạn mức tín dụng', 'Tỷ lệ sử dụng (%)', 'Số vượt hạn mức', 'Trạng thái'];
       const [limitsMap, contacts, docs] = await Promise.all([
         loadCreditLimitsMap(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
-        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare('SELECT id, code, name, credit_limit FROM crm_contacts').all(),
+        db.prepare("SELECT partner_name, amount, paid_amount FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'").all(),
       ]);
       const recMap = new Map();
-      for (const dRow of docs) {
-        const d = parseJsonObject(dRow.payload_json);
-        if (d.documentType !== 'sale' || d.status === 'Đã hủy') continue;
-        const k = String(d.partnerKey || d.partnerName || '').trim();
-        recMap.set(k, (recMap.get(k) || 0) + Math.max(0, Number(d.amount || 0) - Number(d.paidAmount || 0)));
+      for (const d of docs) {
+        const k = String(d.partner_name || '').trim();
+        recMap.set(k, (recMap.get(k) || 0) + Math.max(0, Number(d.amount || 0) - Number(d.paid_amount || 0)));
       }
-      rows = contacts.map((r) => {
-        const c = parseJsonObject(r.payload_json);
+      rows = contacts.map((c) => {
+        const key = String(c.id || c.code || '');
         const ev = evaluateCustomerCreditLimit({
-          customerKey: r.record_key,
+          customerKey: key,
           customerName: String(c.name || ''),
-          creditLimitVnd: Number(limitsMap[r.record_key]?.creditLimitVnd || 0),
-          currentReceivableVnd: recMap.get(r.record_key) || 0,
+          creditLimitVnd: Number(limitsMap[key]?.creditLimitVnd || c.credit_limit || 0),
+          currentReceivableVnd: recMap.get(String(c.name || '').trim()) || recMap.get(key) || 0,
         });
         return [ev.customerName, ev.currentReceivableVnd, ev.creditLimitVnd, ev.utilizationPct, ev.exceededByVnd, ev.status];
       });
@@ -14217,49 +14225,72 @@ async function handleRequest(request, response) {
     } else if (reportId === 'vat_output_register') {
       title = 'Bảng kê Hóa đơn điện tử bán ra (01-1/GTGT)';
       headers = ['Ký hiệu', 'Số HĐ', 'Ngày phát hành', 'Người mua', 'MST', 'Tiền hàng chưa thuế', 'Thuế GTGT', 'Tổng thanh toán', 'Mã CQT', 'Trạng thái'];
-      const list = await db.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft') ORDER BY issued_date DESC").all();
-      rows = list.filter((r) => inDate(r.issued_date)).map((r) => {
-        const buyer = parseJsonObject(r.buyer_json);
-        return [
-          r.invoice_series || '', r.invoice_number || '', String(r.issued_date || '').slice(0, 10),
-          buyer.name || buyer.companyName || buyer.fullName || '', buyer.taxCode || '',
-          Number(r.subtotal_amount || 0), Number(r.vat_amount || 0), Number(r.total_amount || 0), r.cqt_code || '', r.status || '',
-        ];
-      });
+      const list = await db.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced') ORDER BY issued_date DESC").all();
+      const replacedParentIds = new Set(list.map((r) => String(r.parent_einvoice_id || '').trim()).filter(Boolean));
+      rows = list
+        .filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')) && inDate(r.issued_date))
+        .map((r) => {
+          const buyer = parseJsonObject(r.buyer_json);
+          return [
+            r.invoice_series || '', r.invoice_number || '', String(r.issued_date || '').slice(0, 10),
+            buyer.name || buyer.companyName || buyer.fullName || '', buyer.taxCode || '',
+            Number(r.subtotal_amount || 0), Number(r.vat_amount || 0), Number(r.total_amount || 0), r.cqt_code || '', r.status || '',
+          ];
+        });
     } else if (reportId === 'vat_input_register') {
       title = 'Bảng kê Hóa đơn điện tử mua vào (01-2/GTGT)';
       headers = ['Ký hiệu', 'Số HĐ', 'Ngày HĐ', 'Người bán', 'MST người bán', 'Tiền hàng', 'Thuế GTGT', 'Tổng tiền', 'Điều kiện khấu trừ'];
-      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all();
-      rows = list.map((r) => parseJsonObject(r.payload_json)).filter((p) => inDate(p.invoiceDate)).map((p) => [
-        p.invoiceSeries || '', p.invoiceNumber || '', p.invoiceDate || '', p.sellerName || '', p.sellerTaxCode || '',
-        Number(p.subtotalAmount || 0), Number(p.vatAmount || 0), Number(p.totalAmount || 0), p.complianceStatus || '',
+      const list = await db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled' ORDER BY invoice_date DESC").all();
+      rows = list.filter((p) => inDate(p.invoice_date)).map((p) => [
+        p.invoice_series || '', p.invoice_number || '', p.invoice_date || '', p.seller_name || '', p.seller_tax_code || '',
+        Number(p.subtotal_amount || 0), Number(p.vat_amount || 0), Number(p.total_amount || 0),
+        p.deductible_vat ? 'Đủ điều kiện khấu trừ' : (p.compliance_note || 'Chưa đủ điều kiện'),
       ]);
     } else if (reportId === 'vat_three_way') {
       title = 'Báo cáo Đối chiếu 3 chiều Thuế GTGT';
       headers = ['Lớp đối chiếu', 'Thuế đầu ra (33311)', 'Thuế đầu vào (1331)', 'Ghi chú'];
+      const effFrom = from || `${todayInVietnam().slice(0, 4)}-01-01`;
+      const effTo = to || `${todayInVietnam().slice(0, 4)}-12-31`;
       const [outRows, inRows, glRows] = await Promise.all([
         db.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
-        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all(),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
       ]);
+      const replacedParentIds = new Set(outRows.map((r) => String(r.parent_einvoice_id || '').trim()).filter(Boolean));
+      const activeOut = outRows.filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')));
+      const periodOut = activeOut.filter((r) => {
+        const d = String(r.issued_date || r.created_at || '').slice(0, 10);
+        return (!effFrom || d >= effFrom) && (!effTo || d <= effTo);
+      });
+      const periodIn = inRows.filter((r) => {
+        const d = String(r.invoice_date || r.created_at || '').slice(0, 10);
+        return (!effFrom || d >= effFrom) && (!effTo || d <= effTo);
+      });
+      const summaryTotals = {
+        taxableRevenue: periodOut.reduce((s, r) => s + Number(r.subtotal_amount || 0), 0),
+        outputVat: periodOut.reduce((s, r) => s + Number(r.vat_amount || 0), 0),
+        totalPurchaseBase: periodIn.reduce((s, r) => s + Number(r.subtotal_amount || 0), 0),
+        eligibleDeductibleInputVat: periodIn.filter((r) => r.deductible_vat).reduce((s, r) => s + Number(r.vat_amount || 0), 0),
+      };
       const rec = computeThreeWayVatReconciliation({
-        from: from || `${todayInVietnam().slice(0, 4)}-01-01`,
-        to: to || `${todayInVietnam().slice(0, 4)}-12-31`,
-        outputInvoices: outRows,
-        inputInvoices: inRows.map((r) => parseJsonObject(r.payload_json)),
+        from: effFrom,
+        to: effTo,
+        outputInvoices: activeOut,
+        inputInvoices: inRows,
+        summaryTotals,
         glEntries: glRows.map((r) => parseJsonObject(r.payload_json)),
       });
       rows = [
-        ['Cổng HĐĐT / XML', Number(rec.layers?.portal?.outputVat || 0), Number(rec.layers?.portal?.inputVat || 0), `${rec.layers?.portal?.outputCount || 0} HĐ ra - ${rec.layers?.portal?.inputCount || 0} HĐ vào`],
-        ['Bảng kê Tờ khai 01/GTGT', Number(rec.layers?.register?.outputVat || 0), Number(rec.layers?.register?.inputVat || 0), 'Tổng hợp tờ khai kỳ'],
-        ['Sổ Cái TK 33311 và TK 1331', Number(rec.layers?.ledger?.outputVat || 0), Number(rec.layers?.ledger?.inputVat || 0), 'Số liệu hạch toán Sổ Cái'],
+        ['Cổng HĐĐT / XML', Number(rec.output?.portal?.vatAmount || 0), Number(rec.input?.portal?.vatAmount || 0), `${rec.output?.portal?.count || 0} HĐ ra - ${rec.input?.portal?.count || 0} HĐ vào`],
+        ['Bảng kê Tờ khai 01/GTGT', Number(rec.output?.register?.vatAmount || 0), Number(rec.input?.register?.vatAmount || 0), 'Tổng hợp tờ khai kỳ'],
+        ['Sổ Cái TK 33311 và TK 1331', Number(rec.output?.ledger?.vatAmount || 0), Number(rec.input?.ledger?.vatAmount || 0), `${rec.output?.ledger?.count || 0} bút toán Có 33311 - Lệch đầu ra ${Number(rec.output?.diffs?.portalVsLedger || 0).toLocaleString('vi-VN')} đ`],
       ];
     } else if (reportId === 'fixed_assets') {
       title = 'Sổ Tài sản cố định và Hao mòn lũy kế (S09-DN)';
       headers = ['Mã tài sản', 'Tên tài sản', 'Bộ phận', 'Nguyên giá', 'Hao mòn lũy kế', 'Giá trị còn lại', 'Trạng thái'];
       const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'asset_items'").all();
       rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => {
-        const cost = Number(p.originalCost || p.purchasePrice || p.value || 0);
+        const cost = Number(p.originalPrice || p.originalCost || p.purchasePrice || p.value || 0);
         const depr = Number(p.accumulatedDepreciation || 0);
         return [p.code || '', p.name || '', p.department || '', cost, depr, Math.max(0, cost - depr), p.status || ''];
       });
@@ -14310,7 +14341,12 @@ async function handleRequest(request, response) {
         const accMap = new Map();
         for (const e of entries) {
           if (e.status && e.status !== 'Đã ghi sổ cái') continue;
-          const lines = Array.isArray(e.lines) ? e.lines : [];
+          const lines = Array.isArray(e.lines) && e.lines.length > 0
+            ? e.lines
+            : [
+                ...(e.debitAccount ? [{ account: e.debitAccount, debit: e.amount, credit: 0 }] : []),
+                ...(e.creditAccount ? [{ account: e.creditAccount, debit: 0, credit: e.amount }] : []),
+              ];
           for (const l of lines) {
             const acc = String(l.account || '').trim();
             if (!acc) continue;
@@ -14410,14 +14446,28 @@ async function handleRequest(request, response) {
       headers = ['Mã số thuế', 'Tên đơn vị rủi ro', 'Nguồn cảnh báo', 'Mức độ', 'Số HĐ đầu vào khớp', 'Tổng tiền phơi nhiễm (VND)', 'Ghi chú'];
       const [riskRow, inRows, docRows] = await Promise.all([
         db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_risky_tax_codes' LIMIT 1").get(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all(),
+        db.prepare("SELECT * FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'").all(),
       ]);
       const watchlist = riskRow ? parseJsonArray(riskRow.value_json) : [];
       const scan = scanRiskySupplierExposure({
         watchlist,
-        inputInvoices: inRows.map((r) => parseJsonObject(r.payload_json)),
-        purchaseDocs: docRows.map((r) => parseJsonObject(r.payload_json)).filter((d) => d.documentType === 'purchase'),
+        inputInvoices: inRows.map((r) => ({
+          id: r.id,
+          sellerTaxCode: r.seller_tax_code,
+          sellerName: r.seller_name,
+          invoiceNumber: r.invoice_number,
+          invoiceDate: r.invoice_date,
+          totalAmount: Number(r.total_amount || 0),
+        })),
+        purchaseDocs: docRows.map((d) => ({
+          id: d.id,
+          code: d.code,
+          documentType: d.document_type,
+          partnerName: d.partner_name,
+          taxCode: d.tax_code,
+          amount: Number(d.amount || 0),
+        })),
       });
       const hitByMst = new Map((scan.hits || []).map((h) => [String(h.taxCode || '').trim(), h]));
       rows = watchlist.map((w) => {
@@ -14470,14 +14520,14 @@ async function handleRequest(request, response) {
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
         db.prepare('SELECT id, code, transaction_type AS type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
         db.prepare('SELECT id, bank_name FROM finance_bank_accounts').all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare('SELECT id, code, document_type, subtype, partner_name, tax_code, document_date, due_date, amount, vat_amount, paid_amount, status FROM finance_documents').all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
-        db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+        db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status, payment_method FROM finance_input_einvoices').all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
       ]);
       const auditReport = computeElevenPointAuditReport({
@@ -14486,14 +14536,39 @@ async function handleRequest(request, response) {
         glEntries: glRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         cashVouchers: cashRows,
         bankAccounts: bankRows,
-        documents: docRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        documents: docRows.map((d) => ({
+          key: d.id,
+          code: d.code,
+          documentType: d.document_type,
+          subtype: d.subtype,
+          partnerName: d.partner_name,
+          taxCode: d.tax_code,
+          documentDate: d.document_date,
+          dueDate: d.due_date,
+          amount: Number(d.amount || 0),
+          vatAmount: Number(d.vat_amount || 0),
+          paidAmount: Number(d.paid_amount || 0),
+          status: d.status,
+        })),
         inventoryItems: invRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         inventoryVouchers: invTxRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         assets: assetRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         prepaids: prepRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         deferredRevenues: defRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         outputEInvoices: outInvRows,
-        inputEInvoices: inInvRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        inputEInvoices: inInvRows.map((inv) => ({
+          key: inv.id,
+          invoiceSeries: inv.invoice_series,
+          invoiceNumber: inv.invoice_number,
+          invoiceDate: inv.invoice_date,
+          sellerName: inv.seller_name,
+          sellerTaxCode: inv.seller_tax_code,
+          subtotalAmount: Number(inv.subtotal_amount || 0),
+          vatAmount: Number(inv.vat_amount || 0),
+          totalAmount: Number(inv.total_amount || 0),
+          paymentMethod: inv.payment_method || '',
+          status: inv.status,
+        })),
         costingRecords: costRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       });
       const filterMap = {
@@ -14511,11 +14586,10 @@ async function handleRequest(request, response) {
         ? (auditReport.groups || []).filter((g) => wantedGroups.includes(Number(g.groupNo)))
         : (auditReport.groups || []);
       title = wantedGroups ? `Báo cáo Đối chiếu chi tiết (${reportId})` : 'Báo cáo Tổng hợp Kiểm tra Đối chiếu 11 nhóm nghiệp vụ';
-      headers = ['Nhóm', 'Tên nhóm kiểm tra', 'Trạng thái', 'Số cảnh báo', 'Số liệu sổ chi tiết (VND)', 'Số liệu Sổ Cái (VND)', 'Chênh lệch (VND)', 'Chi tiết kiểm tra'];
+      headers = ['Nhóm', 'Tên nhóm kiểm tra', 'Trạng thái', 'Số cảnh báo', 'Chi tiết kiểm tra'];
       rows = matched.map((g) => [
-        g.groupNo, g.title, g.status === 'pass' ? 'Khớp đúng' : g.status === 'warn' ? 'Cảnh báo' : 'Lệch cần xử lý',
-        Number(g.issueCount || 0), Number(g.subLedgerVnd || 0), Number(g.generalLedgerVnd || 0),
-        Number(g.differenceVnd || 0), (g.details || []).slice(0, 3).join('; '),
+        g.groupNo, g.title, (g.status === 'passed' || g.status === 'pass') ? 'Khớp đúng' : g.status === 'warn' ? 'Cảnh báo' : 'Lệch cần xử lý',
+        Number(g.issueCount || 0), g.summary || (g.details || []).slice(0, 3).join('; '),
       ]);
     } else if (reportId === 'branch_consolidation') {
       title = 'Báo cáo Kết quả kinh doanh Hợp nhất đa chi nhánh';
@@ -14532,7 +14606,13 @@ async function handleRequest(request, response) {
         if (!byBranch.has(branch)) byBranch.set(branch, { rev: 0, exp: 0, count: 0 });
         const slot = byBranch.get(branch);
         slot.count += 1;
-        for (const l of Array.isArray(e.lines) ? e.lines : []) {
+        const glLines = Array.isArray(e.lines) && e.lines.length > 0
+          ? e.lines
+          : [
+              ...(e.debitAccount ? [{ account: e.debitAccount, debit: e.amount, credit: 0 }] : []),
+              ...(e.creditAccount ? [{ account: e.creditAccount, debit: 0, credit: e.amount }] : []),
+            ];
+        for (const l of glLines) {
           const acc = String(l.account || '').trim();
           if (/^(511|515|711)/.test(acc)) slot.rev += Number(l.credit || 0) - Number(l.debit || 0);
           if (/^(632|635|641|642|811|821)/.test(acc)) slot.exp += Number(l.debit || 0) - Number(l.credit || 0);
@@ -14853,11 +14933,23 @@ async function handleRequest(request, response) {
     await requireUser(request);
     const side = url.searchParams.get('side') === 'payable' ? 'payable' : 'receivable';
     const [docRows, cashRows, clearingRows] = await Promise.all([
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+      db.prepare('SELECT id, code, document_type, subtype, partner_name, document_date, due_date, amount, paid_amount, status FROM finance_documents').all(),
       db.prepare('SELECT id, code, transaction_type AS type, amount, status, transaction_date, counterparty AS recipient_or_payer, note FROM finance_cash_transactions ORDER BY transaction_date DESC LIMIT 2000').all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_invoice_clearings' ORDER BY created_at DESC LIMIT 500").all(),
     ]);
-    const docs = docRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
+    const docs = docRows.map((d) => ({
+      key: d.id,
+      id: d.id,
+      code: d.code,
+      documentType: d.document_type,
+      subtype: d.subtype,
+      partnerName: d.partner_name,
+      documentDate: d.document_date,
+      dueDate: d.due_date,
+      amount: Number(d.amount || 0),
+      paidAmount: Number(d.paid_amount || 0),
+      status: d.status,
+    }));
     const clearings = clearingRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
     const candidates = computeInvoiceClearingCandidates({ side, documents: docs, cashVouchers: cashRows, clearings });
     sendJson(response, 200, { ...candidates, history: clearings.filter((c) => c.side === side) });
@@ -14894,18 +14986,23 @@ async function handleRequest(request, response) {
         const docKey = requiredText(alloc.documentKey, 'Chứng từ đối trừ', 120);
         const amt = Math.round(Number(alloc.amount || 0));
         if (amt <= 0) continue;
-        const docRow = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_documents' AND record_key = ? LIMIT 1").get(docKey);
+        const docRow = await db.prepare('SELECT id, code, partner_name, amount, paid_amount, status FROM finance_documents WHERE id = ? OR code = ? LIMIT 1').get(docKey, docKey);
         if (!docRow) throw new HttpError(404, `Không tìm thấy chứng từ ${docKey}.`);
-        const doc = parseJsonObject(docRow.payload_json);
-        const docRemaining = Math.max(0, Math.round(Number(doc.amount || 0)) - Math.round(Number(doc.paidAmount || 0)));
+        const doc = {
+          code: docRow.code,
+          partnerName: docRow.partner_name,
+          amount: Number(docRow.amount || 0),
+          paidAmount: Number(docRow.paid_amount || 0),
+          status: docRow.status,
+        };
+        const docRemaining = Math.max(0, Math.round(doc.amount) - Math.round(doc.paidAmount));
         if (amt > docRemaining) {
           throw new HttpError(422, `Số tiền đối trừ cho ${doc.code || docKey} vượt quá số còn phải thanh toán (${docRemaining.toLocaleString('vi-VN')} đ).`);
         }
-        const nextPaid = Math.round(Number(doc.paidAmount || 0)) + amt;
-        const nextStatus = nextPaid >= Math.round(Number(doc.amount || 0)) ? 'Hoàn thành' : doc.status;
-        const updatedDoc = { ...doc, paidAmount: nextPaid, status: nextStatus, updatedAt: ts };
-        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
-          .run(JSON.stringify(updatedDoc), ts, docRow.id);
+        const nextPaid = Math.round(doc.paidAmount) + amt;
+        const nextStatus = nextPaid >= Math.round(doc.amount) ? 'Hoàn thành' : doc.status;
+        await db.prepare('UPDATE finance_documents SET paid_amount = ?, status = ?, updated_at = ? WHERE id = ?')
+          .run(nextPaid, nextStatus, ts, docRow.id);
 
         const clrKey = `DT-${clearingDate.replace(/-/g, '')}-${randomUUID().slice(0, 5).toUpperCase()}`;
         const clrRecord = {
@@ -15107,12 +15204,33 @@ async function handleRequest(request, response) {
     await requireUser(request);
     const [reviewRows, docRows, inputRows] = await Promise.all([
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax_supplier_reviews'").all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+      db.prepare("SELECT id, code, document_type, partner_name, tax_code, document_date, amount, vat_amount, status FROM finance_documents WHERE status <> 'Đã hủy'").all(),
+      db.prepare("SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status FROM finance_input_einvoices WHERE status <> 'cancelled'").all(),
     ]);
     const riskyList = reviewRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
-    const docs = docRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
-    const inputInvs = inputRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key }));
+    const docs = docRows.map((d) => ({
+      key: d.id,
+      code: d.code,
+      documentType: d.document_type,
+      partnerName: d.partner_name,
+      taxCode: d.tax_code,
+      documentDate: d.document_date,
+      amount: Number(d.amount || 0),
+      vatAmount: Number(d.vat_amount || 0),
+      status: d.status,
+    }));
+    const inputInvs = inputRows.map((inv) => ({
+      key: inv.id,
+      invoiceSeries: inv.invoice_series,
+      invoiceNumber: inv.invoice_number,
+      invoiceDate: inv.invoice_date,
+      sellerName: inv.seller_name,
+      sellerTaxCode: inv.seller_tax_code,
+      subtotalAmount: Number(inv.subtotal_amount || 0),
+      vatAmount: Number(inv.vat_amount || 0),
+      totalAmount: Number(inv.total_amount || 0),
+      status: inv.status,
+    }));
     const scan = scanRiskySupplierExposure({ riskyList, documents: docs, inputEInvoices: inputInvs });
     sendJson(response, 200, { riskyCount: riskyList.length, ...scan });
     return;
@@ -15222,14 +15340,9 @@ async function handleRequest(request, response) {
 
     await db.transaction(async () => {
       if (entityType === 'contact') {
-        const docs = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_documents'").all();
-        for (const d of docs) {
-          const obj = parseJsonObject(d.payload_json);
-          if (obj.partnerKey === sourceKey || (src.name && obj.partnerName === src.name)) {
-            const next = { ...obj, partnerKey: targetKey, partnerName: tgt.name || obj.partnerName, updatedAt: ts };
-            await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), ts, d.id);
-            updatedReferences++;
-          }
+        if (src.name && tgt.name) {
+          const upd = await db.prepare('UPDATE finance_documents SET partner_name = ?, updated_at = ? WHERE partner_name = ?').run(tgt.name, ts, src.name);
+          updatedReferences += Number(upd.changes || 0);
         }
       } else {
         const invTx = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all();
@@ -15437,7 +15550,7 @@ async function handleRequest(request, response) {
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
-      db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+      db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
       db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status FROM finance_input_einvoices').all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
     ]);
@@ -16238,7 +16351,13 @@ async function handleRequest(request, response) {
       if (!branchMap.has(bName)) branchMap.set(bName, { branchCode: bName === 'Trụ sở chính' ? 'HQ' : 'CN', branchName: bName, revenueVnd: 0, expenseVnd: 0, profitVnd: 0, entryCount: 0 });
       const slot = branchMap.get(bName);
       slot.entryCount += 1;
-      for (const l of Array.isArray(e.lines) ? e.lines : []) {
+      const glLines = Array.isArray(e.lines) && e.lines.length > 0
+        ? e.lines
+        : [
+            ...(e.debitAccount ? [{ account: e.debitAccount, debit: e.amount, credit: 0 }] : []),
+            ...(e.creditAccount ? [{ account: e.creditAccount, debit: 0, credit: e.amount }] : []),
+          ];
+      for (const l of glLines) {
         const acc = String(l.account || '').trim();
         if (/^(511|515|711)/.test(acc)) slot.revenueVnd += Number(l.credit || 0) - Number(l.debit || 0);
         if (/^(632|635|641|642|811|821)/.test(acc)) slot.expenseVnd += Number(l.debit || 0) - Number(l.credit || 0);

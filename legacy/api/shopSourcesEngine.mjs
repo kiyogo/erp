@@ -234,6 +234,18 @@ export function evaluatePlatformNettingVariance({
   };
 }
 
+async function resolveOrgUnitNameById(dbConn, orgUnitId, fallbackName = '') {
+  const cleanName = String(fallbackName || '').trim();
+  if (cleanName) return cleanName;
+  const cleanId = String(orgUnitId || '').trim();
+  if (!cleanId) return '';
+  const row = await dbConn.prepare(
+    "SELECT payload_json FROM collection_records WHERE scope = 'business_org_units' AND (record_key = ? OR id = ?) LIMIT 1",
+  ).get(cleanId, cleanId).catch(() => null);
+  const parsed = safeJsonParse(row?.payload_json, {});
+  return String(parsed?.name || '').trim();
+}
+
 export async function computeShopReport(dbConn = db, {
   companyId = '',
   shopId = '',
@@ -241,12 +253,23 @@ export async function computeShopReport(dbConn = db, {
   dateTo = '',
   allowedShopIds = null,
 } = {}) {
-  const [shops, cashRows, einvRows, bankRows] = await Promise.all([
+  const [shops, cashRows, einvRows, bankRows, orgUnitRows] = await Promise.all([
     dbConn.prepare('SELECT * FROM shop_sources ORDER BY name ASC').all(),
     dbConn.prepare("SELECT id, transaction_type, category, amount, transaction_date, status, company_id, shop_id, allocations_json FROM finance_cash_transactions WHERE status = 'Đã hoàn thành'").all(),
-    dbConn.prepare("SELECT id, status, subtotal_amount, vat_amount, total_amount, issued_date, company_id, shop_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted')").all(),
+    dbConn.prepare("SELECT id, status, parent_einvoice_id, subtotal_amount, vat_amount, total_amount, issued_date, company_id, shop_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced')").all(),
     dbConn.prepare('SELECT id, transfer_type, amount, transaction_date, company_id, shop_id FROM tax_hub_bank_transactions').all(),
+    dbConn.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
   ]);
+  const orgUnitNameMap = new Map();
+  for (const ou of orgUnitRows) {
+    const p = safeJsonParse(ou.payload_json, {});
+    const nm = String(p?.name || '').trim();
+    if (!nm) continue;
+    if (ou.record_key) orgUnitNameMap.set(String(ou.record_key), nm);
+    if (ou.id) orgUnitNameMap.set(String(ou.id), nm);
+  }
+  const replacedParentIds = new Set(einvRows.map((r) => String(r.parent_einvoice_id || '').trim()).filter(Boolean));
+  const activeEinvRows = einvRows.filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')));
 
   const bucketMap = new Map();
   const ensureBucket = (id, meta = {}) => {
@@ -280,7 +303,8 @@ export async function computeShopReport(dbConn = db, {
     if (companyId && s.company_id && s.company_id !== companyId) continue;
     if (shopId && s.id !== shopId) continue;
     if (allowedShopIds instanceof Set && !allowedShopIds.has(s.id)) continue;
-    ensureBucket(s.id, { code: s.code, name: s.name, channelType: s.channel_type, orgUnitId: s.org_unit_id || '', orgUnitName: s.org_unit_name || '' });
+    const resolvedOrgName = String(s.org_unit_name || '').trim() || orgUnitNameMap.get(String(s.org_unit_id || '')) || '';
+    ensureBucket(s.id, { code: s.code, name: s.name, channelType: s.channel_type, orgUnitId: s.org_unit_id || '', orgUnitName: resolvedOrgName });
   }
 
   for (const c of cashRows) {
@@ -311,7 +335,7 @@ export async function computeShopReport(dbConn = db, {
     }
   }
 
-  for (const inv of einvRows) {
+  for (const inv of activeEinvRows) {
     if (companyId && inv.company_id && inv.company_id !== companyId) continue;
     const d = String(inv.issued_date || '').slice(0, 10);
     if (dateFrom && d && d < dateFrom) continue;
@@ -362,12 +386,26 @@ export async function handleShopSourcesRequest({
       const allowedSet = await getUserAllowedShopSet(db, actor);
       const statusParam = String(url.searchParams.get('status') || 'all').trim();
       const companyId = String(url.searchParams.get('companyId') || '').trim();
-      const [rows, prodCounts] = await Promise.all([
+      const [rows, prodCounts, orgUnitRows] = await Promise.all([
         db.prepare('SELECT * FROM shop_sources ORDER BY name ASC, created_at ASC').all(),
         db.prepare('SELECT shop_id, COUNT(*) AS cnt FROM shop_source_products GROUP BY shop_id').all().catch(() => []),
+        db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
       ]);
+      const orgNameById = new Map();
+      for (const ou of orgUnitRows) {
+        const p = safeJsonParse(ou.payload_json, {});
+        const nm = String(p?.name || '').trim();
+        if (!nm) continue;
+        if (ou.record_key) orgNameById.set(String(ou.record_key), nm);
+        if (ou.id) orgNameById.set(String(ou.id), nm);
+      }
       const countByShop = new Map(prodCounts.map((r) => [String(r.shop_id), Number(r.cnt || 0)]));
-      const items = rows.map((r) => normalizeShopRow(r, { productCount: countByShop.get(String(r.id)) || 0 })).filter((s) => {
+      const items = rows.map((r) => {
+        const enriched = !String(r.org_unit_name || '').trim() && r.org_unit_id
+          ? { ...r, org_unit_name: orgNameById.get(String(r.org_unit_id)) || '' }
+          : r;
+        return normalizeShopRow(enriched, { productCount: countByShop.get(String(r.id)) || 0 });
+      }).filter((s) => {
         if (allowedSet instanceof Set && !allowedSet.has(s.id)) return false;
         if (companyId && s.companyId && s.companyId !== companyId) return false;
         if (statusParam !== 'all' && s.status !== statusParam) return false;
@@ -467,6 +505,9 @@ export async function handleShopSourcesRequest({
         ? Number(body.defaultVatRate)
         : 10;
 
+      const resolvedOrgUnitId = String(body?.orgUnitId || '').trim();
+      const resolvedOrgUnitName = await resolveOrgUnitNameById(db, resolvedOrgUnitId, body?.orgUnitName);
+
       await db.prepare(`
         INSERT INTO shop_sources (
           id, company_id, org_unit_id, org_unit_name, code, name, channel_type, platform, default_cash_account,
@@ -479,8 +520,8 @@ export async function handleShopSourcesRequest({
       `).run(
         id,
         String(body?.companyId || '').trim(),
-        String(body?.orgUnitId || '').trim(),
-        String(body?.orgUnitName || '').trim(),
+        resolvedOrgUnitId,
+        resolvedOrgUnitName,
         code,
         name,
         channelType,
@@ -805,6 +846,12 @@ export async function handleShopSourcesRequest({
         );
       }
 
+      const nextOrgUnitId = body?.orgUnitId !== undefined ? String(body.orgUnitId).trim() : (current.org_unit_id || '');
+      const nextOrgUnitName = await resolveOrgUnitNameById(
+        db,
+        nextOrgUnitId,
+        body?.orgUnitName !== undefined ? body.orgUnitName : (nextOrgUnitId === current.org_unit_id ? current.org_unit_name : ''),
+      );
       const now = new Date().toISOString();
       await db.prepare(`
         UPDATE shop_sources
@@ -818,8 +865,8 @@ export async function handleShopSourcesRequest({
         WHERE id = ?
       `).run(
         body?.companyId !== undefined ? String(body.companyId).trim() : current.company_id,
-        body?.orgUnitId !== undefined ? String(body.orgUnitId).trim() : (current.org_unit_id || ''),
-        body?.orgUnitName !== undefined ? String(body.orgUnitName).trim() : (current.org_unit_name || ''),
+        nextOrgUnitId,
+        nextOrgUnitName,
         nextCode,
         nextName,
         body?.channelType && SHOP_CHANNEL_TYPES.includes(body.channelType) ? body.channelType : current.channel_type,

@@ -274,9 +274,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
 
   const [
     glAll,
-    cashDocsAll,
-    salesDocsAll,
-    purchaseDocsAll,
+    financeDocsAll,
     inventoryProducts,
     prepaidAll,
     assetsAll,
@@ -284,21 +282,46 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     einvoicesAll,
     inputEinvoicesAll,
     cashTxTable,
+    bankAccRows,
     ignoresMap,
   ] = await Promise.all([
     loadScope('finance_general_ledger'),
-    loadScope('finance_cash_transactions'),
-    loadScope('finance_sales_documents'),
-    loadScope('finance_purchase_documents'),
-    loadScope('finance_inventory_products'),
+    loadTable('SELECT * FROM finance_documents'),
+    loadScope('finance_inventory'),
     loadScope('finance_prepaid_expenses'),
-    loadScope('assets_fixed_assets'),
+    loadScope('asset_items'),
     loadTable('SELECT * FROM tax_hub_bank_transactions'),
     loadTable('SELECT * FROM tax_hub_einvoices'),
     loadTable('SELECT * FROM finance_input_einvoices'),
-    loadTable('SELECT * FROM cash_transactions'),
+    loadTable('SELECT * FROM finance_cash_transactions'),
+    loadTable('SELECT id, bank_name, ledger_account_code FROM finance_bank_accounts'),
     getAuditIgnoresMap(db),
   ]);
+  const mapFinanceDocRow = (d) => ({
+    _id: d.id,
+    _key: d.id,
+    id: d.id,
+    code: d.code,
+    documentNumber: d.code,
+    documentType: d.document_type,
+    subtype: d.subtype,
+    partnerName: d.partner_name,
+    taxCode: d.tax_code,
+    documentDate: d.document_date,
+    date: d.document_date,
+    dueDate: d.due_date,
+    amount: Number(d.amount || 0),
+    totalAmount: Number(d.amount || 0),
+    finalAmount: Number(d.amount || 0),
+    vatAmount: Number(d.vat_amount || 0),
+    paidAmount: Number(d.paid_amount || 0),
+    remainingAmount: Math.max(0, Number(d.amount || 0) - Number(d.paid_amount || 0)),
+    status: d.status,
+    bankVoucherId: d.bank_tx_id || '',
+  });
+  const salesDocsAll = financeDocsAll.filter((d) => d.document_type === 'sale').map(mapFinanceDocRow);
+  const purchaseDocsAll = financeDocsAll.filter((d) => d.document_type === 'purchase').map(mapFinanceDocRow);
+  const cashDocsAll = [];
 
   const postedGlAll = glAll.filter((e) => !e.status || e.status === 'Đã ghi sổ cái');
   const periodGl = postedGlAll.filter((e) => inRange(e.entryDate));
@@ -431,8 +454,14 @@ export async function runAccountingBooksAudit(db, opts = {}) {
   const allCashMerged = [...cashTxTable, ...cashDocsAll];
   const postedBankIds = new Set();
   for (const c of allCashMerged) {
+    if (String(c.status || '') === 'Đã hủy') continue;
     const bId = String(c.bank_tx_id || c.bankTxId || '').trim();
-    if (bId && String(c.status || '') !== 'Đã hủy') postedBankIds.add(bId);
+    if (bId) postedBankIds.add(bId);
+    const srcDoc = String(c.source_document || '').trim();
+    if (srcDoc.startsWith('bank-tx:')) {
+      const refBankId = srcDoc.slice('bank-tx:'.length).trim();
+      if (refBankId) postedBankIds.add(refBankId);
+    }
   }
   const r09 = bankTxAll
     .filter((b) => inRange(b.transaction_date) && !postedBankIds.has(String(b.id || '')))
@@ -461,11 +490,15 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     .filter((c) => {
       const code = String(c.code || '').trim().toLowerCase();
       const id = String(c.id || '').trim().toLowerCase();
-      return !glCashRefs.has(code) && !glCashRefs.has(`cash:${id}`) && !glCashRefs.has(`cash_transaction:${id}`) && !glCashRefs.has(id);
+      return !glCashRefs.has(code)
+        && !glCashRefs.has(`cash-voucher:${id}`)
+        && !glCashRefs.has(`cash:${id}`)
+        && !glCashRefs.has(`cash_transaction:${id}`)
+        && !glCashRefs.has(id);
     })
     .map((c) => ({
       ref: c.code || String(c.id || '').slice(0, 10),
-      detail: `${String(c.transaction_date || '').slice(0, 10)} - ${c.type} ${Math.round(Number(c.amount || 0)).toLocaleString('vi-VN')} ₫ chưa thấy bút toán Sổ Cái`,
+      detail: `${String(c.transaction_date || '').slice(0, 10)} - ${c.transaction_type || c.type || ''} ${Math.round(Number(c.amount || 0)).toLocaleString('vi-VN')} ₫ chưa thấy bút toán Sổ Cái`,
     }));
   pushRule({
     code: 'R10_CASH_UNPOSTED_GL',
@@ -478,7 +511,8 @@ export async function runAccountingBooksAudit(db, opts = {}) {
   });
 
   // R11, R12, R13, R14: Outbound E-Invoices
-  const periodEinv = einvoicesAll.filter((inv) => inRange(inv.issued_date || inv.created_at));
+  const replacedParentIds = new Set(einvoicesAll.map((inv) => String(inv.parent_einvoice_id || '').trim()).filter(Boolean));
+  const periodEinv = einvoicesAll.filter((inv) => inRange(inv.issued_date || inv.created_at) && !replacedParentIds.has(String(inv.id || '')));
   const r11 = periodEinv
     .filter((inv) => inv.status === 'issued' && !inv.cash_transaction_id && !inv.bank_tx_id)
     .map((inv) => ({ ref: inv.invoice_number || inv.reference_code, detail: `Đã phát hành ${Math.round(Number(inv.total_amount || 0)).toLocaleString('vi-VN')} ₫ nhưng chưa gắn phiếu Thu chi` }));
@@ -529,13 +563,19 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     guidance: 'Theo Luật GTGT 48/2024 và NĐ 181/2025 (từ 01/07/2025), hóa đơn từ 5.000.000 ₫ phải có chứng từ thanh toán không dùng tiền mặt mới được khấu trừ GTGT.',
   });
 
-  // R16: Cash/Bank Sub-ledger vs GL 111+112
+  // R16: Cash/Bank Sub-ledger vs GL 111+112 (+ configured wallet 1388 accounts)
   const cashNet = cashTxTable
     .filter((c) => upToEnd(c.transaction_date) && c.status === 'Đã hoàn thành')
-    .reduce((sum, c) => sum + (c.type === 'Thu' ? Number(c.amount || 0) : -Number(c.amount || 0)), 0);
-  const glCashBank = bal111 + bal112;
+    .reduce((sum, c) => sum + ((c.transaction_type || c.type) === 'Thu' ? Number(c.amount || 0) : -Number(c.amount || 0)), 0);
+  const walletLedgerPrefixes = [...new Set(
+    bankAccRows
+      .map((b) => String(b.ledger_account_code || '').replace(/^TK\s*/i, '').trim())
+      .filter((code) => code && !code.startsWith('111') && !code.startsWith('112')),
+  )];
+  const balWallet = walletLedgerPrefixes.length > 0 ? sumPrefixNetDebit(walletLedgerPrefixes) : 0;
+  const glCashBank = bal111 + bal112 + balWallet;
   const r16 = (cashTxTable.length > 0 && cumulativeGl.length > 0 && Math.abs(Math.round(cashNet) - glCashBank) > 1000)
-    ? [{ ref: 'TK 111 + 112', detail: `Sổ Thu chi: ${Math.round(cashNet).toLocaleString('vi-VN')} ₫ - Sổ Cái 111+112: ${glCashBank.toLocaleString('vi-VN')} ₫ (lệch ${Math.abs(Math.round(cashNet) - glCashBank).toLocaleString('vi-VN')} ₫)` }]
+    ? [{ ref: `TK 111 + 112${walletLedgerPrefixes.length ? ` + ${walletLedgerPrefixes.join('/')}` : ''}`, detail: `Sổ Thu chi: ${Math.round(cashNet).toLocaleString('vi-VN')} ₫ - Sổ Cái: ${glCashBank.toLocaleString('vi-VN')} ₫ (lệch ${Math.abs(Math.round(cashNet) - glCashBank).toLocaleString('vi-VN')} ₫)` }]
     : [];
   pushRule({ code: 'R16_CASH_GL_RECONCILE', title: 'Chênh lệch giữa Sổ Thu chi và Sổ Cái TK 111, 112', category: 'Đối chiếu phân hệ', severity: 'warn', issues: r16, linkPath: '/admin/finance/general/ledger?tab=reconcile', guidance: 'Kiểm tra số dư đầu kỳ và đối chiếu các phiếu thu chi chưa hạch toán Sổ Cái.' });
 
@@ -624,14 +664,14 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     const lines = extractLinesFromGlEntry(e);
     return lines.some((l) => l.account.startsWith('214') && l.credit > 0);
   });
-  const activeAssets = assetsAll.filter((a) => !['Đã thanh lý', 'Hỏng', 'Ngừng sử dụng'].includes(String(a.status || '')) && Number(a.originalValue ?? a.purchasePrice ?? 0) > 0);
+  const activeAssets = assetsAll.filter((a) => !['Đã thanh lý', 'Hỏng', 'Ngừng sử dụng'].includes(String(a.status || '')) && Number(a.originalPrice ?? a.originalValue ?? a.originalCost ?? a.purchasePrice ?? 0) > 0 && String(a.assetClass || '') !== 'Công cụ dụng cụ');
   pushRule({
     code: 'R24_ASSET_DEPRECIATION_DUE',
     title: 'Tài sản cố định đang sử dụng chưa trích khấu hao kỳ này',
     category: 'Tài sản và Chi phí',
     severity: 'warn',
     issues: activeAssets.length > 0 && !hasDeprecInPeriod
-      ? activeAssets.map((a) => ({ ref: a.code || a.name || a._key, detail: `Nguyên giá ${Number(a.originalValue ?? a.purchasePrice ?? 0).toLocaleString('vi-VN')} ₫ chưa thấy bút toán Có 214 kỳ ${periodLabel}` }))
+      ? activeAssets.map((a) => ({ ref: a.code || a.name || a._key, detail: `Nguyên giá ${Number(a.originalPrice ?? a.originalValue ?? a.originalCost ?? a.purchasePrice ?? 0).toLocaleString('vi-VN')} ₫ chưa thấy bút toán Có 214 kỳ ${periodLabel}` }))
       : [],
     linkPath: '/admin/finance/depreciation',
     guidance: 'Chạy khấu hao tài sản cố định tháng trước khi khóa sổ và lập BCTC.',

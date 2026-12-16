@@ -351,7 +351,7 @@ export function computeElevenPointAuditReport({
 
   // Group 5: Tài sản cố định (211 / 214)
   const invalidAssets = (Array.isArray(assets) ? assets : []).filter((a) => {
-    const cost = Number(a.originalCost || a.purchasePrice || a.value || 0);
+    const cost = Number(a.originalPrice || a.originalCost || a.purchasePrice || a.value || 0);
     const depr = Number(a.accumulatedDepreciation || 0);
     return cost > 0 && depr > cost;
   });
@@ -361,8 +361,12 @@ export function computeElevenPointAuditReport({
   const overRecognized3387 = (Array.isArray(deferredRevenues) ? deferredRevenues : []).filter((d) => Number(d.recognizedAmount || 0) > Number(d.totalAmount || 0));
 
   // Group 7: Thuế GTGT (1331 / 33311 vs HĐĐT đầu ra/vào)
-  const periodOutInv = (Array.isArray(outputEInvoices) ? outputEInvoices : []).filter(
-    (i) => i.status === 'issued' && inRange(i.issued_date || i.issuedDate),
+  const allOutList = Array.isArray(outputEInvoices) ? outputEInvoices : [];
+  const replacedParentIds = new Set(allOutList.map((i) => String(i.parent_einvoice_id || i.parentEinvoiceId || '').trim()).filter(Boolean));
+  const periodOutInv = allOutList.filter(
+    (i) => (i.status === 'issued' || i.status === 'adjusted')
+      && !replacedParentIds.has(String(i.id || ''))
+      && inRange(i.issued_date || i.issuedDate),
   );
   const outInvVat = periodOutInv.reduce((s, i) => s + toBigIntVnd(i.vat_amount ?? i.vatAmount), 0n);
   const gl33311Cr = Array.from(accountTotals.entries())

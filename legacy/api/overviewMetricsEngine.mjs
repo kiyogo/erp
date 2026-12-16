@@ -160,18 +160,32 @@ export async function computeOverviewMetrics(db, {
   const bankRows = (isAdmin || actor?.delegatedPermissions?.finance?.view)
     ? await db.prepare('SELECT id, amount, transfer_type, transaction_date, reconcile_status, shop_id FROM tax_hub_bank_transactions').all()
     : [];
-  const unlinkedBank = bankRows.filter((b) => String(b.reconcile_status || 'unmatched') === 'unmatched').length;
+  const postedBankTxIds = new Set();
+  for (const c of cashRows) {
+    const sd = String(c.source_document || '').trim();
+    if (sd.startsWith('bank-tx:')) {
+      const bid = sd.slice('bank-tx:'.length).trim();
+      if (bid) postedBankTxIds.add(bid);
+    }
+  }
+  const unlinkedBank = bankRows.filter((b) => (
+    b.transfer_type === 'in'
+    && String(b.reconcile_status || 'unmatched') === 'unmatched'
+    && !postedBankTxIds.has(String(b.id || ''))
+  )).length;
 
-  const einvRows = (isAdmin || actor?.delegatedPermissions?.finance?.view)
-    ? await db.prepare("SELECT id, issued_date, status, total_amount, vat_amount, subtotal_amount, shop_id, cash_transaction_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted')").all()
+  const allEinvRows = (isAdmin || actor?.delegatedPermissions?.finance?.view)
+    ? await db.prepare("SELECT id, issued_date, status, parent_einvoice_id, total_amount, vat_amount, subtotal_amount, shop_id, cash_transaction_id, bank_tx_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced')").all()
     : [];
+  const replacedParentIds = new Set(allEinvRows.map((e) => String(e.parent_einvoice_id || '').trim()).filter(Boolean));
+  const einvRows = allEinvRows.filter((e) => (e.status === 'issued' || e.status === 'adjusted') && !replacedParentIds.has(String(e.id || '')));
   const curEinv = einvRows.filter((e) => inPeriod(e.issued_date, curPeriod));
   const prevEinv = einvRows.filter((e) => inPeriod(e.issued_date, prevPeriod));
   const curRev = curEinv.reduce((s, e) => s + Number(e.subtotal_amount || e.total_amount || 0), 0);
   const prevRev = prevEinv.reduce((s, e) => s + Number(e.subtotal_amount || e.total_amount || 0), 0);
   const curVat = curEinv.reduce((s, e) => s + Number(e.vat_amount || 0), 0);
   const prevVat = prevEinv.reduce((s, e) => s + Number(e.vat_amount || 0), 0);
-  const unlinkedEinv = einvRows.filter((e) => !e.cash_transaction_id).length;
+  const unlinkedEinv = einvRows.filter((e) => !e.cash_transaction_id && !e.bank_tx_id).length;
 
   const docRows = (isAdmin || actor?.delegatedPermissions?.finance?.view)
     ? await db.prepare("SELECT id, document_type, status, amount, paid_amount, due_date, document_date FROM finance_documents WHERE status != 'Đã hủy'").all()
@@ -263,12 +277,12 @@ export async function computeOverviewMetrics(db, {
     const curSlips = slips.filter((s) => String(s.month || '').includes(curPeriod) || String(s.month || '') === `${curPeriod.slice(5)}/${curPeriod.slice(0, 4)}`);
     const totalNet = curSlips.reduce((s, r) => s + Number(r.netSalary || 0), 0);
     const totalPaid = curSlips.reduce((s, r) => s + (r.status === 'Đã chi trả' ? Number(r.netSalary || 0) : Number(r.paidAmount || 0)), 0);
-    const insRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'insurance_labor'").all();
+    const insRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('hr_insurance', 'insurance_labor')").all();
     const activeInsEmployees = new Set(
       insRows
         .map((r) => safeParseJson(r.payload_json, {}))
         .filter((i) => String(i.status || 'Đang tham gia') === 'Đang tham gia')
-        .map((i) => String(i.employeeId || i.empCode || '').trim())
+        .map((i) => String(i.employeeId || i.employeeCode || i.empCode || '').trim())
         .filter(Boolean),
     );
     metrics = [
@@ -291,10 +305,9 @@ export async function computeOverviewMetrics(db, {
       buildMetric({ key: 'rec_ats_errors', label: 'Lỗi đồng bộ kết nối ATS', value: Number(atsErrors?.cnt || 0), unit: 'lỗi', formula: 'Số lượt chạy đồng bộ trong ats_sync_logs có trạng thái error', priorValue: null, drilldownRoute: '/admin/hr/recruitment', priority: 'normal', updatedAt }),
     ];
   } else if (safeDomain === 'crm_projects') {
-    const contacts = await db.prepare("SELECT COUNT(*) AS cnt FROM collection_records WHERE scope = 'crm_contacts'").get();
-    const tasks = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'enterprise_tasks'").all();
-    const taskList = tasks.map((r) => safeParseJson(r.payload_json, {}));
-    const overdueTasks = taskList.filter((t) => t.dueDate && String(t.dueDate).slice(0, 10) < today && t.status !== 'Hoàn thành').length;
+    const contacts = await db.prepare('SELECT COUNT(*) AS cnt FROM crm_contacts').get().catch(() => ({ cnt: 0 }));
+    const sqlTasks = await db.prepare('SELECT id, due_date, status FROM tasks').all().catch(() => []);
+    const overdueTasks = sqlTasks.filter((t) => t.due_date && String(t.due_date).slice(0, 10) < today && !['Hoàn thành', 'Đã hủy'].includes(String(t.status || ''))).length;
     const contractsPending = await db.prepare("SELECT COUNT(*) AS cnt FROM contracts WHERE status = 'Chờ ký'").get();
     metrics = [
       buildMetric({ key: 'crm_contacts_total', label: 'Khách hàng và đầu mối CRM', value: Number(contacts?.cnt || 0), unit: 'đối tác', formula: 'Tổng bản ghi trong crm_contacts', priorValue: null, drilldownRoute: '/admin/crm/overview', priority: 'normal', updatedAt }),

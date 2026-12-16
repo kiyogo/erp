@@ -3327,10 +3327,10 @@ export const ERP_MCP_TOOLS = [
       const to = String(args.to || `${year}-12-31`).slice(0, 10);
       const [outRows, inRows, glRows] = await Promise.all([
         db.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
-        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
+        db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all().catch(() => []),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
       ]);
-      const inputInvoices = inRows.map((r) => safeJsonParse(r.payload_json, {}));
+      const inputInvoices = inRows;
       const glEntries = glRows.map((r) => safeJsonParse(r.payload_json, {}));
       const threeWay = computeThreeWayVatReconciliation({
         from,
@@ -3343,8 +3343,8 @@ export const ERP_MCP_TOOLS = [
         period: `${from.slice(0, 7)}`,
         from,
         to,
-        deductibleInputVat: threeWay?.layers?.portal?.inputVat || 0,
-        outputVat: threeWay?.layers?.portal?.outputVat || 0,
+        deductibleInputVat: threeWay?.input?.portal?.eligibleVatAmount ?? threeWay?.input?.portal?.vatAmount ?? 0,
+        outputVat: threeWay?.output?.portal?.vatAmount ?? 0,
         glEntries,
       });
       return { from, to, threeWay, closingPreview };
@@ -3478,27 +3478,24 @@ export const ERP_MCP_TOOLS = [
     handler: async () => {
       const [limitsRow, contacts, docs] = await Promise.all([
         db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_customer_credit_limits' LIMIT 1").get(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
-        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare('SELECT id, code, name, contact_type, credit_limit, status FROM crm_contacts').all().catch(() => []),
+        db.prepare("SELECT id, document_type, partner_name, amount, paid_amount, status FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy'").all().catch(() => []),
       ]);
       const limitsMap = limitsRow ? safeJsonParse(limitsRow.value_json, {}) : {};
       const recMap = new Map();
-      for (const r of docs) {
-        const d = safeJsonParse(r.payload_json, {});
-        if (d.documentType !== 'sale' || d.status === 'Đã hủy') continue;
-        const rem = Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paidAmount || 0)));
-        const k = String(d.partnerKey || d.partnerName || '').trim();
+      for (const d of docs) {
+        const rem = Math.max(0, Math.round(Number(d.amount || 0)) - Math.round(Number(d.paid_amount || 0)));
+        const k = String(d.partner_name || '').trim();
         if (k && rem > 0) recMap.set(k, (recMap.get(k) || 0) + rem);
       }
-      const items = contacts.map((r) => {
-        const c = safeJsonParse(r.payload_json, {});
-        const key = String(r.record_key || c.key || '');
+      const items = contacts.map((c) => {
+        const key = String(c.id || c.code || '');
         const lim = limitsMap[key] || {};
         return evaluateCustomerCreditLimit({
           customerKey: key,
           customerName: String(c.name || ''),
-          creditLimitVnd: Number(lim.creditLimitVnd || 0),
-          currentReceivableVnd: recMap.get(key) || 0,
+          creditLimitVnd: Number(lim.creditLimitVnd || c.credit_limit || 0),
+          currentReceivableVnd: recMap.get(String(c.name || '').trim()) || recMap.get(key) || 0,
         });
       }).filter((x) => x.creditLimitVnd > 0 || x.currentReceivableVnd > 0);
       return { totalTracked: items.length, exceededCount: items.filter((i) => i.status === 'exceeded').length, items };
@@ -3535,13 +3532,19 @@ export const ERP_MCP_TOOLS = [
     inputSchema: { type: 'object', properties: {} },
     handler: async () => {
       const [contacts, inv, assets, loans, empRows] = await Promise.all([
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'crm_contacts'").all(),
+        db.prepare('SELECT id, code, name, contact_type, roles_json FROM crm_contacts').all().catch(() => []),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
         db.prepare('SELECT id, employee_code, name AS full_name FROM users').all(),
       ]);
-      const parsedContacts = contacts.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key }));
+      const parsedContacts = contacts.map((c) => ({
+        key: c.id,
+        code: c.code,
+        name: c.name,
+        type: c.contact_type,
+        roles: safeJsonParse(c.roles_json, []),
+      }));
       return scanCatalogCodeIssues({
         customers: parsedContacts.filter((c) => c.type === 'customer'),
         suppliers: parsedContacts.filter((c) => c.type === 'supplier'),
@@ -3661,15 +3664,29 @@ export const ERP_MCP_TOOLS = [
     handler: async () => {
       const [riskRow, inRows, docRows, c102Rows] = await Promise.all([
         db.prepare("SELECT value_json FROM kv_store WHERE key = 'finance_risky_tax_codes' LIMIT 1").get(),
-        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_input_einvoices'").all(),
-        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_documents'").all(),
+        db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all().catch(() => []),
+        db.prepare("SELECT * FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'").all().catch(() => []),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_treasury_payments' ORDER BY created_at DESC LIMIT 50").all(),
       ]);
       const watchlist = riskRow ? safeJsonParse(riskRow.value_json, []) : [];
       const scan = scanRiskySupplierExposure({
         watchlist,
-        inputInvoices: inRows.map((r) => safeJsonParse(r.payload_json, {})),
-        purchaseDocs: docRows.map((r) => safeJsonParse(r.payload_json, {})).filter((d) => d.documentType === 'purchase'),
+        inputInvoices: inRows.map((r) => ({
+          id: r.id,
+          sellerTaxCode: r.seller_tax_code,
+          sellerName: r.seller_name,
+          invoiceNumber: r.invoice_number,
+          invoiceDate: r.invoice_date,
+          totalAmount: Number(r.total_amount || 0),
+        })),
+        purchaseDocs: docRows.map((d) => ({
+          id: d.id,
+          code: d.code,
+          documentType: d.document_type,
+          partnerName: d.partner_name,
+          taxCode: d.tax_code,
+          amount: Number(d.amount || 0),
+        })),
       });
       const treasuryPayments = c102Rows.map((r) => safeJsonParse(r.payload_json, {}));
       return {
