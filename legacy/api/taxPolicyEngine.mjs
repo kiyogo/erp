@@ -814,7 +814,7 @@ export function calculateCitProjection({
     warning: smallCandidate && !revenueExempt && !smeExempt
       ? 'Kiểm tra miễn thuế theo NĐ 141/2026: xác nhận doanh thu quy đổi, thời gian hoạt động và quan hệ liên kết trước khi sử dụng số dự tính.'
       : warning,
-    basis: revenueExempt ? 'NĐ 141/2026/NĐ-CP, khoản 15 Điều 4 NĐ 320/2025/NĐ-CP' : smeExempt ? effective.cit.smeExemption.basis : 'Luat TNDN 67/2025/QH15 Dieu 10',
+    basis: revenueExempt ? 'NĐ 141/2026/NĐ-CP, khoản 15 Điều 4 NĐ 320/2025/NĐ-CP' : smeExempt ? effective.cit.smeExemption.basis : 'Luật Thuế TNDN 67/2025/QH15 Điều 10',
   };
 }
 

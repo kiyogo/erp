@@ -148,8 +148,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
           <HelpGuideButton guideKey="openapi_connectors" />
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <Button icon={<DownloadOutlined />} onClick={() => window.open(`${origin}/api/v1/tax-hub/openapi.json`, '_blank')}>OpenAPI JSON</Button>
-          <Button icon={<QuestionCircleOutlined />} onClick={() => setGuideOpen(true)}>Hướng dẫn</Button>
+          <Button icon={<DownloadOutlined />} onClick={() => window.open(`${origin}/api/v1/tax-hub/openapi.json`, '_blank')}>Tài liệu API</Button>
           <Button type="primary" icon={<PlusOutlined />} style={PRIMARY_BTN} onClick={() => {
             setEditing(null);
             form.resetFields();
@@ -229,11 +228,11 @@ export const OpenApiConnectorsPanel: React.FC = () => {
             <Form.Item name="name" label="Tên ứng dụng" rules={[{ required: true }]}><Input placeholder="Website bán hàng" /></Form.Item>
           </div>
           <Form.Item name="scopes" label="Quyền truy cập" rules={[{ required: true }]}>
-            <Select mode="multiple" options={scopes.map((s) => ({ value: s, label: `${s} - ${SCOPE_LABELS[s] || s}` }))} />
+            <Select mode="multiple" options={scopes.map((s) => ({ value: s, label: SCOPE_LABELS[s] ? `${SCOPE_LABELS[s]} (${s})` : s }))} />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="defaultServiceCode" label="Mã dịch vụ mặc định"><Input placeholder="HOSTING_SERVER" /></Form.Item>
-            <Form.Item name="webhookUrl" label="Webhook nhận HĐĐT"><Input placeholder="https://..." /></Form.Item>
+            <Form.Item name="defaultServiceCode" label="Mã dịch vụ mặc định"><Input placeholder="VD: DICH_VU" /></Form.Item>
+            <Form.Item name="webhookUrl" label="Địa chỉ nhận thông báo hóa đơn"><Input placeholder="https://..." /></Form.Item>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setModalOpen(false)}>Hủy</Button>

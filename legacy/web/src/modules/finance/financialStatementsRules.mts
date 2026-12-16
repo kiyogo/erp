@@ -674,7 +674,7 @@ export function buildVietnameseFinancialStatements(input: {
     { code: '313', name: '3. Thuế và các khoản phải nộp Nhà nước', accounts: '333', opening: openB01.c313, closing: closeB01.c313 },
     { code: '314', name: '4. Phải trả người lao động', accounts: '334', opening: openB01.c314, closing: closeB01.c314 },
     { code: '318', name: '5. Doanh thu chưa thực hiện', accounts: '3387', opening: openB01.c318, closing: closeB01.c318 },
-    { code: '319', name: '6. Phải trả khác (gồm thu hộ KiShop 3388, BHXH)', accounts: '335, 338 trừ 3387', opening: openB01.c319, closing: closeB01.c319 },
+    { code: '319', name: '6. Phải trả khác (thu hộ, BHXH, ký quỹ)', accounts: '335, 338 trừ 3387', opening: openB01.c319, closing: closeB01.c319 },
     { code: '320', name: '7. Vay và nợ thuê tài chính', accounts: '341', opening: openB01.c320, closing: closeB01.c320 },
     { code: '400', name: 'D. VỐN CHỦ SỞ HỮU', accounts: '411 + 421', opening: openB01.c400, closing: closeB01.c400, isSection: true },
     { code: '411', name: '1. Vốn góp của chủ sở hữu', accounts: '411', opening: openB01.c411, closing: closeB01.c411 },

@@ -848,11 +848,14 @@ const PurchasingDocumentsModule: React.FC = () => {
             <Select options={purchaseStatusOptions} />
           </Form.Item>
           <TradeTermsFields withInvoice={invoiceMode === 'with_invoice'} />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
-            <Button onClick={() => { setModalOpen(false); setEditingDoc(null); }}>Hủy</Button>
-            <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Lưu chứng từ
-            </Button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 18 }}>
+            <HelpGuideButton guideKey="purchasing_form" />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button onClick={() => { setModalOpen(false); setEditingDoc(null); }}>Hủy</Button>
+              <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+                Lưu chứng từ
+              </Button>
+            </div>
           </div>
         </Form>
       </Modal>

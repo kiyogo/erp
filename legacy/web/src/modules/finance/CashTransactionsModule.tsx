@@ -1095,11 +1095,14 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         className="cash-voucher-dialog"
         open={modalOpen}
         onCancel={closeForm}
-        footer={<>
-          <Button onClick={closeForm}>Đóng</Button>
-          <Button type="primary" onClick={() => { saveAndAddRef.current = false; void form.submit(); }}>Lưu</Button>
-          {!editingTransaction && <Button type="primary" onClick={() => { saveAndAddRef.current = true; void form.submit(); }}>Lưu và thêm</Button>}
-        </>}
+        footer={<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
+          <HelpGuideButton guideKey="cash_voucher_form" />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button onClick={closeForm}>Đóng</Button>
+            <Button type="primary" onClick={() => { saveAndAddRef.current = false; void form.submit(); }}>Lưu</Button>
+            {!editingTransaction && <Button type="primary" onClick={() => { saveAndAddRef.current = true; void form.submit(); }}>Lưu và thêm</Button>}
+          </div>
+        </div>}
         width="min(1600px, calc(100vw - 32px))"
         bodyStyle={{ minHeight: 0, overflowX: 'auto' }}
       >
@@ -1217,7 +1220,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     }
                   }}
                 >
-                  {splitShopMode ? 'Dùng một shop chung' : 'Tách nhiều shop'}
+                  {splitShopMode ? 'Gộp về một nguồn thu' : 'Chia nhiều nguồn thu'}
                 </Button>
                 <Button
                   htmlType="button"
@@ -1243,7 +1246,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     }
                   }}
                 >
-                  Kiểm tra ngữ cảnh
+                  Kiểm tra sai sót
                 </Button>
               </div>
               {splitShopMode && (

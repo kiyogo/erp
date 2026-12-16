@@ -66,7 +66,8 @@ export const SystemSettingsModule: React.FC = () => {
     }
     else if (['state_owned_enterprise', 'public_company'].includes(profile.legalForm)) values = ['TT99', 'other'];
     else if (['nonprofit_organization', 'public_unit', 'foreign_representative_office'].includes(profile.legalForm)) values = ['other'];
-    else if (['branch', 'other'].includes(profile.legalForm)) values = ['TT99', 'TT133', ...microRegimes, 'TT24', 'TT152', 'other'];
+    else if (profile.legalForm === 'branch') values = ['TT99', 'TT133', ...microRegimes, 'other'];
+    else if (profile.legalForm === 'other') values = ['TT99', 'TT133', ...microRegimes, 'TT24', 'TT152', 'other'];
     else if (profile.companySize === 'micro') values = ['TT99', 'TT133', ...microRegimes, 'other'];
     else if (['small', 'medium'].includes(profile.companySize)) values = ['TT99', 'TT133', 'other'];
     else values = ['TT99', 'other'];

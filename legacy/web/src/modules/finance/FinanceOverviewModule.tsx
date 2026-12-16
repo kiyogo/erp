@@ -3,6 +3,7 @@ import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { ArrowDownOutlined, ArrowUpOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { useNavigate } from 'react-router-dom';
 import { Button, DatePicker, Progress, Select, message } from '../../custom-ui';
 import { financeOverviewApi, FinanceOverviewSummary, financePaymentAccountsApi, FinancePaymentAccount } from '../../api/endpoints';
@@ -130,8 +131,9 @@ export const FinanceOverviewModule: React.FC = () => {
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="ledger" /></div>
       <OverviewMetricDeck domain="finance" title="Chỉ số tài chính" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20 }}>Tổng quan tài chính</h1>
+          <HelpGuideButton guideKey="finance_overview" />
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <Select aria-label="Khoảng thời gian tổng quan" value={period} onChange={changePeriod} style={{ minWidth: 160 }} options={[

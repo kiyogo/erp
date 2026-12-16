@@ -107,8 +107,8 @@ const CostingRecordsModule: React.FC = () => {
     { title: 'Tên hợp đồng giải pháp', dataIndex: 'projectName', key: 'projectName' },
     { title: 'Vật tư trực tiếp', dataIndex: 'materialCost', key: 'materialCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Nhân công trực tiếp', dataIndex: 'directLabor', key: 'directLabor', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
-    { title: 'Hạ tầng và Cloud', dataIndex: 'infrastructureCost', key: 'infrastructureCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
-    { title: 'License phần mềm', dataIndex: 'softwareLicense', key: 'softwareLicense', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+    { title: 'Chi phí máy móc, vận hành', dataIndex: 'infrastructureCost', key: 'infrastructureCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+    { title: 'Chi phí công cụ, phần mềm', dataIndex: 'softwareLicense', key: 'softwareLicense', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Chi phí chung khác', dataIndex: 'overheadCost', key: 'overheadCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Tổng giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span style={{ color: '#DC2626' }}>{(Number(value) || 0).toLocaleString('vi-VN')} ₫</span> },
     { title: 'Giá trị hợp đồng', dataIndex: 'revenue', key: 'revenue', render: (value: number) => <span style={{ color: '#009688' }}>{(Number(value) || 0).toLocaleString('vi-VN')} ₫</span> },
@@ -119,7 +119,7 @@ const CostingRecordsModule: React.FC = () => {
     { title: 'Quy cách sản phẩm / công việc', dataIndex: 'projectName', key: 'projectName' },
     { title: 'Vật tư trực tiếp', dataIndex: 'materialCost', key: 'materialCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Nhân công kỹ thuật', dataIndex: 'directLabor', key: 'directLabor', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
-    { title: 'Hạ tầng, bản quyền và chi phí chung', key: 'otherCost', render: (_: unknown, item: CostingRecord) => `${(Number((item.infrastructureCost + item.softwareLicense + item.overheadCost)) || 0).toLocaleString('vi-VN')} ₫` },
+    { title: 'Chi phí vận hành và chi phí chung', key: 'otherCost', render: (_: unknown, item: CostingRecord) => `${(Number((item.infrastructureCost + item.softwareLicense + item.overheadCost)) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Giá thành Job', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span style={{ color: '#DC2626' }}>{(Number(value) || 0).toLocaleString('vi-VN')} ₫</span> },
     { title: 'Giá bán đơn hàng', dataIndex: 'revenue', key: 'revenue', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value: string) => <Tag color={value === 'Hoàn thành' ? 'success' : value === 'Tạm dừng' ? 'default' : 'processing'}>{value}</Tag> },
@@ -129,8 +129,8 @@ const CostingRecordsModule: React.FC = () => {
     { title: 'Địa điểm', dataIndex: 'constructionSite', key: 'constructionSite' },
     { title: 'Vật tư thi công', dataIndex: 'materialCost', key: 'materialCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Nhân công lắp đặt', dataIndex: 'directLabor', key: 'directLabor', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
-    { title: 'Hạ tầng và Cloud', dataIndex: 'infrastructureCost', key: 'infrastructureCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
-    { title: 'Bản quyền phần mềm', dataIndex: 'softwareLicense', key: 'softwareLicense', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+    { title: 'Chi phí máy móc, vận hành', dataIndex: 'infrastructureCost', key: 'infrastructureCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
+    { title: 'Chi phí công cụ, phần mềm', dataIndex: 'softwareLicense', key: 'softwareLicense', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Chi phí chung khác', dataIndex: 'overheadCost', key: 'overheadCost', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
     { title: 'Giá thành', dataIndex: 'totalCost', key: 'totalCost', render: (value: number) => <span style={{ color: '#DC2626' }}>{(Number(value) || 0).toLocaleString('vi-VN')} ₫</span> },
     { title: 'Giá trị hợp đồng', dataIndex: 'revenue', key: 'revenue', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
@@ -196,7 +196,7 @@ const CostingRecordsModule: React.FC = () => {
         </div>
 
         <div className="transparent-table-card">
-          <KTable dataSource={filteredData} columns={tableColumns} pagination={{ pageSize: 8 }} loading={loading} />
+          <KTable dataSource={filteredData} columns={tableColumns} pagination={{ pageSize: 8 }} loading={loading} enableExport={false} />
         </div>
       </div>
 
@@ -223,10 +223,10 @@ const CostingRecordsModule: React.FC = () => {
             <Form.Item name="directLabor" label="Chi phí nhân công trực tiếp (VNĐ)" rules={[{ required: true, message: 'Nhập số tiền, nhập 0 nếu không phát sinh.' }]}>
               <Input type="number" min={0} step={1} />
             </Form.Item>
-            <Form.Item name="infrastructureCost" label="Chi phí hạ tầng và Cloud (VNĐ)" rules={[{ required: true, message: 'Nhập số tiền, nhập 0 nếu không phát sinh.' }]}>
+            <Form.Item name="infrastructureCost" label="Chi phí máy móc, vận hành (VNĐ)" rules={[{ required: true, message: 'Nhập số tiền, nhập 0 nếu không phát sinh.' }]}>
               <Input type="number" min={0} step={1} />
             </Form.Item>
-            <Form.Item name="softwareLicense" label="Chi phí bản quyền phần mềm (VNĐ)" rules={[{ required: true, message: 'Nhập số tiền, nhập 0 nếu không phát sinh.' }]}>
+            <Form.Item name="softwareLicense" label="Chi phí công cụ, phần mềm (VNĐ)" rules={[{ required: true, message: 'Nhập số tiền, nhập 0 nếu không phát sinh.' }]}>
               <Input type="number" min={0} step={1} />
             </Form.Item>
           </div>
@@ -279,7 +279,7 @@ export const CostingModule: React.FC = () => {
 
   return (
     <div>
-      <div style={{ padding: '12px 10px 0 10px' }}>
+      <div style={{ padding: '12px 10px 0 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
         <Segmented
           value={activeTab}
           onChange={(val) => {
@@ -300,6 +300,7 @@ export const CostingModule: React.FC = () => {
             { label: 'Hợp đồng B2B', value: 'contracts' },
           ]}
         />
+        <HelpGuideButton guideKey="costing" />
       </div>
       {activeTab === 'sixMethods'
         ? <CostingSixMethodsPanel />

@@ -175,6 +175,7 @@ export const CashFlowModule: React.FC = () => {
         <KTable
           dataSource={visibleAccounts}
           loading={loading}
+          enableExport={false}
           columns={[
             { title: 'Quỹ hoặc tài khoản ngân hàng', dataIndex: 'name', key: 'name' },
             { title: 'Số dư đầu kỳ', dataIndex: 'openingBalance', key: 'openingBalance', width: 170, render: (value: number) => formatMoney(value) },
@@ -191,6 +192,7 @@ export const CashFlowModule: React.FC = () => {
         <KTable
           dataSource={rows}
           loading={loading}
+          enableExport={false}
           columns={[
             { title: 'Nguồn', dataIndex: 'source', key: 'source', width: 130, render: (value: string) => value === 'bank' ? 'Ngân hàng' : 'Quỹ tiền mặt' },
             { title: 'Tài khoản', dataIndex: 'accountName', key: 'accountName', width: 220 },

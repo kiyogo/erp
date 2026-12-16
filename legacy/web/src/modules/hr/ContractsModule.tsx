@@ -1322,10 +1322,10 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-            placeholder="Tìm theo mã HĐ, tên đối tác, MST, nhân sự..."
+            placeholder="Tìm mã HĐ, đối tác, MST, nhân sự..."
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            style={{ width: 260 }}
+            style={{ width: 290 }}
             allowClear
           />
 
@@ -1378,6 +1378,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           dataSource={filteredData}
           columns={columns as any}
           rowKey="key"
+          enableExport={false}
           pagination={{ pageSize: 8 }}
         />
       </div>
@@ -1412,24 +1413,29 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         width={1050}
         style={{ top: 20 }}
         bodyStyle={{ maxHeight: 'calc(100vh - 180px)', overflowY: 'auto', padding: '16px 20px' }}
-        footer={[
-          <Button key="cancel" onClick={() => setModalOpen(false)} style={{ borderRadius: 6 }}>
-            Đóng
-          </Button>,
-          <Button
-            key="save"
-            type="primary"
-            onClick={handleSaveContract}
-            style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, padding: '0 24px' }}
-          >
-            {editingContract ? 'Lưu và cập nhật hợp đồng' : 'Xác nhận tạo hợp đồng'}
-          </Button>,
-        ]}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
+            <HelpGuideButton guideKey="contract_form" />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button key="cancel" onClick={() => setModalOpen(false)} style={{ borderRadius: 6 }}>
+                Đóng
+              </Button>
+              <Button
+                key="save"
+                type="primary"
+                onClick={handleSaveContract}
+                style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6, padding: '0 24px' }}
+              >
+                {editingContract ? 'Lưu và cập nhật hợp đồng' : 'Xác nhận tạo hợp đồng'}
+              </Button>
+            </div>
+          </div>
+        }
       >
         <Form form={form} layout="vertical">
           {isEditingSigned && (
             <div style={{ marginBottom: 14, padding: '10px 14px', border: '1px solid #F59E0B', borderRadius: 6, background: '#FFFBEB', color: '#92400E', fontSize: 13 }}>
-              Hợp đồng này đã được ký kết. Thông tin chủ thể ký kết, điều khoản lương và thời hạn đã được khóa bất biến theo bản chụp lúc ký; chỉ được bổ sung ghi chú hoặc hoàn tất chữ ký của bên còn lại.
+              Hợp đồng này đã ký nên không sửa được nội dung chính (thông tin hai bên, lương và thời hạn); chỉ được thêm ghi chú hoặc hoàn tất chữ ký của bên còn lại.
             </div>
           )}
           {!isEditingSigned && missingEmployeeFields.length > 0 && (

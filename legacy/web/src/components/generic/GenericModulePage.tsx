@@ -195,10 +195,10 @@ export const isAdminUser = (user: { role?: string } | null | undefined): boolean
   return String(user.role).trim().toUpperCase() === 'ADMIN';
 };
 
-const SystemSettingsUnifiedHub: React.FC = () => {
+const SystemSettingsUnifiedHub: React.FC<{ defaultSection?: 'system' | 'openapi' }> = ({ defaultSection = 'system' }) => {
   const location = useLocation();
   const [section, setSection] = useState<'system' | 'openapi'>(() => (
-    new URLSearchParams(location.search).get('tab') === 'openapi' ? 'openapi' : 'system'
+    new URLSearchParams(location.search).get('tab') === 'openapi' ? 'openapi' : defaultSection
   ));
   useEffect(() => {
     if (new URLSearchParams(location.search).get('tab') === 'openapi') {
@@ -330,14 +330,13 @@ const resolveGenericModuleView = ({
   if (currentPath === '/admin/sessions' || p === '/sessions') return <AdminSessionsModule />;
   if (currentPath === '/admin/backup' || p === '/backup' || p === '/system/backup') return <AdminBackupModule />;
   if (p === '/system/overview') return <Navigate to={`/admin/overview${searchHash}`} replace />;
-  if (p === '/system/settings') return <Navigate to={`/admin/settings/system${searchHash}`} replace />;
+  if (p === '/system/settings') return <SystemSettingsUnifiedHub defaultSection="system" />;
   if (currentPath === '/admin/system/job-positions' || p === '/system/job-positions') return <AdminDropMenuModule positionsOnly />;
   if (currentPath === '/admin/drop-menu' || p === '/drop-menu') return <AdminDropMenuModule />;
   if (currentPath === '/admin/system/usage' || p === '/system/usage') return <AdminUsageModule />;
   if (currentPath === '/admin/system/notifications' || p === '/system/notifications') return <AdminSystemNotificationsModule />;
   if (currentPath === '/admin/system' || p === '/system') {
-    const targetQuery = location.search ? `${location.search}&tab=openapi` : '?tab=openapi';
-    return <Navigate to={`/admin/settings/system${targetQuery}${location.hash || ''}`} replace />;
+    return <SystemSettingsUnifiedHub defaultSection="system" />;
   }
 
   // 3. Edit Employee Profile

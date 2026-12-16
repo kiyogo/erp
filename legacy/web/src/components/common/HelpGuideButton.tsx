@@ -63,9 +63,9 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     title: 'Khai thuế và Hạn nộp',
     summary: 'Theo dõi các kỳ thuế GTGT, TNDN, TNCN và ngày hết hạn nộp tiền.',
     steps: [
-      'Bấm Lập hồ sơ mới, chọn loại thuế và khoảng ngày của kỳ.',
-      'Bấm Ước tính thuế để xem số tạm tính từ hóa đơn và sổ sách.',
-      'Kiểm tra lại các mục cảnh báo màu vàng (nếu có) trước khi bấm Lưu.',
+      'Bấm Thêm kỳ kê khai thuế, chọn loại thuế và khoảng ngày của kỳ.',
+      'Bấm Ước tính thuế và tra hạn nộp để xem số tạm tính từ hóa đơn và sổ sách.',
+      'Kiểm tra lại các mục cảnh báo màu vàng (nếu có) trước khi bấm Lưu tờ khai.',
     ],
   },
   general_ledger: {
@@ -98,7 +98,7 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     title: 'Chứng từ bán hàng',
     summary: 'Ghi nhận đơn bán hàng hóa hoặc dịch vụ cho khách và theo dõi tiền khách chưa trả.',
     steps: [
-      'Bấm Lập chứng từ bán hàng, chọn khách hàng, nguồn thu và mặt hàng.',
+      'Bấm Thêm chứng từ bán, chọn khách hàng, nguồn thu và mặt hàng.',
       'Khi khách trả tiền, bấm Thu tiền ngay trên dòng đơn để tự tạo phiếu thu.',
     ],
   },
@@ -106,15 +106,15 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     title: 'Chứng từ mua hàng',
     summary: 'Ghi nhận hàng hóa, dịch vụ mua vào từ nhà cung cấp và theo dõi tiền cần trả.',
     steps: [
-      'Bấm Lập chứng từ mua hàng, chọn nhà cung cấp và nhập số tiền.',
-      'Nếu có hóa đơn VAT, chọn Có hóa đơn và nhập số hóa đơn để khấu trừ thuế.',
+      'Bấm Thêm chứng từ mua, chọn nhà cung cấp và nhập số tiền.',
+      'Nếu có hóa đơn VAT, chọn Nhận kèm hóa đơn và nhập số hóa đơn để khấu trừ thuế.',
     ],
   },
   einvoice: {
     title: 'Hóa đơn điện tử',
     summary: 'Quản lý hóa đơn bán ra, bản nháp và đồng bộ trạng thái cơ quan thuế.',
     steps: [
-      'Bấm Tạo nháp từ Thu chi hoặc Xuất từ ngân hàng để lên bản nháp nhanh.',
+      'Bấm Tạo nháp từ Thu chi hoặc Xuất hóa đơn từ ngân hàng để lên bản nháp nhanh.',
       'Kiểm tra tên người mua, tên hàng và thuế suất trước khi bấm Phát hành.',
     ],
   },
@@ -197,6 +197,67 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
       'Bấm Thêm ứng dụng để tạo API Key và chọn đúng các quyền cần thiết.',
       'Sao chép và lưu khóa ngay sau khi tạo vì khóa chỉ hiển thị một lần.',
       'Thận trọng khi xóa ứng dụng: hệ thống ngoài đang dùng khóa đó sẽ ngắt kết nối ngay.',
+    ],
+  },
+  finance_overview: {
+    title: 'Tổng quan tài chính',
+    summary: 'Xem nhanh tiền thu vào, tiền chi ra, giao dịch ngân hàng chưa ghi sổ và công nợ quá hạn.',
+    steps: [
+      'Chọn khoảng thời gian (Tháng này, Quý này, Năm nay...) ở góc trên phải.',
+      'Nếu có cảnh báo màu đỏ hoặc vàng ở đầu trang, bấm trực tiếp vào nút xử lý trên từng dòng.',
+    ],
+  },
+  cash_voucher_form: {
+    title: 'Lập phiếu thu / chi',
+    summary: 'Ghi một khoản tiền thực thu hoặc thực chi vào quỹ tiền mặt hay tài khoản ngân hàng.',
+    steps: [
+      'Chọn Phiếu thu tiền hoặc Phiếu chi tiền và loại lý do tương ứng.',
+      'Chọn khách hàng/nhà cung cấp, số tiền, ngày và tài khoản tiền.',
+      'Phần Hạch toán bên dưới được phần mềm gợi ý sẵn, chỉ cần bấm Lưu.',
+    ],
+  },
+  bank_account_form: {
+    title: 'Thêm tài khoản ngân hàng hoặc ví thu hộ',
+    summary: 'Khai báo số tài khoản ngân hàng công ty hoặc ví/cổng thu hộ để theo dõi dòng tiền.',
+    steps: [
+      'Bước 1: Chọn Ngân hàng (hoặc Trung gian thu hộ) và tên ngân hàng.',
+      'Bước 2: Nhập số tài khoản, chủ tài khoản và bật kết nối sao kê tự động nếu có.',
+    ],
+  },
+  purchasing_form: {
+    title: 'Thêm chứng từ mua hàng',
+    summary: 'Ghi lại đơn mua hàng hóa, vật tư hoặc dịch vụ từ nhà cung cấp.',
+    steps: [
+      'Chọn hình thức mua (nhập kho hay dùng trực tiếp) và trạng thái hóa đơn.',
+      'Chọn nhà cung cấp, thêm các dòng hàng hóa và thuế GTGT (nếu có).',
+      'Bấm Lưu chứng từ để tự ghi công nợ và tồn kho.',
+    ],
+  },
+  sales_form: {
+    title: 'Thêm chứng từ bán hàng',
+    summary: 'Ghi lại đơn bán hàng hóa hoặc dịch vụ cho khách hàng và tạo nháp hóa đơn.',
+    steps: [
+      'Chọn loại bán hàng, trạng thái thu tiền và Nguồn thu.',
+      'Chọn khách hàng, thêm mặt hàng hoặc dịch vụ và số tiền.',
+      'Bấm Lưu chứng từ để ghi nhận doanh thu và theo dõi thu tiền.',
+    ],
+  },
+  contract_form: {
+    title: 'Lập và quản lý Hợp đồng',
+    summary: 'Tạo hợp đồng lao động hoặc hợp đồng đối tác từ mẫu sẵn có hoặc tải tệp PDF lên.',
+    steps: [
+      'Chọn nhân sự hoặc đối tác từ danh sách sẵn có để tự điền thông tin.',
+      'Nếu đã ký bằng chữ ký số, chọn chứng thư còn hiệu lực ở phần Ký doanh nghiệp.',
+      'Hợp đồng đã ký sẽ giữ nguyên nội dung chính và chỉ cho bổ sung ghi chú.',
+    ],
+  },
+  costing_runs: {
+    title: 'Tính giá thành theo kỳ sản xuất',
+    summary: 'Tập hợp nguyên vật liệu, nhân công và chi phí xưởng trong tháng để tính giá vốn 1 sản phẩm.',
+    steps: [
+      'Chọn sản phẩm và khoảng ngày của kỳ tính giá thành.',
+      'Bấm Lấy chi phí từ Sổ Cái để tự điền nhanh hoặc nhập trực tiếp các khoản chi phí.',
+      'Bấm Tính thử để xem kết quả, sau đó bấm Lưu kết quả.',
     ],
   },
 };

@@ -2214,27 +2214,30 @@ export const BankAccountsModule: React.FC = () => {
           </Form.Item>
 
           {accountModalStep === 1 ? (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button onClick={() => { setModalOpen(false); setEditingAccount(null); }}>Hủy</Button>
-              <Button
-                type="primary"
-                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                onClick={() => {
-                  const chosen = String(form.getFieldValue('bankName') || step1BankName || '').trim();
-                  if (!chosen) {
-                    message.warning(accountCategory === 'bank' ? 'Vui lòng chọn ngân hàng trước khi tiếp tục.' : 'Vui lòng chọn đơn vị trung gian trước khi tiếp tục.');
-                    return;
-                  }
-                  if (!form.getFieldValue('ledgerAccountCode')) {
-                    const cachedCoa = (dataService.getGenericData('finance_chart_of_accounts') as Array<{ code?: string }>) || [];
-                    const defaultBankCode = cachedCoa.some((a) => a.code === '1121') ? '1121' : '112';
-                    form.setFieldsValue({ ledgerAccountCode: accountCategory === 'intermediary' ? '1388' : defaultBankCode });
-                  }
-                  setAccountModalStep(2);
-                }}
-              >
-                Tiếp tục
-              </Button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <HelpGuideButton guideKey="bank_account_form" />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Button onClick={() => { setModalOpen(false); setEditingAccount(null); }}>Hủy</Button>
+                <Button
+                  type="primary"
+                  style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                  onClick={() => {
+                    const chosen = String(form.getFieldValue('bankName') || step1BankName || '').trim();
+                    if (!chosen) {
+                      message.warning(accountCategory === 'bank' ? 'Vui lòng chọn ngân hàng trước khi tiếp tục.' : 'Vui lòng chọn đơn vị trung gian trước khi tiếp tục.');
+                      return;
+                    }
+                    if (!form.getFieldValue('ledgerAccountCode')) {
+                      const cachedCoa = (dataService.getGenericData('finance_chart_of_accounts') as Array<{ code?: string }>) || [];
+                      const defaultBankCode = cachedCoa.some((a) => a.code === '1121') ? '1121' : '112';
+                      form.setFieldsValue({ ledgerAccountCode: accountCategory === 'intermediary' ? '1388' : defaultBankCode });
+                    }
+                    setAccountModalStep(2);
+                  }}
+                >
+                  Tiếp tục
+                </Button>
+              </div>
             </div>
           ) : (
             <>
@@ -2556,11 +2559,14 @@ export const BankAccountsModule: React.FC = () => {
             )}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button onClick={() => { setModalOpen(false); setEditingAccount(null); setAccountModalStep(1); }}>Hủy</Button>
-            <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              {editingAccount ? 'Lưu cập nhật' : 'Thêm tài khoản'}
-            </Button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <HelpGuideButton guideKey="bank_account_form" />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button onClick={() => { setModalOpen(false); setEditingAccount(null); setAccountModalStep(1); }}>Hủy</Button>
+              <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+                {editingAccount ? 'Lưu cập nhật' : 'Thêm tài khoản'}
+              </Button>
+            </div>
           </div>
             </>
           )}

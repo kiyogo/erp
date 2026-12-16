@@ -1319,7 +1319,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
                     onClick={() => void finalizePayrollPeriod()}
                     style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                   >
-                    Chốt kỳ lương (Khóa bất biến)
+                    Chốt bảng lương (Khóa kỳ)
                   </Button>
                 ) : (
                   <Button

@@ -349,6 +349,13 @@ export const TaxModule: React.FC = () => {
   const [estimateStale, setEstimateStale] = useState(false);
   const [estimateError, setEstimateError] = useState('');
   const estimateSeqRef = useRef(0);
+  const estimateResultRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollEstimateIntoView = () => {
+    setTimeout(() => {
+      estimateResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+  };
 
   const applyEstimateToForm = (est: TaxEstimate) => {
     const isProvisionalOnly = est.taxType === 'Thuế TNDN tạm tính';
@@ -364,7 +371,12 @@ export const TaxModule: React.FC = () => {
   const calculateFromLaw = async () => {
     const values = form.getFieldsValue();
     if (!values.taxType || !values.periodStart || !values.periodEnd) {
-      message.error('Chọn loại thuế và khoảng ngày của kỳ kê khai trước khi tính.');
+      const msg = 'Chọn loại thuế và ngày bắt đầu, ngày kết thúc của kỳ trước khi ước tính.';
+      setEstimate(null);
+      setEstimateStale(true);
+      setEstimateError(msg);
+      message.warning(msg);
+      scrollEstimateIntoView();
       return;
     }
     const reqId = ++estimateSeqRef.current;
@@ -391,6 +403,7 @@ export const TaxModule: React.FC = () => {
       const result = response.data.data;
       setEstimate(result);
       setEstimateStale(false);
+      scrollEstimateIntoView();
       // Không tự ghi đè nếu người dùng đã nhập số tiền trước đó
       const existingPayable = currentVals.amountPayable;
       const hasTypedPayable = existingPayable !== '' && existingPayable !== undefined && existingPayable !== null;
@@ -409,6 +422,7 @@ export const TaxModule: React.FC = () => {
       setEstimateStale(true);
       setEstimateError(msg);
       message.error(msg);
+      scrollEstimateIntoView();
     } finally {
       if (reqId === estimateSeqRef.current) setEstimating(false);
     }
@@ -918,8 +932,19 @@ export const TaxModule: React.FC = () => {
         title="Thêm kỳ kê khai thuế doanh nghiệp mới"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
-        footer={null}
         width={780}
+        bodyStyle={{ maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 }}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
+            <HelpGuideButton guideKey="tax_declaration" />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button onClick={() => setModalOpen(false)}>Hủy</Button>
+              <Button type="primary" onClick={() => void form.submit()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+                Lưu tờ khai
+              </Button>
+            </div>
+          </div>
+        }
       >
         <Form form={form} layout="vertical" onFinish={handleCreate}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -992,17 +1017,15 @@ export const TaxModule: React.FC = () => {
             </Form.Item>
           </div>
           <Form.Item name="notes" label="Ghi chú nội bộ"><Input maxLength={1000} /></Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-            <HelpGuideButton guideKey="tax_declaration" />
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button loading={estimating} onClick={calculateFromLaw}>Ước tính thuế và tra hạn nộp</Button>
-              {estimate && (
-                <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => applyEstimateToForm(estimate)}>
-                  Áp dụng số ước tính
-                </Button>
-              )}
-            </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+            <Button htmlType="button" loading={estimating} onClick={calculateFromLaw}>Ước tính thuế và tra hạn nộp</Button>
+            {estimate && (
+              <Button htmlType="button" type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => applyEstimateToForm(estimate)}>
+                Áp dụng số ước tính
+              </Button>
+            )}
           </div>
+          <div ref={estimateResultRef}>
           {estimateStale && (
             <Alert
               type="warning"
@@ -1053,11 +1076,6 @@ export const TaxModule: React.FC = () => {
               />
             );
           })()}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Lưu tờ khai
-            </Button>
           </div>
         </Form>
       </Modal>

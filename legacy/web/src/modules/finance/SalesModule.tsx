@@ -1145,11 +1145,14 @@ const SalesDocumentsModule: React.FC = () => {
               <div style={{ color: 'var(--text-primary, #0F172A)' }}>Tổng tiền sau khuyến mại: {formatMoney(promotionPreview.netAmount)}</div>
             </div>}
           </div>}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Lưu chứng từ
-            </Button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, marginTop: 14 }}>
+            <HelpGuideButton guideKey="sales_form" />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button onClick={() => setModalOpen(false)}>Hủy</Button>
+              <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+                Lưu chứng từ
+              </Button>
+            </div>
           </div>
         </Form>
       </Modal>

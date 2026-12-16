@@ -703,7 +703,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             ))}
           </div>
           <div className="transparent-table-card">
-            <KTable dataSource={accountSummary} columns={[
+            <KTable enableExport={false} dataSource={accountSummary} columns={[
               { title: 'Tài khoản', dataIndex: 'account', key: 'account' },
               { title: 'Phát sinh Nợ', dataIndex: 'debit', key: 'debit', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },
               { title: 'Phát sinh Có', dataIndex: 'credit', key: 'credit', render: (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫` },

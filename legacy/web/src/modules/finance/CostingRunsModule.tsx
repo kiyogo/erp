@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { Alert, Button, Form, Input, Modal, Tag, message } from '../../custom-ui';
 import { costingRunApi, type CostingRun, type CostingRunResult } from '../../api/endpoints';
 import { InventoryItemSelect } from './FinanceMasterSelects';
@@ -145,8 +146,24 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
       </div>
       <div className="transparent-table-card"><KTable dataSource={runs} columns={columns} loading={loading} rowKey="key" pagination={{ pageSize: 8 }} locale={{ emptyText: 'Chưa có kỳ tính giá thành.' }} /></div>
 
-      <Modal title={method === 'simple' ? 'Tính giá thành giản đơn' : 'Tính giá thành theo hệ số'} open={open} onCancel={() => setOpen(false)} footer={null} width={760}>
-        <Form form={form} layout="vertical" style={{ marginTop: 14, maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 }}>
+      <Modal
+        title={method === 'simple' ? 'Tính giá thành giản đơn' : 'Tính giá thành theo hệ số'}
+        open={open}
+        onCancel={() => setOpen(false)}
+        width={760}
+        bodyStyle={{ maxHeight: '70vh', overflowY: 'auto', paddingRight: 8 }}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
+            <HelpGuideButton guideKey="costing_runs" />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button onClick={() => setOpen(false)}>Hủy</Button>
+              <Button onClick={() => void calculate()}>Tính thử</Button>
+              <Button type="primary" loading={saving} onClick={() => void save()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu kết quả</Button>
+            </div>
+          </div>
+        }
+      >
+        <Form form={form} layout="vertical" style={{ marginTop: 10 }}>
           <Alert type="info" showIcon message="Chi phí sản xuất chung cố định chỉ phân bổ theo công suất bình thường khi sản lượng thấp hơn; hao hụt nguyên vật liệu vượt mức và phần cố định không phân bổ tính vào giá vốn hàng bán (VAS 02). Nguyên vật liệu giả định bỏ ngay từ đầu quy trình." />
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
             <Button
@@ -166,7 +183,7 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
                 }
               }}
             >
-              Lấy chi phí từ Sổ Cái (621/622/627)
+              Lấy chi phí từ Sổ Cái
             </Button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
@@ -184,10 +201,10 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
             <Form.Item name="periodEnd" label="Đến ngày" rules={[{ required: true }]}><Input type="date" /></Form.Item>
             {number('openingWipMaterial', 'Nguyên vật liệu dở dang đầu kỳ (₫)', { required: true })}
             {number('openingWipConversion', 'Chi phí chế biến dở dang đầu kỳ (₫)', { required: true })}
-            {number('materialCost', 'Nguyên vật liệu trực tiếp, TK 621 (₫)', { required: true })}
-            {number('laborCost', 'Nhân công trực tiếp, TK 622 (₫)', { required: true })}
-            {number('variableOverhead', 'Sản xuất chung biến đổi, TK 627 (₫)', { required: true })}
-            {number('fixedOverhead', 'Sản xuất chung cố định, TK 627 (₫)', { required: true })}
+            {number('materialCost', 'Chi phí nguyên vật liệu trực tiếp (₫)', { required: true })}
+            {number('laborCost', 'Chi phí nhân công trực tiếp (₫)', { required: true })}
+            {number('variableOverhead', 'Chi phí xưởng biến đổi (₫)', { required: true })}
+            {number('fixedOverhead', 'Chi phí xưởng cố định (₫)', { required: true })}
             {number('abnormalMaterialLoss', 'Hao hụt nguyên vật liệu vượt mức (₫)')}
             {number('normalCapacity', 'Công suất bình thường (sản lượng)')}
             {number('wipQuantity', method === 'simple' ? 'Số lượng dở dang cuối kỳ' : 'Số lượng dở dang cuối kỳ (quy đổi)')}
@@ -209,11 +226,6 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
             </div>}
           <Form.Item name="code" label="Mã kỳ (hệ thống tự sinh)" style={{ marginTop: 12 }}><Input /></Form.Item>
           {preview && resultView(preview)}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-            <Button onClick={() => setOpen(false)}>Hủy</Button>
-            <Button onClick={() => void calculate()}>Tính thử</Button>
-            <Button type="primary" loading={saving} onClick={() => void save()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lưu kết quả</Button>
-          </div>
         </Form>
       </Modal>
       <Modal title={`Giá thành ${detail?.code || ''}`} open={!!detail} onCancel={() => setDetail(null)} footer={null} width={760}>
