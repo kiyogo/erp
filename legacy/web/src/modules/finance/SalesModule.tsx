@@ -26,7 +26,7 @@ import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './Do
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
 import { LedgerPostingModal, isLedgerPosted, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
-import { BankAccountSelect, type FinanceInventoryRecord } from './FinanceMasterSelects';
+import { BankAccountSelect, ShopSourceSelect, type FinanceInventoryRecord } from './FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentModal';
 import type { FinanceDocument as PayableDocument, FinancePaymentAccount } from '../../api/endpoints';
@@ -197,6 +197,8 @@ const SalesDocumentsModule: React.FC = () => {
         !keyword ||
         (item.code || '').toLowerCase().includes(keyword) ||
         (item.partnerName || '').toLowerCase().includes(keyword) ||
+        (item.shopCode || '').toLowerCase().includes(keyword) ||
+        (item.shopName || '').toLowerCase().includes(keyword) ||
         (item.description || '').toLowerCase().includes(keyword);
       if (isAdjustment(item)) return false;
       if (isQuotes) return matchSearch && item.subtype === 'Báo giá';
@@ -306,6 +308,7 @@ const SalesDocumentsModule: React.FC = () => {
           taxCode: values.taxCode || '',
           vatRate: context.vatRate,
           vatAmount: context.vatAmount,
+          shopId: values.shopId || '',
           terms: { ...termsFromValues(values), saleMode },
           lines: lines.length ? linesPayload(lines) : [],
         });
@@ -329,6 +332,7 @@ const SalesDocumentsModule: React.FC = () => {
         taxCode: values.taxCode || '',
         vatRate: context.vatRate,
         vatAmount: context.vatAmount,
+        shopId: values.shopId || '',
         terms: { ...termsFromValues(values), saleMode },
         ...(lines.length ? { lines: linesPayload(lines) } : {}),
         ...(values.customerId ? { customerId: values.customerId } : {}),
@@ -395,6 +399,7 @@ const SalesDocumentsModule: React.FC = () => {
             status: 'Hóa đơn nháp',
             sourceDocumentId: createdDoc.key,
             sourceDocumentCode: createdDoc.code,
+            ...(createdDoc.shopId || values.shopId ? { shopId: createdDoc.shopId || values.shopId } : {}),
             paymentMethod: paymentMode === 'immediate' ? (paymentChannel === 'cash' ? 'Tiền mặt' : 'Chuyển khoản') : 'Chuyển khoản',
             note: `Lập kèm từ ${createdDoc.code}`,
             items: lines.length
@@ -512,6 +517,16 @@ const SalesDocumentsModule: React.FC = () => {
       },
     },
     { title: 'Phân loại', dataIndex: 'subtype', key: 'subtype', render: (value: string) => <Tag color={value === 'Báo giá' ? 'warning' : 'processing'}>{value}</Tag> },
+    {
+      title: 'Nguồn thu',
+      key: 'shopId',
+      width: 175,
+      render: (_: unknown, record: FinanceDocument) => (
+        record.shopCode || record.shopName
+          ? <Tag color="cyan">{record.shopCode ? `${record.shopCode}${record.shopName ? ` - ${record.shopName}` : ''}` : record.shopName}</Tag>
+          : <span style={{ color: 'var(--text-muted, #94A3B8)' }}>-</span>
+      ),
+    },
     { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 120 },
     { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', width: 140, render: (value: number, record: FinanceDocument) => <span>{formatMoney(value)} ({record.vatRate}%)</span> },
     { title: 'Tổng tiền', dataIndex: 'amount', key: 'amount', width: 150, render: (value: number) => <span>{formatMoney(value)}</span> },
@@ -594,6 +609,7 @@ const SalesDocumentsModule: React.FC = () => {
       dueDate: record.dueDate,
       subTotal: net,
       vatRate: record.vatRate,
+      shopId: record.shopId || '',
       status: record.status,
       ...(record.terms || {}),
     });
@@ -621,10 +637,22 @@ const SalesDocumentsModule: React.FC = () => {
       subtype: defaultSubtype || (isQuotes ? 'Báo giá' : 'Đơn bán hàng'),
       documentDate: currentBusinessDate(),
       vatRate: 8,
+      shopId: '',
       promotionKeys: [],
     });
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('openCreate') === '1') {
+      openCreateModal();
+      sp.delete('openCreate');
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
@@ -668,9 +696,9 @@ const SalesDocumentsModule: React.FC = () => {
             title="Danh sách chứng từ bán hàng"
             disabled={filteredData.length === 0}
             getMatrix={() => ({
-              headers: ['Số CT', 'Phân loại', 'Ngày CT', 'Khách hàng', 'MST', 'Nội dung', 'Thuế suất (%)', 'Tiền thuế', 'Tổng cộng', 'Đã thu', 'Trạng thái'],
+              headers: ['Số CT', 'Phân loại', 'Nguồn thu', 'Ngày CT', 'Khách hàng', 'MST', 'Nội dung', 'Thuế suất (%)', 'Tiền thuế', 'Tổng cộng', 'Đã thu', 'Trạng thái'],
               rows: filteredData.map((d) => [
-                d.code, d.subtype, d.documentDate, d.partnerName, d.taxCode || '', d.description || '',
+                d.code, d.subtype, d.shopCode ? `${d.shopCode}${d.shopName ? ` - ${d.shopName}` : ''}` : (d.shopName || ''), d.documentDate, d.partnerName, d.taxCode || '', d.description || '',
                 d.vatRate || 0, d.vatAmount || 0, d.amount || 0, d.paidAmount || 0, d.status,
               ]),
             })}
@@ -780,7 +808,7 @@ const SalesDocumentsModule: React.FC = () => {
               style={{ width: 340, borderRadius: 6 }}
               allowClear
             />
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button icon={<ReloadOutlined />} loading={loading} onClick={() => { void loadData(); void loadCustomers(); void loadPromotions(); }}>Làm mới</Button>
               <Button
                 type="primary"
@@ -877,9 +905,14 @@ const SalesDocumentsModule: React.FC = () => {
               />
             </div>
           )}
-          <Form.Item name="salespersonId" label="Nhân viên bán hàng">
-            <EmployeeSelect valueKey="id" allowClear placeholder="Chọn nhân viên phụ trách chứng từ" />
-          </Form.Item>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <Form.Item name="salespersonId" label="Nhân viên bán hàng">
+              <EmployeeSelect valueKey="id" allowClear placeholder="Chọn nhân viên phụ trách chứng từ" />
+            </Form.Item>
+            <Form.Item name="shopId" label="Nguồn thu">
+              <ShopSourceSelect allowClear placeholder="Chọn nguồn thu cho chứng từ" />
+            </Form.Item>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="partnerName" label="Tên khách hàng" rules={[{ required: true, whitespace: true }]}>
               <Input disabled={!!selectedCustomerId} />

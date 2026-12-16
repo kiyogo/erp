@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -124,6 +124,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 }) => {
   const [data, setData] = useState<EnterpriseCashTransaction[]>([]);
   const navigate = useNavigate();
+  const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'Thu' | 'Chi' | 'pending'>(typeFilterDefault);
@@ -220,6 +221,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [bulkRecipient, setBulkRecipient] = useState('');
   const [bulkDescription, setBulkDescription] = useState('');
   const [bulkBusiness, setBulkBusiness] = useState('');
+  const [bulkShopId, setBulkShopId] = useState('');
+  const [bulkShopMeta, setBulkShopMeta] = useState<{ code: string; name: string } | null>(null);
 
   useEffect(() => {
     if (!drawerOpen || !selectedTransaction) return;
@@ -1063,6 +1066,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       legalFilter: filters.legalFilter !== 'all' ? filters.legalFilter : undefined,
       sourceFilter: filters.sourceFilter && filters.sourceFilter !== 'all' ? filters.sourceFilter : undefined,
       categoryFilter: filters.categoryFilter.trim() || undefined,
+      shopId: filters.shopFilter || undefined,
       sortBy: filters.sortBy || 'date_desc',
     };
   };
@@ -1159,6 +1163,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     batchFilters.legalFilter,
     batchFilters.sourceFilter,
     batchFilters.categoryFilter,
+    batchFilters.shopFilter,
     batchFilters.sortBy,
     batchFilters.onlySelected,
   ]);
@@ -1171,9 +1176,13 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     batchTableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
-  const openAutoSyncDialog = async () => {
+  const openAutoSyncDialog = async (preset?: { transferType?: 'all' | 'in' | 'out'; bankAccountId?: string }) => {
+    const initialFilters: BankCashBatchFilterState = {
+      ...DEFAULT_BANK_CASH_BATCH_FILTER,
+      ...(preset?.transferType ? { transferType: preset.transferType } : {}),
+    };
     setAutoSyncOpen(true);
-    setBatchFilters(DEFAULT_BANK_CASH_BATCH_FILTER);
+    setBatchFilters(initialFilters);
     setSelectedBatchKeys([]);
     autoSyncInitialMapRef.current = new Map();
     autoSyncEditedMapRef.current = new Map();
@@ -1181,13 +1190,36 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     setBatchPage(1);
     await loadBankSyncSummary();
     await loadAutoSyncPreview({
-      bankId: selectedSyncBankId || bankSyncSummaries[0]?.id || undefined,
+      bankId: preset?.bankAccountId || selectedSyncBankId || bankSyncSummaries[0]?.id || undefined,
       page: 1,
       pageSize: batchPageSize,
-      filters: DEFAULT_BANK_CASH_BATCH_FILTER,
+      filters: initialFilters,
       resetSelection: true,
     });
   };
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('openBankSync') === '1') {
+      const tType = sp.get('transferType');
+      const bankId = sp.get('bankAccountId') || undefined;
+      void openAutoSyncDialog({
+        transferType: tType === 'in' || tType === 'out' ? tType : 'all',
+        bankAccountId: bankId,
+      });
+      sp.delete('openBankSync');
+      sp.delete('transferType');
+      sp.delete('bankAccountId');
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+    } else if (sp.get('openCreate') === '1') {
+      openCreateForm();
+      sp.delete('openCreate');
+      const nextSearch = sp.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   const updateBatchPreviewRow = (bankTxId: string, patch: Partial<TaxHubUnpostedBankCashItem>) => {
     setAutoSyncPreview((prev) => prev.map((row) => {
@@ -1215,6 +1247,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       && !bulkRecipient.trim()
       && !bulkDescription.trim()
       && !bulkBusiness.trim()
+      && !bulkShopId
     ) {
       message.warning('Hãy nhập hoặc chọn ít nhất 1 thông tin cần gán nhanh.');
       return;
@@ -1224,6 +1257,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     const transformRow = (row: TaxHubUnpostedBankCashItem) => {
       const next = { ...row };
       if (bulkCategory.trim()) next.category = bulkCategory.trim();
+      if (bulkShopId) {
+        next.shopId = bulkShopId;
+        next.shopCode = bulkShopMeta?.code || next.shopCode || '';
+        next.shopName = bulkShopMeta?.name || next.shopName || '';
+      }
       if (bulkRecipient.trim()) {
         next.recipientOrPayer = bulkRecipient.trim();
         next.payerName = bulkRecipient.trim();
@@ -1318,6 +1356,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       'TK Nợ',
       'TK Có',
       'Số tiền (VND)',
+      'Nguồn thu',
       'Nghiệp vụ',
       'Chứng từ gốc',
       'Hóa đơn liên kết',
@@ -1338,6 +1377,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       item.debitAccount,
       item.creditAccount,
       Number(item.amount || 0),
+      item.shopCode ? `${item.shopCode} - ${item.shopName || ''}` : (item.shopName || item.shopId || ''),
       item.business,
       item.sourceDocument,
       item.invoiceNumber ? `${item.invoiceNumber} (${item.invoiceRef})` : '',
@@ -1524,7 +1564,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
             placeholder="Tìm theo mã phiếu, nội dung, đối tác..."
@@ -1778,7 +1818,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
           <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Button
                   htmlType="button"
                   onClick={() => {
@@ -2419,6 +2459,24 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               ),
             },
             {
+              title: 'Nguồn thu',
+              key: 'shopId',
+              width: 215,
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
+                <ShopSourceSelect
+                  value={row.shopId || undefined}
+                  allowClear
+                  placeholder="Chọn nguồn thu"
+                  onChange={(sid, shop) => updateBatchPreviewRow(row.bankTxId, {
+                    shopId: sid || '',
+                    shopCode: shop?.code || '',
+                    shopName: shop?.name || '',
+                  })}
+                  style={{ width: '100%' }}
+                />
+              ),
+            },
+            {
               title: 'Nghiệp vụ',
               key: 'businessLaw',
               width: 205,
@@ -2762,6 +2820,15 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     ]}
                   />
                 </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lọc theo Nguồn thu</span>
+                  <ShopSourceSelect
+                    value={batchFilters.shopFilter || undefined}
+                    allowClear
+                    placeholder="Tất cả nguồn thu"
+                    onChange={(sid) => updateBatchFilter('shopFilter', String(sid || ''))}
+                  />
+                </div>
               </div>
 
               {/* Bulk row mapper for selected rows */}
@@ -2770,6 +2837,17 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   Gán nhanh cho các dòng đã tích chọn trong bảng
                 </span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div style={{ width: 215 }}>
+                    <ShopSourceSelect
+                      value={bulkShopId || undefined}
+                      allowClear
+                      placeholder="Gán nhanh nguồn thu"
+                      onChange={(sid, shop) => {
+                        setBulkShopId(sid || '');
+                        setBulkShopMeta(shop ? { code: shop.code, name: shop.name } : null);
+                      }}
+                    />
+                  </div>
                   <Select
                     showSearch
                     allowClear

@@ -666,6 +666,9 @@ export type FinanceDocument = {
   taxCode: string;
   vatRate: number;
   vatAmount: number;
+  shopId?: string;
+  shopCode?: string;
+  shopName?: string;
   createdAt: string;
   updatedAt: string;
   customerId?: string;
@@ -1347,6 +1350,7 @@ export type AdminTrashItem = {
   scope: string;
   recordKey: string;
   label: string;
+  entityTypeLabel?: string;
   deletedAt: string;
   deletedBy: string;
   createdAt: string;
@@ -1357,7 +1361,9 @@ export const adminTrashApi = {
   getAll: (page = 1, limit = 50, query = '', scope = '') =>
     api.get<{ data: AdminTrashItem[]; scopes: string[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>('/admin/trash', { params: { page, limit, q: query, scope } }),
   restore: (id: string) => api.post<{ restored: true; record: Record<string, unknown> }>(`/admin/trash/${encodeURIComponent(id)}/restore`, {}),
-  permanentlyDelete: (id: string) => api.delete<{ deleted: true }>(`/admin/trash/${encodeURIComponent(id)}`),
+  restoreBatch: (ids: string[]) => api.post<{ restored: true; restoredCount: number; errors: Array<{ id: string; message: string }> }>('/admin/trash/restore-batch', { ids }),
+  permanentlyDelete: (id: string, force = true) => api.delete<{ deleted: true }>(`/admin/trash/${encodeURIComponent(id)}`, { params: force ? { force: '1' } : undefined }),
+  purgeBatch: (payload: { ids?: string[]; all?: boolean; force?: boolean }) => api.post<{ deleted: true; deletedCount: number }>('/admin/trash/purge-batch', { force: true, ...payload }),
 };
 
 export type ApplicationUsageCategory = 'finance' | 'business' | 'hr' | 'digital_office';
@@ -2457,6 +2463,9 @@ export interface TaxHubUnpostedBankCashItem {
   paymentCode: string;
   referenceCode: string;
   provider: string;
+  shopId?: string;
+  shopCode?: string;
+  shopName?: string;
   invoiceNumber: string;
   invoiceRef: string;
   issuedWithoutCash: boolean;
@@ -2674,6 +2683,7 @@ export const taxHubApi = {
     legalFilter?: string;
     sourceFilter?: string;
     categoryFilter?: string;
+    shopId?: string;
     sortBy?: string;
     syncGatewayFirst?: boolean;
     page?: number;
@@ -3118,6 +3128,8 @@ export interface AlertPrefillResponse {
   actionHint?: string;
   hint: string;
   route: string;
+  nativeDialogRoute?: string;
+  nativeDialogLabel?: string;
   fields: AlertPrefillField[];
   initialValues: Record<string, any>;
   affectedItems: AlertPrefillAffectedItem[];

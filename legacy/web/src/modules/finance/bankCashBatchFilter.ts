@@ -19,6 +19,7 @@ export interface BankCashBatchFilterState {
   legalFilter: BankBatchLegalFilter;
   sourceFilter?: BankBatchSourceFilter;
   categoryFilter: string;
+  shopFilter?: string;
   onlySelected: boolean;
   sortBy: BankBatchSortBy;
 }
@@ -36,6 +37,7 @@ export const DEFAULT_BANK_CASH_BATCH_FILTER: BankCashBatchFilterState = {
   legalFilter: 'all',
   sourceFilter: 'all',
   categoryFilter: '',
+  shopFilter: '',
   onlySelected: false,
   sortBy: 'date_desc',
 };
@@ -164,6 +166,12 @@ export function filterAndSortBankCashBatch(
 
     if (categoryNeedle && String(row.category || '').trim() !== categoryNeedle) return false;
 
+    const shopNeedle = String(filters.shopFilter || '').trim();
+    if (shopNeedle) {
+      if (shopNeedle === '__none__' && String(row.shopId || '').trim()) return false;
+      if (shopNeedle !== '__none__' && String(row.shopId || '').trim() !== shopNeedle) return false;
+    }
+
     return true;
   });
 
@@ -203,6 +211,7 @@ export function countActiveBatchFilters(filters: BankCashBatchFilterState): numb
   if (filters.legalFilter !== 'all') count += 1;
   if (filters.sourceFilter && filters.sourceFilter !== 'all') count += 1;
   if (filters.categoryFilter.trim()) count += 1;
+  if (filters.shopFilter) count += 1;
   if (filters.onlySelected) count += 1;
   return count;
 }
