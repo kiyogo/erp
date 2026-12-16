@@ -8,7 +8,6 @@ import {
   ArrowUpOutlined,
   CalendarOutlined,
   CloudServerOutlined,
-  SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { Button, message } from '../../custom-ui';
@@ -165,9 +164,6 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
-          <span style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, color: '#E0F2F1' }}>
-            <SafetyCertificateOutlined style={{ color: '#A7F3D0' }} /> Dữ liệu lấy từ backend hiện tại
-          </span>
           <div className="kiyovn-dashboard-banner-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Button
               icon={<CalendarOutlined />}

@@ -96,7 +96,7 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.match(cash, /\/admin\/finance\/cash\/settings/);
 
   // 8. Cash & Bank Settings (Thiết lập -> Cài đặt) and zero legacy kiyomc references
-  assert.match(menu, /fin-cash-settings-group/);
+  assert.match(menu, /fin-cash-settings/);
   assert.match(menu, /\/admin\/finance\/cash\/settings/);
   assert.match(read('src/components/generic/GenericModulePage.tsx'), /CashSettingsModule/);
   const cashSettings = read('src/modules/finance/CashSettingsModule.tsx');

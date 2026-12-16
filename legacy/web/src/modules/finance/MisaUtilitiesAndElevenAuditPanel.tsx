@@ -78,13 +78,13 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
               style={{ backgroundColor: '#009688', borderColor: '#009688' }}
               onClick={() => void runElevenAudit()}
             >
-              Chạy kiểm tra 11 nhóm
+              Chạy kiểm tra sổ sách
             </Button>
           </div>
           <ExportMenuButton
-            label="Xuất biên bản kiểm toán 11 nhóm"
-            fileName={`Kiem_tra_doi_chieu_11_nhom_${from}_${to}`}
-            title={`Kết quả kiểm tra đối chiếu chứng từ và sổ sách 11 nhóm (${from} - ${to})`}
+            label="Xuất biên bản"
+            fileName={`Kiem_tra_doi_chieu_so_sach_${from}_${to}`}
+            title={`Kết quả kiểm tra đối chiếu chứng từ và sổ sách (${from} - ${to})`}
             disabled={!auditReport?.groups?.length}
             getMatrix={() => ({
               headers: ['Nhóm', 'Nội dung kiểm tra', 'Trạng thái', 'Số phát hiện', 'Chi tiết kết quả'],
@@ -124,9 +124,9 @@ export const MisaUtilitiesAndElevenAuditPanel: React.FC<{ mode: 'elevenAudit' | 
           <KTable
             rowKey="code"
             loading={loadingAudit}
+            enableExport={false}
             dataSource={auditReport?.groups || []}
             pagination={false}
-            exportFileName={`Bien_ban_11_nhom_${from}_${to}`}
             columns={[
               { title: 'Nhóm kiểm tra đối chiếu', dataIndex: 'title', key: 'title', width: 320 },
               {

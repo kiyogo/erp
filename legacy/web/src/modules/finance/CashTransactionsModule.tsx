@@ -20,6 +20,9 @@ import {
   CloseOutlined,
   SettingOutlined,
   ApiOutlined,
+  FilterOutlined,
+  DownOutlined,
+  UpOutlined,
 } from '@ant-design/icons';
 import { BankLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
@@ -1612,6 +1615,8 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
   const [accountingRegime, setAccountingRegime] = useState('');
   const [employees, setEmployees] = useState<EnterpriseEmployee[]>([]);
   const [syncCategoryModalOpen, setSyncCategoryModalOpen] = useState(false);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [showBulkAssign, setShowBulkAssign] = useState(false);
   const [syncCategoryForm] = Form.useForm();
   const skipFilterEffectRef = useRef(false);
   const wasOpenRef = useRef(false);
@@ -2656,35 +2661,48 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
               )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>Tìm kiếm và lọc giao dịch ngân hàng</span>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
+                  <Input
+                    aria-label="Lọc nội dung chuyển tiền"
+                    prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+                    placeholder="Lọc nội dung chuyển tiền..."
+                    value={batchFilters.contentQuery}
+                    onChange={(e) => updateBatchFilter('contentQuery', e.target.value)}
+                    onPressEnter={handleApplyBatchSearch}
+                    style={{ width: 260 }}
+                    allowClear
+                  />
                   <Button
                     type="primary"
                     icon={<SearchOutlined />}
                     style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                     onClick={() => void handleApplyBatchSearch()}
                   >
-                    Áp dụng tìm kiếm
+                    Tìm
+                  </Button>
+                  <Button
+                    icon={showAdvancedFilters ? <UpOutlined /> : <FilterOutlined />}
+                    onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                  >
+                    {showAdvancedFilters ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'}
+                  </Button>
+                  <Button
+                    icon={showBulkAssign ? <UpOutlined /> : <DownOutlined />}
+                    onClick={() => setShowBulkAssign((prev) => !prev)}
+                  >
+                    {showBulkAssign ? 'Ẩn gán nhanh' : 'Gán nhanh'}
                   </Button>
                   <Button icon={<CloseOutlined />} onClick={resetAllBatchFilters}>
                     Xóa bộ lọc
                   </Button>
                 </div>
+                <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap' }}>
+                  {`${autoSyncAccountingCtx?.regime || 'TT99'} - Số dư ${Number(autoSyncBankInfo?.currentBalance || 0).toLocaleString('vi-VN')} ₫`}
+                </span>
               </div>
 
+              {showAdvancedFilters && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(190px, 1fr))', columnGap: 14, rowGap: 10 }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lọc nội dung chuyển tiền</span>
-                  <Input
-                    aria-label="Lọc theo nội dung chuyển tiền"
-                    prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-                    placeholder="VD: DH001, MOMO hoặc thanh toan -hoan"
-                    value={batchFilters.contentQuery}
-                    onChange={(e) => updateBatchFilter('contentQuery', e.target.value)}
-                    onPressEnter={handleApplyBatchSearch}
-                    allowClear
-                  />
-                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Điều kiện nội dung</span>
                   <Select
@@ -2720,6 +2738,20 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                       { value: 'amount_desc', label: 'Số tiền lớn nhất trước' },
                       { value: 'amount_asc', label: 'Số tiền nhỏ nhất trước' },
                       { value: 'content_asc', label: 'Nội dung chuyển tiền A đến Z' },
+                    ]}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái hóa đơn</span>
+                  <Select
+                    aria-label="Lọc theo trạng thái hóa đơn"
+                    value={batchFilters.invoiceFilter}
+                    onChange={(val: string) => updateBatchFilter('invoiceFilter', val as BankBatchInvoiceFilter)}
+                    options={[
+                      { value: 'all', label: 'Tất cả trạng thái hóa đơn' },
+                      { value: 'issued_without_cash', label: 'Đã xuất hóa đơn chưa thu chi' },
+                      { value: 'has_invoice', label: 'Có hóa đơn liên kết' },
+                      { value: 'no_invoice', label: 'Chưa có hóa đơn liên kết' },
                     ]}
                   />
                 </div>
@@ -2770,20 +2802,6 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái hóa đơn</span>
-                  <Select
-                    aria-label="Lọc theo trạng thái hóa đơn"
-                    value={batchFilters.invoiceFilter}
-                    onChange={(val: string) => updateBatchFilter('invoiceFilter', val as BankBatchInvoiceFilter)}
-                    options={[
-                      { value: 'all', label: 'Tất cả trạng thái hóa đơn' },
-                      { value: 'issued_without_cash', label: 'Đã xuất hóa đơn chưa thu chi' },
-                      { value: 'has_invoice', label: 'Có hóa đơn liên kết' },
-                      { value: 'no_invoice', label: 'Chưa có hóa đơn liên kết' },
-                    ]}
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái dữ liệu</span>
                   <Select
                     aria-label="Lọc theo trạng thái dữ liệu"
@@ -2797,19 +2815,19 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái chứng từ khi ghi</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trạng thái khi ghi</span>
                   <Select
                     value={batchVoucherStatus}
                     onChange={(v: string) => setBatchVoucherStatus(v === 'Chờ duyệt' ? 'Chờ duyệt' : v === 'Đã hoàn thành' ? 'Đã hoàn thành' : 'auto')}
                     options={[
-                      { value: 'auto', label: 'Theo cấu hình quy tắc và mặc định' },
+                      { value: 'auto', label: 'Theo cấu hình mặc định' },
                       { value: 'Đã hoàn thành', label: 'Đã hoàn thành và ghi Sổ Cái' },
-                      { value: 'Chờ duyệt', label: 'Lưu Chờ duyệt trước khi ghi sổ' },
+                      { value: 'Chờ duyệt', label: 'Lưu Chờ duyệt' },
                     ]}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chế độ tự động giao dịch mới</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chế độ giao dịch mới</span>
                   <Select
                     aria-label="Chế độ thu chi tự động"
                     value={autoPostMode}
@@ -2820,7 +2838,6 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                     ]}
                   />
                 </div>
-
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lọc theo loại phiếu</span>
                   <Select
@@ -2833,6 +2850,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                     options={availableBatchCategories.map((name) => ({ label: name, value: name }))}
                   />
                 </div>
+
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nhân viên phụ trách</span>
                   <EmployeeSelect
@@ -2851,14 +2869,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Chế độ kế toán và số dư hiện tại</span>
-                  <Input
-                    disabled
-                    value={`${autoSyncAccountingCtx?.regime || 'TT99'} - Số dư ${Number(autoSyncBankInfo?.currentBalance || 0).toLocaleString('vi-VN')} ₫`}
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nguồn tự động điền nội dung</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nguồn nhận diện</span>
                   <Select
                     aria-label="Lọc theo nguồn tự động điền"
                     value={batchFilters.sourceFilter || 'all'}
@@ -2868,12 +2879,12 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                       { value: 'shop_payment_code', label: 'Đã khớp Mẫu mã TT Sản phẩm' },
                       { value: 'external_web', label: 'Đã khớp Web tích hợp' },
                       { value: 'auto_rule', label: 'Đã khớp Quy tắc tự động' },
-                      { value: 'default', label: 'Mặc định chưa khớp quy tắc' },
+                      { value: 'default', label: 'Mặc định' },
                     ]}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Lọc theo Nguồn thu</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nguồn thu</span>
                   <ShopSourceSelect
                     value={batchFilters.shopFilter || undefined}
                     allowClear
@@ -2882,11 +2893,10 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                   />
                 </div>
               </div>
+              )}
 
+              {showBulkAssign && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
-                  Gán nhanh cho các dòng đã tích chọn trong bảng
-                </span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   <div style={{ width: 215 }}>
                     <ShopSourceSelect
@@ -2926,8 +2936,8 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                     allowClear
                   />
                   <Input
-                    style={{ width: 255 }}
-                    placeholder="Gán nhanh diễn giải hoặc mẫu {{category}} - {{counterparty}}"
+                    style={{ width: 240 }}
+                    placeholder="Gán nhanh diễn giải"
                     value={bulkDescription}
                     onChange={(e) => setBulkDescription(e.target.value)}
                     allowClear
@@ -2952,20 +2962,21 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
                   <span>Mẫu diễn giải nhanh:</span>
                   {[
-                    '{{category}} - {{counterparty}}',
-                    '{{category}} - {{customerName}} ({{orderCode}})',
-                    '{{category}} - {{serviceName}} - {{customerName}}',
+                    { value: '{{category}} - {{counterparty}}', label: 'Loại phiếu - Đối tượng' },
+                    { value: '{{category}} - {{customerName}} ({{orderCode}})', label: 'Loại phiếu - Khách hàng (Mã đơn)' },
+                    { value: '{{category}} - {{serviceName}} - {{customerName}}', label: 'Loại phiếu - Dịch vụ - Khách hàng' },
                   ].map((tpl) => (
                     <Tag
-                      key={tpl}
+                      key={tpl.value}
                       style={{ cursor: 'pointer' }}
-                      onClick={() => setBulkDescription(tpl)}
+                      onClick={() => setBulkDescription(tpl.value)}
                     >
-                      {tpl}
+                      {tpl.label}
                     </Tag>
                   ))}
                 </div>
               </div>
+              )}
 
               {invalidSelectedCount > 0 && (
                 <Alert

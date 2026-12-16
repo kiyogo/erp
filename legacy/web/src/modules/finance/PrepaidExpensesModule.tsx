@@ -362,7 +362,7 @@ export const PrepaidExpensesModule: React.FC = () => {
 
       {/* Main Table */}
       <div className="transparent-table-card">
-        <KTable dataSource={filteredData} columns={columns} pagination={{ pageSize: 8 }} />
+        <KTable dataSource={filteredData} columns={columns} enableExport={false} pagination={{ pageSize: 8 }} />
       </div>
 
       {/* MODAL: Thêm mới CPTT */}

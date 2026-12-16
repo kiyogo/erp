@@ -925,7 +925,7 @@ const SalesDocumentsModule: React.FC = () => {
           </div>
 
           <div className="transparent-table-card">
-            <KTable dataSource={filteredData} columns={columns} loading={loading} pagination={{ pageSize: 8 }} locale={{ emptyText: 'Chưa có chứng từ bán hàng.' }} />
+            <KTable dataSource={filteredData} columns={columns} loading={loading} enableExport={false} pagination={{ pageSize: 10 }} locale={{ emptyText: 'Chưa có chứng từ bán hàng.' }} />
           </div>
         </div>
       )}

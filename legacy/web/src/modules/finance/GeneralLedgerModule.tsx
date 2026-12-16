@@ -23,7 +23,7 @@ import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { buildQuarterClosingLines, calculateQuarterLedger, getFiscalQuarterPeriod, postedLedgerRecords, summarizeLedgerAccounts } from './ledgerCalculations';
 import { getTT58RequiredBooks, tt58OptionalBooks } from './tt58AccountingBooks';
-import { AccountingProcessFlow, QuickAccountingButton } from './AccountingProcessFlow';
+import { AccountingProcessFlow } from './AccountingProcessFlow';
 import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReconcilePanel';
 import { FinancialStatementsPanel } from './FinancialStatementsPanel';
 import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
@@ -643,7 +643,6 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             { value: 'profit-loss', label: 'Kết chuyển lãi lỗ' },
           ]}
         />
-        <QuickAccountingButton />
       </div>
 
       {/* KPI Cards */}
@@ -972,6 +971,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             <KTable
               dataSource={filteredData}
               columns={configuredGlColumns}
+              enableExport={false}
               pagination={{ pageSize: 10 }}
             />
           </div>

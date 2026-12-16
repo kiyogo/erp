@@ -2126,7 +2126,7 @@ export const EInvoiceModule: React.FC = () => {
               </Button>
               <Button icon={<SyncOutlined />} onClick={() => void loadSyncedData()}>Làm mới</Button>
               <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!unifiedRows.length && !filteredData.length}>
-                Xuất bảng kê nội bộ
+                Xuất bảng kê
               </Button>
               {(unifiedTotals.apiPendingDraftCount > 0 || unifiedTotals.failedCount > 0) && (
                 <>
@@ -2225,6 +2225,7 @@ export const EInvoiceModule: React.FC = () => {
               <KTable
                 rowKey="rowKey"
                 loading={unifiedLoading}
+                enableExport={false}
                 dataSource={unifiedRows}
                 rowSelection={{
                   selectedRowKeys: selectedUnifiedKeys,
