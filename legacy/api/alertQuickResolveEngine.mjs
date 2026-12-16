@@ -332,18 +332,52 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   // 2. Unassigned shop_id on einvoice / bank / cash — ALWAYS show exact list of affected documents + details!
-  if (['EINVOICE_MISSING_REVENUE_SOURCE', 'BANK_TX_MISSING_REVENUE_SOURCE', 'CASH_TX_MISSING_REVENUE_SOURCE'].includes(code)) {
+  if (['EINVOICE_MISSING_REVENUE_SOURCE', 'BANK_TX_MISSING_REVENUE_SOURCE', 'CASH_TX_MISSING_REVENUE_SOURCE', 'SALES_DOC_MISSING_REVENUE_SOURCE'].includes(code)) {
     const shops = await dbConn.prepare("SELECT id, code, name FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []);
     const targetKind = code === 'EINVOICE_MISSING_REVENUE_SOURCE'
       ? 'einvoices'
       : code === 'BANK_TX_MISSING_REVENUE_SOURCE'
         ? 'bank'
-        : 'cash';
+        : code === 'SALES_DOC_MISSING_REVENUE_SOURCE'
+          ? 'sales'
+          : 'cash';
 
     const affectedItems = [];
     let totalAffectedCount = 0;
 
-    if (targetKind === 'einvoices') {
+    if (targetKind === 'sales') {
+      const rows = await dbConn.prepare("SELECT * FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy' AND COALESCE(subtype, '') <> 'Báo giá' AND COALESCE(shop_id, '') = '' ORDER BY document_date DESC").all().catch(() => []);
+      totalAffectedCount = rows.length;
+      for (const d of rows.slice(0, 2000)) {
+        const amt = toVndInt(d.amount);
+        const docCode = d.code || d.id.slice(0, 10);
+        affectedItems.push({
+          id: `finance_document:${d.id}`,
+          code: docCode,
+          docLines: [docCode],
+          date: String(d.document_date || '').slice(0, 10),
+          party: normalizeText(d.partner_name || ''),
+          summary: normalizeText(d.description || d.subtype || 'Chứng từ bán hàng'),
+          issueText: '',
+          fixPreview: '',
+          amount: amt,
+          status: normalizeText(d.status || ''),
+          evidenceSummary: d.subtype || 'Bán hàng',
+          entityType: 'finance_document',
+          entityId: d.id,
+          label: `${docCode} - ${amt.toLocaleString('vi-VN')} đ - ${d.partner_name || ''}`,
+          details: [
+            { label: 'Mã chứng từ', value: docCode },
+            { label: 'Phân loại', value: d.subtype || 'Đơn đặt hàng' },
+            { label: 'Ngày chứng từ', value: formatDateVn(d.document_date) },
+            { label: 'Khách hàng', value: d.partner_name || '-' },
+            { label: 'Tổng tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
+            { label: 'Nội dung', value: d.description || '-' },
+          ],
+          values: { shopId: shops[0]?.id || '', targetKind: 'sales' },
+        });
+      }
+    } else if (targetKind === 'einvoices') {
       const allEinvs = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'draft') AND COALESCE(shop_id, '') = '' ORDER BY issued_date DESC, created_at DESC").all().catch(() => []);
       const parentRows = await dbConn.prepare("SELECT parent_einvoice_id FROM tax_hub_einvoices WHERE COALESCE(parent_einvoice_id, '') <> ''").all().catch(() => []);
       const replacedParents = new Set(parentRows.map((p) => normalizeText(p.parent_einvoice_id)).filter(Boolean));
@@ -467,7 +501,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         ? `Chọn Nguồn thu cho hóa đơn (${totalAffectedCount})`
         : targetKind === 'bank'
           ? `Chọn Nguồn thu cho sao kê ngân hàng (${totalAffectedCount})`
-          : `Chọn Nguồn thu cho phiếu thu chi (${totalAffectedCount})`,
+          : targetKind === 'sales'
+            ? `Chọn Nguồn thu cho chứng từ bán hàng (${totalAffectedCount})`
+            : `Chọn Nguồn thu cho phiếu thu chi (${totalAffectedCount})`,
       submitLabel: 'Gắn Nguồn thu',
       problemSummary: 'Chọn các mục cần gắn Nguồn thu rồi bấm Xử lý.',
       howToResolve: '',
@@ -478,12 +514,16 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         ? '/admin/finance/cash/transactions?openBankSync=1&transferType=in'
         : targetKind === 'cash'
           ? '/admin/finance/cash/transactions?openCreate=1'
-          : '/admin/finance/e-invoice/list',
+          : targetKind === 'sales'
+            ? '/admin/finance/sales'
+            : '/admin/finance/e-invoice/list',
       nativeDialogLabel: targetKind === 'bank'
         ? 'Mở Đồng bộ thu chi NH'
         : targetKind === 'cash'
           ? 'Mở Sổ Thu chi'
-          : 'Mở danh sách Hóa đơn',
+          : targetKind === 'sales'
+            ? 'Mở Chứng từ bán hàng'
+            : 'Mở danh sách Hóa đơn',
       affectedItems,
       totalAffectedCount,
       existingEvidenceOptions,
@@ -3223,6 +3263,84 @@ export async function executeAlertQuickResolve(dbConn = db, {
   } else if (dialogKind === 'assign_shop_source') {
     const sid = normalizeText(values.shopId);
     if (!sid) throw createLinkError(422, 'Vui lòng chọn Nguồn thu.');
+    const shopRow = await dbConn.prepare("SELECT * FROM shop_sources WHERE id = ? AND status = 'active' LIMIT 1").get(sid).catch(() => null);
+    if (!shopRow) throw createLinkError(422, 'Nguồn thu đã chọn không tồn tại hoặc đang ngừng hoạt động.');
+    const defaultProd = await dbConn.prepare("SELECT * FROM shop_source_products WHERE shop_id = ? AND status = 'active' ORDER BY is_default DESC, created_at ASC LIMIT 1").get(sid).catch(() => null);
+
+    const hydrateEInvoiceShopAndDraftDefaults = async (einvId, { onlyIfEmptyShop = false } = {}) => {
+      const eRow = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(einvId).catch(() => null);
+      if (!eRow) return null;
+      if (onlyIfEmptyShop && String(eRow.shop_id || '').trim()) return eRow;
+      const updates = ['shop_id = ?', 'updated_at = ?'];
+      const params = [sid, now];
+      if (eRow.status === 'draft') {
+        const curItems = safeJsonParse(eRow.items_json, []);
+        const fallbackItemName = normalizeText(defaultProd?.name || shopRow.default_item_name || '');
+        const fallbackItemCode = normalizeText(defaultProd?.code || shopRow.default_item_code || 'DV01');
+        const fallbackUnit = normalizeText(defaultProd?.unit || shopRow.default_unit || 'Lần');
+        const shopRate = Number.isFinite(Number(defaultProd?.vat_rate))
+          ? Number(defaultProd.vat_rate)
+          : (Number.isFinite(Number(shopRow.default_vat_rate)) ? Number(shopRow.default_vat_rate) : 0);
+        let nextItemsJson = null;
+        if (Array.isArray(curItems) && curItems.length > 0 && fallbackItemName) {
+          let changed = false;
+          const mapped = curItems.map((it) => {
+            const curName = normalizeText(it?.item_name || it?.name || '');
+            const missingName = !curName || /^chưa có tên hàng/i.test(curName) || /^dịch vụ công nghệ thông tin$/i.test(curName);
+            if (!missingName) return it;
+            changed = true;
+            return {
+              ...it,
+              item_code: normalizeText(it?.item_code || it?.code) || fallbackItemCode,
+              item_name: fallbackItemName,
+              unit: normalizeText(it?.unit) || fallbackUnit,
+            };
+          });
+          if (changed) nextItemsJson = mapped;
+        }
+        if (Number(eRow.vat_rate || 0) === 0 && shopRate > 0 && toVndInt(eRow.total_amount) > 0) {
+          const totalAmt = toVndInt(eRow.total_amount);
+          const subAmt = Math.max(1, Math.round(totalAmt / (1 + shopRate / 100)));
+          const vatAmt = Math.max(0, totalAmt - subAmt);
+          const baseItems = nextItemsJson || (Array.isArray(curItems) ? curItems : []);
+          if (baseItems.length === 1) {
+            baseItems[0] = {
+              ...baseItems[0],
+              quantity: 1,
+              unit_price: subAmt,
+              vat_rate: shopRate,
+              tax_rate: shopRate,
+            };
+            nextItemsJson = baseItems;
+          }
+          updates.push('subtotal_amount = ?', 'vat_rate = ?', 'vat_amount = ?');
+          params.push(subAmt, shopRate, vatAmt);
+        }
+        if (nextItemsJson) {
+          updates.push('items_json = ?');
+          params.push(JSON.stringify(nextItemsJson));
+        }
+      }
+      params.push(einvId);
+      await dbConn.prepare(`UPDATE tax_hub_einvoices SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+      return eRow;
+    };
+
+    const syncLinkedSalesDocs = async (eType, eId) => {
+      const linkRows = await dbConn.prepare(
+        "SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active' AND ((source_type = ? AND source_id = ?) OR (target_type = ? AND target_id = ?))",
+      ).all(eType, eId, eType, eId).catch(() => []);
+      for (const ln of (linkRows || [])) {
+        const docId = ln.source_type === 'finance_document'
+          ? ln.source_id
+          : (ln.target_type === 'finance_document' ? ln.target_id : '');
+        if (!docId) continue;
+        await dbConn.prepare("UPDATE finance_documents SET shop_id = ?, updated_at = ? WHERE id = ? AND COALESCE(shop_id, '') = ''")
+          .run(sid, now, docId).catch(() => {});
+      }
+    };
+
+    const syncedBankTxIds = new Set();
     let updatedCount = 0;
     if (batchIds.length > 0) {
       for (const key of batchIds) {
@@ -3231,25 +3349,89 @@ export async function executeAlertQuickResolve(dbConn = db, {
         const eType = key.slice(0, sep);
         const eId = key.slice(sep + 1);
         if (eType === 'tax_hub_einvoice') {
-          await dbConn.prepare('UPDATE tax_hub_einvoices SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
+          const eRow = await hydrateEInvoiceShopAndDraftDefaults(eId);
+          if (eRow?.bank_tx_id) {
+            await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND COALESCE(shop_id, '') = ''")
+              .run(sid, now, eRow.bank_tx_id).catch(() => {});
+            await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE source_document = ? AND COALESCE(shop_id, '') = ''")
+              .run(sid, now, `bank-tx:${eRow.bank_tx_id}`).catch(() => {});
+          }
+          if (eRow?.cash_transaction_id) {
+            await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND COALESCE(shop_id, '') = ''")
+              .run(sid, now, eRow.cash_transaction_id).catch(() => {});
+          }
+          await syncLinkedSalesDocs('tax_hub_einvoice', eId);
           updatedCount += 1;
         } else if (eType === 'bank_transaction') {
           await dbConn.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
-          await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE source_document = ? AND (shop_id IS NULL OR shop_id = '')")
+          await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE source_document = ? AND COALESCE(shop_id, '') = ''")
             .run(sid, now, `bank-tx:${eId}`).catch(() => {});
+          const relEinvs = await dbConn.prepare("SELECT id FROM tax_hub_einvoices WHERE bank_tx_id = ? AND COALESCE(shop_id, '') = ''").all(eId).catch(() => []);
+          for (const re of (relEinvs || [])) {
+            await hydrateEInvoiceShopAndDraftDefaults(re.id, { onlyIfEmptyShop: true });
+          }
+          await syncLinkedSalesDocs('bank_transaction', eId);
+          syncedBankTxIds.add(eId);
           updatedCount += 1;
         } else if (eType === 'cash_transaction') {
           await dbConn.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
+          const cRow = await dbConn.prepare('SELECT id, source_document FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
+          const bankTxId = String(cRow?.source_document || '').startsWith('bank-tx:')
+            ? String(cRow.source_document).slice('bank-tx:'.length)
+            : '';
+          if (bankTxId) {
+            await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND COALESCE(shop_id, '') = ''")
+              .run(sid, now, bankTxId).catch(() => {});
+            syncedBankTxIds.add(bankTxId);
+          }
+          const relEinvs = await dbConn.prepare(
+            "SELECT id FROM tax_hub_einvoices WHERE (cash_transaction_id = ? OR (? <> '' AND bank_tx_id = ?)) AND COALESCE(shop_id, '') = ''",
+          ).all(eId, bankTxId, bankTxId).catch(() => []);
+          for (const re of (relEinvs || [])) {
+            await hydrateEInvoiceShopAndDraftDefaults(re.id, { onlyIfEmptyShop: true });
+          }
+          await syncLinkedSalesDocs('cash_transaction', eId);
           updatedCount += 1;
         } else if (eType === 'finance_document') {
           await dbConn.prepare('UPDATE finance_documents SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
+          const linkRows = await dbConn.prepare(
+            "SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active' AND ((source_type = 'finance_document' AND source_id = ?) OR (target_type = 'finance_document' AND target_id = ?))",
+          ).all(eId, eId).catch(() => []);
+          for (const ln of (linkRows || [])) {
+            const oType = ln.source_type === 'finance_document' ? ln.target_type : ln.source_type;
+            const oId = ln.source_type === 'finance_document' ? ln.target_id : ln.source_id;
+            if (oType === 'tax_hub_einvoice') {
+              await hydrateEInvoiceShopAndDraftDefaults(oId, { onlyIfEmptyShop: true });
+            } else if (oType === 'bank_transaction') {
+              await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND COALESCE(shop_id, '') = ''").run(sid, now, oId).catch(() => {});
+              syncedBankTxIds.add(oId);
+            } else if (oType === 'cash_transaction') {
+              await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND COALESCE(shop_id, '') = ''").run(sid, now, oId).catch(() => {});
+            }
+          }
           updatedCount += 1;
+        }
+      }
+      if (syncedBankTxIds.size > 0) {
+        const { ensureDraftEInvoiceFromBankCashVoucher } = await import('./taxHub.mjs');
+        for (const bId of syncedBankTxIds) {
+          const [bRow, cVoucher] = await Promise.all([
+            dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(bId).catch(() => null),
+            dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE source_document = ? AND transaction_type = 'Thu' AND status = 'Đã hoàn thành' LIMIT 1").get(`bank-tx:${bId}`).catch(() => null),
+          ]);
+          if (bRow && cVoucher) {
+            try {
+              await ensureDraftEInvoiceFromBankCashVoucher(bRow, cVoucher, {});
+            } catch (draftErr) {
+              console.warn('Quick resolve draft e-invoice sync skipped:', draftErr instanceof Error ? draftErr.message : String(draftErr));
+            }
+          }
         }
       }
     } else {
       throw createLinkError(422, 'Vui lòng tích chọn ít nhất 1 chứng từ cụ thể trong danh sách cần gắn Nguồn thu.');
     }
-    affectedModules = ['alerts', 'shops', 'einvoices', 'bank', 'cash', 'overviews'];
+    affectedModules = ['alerts', 'shops', 'einvoices', 'bank', 'cash', 'sales', 'overviews'];
     resultMessage = `Đã đối chiếu bằng chứng và gắn Nguồn thu cho ${updatedCount} chứng từ đã chọn.`;
   } else if (dialogKind === 'create_sales_order' || dialogKind === 'create_purchase_order') {
     const isSale = dialogKind === 'create_sales_order';
@@ -3266,6 +3448,9 @@ export async function executeAlertQuickResolve(dbConn = db, {
       let partnerName = normalizeText(values.partnerName) || (isSale ? DEFAULT_CONSUMER_BUYER_NAME : 'Nhà cung cấp');
       let shopIdVal = normalizeText(values.shopId);
       let descVal = normalizeText(values.description);
+      let resolvedVatRate = 0;
+      let resolvedVatAmount = 0;
+      let resolvedEinvRow = null;
       let docCode = itemsToProcess.length === 1 && normalizeText(values.code)
         ? normalizeText(values.code)
         : `${isSale ? 'DBH' : 'DMH'}-${todayIsoVn().replace(/-/g, '')}-${shortToken()}`;
@@ -3292,6 +3477,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
             skippedDuplicateCount += 1;
             continue;
           }
+          resolvedEinvRow = e;
           const buyer = safeJsonParse(e.buyer_json, {});
           const eItems = safeJsonParse(e.items_json, []);
           docDate = String(e.issued_date || todayIsoVn()).slice(0, 10);
@@ -3299,6 +3485,8 @@ export async function executeAlertQuickResolve(dbConn = db, {
           partnerName = sanitizeIntermediaryBuyerForPrefill(buyer.name || DEFAULT_CONSUMER_BUYER_NAME);
           shopIdVal = e.shop_id || shopIdVal;
           descVal = normalizeText(eItems[0]?.item_name || eItems[0]?.name || `Chứng từ bán hàng hóa đơn ${e.invoice_number || e.reference_code}`);
+          resolvedVatRate = Number.isFinite(Number(e.vat_rate)) ? Number(e.vat_rate) : 0;
+          resolvedVatAmount = Math.max(0, toVndInt(e.vat_amount));
         } else if (srcType === 'bank_transaction') {
           const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
           if (!b) continue;
@@ -3406,13 +3594,38 @@ export async function executeAlertQuickResolve(dbConn = db, {
         continue;
       }
 
+      if (isSale) {
+        if (!resolvedEinvRow && companionType === 'tax_hub_einvoice' && companionId) {
+          resolvedEinvRow = await dbConn.prepare('SELECT vat_rate, vat_amount, total_amount FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(companionId).catch(() => null);
+        } else if (!resolvedEinvRow && srcType === 'bank_transaction' && srcId) {
+          resolvedEinvRow = await dbConn.prepare("SELECT vat_rate, vat_amount, total_amount FROM tax_hub_einvoices WHERE bank_tx_id = ? AND status NOT IN ('replaced', 'cancelled', 'voided_draft') ORDER BY created_at DESC LIMIT 1").get(srcId).catch(() => null);
+        }
+        if (resolvedEinvRow && Number(resolvedEinvRow.vat_rate || 0) > 0 && toVndInt(resolvedEinvRow.total_amount) === amount) {
+          resolvedVatRate = Number(resolvedEinvRow.vat_rate || 0);
+          resolvedVatAmount = Math.max(0, toVndInt(resolvedEinvRow.vat_amount));
+        } else if (resolvedVatRate === 0 && shopIdVal) {
+          const [shopCfg, prodCfg] = await Promise.all([
+            dbConn.prepare("SELECT default_vat_rate FROM shop_sources WHERE id = ? AND status = 'active' LIMIT 1").get(shopIdVal).catch(() => null),
+            dbConn.prepare("SELECT vat_rate FROM shop_source_products WHERE shop_id = ? AND status = 'active' ORDER BY is_default DESC, created_at ASC LIMIT 1").get(shopIdVal).catch(() => null),
+          ]);
+          const rate = Number.isFinite(Number(prodCfg?.vat_rate))
+            ? Number(prodCfg.vat_rate)
+            : (Number.isFinite(Number(shopCfg?.default_vat_rate)) ? Number(shopCfg.default_vat_rate) : 0);
+          if (rate > 0) {
+            const netBase = Math.max(1, Math.round(amount / (1 + rate / 100)));
+            resolvedVatRate = rate;
+            resolvedVatAmount = Math.max(0, amount - netBase);
+          }
+        }
+      }
+
       const docId = randomUUID();
       await dbConn.prepare(`
         INSERT INTO finance_documents (
           id, document_type, code, subtype, partner_name, description,
           amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount,
           shop_id, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã duyệt', '', 0, 0, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã duyệt', '', ?, ?, ?, ?, ?, ?)
       `).run(
         docId,
         isSale ? 'sale' : 'purchase',
@@ -3424,6 +3637,8 @@ export async function executeAlertQuickResolve(dbConn = db, {
         amount,
         docDate,
         docDate,
+        resolvedVatRate,
+        resolvedVatAmount,
         shopIdVal,
         actorId,
         now,

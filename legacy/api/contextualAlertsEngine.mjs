@@ -1384,6 +1384,33 @@ export async function evaluateContextualAlerts(dbConn = db, {
         varianceAmount: 0,
       });
     }
+
+    const salesNoShop = (docs || []).filter(
+      (d) => d.document_type === 'sale'
+        && d.status !== 'Đã hủy'
+        && String(d.subtype || '').trim() !== 'Báo giá'
+        && !String(d.shop_id || '').trim(),
+    );
+    if (salesNoShop.length > 0) {
+      addDetected({
+        ruleKey: 'SALES_DOC_MISSING_REVENUE_SOURCE:sale',
+        alertCode: 'SALES_DOC_MISSING_REVENUE_SOURCE',
+        companyId: '',
+        shopId: '',
+        moduleKey: 'sales',
+        entityType: 'workflow_summary',
+        entityId: 'sales_no_shop',
+        severity: 'warning',
+        surfaceLevel: 'banner',
+        title: `${salesNoShop.length} chứng từ bán hàng chưa chọn Nguồn thu`,
+        message: 'Chứng từ bán hàng cần gắn Nguồn thu hợp lệ để xuất hóa đơn điện tử.',
+        actionType: 'open_module',
+        actionPayload: { route: '/admin/finance/sales' },
+        expectedAmount: 0,
+        actualAmount: 0,
+        varianceAmount: 0,
+      });
+    }
   }
 
   // H1. HR: Active employees missing department

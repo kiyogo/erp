@@ -282,3 +282,234 @@ test('Unified Trash archives deleted contracts, tasks, and files, restores clean
   assert.equal(sqliteConn.prepare('SELECT COUNT(*) AS cnt FROM file_nodes WHERE id = ?').get(uploadedFileId).cnt, 0);
   assert.equal(existsSync(path.join(filesDir, storageKey)), false, 'Disk file must be unlinked after permanent delete');
 });
+
+test('E-Invoice issuance requires active Nguồn thu across Bank->Cash->Invoice and Sales Doc->Invoice flows with full data sync', async () => {
+  const http = await import('node:http');
+  const issuedPayloads = [];
+  const mockSePay = http.createServer((reqNode, resNode) => {
+    const reqUrl = new URL(reqNode.url, 'http://127.0.0.1');
+    resNode.setHeader('Content-Type', 'application/json');
+    let raw = '';
+    reqNode.on('data', (c) => { raw += c; });
+    reqNode.on('end', () => {
+      if (reqNode.method === 'POST' && reqUrl.pathname === '/v1/token') {
+        resNode.end(JSON.stringify({ success: true, data: { access_token: 'mock-e2e-tok', expires_in: 3600 } }));
+        return;
+      }
+      if (reqNode.method === 'GET' && reqUrl.pathname === '/v1/provider-accounts') {
+        resNode.end(JSON.stringify({ success: true, data: [{ id: 'prov-e2e-1', provider: 'MatBao', active: true }] }));
+        return;
+      }
+      if (reqNode.method === 'GET' && reqUrl.pathname === '/v1/provider-accounts/prov-e2e-1') {
+        resNode.end(JSON.stringify({ success: true, data: { id: 'prov-e2e-1', provider: 'MatBao', templates: [{ template_code: '1', invoice_series: 'C26TKN', active: true }] } }));
+        return;
+      }
+      if (reqNode.method === 'POST' && reqUrl.pathname === '/v1/invoices/create') {
+        const parsed = raw ? JSON.parse(raw) : {};
+        issuedPayloads.push(parsed);
+        resNode.end(JSON.stringify({ success: true, data: { tracking_code: `TRK-E2E-${issuedPayloads.length}` } }));
+        return;
+      }
+      resNode.statusCode = 404;
+      resNode.end(JSON.stringify({ success: false }));
+    });
+  });
+  await new Promise((resolve) => mockSePay.listen(0, '127.0.0.1', resolve));
+  const mockAddr = mockSePay.address();
+
+  try {
+    const cfgRes = await apiJson('/integrations/sepay/config', {
+      method: 'PUT',
+      token,
+      body: {
+        enabled: true,
+        webhookAuthMode: 'none',
+        einvoiceEnabled: true,
+        einvoiceEnvironment: 'production',
+        einvoiceBaseUrl: `http://127.0.0.1:${mockAddr.port}`,
+        einvoiceClientId: 'E2E-CLIENT',
+        einvoiceClientSecret: 'E2E-SECRET',
+        einvoiceProviderAccountId: 'prov-e2e-1',
+        einvoiceTemplateCode: '1',
+        einvoiceSeries: 'C26TKN',
+      },
+    });
+    assert.equal(cfgRes.status, 200, JSON.stringify(cfgRes.data));
+
+    const banksRes = await apiJson('/finance/bank-accounts', { token });
+    const bankAcc = (banksRes.data?.accounts || banksRes.data?.data || []).find((a) => String(a.accountNumber || '').includes('6666662018'));
+    assert.ok(bankAcc, 'Expected MBBank 6666662018 account');
+    const bankAccId = bankAcc.key || bankAcc.id;
+
+    // 1. Bank -> Cash WITHOUT shopId: must post cash cleanly while SKIPPING auto-draft & rejecting create-from-bank with 422 MISSING_REVENUE_SOURCE
+    const bankNoShopId = randomUUID();
+    sqliteConn.prepare(`
+      INSERT INTO tax_hub_bank_transactions (
+        id, provider, provider_tx_id, bank_account_id, account_number, transfer_type, amount, transaction_date, reference_code, content, raw_json, created_at, updated_at
+      ) VALUES (?, 'sepay', 'TX-NOSHOP-E2E', ?, '6666662018', 'in', 110000, '2026-12-16', 'FT-NOSHOP-E2E', 'KMCNAP-NOSHOP-E2E', ?, ?, ?)
+    `).run(bankNoShopId, bankAccId, JSON.stringify({ counterAccountName: 'Bán cho người tiêu dùng' }), nowIso, nowIso);
+
+    const postNoShop = await apiJson('/tax-hub/bank-transactions/post-to-cash', {
+      method: 'POST',
+      token,
+      body: {
+        bankAccountId: bankAccId,
+        items: [{
+          bankTxId: bankNoShopId,
+          recipientOrPayer: 'Bán cho người tiêu dùng',
+          description: 'Thu tien khach hang chua gan nguon thu',
+        }],
+      },
+    });
+    assert.equal(postNoShop.status, 200, JSON.stringify(postNoShop.data));
+    assert.equal(postNoShop.data.postedCount, 1);
+    assert.equal(postNoShop.data.draftEInvoiceCreatedCount, 0);
+    assert.equal(postNoShop.data.draftSkippedMissingShopCount, 1);
+
+    const noDraftLookup = await apiJson('/tax-hub/einvoices/unified?search=FT-NOSHOP-E2E&page=1&pageSize=10', { token });
+    assert.equal(noDraftLookup.data.data.length, 0, 'Must NOT create e-invoice draft before Nguồn thu is attached');
+
+    const blockedCreateFromBank = await apiJson('/tax-hub/einvoices/create-from-bank', {
+      method: 'POST',
+      token,
+      body: { bankTxId: bankNoShopId, issueNow: true },
+    });
+    assert.equal(blockedCreateFromBank.status, 422);
+    assert.equal(blockedCreateFromBank.data.code, 'MISSING_REVENUE_SOURCE');
+
+    // 2. Create active Nguồn thu + resolve BANK_TX_MISSING_REVENUE_SOURCE -> syncs bank & cash & auto-creates hydrated draft -> issue succeeds 200!
+    const shopRes = await apiJson('/shop-sources', {
+      method: 'POST',
+      token,
+      body: {
+        code: 'SHOP-E2E-CLD',
+        name: 'Nguồn thu Enterprise Cloud',
+        defaultItemCode: 'ENT-CLD',
+        defaultItemName: 'Gói Enterprise Cloud 10% VAT',
+        defaultUnit: 'Tháng',
+        defaultVatRate: 10,
+      },
+    });
+    assert.equal(shopRes.status, 201, JSON.stringify(shopRes.data));
+    const e2eShopId = shopRes.data.shop.id;
+
+    await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+    const alertsRes = await apiJson('/alerts?status=open', { token });
+    const bankMissingShopAlert = alertsRes.data.alerts.find((a) => a.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE');
+    assert.ok(bankMissingShopAlert, 'Expected BANK_TX_MISSING_REVENUE_SOURCE alert');
+
+    const resolveBankShop = await apiJson(`/alerts/${encodeURIComponent(bankMissingShopAlert.id)}/quick-resolve`, {
+      method: 'POST',
+      token,
+      body: {
+        dialogKind: 'assign_shop_source',
+        values: { shopId: e2eShopId },
+        selectedItemIds: [`bank_transaction:${bankNoShopId}`],
+      },
+    });
+    assert.equal(resolveBankShop.status, 200, JSON.stringify(resolveBankShop.data));
+
+    const updatedBankRow = sqliteConn.prepare('SELECT shop_id FROM tax_hub_bank_transactions WHERE id = ?').get(bankNoShopId);
+    const updatedCashRow = sqliteConn.prepare('SELECT id, shop_id FROM finance_cash_transactions WHERE source_document = ?').get(`bank-tx:${bankNoShopId}`);
+    assert.equal(updatedBankRow.shop_id, e2eShopId);
+    assert.equal(updatedCashRow.shop_id, e2eShopId);
+
+    const hydratedLookup = await apiJson('/tax-hub/einvoices/unified?search=FT-NOSHOP-E2E&page=1&pageSize=10', { token });
+    assert.equal(hydratedLookup.data.data.length, 1, 'Assigning Nguồn thu must trigger hydrated draft e-invoice from bank->cash');
+    const bankDraft = hydratedLookup.data.data[0];
+    assert.equal(bankDraft.shopId, e2eShopId);
+    assert.equal(bankDraft.vatRate, 10);
+    assert.equal(bankDraft.primaryItemName, 'Gói Enterprise Cloud 10% VAT');
+
+    const issueBankDraft = await apiJson(`/tax-hub/einvoices/${encodeURIComponent(bankDraft.id)}/issue`, {
+      method: 'POST',
+      token,
+      body: {},
+    });
+    assert.equal(issueBankDraft.status, 200, JSON.stringify(issueBankDraft.data));
+    assert.equal(issuedPayloads.length, 1);
+    assert.equal(issuedPayloads[0].items[0].item_code, 'ENT-CLD');
+    assert.equal(issuedPayloads[0].items[0].item_name, 'Gói Enterprise Cloud 10% VAT');
+
+    // 3. Sales Doc -> create-from-sales-doc requires active Nguồn thu & exact amount match, links order_to_invoice & updates GET /finance/documents!
+    const saleNoShopRes = await apiJson('/finance/documents', {
+      method: 'POST',
+      token,
+      body: {
+        documentType: 'sale',
+        subtype: 'Đơn đặt hàng',
+        partnerName: 'Bán cho người tiêu dùng',
+        description: 'Đơn bán chưa gắn Nguồn thu',
+        amount: 220000,
+        paidAmount: 0,
+        documentDate: '2026-12-16',
+        status: 'Đã duyệt',
+        taxCode: '',
+        vatRate: 10,
+        vatAmount: 20000,
+      },
+    });
+    assert.equal(saleNoShopRes.status, 201, JSON.stringify(saleNoShopRes.data));
+    const saleNoShopId = saleNoShopRes.data.document.key;
+
+    const blockedSaleEinv = await apiJson('/tax-hub/einvoices/create-from-sales-doc', {
+      method: 'POST',
+      token,
+      body: { salesDocId: saleNoShopId },
+    });
+    assert.equal(blockedSaleEinv.status, 422);
+    assert.equal(blockedSaleEinv.data.code, 'MISSING_REVENUE_SOURCE');
+
+    await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+    const alertsRes2 = await apiJson('/alerts?status=open', { token });
+    const saleMissingShopAlert = alertsRes2.data.alerts.find((a) => a.alertCode === 'SALES_DOC_MISSING_REVENUE_SOURCE');
+    assert.ok(saleMissingShopAlert, 'Expected SALES_DOC_MISSING_REVENUE_SOURCE alert for active sale doc without shop_id');
+
+    const resolveSaleShop = await apiJson(`/alerts/${encodeURIComponent(saleMissingShopAlert.id)}/quick-resolve`, {
+      method: 'POST',
+      token,
+      body: {
+        dialogKind: 'assign_shop_source',
+        values: { shopId: e2eShopId },
+        selectedItemIds: [`finance_document:${saleNoShopId}`],
+      },
+    });
+    assert.equal(resolveSaleShop.status, 200, JSON.stringify(resolveSaleShop.data));
+
+    const mismatchedTotalRes = await apiJson('/tax-hub/einvoices/create-from-sales-doc', {
+      method: 'POST',
+      token,
+      body: {
+        salesDocId: saleNoShopId,
+        shopId: e2eShopId,
+        items: [{ item_code: 'ENT-CLD', item_name: 'Gói Enterprise Cloud 10% VAT', unit: 'Tháng', quantity: 1, amount: 100000, tax_rate: 10 }],
+      },
+    });
+    assert.equal(mismatchedTotalRes.status, 422, 'Must reject e-invoice whose total mismatches source sales document');
+
+    const okSaleEinv = await apiJson('/tax-hub/einvoices/create-from-sales-doc', {
+      method: 'POST',
+      token,
+      body: {
+        salesDocId: saleNoShopId,
+        shopId: e2eShopId,
+        issueNow: true,
+      },
+    });
+    assert.equal(okSaleEinv.status, 201, JSON.stringify(okSaleEinv.data));
+    assert.equal(okSaleEinv.data.invoice.shopId, e2eShopId);
+    assert.equal(okSaleEinv.data.invoice.totalAmount, 220000);
+    assert.equal(okSaleEinv.data.invoice.vatRate, 10);
+    assert.equal(issuedPayloads.length, 2);
+
+    const salesDocsList = await apiJson('/finance/documents?documentType=sale', { token });
+    assert.equal(salesDocsList.status, 200);
+    const enrichedSale = salesDocsList.data.data.find((d) => d.key === saleNoShopId);
+    assert.ok(enrichedSale);
+    assert.equal(enrichedSale.shopId, e2eShopId);
+    assert.equal(enrichedSale.einvoiceId, okSaleEinv.data.invoice.id);
+    assert.equal(enrichedSale.einvoiceReferenceCode, okSaleEinv.data.invoice.referenceCode);
+  } finally {
+    await new Promise((resolve) => mockSePay.close(resolve));
+  }
+});

@@ -411,13 +411,46 @@ function extractInvoiceLookupTokens({ referenceCode = '', externalId = '', invoi
 }
 
 async function buildInvoiceBankCashContext() {
-  const [bankAccounts, bankRows, cashRows] = await Promise.all([
+  const [bankAccounts, bankRows, cashRows, shopRows, shopProductsRows, salesDocRows, docLinkRows] = await Promise.all([
     getDecryptedBankAccounts(),
-    db.prepare('SELECT id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, payment_code, content, matched_event_id, reconcile_status FROM tax_hub_bank_transactions').all(),
-    db.prepare("SELECT id, code, status, transaction_type, amount, transaction_date, source_account_id, account_name, reference, source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all(),
+    db.prepare('SELECT id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, payment_code, content, matched_event_id, reconcile_status, shop_id FROM tax_hub_bank_transactions').all(),
+    db.prepare("SELECT id, code, status, transaction_type, amount, transaction_date, source_account_id, account_name, reference, source_document, shop_id FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all(),
+    db.prepare('SELECT id, code, name, company_id, status, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email FROM shop_sources ORDER BY created_at ASC').all().catch(() => []),
+    db.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
+    db.prepare("SELECT id, code, document_type, subtype, partner_name, description, amount, paid_amount, document_date, status, tax_code, vat_rate, vat_amount, shop_id, bank_tx_id FROM finance_documents WHERE document_type IN ('sale', 'invoice') AND status <> 'Đã hủy'").all().catch(() => []),
+    db.prepare("SELECT source_type, source_id, target_type, target_id, link_type, shop_id FROM document_links WHERE status = 'active' AND link_type IN ('sales_order_settlement', 'order_to_invoice', 'payment_settlement')").all().catch(() => []),
   ]);
 
   const bankAccountById = new Map(bankAccounts.map((b) => [b.id, b]));
+  const shopById = new Map((shopRows || []).map((s) => [String(s.id), s]));
+  const activeShopById = new Map((shopRows || []).filter((s) => s.status === 'active').map((s) => [String(s.id), s]));
+  const defaultProductByShopId = new Map();
+  for (const p of (shopProductsRows || [])) {
+    if (p?.shop_id && !defaultProductByShopId.has(p.shop_id)) {
+      defaultProductByShopId.set(p.shop_id, p);
+    }
+  }
+  const salesDocById = new Map((salesDocRows || []).map((d) => [String(d.id), d]));
+  const salesDocByCode = new Map();
+  const salesDocIdByBankId = new Map();
+  for (const d of (salesDocRows || [])) {
+    if (d.code) salesDocByCode.set(String(d.code).trim().toLowerCase(), d);
+    if (d.bank_tx_id && !salesDocIdByBankId.has(d.bank_tx_id)) salesDocIdByBankId.set(d.bank_tx_id, d.id);
+  }
+  const salesDocIdByEinvoiceId = new Map();
+  const salesDocIdByCashId = new Map();
+  for (const dl of (docLinkRows || [])) {
+    if (dl.source_type === 'finance_document' && dl.target_type === 'tax_hub_einvoice') {
+      if (!salesDocIdByEinvoiceId.has(dl.target_id)) salesDocIdByEinvoiceId.set(dl.target_id, dl.source_id);
+    } else if (dl.target_type === 'finance_document' && dl.source_type === 'tax_hub_einvoice') {
+      if (!salesDocIdByEinvoiceId.has(dl.source_id)) salesDocIdByEinvoiceId.set(dl.source_id, dl.target_id);
+    } else if (dl.source_type === 'finance_document' && dl.target_type === 'cash_transaction') {
+      if (!salesDocIdByCashId.has(dl.target_id)) salesDocIdByCashId.set(dl.target_id, dl.source_id);
+    } else if (dl.source_type === 'finance_document' && dl.target_type === 'bank_transaction') {
+      if (!salesDocIdByBankId.has(dl.target_id)) salesDocIdByBankId.set(dl.target_id, dl.source_id);
+    }
+  }
+
   const bankTxById = new Map();
   const bankTxByPaymentCode = new Map();
   const bankTxByRef = new Map();
@@ -458,6 +491,14 @@ async function buildInvoiceBankCashContext() {
   return {
     bankAccounts,
     bankAccountById,
+    shopById,
+    activeShopById,
+    defaultProductByShopId,
+    salesDocById,
+    salesDocByCode,
+    salesDocIdByEinvoiceId,
+    salesDocIdByCashId,
+    salesDocIdByBankId,
     bankTxById,
     bankTxByPaymentCode,
     bankTxByRef,
@@ -508,6 +549,27 @@ function resolveInvoiceBankAndCashLink(invRow, evRow, ctx) {
     cashTx = (bRef && ctx.cashByRef.get(bRef)) || (bCode && ctx.cashByRef.get(bCode)) || null;
   }
 
+  const invIdKey = String(invRow.id || '').trim();
+  const linkedDocId = (invIdKey && ctx.salesDocIdByEinvoiceId?.get(invIdKey))
+    || (cashTx && ctx.salesDocIdByCashId?.get(cashTx.id))
+    || (bankTx && ctx.salesDocIdByBankId?.get(bankTx.id))
+    || String(invRow.sourceDocumentId || invRow.internal?.sourceDocumentId || '').trim();
+  const refLower = String(invRow.reference_code ?? invRow.referenceCode ?? '').trim().toLowerCase();
+  const saleRefMatch = /^kiyo-(?:sale|doc)-(.+)$/i.exec(refLower);
+  const cashSrcLower = String(cashTx?.source_document || '').trim().toLowerCase();
+  const salesDoc = (linkedDocId && ctx.salesDocById?.get(linkedDocId))
+    || (saleRefMatch && ctx.salesDocByCode?.get(saleRefMatch[1]))
+    || (refLower && ctx.salesDocByCode?.get(refLower))
+    || (cashSrcLower && !cashSrcLower.startsWith('bank-tx:') && ctx.salesDocByCode?.get(cashSrcLower))
+    || null;
+
+  if (!bankTx && salesDoc?.bank_tx_id) {
+    bankTx = ctx.bankTxById.get(salesDoc.bank_tx_id) || null;
+  }
+  if (!cashTx && salesDoc?.code) {
+    cashTx = ctx.cashByRef.get(String(salesDoc.code).trim().toLowerCase()) || null;
+  }
+
   const matchedAccount = bankTx
     ? matchDecryptedBankAccount(ctx.bankAccounts, bankTx.account_number, cashTx?.source_account_id || '')
     : (cashTx?.source_account_id ? ctx.bankAccountById.get(cashTx.source_account_id) || null : null);
@@ -521,19 +583,51 @@ function resolveInvoiceBankAndCashLink(invRow, evRow, ctx) {
     cashSyncStatus = 'bank_only_no_cash';
   }
 
+  const resolvedShopId = String(
+    invRow.shop_id
+    || invRow.shopId
+    || invRow.internal?.shopId
+    || cashTx?.shop_id
+    || bankTx?.shop_id
+    || salesDoc?.shop_id
+    || evRow?.shop_id
+    || matchedAccount?.defaultShopId
+    || '',
+  ).trim();
+  const shopObj = resolvedShopId ? (ctx.shopById?.get(resolvedShopId) || null) : null;
+  const shopActive = Boolean(shopObj && shopObj.status === 'active');
+
   const statusVal = String(invRow.status || '').toLowerCase();
   const isIssuedLegal = ['issued', 'processing', 'adjusted'].includes(statusVal);
   const issuedWithoutCash = isIssuedLegal && cashSyncStatus !== 'synced';
-  const readyToIssue = Boolean(bankTx && cashTx && cashTx.status === 'Đã hoàn thành');
+  const hasBankAndCash = Boolean(bankTx && cashTx && cashTx.status === 'Đã hoàn thành');
+  const hasValidSalesDoc = Boolean(
+    salesDoc
+    && salesDoc.subtype !== 'Báo giá'
+    && salesDoc.status !== 'Đã hủy'
+    && (!cashTx || cashTx.status === 'Đã hoàn thành'),
+  );
+  const hasValidSourceDoc = hasBankAndCash || hasValidSalesDoc;
+  const readyToIssue = hasValidSourceDoc && shopActive;
 
   return {
     bankTx,
     cashTx,
+    salesDoc,
     matchedAccount,
+    shop: shopObj,
+    shopId: resolvedShopId,
+    shopCode: shopObj?.code || '',
+    shopName: shopObj?.name || '',
+    shopActive,
     bankTxId: bankTx?.id || invBankTxId || evBankTxId || '',
     cashTransactionId: cashTx?.id || '',
     cashTransactionCode: cashTx?.code || '',
     cashTransactionStatus: cashTx?.status || '',
+    salesDocId: salesDoc?.id || '',
+    salesDocCode: salesDoc?.code || '',
+    salesDocAmount: salesDoc ? Number(salesDoc.amount || 0) : 0,
+    salesDocPartnerName: salesDoc?.partner_name || '',
     bankAccountId: matchedAccount?.id || '',
     bankAccountName: matchedAccount?.displayName || cashTx?.account_name || (bankTx ? `${bankTx.bank_brand || 'Ngân hàng'} (${bankTx.account_number || ''})` : ''),
     bankTransactionDate: bankTx?.transaction_date || '',
@@ -541,6 +635,9 @@ function resolveInvoiceBankAndCashLink(invRow, evRow, ctx) {
     paymentCode: bankTx?.payment_code || '',
     cashSyncStatus,
     issuedWithoutCash,
+    hasBankAndCash,
+    hasValidSalesDoc,
+    hasValidSourceDoc,
     readyToIssue,
   };
 }
@@ -1388,6 +1485,8 @@ function serializeBankTxRow(row) {
 function serializeEInvoiceRow(row) {
   return {
     id: row.id,
+    companyId: row.company_id || '',
+    shopId: row.shop_id || '',
     eventId: row.event_id || '',
     bankTxId: row.bank_tx_id || '',
     cashTransactionId: row.cash_transaction_id || '',
@@ -2475,7 +2574,32 @@ function extractCreditAccountFromCashRow(cashRow) {
   return '';
 }
 
-async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options = {}) {
+async function resolveActiveShopSourceForEInvoice(shopIdCandidate = '', productIdCandidate = '', appCodeCandidate = '') {
+  const sid = String(shopIdCandidate || '').trim();
+  const pid = String(productIdCandidate || '').trim();
+  const appCode = String(appCodeCandidate || '').trim().toLowerCase();
+  const shopCols = 'id, company_id, code, name, status, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email, buyer_name_template, item_name_template';
+  let shop = null;
+  if (sid) {
+    shop = await db.prepare(`SELECT ${shopCols} FROM shop_sources WHERE id = ? LIMIT 1`).get(sid).catch(() => null);
+  }
+  if (!shop && !sid && appCode && appCode !== 'erp') {
+    shop = await db.prepare(`SELECT ${shopCols} FROM shop_sources WHERE status = 'active' AND (LOWER(code) = LOWER(?) OR LOWER(platform) = LOWER(?)) LIMIT 1`).get(appCode, appCode).catch(() => null);
+  }
+  if (!shop || shop.status !== 'active') {
+    return { shop: shop || null, isActive: false, product: null };
+  }
+  let product = null;
+  if (pid) {
+    product = await db.prepare("SELECT * FROM shop_source_products WHERE id = ? AND shop_id = ? AND status = 'active' LIMIT 1").get(pid, shop.id).catch(() => null);
+  }
+  if (!product) {
+    product = await db.prepare("SELECT * FROM shop_source_products WHERE shop_id = ? AND status = 'active' ORDER BY is_default DESC, created_at ASC LIMIT 1").get(shop.id).catch(() => null);
+  }
+  return { shop, isActive: true, product };
+}
+
+export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options = {}) {
   if (!bankRow || bankRow.transfer_type !== 'in' || Number(bankRow.amount || 0) <= 0) {
     return { created: false, skipped: true, reason: 'not_bank_inflow' };
   }
@@ -2487,14 +2611,27 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
     return { created: false, skipped: true, reason: 'non_revenue' };
   }
 
+  const appCode = String(bankRow.probable_app || '').trim().toLowerCase() || 'erp';
+  let candidateShopId = String(cashRow.shop_id || bankRow.shop_id || options.shopId || '').trim();
+  if (!candidateShopId && cashRow.source_account_id) {
+    const bAcc = await db.prepare('SELECT default_shop_id FROM finance_bank_accounts WHERE id = ? LIMIT 1').get(cashRow.source_account_id).catch(() => null);
+    candidateShopId = String(bAcc?.default_shop_id || '').trim();
+  }
+  const { shop: linkedShop, isActive: shopIsActive, product: defaultShopProduct } = await resolveActiveShopSourceForEInvoice(candidateShopId, '', appCode);
+  const effectiveShopId = shopIsActive && linkedShop?.id ? linkedShop.id : '';
+
+  const ts = nowIso();
   // Layer 1: Check existing non-cancelled e-invoice (including voided_draft so user-excluded rows never respawn)
   const existingById = await db.prepare(`
-    SELECT id, status, reference_code
+    SELECT id, status, reference_code, shop_id, items_json
     FROM tax_hub_einvoices
     WHERE (bank_tx_id = ? OR cash_transaction_id = ?) AND status <> 'cancelled'
     LIMIT 1
   `).get(bankRow.id, cashRow.id);
   if (existingById) {
+    if (effectiveShopId && !String(existingById.shop_id || '').trim()) {
+      await db.prepare('UPDATE tax_hub_einvoices SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, existingById.id).catch(() => {});
+    }
     return { created: false, skipped: true, reason: 'already_exists', einvoiceId: existingById.id, status: existingById.status };
   }
 
@@ -2504,10 +2641,9 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
     bankRow.reference_code,
     cashRow.reference,
   ].map((s) => String(s || '').trim()).filter((s) => s.length >= 6);
-  const ts = nowIso();
   for (const tok of candidateTokens) {
     const matchedExisting = await db.prepare(`
-      SELECT id, status, reference_code, bank_tx_id, cash_transaction_id
+      SELECT id, status, reference_code, bank_tx_id, cash_transaction_id, shop_id
       FROM tax_hub_einvoices
       WHERE status <> 'cancelled'
         AND (
@@ -2521,14 +2657,15 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
       LIMIT 1
     `).get(tok, `${tok}-%`, tok, `KIYO-ERP-${tok}`, `%-${tok}-%`);
     if (matchedExisting) {
-      if (!matchedExisting.bank_tx_id || !matchedExisting.cash_transaction_id) {
+      if (!matchedExisting.bank_tx_id || !matchedExisting.cash_transaction_id || (effectiveShopId && !matchedExisting.shop_id)) {
         await db.prepare(`
           UPDATE tax_hub_einvoices
           SET bank_tx_id = CASE WHEN bank_tx_id IS NULL OR bank_tx_id = '' THEN ? ELSE bank_tx_id END,
               cash_transaction_id = CASE WHEN cash_transaction_id IS NULL OR cash_transaction_id = '' THEN ? ELSE cash_transaction_id END,
+              shop_id = CASE WHEN (shop_id IS NULL OR shop_id = '') AND ? <> '' THEN ? ELSE shop_id END,
               updated_at = ?
           WHERE id = ?
-        `).run(bankRow.id, cashRow.id, ts, matchedExisting.id);
+        `).run(bankRow.id, cashRow.id, effectiveShopId, effectiveShopId, ts, matchedExisting.id);
       }
       return {
         created: false,
@@ -2541,25 +2678,17 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
     }
   }
 
+  // Quy định KIYOVN ERP: phải có Nguồn thu (đang hoạt động) mới được tạo nháp và xuất hóa đơn từ Sao kê -> Thu chi.
+  if (!effectiveShopId || !linkedShop) {
+    return { created: false, skipped: true, reason: 'missing_revenue_source' };
+  }
+
   const policy = options.policy || await getActiveTaxPolicy().catch(() => defaultTaxPolicy());
   const cfg = options.sepayConfig || await getSePayConfigInternal();
   const totalAmount = Math.round(Math.abs(Number(cashRow.amount || bankRow.amount || 0)));
   if (totalAmount <= 0) {
     return { created: false, skipped: true, reason: 'invalid_amount' };
   }
-
-  const appCode = String(bankRow.probable_app || '').trim().toLowerCase() || 'erp';
-  const linkedShopId = String(cashRow.shop_id || bankRow.shop_id || '').trim();
-  let linkedShop = null;
-  if (linkedShopId) {
-    linkedShop = await db.prepare('SELECT id, code, name, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email, buyer_name_template, item_name_template FROM shop_sources WHERE id = ? LIMIT 1').get(linkedShopId).catch(() => null);
-  }
-  if (!linkedShop && appCode && appCode !== 'erp') {
-    linkedShop = await db.prepare('SELECT id, code, name, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email, buyer_name_template, item_name_template FROM shop_sources WHERE LOWER(code) = LOWER(?) OR LOWER(platform) = LOWER(?) LIMIT 1').get(appCode, appCode).catch(() => null);
-  }
-  const defaultShopProduct = linkedShop?.id
-    ? await db.prepare("SELECT * FROM shop_source_products WHERE shop_id = ? AND status = 'active' ORDER BY is_default DESC, created_at ASC LIMIT 1").get(linkedShop.id).catch(() => null)
-    : null;
 
   const serviceCode = 'HOSTING_SERVER';
   const txDateIso = String(bankRow.transaction_date || cashRow.transaction_date || ts).slice(0, 10);
@@ -2583,8 +2712,22 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
   const subtotalAmount = vatRate > 0 ? Math.round(totalAmount / (1 + vatRate / 100)) : totalAmount;
   const vatAmount = totalAmount - subtotalAmount;
 
+  const externalId = String(bankRow.payment_code || cashRow.reference || bankRow.reference_code || bankRow.provider_tx_id || bankRow.id.slice(0, 12)).trim();
+  const safeExt = externalId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28) || bankRow.id.slice(0, 12).toUpperCase();
+  const referenceCode = `KIYO-ERP-${safeExt}`;
+  const templateVars = {
+    buyer_name: '',
+    order_code: externalId,
+    product_name: String(defaultShopProduct?.name || linkedShop?.default_item_name || '').trim(),
+    product_code: String(defaultShopProduct?.code || linkedShop?.default_item_code || '').trim(),
+    source_code: linkedShop.code || '',
+    source_name: linkedShop.name || '',
+    amount: String(totalAmount),
+  };
+
   const itemCode = String(defaultShopProduct?.code || linkedShop?.default_item_code || '').trim();
-  const itemName = String(defaultShopProduct?.name || linkedShop?.default_item_name || '').trim();
+  const renderedTplItemName = linkedShop?.item_name_template ? renderInvoiceTemplate(linkedShop.item_name_template, templateVars) : '';
+  const itemName = String(renderedTplItemName || defaultShopProduct?.name || linkedShop?.default_item_name || '').trim();
   const itemUnit = String(defaultShopProduct?.unit || linkedShop?.default_unit || 'Lần').trim() || 'Lần';
 
   const items = [{
@@ -2602,12 +2745,10 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
     total_amount: totalAmount,
   }];
 
-  const externalId = String(bankRow.payment_code || cashRow.reference || bankRow.reference_code || bankRow.provider_tx_id || bankRow.id.slice(0, 12)).trim();
-  const safeExt = externalId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28) || bankRow.id.slice(0, 12).toUpperCase();
-  const referenceCode = `KIYO-ERP-${safeExt}`;
   // Tuyệt đối KHÔNG lấy tên người gửi / ví điện tử trên sao kê ngân hàng (Ví MoMo, ShopeePay, Zion, Dịch vụ Di động Trực tuyến...) làm tên người mua hóa đơn.
   // Chỉ dùng cấu hình Người mua mặc định của Nguồn thu (mặc định "Bán cho người tiêu dùng") hoặc biến {{...}} khi có dữ liệu thật từ API web ngoài.
-  const shopBuyerDefault = String(linkedShop?.default_buyer_name || '').trim() || DEFAULT_CONSUMER_BUYER_NAME;
+  const shopBuyerTpl = linkedShop?.buyer_name_template ? renderInvoiceTemplate(linkedShop.buyer_name_template, templateVars) : '';
+  const shopBuyerDefault = String(shopBuyerTpl || linkedShop?.default_buyer_name || '').trim() || DEFAULT_CONSUMER_BUYER_NAME;
   const buyer = resolveCompliantEInvoiceBuyer(
     {
       name: shopBuyerDefault,
@@ -2625,21 +2766,21 @@ async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, options 
   const rowId = randomUUID();
 
   await db.prepare(`INSERT INTO tax_hub_einvoices (
-    id, event_id, bank_tx_id, cash_transaction_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+    id, event_id, bank_tx_id, cash_transaction_id, company_id, shop_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
     template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
     subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
     tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
     provider_response_json, created_at, updated_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, 'VND', ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, 'VND', ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
     .run(
-      rowId, bankRow.matched_event_id || null, bankRow.id, cashRow.id,
+      rowId, bankRow.matched_event_id || null, bankRow.id, cashRow.id, linkedShop.company_id || '', effectiveShopId,
       appCode, externalId, referenceCode, envMode, cfg.einvoiceProviderAccountId || '',
       tplCode, series, issuedDate,
       subtotalAmount, vatRate, vatAmount, totalAmount,
       JSON.stringify(buyer), JSON.stringify(items), ts, ts,
     );
 
-  return { created: true, skipped: false, einvoiceId: rowId, referenceCode, status: 'draft' };
+  return { created: true, skipped: false, einvoiceId: rowId, referenceCode, status: 'draft', shopId: effectiveShopId };
 }
 
 let lastAutoDraftSyncWatermark = '';
@@ -2701,6 +2842,7 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
   let createdCount = 0;
   let relinkedIssuedCount = 0;
   let skippedNonRevenueCount = 0;
+  let skippedMissingShopCount = 0;
   let skippedExistingCount = 0;
   let skippedNoBankTxCount = 0;
 
@@ -2718,6 +2860,7 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
     if (res.created) createdCount += 1;
     else if (res.relinked) relinkedIssuedCount += 1;
     else if (res.reason === 'non_revenue') skippedNonRevenueCount += 1;
+    else if (res.reason === 'missing_revenue_source') skippedMissingShopCount += 1;
     else skippedExistingCount += 1;
   }
 
@@ -2726,6 +2869,7 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
     createdCount,
     relinkedIssuedCount,
     skippedNonRevenueCount,
+    skippedMissingShopCount,
     skippedExistingCount,
     skippedNoBankTxCount,
   };
@@ -2893,6 +3037,10 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
     }
 
     // Tự động tạo bản nháp Hóa đơn điện tử (Chờ phát hành) cho phiếu Thu doanh thu đã đi qua luồng Ngân hàng -> Sổ Thu chi
+    let draftEInvoiceCreated = false;
+    let draftEInvoiceId = '';
+    let draftEInvoiceReference = '';
+    let draftSkippedReason = skipDraftForThisItem ? 'explicit_skip' : '';
     if (v.txType === 'Thu' && bankRow.transfer_type === 'in' && !skipDraftForThisItem) {
       try {
         const draftRes = await ensureDraftEInvoiceFromBankCashVoucher(
@@ -2916,31 +3064,37 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
           { policy: options.policy },
         );
         if (draftRes.created) {
-          return {
-            ok: true,
-            skipped: false,
-            id,
-            code,
-            txType: v.txType,
-            amount: v.amount,
-            date: v.date,
-            category: v.category,
-            recipientOrPayer: v.recipientOrPayer,
-            sourceAccountId,
-            accountName,
-            shopId: resolvedShopId,
-            status: v.status,
-            debitAccount: v.debitAccount,
-            creditAccount: v.creditAccount,
-            draftEInvoiceCreated: true,
-            draftEInvoiceId: draftRes.einvoiceId,
-            draftEInvoiceReference: draftRes.referenceCode,
-          };
+          draftEInvoiceCreated = true;
+          draftEInvoiceId = draftRes.einvoiceId;
+          draftEInvoiceReference = draftRes.referenceCode;
+        } else if (draftRes.reason) {
+          draftSkippedReason = String(draftRes.reason);
         }
       } catch (draftErr) {
+        draftSkippedReason = 'error';
         console.warn('Auto-create draft einvoice from bank cash tx skipped:', draftErr instanceof Error ? draftErr.message : String(draftErr));
       }
     }
+    return {
+      ok: true,
+      skipped: false,
+      id,
+      code,
+      txType: v.txType,
+      amount: v.amount,
+      date: v.date,
+      category: v.category,
+      recipientOrPayer: v.recipientOrPayer,
+      sourceAccountId,
+      accountName,
+      shopId: resolvedShopId,
+      status: v.status,
+      debitAccount: v.debitAccount,
+      creditAccount: v.creditAccount,
+      draftEInvoiceCreated,
+      ...(draftEInvoiceId ? { draftEInvoiceId, draftEInvoiceReference } : {}),
+      ...(draftSkippedReason ? { draftSkippedReason } : {}),
+    };
   }
 
   return {
@@ -2960,6 +3114,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
     debitAccount: v.debitAccount,
     creditAccount: v.creditAccount,
     draftEInvoiceCreated: false,
+    draftSkippedReason: v.status !== 'Đã hoàn thành' ? 'not_completed' : '',
   };
 }
 
@@ -3378,13 +3533,17 @@ async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, s
   const invoiceTotal = subtotal + vatAmount;
 
   const ts = nowIso();
+  const resolvedEventShopId = String(linkedShop?.id || eventRow.shop_id || '').trim();
+  const resolvedEventCompanyId = String(linkedShop?.company_id || eventRow.company_id || '').trim();
   if (existing) {
     if (['draft', 'queued', 'failed', 'voided_draft'].includes(existing.status)) {
       const nextStatus = existing.status === 'voided_draft' && invoiceTotal > 0 ? 'draft' : existing.status;
       await db.prepare(`UPDATE tax_hub_einvoices
-        SET buyer_json = ?, items_json = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?, status = ?, updated_at = ?
+        SET shop_id = CASE WHEN (shop_id IS NULL OR shop_id = '') AND ? <> '' THEN ? ELSE shop_id END,
+            company_id = CASE WHEN (company_id IS NULL OR company_id = '') AND ? <> '' THEN ? ELSE company_id END,
+            buyer_json = ?, items_json = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?, status = ?, updated_at = ?
         WHERE id = ?`)
-        .run(JSON.stringify(buyer), JSON.stringify(items), subtotal, vatRate, vatAmount, invoiceTotal, nextStatus, ts, existing.id);
+        .run(resolvedEventShopId, resolvedEventShopId, resolvedEventCompanyId, resolvedEventCompanyId, JSON.stringify(buyer), JSON.stringify(items), subtotal, vatRate, vatAmount, invoiceTotal, nextStatus, ts, existing.id);
     }
     return await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(existing.id);
   }
@@ -3396,14 +3555,14 @@ async function createOrUpdateEInvoiceForEvent(eventRow, buyerOverride, policy, s
   const issuedDate = String(eventRow.occurred_at || ts).replace('T', ' ').slice(0, 19);
 
   await db.prepare(`INSERT INTO tax_hub_einvoices (
-    id, event_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+    id, event_id, company_id, shop_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
     template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
     subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
     tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
     provider_response_json, created_at, updated_at
-  ) VALUES (?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
     .run(
-      id, eventRow.id, eventRow.app_code, eventRow.external_id, referenceCode,
+      id, eventRow.id, resolvedEventCompanyId, resolvedEventShopId, eventRow.app_code, eventRow.external_id, referenceCode,
       'production',
       sepayCfg.einvoiceProviderAccountId || '',
       sepayCfg.einvoiceTemplateCode || policy.eInvoicePolicy.defaultTemplateCode || '1',
@@ -6705,16 +6864,18 @@ export async function handleTaxHubRequest({
         : null;
 
       const draftEInvoiceCreatedCount = results.filter((r) => r.draftEInvoiceCreated).length;
+      const draftSkippedMissingShopCount = results.filter((r) => r.draftSkippedReason === 'missing_revenue_source').length;
       await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash_batch', 'finance_cash_transactions', selectedBank?.id || 'batch', {
         bankAccountId: selectedBank?.id || '',
         requestedCount: customItems.length,
         postedCount,
         skippedCount,
         draftEInvoiceCreatedCount,
+        draftSkippedMissingShopCount,
         einvoiceLedgerSync,
         regime: accountingCtx.regime,
       });
-      sendJson(response, 200, { postedCount, skippedCount, draftEInvoiceCreatedCount, results, gatewaySync, einvoiceLedgerSync });
+      sendJson(response, 200, { postedCount, skippedCount, draftEInvoiceCreatedCount, draftSkippedMissingShopCount, results, gatewaySync, einvoiceLedgerSync });
       return true;
     }
 
@@ -6787,15 +6948,17 @@ export async function handleTaxHubRequest({
       : null;
 
     const draftEInvoiceCreatedCount = results.filter((r) => r.draftEInvoiceCreated).length;
+    const draftSkippedMissingShopCount = results.filter((r) => r.draftSkippedReason === 'missing_revenue_source').length;
     await recordAuditEvent(actor.id, 'tax_hub.bank_tx.post_to_cash', 'finance_cash_transactions', selectedBank?.id || accountNumber || 'batch', {
       bankAccountId: selectedBank?.id || '',
       postedCount,
       skippedCount,
       draftEInvoiceCreatedCount,
+      draftSkippedMissingShopCount,
       einvoiceLedgerSync,
       autoPostCashTransactions: body.autoPostCashTransactions,
     });
-    sendJson(response, 200, { postedCount, skippedCount, draftEInvoiceCreatedCount, einvoiceLedgerSync, results, gatewaySync });
+    sendJson(response, 200, { postedCount, skippedCount, draftEInvoiceCreatedCount, draftSkippedMissingShopCount, einvoiceLedgerSync, results, gatewaySync });
     return true;
   }
 
@@ -7915,9 +8078,15 @@ export async function handleTaxHubRequest({
       const replacedByIds = replacedChildrenByParentId.get(inv.id) || [];
 
       const rawThRow = thById.get(inv.id);
+      const effectiveShopId = String(inv.shopId || rawThRow?.shop_id || linkInfo.shopId || '').trim();
+      const effectiveShopObj = effectiveShopId ? (bankCashCtx.shopById?.get(effectiveShopId) || null) : null;
       return {
-        companyId: String(inv.companyId || rawThRow?.company_id || ''),
-        shopId: String(inv.shopId || rawThRow?.shop_id || ''),
+        companyId: String(inv.companyId || rawThRow?.company_id || effectiveShopObj?.company_id || ''),
+        shopId: effectiveShopId,
+        shopCode: linkInfo.shopCode || effectiveShopObj?.code || '',
+        shopName: linkInfo.shopName || effectiveShopObj?.name || '',
+        hasShopSource: Boolean(linkInfo.shopActive || (effectiveShopObj && effectiveShopObj.status === 'active')),
+        hasValidSourceDoc: Boolean(linkInfo.hasValidSourceDoc),
         direction: 'output',
         legalStatus,
         providerSyncStatus,
@@ -7937,6 +8106,9 @@ export async function handleTaxHubRequest({
           cashTransactionId: linkInfo.cashTransactionId,
           cashTransactionCode: linkInfo.cashTransactionCode,
           cashTransactionStatus: linkInfo.cashTransactionStatus,
+          salesDocId: linkInfo.salesDocId || srcDoc?.id || '',
+          salesDocCode: linkInfo.salesDocCode || srcDoc?.code || '',
+          salesDocAmount: linkInfo.salesDocAmount || (srcDoc ? Number(srcDoc.amount || 0) : 0),
           bankAccountId: linkInfo.bankAccountId,
           bankAccountName: linkInfo.bankAccountName,
           bankTransactionDate: linkInfo.bankTransactionDate,
@@ -8047,7 +8219,10 @@ export async function handleTaxHubRequest({
         const vatAmount = Math.round(Number(p.vatAmount || 0));
         const totalAmount = Math.round(Number(p.finalAmount ?? (subtotalAmount + vatAmount)));
         const internalLink = resolveInvoiceBankAndCashLink({
-          referenceCode: invNum || key,
+          id: key,
+          shopId: p.shopId || srcDoc?.shop_id || '',
+          sourceDocumentId: p.sourceDocumentId || srcDoc?.id || '',
+          referenceCode: p.sourceDocumentCode || invNum || key,
           externalId: invNum || key,
           invoiceNumber: invNum,
           bankTxId: p.bankTxId || '',
@@ -8112,6 +8287,12 @@ export async function handleTaxHubRequest({
           taxHubId: '',
           internalKey: key,
           eventId: '',
+          companyId: '',
+          shopId: String(p.shopId || internalLink.shopId || srcDoc?.shop_id || ''),
+          shopCode: String(p.shopCode || internalLink.shopCode || ''),
+          shopName: String(p.shopName || internalLink.shopName || ''),
+          hasShopSource: Boolean(internalLink.shopActive),
+          hasValidSourceDoc: Boolean(internalLink.hasValidSourceDoc),
           appCode: 'ERP',
           externalId: invNum || key,
           referenceCode: invNum || key,
@@ -8164,6 +8345,9 @@ export async function handleTaxHubRequest({
             cashTransactionId: internalLink.cashTransactionId,
             cashTransactionCode: internalLink.cashTransactionCode,
             cashTransactionStatus: internalLink.cashTransactionStatus,
+            salesDocId: internalLink.salesDocId || srcDoc?.id || '',
+            salesDocCode: internalLink.salesDocCode || srcDoc?.code || '',
+            salesDocAmount: internalLink.salesDocAmount || (srcDoc ? Number(srcDoc.amount || 0) : 0),
             bankAccountId: internalLink.bankAccountId,
             bankAccountName: internalLink.bankAccountName,
             bankTransactionDate: internalLink.bankTransactionDate,
@@ -8171,7 +8355,7 @@ export async function handleTaxHubRequest({
             paymentCode: internalLink.paymentCode,
             crmCustomerId: crm?.id || p.buyerCustomerKey || '',
             crmCustomerCode: crm?.code || '',
-            sourceDocumentId: srcDoc?.id || '',
+            sourceDocumentId: srcDoc?.id || p.sourceDocumentId || '',
             parentEinvoiceId: p.parentInvoiceKey || '',
             adjustmentType: p.adjustmentType || '',
             documentLinksCount: feTargetLinks.length,
@@ -8296,7 +8480,11 @@ export async function handleTaxHubRequest({
       if (postingStatusParam && postingStatusParam !== 'all' && item.postingStatus !== postingStatusParam) return false;
       if (appCodeParam && appCodeParam !== 'all' && String(item.appCode || '').toLowerCase() !== appCodeParam.toLowerCase()) return false;
       if (companyIdParam && String(item.companyId || '') !== companyIdParam) return false;
-      if (shopIdParam && String(item.shopId || '') !== shopIdParam) return false;
+      if (shopIdParam === '__none__') {
+        if (String(item.shopId || '').trim()) return false;
+      } else if (shopIdParam && String(item.shopId || '') !== shopIdParam) {
+        return false;
+      }
       if (directionParam && directionParam !== 'all' && String(item.direction || 'output').toLowerCase() !== directionParam) return false;
       const d = String(item.issuedDate || item.createdAt || '').slice(0, 10);
       if (fromParam && d && d < fromParam) return false;
@@ -8309,6 +8497,10 @@ export async function handleTaxHubRequest({
           item.cqtCode,
           item.invoiceSeries,
           item.appCode,
+          item.shopCode,
+          item.shopName,
+          item.links?.salesDocCode,
+          item.links?.cashTransactionCode,
           item.buyer?.name,
           item.buyer?.taxCode,
         ].join(' ').toLowerCase();
@@ -8367,6 +8559,8 @@ export async function handleTaxHubRequest({
     const activeShopSources = await db.prepare("SELECT id, default_item_name FROM shop_sources WHERE status = 'active'").all().catch(() => []);
     const revenueSourcesCount = activeShopSources.length;
     const revenueSourcesMissingItemCount = activeShopSources.filter((s) => !String(s.default_item_name || '').trim()).length;
+    const missingShopSourceCount = canonicalList.filter((item) => isActiveRow(item) && !item.hasShopSource).length;
+    const missingSourceDocCount = canonicalList.filter((item) => ['draft', 'failed'].includes(item.status) && isActiveRow(item) && !item.hasValidSourceDoc).length;
 
     sendJson(response, 200, {
       data: pagedData,
@@ -8385,6 +8579,8 @@ export async function handleTaxHubRequest({
         intermediaryBuyerDraftCount,
         intermediaryBuyerIssuedCount,
         nonDefaultBuyerCount,
+        missingShopSourceCount,
+        missingSourceDocCount,
         sepayDefaultIsGeneric: Boolean(sepayCfg?.einvoiceDefaultItemName && isGenericEInvoiceItemName(sepayCfg.einvoiceDefaultItemName)),
         sepayDefaultItemName: sepayCfg?.einvoiceDefaultItemName || '',
         revenueSourcesCount,
@@ -8439,31 +8635,112 @@ export async function handleTaxHubRequest({
     return { providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, allowedTemplates };
   }
 
-  async function checkInvoiceReadyForIssue(row, { requireBankAndCash = true, linkCtx = null } = {}) {
+  async function checkInvoiceReadyForIssue(row, { requireBankAndCash = true, linkCtx = null, policy: checkPolicy = null } = {}) {
     if (!requireBankAndCash) return { ok: true };
     const ctx = linkCtx || await buildInvoiceBankCashContext();
     let evRow = null;
     if (row.event_id) {
-      evRow = await db.prepare('SELECT id, bank_tx_id FROM tax_hub_events WHERE id = ?').get(row.event_id);
+      evRow = await db.prepare('SELECT id, bank_tx_id, shop_id FROM tax_hub_events WHERE id = ?').get(row.event_id);
     }
     const link = resolveInvoiceBankAndCashLink(row, evRow, ctx);
-    if (!link.bankTxId) {
+    if (!link.hasValidSourceDoc) {
+      if (link.bankTxId && !link.cashTx) {
+        return {
+          ok: false,
+          status: 422,
+          code: 'MISSING_CASH_SYNC',
+          error: 'Giao dịch ngân hàng chưa được đồng bộ sang Sổ Thu chi (trạng thái Đã hoàn thành). Hãy đồng bộ Thu chi trước khi xuất hóa đơn.',
+          link,
+        };
+      }
+      if (link.cashTx && link.cashTx.status === 'Chờ duyệt') {
+        return {
+          ok: false,
+          status: 422,
+          code: 'CASH_PENDING_APPROVAL',
+          error: 'Phiếu thu liên kết đang ở trạng thái Chờ duyệt. Hãy hoàn thành phiếu thu trước khi xuất hóa đơn.',
+          link,
+        };
+      }
       return {
         ok: false,
         status: 422,
-        error: 'Hóa đơn mới phải được liên kết với giao dịch ngân hàng và đồng bộ phiếu thu chi trước khi phát hành.',
+        code: 'MISSING_SOURCE_DOCUMENT',
+        error: 'Hóa đơn mới chỉ được phát hành khi đã liên kết với Sao kê ngân hàng đã ghi sổ Thu chi hoặc Chứng từ bán hàng hợp lệ.',
+        link,
       };
     }
-    if (!link.cashTx || link.cashTx.status !== 'Đã hoàn thành') {
+    if (!link.shopId) {
       return {
         ok: false,
         status: 422,
-        error: 'Giao dịch ngân hàng chưa được đồng bộ sang Sổ Thu chi (trạng thái Đã hoàn thành). Hãy đồng bộ Thu chi trước khi xuất hóa đơn.',
+        code: 'MISSING_REVENUE_SOURCE',
+        error: 'Chưa có Nguồn thu. Chỉ có thể xuất hóa đơn khi sao kê ngân hàng, phiếu thu hoặc chứng từ bán hàng đã chọn Nguồn thu.',
+        link,
       };
     }
-    if (link.bankTxId !== row.bank_tx_id || link.cashTransactionId !== row.cash_transaction_id) {
-      await db.prepare('UPDATE tax_hub_einvoices SET bank_tx_id = ?, cash_transaction_id = ?, updated_at = ? WHERE id = ?')
-        .run(link.bankTxId, link.cashTransactionId, nowIso(), row.id);
+    if (!link.shopActive) {
+      return {
+        ok: false,
+        status: 422,
+        code: 'INACTIVE_REVENUE_SOURCE',
+        error: `Nguồn thu "${link.shopName || link.shopId}" không tồn tại hoặc đã ngừng hoạt động.`,
+        link,
+      };
+    }
+    const items = safeJsonParse(row.items_json, []);
+    const firstItemName = Array.isArray(items) && items[0]
+      ? String(items[0].item_name || items[0].name || '').trim()
+      : '';
+    if (!Array.isArray(items) || items.length === 0 || !firstItemName) {
+      return {
+        ok: false,
+        status: 422,
+        code: 'MISSING_ITEM_NAME',
+        error: 'Hóa đơn chưa có Tên hàng hóa, dịch vụ. Vui lòng thiết lập sản phẩm ở Nguồn thu hoặc cập nhật bản nháp trước khi xuất.',
+        link,
+      };
+    }
+    const totalAmt = Math.round(Number(row.total_amount || 0));
+    if (totalAmt <= 0) {
+      return {
+        ok: false,
+        status: 422,
+        code: 'INVALID_AMOUNT',
+        error: 'Tổng thanh toán hóa đơn phải lớn hơn 0 đ.',
+        link,
+      };
+    }
+    if (link.salesDoc && Number(link.salesDoc.amount || 0) > 0 && Math.abs(totalAmt - Math.round(Number(link.salesDoc.amount))) > 1) {
+      return {
+        ok: false,
+        status: 422,
+        code: 'AMOUNT_MISMATCH_SALES_DOC',
+        error: `Tổng tiền hóa đơn (${totalAmt.toLocaleString('vi-VN')} đ) không khớp Chứng từ bán hàng ${link.salesDoc.code} (${Math.round(Number(link.salesDoc.amount)).toLocaleString('vi-VN')} đ).`,
+        link,
+      };
+    }
+    const activePol = checkPolicy || policy;
+    if (activePol) {
+      const checkDate = String(row.issued_date || todayVietnamIso()).slice(0, 10);
+      const allowedRates = resolveAllowedVatRates(checkDate >= todayVietnamIso() ? checkDate : todayVietnamIso(), activePol);
+      const vatNum = Number(row.vat_rate ?? 0);
+      if (!allowedRates.includes(vatNum)) {
+        return {
+          ok: false,
+          status: 422,
+          code: 'INVALID_VAT_RATE',
+          error: `Thuế suất GTGT ${vatNum}% không hợp lệ theo chính sách thuế hiệu hành tại ngày lập hóa đơn.`,
+          link,
+        };
+      }
+    }
+    const nextBankTxId = link.bankTxId || row.bank_tx_id || '';
+    const nextCashTxId = link.cashTransactionId || row.cash_transaction_id || '';
+    const nextShopId = link.shopId || row.shop_id || '';
+    if (nextBankTxId !== (row.bank_tx_id || '') || nextCashTxId !== (row.cash_transaction_id || '') || nextShopId !== (row.shop_id || '')) {
+      await db.prepare('UPDATE tax_hub_einvoices SET bank_tx_id = ?, cash_transaction_id = ?, shop_id = ?, updated_at = ? WHERE id = ?')
+        .run(nextBankTxId, nextCashTxId, nextShopId, nowIso(), row.id);
     }
     return { ok: true, link };
   }
@@ -8473,9 +8750,9 @@ export async function handleTaxHubRequest({
       return { ok: false, status: 409, error: 'Hóa đơn đã được phát hành hoặc đang xử lý, không phát hành trùng.' };
     }
     if (!isDraft && !skipCashGate) {
-      const gate = await checkInvoiceReadyForIssue(row, { requireBankAndCash: true, linkCtx });
+      const gate = await checkInvoiceReadyForIssue(row, { requireBankAndCash: true, linkCtx, policy });
       if (!gate.ok) {
-        return { ok: false, status: gate.status || 422, error: gate.error };
+        return { ok: false, status: gate.status || 422, error: gate.error, code: gate.code };
       }
     }
     const rawBuyer = safeJsonParse(row.buyer_json, {});
@@ -8892,9 +9169,14 @@ export async function handleTaxHubRequest({
     return true;
   }
 
-  async function runPreIssueComplianceScan({ ids = [], appCode = '', limit = 50, rowsOverride = null } = {}) {
+  async function runPreIssueComplianceScan({ ids = [], appCode = '', limit = 50, rowsOverride = null, linkCtx = null } = {}) {
     const cfg = await getSePayConfigInternal();
-    const historicalBaseline = await getHistoricalIssuedBaseline(policy, cfg);
+    const [historicalBaseline, ctx, eventRows] = await Promise.all([
+      getHistoricalIssuedBaseline(policy, cfg),
+      linkCtx ? Promise.resolve(linkCtx) : buildInvoiceBankCashContext(),
+      db.prepare('SELECT id, bank_tx_id, shop_id FROM tax_hub_events').all().catch(() => []),
+    ]);
+    const eventById = new Map((eventRows || []).map((e) => [e.id, e]));
     let rows = rowsOverride;
     if (!rows) {
       if (ids.length > 0) {
@@ -8914,11 +9196,60 @@ export async function handleTaxHubRequest({
     let vatMismatchCount = 0;
     let intermediaryBuyerCount = 0;
     let nonDefaultBuyerCount = 0;
+    let missingShopSourceCount = 0;
+    let missingSourceDocCount = 0;
+    let emptyItemNameCount = 0;
+    let amountMismatchCount = 0;
+    let blockingCount = 0;
     const summaryWarningsMap = new Map();
+    const blockingReasonsMap = new Map();
 
     for (const r of rows) {
+      const evRow = r.event_id ? (eventById.get(r.event_id) || null) : null;
+      const link = resolveInvoiceBankAndCashLink(r, evRow, ctx);
       const check = inspectEInvoiceComplianceWarnings(r, { historicalBaseline });
       const buyer = safeJsonParse(r.buyer_json, {});
+      const itemsArr = safeJsonParse(r.items_json, []);
+      const rawFirstItemName = Array.isArray(itemsArr) && itemsArr[0]
+        ? String(itemsArr[0].item_name || itemsArr[0].name || '').trim()
+        : '';
+      const totalAmt = Math.round(Number(r.total_amount || 0));
+      const rowBlockingReasons = [];
+
+      if (!link.hasValidSourceDoc) {
+        missingSourceDocCount += 1;
+        const msg = link.bankTxId && !link.cashTx
+          ? 'Giao dịch ngân hàng chưa ghi sổ Thu chi (Đã hoàn thành).'
+          : link.cashTx?.status === 'Chờ duyệt'
+            ? 'Phiếu thu liên kết đang Chờ duyệt.'
+            : 'Chưa gắn Sao kê NH -> Thu chi hoặc Chứng từ bán hàng hợp lệ.';
+        rowBlockingReasons.push(msg);
+        blockingReasonsMap.set('MISSING_SOURCE_DOCUMENT', msg);
+      }
+      if (!link.shopId || !link.shopActive) {
+        missingShopSourceCount += 1;
+        const msg = !link.shopId
+          ? 'Chưa chọn Nguồn thu (bắt buộc có Nguồn thu mới được xuất hóa đơn).'
+          : `Nguồn thu "${link.shopName || link.shopId}" đã ngừng hoạt động hoặc không tồn tại.`;
+        rowBlockingReasons.push(msg);
+        blockingReasonsMap.set('MISSING_REVENUE_SOURCE', msg);
+      }
+      if (!rawFirstItemName) {
+        emptyItemNameCount += 1;
+        const msg = 'Chưa có Tên hàng hóa, dịch vụ trên hóa đơn.';
+        rowBlockingReasons.push(msg);
+        blockingReasonsMap.set('MISSING_ITEM_NAME', msg);
+      }
+      if (link.salesDoc && Number(link.salesDoc.amount || 0) > 0 && Math.abs(totalAmt - Math.round(Number(link.salesDoc.amount))) > 1) {
+        amountMismatchCount += 1;
+        const msg = `Tổng tiền hóa đơn (${totalAmt.toLocaleString('vi-VN')} đ) lệch Chứng từ bán hàng ${link.salesDoc.code} (${Math.round(Number(link.salesDoc.amount)).toLocaleString('vi-VN')} đ).`;
+        rowBlockingReasons.push(msg);
+        blockingReasonsMap.set('AMOUNT_MISMATCH_SALES_DOC', msg);
+      }
+      if (rowBlockingReasons.length > 0) {
+        blockingCount += 1;
+      }
+
       if (check.hasGenericItemName) genericItemCount += 1;
       if (check.hasIntermediaryBuyer) intermediaryBuyerCount += 1;
       if (check.hasNonDefaultBuyerName) nonDefaultBuyerCount += 1;
@@ -8938,12 +9269,27 @@ export async function handleTaxHubRequest({
       };
       existingItem.count += 1;
       itemCounts.set(itemKey, existingItem);
+      const sourceTypeLabel = link.hasBankAndCash && link.hasValidSalesDoc
+        ? `Sao kê NH (${link.cashTransactionCode}) + Đơn ${link.salesDocCode}`
+        : link.hasBankAndCash
+          ? `Sao kê NH -> Thu chi (${link.cashTransactionCode})`
+          : link.hasValidSalesDoc
+            ? `Chứng từ bán hàng (${link.salesDocCode})`
+            : link.bankTxId
+              ? 'Có sao kê, chưa Thu chi'
+              : 'Chưa có chứng từ nguồn';
       candidateDetails.push({
         id: r.id,
         referenceCode: r.reference_code,
         issuedDate: r.issued_date,
-        totalAmount: Number(r.total_amount || 0),
+        totalAmount: totalAmt,
         buyerName: String(buyer?.name || DEFAULT_CONSUMER_BUYER_NAME),
+        shopId: link.shopId,
+        shopName: link.shopName || '',
+        hasShopSource: link.shopActive,
+        hasValidSourceDoc: link.hasValidSourceDoc,
+        sourceTypeLabel,
+        blockingReason: rowBlockingReasons.join(' '),
         hasIntermediaryBuyer: check.hasIntermediaryBuyer,
         intermediaryProvider: check.intermediaryProvider,
         hasNonDefaultBuyerName: check.hasNonDefaultBuyerName,
@@ -8958,16 +9304,23 @@ export async function handleTaxHubRequest({
 
     return {
       totalCandidates: rows.length,
+      canIssue: blockingCount === 0,
+      blockingCount,
+      missingShopSourceCount,
+      missingSourceDocCount,
+      emptyItemNameCount,
+      amountMismatchCount,
+      blockingReasons: [...blockingReasonsMap.values()],
       genericItemCount,
       vatMismatchCount,
       intermediaryBuyerCount,
       nonDefaultBuyerCount,
-      requiresConfirmation: genericItemCount > 0 || vatMismatchCount > 0 || intermediaryBuyerCount > 0 || nonDefaultBuyerCount > 0,
+      requiresConfirmation: blockingCount > 0 || genericItemCount > 0 || vatMismatchCount > 0 || intermediaryBuyerCount > 0 || nonDefaultBuyerCount > 0,
       dominantSpecificItem: historicalBaseline.dominantSpecificItem,
       suggestions: historicalBaseline.suggestions,
       vatDistribution: [...vatCounts.entries()].map(([vatRate, count]) => ({ vatRate, count })).sort((a, b) => b.count - a.count),
       itemDistribution: [...itemCounts.values()].sort((a, b) => b.count - a.count),
-      warnings: [...summaryWarningsMap.values()],
+      warnings: [...blockingReasonsMap.values(), ...summaryWarningsMap.values()],
       sampleCandidates: candidateDetails.slice(0, 20),
     };
   }
@@ -9009,10 +9362,28 @@ export async function handleTaxHubRequest({
       if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
       rows = await db.prepare(`SELECT * FROM tax_hub_einvoices WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`).all(...params, limit);
     }
+    const linkCtx = await buildInvoiceBankCashContext();
     const issuableRows = rows.filter((r) => ['draft', 'failed'].includes(r.status));
-    if (!body.confirmWarnings && issuableRows.length > 0) {
-      const scan = await runPreIssueComplianceScan({ rowsOverride: issuableRows });
-      if (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0) {
+    if (issuableRows.length > 0) {
+      const scan = await runPreIssueComplianceScan({ rowsOverride: issuableRows, linkCtx });
+      if (scan.blockingCount > 0) {
+        const blockCode = scan.missingShopSourceCount > 0
+          ? 'MISSING_REVENUE_SOURCE'
+          : scan.missingSourceDocCount > 0
+            ? 'MISSING_SOURCE_DOCUMENT'
+            : scan.emptyItemNameCount > 0
+              ? 'MISSING_ITEM_NAME'
+              : 'AMOUNT_MISMATCH_SALES_DOC';
+        sendJson(response, 422, {
+          cannotBypass: true,
+          requiresConfirmation: false,
+          warningCode: blockCode,
+          message: scan.blockingReasons[0] || `Có ${scan.blockingCount}/${issuableRows.length} hóa đơn chưa đủ điều kiện Nguồn thu hoặc chứng từ nguồn để xuất hóa đơn.`,
+          preIssueCheck: scan,
+        });
+        return true;
+      }
+      if (!body.confirmWarnings && (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0)) {
         const warningCode = scan.intermediaryBuyerCount > 0
           ? 'INTERMEDIARY_BUYER_NAME'
           : scan.genericItemCount > 0
@@ -9057,6 +9428,7 @@ export async function handleTaxHubRequest({
           cfg,
           isDraft: false,
           ts,
+          linkCtx,
         });
         if (res.ok) {
           issuedCount += 1;
@@ -9659,6 +10031,13 @@ export async function handleTaxHubRequest({
       const isAlreadyIssued = Boolean(linkedInv && ['issued', 'processing', 'adjusted', 'replaced'].includes(linkedStatus));
       if (onlyUninvoiced && isAlreadyIssued) continue;
 
+      const resolvedCandShopId = String(tx.shop_id || cashTx?.shop_id || linkedInv?.shop_id || matchedBank?.defaultShopId || '').trim();
+      const shopObj = resolvedCandShopId ? (ctx.shopById?.get(resolvedCandShopId) || null) : null;
+      const shopProd = resolvedCandShopId ? (ctx.defaultProductByShopId?.get(resolvedCandShopId) || null) : null;
+      const shopIdFilterParam = String(url.searchParams.get('shopId') || '').trim();
+      if (shopIdFilterParam === '__none__' && resolvedCandShopId) continue;
+      if (shopIdFilterParam && shopIdFilterParam !== '__none__' && resolvedCandShopId !== shopIdFilterParam) continue;
+
       const extras = extractBankTxExtras(tx);
       const hay = [
         tx.payment_code,
@@ -9668,6 +10047,8 @@ export async function handleTaxHubRequest({
         cashTx?.code,
         matchedBank?.bankName,
         matchedBank?.accountNumber,
+        shopObj?.code,
+        shopObj?.name,
       ].join(' ').toLowerCase();
       if (search && !hay.includes(search)) continue;
 
@@ -9683,6 +10064,17 @@ export async function handleTaxHubRequest({
         referenceCode: tx.reference_code || '',
         content: tx.content || '',
         counterpartyName: extras.counterpartyName || '',
+        shopId: resolvedCandShopId,
+        shopCode: shopObj?.code || '',
+        shopName: shopObj?.name || '',
+        hasShopSource: Boolean(shopObj && shopObj.status === 'active'),
+        shopDefaultItemName: String(shopProd?.name || shopObj?.default_item_name || '').trim(),
+        shopDefaultItemCode: String(shopProd?.code || shopObj?.default_item_code || '').trim(),
+        shopDefaultUnit: String(shopProd?.unit || shopObj?.default_unit || 'Lần').trim(),
+        shopDefaultVatRate: Number.isFinite(Number(shopProd?.vat_rate ?? shopObj?.default_vat_rate))
+          ? Number(shopProd?.vat_rate ?? shopObj?.default_vat_rate)
+          : 10,
+        shopDefaultBuyerName: String(shopObj?.default_buyer_name || DEFAULT_CONSUMER_BUYER_NAME).trim(),
         cashSynced,
         cashTransactionId: cashTx?.id || '',
         cashTransactionCode: cashTx?.code || '',
@@ -9703,6 +10095,20 @@ export async function handleTaxHubRequest({
     const safePage = Math.min(page, totalPages);
     const offset = (safePage - 1) * pageSize;
 
+    const shopSources = Array.from(ctx.activeShopById?.values() || []).map((s) => {
+      const defProd = ctx.defaultProductByShopId?.get(s.id) || null;
+      return {
+        id: s.id,
+        code: s.code,
+        name: s.name,
+        defaultItemName: String(defProd?.name || s.default_item_name || '').trim(),
+        defaultItemCode: String(defProd?.code || s.default_item_code || '').trim(),
+        defaultUnit: String(defProd?.unit || s.default_unit || 'Lần').trim(),
+        defaultVatRate: Number.isFinite(Number(defProd?.vat_rate ?? s.default_vat_rate)) ? Number(defProd?.vat_rate ?? s.default_vat_rate) : 10,
+        defaultBuyerName: String(s.default_buyer_name || DEFAULT_CONSUMER_BUYER_NAME).trim(),
+      };
+    });
+
     sendJson(response, 200, {
       data: candidates.slice(offset, offset + pageSize),
       bankAccounts: ctx.bankAccounts.filter((b) => b.status === 'Đang hoạt động').map((b) => ({
@@ -9712,6 +10118,7 @@ export async function handleTaxHubRequest({
         displayName: b.displayName,
         provider: b.provider,
       })),
+      shopSources,
       pagination: { page: safePage, pageSize, total, totalPages },
     });
     return true;
@@ -9758,29 +10165,56 @@ export async function handleTaxHubRequest({
       return true;
     }
 
-    const existingInv = await db.prepare("SELECT id, reference_code, status FROM tax_hub_einvoices WHERE bank_tx_id = ? AND status NOT IN ('cancelled', 'voided_draft') LIMIT 1").get(bankRow.id);
+    const existingInv = await db.prepare("SELECT id, reference_code, status, shop_id FROM tax_hub_einvoices WHERE bank_tx_id = ? AND status NOT IN ('cancelled', 'voided_draft') LIMIT 1").get(bankRow.id);
     if (existingInv && existingInv.status !== 'draft' && existingInv.status !== 'failed') {
       sendJson(response, 409, { message: `Giao dịch ngân hàng này đã được xuất hóa đơn (${existingInv.reference_code}).` });
       return true;
     }
 
+    const matchedBank = matchDecryptedBankAccount(ctx.bankAccounts, bankRow, '');
+    const effectiveShopId = String(body.shopId || existingInv?.shop_id || cashTx.shop_id || bankRow.shop_id || matchedBank?.defaultShopId || '').trim();
+    const { shop: linkedShop, isActive: shopIsActive, product: shopProduct } = await resolveActiveShopSourceForEInvoice(effectiveShopId, body.productId || '');
+    if (!effectiveShopId || !linkedShop || !shopIsActive) {
+      sendJson(response, 422, {
+        code: 'MISSING_REVENUE_SOURCE',
+        message: 'Giao dịch ngân hàng chưa có Nguồn thu đang hoạt động. Vui lòng gắn Nguồn thu cho sao kê ngân hàng / phiếu thu trước khi lập và xuất hóa đơn.',
+      });
+      return true;
+    }
+
+    const ts = nowIso();
+    if (effectiveShopId !== String(bankRow.shop_id || '').trim() && (body.shopId || !String(bankRow.shop_id || '').trim())) {
+      await db.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, bankRow.id).catch(() => {});
+    }
+    if (effectiveShopId !== String(cashTx.shop_id || '').trim() && (body.shopId || !String(cashTx.shop_id || '').trim())) {
+      await db.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, cashTx.id).catch(() => {});
+    }
+
     const cfg = await getSePayConfigInternal();
     const bankAmt = Math.round(Number(bankRow.amount || 0));
+    const defaultItemCode = String(shopProduct?.code || linkedShop.default_item_code || cfg.einvoiceDefaultItemCode || '').trim();
+    const defaultItemName = String(shopProduct?.name || linkedShop.default_item_name || '').trim();
+    const defaultUnit = String(shopProduct?.unit || linkedShop.default_unit || cfg.einvoiceDefaultUnit || 'Lần').trim() || 'Lần';
+    const defaultVat = shopProduct?.vat_rate !== undefined && shopProduct?.vat_rate !== null && Number.isFinite(Number(shopProduct.vat_rate))
+      ? Number(shopProduct.vat_rate)
+      : (linkedShop.default_vat_rate !== undefined && linkedShop.default_vat_rate !== null && Number.isFinite(Number(linkedShop.default_vat_rate))
+        ? Number(linkedShop.default_vat_rate)
+        : (cfg.einvoiceDefaultVatRate !== null && cfg.einvoiceDefaultVatRate !== undefined ? Number(cfg.einvoiceDefaultVatRate) : 10));
     const rawItems = Array.isArray(body.items) && body.items.length > 0
       ? body.items
       : [{
-        item_code: String(body.itemCode || cfg.einvoiceDefaultItemCode || '').trim(),
-        item_name: String(body.itemName || '').trim(),
-        unit: String(body.unit || cfg.einvoiceDefaultUnit || 'Lần').trim(),
+        item_code: String(body.itemCode || defaultItemCode).trim(),
+        item_name: String(body.itemName || defaultItemName).trim(),
+        unit: String(body.unit || defaultUnit).trim(),
         quantity: 1,
-        vat_rate: body.vatRate !== undefined ? Number(body.vatRate) : (cfg.einvoiceDefaultVatRate !== null && cfg.einvoiceDefaultVatRate !== undefined ? Number(cfg.einvoiceDefaultVatRate) : 10),
+        vat_rate: body.vatRate !== undefined && body.vatRate !== null && body.vatRate !== '' ? Number(body.vatRate) : defaultVat,
       }];
 
     let subtotal = 0;
     let vatAmount = 0;
     const normalizedItems = rawItems.map((it, idx) => {
       const qty = Math.max(0.001, Number(it.quantity || 1));
-      const rate = Number(it.vat_rate ?? it.tax_rate ?? it.vatRate ?? body.vatRate ?? 10);
+      const rate = Number(it.vat_rate ?? it.tax_rate ?? it.vatRate ?? body.vatRate ?? defaultVat);
       const lineTotal = rawItems.length === 1 && !it.unitPrice && !it.unit_price
         ? bankAmt
         : Math.round(Number(it.total_amount ?? it.finalAmount ?? ((Number(it.unit_price ?? it.unitPrice ?? 0) * qty) * (1 + Math.max(0, rate) / 100))));
@@ -9788,14 +10222,14 @@ export async function handleTaxHubRequest({
       const lineTax = lineTotal - lineSub;
       subtotal += lineSub;
       vatAmount += lineTax;
-      const name = String(it.item_name || it.name || '').trim();
+      const name = String(it.item_name || it.name || defaultItemName || '').trim();
       return {
         line_number: idx + 1,
         line_type: 1,
-        item_code: String(it.item_code || it.sku || `DV${idx + 1}`),
+        item_code: String(it.item_code || it.sku || defaultItemCode || `DV${idx + 1}`),
         item_name: name,
         name,
-        unit: String(it.unit || 'Lần'),
+        unit: String(it.unit || defaultUnit || 'Lần'),
         quantity: qty,
         unit_price: Math.round(lineSub / qty),
         amount: lineSub,
@@ -9804,10 +10238,26 @@ export async function handleTaxHubRequest({
         total_amount: lineTotal,
       };
     });
+    if (!normalizedItems.length || !normalizedItems[0].item_name) {
+      sendJson(response, 422, { message: `Nguồn thu "${linkedShop.name}" chưa có Tên hàng hóa, dịch vụ mặc định và bạn chưa nhập tên hàng hóa cho hóa đơn.` });
+      return true;
+    }
     const totalAmount = subtotal + vatAmount;
-    const vatRate = normalizedItems.length > 0 ? Number(normalizedItems[0].tax_rate || 0) : 10;
+    const vatRate = normalizedItems.length > 0 ? Number(normalizedItems[0].tax_rate || 0) : defaultVat;
 
-    const rawBuyer = body.buyer && typeof body.buyer === 'object' ? body.buyer : {};
+    const rawBuyer = body.buyer && typeof body.buyer === 'object' ? { ...body.buyer } : {};
+    if (!String(rawBuyer.name || '').trim()) {
+      rawBuyer.name = String(linkedShop.default_buyer_name || '').trim() || DEFAULT_CONSUMER_BUYER_NAME;
+    }
+    if (!String(rawBuyer.taxCode || '').trim() && linkedShop.default_buyer_tax_code) {
+      rawBuyer.taxCode = String(linkedShop.default_buyer_tax_code).trim();
+    }
+    if (!String(rawBuyer.address || '').trim() && linkedShop.default_buyer_address) {
+      rawBuyer.address = String(linkedShop.default_buyer_address).trim();
+    }
+    if (!String(rawBuyer.email || '').trim() && linkedShop.default_buyer_email) {
+      rawBuyer.email = String(linkedShop.default_buyer_email).trim();
+    }
     if (rawBuyer.name && detectPaymentIntermediaryBuyer(rawBuyer.name).isIntermediary && !body.confirmWarnings) {
       const inter = detectPaymentIntermediaryBuyer(rawBuyer.name);
       sendJson(response, 422, {
@@ -9826,7 +10276,6 @@ export async function handleTaxHubRequest({
       policy,
     });
 
-    const ts = nowIso();
     const issuedDate = String(bankRow.transaction_date || ts).replace('T', ' ').slice(0, 19);
     const tplCode = String(body.templateCode || cfg.einvoiceTemplateCode || '1').trim();
     const series = String(body.invoiceSeries || cfg.einvoiceSeries || 'C26TKN').trim();
@@ -9834,12 +10283,12 @@ export async function handleTaxHubRequest({
     let rowId = existingInv?.id || '';
     if (existingInv) {
       await db.prepare(`UPDATE tax_hub_einvoices SET
-        bank_tx_id = ?, cash_transaction_id = ?, template_code = ?, invoice_series = ?,
+        bank_tx_id = ?, cash_transaction_id = ?, company_id = ?, shop_id = ?, template_code = ?, invoice_series = ?,
         subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?,
         buyer_json = ?, items_json = ?, updated_at = ?
         WHERE id = ?`)
         .run(
-          bankRow.id, cashTx.id, tplCode, series,
+          bankRow.id, cashTx.id, linkedShop.company_id || '', effectiveShopId, tplCode, series,
           subtotal, vatRate, vatAmount, totalAmount,
           JSON.stringify(buyer), JSON.stringify(normalizedItems), ts,
           existingInv.id,
@@ -9847,14 +10296,14 @@ export async function handleTaxHubRequest({
     } else {
       rowId = randomUUID();
       await db.prepare(`INSERT INTO tax_hub_einvoices (
-        id, event_id, bank_tx_id, cash_transaction_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+        id, event_id, bank_tx_id, cash_transaction_id, company_id, shop_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
         template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
         subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
         tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
         provider_response_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, 'erp', ?, ?, 'sepay', 'production', ?, ?, ?, '', '', ?, 'VND', ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
+      ) VALUES (?, ?, ?, ?, ?, ?, 'erp', ?, ?, 'sepay', 'production', ?, ?, ?, '', '', ?, 'VND', ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
         .run(
-          rowId, bankRow.matched_event_id || null, bankRow.id, cashTx.id,
+          rowId, bankRow.matched_event_id || null, bankRow.id, cashTx.id, linkedShop.company_id || '', effectiveShopId,
           externalId, referenceCode, cfg.einvoiceProviderAccountId || '',
           tplCode, series, issuedDate,
           subtotal, vatRate, vatAmount, totalAmount,
@@ -9863,24 +10312,33 @@ export async function handleTaxHubRequest({
     }
 
     let row = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(rowId);
+    const freshCtx = await buildInvoiceBankCashContext();
     if (body.issueNow) {
-      if (!body.confirmWarnings) {
-        const scan = await runPreIssueComplianceScan({ rowsOverride: [row] });
-        if (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0) {
-          const warningCode = scan.intermediaryBuyerCount > 0
-            ? 'INTERMEDIARY_BUYER_NAME'
-            : scan.genericItemCount > 0
-              ? 'GENERIC_ITEM_NAME'
-              : 'NON_DEFAULT_BUYER_NAME';
-          sendJson(response, 422, {
-            requiresConfirmation: true,
-            warningCode,
-            message: scan.warnings[0] || `Cảnh báo: Cần xác nhận tên người mua và tên hàng hóa trước khi phát hành CQT.`,
-            preIssueCheck: scan,
-            invoice: serializeEInvoiceRow(row),
-          });
-          return true;
-        }
+      const scan = await runPreIssueComplianceScan({ rowsOverride: [row], linkCtx: freshCtx });
+      if (scan.blockingCount > 0) {
+        sendJson(response, 422, {
+          cannotBypass: true,
+          requiresConfirmation: false,
+          message: scan.blockingReasons[0] || 'Hóa đơn chưa đủ điều kiện Nguồn thu hoặc chứng từ nguồn.',
+          preIssueCheck: scan,
+          invoice: serializeEInvoiceRow(row),
+        });
+        return true;
+      }
+      if (!body.confirmWarnings && (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0)) {
+        const warningCode = scan.intermediaryBuyerCount > 0
+          ? 'INTERMEDIARY_BUYER_NAME'
+          : scan.genericItemCount > 0
+            ? 'GENERIC_ITEM_NAME'
+            : 'NON_DEFAULT_BUYER_NAME';
+        sendJson(response, 422, {
+          requiresConfirmation: true,
+          warningCode,
+          message: scan.warnings[0] || `Cảnh báo: Cần xác nhận tên người mua và tên hàng hóa trước khi phát hành CQT.`,
+          preIssueCheck: scan,
+          invoice: serializeEInvoiceRow(row),
+        });
+        return true;
       }
       const client = createSePayEInvoiceClient({
         environment: cfg.einvoiceEnvironment,
@@ -9904,21 +10362,333 @@ export async function handleTaxHubRequest({
         cfg,
         isDraft: false,
         ts,
-        linkCtx: ctx,
+        linkCtx: freshCtx,
       });
       if (!issueRes.ok) {
         sendJson(response, issueRes.status || 502, { message: issueRes.error, invoice: serializeEInvoiceRow(row) });
         return true;
       }
       await recordAuditEvent(actor.id, 'tax_hub.einvoice.create_from_bank', 'tax_hub_einvoices', rowId, {
-        bankTxId: bankRow.id, cashTransactionId: cashTx.id, cashCode: cashTx.code, issued: true,
+        bankTxId: bankRow.id, cashTransactionId: cashTx.id, cashCode: cashTx.code, shopId: effectiveShopId, issued: true,
       });
       sendJson(response, 201, { invoice: issueRes.invoice, providerResponse: issueRes.providerResponse });
       return true;
     }
 
     await recordAuditEvent(actor.id, 'tax_hub.einvoice.create_from_bank', 'tax_hub_einvoices', rowId, {
-      bankTxId: bankRow.id, cashTransactionId: cashTx.id, cashCode: cashTx.code, issued: false,
+      bankTxId: bankRow.id, cashTransactionId: cashTx.id, cashCode: cashTx.code, shopId: effectiveShopId, issued: false,
+    });
+    sendJson(response, 201, { invoice: serializeEInvoiceRow(row) });
+    return true;
+  }
+
+  if (method === 'POST' && resource === '/tax-hub/einvoices/create-from-sales-doc') {
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const salesDocId = String(body.salesDocId || body.documentId || '').trim();
+    if (!salesDocId) {
+      sendJson(response, 422, { message: 'Vui lòng chọn Chứng từ bán hàng cần lập hóa đơn.' });
+      return true;
+    }
+    const docRow = await db.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(salesDocId);
+    if (!docRow) {
+      sendJson(response, 404, { message: 'Không tìm thấy Chứng từ bán hàng.' });
+      return true;
+    }
+    if (!['sale', 'invoice'].includes(String(docRow.document_type || ''))) {
+      sendJson(response, 422, { message: 'Chỉ được lập hóa đơn từ Chứng từ bán hàng hoặc Hóa đơn bán ra.' });
+      return true;
+    }
+    if (String(docRow.subtype || '') === 'Báo giá') {
+      sendJson(response, 422, { message: 'Không thể xuất hóa đơn điện tử từ Báo giá. Hãy lập Đơn bán hàng trước.' });
+      return true;
+    }
+    if (String(docRow.status || '') === 'Đã hủy') {
+      sendJson(response, 409, { message: 'Chứng từ bán hàng đã bị hủy, không thể xuất hóa đơn.' });
+      return true;
+    }
+
+    const effectiveShopId = String(body.shopId || docRow.shop_id || '').trim();
+    const { shop: linkedShop, isActive: shopIsActive, product: shopProduct } = await resolveActiveShopSourceForEInvoice(effectiveShopId, body.productId || '');
+    if (!effectiveShopId || !linkedShop || !shopIsActive) {
+      sendJson(response, 422, {
+        code: 'MISSING_REVENUE_SOURCE',
+        message: 'Chứng từ bán hàng chưa có Nguồn thu đang hoạt động. Vui lòng chọn Nguồn thu cho chứng từ bán hàng trước khi lập và xuất hóa đơn.',
+      });
+      return true;
+    }
+
+    const ts = nowIso();
+    if (effectiveShopId !== String(docRow.shop_id || '').trim() && (body.shopId || !String(docRow.shop_id || '').trim())) {
+      await db.prepare('UPDATE finance_documents SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, docRow.id).catch(() => {});
+    }
+
+    const ctx = await buildInvoiceBankCashContext();
+    const existingLinkRow = await db.prepare(
+      "SELECT target_id FROM document_links WHERE status = 'active' AND source_type = 'finance_document' AND source_id = ? AND target_type = 'tax_hub_einvoice' LIMIT 1",
+    ).get(docRow.id).catch(() => null);
+    const refCandidate = `KIYO-SALE-${String(docRow.code || docRow.id.slice(0, 8)).toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28)}`;
+    const existingInv = (existingLinkRow?.target_id
+      ? await db.prepare("SELECT * FROM tax_hub_einvoices WHERE id = ? AND status NOT IN ('cancelled', 'voided_draft') LIMIT 1").get(existingLinkRow.target_id)
+      : null)
+      || await db.prepare("SELECT * FROM tax_hub_einvoices WHERE reference_code = ? AND status NOT IN ('cancelled', 'voided_draft') LIMIT 1").get(refCandidate);
+
+    if (existingInv && !['draft', 'failed'].includes(String(existingInv.status || ''))) {
+      sendJson(response, 409, { message: `Chứng từ bán hàng ${docRow.code} đã được xuất hóa đơn (${existingInv.invoice_number || existingInv.reference_code}).` });
+      return true;
+    }
+
+    const linkedCash = (docRow.code ? ctx.cashByRef.get(String(docRow.code).trim().toLowerCase()) : null)
+      || (docRow.bank_tx_id ? ctx.cashByBankTxId.get(docRow.bank_tx_id) : null)
+      || null;
+    if (linkedCash && linkedCash.status === 'Chờ duyệt') {
+      sendJson(response, 422, { message: `Phiếu thu ${linkedCash.code} gắn với chứng từ bán hàng đang Chờ duyệt. Hãy hoàn thành phiếu thu trước khi lập hóa đơn.` });
+      return true;
+    }
+    const linkedBankTxId = String(docRow.bank_tx_id || (String(linkedCash?.source_document || '').startsWith('bank-tx:') ? String(linkedCash.source_document).slice('bank-tx:'.length) : '') || '').trim();
+    if (linkedCash && effectiveShopId && !String(linkedCash.shop_id || '').trim()) {
+      await db.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, linkedCash.id).catch(() => {});
+    }
+    if (linkedBankTxId && effectiveShopId) {
+      await db.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND (shop_id IS NULL OR shop_id = '')").run(effectiveShopId, ts, linkedBankTxId).catch(() => {});
+    }
+
+    const termsRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(docRow.id).catch(() => null);
+    const termsMeta = termsRow ? safeJsonParse(termsRow.payload_json, {}) : {};
+    const docLines = Array.isArray(termsMeta.lines) && termsMeta.lines.length > 0 ? termsMeta.lines : [];
+
+    const cfg = await getSePayConfigInternal();
+    const docTotal = Math.round(Number(docRow.amount || 0));
+    const docVatAmount = Math.round(Number(docRow.vat_amount || 0));
+    const docSubtotal = Math.max(0, docTotal - docVatAmount);
+    const defaultItemCode = String(shopProduct?.code || linkedShop.default_item_code || cfg.einvoiceDefaultItemCode || 'DV1').trim();
+    const defaultItemName = String(shopProduct?.name || linkedShop.default_item_name || docRow.description || '').trim();
+    const defaultUnit = String(shopProduct?.unit || linkedShop.default_unit || cfg.einvoiceDefaultUnit || 'Lần').trim() || 'Lần';
+    const docVatRate = Number.isFinite(Number(docRow.vat_rate)) && docRow.vat_rate !== null
+      ? Number(docRow.vat_rate)
+      : (shopProduct?.vat_rate !== undefined && shopProduct?.vat_rate !== null ? Number(shopProduct.vat_rate) : Number(linkedShop.default_vat_rate ?? 10));
+    const explicitVat = body.vatRate !== undefined && body.vatRate !== null && body.vatRate !== '' ? Number(body.vatRate) : docVatRate;
+
+    const rawItems = Array.isArray(body.items) && body.items.length > 0
+      ? body.items
+      : docLines.length > 0
+        ? docLines.map((l) => ({
+          item_code: String(l.sku || defaultItemCode).trim(),
+          item_name: String(l.name || defaultItemName).trim(),
+          unit: String(l.unit || defaultUnit).trim(),
+          quantity: Number(l.quantity || 1),
+          amount: Math.round(Number(l.amount || 0)),
+          tax_rate: explicitVat,
+        }))
+        : [{
+          item_code: String(body.itemCode || defaultItemCode).trim(),
+          item_name: String(body.itemName || defaultItemName).trim(),
+          unit: String(body.unit || defaultUnit).trim(),
+          quantity: 1,
+          amount: explicitVat > 0 ? Math.round(docTotal / (1 + explicitVat / 100)) : docTotal,
+          tax_rate: explicitVat,
+          total_amount: docTotal,
+        }];
+
+    let subtotal = 0;
+    let vatAmount = 0;
+    const normalizedItems = rawItems.map((it, idx, arr) => {
+      const qty = Math.max(0.001, Number(it.quantity || 1));
+      const rate = Number(it.vat_rate ?? it.tax_rate ?? it.vatRate ?? explicitVat);
+      let lineTotal = 0;
+      let lineSub = 0;
+      let lineTax = 0;
+      if (arr.length === 1 && docTotal > 0 && !body.items) {
+        lineTotal = docTotal;
+        lineSub = (rate === docVatRate && docSubtotal > 0 && (docSubtotal + docVatAmount === docTotal))
+          ? docSubtotal
+          : (rate > 0 ? Math.round(lineTotal / (1 + rate / 100)) : lineTotal);
+        lineTax = lineTotal - lineSub;
+      } else {
+        lineSub = Math.round(Number(it.amount ?? (Number(it.unit_price ?? it.unitPrice ?? 0) * qty)));
+        lineTax = rate > 0 ? Math.round((lineSub * rate) / 100) : 0;
+        lineTotal = Math.round(Number(it.total_amount ?? it.finalAmount ?? (lineSub + lineTax)));
+        if (lineSub === 0 && lineTotal > 0) {
+          lineSub = rate > 0 ? Math.round(lineTotal / (1 + rate / 100)) : lineTotal;
+          lineTax = lineTotal - lineSub;
+        }
+      }
+      subtotal += lineSub;
+      vatAmount += lineTax;
+      const cleanName = String(it.item_name || it.name || defaultItemName || '').trim();
+      return {
+        line_number: idx + 1,
+        line_type: 1,
+        item_code: String(it.item_code || it.sku || defaultItemCode || `DV${idx + 1}`),
+        item_name: cleanName,
+        name: cleanName,
+        unit: String(it.unit || defaultUnit || 'Lần'),
+        quantity: qty,
+        unit_price: Math.round(lineSub / qty),
+        amount: lineSub,
+        tax_rate: rate,
+        tax_amount: lineTax,
+        total_amount: lineTotal,
+      };
+    });
+    if (!normalizedItems.length || !normalizedItems[0].item_name) {
+      sendJson(response, 422, { message: `Chứng từ bán hàng ${docRow.code} và Nguồn thu "${linkedShop.name}" chưa có Tên hàng hóa, dịch vụ.` });
+      return true;
+    }
+    const totalAmount = subtotal + vatAmount;
+    if (docTotal > 0 && Math.abs(totalAmount - docTotal) > 1) {
+      sendJson(response, 422, { message: `Tổng tiền hóa đơn (${totalAmount.toLocaleString('vi-VN')} đ) phải khớp số tiền Chứng từ bán hàng (${docTotal.toLocaleString('vi-VN')} đ).` });
+      return true;
+    }
+    const vatRate = normalizedItems.length > 0 ? Number(normalizedItems[0].tax_rate ?? explicitVat) : explicitVat;
+
+    const rawBuyerInput = body.buyer && typeof body.buyer === 'object' ? { ...body.buyer } : {};
+    const partnerRawName = String(rawBuyerInput.name || docRow.partner_name || linkedShop.default_buyer_name || DEFAULT_CONSUMER_BUYER_NAME).trim();
+    if (detectPaymentIntermediaryBuyer(partnerRawName).isIntermediary && !body.confirmWarnings) {
+      const inter = detectPaymentIntermediaryBuyer(partnerRawName);
+      sendJson(response, 422, {
+        requiresConfirmation: true,
+        warningCode: 'INTERMEDIARY_BUYER_NAME',
+        message: `Cảnh báo đỏ: Khách hàng trên Chứng từ bán hàng đang ghi "${partnerRawName}" (${inter.matchedProvider}). Hãy sửa khách hàng về "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc khách hàng thực tế trước khi xuất hóa đơn.`,
+      });
+      return true;
+    }
+    const buyerTaxCode = String(rawBuyerInput.taxCode ?? docRow.tax_code ?? linkedShop.default_buyer_tax_code ?? '').trim();
+    const buyer = resolveCompliantEInvoiceBuyer({
+      name: partnerRawName,
+      taxCode: buyerTaxCode,
+      type: rawBuyerInput.type || (buyerTaxCode ? 'organization' : 'individual'),
+      address: String(rawBuyerInput.address ?? linkedShop.default_buyer_address ?? '').trim(),
+      email: String(rawBuyerInput.email ?? linkedShop.default_buyer_email ?? '').trim(),
+      phone: String(rawBuyerInput.phone || '').trim(),
+    }, {
+      externalId: docRow.code,
+      referenceCode: existingInv?.reference_code || refCandidate,
+      policy,
+    });
+
+    const issuedDate = String(docRow.document_date || ts).slice(0, 10) + ' 00:00:00';
+    const tplCode = String(body.templateCode || cfg.einvoiceTemplateCode || '1').trim();
+    const series = String(body.invoiceSeries || cfg.einvoiceSeries || 'C26TKN').trim();
+
+    let rowId = existingInv?.id || '';
+    if (existingInv) {
+      await db.prepare(`UPDATE tax_hub_einvoices SET
+        bank_tx_id = ?, cash_transaction_id = ?, company_id = ?, shop_id = ?, template_code = ?, invoice_series = ?,
+        issued_date = ?, subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?,
+        buyer_json = ?, items_json = ?, updated_at = ?
+        WHERE id = ?`)
+        .run(
+          linkedBankTxId, linkedCash?.id || '', linkedShop.company_id || '', effectiveShopId, tplCode, series,
+          issuedDate, subtotal, vatRate, vatAmount, totalAmount,
+          JSON.stringify(buyer), JSON.stringify(normalizedItems), ts,
+          existingInv.id,
+        );
+    } else {
+      rowId = randomUUID();
+      await db.prepare(`INSERT INTO tax_hub_einvoices (
+        id, event_id, bank_tx_id, cash_transaction_id, company_id, shop_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+        template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
+        subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
+        tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
+        provider_response_json, created_at, updated_at
+      ) VALUES (?, NULL, ?, ?, ?, ?, 'erp', ?, ?, 'sepay', 'production', ?, ?, ?, '', '', ?, 'VND', ?, ?, ?, ?, ?, ?, 'draft', '', '', '', NULL, '', '', '{}', ?, ?)`)
+        .run(
+          rowId, linkedBankTxId, linkedCash?.id || '', linkedShop.company_id || '', effectiveShopId,
+          docRow.code, refCandidate, cfg.einvoiceProviderAccountId || '',
+          tplCode, series, issuedDate,
+          subtotal, vatRate, vatAmount, totalAmount,
+          JSON.stringify(buyer), JSON.stringify(normalizedItems), ts, ts,
+        );
+    }
+
+    if (!existingLinkRow) {
+      await db.prepare(`
+        INSERT INTO document_links (
+          id, company_id, shop_id, direction, source_type, source_id, target_type, target_id,
+          link_type, allocated_amount, currency, exchange_rate, certainty, status,
+          match_rule, version, note, metadata_json, confirmed_by, confirmed_at, created_at, updated_at
+        ) VALUES (?, ?, ?, 'in', 'finance_document', ?, 'tax_hub_einvoice', ?, 'order_to_invoice', ?, 'VND', 1, 'confirmed', 'active', 'sales_to_einvoice', 1, ?, '{}', ?, ?, ?, ?)
+      `).run(
+        randomUUID(),
+        linkedShop.company_id || '',
+        effectiveShopId,
+        docRow.id,
+        rowId,
+        totalAmount,
+        `Hóa đơn điện tử lập từ Chứng từ bán hàng ${docRow.code}`,
+        actor.id,
+        ts,
+        ts,
+        ts,
+      ).catch(() => {});
+    }
+
+    const row = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(rowId);
+    const freshCtx = await buildInvoiceBankCashContext();
+    if (body.issueNow) {
+      const scan = await runPreIssueComplianceScan({ rowsOverride: [row], linkCtx: freshCtx });
+      if (scan.blockingCount > 0) {
+        sendJson(response, 422, {
+          cannotBypass: true,
+          requiresConfirmation: false,
+          message: scan.blockingReasons[0] || 'Hóa đơn chưa đủ điều kiện Nguồn thu hoặc chứng từ nguồn.',
+          preIssueCheck: scan,
+          invoice: serializeEInvoiceRow(row),
+        });
+        return true;
+      }
+      if (!body.confirmWarnings && (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0)) {
+        const warningCode = scan.intermediaryBuyerCount > 0
+          ? 'INTERMEDIARY_BUYER_NAME'
+          : scan.genericItemCount > 0
+            ? 'GENERIC_ITEM_NAME'
+            : 'NON_DEFAULT_BUYER_NAME';
+        sendJson(response, 422, {
+          requiresConfirmation: true,
+          warningCode,
+          message: scan.warnings[0] || 'Cảnh báo: Cần xác nhận tên người mua và hàng hóa trước khi phát hành CQT.',
+          preIssueCheck: scan,
+          invoice: serializeEInvoiceRow(row),
+        });
+        return true;
+      }
+      const client = createSePayEInvoiceClient({
+        environment: cfg.einvoiceEnvironment,
+        clientId: cfg.einvoiceClientId,
+        clientSecret: cfg.einvoiceClientSecret,
+        baseUrl: cfg.einvoiceBaseUrl || undefined,
+      });
+      const settings = await resolveSepayIssueSettings(cfg, client, body.providerAccountId || cfg.einvoiceProviderAccountId, tplCode, series);
+      if (!settings.providerAccountId) {
+        sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.', invoice: serializeEInvoiceRow(row) });
+        return true;
+      }
+      const issueRes = await issueTaxHubEInvoiceRow({
+        row,
+        client,
+        providerAccountId: settings.providerAccountId,
+        resolvedTemplateCode: settings.resolvedTemplateCode,
+        resolvedInvoiceSeries: settings.resolvedInvoiceSeries,
+        allowedTemplates: settings.allowedTemplates,
+        policy,
+        cfg,
+        isDraft: false,
+        ts,
+        linkCtx: freshCtx,
+      });
+      if (!issueRes.ok) {
+        sendJson(response, issueRes.status || 502, { message: issueRes.error, invoice: serializeEInvoiceRow(row) });
+        return true;
+      }
+      await recordAuditEvent(actor.id, 'tax_hub.einvoice.create_from_sales_doc', 'tax_hub_einvoices', rowId, {
+        salesDocId: docRow.id, salesDocCode: docRow.code, shopId: effectiveShopId, issued: true,
+      });
+      sendJson(response, 201, { invoice: issueRes.invoice, providerResponse: issueRes.providerResponse });
+      return true;
+    }
+
+    await recordAuditEvent(actor.id, 'tax_hub.einvoice.create_from_sales_doc', 'tax_hub_einvoices', rowId, {
+      salesDocId: docRow.id, salesDocCode: docRow.code, shopId: effectiveShopId, issued: false,
     });
     sendJson(response, 201, { invoice: serializeEInvoiceRow(row) });
     return true;
@@ -10002,6 +10772,27 @@ export async function handleTaxHubRequest({
     }
     const body = parseJsonOrThrow(await readRawBody(request));
     const cfg = await getSePayConfigInternal();
+    let nextShopId = String(row.shop_id || '').trim();
+    let nextCompanyId = String(row.company_id || '').trim();
+    let shopInfo = null;
+    if (body.shopId !== undefined) {
+      const requestedShopId = String(body.shopId || '').trim();
+      if (requestedShopId) {
+        const shopRes = await resolveActiveShopSourceForEInvoice(requestedShopId, body.productId || '');
+        if (!shopRes.shop || !shopRes.isActive) {
+          sendJson(response, 422, { message: 'Nguồn thu được chọn không tồn tại hoặc đã ngừng hoạt động.' });
+          return true;
+        }
+        nextShopId = shopRes.shop.id;
+        nextCompanyId = shopRes.shop.company_id || '';
+        shopInfo = shopRes;
+      } else {
+        nextShopId = '';
+      }
+    } else if (nextShopId) {
+      shopInfo = await resolveActiveShopSourceForEInvoice(nextShopId, body.productId || '');
+    }
+
     const curBuyer = safeJsonParse(row.buyer_json, {});
     const mergedBuyerRaw = body.buyer && typeof body.buyer === 'object'
       ? {
@@ -10022,27 +10813,34 @@ export async function handleTaxHubRequest({
 
     const curItems = safeJsonParse(row.items_json, []);
     const baseTotalAmt = Math.round(Number(row.total_amount || 0));
+    const applyShop = Boolean(body.applyShopDefaults && shopInfo?.isActive);
+    const shopDefName = String(shopInfo?.product?.name || shopInfo?.shop?.default_item_name || '').trim();
+    const shopDefCode = String(shopInfo?.product?.code || shopInfo?.shop?.default_item_code || '').trim();
+    const shopDefUnit = String(shopInfo?.product?.unit || shopInfo?.shop?.default_unit || 'Lần').trim();
+    const shopDefVat = Number.isFinite(Number(shopInfo?.product?.vat_rate ?? shopInfo?.shop?.default_vat_rate))
+      ? Number(shopInfo?.product?.vat_rate ?? shopInfo?.shop?.default_vat_rate)
+      : Number(row.vat_rate ?? 0);
     const incomingItems = Array.isArray(body.items) && body.items.length > 0
       ? body.items
       : (
-        body.itemName !== undefined || body.itemCode !== undefined || body.unit !== undefined || body.vatRate !== undefined
+        body.itemName !== undefined || body.itemCode !== undefined || body.unit !== undefined || body.vatRate !== undefined || applyShop
           ? (Array.isArray(curItems) && curItems.length > 0
             ? curItems.map((it, idx) => idx === 0
               ? {
                 ...it,
-                item_code: body.itemCode !== undefined ? String(body.itemCode || '').trim() : (it.item_code || it.code || cfg.einvoiceDefaultItemCode || 'DV01'),
-                item_name: body.itemName !== undefined ? String(body.itemName || '').trim() : (it.item_name || it.name || ''),
-                unit: body.unit !== undefined ? String(body.unit || '').trim() : (it.unit || cfg.einvoiceDefaultUnit || 'Lần'),
-                tax_rate: body.vatRate !== undefined ? Number(body.vatRate) : Number(it.tax_rate ?? row.vat_rate ?? 0),
+                item_code: body.itemCode !== undefined ? String(body.itemCode || '').trim() : (applyShop && shopDefCode ? shopDefCode : (it.item_code || it.code || cfg.einvoiceDefaultItemCode || 'DV01')),
+                item_name: body.itemName !== undefined ? String(body.itemName || '').trim() : (applyShop && shopDefName ? shopDefName : (it.item_name || it.name || '')),
+                unit: body.unit !== undefined ? String(body.unit || '').trim() : (applyShop && shopDefUnit ? shopDefUnit : (it.unit || cfg.einvoiceDefaultUnit || 'Lần')),
+                tax_rate: body.vatRate !== undefined ? Number(body.vatRate) : (applyShop ? shopDefVat : Number(it.tax_rate ?? row.vat_rate ?? 0)),
                 total_amount: curItems.length === 1 ? baseTotalAmt : Number(it.total_amount ?? ((Number(it.amount || 0)) + Number(it.tax_amount || 0))),
               }
               : it)
             : [{
-              item_code: String(body.itemCode || cfg.einvoiceDefaultItemCode || 'DV01').trim(),
-              item_name: String(body.itemName || '').trim(),
-              unit: String(body.unit || cfg.einvoiceDefaultUnit || 'Lần').trim(),
+              item_code: String(body.itemCode || (applyShop ? shopDefCode : '') || cfg.einvoiceDefaultItemCode || 'DV01').trim(),
+              item_name: String(body.itemName || (applyShop ? shopDefName : '') || '').trim(),
+              unit: String(body.unit || (applyShop ? shopDefUnit : '') || cfg.einvoiceDefaultUnit || 'Lần').trim(),
               quantity: 1,
-              tax_rate: body.vatRate !== undefined ? Number(body.vatRate) : Number(row.vat_rate ?? 0),
+              tax_rate: body.vatRate !== undefined ? Number(body.vatRate) : (applyShop ? shopDefVat : Number(row.vat_rate ?? 0)),
               total_amount: baseTotalAmt,
             }])
           : curItems
@@ -10095,11 +10893,13 @@ export async function handleTaxHubRequest({
       : row.issued_date;
     const ts = nowIso();
     await db.prepare(`UPDATE tax_hub_einvoices SET
-      template_code = ?, invoice_series = ?, issued_date = ?,
+      company_id = ?, shop_id = ?, template_code = ?, invoice_series = ?, issued_date = ?,
       subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?,
       buyer_json = ?, items_json = ?, updated_at = ?
       WHERE id = ? AND status IN ('draft', 'failed')`)
       .run(
+        nextCompanyId,
+        nextShopId,
         nextTemplateCode,
         nextInvoiceSeries,
         nextIssuedDate,
@@ -10112,9 +10912,18 @@ export async function handleTaxHubRequest({
         ts,
         id,
       );
+    if (nextShopId) {
+      if (row.bank_tx_id) {
+        await db.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND (shop_id IS NULL OR shop_id = '')").run(nextShopId, ts, row.bank_tx_id).catch(() => {});
+      }
+      if (row.cash_transaction_id) {
+        await db.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND (shop_id IS NULL OR shop_id = '')").run(nextShopId, ts, row.cash_transaction_id).catch(() => {});
+      }
+    }
     const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
     await recordAuditEvent(actor.id, 'tax_hub.einvoice.update_draft', 'tax_hub_einvoices', id, {
       referenceCode: row.reference_code,
+      shopId: nextShopId,
       itemName: normalizedItems[0]?.item_name || '',
       unit: normalizedItems[0]?.unit || '',
       vatRate: nextVatRate,
@@ -10181,7 +10990,11 @@ export async function handleTaxHubRequest({
       if (!body.isDraft) {
         const gate = await checkInvoiceReadyForIssue(row, { requireBankAndCash: true });
         if (!gate.ok) {
-          sendJson(response, gate.status || 422, { message: gate.error });
+          sendJson(response, gate.status || 422, {
+            message: gate.error,
+            cannotBypass: true,
+            ...(gate.warningCode ? { warningCode: gate.warningCode } : {}),
+          });
           return true;
         }
       }
@@ -10190,9 +11003,22 @@ export async function handleTaxHubRequest({
         sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
         return true;
       }
-      if (!body.isDraft && !body.confirmWarnings) {
+      if (!body.isDraft) {
         const scan = await runPreIssueComplianceScan({ rowsOverride: [row] });
-        if (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0) {
+        if (scan.blockingCount > 0) {
+          sendJson(response, 422, {
+            cannotBypass: true,
+            warningCode: scan.missingShopSourceCount > 0
+              ? 'MISSING_REVENUE_SOURCE'
+              : scan.missingSourceDocCount > 0
+                ? 'MISSING_SOURCE_DOC'
+                : 'PRE_ISSUE_BLOCKED',
+            message: scan.blockingReasons?.[0] || scan.warnings?.[0] || `Hóa đơn ${row.reference_code} chưa đủ điều kiện phát hành CQT.`,
+            preIssueCheck: scan,
+          });
+          return true;
+        }
+        if (!body.confirmWarnings && (scan.intermediaryBuyerCount > 0 || scan.genericItemCount > 0 || scan.nonDefaultBuyerCount > 0)) {
           const warningCode = scan.intermediaryBuyerCount > 0
             ? 'INTERMEDIARY_BUYER_NAME'
             : scan.genericItemCount > 0

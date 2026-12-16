@@ -1154,15 +1154,35 @@ test('SePay eInvoice pull sync, issued-without-cash warning, bank-cash decryptio
     assert.equal(listAfterCash.data[0].issuedWithoutCash, false);
     assert.ok(listAfterCash.data[0].links.cashTransactionCode.startsWith('PTNH-'));
 
-    // 7. Now create-from-bank & issueNow succeeds for KMCNAPDE7MBR!
+    // 7. Even after bank->cash sync, create-from-bank MUST reject 422 without active Nguồn thu, then succeed once Nguồn thu is set!
+    const missingShopFromBank = await req('/tax-hub/einvoices/create-from-bank', 'POST', {
+      bankTxId: newTxCand.bankTxId,
+      vatRate: 10,
+      itemName: 'Dich vu may chu Cloud Server',
+      issueNow: true,
+    }, 422);
+    assert.equal(missingShopFromBank.code, 'MISSING_REVENUE_SOURCE');
+
+    const createdShopRes = await req('/shop-sources', 'POST', {
+      code: 'SHOP-TAXHUB-01',
+      name: 'Nguồn thu Cloud Server',
+      defaultItemName: 'Dịch vụ máy chủ Cloud Server',
+      defaultItemCode: 'CLOUD01',
+      defaultUnit: 'Lần',
+      defaultVatRate: 10,
+    }, 201);
+    const createdShopId = createdShopRes.shop.id;
+
     const issueFromBank = await req('/tax-hub/einvoices/create-from-bank', 'POST', {
       bankTxId: newTxCand.bankTxId,
+      shopId: createdShopId,
       vatRate: 10,
       itemName: 'Dich vu may chu Cloud Server',
       issueNow: true,
     }, 201);
     assert.equal(issueFromBank.invoice.status, 'processing');
     assert.equal(issueFromBank.invoice.bankTxId, newTxCand.bankTxId);
+    assert.equal(issueFromBank.invoice.shopId, createdShopId);
     assert.ok(issueFromBank.invoice.cashTransactionId);
     assert.equal(createdPayloads.length, 1);
     assert.equal(createdPayloads[0].reference_code, 'KIYO-ERP-KMCNAPDE7MBR');
@@ -1663,7 +1683,7 @@ test('Pre-issue compliance check blocks generic IT item name without confirmatio
     const bankCand = cands.data.find((c) => c.referenceCode === 'FT26350999992');
     assert.ok(bankCand);
 
-    await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
+    const postNoShop = await req('/tax-hub/bank-transactions/post-to-cash', 'POST', {
       bankAccountId: mbAcc.key,
       items: [{
         bankTxId: bankCand.bankTxId,
@@ -1677,11 +1697,34 @@ test('Pre-issue compliance check blocks generic IT item name without confirmatio
         description: 'Thu tiền khách hàng',
       }],
     });
+    assert.ok((postNoShop.draftSkippedMissingShopCount || 0) >= 1, 'Bank->cash without Nguồn thu must skip creating auto e-invoice draft');
 
-    // Ensure auto-draft was created with generic default name
+    // No draft created before Nguồn thu is attached
+    const draftBeforeShopLookup = await req('/tax-hub/einvoices/unified?search=FT26350999992&page=1&pageSize=10');
+    assert.equal(draftBeforeShopLookup.data.find((d) => d.referenceCode === 'KIYO-ERP-FT26350999992'), undefined);
+
+    // Attach active Nguồn thu with generic placeholder item so pre-issue scan & normalize flow are verified
+    const genericShopRes = await req('/shop-sources', 'POST', {
+      code: 'SHOP-GENERIC-01',
+      name: 'Nguồn thu CNTT test cảnh báo',
+      defaultItemName: 'Dịch vụ công nghệ thông tin',
+      defaultItemCode: 'IT01',
+      defaultUnit: 'Lần',
+      defaultVatRate: 0,
+    }, 201);
+    await req('/tax-hub/einvoices/create-from-bank', 'POST', {
+      bankTxId: bankCand.bankTxId,
+      shopId: genericShopRes.shop.id,
+      vatRate: 0,
+      itemName: 'Dịch vụ công nghệ thông tin',
+      issueNow: false,
+    }, 201);
+
+    // Ensure draft was created with generic item name attached to active Nguồn thu
     const draftLookup = await req('/tax-hub/einvoices/unified?search=FT26350999992&page=1&pageSize=10');
     const draftRow = draftLookup.data.find((d) => d.referenceCode === 'KIYO-ERP-FT26350999992');
     assert.ok(draftRow);
+    assert.equal(draftRow.shopId, genericShopRes.shop.id);
     assert.equal(draftRow.hasGenericItemName, true);
     assert.equal(draftRow.primaryItemName, 'Dịch vụ công nghệ thông tin');
     assert.ok(draftLookup.warningSummary.draftGenericItemCount >= 1);

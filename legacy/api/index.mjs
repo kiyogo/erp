@@ -3191,6 +3191,31 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     if (record.buyerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.buyerEmail)) throw new HttpError(422, 'Email nhận hóa đơn không hợp lệ.');
     record.buyerPhone = optionalText(record.buyerPhone, 'Số điện thoại người mua', 40);
     record.issueDate = requiredIsoDate(record.issueDate, 'Ngày lập bản nháp');
+    record.sourceDocumentId = optionalText(record.sourceDocumentId, 'Chứng từ bán hàng gốc', 160);
+    record.sourceDocumentCode = optionalText(record.sourceDocumentCode, 'Mã chứng từ bán hàng gốc', 120);
+    let resolvedShopId = optionalText(record.shopId, 'Nguồn thu', 160);
+    if (record.sourceDocumentId) {
+      const sourceDoc = await db.prepare('SELECT id, code, shop_id FROM finance_documents WHERE id = ?').get(record.sourceDocumentId);
+      if (!sourceDoc) throw new HttpError(404, 'Không tìm thấy chứng từ bán hàng gốc để lập hóa đơn.');
+      record.sourceDocumentCode = sourceDoc.code || record.sourceDocumentCode || '';
+      if (!resolvedShopId && sourceDoc.shop_id) resolvedShopId = String(sourceDoc.shop_id);
+      if (!resolvedShopId) {
+        throw new HttpError(422, 'Chứng từ bán hàng gốc chưa gắn Nguồn thu hợp lệ. Vui lòng chọn Nguồn thu trước khi lập hóa đơn.');
+      }
+    }
+    if (resolvedShopId) {
+      const shopRow = await db.prepare('SELECT id, code, name, status FROM shop_sources WHERE id = ?').get(resolvedShopId);
+      if (!shopRow || String(shopRow.status || 'active') !== 'active') {
+        throw new HttpError(422, 'Nguồn thu đã chọn không tồn tại hoặc đang ngừng hoạt động.');
+      }
+      record.shopId = String(shopRow.id);
+      record.shopCode = String(shopRow.code || '');
+      record.shopName = String(shopRow.name || '');
+    } else {
+      record.shopId = '';
+      record.shopCode = '';
+      record.shopName = '';
+    }
     record.templateKey = optionalText(record.templateKey, 'Mã mẫu hóa đơn tham chiếu', 160);
     if (record.templateKey) {
       const templateRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_einvoice_templates' AND record_key = ?").get(record.templateKey);
@@ -20976,6 +21001,7 @@ async function handleRequest(request, response) {
     const sql = `SELECT * FROM finance_documents${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY document_date DESC, created_at DESC`;
     const rows = await db.prepare(sql).all(...params);
     const hasSales = rows.some((row) => row.document_type === 'sale');
+    const hasEInvoiceDocs = rows.some((row) => row.document_type === 'sale' || row.document_type === 'invoice');
     const links = hasSales ? await saleCustomerLinks() : [];
     const promotions = hasSales ? await salePromotionSnapshots() : [];
     const linksBySale = new Map(links.map((link) => [link.key, link]));
@@ -20984,13 +21010,129 @@ async function handleRequest(request, response) {
     const adjusted = await adjustedAmounts();
     const shopRows = await db.prepare('SELECT id, code, name FROM shop_sources').all().catch(() => []);
     const shopById = new Map((shopRows || []).map((s) => [String(s.id), s]));
+    const einvoiceInfoByDocId = new Map();
+    if (hasEInvoiceDocs) {
+      const [einvLinks, taxHubRows, feRows] = await Promise.all([
+        db.prepare("SELECT source_type, source_id, target_type, target_id, link_type FROM document_links WHERE link_type IN ('order_to_invoice', 'sales_order_settlement')").all().catch(() => []),
+        db.prepare('SELECT id, reference_code, invoice_number, invoice_series, status, cqt_code, bank_tx_id, cash_transaction_id, shop_id FROM tax_hub_einvoices ORDER BY created_at DESC').all().catch(() => []),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_einvoices'").all().catch(() => []),
+      ]);
+      const statusRank = (status, source) => {
+        const s = String(status || '').toLowerCase();
+        const base = s === 'issued' ? 60
+          : s === 'adjusted' ? 50
+            : (s === 'signed' || s.includes('đã phát hành')) ? 40
+              : (s === 'draft' || s === 'failed' || s.includes('nháp')) ? 30
+                : s === 'replaced' ? 20
+                  : s === 'cancelled' ? 10 : 25;
+        return base + (source === 'tax_hub' ? 5 : 0);
+      };
+      const putEInvoiceCandidate = (docId, cand) => {
+        if (!docId || !cand) return;
+        const cur = einvoiceInfoByDocId.get(docId);
+        if (!cur || statusRank(cand.einvoiceStatus, cand.einvoiceSource) > statusRank(cur.einvoiceStatus, cur.einvoiceSource)) {
+          einvoiceInfoByDocId.set(docId, cand);
+        }
+      };
+      const toTaxHubInfo = (th) => ({
+        einvoiceId: String(th.id),
+        einvoiceReferenceCode: String(th.reference_code || ''),
+        einvoiceNumber: String(th.invoice_number || ''),
+        einvoiceSeries: String(th.invoice_series || ''),
+        einvoiceStatus: String(th.status || 'draft'),
+        einvoiceCqtCode: String(th.cqt_code || ''),
+        einvoiceSource: 'tax_hub',
+      });
+      const toInternalInfo = (key, fe) => ({
+        einvoiceId: String(key),
+        einvoiceReferenceCode: String(fe.invoiceNumber || key),
+        einvoiceNumber: String(fe.cqtNumber || fe.invoiceNumber || ''),
+        einvoiceSeries: String(fe.symbol || ''),
+        einvoiceStatus: String(fe.status || 'Hóa đơn nháp'),
+        einvoiceCqtCode: String(fe.cqtCode || ''),
+        einvoiceSource: 'internal',
+      });
+      const taxHubById = new Map();
+      const taxHubByBankTxId = new Map();
+      const taxHubByCashTxId = new Map();
+      for (const th of (taxHubRows || [])) {
+        if (!th || String(th.status || '').toLowerCase() === 'deleted') continue;
+        const info = toTaxHubInfo(th);
+        taxHubById.set(String(th.id), info);
+        const bId = String(th.bank_tx_id || '').trim();
+        if (bId) {
+          const prev = taxHubByBankTxId.get(bId);
+          if (!prev || statusRank(info.einvoiceStatus, 'tax_hub') > statusRank(prev.einvoiceStatus, 'tax_hub')) {
+            taxHubByBankTxId.set(bId, info);
+          }
+        }
+        const cId = String(th.cash_transaction_id || '').trim();
+        if (cId) {
+          const prev = taxHubByCashTxId.get(cId);
+          if (!prev || statusRank(info.einvoiceStatus, 'tax_hub') > statusRank(prev.einvoiceStatus, 'tax_hub')) {
+            taxHubByCashTxId.set(cId, info);
+          }
+        }
+      }
+      const feByKey = new Map();
+      const feBySourceDocId = new Map();
+      for (const r of (feRows || [])) {
+        const payload = parseJsonObject(r.payload_json);
+        if (!payload || typeof payload !== 'object') continue;
+        const info = toInternalInfo(r.record_key, payload);
+        feByKey.set(String(r.record_key), info);
+        const srcDoc = String(payload.sourceDocumentId || '').trim();
+        if (srcDoc) feBySourceDocId.set(srcDoc, info);
+      }
+      const bankLinksByDocId = new Map();
+      const cashLinksByDocId = new Map();
+      for (const ln of (einvLinks || [])) {
+        let docId = '';
+        let otherType = '';
+        let otherId = '';
+        if (ln.source_type === 'finance_document') {
+          docId = String(ln.source_id || '');
+          otherType = String(ln.target_type || '');
+          otherId = String(ln.target_id || '');
+        } else if (ln.target_type === 'finance_document') {
+          docId = String(ln.target_id || '');
+          otherType = String(ln.source_type || '');
+          otherId = String(ln.source_id || '');
+        }
+        if (!docId || !otherId) continue;
+        if (otherType === 'tax_hub_einvoice' && taxHubById.has(otherId)) {
+          putEInvoiceCandidate(docId, taxHubById.get(otherId));
+        } else if (otherType === 'finance_einvoice' && feByKey.has(otherId)) {
+          putEInvoiceCandidate(docId, feByKey.get(otherId));
+        } else if (otherType === 'bank_transaction') {
+          if (!bankLinksByDocId.has(docId)) bankLinksByDocId.set(docId, []);
+          bankLinksByDocId.get(docId).push(otherId);
+        } else if (otherType === 'cash_transaction') {
+          if (!cashLinksByDocId.has(docId)) cashLinksByDocId.set(docId, []);
+          cashLinksByDocId.get(docId).push(otherId);
+        }
+      }
+      for (const row of rows) {
+        for (const bId of (bankLinksByDocId.get(row.id) || [])) {
+          if (taxHubByBankTxId.has(bId)) putEInvoiceCandidate(row.id, taxHubByBankTxId.get(bId));
+        }
+        for (const cId of (cashLinksByDocId.get(row.id) || [])) {
+          if (taxHubByCashTxId.has(cId)) putEInvoiceCandidate(row.id, taxHubByCashTxId.get(cId));
+        }
+        if (feBySourceDocId.has(row.id)) {
+          putEInvoiceCandidate(row.id, feBySourceDocId.get(row.id));
+        }
+      }
+    }
     sendJson(response, 200, { data: rows.map((row) => {
       const document = withAdjustmentCredit(withDocumentTerms(publicFinanceDocument(row), termsByDocument.get(row.id)), adjusted);
       const link = linksBySale.get(row.id);
       const shop = document.shopId ? shopById.get(document.shopId) : null;
+      const einvInfo = einvoiceInfoByDocId.get(row.id);
       return {
         ...document,
         ...(shop ? { shopCode: shop.code, shopName: shop.name } : {}),
+        ...(einvInfo || {}),
         ...(link ? { customerId: link.customerId, customerCode: link.customerCode } : {}),
         ...publicSalePromotion(promotionsBySale.get(row.id)),
       };
