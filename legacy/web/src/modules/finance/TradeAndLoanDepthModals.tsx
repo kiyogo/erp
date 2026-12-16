@@ -807,7 +807,8 @@ export const ExcelMigrationBundleCard: React.FC<{ onCommitted?: () => void }> = 
   };
 
   return (
-    <Card title="Chuyển đổi dữ liệu trọn gói từ 1 tệp Excel và Hoàn tác đợt nhập" style={{ borderRadius: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Chuyển đổi dữ liệu trọn gói từ 1 tệp Excel và Hoàn tác đợt nhập</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
@@ -854,6 +855,7 @@ export const ExcelMigrationBundleCard: React.FC<{ onCommitted?: () => void }> = 
           </div>
         )}
 
+        <div className="transparent-table-card">
         <KTable
           rowKey="batchId"
           loading={loading}
@@ -886,7 +888,8 @@ export const ExcelMigrationBundleCard: React.FC<{ onCommitted?: () => void }> = 
             },
           ]}
         />
+        </div>
       </div>
-    </Card>
+    </div>
   );
 };

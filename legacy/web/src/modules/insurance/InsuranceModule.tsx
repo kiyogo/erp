@@ -742,7 +742,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
 
       {/* /admin/insurance/voluntary */}
       {activePage === 'voluntary' && (
-        <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
+        <div className="transparent-table-card">
           <h1 style={{ margin: 0, fontSize: 20, marginBottom: 14, color: 'var(--text-primary, #0F172A)' }}>BHXH tự nguyện</h1>
           <KTable dataSource={contracts.filter(c=>c.status==='Còn hiệu lực' && /tự nguyện/iu.test(c.insuranceType || ''))}
             pagination={{pageSize:8}} columns={[

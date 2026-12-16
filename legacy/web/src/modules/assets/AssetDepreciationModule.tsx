@@ -948,7 +948,7 @@ export const AssetDepreciationModule: React.FC = () => {
             showIcon
           />
 
-          <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
+          <div style={{ fontSize: 12.5 }}>
             <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 6 }}>Phân bổ theo phòng ban từ lịch đã lưu:</div>
             {Object.entries(departmentPlan).filter(([, amount]) => amount > 0).map(([department, amount]) => (
               <div key={department} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>

@@ -281,10 +281,11 @@ export const OpeningBalancesTab: React.FC<{
         )}
       </Card>
 
-      <Card title="Quản lý nhiều năm tài chính và Chuyển số dư sang năm mới" style={{ borderRadius: 8 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Quản lý nhiều năm tài chính và Chuyển số dư sang năm mới</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
-            Thiết lập chế độ kế toán theo từng năm (TT99, TT133, TT132) và tự động kết chuyển số dư cuối năm N sang đầu năm N+1 (kết chuyển lãi/lỗ 4212 sang 4211).
+            Thiết lập chế độ kế toán theo từng năm (TT99, TT133, TT132) và tự động kết chuyển số dư cuối năm N sang đầu năm N+1.
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button icon={<PlusOutlined />} onClick={() => setFyModalOpen(true)}>Thêm năm tài chính</Button>
@@ -328,7 +329,7 @@ export const OpeningBalancesTab: React.FC<{
             ]}
           />
         </div>
-      </Card>
+      </div>
 
       <ExcelMigrationBundleCard onCommitted={() => void onSaved()} />
 

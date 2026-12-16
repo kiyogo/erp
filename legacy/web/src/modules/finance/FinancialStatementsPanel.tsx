@@ -750,7 +750,7 @@ export const FinancialStatementsPanel: React.FC<{
           </div>
 
           {b09Sections.map((sec) => (
-            <div key={sec.id} style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div key={sec.id} style={{ padding: '8px 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>{sec.title}</div>
               <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>{sec.description}</div>
               {sec.rows.length > 0 && (

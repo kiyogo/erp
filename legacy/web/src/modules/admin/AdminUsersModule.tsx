@@ -564,7 +564,7 @@ export const AdminUsersModule: React.FC = () => {
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <section style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+            <section style={{ padding: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Thông tin tài khoản</div>
               <Form.Item name="username" label="Mã nhân viên / Tên đăng nhập" rules={[{ required: true }]}>
                 <Input disabled={Boolean(editingUser)} placeholder="Nhập mã nhân viên" />
@@ -590,7 +590,7 @@ export const AdminUsersModule: React.FC = () => {
               </Form.Item>
             </section>
 
-            <section style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+            <section style={{ padding: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Thông tin nhân viên</div>
               <Form.Item name="middleLastName" label="Họ và đệm">
                 <Input placeholder="Nhập họ và đệm" />

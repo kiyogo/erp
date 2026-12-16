@@ -232,7 +232,7 @@ export const AdminTrashModule: React.FC = () => {
         <Button icon={<ReloadOutlined />} onClick={() => void loadItems()} loading={loading}>Làm mới</Button>
       </div>
 
-      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
+      <div className="transparent-table-card">
         <KTable
           dataSource={items}
           columns={columns}

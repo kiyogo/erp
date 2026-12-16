@@ -650,7 +650,7 @@ const PurchasingDocumentsModule: React.FC = () => {
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => void reloadLedgerPostings()} />
       <Modal title="Chứng từ mua hàng hợp nhất" open={modalOpen} onCancel={() => { setModalOpen(false); setSupplierId(''); }} footer={null} width={1000}>
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '76vh', overflowY: 'auto', paddingRight: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14 }}>
             <div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ mua hàng</div>
               <Select
@@ -684,7 +684,7 @@ const PurchasingDocumentsModule: React.FC = () => {
                 value={paymentMode}
                 onChange={(val) => setPaymentMode(val as VoucherPaymentMode)}
                 options={[
-                  { value: 'credit', label: 'Chưa thanh toán (TK 331)' },
+                  { value: 'credit', label: 'Chưa thanh toán (Công nợ)' },
                   { value: 'immediate', label: 'Thanh toán ngay' },
                 ]}
               />
@@ -820,7 +820,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             Thuế GTGT {formatMoney(vatAmount)}, chi phí mua {formatMoney(freightCost)}, tổng giá trị <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount + freightCost)}</span>
           </div>
           {showAccounts && suggestedJournal.lines.length > 0 && (
-            <div style={{ marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+            <div style={{ marginBottom: 14 }}>
               <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <thead>

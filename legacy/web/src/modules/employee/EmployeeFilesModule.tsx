@@ -421,7 +421,7 @@ export const EmployeeFilesModule: React.FC = () => {
       </div>
 
       {/* Table Content */}
-      <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
+      <div className="transparent-table-card">
         <KTable columns={columns} dataSource={filteredFiles} rowKey="key" pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }} />
       </div>
 

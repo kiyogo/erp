@@ -391,7 +391,9 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
           </Card>
         </div>
 
-        <Card title="4. Chính sách xóa chứng từ theo từng nhóm nghiệp vụ" style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>4. Chính sách xóa chứng từ theo từng nhóm nghiệp vụ</div>
+          <div className="transparent-table-card">
           <KTable
             rowKey="group"
             dataSource={entrySettings.deletionPolicies || []}
@@ -435,7 +437,8 @@ export const AccountingCodesAndDimensionsPanel: React.FC<AccountingCodesAndDimen
             pagination={false}
             disableCache
           />
-        </Card>
+          </div>
+        </div>
       </div>
     );
   }

@@ -7,14 +7,12 @@ import {
   EditOutlined,
   KeyOutlined,
   PlusOutlined,
-  QuestionCircleOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import {
   Alert,
   Button,
-  Card,
   Form,
   Input,
   Modal,
@@ -51,7 +49,6 @@ export const OpenApiConnectorsPanel: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TaxHubApp | null>(null);
   const [secretModal, setSecretModal] = useState<{ appCode: string; apiKey: string; webhookSecret: string } | null>(null);
-  const [guideOpen, setGuideOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [deletingApp, setDeletingApp] = useState<TaxHubApp | null>(null);
@@ -107,7 +104,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
           name: values.name,
           scopes: values.scopes || [],
           webhookUrl: values.webhookUrl || '',
-          defaultServiceCode: values.defaultServiceCode || 'HOSTING_SERVER',
+          defaultServiceCode: values.defaultServiceCode || 'DICH_VU',
         });
         message.success('Đã cập nhật ứng dụng.');
       } else {
@@ -116,7 +113,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
           name: values.name,
           scopes: values.scopes || ['commerce:write', 'tax:quote', 'einvoice:issue', 'einvoice:read'],
           webhookUrl: values.webhookUrl || '',
-          defaultServiceCode: values.defaultServiceCode || 'HOSTING_SERVER',
+          defaultServiceCode: values.defaultServiceCode || 'DICH_VU',
         });
         setSecretModal({ appCode: data.app.appCode, apiKey: data.apiKey, webhookSecret: data.webhookSecret });
       }
@@ -140,7 +137,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
   };
 
   return (
-    <Card style={{ borderColor: '#D9E4EC', marginTop: 16 }}>
+    <div style={{ padding: '4px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <ApiOutlined style={{ color: '#009688' }} />
@@ -152,7 +149,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
           <Button type="primary" icon={<PlusOutlined />} style={PRIMARY_BTN} onClick={() => {
             setEditing(null);
             form.resetFields();
-            form.setFieldsValue({ scopes: ['commerce:write', 'tax:quote', 'einvoice:issue', 'einvoice:read'], defaultServiceCode: 'HOSTING_SERVER' });
+            form.setFieldsValue({ scopes: ['commerce:write', 'tax:quote', 'einvoice:issue', 'einvoice:read'], defaultServiceCode: 'DICH_VU' });
             setModalOpen(true);
           }}>Thêm ứng dụng</Button>
         </div>
@@ -168,7 +165,8 @@ export const OpenApiConnectorsPanel: React.FC = () => {
         />
       )}
 
-      <KTable
+      <div className="transparent-table-card">
+        <KTable
         rowKey="id"
         pagination={false}
         dataSource={apps}
@@ -220,6 +218,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
           },
         ]}
       />
+      </div>
 
       <Modal title={editing ? 'Sửa ứng dụng' : 'Thêm ứng dụng'} open={modalOpen} onCancel={() => setModalOpen(false)} footer={null} width={540}>
         <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 14 }}>
@@ -301,17 +300,6 @@ export const OpenApiConnectorsPanel: React.FC = () => {
           </div>
         )}
       </Modal>
-
-      <Modal title="Kết nối API mở" open={guideOpen} onCancel={() => setGuideOpen(false)} footer={null} width={520}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14, fontSize: 13 }}>
-          <div>1. Tạo ứng dụng mới để nhận khóa API (kyk_live_...) theo đúng quyền cần dùng.</div>
-          <div>2. Gửi header Authorization: Bearer kyk_live_... và X-Kiyo-App-Id khi gọi API.</div>
-          <div>3. Đẩy giao dịch qua POST /api/v1/tax-hub/events, tính thuế qua POST /api/v1/tax-hub/quote, đọc thuế qua GET /api/v1/tax-hub/reports/summary.</div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
-            <Button type="primary" style={PRIMARY_BTN} onClick={() => setGuideOpen(false)}>Đóng</Button>
-          </div>
-        </div>
-      </Modal>
-    </Card>
+    </div>
   );
 };

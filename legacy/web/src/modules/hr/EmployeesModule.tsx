@@ -935,7 +935,7 @@ export const EmployeesModule: React.FC = () => {
       >
         {targetEmpForEmail && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 10 }}>
-            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 14px', fontSize: 14 }}>
+            <div style={{ fontSize: 14 }}>
               <div style={{ color: 'var(--text-secondary, #475569)', marginBottom: 2 }}>Người nhận:</div>
               <div style={{ color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span>{targetEmpForEmail.name}</span>

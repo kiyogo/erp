@@ -937,7 +937,7 @@ const SalesDocumentsModule: React.FC = () => {
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => void reloadLedgerPostings()} />
       <Modal title="Chứng từ bán hàng hợp nhất" open={modalOpen} onCancel={() => { setModalOpen(false); setSelectedCustomerId(''); }} footer={null} width={1000}>
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '76vh', overflowY: 'auto', paddingRight: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14 }}>
             <div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ bán hàng</div>
               <Select
@@ -957,7 +957,7 @@ const SalesDocumentsModule: React.FC = () => {
                 value={paymentMode}
                 onChange={(val) => setPaymentMode(val as VoucherPaymentMode)}
                 options={[
-                  { value: 'credit', label: 'Chưa thu tiền (TK 131)' },
+                  { value: 'credit', label: 'Chưa thu tiền (Công nợ)' },
                   { value: 'immediate', label: 'Thu tiền ngay' },
                 ]}
               />
@@ -975,7 +975,7 @@ const SalesDocumentsModule: React.FC = () => {
             )}
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14, padding: '8px 12px', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14 }}>
             <Checkbox checked={includeStockOut} onChange={(e) => setIncludeStockOut(Boolean(e.target.checked))}>Kiêm phiếu xuất kho (theo dòng mặt hàng kho)</Checkbox>
             <Checkbox checked={includeEInvoiceDraft} onChange={(e) => setIncludeEInvoiceDraft(Boolean(e.target.checked))}>Lập kèm hóa đơn điện tử nháp</Checkbox>
             <Checkbox checked={autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Tự động ghi Sổ cái sau khi lưu</Checkbox>
@@ -1094,7 +1094,7 @@ const SalesDocumentsModule: React.FC = () => {
             Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount)}</span>.
           </div>
           {showAccounts && suggestedJournal.lines.length > 0 && (
-            <div style={{ marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>
+            <div style={{ marginBottom: 14 }}>
               <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>Xem trước định khoản kế toán (TT133 / TT99)</div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <thead>

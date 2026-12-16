@@ -495,7 +495,7 @@ export const WorkflowsModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, marginTop: 4 }}>
+          <div style={{ marginTop: 8 }}>
             <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Người chịu trách nhiệm ở từng cấp</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {assignedApproverIds.map((approverId, index) => (
@@ -547,7 +547,7 @@ export const WorkflowsModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 12, marginTop: 4 }}>
+          <div style={{ marginTop: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Trường biểu mẫu gửi hồ sơ</div>
               <Button

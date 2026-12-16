@@ -744,7 +744,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
       >
         {currentJob && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: 'var(--bg-subtle, #F8FAFC)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
+            <div>
               <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>{currentJob.jobCode}</div>
               <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {currentJob.title}
@@ -757,7 +757,7 @@ export const RecruitmentModule: React.FC<{embedded?:boolean,initialCvInbox?:bool
             </div>
 
             {/* Pipeline Stage Funnel */}
-            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
+            <div>
               <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 12 }}>
                 Phễu Chuyển Đổi Tuyển Dụng:
               </div>
