@@ -3076,9 +3076,12 @@ export interface AlertEvidenceAttachmentRecord {
 export interface AlertPrefillAffectedItem {
   id: string;
   code?: string;
+  docLines?: string[];
   date?: string;
   party?: string;
   summary?: string;
+  issueText?: string;
+  fixPreview?: string;
   amount?: number;
   status?: string;
   severity?: 'blocker' | 'error' | 'warning' | 'info' | string;
@@ -3110,6 +3113,9 @@ export interface AlertPrefillResponse {
   resolveMode?: 'per_item' | 'bulk_shared';
   dialogTitle: string;
   submitLabel: string;
+  problemSummary?: string;
+  howToResolve?: string;
+  actionHint?: string;
   hint: string;
   route: string;
   fields: AlertPrefillField[];

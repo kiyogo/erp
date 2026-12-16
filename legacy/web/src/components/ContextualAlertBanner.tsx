@@ -92,6 +92,71 @@ export function groupContextualAlerts(list: ContextualAlertRecord[]): GroupedCon
   });
 }
 
+export function formatGroupedAlertDisplay(group: GroupedContextualAlert): { title: string; message: string } {
+  const al = group.representative;
+  if (group.count <= 1) {
+    return { title: al.title, message: al.message };
+  }
+  const totalVnd = Math.round(group.totalVariance || 0).toLocaleString('vi-VN');
+  const code = group.alertCode;
+  if (code === 'BANK_INFLOW_UNCLASSIFIED') {
+    return {
+      title: `${group.count} khoản tiền vào ngân hàng (tổng ${totalVnd} đ) chưa ghi vào sổ thu`,
+      message: `Tài khoản ngân hàng đã nhận ${group.count} khoản chuyển khoản nhưng chưa tạo phiếu thu trong sổ. Bấm nút bên phải để xem danh sách và ghi vào sổ thu.`,
+    };
+  }
+  if (code === 'CONTRACT_EXPIRING_SOON') {
+    const sampleContracts = group.items
+      .slice(0, 2)
+      .map((it) => it.title.replace(/^Hợp đồng với\s+/i, '').replace(/^Hợp đồng\s+/i, ''))
+      .join('; ');
+    return {
+      title: `${group.count} hợp đồng sắp hết hạn trong 30 ngày tới`,
+      message: `Gồm: ${sampleContracts}${group.count > 2 ? ` và ${group.count - 2} hợp đồng khác` : ''}. Bấm để xem chi tiết, gia hạn thêm thời gian hoặc đánh dấu đã thanh lý.`,
+    };
+  }
+  if (code === 'EINVOICE_UNDETERMINED_PAYMENT') {
+    return {
+      title: `${group.count} hóa đơn đã xuất (tổng ${totalVnd} đ) chưa thấy tiền vào`,
+      message: `Đã xuất ${group.count} hóa đơn cho khách nhưng hệ thống chưa thấy khoản chuyển khoản hay phiếu thu tiền nào khớp. Bấm để xem và ghi nhận đã thu tiền.`,
+    };
+  }
+  if (code === 'AR_PARTIAL_OPEN') {
+    return {
+      title: `${group.count} đơn hàng mới thanh toán một phần (còn thiếu ${totalVnd} đ)`,
+      message: 'Khách hàng hoặc công ty mới thanh toán một phần giá trị đơn. Bấm để xem danh sách và ghi nhận số tiền còn lại.',
+    };
+  }
+  if (code === 'DEBT_OVERDUE') {
+    return {
+      title: `${group.count} khoản công nợ đã quá hạn thanh toán (tổng ${totalVnd} đ)`,
+      message: 'Các chứng từ mua bán này đã qua ngày hẹn thanh toán. Bấm để xem chi tiết và ghi nhận thu chi.',
+    };
+  }
+  if (code === 'PURCHASE_PURPOSE_MISSING') {
+    return {
+      title: `${group.count} khoản chi mua thiết bị / linh kiện (tổng ${totalVnd} đ) chưa chọn mục đích dùng`,
+      message: 'Chưa rõ các khoản mua này dùng làm tài sản công ty, nhập kho bán lại hay tính chi phí vận hành. Bấm để phân loại.',
+    };
+  }
+  if (code === 'EINVOICE_GENERIC_ITEM_NAME') {
+    return {
+      title: `${group.count} bản nháp hóa đơn đang dùng tên hàng hóa chung chung`,
+      message: 'Cần sửa thành tên sản phẩm hoặc dịch vụ thực tế đã bán trước khi xuất hóa đơn chính thức.',
+    };
+  }
+  if (code === 'PLATFORM_NET_MISMATCH') {
+    return {
+      title: `${group.count} đơn sàn bị lệch tiền thực nhận (tổng lệch ${totalVnd} đ)`,
+      message: 'Số tiền nhận về ngân hàng khác với số tiền dự kiến sau khi trừ phí sàn. Bấm để đối chiếu.',
+    };
+  }
+  return {
+    title: `${al.title} (${group.count} mục)`,
+    message: al.message,
+  };
+}
+
 export interface ContextualAlertBannerProps {
   moduleKey?: string;
   companyId?: string;
@@ -300,16 +365,23 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
       return alerts.map((a) => ({
         rowId: a.id,
         record: a,
+        displayTitle: a.title,
+        displayMessage: a.message,
         count: 1,
         variance: a.varianceAmount,
       }));
     }
-    return groupContextualAlerts(alerts).map((g) => ({
-      rowId: `${g.alertCode}:${g.representative.id}`,
-      record: g.representative,
-      count: g.count,
-      variance: g.totalVariance || g.representative.varianceAmount,
-    }));
+    return groupContextualAlerts(alerts).map((g) => {
+      const disp = formatGroupedAlertDisplay(g);
+      return {
+        rowId: `${g.alertCode}:${g.representative.id}`,
+        record: g.representative,
+        displayTitle: disp.title,
+        displayMessage: disp.message,
+        count: g.count,
+        variance: g.totalVariance || g.representative.varianceAmount,
+      };
+    });
   }, [alerts, centerGrouped]);
 
   const totalOpenGroups = groupedOpenAlerts.length;
@@ -347,7 +419,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', textDecoration: 'none' }}>
-                {title || `Cảnh báo nghiệp vụ (${totalOpenGroups} nhóm, ${totalOpenRaw} mục)`}
+                {title || `Việc cần kiểm tra và xử lý (${totalOpenGroups} nhóm)`}
               </span>
               {redGroupCount > 0 && <Tag color="error">Nghiêm trọng: {redGroupCount}</Tag>}
               {amberGroupCount > 0 && <Tag color="warning">Cảnh báo: {amberGroupCount}</Tag>}
@@ -372,6 +444,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             {visibleGroups.map((group) => {
               const al = group.representative;
               const palette = SEVERITY_STYLE[group.highestSeverity] || SEVERITY_STYLE.warning;
+              const disp = formatGroupedAlertDisplay(group);
               return (
                 <div
                   key={group.alertCode}
@@ -407,14 +480,14 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                         <Tag color="default">{MODULE_LABELS[al.moduleKey]}</Tag>
                       )}
                       {group.count > 1 && (
-                        <Tag color={palette.tagColor}>{group.count} mục cùng loại</Tag>
+                        <Tag color={palette.tagColor}>{group.count} mục</Tag>
                       )}
                       <span style={{ fontSize: 13.5, color: palette.titleColor, textDecoration: 'none' }}>
-                        {al.title}
+                        {disp.title}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12.5, color: palette.descColor, paddingLeft: 21, textDecoration: 'none' }}>
-                      {al.message}
+                    <div style={{ fontSize: 12.5, color: palette.descColor, paddingLeft: 21, lineHeight: 1.45, textDecoration: 'none' }}>
+                      {disp.message}
                     </div>
                   </div>
 
@@ -458,8 +531,8 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
 
       <Modal
         open={centerOpen}
-        title="Trung tâm cảnh báo ngữ cảnh toàn hệ thống"
-        width={1100}
+        title="Danh sách việc cần kiểm tra và xử lý toàn hệ thống"
+        width={1140}
         onCancel={() => setCenterOpen(false)}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
@@ -547,9 +620,9 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                 render: (_: any, item: { record: ContextualAlertRecord }) => MODULE_LABELS[item.record.moduleKey] || item.record.moduleKey,
               },
               {
-                title: 'Nội dung cảnh báo',
+                title: 'Nội dung cần xử lý',
                 key: 'content',
-                render: (_: any, item: { record: ContextualAlertRecord; count: number }) => (
+                render: (_: any, item: { record: ContextualAlertRecord; displayTitle: string; displayMessage: string; count: number }) => (
                   <div
                     style={{ display: 'flex', flexDirection: 'column', gap: 4, cursor: item.record.status === 'open' ? 'pointer' : 'default', textDecoration: 'none' }}
                     onClick={() => {
@@ -558,16 +631,16 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       {item.count > 1 && <Tag color="processing">{item.count} mục</Tag>}
-                      <span style={{ color: 'var(--text-primary, #0F172A)', textDecoration: 'none' }}>{item.record.title}</span>
+                      <span style={{ color: 'var(--text-primary, #0F172A)', textDecoration: 'none' }}>{item.displayTitle}</span>
                     </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', textDecoration: 'none' }}>{item.record.message}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', lineHeight: 1.45, textDecoration: 'none' }}>{item.displayMessage}</div>
                   </div>
                 ),
               },
               {
-                title: 'Chênh lệch / Mở',
+                title: 'Số tiền liên quan',
                 key: 'varianceAmount',
-                width: 130,
+                width: 135,
                 render: (_: any, item: { variance: number }) => (item.variance ? `${Math.round(item.variance).toLocaleString('vi-VN')} đ` : 'Kiểm tra'),
               },
               {

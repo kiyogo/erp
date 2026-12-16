@@ -28,6 +28,25 @@ function isGenericItemNamePlain(name) {
   return ['', 'dich vu cong nghe thong tin', 'hang hoa, dich vu', 'hang hoa dich vu', 'dich vu so', 'nap so du dich vu tra truoc', 'wallet_topup', 'dv01'].includes(norm);
 }
 
+function formatDateVn(iso) {
+  const s = String(iso || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s || '';
+  return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+}
+
+function summarizeNoteForUser(note, fallback = '') {
+  const raw = String(note || '')
+    .replace(/^MBCT\s+/i, '')
+    .replace(/\b(?:DL8|DLC|S22)[A-Z0-9]+\/\d+\b/gi, '')
+    .replace(/\bMa\s*GD\s*ACSP\/\s*[A-Z0-9]+/gi, '')
+    .replace(/\bFT\d{10,}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const text = raw || String(fallback || '').trim();
+  if (!text) return '';
+  return text.length > 52 ? `${text.slice(0, 52).trim()}...` : text;
+}
+
 export const ALERT_ACTION_LABELS = Object.freeze({
   NO_REVENUE_SOURCE_CONFIGURED: 'Thêm Nguồn thu',
   REVENUE_SOURCE_MISSING_ITEM: 'Thêm tên hàng hóa',
@@ -644,8 +663,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: d.id,
         severity: isOverdue ? 'warning' : 'info',
         surfaceLevel: 'row',
-        title: `${d.code} mới thu chi một phần, còn mở ${remaining.toLocaleString('vi-VN')} đ`,
-        message: `${d.partner_name || 'Đối tác'}: Tổng ${total.toLocaleString('vi-VN')} đ, đã thanh toán ${paid.toLocaleString('vi-VN')} đ, còn lại ${remaining.toLocaleString('vi-VN')} đ${isOverdue ? ` (quá hạn từ ${d.due_date})` : ''}.`,
+        title: `${d.code} mới thanh toán một phần, còn thiếu ${remaining.toLocaleString('vi-VN')} đ`,
+        message: `${d.partner_name || 'Đối tác'}: tổng ${total.toLocaleString('vi-VN')} đ, đã thanh toán ${paid.toLocaleString('vi-VN')} đ, còn lại ${remaining.toLocaleString('vi-VN')} đ${isOverdue ? ` (đã quá hạn từ ${formatDateVn(d.due_date)})` : ''}. Bấm để ghi nhận khoản thanh toán còn lại.`,
         actionType: 'open_link_inspector',
         actionPayload: { entityType: 'finance_document', entityId: d.id, remaining },
         expectedAmount: total,
@@ -663,8 +682,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: d.id,
         severity: 'warning',
         surfaceLevel: 'row',
-        title: `${d.code} quá hạn thanh toán từ ${d.due_date}`,
-        message: `Còn phải ${d.document_type === 'purchase' ? 'trả' : 'thu'} ${remaining.toLocaleString('vi-VN')} đ cho ${d.partner_name || 'đối tác'}.`,
+        title: `${d.code} đã quá hạn thanh toán từ ${formatDateVn(d.due_date)}`,
+        message: `Còn phải ${d.document_type === 'purchase' ? 'trả' : 'thu'} ${remaining.toLocaleString('vi-VN')} đ với ${d.partner_name || 'đối tác'}. Bấm để ghi nhận thu chi thanh toán.`,
         actionType: 'open_link_inspector',
         actionPayload: { entityType: 'finance_document', entityId: d.id },
         expectedAmount: total,
@@ -707,8 +726,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: ev.id,
         severity: 'warning',
         surfaceLevel: 'row',
-        title: `Lệch tiền sàn ${Math.abs(variance).toLocaleString('vi-VN')} đ (${ev.external_id || ev.payment_code || ev.id})`,
-        message: `Doanh thu ròng dự kiến ${expectedNet.toLocaleString('vi-VN')} đ (tổng ${gross.toLocaleString('vi-VN')} đ trừ phí và thuế sàn ${feesAndTax.toLocaleString('vi-VN')} đ), thực nhận ${actualSettled.toLocaleString('vi-VN')} đ. Cần đối chiếu khoản phí chênh lệch ${Math.abs(variance).toLocaleString('vi-VN')} đ.`,
+        title: `Tiền nhận từ sàn bị lệch ${Math.abs(variance).toLocaleString('vi-VN')} đ (${ev.external_id || ev.payment_code || ev.id})`,
+        message: `Dự kiến thực nhận ${expectedNet.toLocaleString('vi-VN')} đ (tổng đơn ${gross.toLocaleString('vi-VN')} đ trừ phí và thuế sàn ${feesAndTax.toLocaleString('vi-VN')} đ), nhưng thực tế nhận ${actualSettled.toLocaleString('vi-VN')} đ. Bấm để kiểm tra khoản chênh lệch.`,
         actionType: 'open_link_inspector',
         actionPayload: { entityType: 'tax_hub_event', entityId: ev.id, variance },
         expectedAmount: expectedNet,
@@ -724,6 +743,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     const linkedCash = cashByBankTxId.get(b.id);
     const outLinks = (linksBySource.get(`bank_transaction:${b.id}`) || []).filter((l) => ['payment_settlement', 'bank_to_cash_sync', 'marketplace_netting'].includes(l.link_type));
     if (!linkedCash && outLinks.length === 0 && !b.matched_event_id) {
+      const txDateVn = formatDateVn(b.transaction_date);
+      const shortNote = summarizeNoteForUser(b.content, b.reference_code || b.provider_tx_id);
       addDetected({
         ruleKey: `BANK_INFLOW_UNCLASSIFIED:bank_transaction:${b.id}`,
         alertCode: 'BANK_INFLOW_UNCLASSIFIED',
@@ -734,8 +755,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: b.id,
         severity: 'warning',
         surfaceLevel: 'row',
-        title: `Tiền vào ${toVndInt(b.amount).toLocaleString('vi-VN')} đ chưa ghi vào sổ thu`,
-        message: `${b.reference_code || b.provider_tx_id}: ${String(b.content || '').slice(0, 70)}.`,
+        title: `Tiền vào ngân hàng ${toVndInt(b.amount).toLocaleString('vi-VN')} đ${txDateVn ? ` ngày ${txDateVn}` : ''} chưa ghi vào sổ thu`,
+        message: `Ngân hàng đã nhận tiền (nội dung: "${shortNote || 'Chuyển khoản'}") nhưng chưa có phiếu thu trong sổ. Bấm để ghi vào sổ thu.`,
         actionType: 'open_link_inspector',
         actionPayload: { entityType: 'bank_transaction', entityId: b.id },
         expectedAmount: toVndInt(b.amount),
@@ -755,6 +776,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
     const hasBank = Boolean(inv.bank_tx_id && bankById.has(inv.bank_tx_id));
     const hasEv = hasUploadedEvidence('tax_hub_einvoice', inv.id);
     if (!hasSettle && !hasCash && !hasBank && !hasEv) {
+      const invBuyer = safeJsonParse(inv.buyer_json, {});
+      const invBuyerName = String(invBuyer?.name || DEFAULT_CONSUMER_BUYER_NAME).trim();
+      const invDateVn = formatDateVn(inv.issued_date || inv.created_at);
       addDetected({
         ruleKey: `EINVOICE_UNDETERMINED_PAYMENT:tax_hub_einvoice:${inv.id}`,
         alertCode: 'EINVOICE_UNDETERMINED_PAYMENT',
@@ -765,8 +789,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: inv.id,
         severity: 'info',
         surfaceLevel: 'row',
-        title: `Hóa đơn ${inv.invoice_series || ''}${inv.invoice_number || inv.reference_code} chưa có phiếu thu tiền`,
-        message: `Số tiền ${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ đã xuất hóa đơn nhưng chưa khớp giao dịch ngân hàng hay phiếu thu.`,
+        title: `Hóa đơn số ${inv.invoice_series || ''}${inv.invoice_number || inv.reference_code} (${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ) chưa thấy tiền vào`,
+        message: `Đã xuất hóa đơn cho "${invBuyerName}"${invDateVn ? ` ngày ${invDateVn}` : ''}, nhưng hệ thống chưa thấy khoản chuyển khoản hay phiếu thu tiền khớp. Bấm để ghi nhận đã thu tiền.`,
         actionType: 'open_link_inspector',
         actionPayload: { entityType: 'tax_hub_einvoice', entityId: inv.id },
         expectedAmount: toVndInt(inv.total_amount),
@@ -793,8 +817,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: inv.id,
         severity: 'warning',
         surfaceLevel: 'row',
-        title: `Bản nháp ${inv.reference_code} đang dùng tên hàng hóa chung chung ("${firstName || 'Trống'}")`,
-        message: `Cần cập nhật đúng tên sản phẩm, dịch vụ thực tế và kiểm tra thuế suất ${Number(inv.vat_rate || 0)}% trước khi bấm Phát hành lên CQT.`,
+        title: `Bản nháp hóa đơn ${inv.reference_code} đang dùng tên hàng hóa chung chung ("${firstName || 'Trống'}")`,
+        message: `Cần sửa thành tên sản phẩm hoặc dịch vụ thực tế đã bán (thuế ${Number(inv.vat_rate || 0)}%) trước khi bấm xuất hóa đơn chính thức.`,
         actionType: 'open_route',
         actionPayload: { route: '/admin/finance/e-invoice/list', entityId: inv.id },
         expectedAmount: toVndInt(inv.total_amount),
@@ -823,8 +847,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: c.id,
         severity: 'warning',
         surfaceLevel: 'row',
-        title: `Phiếu chi ${c.code} mua linh kiện / thiết bị chưa gắn mục đích sử dụng`,
-        message: `Khoản chi ${toVndInt(c.amount).toLocaleString('vi-VN')} đ (${c.note || c.category}) chưa rõ ghi nhận Tài sản cố định, Nhập kho hàng hóa hay Chi phí của bộ phận/shop nào.`,
+        title: `Khoản chi ${toVndInt(c.amount).toLocaleString('vi-VN')} đ mua thiết bị / linh kiện chưa chọn mục đích dùng`,
+        message: `Phiếu chi ${c.code} (${summarizeNoteForUser(c.note, c.category)}) chưa rõ dùng làm máy móc công ty, nhập kho bán lại hay tính chi phí. Bấm để chọn mục đích.`,
         actionType: 'open_link_inspector',
         actionPayload: { entityType: 'cash_transaction', entityId: c.id },
         expectedAmount: toVndInt(c.amount),
@@ -845,8 +869,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: c.id,
         severity: 'error',
         surfaceLevel: 'row',
-        title: `Phiếu chi tiền mặt ${c.code} vượt ngưỡng ${nonCashLimit.toLocaleString('vi-VN')} đ`,
-        message: `Chi tiền mặt ${toVndInt(c.amount).toLocaleString('vi-VN')} đ có rủi ro không được khấu trừ thuế GTGT đầu vào và chi phí được trừ theo quy định thanh toán không dùng tiền mặt.`,
+        title: `Khoản chi tiền mặt ${toVndInt(c.amount).toLocaleString('vi-VN')} đ (${c.code}) vượt mức ${nonCashLimit.toLocaleString('vi-VN')} đ`,
+        message: `Mua hàng từ ${nonCashLimit.toLocaleString('vi-VN')} đ trở lên phải chuyển khoản ngân hàng mới được tính chi phí hợp lệ và khấu trừ thuế. Bấm để kiểm tra lại cách thanh toán.`,
         actionType: 'open_link_inspector',
         actionPayload: { entityType: 'cash_transaction', entityId: c.id },
         expectedAmount: toVndInt(c.amount),
@@ -868,8 +892,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: ii.id,
         severity: 'error',
         surfaceLevel: 'row',
-        title: `Hóa đơn đầu vào ${ii.invoice_series}${ii.invoice_number} chưa đủ chứng từ thanh toán không dùng tiền mặt`,
-        message: `Tổng thanh toán ${toVndInt(ii.total_amount).toLocaleString('vi-VN')} đ từ ${ii.seller_name || 'nhà cung cấp'} cần gắn giao dịch ngân hàng để khấu trừ VAT ${toVndInt(ii.vat_amount).toLocaleString('vi-VN')} đ.`,
+        title: `Hóa đơn mua vào ${ii.invoice_series}${ii.invoice_number} (${toVndInt(ii.total_amount).toLocaleString('vi-VN')} đ) chưa gắn chuyển khoản ngân hàng`,
+        message: `Hóa đơn mua của ${ii.seller_name || 'nhà cung cấp'} cần gắn giao dịch chuyển khoản ngân hàng để được khấu trừ ${toVndInt(ii.vat_amount).toLocaleString('vi-VN')} đ tiền thuế.`,
         actionType: 'open_link_inspector',
         actionPayload: { entityType: 'finance_input_einvoice', entityId: ii.id },
         expectedAmount: toVndInt(ii.total_amount),
@@ -911,8 +935,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'bhxh_unenrolled_group',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${unenrolledOfficialUsers.length} nhân sự chính thức chưa có hồ sơ tham gia BHXH`,
-      message: `Bao gồm: ${sampleNames}${unenrolledOfficialUsers.length > 3 ? ` và ${unenrolledOfficialUsers.length - 3} nhân sự khác` : ''}. Cần lập hồ sơ tăng mới BHXH bắt buộc theo Luật BHXH 41/2024/QH15.`,
+      title: `${unenrolledOfficialUsers.length} nhân viên chính thức chưa đăng ký Bảo hiểm xã hội`,
+      message: `Gồm: ${sampleNames}${unenrolledOfficialUsers.length > 3 ? ` và ${unenrolledOfficialUsers.length - 3} người khác` : ''}. Bấm để đăng ký tham gia bảo hiểm cho từng nhân viên.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/insurance/overview' },
       expectedAmount: 0,
@@ -941,8 +965,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
           entityId: pr.record_key,
           severity: 'warning',
           surfaceLevel: 'row',
-          title: `Bảng lương kỳ ${period} của ${p.employeeName || pr.record_key} vào làm giữa tháng (${joinDate})`,
-          message: `Ngày công hiện ghi ${actualDays}/${stdDays} ngày công chuẩn dù vào làm ngày ${joinDate}, cần kiểm tra proration lương theo ngày thực tế.`,
+          title: `Bảng lương tháng ${period} của ${p.employeeName || pr.record_key} vào làm giữa tháng (${formatDateVn(joinDate)})`,
+          message: `Đang tính đủ ${actualDays}/${stdDays} ngày công dù nhân viên mới vào ngày ${formatDateVn(joinDate)}. Hãy kiểm tra lại để tránh trả dư lương.`,
           actionType: 'open_module',
           actionPayload: { route: '/admin/finance/payroll', key: pr.record_key },
           expectedAmount: 0,
@@ -959,6 +983,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
       const daysLeft = Math.round((Date.parse(endDate) - Date.parse(today)) / (1000 * 60 * 60 * 24));
       if (daysLeft >= 0 && daysLeft <= 30) {
+        const endDateVn = formatDateVn(endDate);
+        const partnerLabel = c.party_b_name || c.employee_name || 'đối tác';
         addDetected({
           ruleKey: `CONTRACT_EXPIRING_SOON:contract:${c.id}`,
           alertCode: 'CONTRACT_EXPIRING_SOON',
@@ -969,8 +995,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
           entityId: c.id,
           severity: daysLeft <= 7 ? 'error' : 'warning',
           surfaceLevel: 'row',
-          title: `Hợp đồng ${c.code} sắp hết hạn sau ${daysLeft} ngày (${endDate})`,
-          message: `Hợp đồng "${c.name}" với ${c.party_b_name || c.employee_name || 'đối tác'} cần gia hạn hoặc thanh lý trước ${endDate}.`,
+          title: `Hợp đồng với ${partnerLabel} sắp hết hạn sau ${daysLeft} ngày (${endDateVn})`,
+          message: `"${c.name}" (mã ${c.code}) sẽ hết hạn ngày ${endDateVn}. Bấm để gia hạn thêm thời gian hoặc đánh dấu đã thanh lý.`,
           actionType: 'open_module',
           actionPayload: { route: '/admin/hr/contracts', contractId: c.id },
           expectedAmount: toVndInt(c.contract_value),
@@ -1018,7 +1044,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
   });
   if (cashInMissingSales.length > 0) {
     const totalAmt = cashInMissingSales.reduce((s, c) => s + toVndInt(c.amount), 0);
-    const sample = cashInMissingSales.slice(0, 3).map((c) => c.code || c.id).join(', ');
+    const sample = cashInMissingSales
+      .slice(0, 2)
+      .map((c) => `${toVndInt(c.amount).toLocaleString('vi-VN')} đ ngày ${formatDateVn(c.transaction_date)}${summarizeNoteForUser(c.note) ? ` (${summarizeNoteForUser(c.note)})` : ''}`)
+      .join('; ');
     addDetected({
       ruleKey: 'CASH_IN_WITHOUT_SALES_ORDER:cash',
       alertCode: 'CASH_IN_WITHOUT_SALES_ORDER',
@@ -1029,8 +1058,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cash_in_no_sales:cash',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${cashInMissingSales.length} phiếu thu chưa có hóa đơn hoặc đơn bán hàng`,
-      message: `Tổng ${totalAmt.toLocaleString('vi-VN')} đ (${sample}).`,
+      title: `${cashInMissingSales.length} khoản thu tiền (tổng ${totalAmt.toLocaleString('vi-VN')} đ) chưa có hóa đơn hoặc đơn bán hàng`,
+      message: `Đã ghi nhận tiền vào sổ (ví dụ: ${sample}) nhưng chưa có hóa đơn bán ra hay đơn bán hàng đi kèm. Bấm để xem chi tiết từng khoản và tạo đơn bán hàng.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/sales/orders' },
       expectedAmount: totalAmt,
@@ -1062,8 +1091,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'einv_no_sales:einvoices',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${einvMissingSales.length} hóa đơn công ty hoặc đơn lớn chưa có đơn bán hàng`,
-      message: `Tổng ${totalAmt.toLocaleString('vi-VN')} đ cần gắn đơn bán hàng hoặc hợp đồng.`,
+      title: `${einvMissingSales.length} hóa đơn bán cho công ty hoặc giá trị lớn chưa có đơn bán hàng`,
+      message: `Tổng ${totalAmt.toLocaleString('vi-VN')} đ đã xuất hóa đơn nhưng chưa có đơn bán hàng hoặc hợp đồng lưu kèm. Bấm để tạo đơn bán hàng.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/sales/orders' },
       expectedAmount: totalAmt,
@@ -1072,35 +1101,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G3. Unposted Bank Inflows without Cash Voucher
-  const unpostedBankIn = bankRows.filter((b) => {
-    if (b.transfer_type !== 'in') return false;
-    if (hasUploadedEvidence('bank_transaction', b.id)) return false;
-    const hasCash = cashByBankTxId.has(b.id)
-      || (linksBySource.get(`bank_transaction:${b.id}`) || []).some((l) => l.link_type === 'bank_to_cash_sync');
-    return !hasCash && !b.matched_event_id;
-  });
-  if (unpostedBankIn.length > 0) {
-    const totalAmt = unpostedBankIn.reduce((s, b) => s + toVndInt(b.amount), 0);
-    addDetected({
-      ruleKey: 'BANK_IN_WITHOUT_CASH_OR_ORDER:bank',
-      alertCode: 'BANK_IN_WITHOUT_CASH_OR_ORDER',
-      companyId: '',
-      shopId: '',
-      moduleKey: 'bank',
-      entityType: 'workflow_summary',
-      entityId: 'bank_in_unposted',
-      severity: 'warning',
-      surfaceLevel: 'banner',
-      title: `${unpostedBankIn.length} khoản tiền vào ngân hàng chưa ghi vào sổ thu chi`,
-      message: `Tổng ${totalAmt.toLocaleString('vi-VN')} đ trên sao kê chưa ghi phiếu thu.`,
-      actionType: 'open_module',
-      actionPayload: { route: '/admin/finance/cash/bank-accounts' },
-      expectedAmount: totalAmt,
-      actualAmount: 0,
-      varianceAmount: totalAmt,
-    });
-  }
+  // G3. Unposted Bank Inflows are already raised per-transaction by BANK_INFLOW_UNCLASSIFIED (section C)
+  // and grouped cleanly in the UI banner so users never see 2 contradictory alerts for the exact same bank transfers.
 
   // G4. ALL Completed Business Cash-Out (> 0 VND) without Input VAT Invoice / Legal Purchase Evidence
   // Vietnamese tax law has NO 500k exemption: every business expense needs an input invoice or 01/TNDN, and >= 5M requires non-cash payment from 01/07/2025.
@@ -1118,7 +1120,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
   if (cashOutMissingPurchase.length > 0) {
     const totalAmt = cashOutMissingPurchase.reduce((s, c) => s + toVndInt(c.amount), 0);
     const over5mCount = cashOutMissingPurchase.filter((c) => toVndInt(c.amount) >= 5_000_000).length;
-    const sample = cashOutMissingPurchase.slice(0, 3).map((c) => c.code || c.id).join(', ');
+    const humanSamples = cashOutMissingPurchase
+      .slice(0, 2)
+      .map((c) => `${summarizeNoteForUser(c.note, c.category) || c.code} (${toVndInt(c.amount).toLocaleString('vi-VN')} đ)`)
+      .join('; ');
     addDetected({
       ruleKey: 'CASH_OUT_WITHOUT_PURCHASE_DOC:cash',
       alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
@@ -1129,8 +1134,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cash_out_no_purchase:cash',
       severity: over5mCount > 0 ? 'error' : 'warning',
       surfaceLevel: 'banner',
-      title: `${cashOutMissingPurchase.length} phiếu chi mua hàng chưa có Hóa đơn mua hàng`,
-      message: `Tổng ${totalAmt.toLocaleString('vi-VN')} đ (${sample}). Cần tải hoặc chọn hóa đơn từ người bán.`,
+      title: `${cashOutMissingPurchase.length} khoản chi mua hàng (tổng ${totalAmt.toLocaleString('vi-VN')} đ) chưa có hóa đơn mua hàng`,
+      message: `Bạn đã chi tiền mua hàng nhưng chưa tải hóa đơn từ người bán lên (ví dụ: ${humanSamples}${cashOutMissingPurchase.length > 2 ? ` và ${cashOutMissingPurchase.length - 2} khoản khác` : ''}).${over5mCount > 0 ? ` Có ${over5mCount} khoản từ 5 triệu trở lên bắt buộc phải có hóa đơn.` : ''} Bấm để tải hóa đơn vào từng khoản.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/purchasing/orders' },
       expectedAmount: totalAmt,
@@ -1156,8 +1161,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'stock_no_order',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${unlinkedStockMoves.length} phiếu nhập/xuất kho chưa gắn Đơn hàng hoặc Hóa đơn gốc`,
-      message: 'Các phiếu kho không gắn chứng từ gốc dễ gây lệch tồn kho và giá vốn TK 632.',
+      title: `${unlinkedStockMoves.length} phiếu nhập/xuất kho chưa gắn đơn mua hoặc đơn bán`,
+      message: 'Chưa biết các phiếu nhập/xuất kho này thuộc đơn hàng hay hóa đơn nào. Bấm để gắn chứng từ gốc giúp theo dõi tồn kho chính xác.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/inventory/catalog' },
       expectedAmount: 0,
@@ -1192,8 +1197,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'assets_no_doc',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${assetsMissingDoc.length} tài sản chưa gắn Hóa đơn đầu vào hoặc Phiếu chi mua sắm`,
-      message: `Tổng nguyên giá ${totalCost.toLocaleString('vi-VN')} đ cần liên kết chứng từ mua sắm gốc để đảm bảo hợp lệ khấu hao và thuế TNDN.`,
+      title: `${assetsMissingDoc.length} tài sản chưa có hóa đơn mua hàng hoặc phiếu chi`,
+      message: `Tổng giá trị ${totalCost.toLocaleString('vi-VN')} đ chưa có chứng từ mua sắm đi kèm. Bấm để bổ sung hóa đơn mua tài sản.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/assets/list' },
       expectedAmount: totalCost,
@@ -1221,8 +1226,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'gl_invalid_entries',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${invalidGlEntries.length} bút toán Sổ cái bị trùng tài khoản Nợ/Có hoặc số tiền không hợp lệ`,
-      message: 'Cần rà soát và lập bút toán điều chỉnh trên Sổ cái tổng hợp để đảm bảo cân đối kế toán.',
+      title: `${invalidGlEntries.length} dòng ghi sổ kế toán bị sai tài khoản hoặc số tiền`,
+      message: 'Có dòng ghi sổ bị trùng bên Nợ và bên Có hoặc số tiền bằng 0. Bấm để điều chỉnh lại cho khớp sổ sách.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/general/other' },
       expectedAmount: 0,
@@ -1252,8 +1257,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'einvoices_issued_generic',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${issuedGenericEinvs.length} hóa đơn đã phát hành mang tên mặc định chung chung`,
-      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ đang ghi tên mặc định ("Dịch vụ công nghệ thông tin"...) cần kiểm tra thay thế hoặc điều chỉnh nếu sai mặt hàng.`,
+      title: `${issuedGenericEinvs.length} hóa đơn đã xuất đang ghi tên hàng hóa chung chung`,
+      message: `Tổng ${totalAmt.toLocaleString('vi-VN')} đ đang ghi tên mặc định ("Dịch vụ công nghệ thông tin"...). Bấm để xem danh sách và xuất hóa đơn thay thế đúng tên sản phẩm nếu cần.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/e-invoice/list?status=generic_item' },
       expectedAmount: totalAmt,
@@ -1283,8 +1288,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'no_revenue_source_global',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: 'Chưa khai báo Nguồn thu nhưng đã phát sinh hóa đơn, sao kê và dòng tiền',
-      message: `Hệ thống đang có ${summaryText} nhưng chưa tạo Nguồn thu nào. Hãy khai báo từng Nguồn thu kèm Tên hàng hóa, dịch vụ và thuế suất GTGT riêng.`,
+      title: 'Chưa tạo Nguồn thu nào dù đã có hóa đơn và tiền vào',
+      message: `Hệ thống đã có ${summaryText} nhưng chưa tạo Nguồn thu (kênh bán). Bấm để tạo Nguồn thu kèm tên hàng hóa và thuế suất mặc định.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
       expectedAmount: 0,
@@ -1304,8 +1309,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'revenue_source_missing_item',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${shopsMissingItem.length} Nguồn thu chưa khai báo Tên hàng hóa, dịch vụ`,
-        message: `Các nguồn thu (${shopsMissingItem.slice(0, 3).map((s) => s.name || s.code).join(', ')}) cần khai báo Tên hàng hóa, dịch vụ và thuế suất GTGT riêng để xuất hóa đơn chính xác.`,
+        title: `${shopsMissingItem.length} Nguồn thu chưa có Tên hàng hóa, dịch vụ`,
+        message: `Nguồn thu (${shopsMissingItem.slice(0, 3).map((s) => s.name || s.code).join(', ')}) chưa ghi tên sản phẩm/dịch vụ bán ra. Bấm để bổ sung giúp xuất hóa đơn tự động đúng tên hàng.`,
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
         expectedAmount: 0,
@@ -1326,8 +1331,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'einvoices_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${einvNoShop.length} hóa đơn điện tử chưa gắn Nguồn thu`,
-        message: 'Các hóa đơn chưa gắn Nguồn thu sẽ không tổng hợp được doanh thu và đối chiếu mặt hàng theo từng nguồn.',
+        title: `${einvNoShop.length} hóa đơn bán ra chưa chọn Nguồn thu`,
+        message: 'Hệ thống chưa biết các hóa đơn này bán từ kênh/dịch vụ nào. Bấm để chọn Nguồn thu giúp tổng hợp doanh thu từng kênh chính xác.',
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
         expectedAmount: 0,
@@ -1348,8 +1353,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'bank_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${bankInNoShop.length} giao dịch sao kê tiền vào chưa gắn Nguồn thu`,
-        message: 'Cần gắn Nguồn thu cho sao kê ngân hàng để hệ thống nhận diện đúng mặt hàng, thuế suất và báo cáo dòng tiền theo nguồn.',
+        title: `${bankInNoShop.length} khoản tiền vào ngân hàng chưa chọn Nguồn thu`,
+        message: 'Hệ thống chưa biết các khoản chuyển khoản này thu từ kênh bán hay dịch vụ nào. Bấm để xem danh sách và gắn Nguồn thu.',
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
         expectedAmount: 0,
@@ -1370,8 +1375,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'cash_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${cashNoShop.length} phiếu thu chi chưa gắn Nguồn thu`,
-        message: 'Phiếu thu chi chưa gắn Nguồn thu sẽ không lên báo cáo lãi lỗ và đối chiếu dòng tiền theo từng nguồn.',
+        title: `${cashNoShop.length} phiếu thu chi chưa chọn Nguồn thu`,
+        message: 'Chưa gắn nguồn thu nên các phiếu này chưa lên báo cáo lãi lỗ theo từng kênh bán. Bấm để chọn Nguồn thu.',
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
         expectedAmount: 0,
@@ -1389,6 +1394,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     return !String(p?.department || '').trim();
   });
   if (empMissingDept.length > 0) {
+    const sampleEmpNames = empMissingDept.slice(0, 3).map((u) => u.name || u.email).join(', ');
     addDetected({
       ruleKey: 'HR_EMPLOYEE_MISSING_DEPARTMENT:hr',
       alertCode: 'HR_EMPLOYEE_MISSING_DEPARTMENT',
@@ -1399,8 +1405,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'hr_missing_dept',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${empMissingDept.length} nhân sự đang hoạt động chưa gắn Phòng ban / Đơn vị`,
-      message: 'Nhân sự chưa gắn phòng ban sẽ không lên đúng bảng công, bảng lương theo đơn vị và báo cáo chi phí nhân sự.',
+      title: `${empMissingDept.length} nhân viên chưa được xếp vào Phòng ban`,
+      message: `Gồm: ${sampleEmpNames}${empMissingDept.length > 3 ? ` và ${empMissingDept.length - 3} người khác` : ''}. Cần xếp phòng ban để bảng công và bảng lương gom đúng theo bộ phận.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/hr/employees' },
       expectedAmount: 0,
@@ -1429,8 +1435,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'hr_contracts_attention',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${expiredOrUnsignedContracts.length} hợp đồng đã quá hạn hoặc quá ngày hiệu lực nhưng vẫn Chờ ký`,
-      message: 'Cần rà soát gia hạn, thanh lý hoặc hoàn tất ký số hợp đồng để đảm bảo tuân thủ pháp lý lao động và dịch vụ.',
+      title: `${expiredOrUnsignedContracts.length} hợp đồng đã hết hạn hoặc quá ngày bắt đầu mà vẫn Chờ ký`,
+      message: 'Bấm để xem danh sách hợp đồng cần gia hạn, thanh lý hoặc chuyển sang trạng thái đã ký.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/hr/contracts' },
       expectedAmount: 0,
@@ -1456,8 +1462,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'attendance_pending_reqs',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${pendingAttendanceReqs.length} đơn nghỉ phép hoặc tăng ca đang Chờ duyệt`,
-      message: 'Cần phê duyệt hoặc từ chối đơn trước kỳ chốt công để tránh sai lệch ngày công và lương thực lĩnh.',
+      title: `${pendingAttendanceReqs.length} đơn xin nghỉ phép hoặc tăng ca đang chờ duyệt`,
+      message: 'Cần bấm duyệt hoặc từ chối trước khi chốt công cuối tháng để tránh tính sai lương nhân viên.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/attendance/requests' },
       expectedAmount: 0,
@@ -1483,8 +1489,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'crm_missing_tax',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${crmMissingTax.length} đối tác doanh nghiệp / nhà cung cấp chưa có Mã số thuế`,
-      message: 'Thiếu mã số thuế trên danh mục CRM sẽ làm sai lệch thông tin xuất hóa đơn điện tử và đối chiếu hóa đơn đầu vào.',
+      title: `${crmMissingTax.length} khách hàng công ty hoặc nhà cung cấp chưa có Mã số thuế`,
+      message: 'Cần điền mã số thuế để khi xuất hóa đơn bán hàng hoặc nhập hóa đơn mua hàng tự động lấy đúng thông tin.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/crm/customers' },
       expectedAmount: 0,
@@ -1501,6 +1507,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     return !isDone && Boolean(due && /^\d{4}-\d{2}-\d{2}$/.test(due) && due < today);
   });
   if (overdueTasks.length > 0) {
+    const sampleTasks = overdueTasks.slice(0, 2).map((t) => `"${t.title}" (hạn ${formatDateVn(t.due_date)})`).join(', ');
     addDetected({
       ruleKey: 'TASK_OVERDUE_INCOMPLETE:tasks',
       alertCode: 'TASK_OVERDUE_INCOMPLETE',
@@ -1511,8 +1518,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'tasks_overdue',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${overdueTasks.length} công việc đã quá hạn nhưng chưa hoàn thành`,
-      message: 'Cần cập nhật tiến độ, điều chỉnh thời hạn hoặc phân công lại người phụ trách.',
+      title: `${overdueTasks.length} công việc đã quá hạn nhưng chưa xong`,
+      message: `Ví dụ: ${sampleTasks}${overdueTasks.length > 2 ? ` và ${overdueTasks.length - 2} việc khác` : ''}. Bấm để đánh dấu đã hoàn thành hoặc dời ngày hạn mới.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/plans/tasks' },
       expectedAmount: 0,
@@ -1537,8 +1544,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'proposals_pending',
       severity: 'info',
       surfaceLevel: 'banner',
-      title: `${pendingProposals.length} tờ trình / đề xuất đang chờ phê duyệt`,
-      message: 'Cần rà soát phê duyệt kịp thời để không làm chậm quy trình mua sắm, tạm ứng hoặc nhân sự.',
+      title: `${pendingProposals.length} đề xuất của nhân viên đang chờ duyệt`,
+      message: 'Bấm để xem và duyệt hoặc từ chối các đề xuất mua sắm, tạm ứng, nhân sự đang chờ.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/hr/proposals' },
       expectedAmount: 0,
@@ -1564,8 +1571,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'tax_input_unposted',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${unpostedInputEinvs.length} hóa đơn đầu vào chưa hạch toán / đối chiếu khấu trừ thuế`,
-      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ cần đối chiếu chứng từ mua hàng và hạch toán TK 133 để khấu trừ thuế GTGT đúng kỳ.`,
+      title: `${unpostedInputEinvs.length} hóa đơn mua hàng (tổng ${totalAmt.toLocaleString('vi-VN')} đ) chưa ghi vào sổ thuế`,
+      message: 'Các hóa đơn mua vào này chưa được xác nhận ghi sổ để khấu trừ thuế. Bấm để xem và ghi sổ.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/purchasing/input-invoices' },
       expectedAmount: totalAmt,
@@ -1590,8 +1597,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'documents_pending',
       severity: 'info',
       surfaceLevel: 'banner',
-      title: `${draftDocs.length} văn bản / tài liệu đang ở trạng thái nháp hoặc chờ duyệt`,
-      message: 'Cần hoàn tất ban hành hoặc ký duyệt để lưu trữ tập trung đúng quy trình.',
+      title: `${draftDocs.length} văn bản / tài liệu đang chờ duyệt ban hành`,
+      message: 'Bấm để duyệt ban hành chính thức hoặc cập nhật trạng thái văn bản.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/documents/overview' },
       expectedAmount: 0,
@@ -1625,8 +1632,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'loans_due',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${dueLoans.length} khoản vay quá hạn hoặc sắp đến hạn thanh toán`,
-      message: `Tổng dư nợ cần theo dõi ${totalAmt.toLocaleString('vi-VN')} đ. Hãy ghi nhận trả nợ hoặc gia hạn khế ước vay kịp thời.`,
+      title: `${dueLoans.length} khoản vay quá hạn hoặc sắp đến ngày trả nợ`,
+      message: `Tổng số tiền cần theo dõi: ${totalAmt.toLocaleString('vi-VN')} đ. Bấm để ghi nhận đã trả nợ hoặc gia hạn khoản vay.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/loans' },
       expectedAmount: totalAmt,
@@ -1659,8 +1666,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'advances_overdue',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${overdueAdvances.length} khoản tạm ứng nhân viên chưa hoàn ứng hoặc quá hạn`,
-      message: `Tổng số dư tạm ứng TK 141 đang treo ${totalAmt.toLocaleString('vi-VN')} đ cần làm thủ tục hoàn ứng hoặc quyết toán chứng từ.`,
+      title: `${overdueAdvances.length} khoản nhân viên tạm ứng tiền chưa hoàn lại`,
+      message: `Tổng số tiền tạm ứng chưa quyết toán: ${totalAmt.toLocaleString('vi-VN')} đ. Bấm để ghi nhận hoàn ứng hoặc nộp hóa đơn chi hộ.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/advances' },
       expectedAmount: totalAmt,
@@ -1693,8 +1700,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'prepaid_pending',
       severity: 'info',
       surfaceLevel: 'banner',
-      title: `${pendingPrepaid.length} khoản chi phí trả trước TK 242 chưa phân bổ kỳ ${currentMonth}`,
-      message: `Tổng giá trị còn lại ${totalRem.toLocaleString('vi-VN')} đ cần chạy phân bổ chi phí vào kỳ hiện tại.`,
+      title: `${pendingPrepaid.length} khoản chi phí trả trước chưa chia vào tháng ${currentMonth}`,
+      message: `Còn ${totalRem.toLocaleString('vi-VN')} đ chi phí trả nhiều tháng (như thuê phần mềm, chữ ký số...) chưa tính phần chi phí của tháng này. Bấm để chia tự động.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/prepaid-expenses' },
       expectedAmount: totalRem,
@@ -1725,8 +1732,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'budget_overrun',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${overrunBudgets.length} hạng mục chi vượt hạn mức ngân sách được duyệt`,
-      message: `Tổng mức vượt ngân sách ${overAmt.toLocaleString('vi-VN')} đ. Cần rà soát cắt giảm chi phí hoặc phê duyệt điều chỉnh ngân sách.`,
+      title: `${overrunBudgets.length} khoản chi đã vượt mức ngân sách dự kiến`,
+      message: `Đã chi vượt ${overAmt.toLocaleString('vi-VN')} đ so với kế hoạch. Bấm để xem và điều chỉnh lại hạn mức ngân sách.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/budget' },
       expectedAmount: 0,
@@ -1753,8 +1760,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cert_expiring',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${expiringCerts.length} chứng thư số đã hết hạn hoặc sắp hết hạn trong 30 ngày`,
-      message: 'Chứng thư số hết hạn sẽ làm gián đoạn ký hóa đơn điện tử, tờ khai thuế và hợp đồng số.',
+      title: `${expiringCerts.length} chữ ký số đã hết hạn hoặc sắp hết hạn trong 30 ngày`,
+      message: 'Nếu chữ ký số hết hạn sẽ không ký được hóa đơn điện tử và tờ khai thuế. Bấm để cập nhật ngày gia hạn mới.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/digital-signature/certificates' },
       expectedAmount: 0,
@@ -1778,8 +1785,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'negative_petty_cash',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `Quỹ tiền mặt bị âm ${deficit.toLocaleString('vi-VN')} đ`,
-      message: 'Tổng chi tiền mặt đang vượt tổng thu tiền mặt. Cần kiểm tra phiếu thu bổ sung, rút ngân hàng nhập quỹ hoặc đối chiếu kiểm kê quỹ.',
+      title: `Quỹ tiền mặt đang bị âm ${deficit.toLocaleString('vi-VN')} đ`,
+      message: 'Tổng tiền chi bằng tiền mặt đang nhiều hơn tổng tiền mặt đã nhập quỹ. Bấm để bổ sung khoản rút tiền ngân hàng hoặc thu tiền mặt vào quỹ.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/audit' },
       expectedAmount: pettyOut,
@@ -1812,8 +1819,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'assets_no_depr',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${assetsMissingDepr.length} tài sản cố định nguyên giá từ 30 triệu chưa trích khấu hao`,
-      message: 'Tài sản cố định cần được tính và trích khấu hao định kỳ theo Thông tư 45/2013/TT-BTC để ghi nhận chi phí hợp lệ.',
+      title: `${assetsMissingDepr.length} tài sản từ 30 triệu trở lên chưa tính khấu hao`,
+      message: 'Các máy móc/tài sản giá trị lớn cần chia dần giá trị vào chi phí từng tháng. Bấm để ghi nhận khấu hao tháng này.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/assets/depreciation' },
       expectedAmount: 0,
@@ -1844,8 +1851,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'assets_broken',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${brokenAssets.length} tài sản đang báo hỏng nhưng chưa lập phiếu sửa chữa`,
-      message: 'Cần lập phiếu sửa chữa hoặc bảo trì để theo dõi chi phí và thời gian khôi phục thiết bị.',
+      title: `${brokenAssets.length} thiết bị đang báo hỏng nhưng chưa tạo phiếu sửa chữa`,
+      message: 'Bấm để tạo phiếu sửa chữa giúp theo dõi chi phí và tình trạng sửa thiết bị.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/assets/repairs' },
       expectedAmount: 0,
@@ -1873,8 +1880,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'pr_without_po',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${approvedPRs.length} yêu cầu mua sắm đã duyệt nhưng chưa lập Đơn mua hàng`,
-      message: 'Yêu cầu mua sắm đã phê duyệt cần chuyển thành Đơn mua hàng chính thức để theo dõi giao hàng và công nợ 331.',
+      title: `${approvedPRs.length} yêu cầu mua hàng đã duyệt nhưng chưa tạo Đơn mua hàng`,
+      message: 'Bấm để chuyển yêu cầu đã duyệt thành Đơn mua hàng chính thức để theo dõi giao hàng và thanh toán.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/purchasing/orders' },
       expectedAmount: 0,
@@ -1899,8 +1906,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'bank_incomplete',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${incompleteBanks.length} tài khoản ngân hàng thiếu Chủ tài khoản hoặc Tài khoản kế toán`,
-      message: 'Cần bổ sung đầy đủ tài khoản kế toán (1121 / 1388) và tên chủ tài khoản để đối soát Sổ cái chính xác.',
+      title: `${incompleteBanks.length} tài khoản ngân hàng còn thiếu tên chủ tài khoản hoặc mã sổ kế toán`,
+      message: 'Bấm để điền đủ thông tin giúp tự động đối chiếu số dư ngân hàng chính xác.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/bank-accounts' },
       expectedAmount: 0,
@@ -1913,6 +1920,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
   const contractNamesSet = new Set(contracts.map((c) => String(c.employee_name || c.party_b_name || '').trim().toLowerCase()).filter(Boolean));
   const activeNoContract = users.filter((u) => Number(u.is_active) === 1 && String(u.role || '').toUpperCase() !== 'ADMIN' && !contractNamesSet.has(String(u.name || '').trim().toLowerCase()));
   if (activeNoContract.length > 0) {
+    const sampleStaff = activeNoContract.slice(0, 3).map((u) => u.name || u.email).join(', ');
     addDetected({
       ruleKey: 'HR_ACTIVE_NO_CONTRACT:hr',
       alertCode: 'HR_ACTIVE_NO_CONTRACT',
@@ -1923,8 +1931,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'hr_no_contract',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${activeNoContract.length} nhân sự đang hoạt động chưa có Hợp đồng lao động`,
-      message: 'Mọi nhân sự làm việc chính thức hoặc thử việc cần có hợp đồng lao động để hợp lệ chi phí lương khi quyết toán thuế TNDN.',
+      title: `${activeNoContract.length} nhân viên đang làm việc chưa có Hợp đồng lao động`,
+      message: `Ví dụ: ${sampleStaff}${activeNoContract.length > 3 ? ` và ${activeNoContract.length - 3} người khác` : ''}. Cần tạo hợp đồng để lưu hồ sơ và tính chi phí lương hợp lệ. Bấm để tạo nhanh.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/hr/contracts' },
       expectedAmount: 0,
@@ -1952,8 +1960,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'tickets_attention',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${attentionTickets.length} ticket hỗ trợ / sự cố chưa phân công hoặc quá hạn SLA`,
-      message: 'Cần gán người phụ trách và phản hồi xử lý để tránh vi phạm cam kết SLA nội bộ.',
+      title: `${attentionTickets.length} yêu cầu hỗ trợ / sự cố chưa có người nhận hoặc đã quá hạn`,
+      message: 'Bấm để xem danh sách và cập nhật tiến độ xử lý các yêu cầu hỗ trợ.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/tickets' },
       expectedAmount: 0,
@@ -1979,8 +1987,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'workflows_pending',
       severity: 'info',
       surfaceLevel: 'banner',
-      title: `${pendingWorkflowReqs.length} yêu cầu quy trình / công tác đang chờ duyệt`,
-      message: 'Cần rà soát phê duyệt các bước quy trình đang dừng chờ xử lý.',
+      title: `${pendingWorkflowReqs.length} phiếu yêu cầu nội bộ đang chờ duyệt`,
+      message: 'Bấm để duyệt hoặc từ chối các yêu cầu đang dừng chờ xử lý.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/workflows/requests' },
       expectedAmount: 0,
@@ -2008,8 +2016,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'milestones_overdue',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${overdueMilestones.length} cột mốc kế hoạch đã quá hạn chưa hoàn thành`,
-      message: 'Cần cập nhật kết quả thực hiện hoặc điều chỉnh tiến độ kế hoạch chiến lược.',
+      title: `${overdueMilestones.length} mốc kế hoạch đã quá hạn nhưng chưa xong`,
+      message: 'Bấm để cập nhật đã hoàn thành hoặc dời ngày hạn mới.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/plans/milestones' },
       expectedAmount: 0,
@@ -2032,8 +2040,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'system_backup_stale',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: 'Chưa có bản sao lưu dữ liệu trong 7 ngày gần nhất',
-      message: 'Hệ thống đang lưu trữ dữ liệu kế toán và nhân sự quan trọng, cần tạo bản sao lưu định kỳ để phòng ngừa rủi ro.',
+      title: 'Hơn 7 ngày chưa sao lưu dữ liệu hệ thống',
+      message: 'Nên bấm tạo 1 bản sao lưu dự phòng ngay để bảo vệ toàn bộ dữ liệu thu chi, hóa đơn và nhân sự.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/backup' },
       expectedAmount: 0,
@@ -2044,7 +2052,14 @@ export async function evaluateContextualAlerts(dbConn = db, {
 
   // I16. Company legal profile incomplete (read real system_settings.company_profile)
   const companyProfile = companyProfileRow ? safeJsonParse(companyProfileRow.value_json, {}) : {};
-  if (!String(companyProfile.taxCode || '').trim() || !String(companyProfile.companyName || companyProfile.fullName || companyProfile.name || '').trim()) {
+  const missingCompanyFields = [];
+  if (!String(companyProfile.companyName || companyProfile.fullName || companyProfile.name || '').trim()) {
+    missingCompanyFields.push('Tên công ty');
+  }
+  if (!String(companyProfile.taxCode || '').trim()) {
+    missingCompanyFields.push('Mã số thuế');
+  }
+  if (missingCompanyFields.length > 0) {
     if (einvoices.length > 0 || cashRows.length > 0) {
       addDetected({
         ruleKey: 'COMPANY_PROFILE_INCOMPLETE:system',
@@ -2056,8 +2071,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'company_profile_incomplete',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: 'Chưa khai báo đầy đủ Tên doanh nghiệp và Mã số thuế pháp nhân',
-        message: 'Thông tin pháp nhân cần khai báo đầy đủ để đồng bộ trên hóa đơn điện tử, tờ khai thuế và hợp đồng.',
+        title: `Chưa điền đủ thông tin công ty (thiếu ${missingCompanyFields.join(' và ')})`,
+        message: `Cần điền ${missingCompanyFields.join(' và ')} để hệ thống tự điền đúng thông tin bên bán lên hóa đơn, hợp đồng và báo cáo thuế.`,
         actionType: 'open_module',
         actionPayload: { route: '/admin/settings/system' },
         expectedAmount: 0,
@@ -2084,8 +2099,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'payroll_draft_unpaid',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${unpaidPayroll.length} bảng lương đang ở trạng thái nháp hoặc chờ duyệt chi`,
-      message: 'Cần chốt bảng lương và hạch toán TK 334 đúng kỳ để tránh trễ chi trả và kê khai thuế TNCN.',
+      title: `${unpaidPayroll.length} bảng lương đang ở bản nháp hoặc chưa chốt chi trả`,
+      message: 'Bấm để chốt bảng lương và đánh dấu sẵn sàng chuyển lương cho nhân viên.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/payroll' },
       expectedAmount: 0,
@@ -2112,8 +2127,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'inventory_low_stock',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${lowInventory.length} mặt hàng tồn kho âm hoặc dưới định mức tối thiểu`,
-      message: 'Cần lập phiếu nhập kho bổ sung hoặc kiểm kê lại để tránh xuất âm kho và sai giá vốn TK 632.',
+      title: `${lowInventory.length} mặt hàng sắp hết hàng hoặc bị âm tồn kho`,
+      message: 'Bấm để lập phiếu nhập thêm hàng vào kho cho khớp thực tế.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/inventory/catalog' },
       expectedAmount: 0,
@@ -2134,8 +2149,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'org_units_missing',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: 'Chưa khai báo Cơ cấu Đơn vị / Phòng ban',
-      message: 'Hệ thống đã có nhân sự nhưng chưa có danh mục đơn vị tổ chức để phân bổ nguồn thu, chấm công và bảng lương.',
+      title: 'Chưa tạo danh sách Phòng ban / Đơn vị',
+      message: 'Đã có nhân viên nhưng chưa tạo phòng ban nào. Bấm để tạo phòng ban đầu tiên.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/business/org-units' },
       expectedAmount: 0,
@@ -2164,8 +2179,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'tax_overdue',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${overdueTax.length} nghĩa vụ / tờ khai thuế đã đến hạn hoặc quá hạn nộp`,
-      message: `Tổng nghĩa vụ ${totalAmt.toLocaleString('vi-VN')} đ cần kê khai và lập Giấy nộp tiền NSNN kịp thời tránh tiền chậm nộp 0,03%/ngày.`,
+      title: `${overdueTax.length} khoản thuế đã đến hạn hoặc quá hạn nộp (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      message: 'Cần nộp thuế sớm để tránh bị tính tiền phạt chậm nộp mỗi ngày. Bấm để ghi nhận chứng từ đã nộp thuế.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/tax/declaration' },
       expectedAmount: totalAmt,
@@ -2182,6 +2197,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     return !empSt.includes('nghỉ') && !empSt.includes('resign');
   });
   if (inactiveActiveStaff.length > 0) {
+    const sampleInactive = inactiveActiveStaff.slice(0, 3).map((u) => u.name || u.email).join(', ');
     addDetected({
       ruleKey: 'USER_ACCOUNT_INACTIVE_PENDING:system',
       alertCode: 'USER_ACCOUNT_INACTIVE_PENDING',
@@ -2192,8 +2208,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'users_inactive_pending',
       severity: 'info',
       surfaceLevel: 'banner',
-      title: `${inactiveActiveStaff.length} nhân sự chính thức nhưng tài khoản đăng nhập Chưa kích hoạt`,
-      message: 'Kiểm tra và kích hoạt tài khoản hoặc cập nhật trạng thái nghỉ việc để đồng bộ nhân sự và bảo mật hệ thống.',
+      title: `${inactiveActiveStaff.length} nhân viên đang ghi "Chính thức" nhưng tài khoản đăng nhập bị tắt`,
+      message: `Ví dụ: ${sampleInactive}${inactiveActiveStaff.length > 3 ? ` và ${inactiveActiveStaff.length - 3} người khác` : ''}. Nếu họ còn làm việc thì bật tài khoản; nếu đã nghỉ thì đổi sang "Đã nghỉ việc".`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/hr/employees' },
       expectedAmount: 0,
@@ -2226,8 +2242,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'einvoice_vat_mismatch',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${vatMismatchEinvs.length} hóa đơn điện tử có công thức tiền trước thuế và thuế GTGT không khớp`,
-      message: 'Tổng tiền trước thuế cộng tiền thuế GTGT lệch với tổng thanh toán hoặc sai tỷ lệ thuế suất. Cần kiểm tra điều chỉnh trước khi kê khai thuế.',
+      title: `${vatMismatchEinvs.length} hóa đơn tính cộng tiền hàng và tiền thuế bị lệch`,
+      message: 'Tiền trước thuế cộng tiền thuế không bằng tổng tiền khách trả. Bấm để hệ thống tự tính lại cho khớp.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/e-invoice/list' },
       expectedAmount: 0,
@@ -2253,8 +2269,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'einvoice_future_date',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${futureDateEinvs.length} hóa đơn đã phát hành ghi ngày lập ở tương lai`,
-      message: 'Ngày lập hóa đơn vượt quá ngày hiện tại là sai thời điểm lập hóa đơn theo Nghị định 123/2020/NĐ-CP.',
+      title: `${futureDateEinvs.length} hóa đơn đang ghi ngày lập ở tương lai`,
+      message: 'Ngày hóa đơn không được lớn hơn ngày hôm nay. Bấm để chỉnh lại đúng ngày bán hàng.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/e-invoice/list' },
       expectedAmount: 0,
@@ -2277,8 +2293,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cash_pending_approval',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${pendingCashVouchers.length} phiếu thu chi đang ở trạng thái Chờ duyệt`,
-      message: `Tổng giá trị ${totalAmt.toLocaleString('vi-VN')} đ chưa được phê duyệt hoàn tất nên chưa đồng bộ đầy đủ vào Sổ quỹ và Sổ cái.`,
+      title: `${pendingCashVouchers.length} phiếu thu chi (tổng ${totalAmt.toLocaleString('vi-VN')} đ) đang Chờ duyệt`,
+      message: 'Các phiếu này chưa bấm duyệt nên chưa cộng vào số dư quỹ và báo cáo thu chi. Bấm để xem và duyệt cùng lúc.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/transactions' },
       expectedAmount: totalAmt,
@@ -2320,8 +2336,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cash_dup_suspect',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `Phát hiện ${dupCount} phiếu thu chi nghi ngờ ghi trùng ngày, đối tượng và số tiền`,
-      message: 'Cần rà soát đối chiếu với sao kê ngân hàng và hủy các phiếu trùng để tránh ghi đôi doanh thu hoặc chi phí.',
+      title: `Có ${dupCount} phiếu thu chi bị ghi trùng (cùng ngày, cùng người và cùng số tiền)`,
+      message: 'Có thể bị bấm tạo 2 lần gây cộng đôi tiền. Bấm để kiểm tra và hủy các phiếu thừa (giữ nguyên phiếu gốc).',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/transactions' },
       expectedAmount: 0,
@@ -2344,8 +2360,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'docs_overpaid',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${overpaidDocs.length} chứng từ mua bán bị thu hoặc chi vượt giá trị gốc`,
-      message: `Tổng chênh lệch vượt ${excess.toLocaleString('vi-VN')} đ. Cần kiểm tra hạch toán trả thừa hoặc ghi nhận đặt cọc công nợ.`,
+      title: `${overpaidDocs.length} đơn hàng ghi số tiền đã thu/trả lớn hơn tổng giá trị đơn`,
+      message: `Đang bị ghi vượt ${excess.toLocaleString('vi-VN')} đ. Bấm để chỉnh lại đúng bằng giá trị đơn hàng.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/sales/orders' },
       expectedAmount: excess,
@@ -2371,8 +2387,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'contracts_bad_dates',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${invalidRangeContracts.length} hợp đồng có ngày kết thúc nhỏ hơn ngày bắt đầu`,
-      message: 'Sai khoảng thời gian hiệu lực hợp đồng cần điều chỉnh lại để hệ thống tính đúng cảnh báo hết hạn và pháp lý.',
+      title: `${invalidRangeContracts.length} hợp đồng bị nhập sai ngày (ngày kết thúc trước ngày bắt đầu)`,
+      message: 'Bấm để sửa lại đúng ngày bắt đầu và ngày kết thúc của hợp đồng.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/hr/contracts' },
       expectedAmount: 0,
@@ -2399,8 +2415,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'contracts_zero_val',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${zeroValContracts.length} hợp đồng đang hiệu lực chưa khai báo mức lương hoặc giá trị`,
-      message: 'Cần bổ sung mức lương cơ bản hoặc giá trị hợp đồng để đồng bộ bảng lương, BHXH và hạch toán chi phí.',
+      title: `${zeroValContracts.length} hợp đồng đang hiệu lực nhưng chưa điền mức lương hoặc giá trị`,
+      message: 'Bấm để bổ sung số tiền lương hoặc giá trị hợp đồng cho khớp bảng lương và chi phí.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/hr/contracts' },
       expectedAmount: 0,
@@ -2430,8 +2446,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'emp_dup_identity',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${dupPhoneCount} số điện thoại bị trùng lặp giữa nhiều hồ sơ nhân sự`,
-      message: 'Hồ sơ nhân sự trùng số điện thoại dễ gây nhầm lẫn khi gửi mã xác thực, ký hợp đồng và đối chiếu bảng lương.',
+      title: `${dupPhoneCount} số điện thoại đang bị dùng trùng cho nhiều nhân viên`,
+      message: 'Hai hồ sơ nhân viên ghi cùng 1 số điện thoại dễ gây nhầm khi liên hệ hoặc ký hợp đồng. Bấm để sửa lại cho đúng từng người.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/hr/employees' },
       expectedAmount: 0,
@@ -2454,8 +2470,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'crm_over_credit_limit',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${overLimitCrm.length} khách hàng có dư nợ vượt hạn mức tín dụng`,
-      message: `Tổng giá trị vượt hạn mức ${overAmt.toLocaleString('vi-VN')} đ. Cần thu hồi công nợ hoặc điều chỉnh hạn mức trước khi bán thêm.`,
+      title: `${overLimitCrm.length} khách hàng đang nợ vượt quá hạn mức cho phép`,
+      message: `Số tiền vượt hạn mức: ${overAmt.toLocaleString('vi-VN')} đ. Bấm để xem và điều chỉnh hạn mức hoặc nhắc thu nợ.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/crm/customers' },
       expectedAmount: overAmt,
@@ -2481,8 +2497,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'asset_zero_life',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${zeroLifeAssets.length} tài sản cố định chưa khai báo số tháng trích khấu hao`,
-      message: 'Cần khai báo thời gian sử dụng hữu ích (tháng) theo khung Thông tư 45/2013/TT-BTC để tính khấu hao hàng tháng.',
+      title: `${zeroLifeAssets.length} tài sản từ 30 triệu chưa điền số tháng sử dụng để tính khấu hao`,
+      message: 'Bấm để chọn số tháng sử dụng (ví dụ 36 hoặc 60 tháng) để hệ thống tự chia chi phí hàng tháng.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/assets/depreciation' },
       expectedAmount: 0,
@@ -2508,8 +2524,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'gl_bad_date',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${badDateGl.length} bút toán Sổ cái bị thiếu ngày hạch toán hoặc ghi ngày ở tương lai`,
-      message: 'Cần bổ sung hoặc điều chỉnh đúng ngày hạch toán để báo cáo tài chính và sổ chi tiết lên đúng kỳ.',
+      title: `${badDateGl.length} dòng ghi sổ kế toán bị thiếu ngày hoặc ghi ngày ở tương lai`,
+      message: 'Bấm để sửa lại đúng ngày phát sinh giúp báo cáo lên đúng tháng.',
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/general/other' },
       expectedAmount: 0,
@@ -2545,8 +2561,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'einvoice_intermediary_buyer',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${intermediaryBuyerEinvs.length} hóa đơn ghi nhầm tên ví thanh toán`,
-      message: `Đang ghi tên ${sampleProviders || 'ví điện tử'} (${totalAmt.toLocaleString('vi-VN')} đ). Cần đổi về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
+      title: `${intermediaryBuyerEinvs.length} hóa đơn đang ghi nhầm tên ví thanh toán thay vì tên khách mua`,
+      message: `Đang ghi người mua là ${sampleProviders || 'ví điện tử'} (tổng ${totalAmt.toLocaleString('vi-VN')} đ). Ví điện tử chỉ là nơi chuyển tiền hộ, bấm để đổi về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/e-invoice/list?status=intermediary_buyer' },
       expectedAmount: totalAmt,
@@ -2564,6 +2580,14 @@ export async function evaluateContextualAlerts(dbConn = db, {
     return isCustomNonDefaultBuyerName(bName) && !String(b?.taxCode || '').trim();
   });
   if (customBuyerDrafts.length > 0) {
+    const sampleDraftBuyers = Array.from(
+      new Set(
+        customBuyerDrafts.slice(0, 10).map((e) => {
+          const b = safeJsonParse(e.buyer_json, {});
+          return String(b?.name || '').trim();
+        }).filter(Boolean),
+      ),
+    ).slice(0, 3).map((n) => `"${n}"`).join(', ');
     addDetected({
       ruleKey: 'EINVOICE_CUSTOM_BUYER_NO_TAX:einvoices',
       alertCode: 'EINVOICE_CUSTOM_BUYER_NO_TAX',
@@ -2574,8 +2598,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'einvoice_custom_buyer_drafts',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${customBuyerDrafts.length} bản nháp hóa đơn ghi tên người mua khác mặc định "${DEFAULT_CONSUMER_BUYER_NAME}"`,
-      message: 'Kiểm tra xác nhận tên khách hàng trên bản nháp hoặc đặt lại mặc định "Bán cho người tiêu dùng" trước khi phát hành CQT.',
+      title: `${customBuyerDrafts.length} bản nháp hóa đơn đang ghi tên người mua riêng (chưa có mã số thuế)`,
+      message: `Đang ghi tên: ${sampleDraftBuyers || 'khách lẻ'}. Hãy kiểm tra xem có đúng tên người mua thật không, hoặc bấm để đổi về mặc định "${DEFAULT_CONSUMER_BUYER_NAME}" trước khi xuất hóa đơn.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/e-invoice/list?status=non_default_buyer' },
       expectedAmount: 0,
@@ -2597,8 +2621,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'shop_custom_buyer',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${customBuyerShops.length} Nguồn thu đang thay đổi tên người mua mặc định khác "${DEFAULT_CONSUMER_BUYER_NAME}"`,
-      message: `Nguồn thu (${customBuyerShops.slice(0, 3).map((s) => `${s.code}: ${s.default_buyer_name}`).join(', ')}) đã sửa tên người mua cố định. Nếu tích hợp web ngoài, hãy dùng biến mẫu {{buyer_name}} và giữ mặc định "${DEFAULT_CONSUMER_BUYER_NAME}".`,
+      title: `${customBuyerShops.length} Nguồn thu đã bị sửa tên khách mặc định khác "${DEFAULT_CONSUMER_BUYER_NAME}"`,
+      message: `Nguồn thu (${customBuyerShops.slice(0, 3).map((s) => `${s.name || s.code}: "${s.default_buyer_name}"`).join(', ')}) đang cố định tên khách khác mặc định. Bấm để kiểm tra hoặc đặt lại về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
       expectedAmount: 0,
@@ -2625,8 +2649,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'sales_intermediary_buyer',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${intermediarySalesDocs.length} đơn bán hàng ghi nhầm tên ví thanh toán`,
-      message: `Đang ghi tên ${sampleNames || 'ví điện tử'} (${totalAmt.toLocaleString('vi-VN')} đ). Cần đổi về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
+      title: `${intermediarySalesDocs.length} đơn bán hàng đang ghi nhầm tên ví thanh toán`,
+      message: `Đang ghi tên khách là ${sampleNames || 'ví điện tử'} (tổng ${totalAmt.toLocaleString('vi-VN')} đ). Bấm để đổi về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/sales/orders' },
       expectedAmount: totalAmt,
@@ -2653,8 +2677,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cash_intermediary_buyer',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${intermediaryCashReceipts.length} phiếu thu ghi nhầm tên ví thanh toán`,
-      message: `Đang ghi người nộp là ${sampleNames || 'ví điện tử'} (${totalAmt.toLocaleString('vi-VN')} đ). Cần đổi về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
+      title: `${intermediaryCashReceipts.length} phiếu thu đang ghi nhầm tên ví thanh toán làm người nộp`,
+      message: `Đang ghi người nộp là ${sampleNames || 'ví điện tử'} (tổng ${totalAmt.toLocaleString('vi-VN')} đ). Bấm để đổi về "${DEFAULT_CONSUMER_BUYER_NAME}" cho khớp với hóa đơn.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/cash/transactions' },
       expectedAmount: totalAmt,
@@ -2681,7 +2705,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         const k = `${fd.id}:${ei.id}`;
         if (!crossBuyerMismatchKeys.has(k)) {
           crossBuyerMismatchKeys.add(k);
-          crossBuyerMismatchSamples.push(`${fd.code} ("${fdBuyer}") ≠ HĐ ${ei.invoice_number || ei.reference_code} ("${eiBuyer}")`);
+          crossBuyerMismatchSamples.push(`Đơn bán ghi "${fdBuyer}" nhưng Hóa đơn ghi "${eiBuyer}"`);
         }
       }
     } else if (pairTypes === 'finance_document->cash_transaction' || pairTypes === 'cash_transaction->finance_document') {
@@ -2694,12 +2718,13 @@ export async function evaluateContextualAlerts(dbConn = db, {
         const k = `${fd.id}:${cr.id}`;
         if (!crossBuyerMismatchKeys.has(k)) {
           crossBuyerMismatchKeys.add(k);
-          crossBuyerMismatchSamples.push(`${fd.code} ("${fdBuyer}") ≠ ${cr.code} ("${crBuyer}")`);
+          crossBuyerMismatchSamples.push(`Đơn bán ghi "${fdBuyer}" nhưng Phiếu thu ghi "${crBuyer}"`);
         }
       }
     }
   }
   if (crossBuyerMismatchKeys.size > 0) {
+    const uniqueSamples = Array.from(new Set(crossBuyerMismatchSamples)).slice(0, 2).join('; ');
     addDetected({
       ruleKey: 'CROSS_DOC_BUYER_MISMATCH:sales',
       alertCode: 'CROSS_DOC_BUYER_MISMATCH',
@@ -2710,8 +2735,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cross_doc_buyer_mismatch',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${crossBuyerMismatchKeys.size} mục bị khác tên khách hàng giữa đơn bán, hóa đơn và phiếu thu`,
-      message: `Ví dụ: ${crossBuyerMismatchSamples.slice(0, 2).join('; ')}.`,
+      title: `${crossBuyerMismatchKeys.size} giao dịch bị khác tên khách hàng giữa Đơn bán, Hóa đơn và Phiếu thu`,
+      message: `Cùng 1 giao dịch nhưng tên khách đang ghi lệch nhau (${uniqueSamples}). Bấm nút bên phải để sửa lại cho giống nhau.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/sales/orders' },
       expectedAmount: 0,
@@ -2737,8 +2762,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'crm_intermediary_customers',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${intermediaryCrmCustomers.length} hồ sơ khách hàng CRM đang lưu nhầm tên Ví điện tử / Trung gian thanh toán`,
-      message: `Danh bạ khách hàng có tên đơn vị trung gian thanh toán (${intermediaryCrmCustomers.slice(0, 3).map((c) => c.name).join(', ')}). Cần chuyển phân loại sang Đối tác thanh toán hoặc cập nhật đúng khách hàng.`,
+      title: `${intermediaryCrmCustomers.length} tên ví điện tử / cổng thanh toán đang lưu nhầm vào mục Khách hàng`,
+      message: `Gồm: ${intermediaryCrmCustomers.slice(0, 3).map((c) => c.name).join(', ')}. Bấm để chuyển sang nhóm Đối tác thanh toán để không chọn nhầm khi xuất hóa đơn.`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/crm/customers' },
       expectedAmount: 0,

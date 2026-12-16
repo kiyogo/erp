@@ -438,6 +438,12 @@ export async function verifyAndBindEvidence(dbConn = db, {
   };
 }
 
+function formatDateVnSafe(iso) {
+  const s = String(iso || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s || '';
+  return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+}
+
 export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
   if (!item || typeof item !== 'object') return item;
   const vals = item.values || {};
@@ -500,7 +506,7 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
   if (!warningTag && party) {
     const inter = detectPaymentIntermediaryBuyer(party);
     if (inter.isIntermediary) {
-      warningTag = `Sai khách hàng - ${inter.matchedProvider}`;
+      warningTag = `Đang ghi nhầm tên ví thanh toán (${inter.matchedProvider})`;
       severity = 'error';
     }
   }
@@ -513,25 +519,35 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
     entityId = item.id.slice(sep + 1);
   }
 
+  const docLines = Array.isArray(item.docLines) && item.docLines.length > 0
+    ? item.docLines.map((x) => String(x || '').trim()).filter(Boolean)
+    : (code ? [code] : []);
+
+  const issueText = String(item.issueText || warningTag || '').trim();
+  const fixPreview = String(item.fixPreview || '').trim();
+
   const details = Array.isArray(item.details) && item.details.length > 0
     ? item.details
     : [
-        { label: 'Mã chứng từ', value: code || '-' },
-        ...(date ? [{ label: 'Ngày', value: date }] : []),
-        ...(party ? [{ label: 'Khách hàng / Đối tác', value: party }] : []),
+        { label: 'Chứng từ / Mục', value: docLines.join(' / ') || code || '-' },
+        ...(date ? [{ label: 'Ngày', value: formatDateVnSafe(date) }] : []),
+        ...(party ? [{ label: 'Khách hàng / Đối tượng', value: party }] : []),
         ...(amountNum !== undefined && amountNum > 0 ? [{ label: 'Số tiền', value: `${amountNum.toLocaleString('vi-VN')} đ` }] : []),
         ...(summary ? [{ label: 'Nội dung', value: summary }] : []),
-        ...(item.evidenceSummary ? [{ label: 'Chứng từ liên quan', value: item.evidenceSummary }] : []),
-        ...(item.status ? [{ label: 'Trạng thái', value: item.status }] : []),
-        ...(warningTag ? [{ label: 'Cảnh báo', value: warningTag }] : []),
+        ...(item.evidenceSummary ? [{ label: 'Chứng từ đang có', value: item.evidenceSummary }] : []),
+        ...(issueText ? [{ label: 'Vấn đề phát hiện', value: issueText }] : []),
+        ...(fixPreview ? [{ label: 'Cách xử lý gợi ý', value: fixPreview }] : []),
       ];
 
   return {
     ...item,
     code,
+    docLines,
     date,
     party,
     summary,
+    issueText,
+    fixPreview,
     ...(amountNum !== undefined ? { amount: amountNum } : {}),
     status: item.status || '',
     severity,
@@ -587,9 +603,22 @@ export async function enrichPrefillResponse(prefill, dbConn = db) {
 
   const complianceGuide = prefill.complianceGuide || getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof });
   const resolveMode = SHARED_BULK_DIALOG_KINDS.has(dialogKind) ? 'bulk_shared' : 'per_item';
+  const defaultHowToResolve = enrichedItems.length > 0
+    ? (resolveMode === 'bulk_shared'
+      ? 'Bấm "Xử lý" ở từng dòng để sửa riêng, hoặc tích chọn nhiều dòng rồi bấm nút xanh ở góc dưới để sửa cùng lúc.'
+      : 'Bấm "Xử lý" ở từng dòng để kiểm tra và nhập thông tin riêng cho dòng đó, hoặc tích chọn nhiều dòng để xử lý lần lượt từng mục.')
+    : 'Kiểm tra thông tin đã điền sẵn bên dưới, sửa lại nếu cần rồi bấm nút xanh để lưu.';
+
+  const problemSummary = String(prefill.problemSummary || prefill.hint || prefill.alert?.message || '').trim();
+  const howToResolve = String(prefill.howToResolve || defaultHowToResolve).trim();
+  const actionHint = String(prefill.actionHint || prefill.hint || '').trim();
+
   return {
     ...prefill,
     resolveMode,
+    problemSummary,
+    howToResolve,
+    actionHint,
     affectedItems: enrichedItems,
     totalAffectedCount: typeof prefill.totalAffectedCount === 'number' ? prefill.totalAffectedCount : enrichedItems.length,
     complianceGuide,
