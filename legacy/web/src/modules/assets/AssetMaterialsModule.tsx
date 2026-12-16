@@ -481,7 +481,7 @@ export const AssetMaterialsModule: React.FC = () => {
               <PartnerNameField type="supplier" allowWalkIn placeholder="Chọn nhà cung cấp hoặc hãng" />
             </Form.Item>
             <Form.Item name="warehouseLocation" label="Vị trí ngăn tủ kho" rules={[{ required: true }]}>
-              <Input placeholder="Ví dụ: Tủ Linh Kiện IDC Viettel Duy Tân - Ngăn A2-01" />
+              <Input placeholder="Ví dụ: Kho chính - Kệ A2 - Ngăn 01" />
             </Form.Item>
           </div>
 

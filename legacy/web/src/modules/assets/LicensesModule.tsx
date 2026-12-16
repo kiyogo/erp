@@ -27,6 +27,7 @@ import {
 } from '@ant-design/icons';
 import { AutoBrandBadge } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { DialogPaginationBar, useDialogPagination } from '../../components/DialogPaginationBar';
 import { ContactSelect } from '../crm/ContactSelect';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
@@ -192,10 +193,10 @@ export const LicensesModule: React.FC = () => {
       const updated = withStatus(response.data.record);
       setData((current) => current.map((item) => item.key === updated.key ? updated : item));
       setDetailItem(updated);
-      message.success('Đã ghi nhận cấp ghế.');
+      message.success(`Đã cấp một suất sử dụng phần mềm cho ${seatName || 'nhân viên'}.`);
       setSeatModalOpen(false);
       setSeatName(''); setSeatEmail(''); setSeatDevice(''); setSeatEmployeeId(''); setSeatEmployeeCode('');
-    } catch (error: any) { message.error(error?.response?.data?.error || error?.response?.data?.message || 'Không cấp được ghế.'); }
+    } catch (error: any) { message.error(error?.response?.data?.error || error?.response?.data?.message || 'Không cấp được suất sử dụng phần mềm.'); }
     finally { setSaving(false); }
   };
 
@@ -239,9 +240,9 @@ export const LicensesModule: React.FC = () => {
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ tối ưu Seats</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tỷ lệ sử dụng bản quyền</div>
           <div style={{ fontSize: 22, fontWeight: 400, color: '#009688', marginTop: 4 }}>
-            {totalAllocated}/{totalSeats} ghế ({utilizationRate}%)
+            {totalAllocated}/{totalSeats} suất ({utilizationRate}%)
           </div>
         </div>
 
@@ -298,8 +299,9 @@ export const LicensesModule: React.FC = () => {
           />
         </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Button icon={<DownloadOutlined />} onClick={() => downloadFile('kiem_ke_ban_quyen.xlsx', generateValidXlsxBlob([['Mã', 'Phần mềm', 'Nhà cung cấp', 'Nhóm', 'Loại', 'Ghế đã dùng', 'Tổng ghế', 'Chi phí', 'Ngày mua', 'Ngày hết hạn', 'Phòng ban', 'Quản trị', 'Trạng thái'], ...filteredData.map((item) => [item.licenseCode, item.softwareName, item.vendor, item.category, item.licenseType, item.seatsAllocated, item.seatsTotal, item.annualCost, item.purchaseDate, item.expireDate, item.assignedDepartment, item.assignedAdmin, item.status])]))}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <HelpGuideButton guideKey="licenses" />
+          <Button icon={<DownloadOutlined />} onClick={() => downloadFile('kiem_ke_ban_quyen.xlsx', generateValidXlsxBlob([['Mã', 'Phần mềm', 'Nhà cung cấp', 'Nhóm', 'Loại', 'Suất đã dùng', 'Tổng suất', 'Chi phí', 'Ngày mua', 'Ngày hết hạn', 'Phòng ban', 'Quản trị', 'Trạng thái'], ...filteredData.map((item) => [item.licenseCode, item.softwareName, item.vendor, item.category, item.licenseType, item.seatsAllocated, item.seatsTotal, item.annualCost, item.purchaseDate, item.expireDate, item.assignedDepartment, item.assignedAdmin, item.status])]))}>
             Xuất Excel
           </Button>
           <Button
@@ -308,7 +310,7 @@ export const LicensesModule: React.FC = () => {
             onClick={handleOpenCreate}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
           >
-            Đăng ký License mới
+            Đăng ký bản quyền mới
           </Button>
         </div>
       </div>
@@ -354,7 +356,7 @@ export const LicensesModule: React.FC = () => {
               ),
             },
             {
-              title: 'Số lượng Ghế',
+              title: 'Số suất sử dụng',
               key: 'seats',
               width: 170,
               render: (_: any, r: SoftwareLicense) => {
@@ -412,9 +414,9 @@ export const LicensesModule: React.FC = () => {
                       setShowKey(false);
                       setDrawerOpen(true);
                     }}
-                    title="Xem chi tiết và danh sách phân bổ ghế"
+                    title="Xem chi tiết và danh sách phân bổ suất sử dụng"
                   >
-                    Xem ghế
+                    Xem suất
                   </Button>
                 </div>
               ),
@@ -483,10 +485,10 @@ export const LicensesModule: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1.2fr', gap: 14 }}>
-            <Form.Item name="seatsAllocated" label="Số ghế đã dùng" rules={[{ required: true }]}>
+            <Form.Item name="seatsAllocated" label="Số suất đã dùng" rules={[{ required: true }]}>
               <Input type="number" min={0} />
             </Form.Item>
-            <Form.Item name="seatsTotal" label="Tổng số ghế mua" rules={[{ required: true }]}>
+            <Form.Item name="seatsTotal" label="Tổng số suất mua" rules={[{ required: true }]}>
               <Input type="number" min={1} />
             </Form.Item>
             <Form.Item name="billingCycle" label="Kỳ thanh toán" rules={[{ required: true }]}>
@@ -559,7 +561,7 @@ export const LicensesModule: React.FC = () => {
 
       {/* DRAWER: Hồ sơ License & Danh sách Phân Bổ Ghế (Seat Ledger) */}
       <Drawer
-        title="Hồ Sơ Bản Quyền và Sổ Phân Bổ Ghế"
+        title="Hồ sơ Bản quyền và Phân bổ suất sử dụng"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={680}
@@ -612,11 +614,11 @@ export const LicensesModule: React.FC = () => {
             {/* Seat Matrix Info */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: '#F0FDF4' }}>
-                <div style={{ fontSize: 11, color: '#166534' }}>GHẾ ĐÃ DÙNG</div>
+                <div style={{ fontSize: 11, color: '#166534' }}>SUẤT ĐÃ DÙNG</div>
                 <div style={{ fontSize: 18, fontWeight: 400, color: '#16A34A', marginTop: 2 }}>
                   {detailItem.seatsAllocated} / {detailItem.seatsTotal}
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Còn {detailItem.seatsTotal - detailItem.seatsAllocated} ghế trống</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Còn {detailItem.seatsTotal - detailItem.seatsAllocated} suất trống</div>
               </div>
 
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 10, background: 'var(--color-accent-soft, #E0F2F1)' }}>
@@ -653,7 +655,7 @@ export const LicensesModule: React.FC = () => {
             <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
-                  <TeamOutlined /> Danh Sách Nhân Sự &amp; Thiết Bị Được Cấp Ghế:
+                  <TeamOutlined /> Danh sách nhân sự và thiết bị được cấp suất:
                 </span>
                 <Button
                   type="primary"
@@ -662,7 +664,7 @@ export const LicensesModule: React.FC = () => {
                   disabled={detailItem.seatsAllocated >= detailItem.seatsTotal}
                   style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                 >
-                  Cấp ghế mới
+                  Cấp suất mới
                 </Button>
               </div>
 
@@ -670,7 +672,7 @@ export const LicensesModule: React.FC = () => {
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead style={{ background: 'var(--bg-subtle, #F8FAFC)', position: 'sticky', top: 0 }}>
                     <tr>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Họ tên &amp; Email</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Họ tên và Email</th>
                       <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Thiết bị</th>
                       <th style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Ngày cấp</th>
                       <th style={{ padding: '8px 10px', textAlign: 'center', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>Trạng thái</th>
@@ -707,7 +709,7 @@ export const LicensesModule: React.FC = () => {
                 current={licenseUsersPager.page}
                 pageSize={licenseUsersPager.pageSize}
                 total={licenseUsersPager.total}
-                unitLabel="ghế"
+                unitLabel="suất"
                 onChange={licenseUsersPager.onChange}
               />
             </div>
@@ -744,7 +746,7 @@ export const LicensesModule: React.FC = () => {
 
       {/* MODAL: Cấp phát ghế bản quyền nhanh */}
       <Modal
-        title="Cấp Phát Ghế Bản Quyền Cho Nhân Viên Mới"
+        title="Cấp suất sử dụng bản quyền cho nhân viên"
         open={seatModalOpen}
         onCancel={() => setSeatModalOpen(false)}
         footer={null}

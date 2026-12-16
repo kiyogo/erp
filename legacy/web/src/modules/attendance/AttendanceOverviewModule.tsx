@@ -5,8 +5,9 @@ import {
   ReloadOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
-import { Button, message, Select } from '../../custom-ui';
+import { Alert, Button, message, Select } from '../../custom-ui';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { employeesApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { dataService, type LeaveRequest } from '../../services/dataService';
 import { attendanceDate } from './attendanceRules';
@@ -102,6 +103,10 @@ export const AttendanceOverviewModule: React.FC = () => {
   const [rawLogs, setRawLogs] = useState<any[]>([]);
   const [orgUnits, setOrgUnits] = useState<any[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  const [overtimeLoadFailed, setOvertimeLoadFailed] = useState(false);
+  const [timesheetLoadFailed, setTimesheetLoadFailed] = useState(false);
+  const [leaveLoadFailed, setLeaveLoadFailed] = useState(false);
 
   // Period filters for top cards
   const [latePeriod, setLatePeriod] = useState<'today' | 'week' | 'month'>('today');
@@ -113,28 +118,43 @@ export const AttendanceOverviewModule: React.FC = () => {
   const loadData = async () => {
     setSyncing(true);
     try {
-      const [
-        employeeRes,
-        leaves,
-        ts,
-        ot,
-        raw,
-        units,
-      ] = await Promise.all([
-        employeesApi.getAll().catch(() => ({ data: { data: [] } })),
-        dataService.refreshGenericData('leave_requests').catch(() => []),
-        dataService.refreshGenericData('employee_timesheets').catch(() => []),
-        dataService.refreshGenericData('attendance_overtime').catch(() => []),
-        dataService.refreshGenericData('attendance_raw_data').catch(() => []),
-        dataService.refreshGenericData('business_org_units').catch(() => []),
+      const results = await Promise.allSettled([
+        employeesApi.getAll(),
+        dataService.refreshGenericData('leave_requests'),
+        dataService.refreshGenericData('employee_timesheets'),
+        dataService.refreshGenericData('attendance_overtime'),
+        dataService.refreshGenericData('attendance_raw_data'),
+        dataService.refreshGenericData('business_org_units'),
       ]);
 
-      setEmployees(employeeRes?.data?.data || []);
-      setLeaveRequests(Array.isArray(leaves) ? leaves : []);
-      setTimesheets(Array.isArray(ts) ? ts : []);
-      setOvertime(Array.isArray(ot) ? ot : []);
-      setRawLogs(Array.isArray(raw) ? raw : []);
-      setOrgUnits(Array.isArray(units) ? units : (dataService.getGenericData('business_org_units') || []));
+      const sourceLabels = [
+        'Danh sách nhân sự',
+        'Đơn nghỉ phép',
+        'Bảng công',
+        'Giờ làm thêm',
+        'Dữ liệu chấm công',
+        'Đơn vị tổ chức',
+      ];
+      const failed: string[] = [];
+      results.forEach((res, idx) => {
+        if (res.status === 'rejected') failed.push(sourceLabels[idx]);
+      });
+
+      setFailedSources(failed);
+      setLeaveLoadFailed(results[1].status === 'rejected');
+      setTimesheetLoadFailed(results[2].status === 'rejected');
+      setOvertimeLoadFailed(results[3].status === 'rejected');
+
+      if (results[0].status === 'fulfilled') setEmployees(results[0].value?.data?.data || []);
+      if (results[1].status === 'fulfilled') setLeaveRequests(Array.isArray(results[1].value) ? results[1].value : []);
+      if (results[2].status === 'fulfilled') setTimesheets(Array.isArray(results[2].value) ? results[2].value : []);
+      if (results[3].status === 'fulfilled') setOvertime(Array.isArray(results[3].value) ? results[3].value : []);
+      if (results[4].status === 'fulfilled') setRawLogs(Array.isArray(results[4].value) ? results[4].value : []);
+      if (results[5].status === 'fulfilled') setOrgUnits(Array.isArray(results[5].value) ? results[5].value : (dataService.getGenericData('business_org_units') || []));
+
+      if (failed.length === sourceLabels.length) {
+        message.error('Không thể tải tổng quan chấm công.');
+      }
     } catch {
       message.error('Không thể tải tổng quan chấm công.');
     } finally {
@@ -411,9 +431,9 @@ export const AttendanceOverviewModule: React.FC = () => {
     <div className="kiyovn-overview-page">
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="attendance" /></div>
       <div className="kiyovn-overview-header">
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <h1 className="kiyovn-overview-title">Tổng quan chấm công</h1>
-          <div className="kiyovn-overview-subtitle">Theo dõi đi muộn, về sớm, nghỉ phép và làm thêm giờ theo dữ liệu chấm công thực tế.</div>
+          <HelpGuideButton guideKey="attendance_overview" />
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <ExportMenuButton
@@ -436,6 +456,16 @@ export const AttendanceOverviewModule: React.FC = () => {
         </div>
       </div>
 
+      {failedSources.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={`Chưa tải được ${failedSources.length} nguồn dữ liệu: ${failedSources.join(', ')}. Số liệu có thể chưa đầy đủ.`}
+          action={<Button onClick={() => void loadData()}>Thử lại</Button>}
+        />
+      )}
+
       {/* ROW 1: 3 TOP SUMMARY CARDS */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
         <div style={topCardStyle}>
@@ -453,8 +483,8 @@ export const AttendanceOverviewModule: React.FC = () => {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
             <div>
-              <div style={{ fontSize: 26, color: '#D97706', lineHeight: 1.1 }}>
-                {lateEarlyStats.value}
+              <div style={{ fontSize: timesheetLoadFailed ? 14 : 26, color: '#D97706', lineHeight: 1.2 }}>
+                {timesheetLoadFailed ? 'Thiếu dữ liệu bảng công' : lateEarlyStats.value}
               </div>
             </div>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -478,8 +508,8 @@ export const AttendanceOverviewModule: React.FC = () => {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
             <div>
-              <div style={{ fontSize: 26, color: 'var(--text-primary, #0F172A)', lineHeight: 1.1 }}>
-                {actualLeaveStats.value}
+              <div style={{ fontSize: leaveLoadFailed ? 14 : 26, color: leaveLoadFailed ? '#D97706' : 'var(--text-primary, #0F172A)', lineHeight: 1.2 }}>
+                {leaveLoadFailed ? 'Thiếu dữ liệu nghỉ phép' : actualLeaveStats.value}
               </div>
             </div>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -505,8 +535,8 @@ export const AttendanceOverviewModule: React.FC = () => {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
             <div>
-              <div style={{ fontSize: 26, color: '#009688', lineHeight: 1.1 }}>
-                {plannedLeaveStats.value}
+              <div style={{ fontSize: leaveLoadFailed ? 14 : 26, color: leaveLoadFailed ? '#D97706' : '#009688', lineHeight: 1.2 }}>
+                {leaveLoadFailed ? 'Thiếu dữ liệu nghỉ phép' : plannedLeaveStats.value}
               </div>
             </div>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -804,7 +834,12 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Giờ</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {overtimeByDept.length === 0 ? (
+            {overtimeLoadFailed ? (
+              <div style={{ textAlign: 'center', color: '#D97706', fontSize: 13 }}>
+                <div>Thiếu dữ liệu tăng ca</div>
+                <Button style={{ marginTop: 8 }} onClick={() => void loadData()}>Thử lại</Button>
+              </div>
+            ) : overtimeByDept.length === 0 ? (
               <EmptyIllustration />
             ) : (
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -839,7 +874,12 @@ export const AttendanceOverviewModule: React.FC = () => {
             <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 1 }}>Đơn vị tính: Giờ</div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {overtimeByTime.length === 0 ? (
+            {overtimeLoadFailed ? (
+              <div style={{ textAlign: 'center', color: '#D97706', fontSize: 13 }}>
+                <div>Thiếu dữ liệu tăng ca</div>
+                <Button style={{ marginTop: 8 }} onClick={() => void loadData()}>Thử lại</Button>
+              </div>
+            ) : overtimeByTime.length === 0 ? (
               <EmptyIllustration />
             ) : (
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -873,7 +913,12 @@ export const AttendanceOverviewModule: React.FC = () => {
             </div>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {topEmployeesOvertime.length === 0 ? (
+            {overtimeLoadFailed ? (
+              <div style={{ textAlign: 'center', color: '#D97706', fontSize: 13 }}>
+                <div>Thiếu dữ liệu tăng ca</div>
+                <Button style={{ marginTop: 8 }} onClick={() => void loadData()}>Thử lại</Button>
+              </div>
+            ) : topEmployeesOvertime.length === 0 ? (
               <EmptyIllustration />
             ) : (
               <div style={{ width: '100%', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>

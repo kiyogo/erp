@@ -20,6 +20,7 @@ import {
   UnlockOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { todayVietnamIso } from '../../utils/vnDate';
 import {
   Modal,
   Drawer,
@@ -173,7 +174,7 @@ export const ShiftRegistrationModule: React.FC = () => {
         totalSubmissions: 0,
         totalTarget: employees.length,
         status: 'Đang mở',
-        createdAt: new Date().toISOString().slice(0, 10),
+        createdAt: todayVietnamIso(),
       };
 
       await collectionsApi.create('attendance_shift_registrations', newCampaign);
@@ -248,7 +249,7 @@ export const ShiftRegistrationModule: React.FC = () => {
         c.status,
       ]);
       const blob = generateValidXlsxBlob([header, ...rows]);
-      downloadFile(`danh_sach_dang_ky_ca_${new Date().toISOString().slice(0, 10)}.xlsx`, blob);
+      downloadFile(`danh_sach_dang_ky_ca_${todayVietnamIso()}.xlsx`, blob);
       message.success('Đã xuất danh sách yêu cầu đăng ký ca ra file Excel.');
     } catch {
       message.error('Không thể xuất file Excel.');

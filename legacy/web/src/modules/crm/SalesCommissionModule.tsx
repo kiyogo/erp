@@ -3,6 +3,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, LockOutlined, EyeOutlined }
 import { KTable } from '../../components/KTable';
 import { Button, Drawer, Form, Input, Modal, Select, Tag, message } from '../../custom-ui';
 import { collectionsApi, salesCommissionApi, type CommissionMonth, type CommissionRow } from '../../api/endpoints';
+import { todayVietnamIso } from '../../utils/vnDate';
 
 // Hoa hồng bán hàng: chính sách hoa hồng (crm_commission_policies) và bảng hoa hồng theo tháng tính ở máy chủ (legacy/api/commissionRules.mjs) từ chứng từ
 // bán đã ghi nhân viên bán hàng. Chốt tháng thì hoa hồng được cộng vào khoản thưởng chịu thuế TNCN của bảng lương tháng đó.
@@ -24,13 +25,16 @@ const BASIS_OPTIONS = [
   { value: 'paid', label: 'Khi đã thu đủ tiền' },
 ];
 const money = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
-const monthOptions = () => Array.from({ length: 13 }, (_, index) => {
-  const date = new Date();
-  date.setDate(1);
-  date.setMonth(date.getMonth() - index);
-  const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-  return { value, label: `Tháng ${date.getMonth() + 1}/${date.getFullYear()}` };
-});
+const monthOptions = () => {
+  const [yStr, mStr] = todayVietnamIso().split('-');
+  const baseYear = Number(yStr) || new Date().getFullYear();
+  const baseMonth = (Number(mStr) || (new Date().getMonth() + 1)) - 1;
+  return Array.from({ length: 13 }, (_, index) => {
+    const date = new Date(baseYear, baseMonth - index, 1);
+    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    return { value, label: `Tháng ${date.getMonth() + 1}/${date.getFullYear()}` };
+  });
+};
 
 const card = (title: string, value: React.ReactNode, note: string, color: string) => (
   <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -65,7 +69,7 @@ export const SalesCommissionModule: React.FC = () => {
     form.resetFields();
     const nextMode = policy !== 'new' && policy.tiers?.length ? policy.tierMode || 'progressive' : 'single';
     if (policy !== 'new') form.setFieldsValue({ ...policy, mode: nextMode });
-    else form.setFieldsValue({ basis: 'delivered', mode: 'single', effectiveFrom: new Date().toISOString().slice(0, 10) });
+    else form.setFieldsValue({ basis: 'delivered', mode: 'single', effectiveFrom: todayVietnamIso() });
     setMode(nextMode);
     setTiers(policy !== 'new' && policy.tiers?.length ? policy.tiers.map((tier) => ({ from: String(tier.from), rate: String(tier.rate) })) : [{ from: '0', rate: '' }, { from: '', rate: '' }]);
     setPolicyModal(policy);

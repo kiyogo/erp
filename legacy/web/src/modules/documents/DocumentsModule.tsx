@@ -1,4 +1,5 @@
 import { dataService } from '../../services/dataService';
+import { todayVietnamIso } from '../../utils/vnDate';
 import { collectionsApi, filesApi, StoredFileNode } from '../../api/endpoints';
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -125,8 +126,8 @@ export const DocumentsModule: React.FC = () => {
       issuingAuthority: 'Nội bộ',
       signerName: '',
       signerPosition: '',
-      issuedDate: new Date().toISOString().slice(0, 10),
-      effectiveDate: new Date().toISOString().slice(0, 10),
+      issuedDate: todayVietnamIso(),
+      effectiveDate: todayVietnamIso(),
       expirationDate: 'Vĩnh viễn',
       securityLevel: 'Nội bộ công ty',
       storageLocation: '',
@@ -155,7 +156,7 @@ export const DocumentsModule: React.FC = () => {
     setEditingDoc(doc || null); setAttachment(null); setUploadedFile(null); form.resetFields();
     form.setFieldsValue(doc ? { ...doc, expirationDate: doc.expirationDate === 'Vĩnh viễn' ? '' : doc.expirationDate, tags: (doc.tags || []).join(', ') } : {
       direction: 'Nội bộ ban hành', docCategory: 'Quy chế & Quyết định', securityLevel: 'Nội bộ công ty', status: 'Mới ban hành',
-      issuedDate: new Date().toISOString().slice(0, 10), effectiveDate: new Date().toISOString().slice(0, 10),
+      issuedDate: todayVietnamIso(), effectiveDate: todayVietnamIso(),
     });
     setModalOpen(true);
   };
@@ -485,8 +486,8 @@ export const DocumentsModule: React.FC = () => {
             docCategory: 'Quy chế & Quyết định',
             securityLevel: 'Nội bộ công ty',
             status: 'Mới ban hành',
-            issuedDate: new Date().toISOString().substring(0, 10),
-            effectiveDate: new Date().toISOString().substring(0, 10),
+            issuedDate: todayVietnamIso(),
+            effectiveDate: todayVietnamIso(),
           }}
           style={{ marginTop: 14 }}
         >

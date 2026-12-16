@@ -14,6 +14,7 @@ import {
   MenuOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { todayVietnamIso } from '../../utils/vnDate';
 import {
   Modal,
   Drawer,
@@ -296,7 +297,7 @@ export const ShiftDetailModule: React.FC = () => {
         skipPreview: skipPreview,
         status: editingPlan ? editingPlan.status : 'Đang áp dụng',
         assignedCount: targetType === 'all_unit' ? employees.length : selectedEmployeeIds.length,
-        createdAt: editingPlan?.createdAt || new Date().toISOString().slice(0, 10),
+        createdAt: editingPlan?.createdAt || todayVietnamIso(),
       };
 
       if (editingPlan) {
@@ -368,7 +369,7 @@ export const ShiftDetailModule: React.FC = () => {
         p.status,
       ]);
       const blob = generateValidXlsxBlob([header, ...rows]);
-      downloadFile(`phan_ca_chi_tiet_${new Date().toISOString().slice(0, 10)}.xlsx`, blob);
+      downloadFile(`phan_ca_chi_tiet_${todayVietnamIso()}.xlsx`, blob);
       message.success('Đã xuất danh sách phân ca chi tiết ra file Excel.');
     } catch {
       message.error('Không thể xuất file Excel.');

@@ -166,6 +166,39 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
       'Bấm chạy khấu hao tháng để tự tạo bút toán chi phí vào Sổ Cái.',
     ],
   },
+  contracts: {
+    title: 'Quản lý Hợp đồng',
+    summary: 'Lập, lưu trữ và theo dõi ngày hết hạn hợp đồng lao động, dịch vụ và đối tác.',
+    steps: [
+      'Chọn nhân sự hoặc đối tác từ danh sách sẵn có để tránh nhập sai thông tin.',
+      'Khi ký điện tử công ty, chỉ các chứng thư số đang còn hiệu lực mới được chọn.',
+    ],
+  },
+  attendance_overview: {
+    title: 'Tổng quan chấm công',
+    summary: 'Xem nhanh tình hình đi muộn, về sớm, nghỉ phép và giờ làm thêm của toàn công ty.',
+    steps: [
+      'Chọn Hôm nay, Tuần này hoặc Tháng này ở từng ô để xem theo kỳ.',
+      'Nếu có cảnh báo thiếu nguồn dữ liệu, bấm Thử lại để tải lại chính xác.',
+    ],
+  },
+  licenses: {
+    title: 'Bản quyền phần mềm',
+    summary: 'Quản lý số suất sử dụng phần mềm đã mua, ai đang dùng và ngày cần gia hạn.',
+    steps: [
+      'Bấm Xem suất trên từng phần mềm để cấp hoặc thu hồi suất cho nhân viên.',
+      'Kiểm tra mục sắp hết hạn để kịp gia hạn trước khi gián đoạn công việc.',
+    ],
+  },
+  openapi_connectors: {
+    title: 'API mở kết nối thuế và ứng dụng',
+    summary: 'Tạo khóa kết nối để website bán hàng hoặc ứng dụng ngoài tự gửi đơn và xuất hóa đơn.',
+    steps: [
+      'Bấm Thêm ứng dụng để tạo API Key và chọn đúng các quyền cần thiết.',
+      'Sao chép và lưu khóa ngay sau khi tạo vì khóa chỉ hiển thị một lần.',
+      'Thận trọng khi xóa ứng dụng: hệ thống ngoài đang dùng khóa đó sẽ ngắt kết nối ngay.',
+    ],
+  },
 };
 
 export interface HelpGuideButtonProps {

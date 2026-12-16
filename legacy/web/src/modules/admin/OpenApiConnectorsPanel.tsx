@@ -10,7 +10,9 @@ import {
   QuestionCircleOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import {
+  Alert,
   Button,
   Card,
   Form,
@@ -51,17 +53,45 @@ export const OpenApiConnectorsPanel: React.FC = () => {
   const [secretModal, setSecretModal] = useState<{ appCode: string; apiKey: string; webhookSecret: string } | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [deletingApp, setDeletingApp] = useState<TaxHubApp | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [form] = Form.useForm();
 
   const origin = useMemo(() => (typeof window !== 'undefined' ? window.location.origin : 'https://gp.kiyovn.fun'), []);
 
   const load = async () => {
+    setLoadError('');
     try {
       const { data } = await taxHubApi.listApps();
       setApps(data.data || []);
       if (data.availableScopes?.length) setScopes(data.availableScopes);
-    } catch {
-      // ignore
+    } catch (err: any) {
+      setLoadError(err?.response?.data?.message || 'Không tải được danh sách ứng dụng kết nối.');
+    }
+  };
+
+  const confirmDeleteApp = async () => {
+    if (!deletingApp || deleting) return;
+    const expectedName = String(deletingApp.name || '').trim();
+    const expectedCode = String(deletingApp.appCode || '').trim();
+    const typed = deleteConfirmText.trim();
+    if (!typed || (typed !== expectedName && typed !== expectedCode)) {
+      message.warning(`Nhập đúng tên "${expectedName}" hoặc mã "${expectedCode}" để xác nhận xóa.`);
+      return;
+    }
+    setDeleting(true);
+    try {
+      await taxHubApi.deleteApp(deletingApp.id);
+      message.success(`Đã xóa ứng dụng kết nối ${deletingApp.name}.`);
+      setDeletingApp(null);
+      setDeleteConfirmText('');
+      await load();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không xóa được ứng dụng kết nối.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -115,6 +145,7 @@ export const OpenApiConnectorsPanel: React.FC = () => {
         <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <ApiOutlined style={{ color: '#009688' }} />
           <span>API mở kết nối thuế và ứng dụng</span>
+          <HelpGuideButton guideKey="openapi_connectors" />
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Button icon={<DownloadOutlined />} onClick={() => window.open(`${origin}/api/v1/tax-hub/openapi.json`, '_blank')}>OpenAPI JSON</Button>
@@ -127,6 +158,16 @@ export const OpenApiConnectorsPanel: React.FC = () => {
           }}>Thêm ứng dụng</Button>
         </div>
       </div>
+
+      {loadError && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={loadError}
+          action={<Button onClick={() => void load()}>Thử lại</Button>}
+        />
+      )}
 
       <KTable
         rowKey="id"
@@ -152,9 +193,29 @@ export const OpenApiConnectorsPanel: React.FC = () => {
             width: 185,
             render: (_: unknown, r: TaxHubApp) => (
               <div style={{ display: 'flex', gap: 4 }}>
-                <Button icon={<EditOutlined />} style={{ width: 32, height: 32, padding: 0 }} onClick={() => { setEditing(r); form.setFieldsValue(r); setModalOpen(true); }} />
-                <Button icon={<KeyOutlined />} onClick={() => void rotateKey(r)}>Đổi khóa</Button>
-                <Button icon={<DeleteOutlined />} style={{ width: 32, height: 32, padding: 0 }} onClick={() => void taxHubApi.deleteApp(r.id).then(() => { message.success('Đã xóa.'); void load(); })} />
+                <Button
+                  icon={<EditOutlined />}
+                  className="ant-btn-square-icon"
+                  aria-label={`Sửa ứng dụng ${r.name}`}
+                  title={`Sửa ứng dụng ${r.name}`}
+                  onClick={() => { setEditing(r); form.setFieldsValue(r); setModalOpen(true); }}
+                />
+                <Button
+                  icon={<KeyOutlined />}
+                  aria-label={`Đổi khóa ứng dụng ${r.name}`}
+                  title={`Đổi khóa ứng dụng ${r.name}`}
+                  onClick={() => void rotateKey(r)}
+                >
+                  Đổi khóa
+                </Button>
+                <Button
+                  icon={<DeleteOutlined />}
+                  className="ant-btn-square-icon"
+                  aria-label={`Xóa ứng dụng ${r.name}`}
+                  title={`Xóa ứng dụng ${r.name}`}
+                  disabled={deleting}
+                  onClick={() => { setDeletingApp(r); setDeleteConfirmText(''); }}
+                />
               </div>
             ),
           },
@@ -179,6 +240,48 @@ export const OpenApiConnectorsPanel: React.FC = () => {
             <Button type="primary" htmlType="submit" style={PRIMARY_BTN} disabled={saving}>Lưu</Button>
           </div>
         </Form>
+      </Modal>
+
+      <Modal
+        title="Xác nhận xóa ứng dụng kết nối"
+        open={Boolean(deletingApp)}
+        onCancel={() => { if (!deleting) { setDeletingApp(null); setDeleteConfirmText(''); } }}
+        footer={null}
+        width={520}
+      >
+        {deletingApp && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 0 }}
+              message="Các hệ thống ngoài đang dùng API Key của ứng dụng này sẽ ngừng kết nối ngay lập tức và không thể đẩy giao dịch hay xuất hóa đơn."
+            />
+            <div style={{ fontSize: 13.5, color: 'var(--text-secondary, #334155)' }}>
+              Nhập tên ứng dụng ({deletingApp.name}) hoặc mã ({deletingApp.appCode}) để xác nhận xóa:
+            </div>
+            <Input
+              value={deleteConfirmText}
+              onChange={(e: any) => setDeleteConfirmText(e.target.value)}
+              placeholder={deletingApp.name}
+              disabled={deleting}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button disabled={deleting} onClick={() => { setDeletingApp(null); setDeleteConfirmText(''); }}>
+                Hủy
+              </Button>
+              <Button
+                danger
+                type="primary"
+                loading={deleting}
+                disabled={deleting || (deleteConfirmText.trim() !== String(deletingApp.name || '').trim() && deleteConfirmText.trim() !== String(deletingApp.appCode || '').trim())}
+                onClick={() => void confirmDeleteApp()}
+              >
+                Xóa kết nối
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <Modal title="Khóa kết nối" open={Boolean(secretModal)} onCancel={() => setSecretModal(null)} footer={null} width={540}>

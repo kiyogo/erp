@@ -22,11 +22,13 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Radio, Upload, Checkbox } from '../../custom-ui';
 import { ContractTemplate, dataService } from '../../services/dataService';
 import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 import { contractsApi, employeesApi, filesApi, systemApi, type EnterpriseEmployee } from '../../api/endpoints';
 import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
+import { nowVietnamDateTime, todayVietnamIso } from '../../utils/vnDate';
 
 export interface ContractSignedSnapshot {
   capturedAt: string;
@@ -128,6 +130,7 @@ export interface EnterpriseContractItem {
   companySignStatus?: 'Chưa ký' | 'Đã ký';
   companySignDate?: string;
   companySignMethod?: 'digital' | 'upload';
+  companyCertId?: string;
   companyCertName?: string;
   companySignedFileName?: string;
   companySignedFileData?: string;
@@ -227,16 +230,57 @@ const BANK_OPTIONS = [
   { value: 'Ngân hàng TNHH MTV Shinhan Việt Nam', label: 'Shinhan Bank Việt Nam' },
 ];
 
-// Chứng thư ký của doanh nghiệp lấy từ sổ Chữ ký số (finance_digital_signatures): chỉ chứng thư đang hoạt động, chưa hết hạn.
-// Trước đây là danh sách chứng thư bịa (số serial giả, "Ban Cơ yếu Chính phủ") và mặc định chọn sẵn nên mọi lần lưu đều đánh dấu doanh nghiệp đã ký.
-const activeCompanyCertOptions = () => {
-  const today = new Date().toISOString().slice(0, 10);
-  return (dataService.getGenericData('finance_digital_signatures') as any[])
-    .filter((cert) => cert && !['revoked', 'suspended'].includes(cert.lifecycle) && (!cert.validTo || String(cert.validTo).slice(0, 10) >= today))
-    .map((cert) => {
-      const label = [cert.subjectName, cert.provider, cert.certNumber && `Serial ${cert.certNumber}`, cert.validTo && `hiệu lực đến ${String(cert.validTo).slice(0, 10)}`].filter(Boolean).join(' - ');
-      return { value: label, label };
-    });
+interface CompanyCertOption {
+  value: string;
+  label: string;
+}
+
+interface CompanyCertCheckResult {
+  options: CompanyCertOption[];
+  notYetValidCount: number;
+  unverifiedExpiryCount: number;
+}
+
+// Chứng thư ký của doanh nghiệp lấy từ sổ Chữ ký số (finance_digital_signatures):
+// - So sánh ngày theo múi giờ Việt Nam (UTC+7), không dùng UTC.
+// - Kiểm tra cả ngày bắt đầu (validFrom) và ngày hết hạn (validTo); phân biệt chứng thư chưa đến ngày hiệu lực với chưa xác minh (thiếu ngày hết hạn).
+// - Dùng mã định danh ổn định (id/key) làm value, lưu nhãn hiển thị riêng khi ký.
+const activeCompanyCertOptions = (): CompanyCertCheckResult => {
+  const today = todayVietnamIso();
+  const raw = (dataService.getGenericData('finance_digital_signatures') as any[]) || [];
+  const options: CompanyCertOption[] = [];
+  let notYetValidCount = 0;
+  let unverifiedExpiryCount = 0;
+
+  for (const cert of raw) {
+    if (!cert || ['revoked', 'suspended'].includes(cert.lifecycle)) continue;
+    const validFrom = cert.validFrom ? String(cert.validFrom).slice(0, 10) : '';
+    const validTo = cert.validTo ? String(cert.validTo).slice(0, 10) : '';
+
+    if (validFrom && validFrom > today) {
+      notYetValidCount += 1;
+      continue;
+    }
+    if (!validTo) {
+      unverifiedExpiryCount += 1;
+      continue;
+    }
+    if (validTo < today) {
+      continue;
+    }
+
+    const stableId = String(cert.id || cert.key || cert.certNumber || '').trim();
+    const label = [
+      cert.subjectName,
+      cert.provider,
+      cert.certNumber && `Serial ${cert.certNumber}`,
+      `hiệu lực đến ${validTo}`,
+    ].filter(Boolean).join(' - ');
+    if (!stableId || !label) continue;
+    options.push({ value: stableId, label });
+  }
+
+  return { options, notYetValidCount, unverifiedExpiryCount };
 };
 
 interface ContractsModuleProps {
@@ -330,7 +374,11 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
   // Company Signature in Edit Modal
   const [companySignMethod, setCompanySignMethod] = useState<'digital' | 'upload'>('digital');
   const [selectedCompanyCert, setSelectedCompanyCert] = useState('');
-  const [companyCertOptions, setCompanyCertOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const [companyCertOptions, setCompanyCertOptions] = useState<CompanyCertOption[]>([]);
+  const [companyCertMeta, setCompanyCertMeta] = useState<{ notYetValidCount: number; unverifiedExpiryCount: number }>({
+    notYetValidCount: 0,
+    unverifiedExpiryCount: 0,
+  });
   // Bên A của hợp đồng: tên doanh nghiệp, người đại diện theo pháp luật và chức danh lấy từ hồ sơ doanh nghiệp.
   const [company, setCompany] = useState<{ name: string; representative: string; title: string }>({ name: '', representative: '', title: '' });
   const [uploadedCompanyFile, setUploadedCompanyFile] = useState<string | null>(null);
@@ -346,7 +394,17 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         dataService.fetchDropdownOptions('positions'),
         employeesApi.getAll().catch(() => ({ data: { data: [] as EnterpriseEmployee[] } })),
       ]);
-      void dataService.refreshGenericData('finance_digital_signatures').then(() => setCompanyCertOptions(activeCompanyCertOptions())).catch(() => setCompanyCertOptions(activeCompanyCertOptions()));
+      void dataService.refreshGenericData('finance_digital_signatures')
+        .then(() => {
+          const check = activeCompanyCertOptions();
+          setCompanyCertOptions(check.options);
+          setCompanyCertMeta({ notYetValidCount: check.notYetValidCount, unverifiedExpiryCount: check.unverifiedExpiryCount });
+        })
+        .catch(() => {
+          const check = activeCompanyCertOptions();
+          setCompanyCertOptions(check.options);
+          setCompanyCertMeta({ notYetValidCount: check.notYetValidCount, unverifiedExpiryCount: check.unverifiedExpiryCount });
+        });
       void systemApi.getCompanyProfile().then((res) => { const profile: any = res.data.profile || {}; setCompany({ name: profile.companyName || profile.fullName || '', representative: profile.representative || '', title: profile.representativeTitle || '' }); }).catch(() => undefined);
       setOrgUnitOptions(units.map((u) => ({ label: u, value: u })));
       setPositionOptions(posOpts.filter((p) => p.isActive !== false).map((p) => ({ label: p.name, value: p.name })));
@@ -678,7 +736,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         contractCategory: laborOnly ? 'labor' : tpl.category,
         type: val,
         partyBType: nextPartyType,
-        startDate: new Date().toISOString().split('T')[0],
+        startDate: todayVietnamIso(),
         endDate: 'Không thời hạn',
         paymentMethod: 'Chuyển khoản ngân hàng',
         status: 'Chờ duyệt',
@@ -766,14 +824,19 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
 
       let updatedCompanySignStatus = editingContract?.companySignStatus || 'Chưa ký';
       let updatedCompanySignDate = editingContract?.companySignDate;
+      let updatedCompanyCertId = editingContract?.companyCertId;
       let updatedCompanyCertName = editingContract?.companyCertName;
       let updatedCompanySignedFileName = editingContract?.companySignedFileName;
       let updatedStatus = alreadySigned && editingContract ? editingContract.status : values.status;
 
       if (isCompanySigning && editingContract?.companySignStatus !== 'Đã ký') {
+        const matchedCertOption = companyCertOptions.find((opt) => opt.value === selectedCompanyCert);
         updatedCompanySignStatus = 'Đã ký';
-        updatedCompanySignDate = updatedCompanySignDate || new Date().toISOString().replace('T', ' ').substring(0, 19);
-        updatedCompanyCertName = companySignMethod === 'digital' ? selectedCompanyCert : 'Tệp chữ ký số doanh nghiệp tải lên';
+        updatedCompanySignDate = updatedCompanySignDate || nowVietnamDateTime();
+        updatedCompanyCertId = companySignMethod === 'digital' ? (matchedCertOption?.value || selectedCompanyCert) : undefined;
+        updatedCompanyCertName = companySignMethod === 'digital'
+          ? (matchedCertOption?.label || selectedCompanyCert)
+          : 'Tệp chữ ký số doanh nghiệp tải lên';
         updatedCompanySignedFileName = companySignMethod === 'digital'
           ? `${(editingContract?.code || values.code)}_Company_Signed.pdf`
           : (uploadedCompanyFile || `${(editingContract?.code || values.code)}_Company_Signed.pdf`);
@@ -910,6 +973,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         companySignStatus: updatedCompanySignStatus as any,
         companySignDate: updatedCompanySignDate,
         companySignMethod: companySignMethod,
+        companyCertId: updatedCompanyCertId,
         companyCertName: updatedCompanyCertName,
         companySignedFileName: updatedCompanySignedFileName,
         attachedFileNames: contractSourceType === 'upload' && !alreadySigned ? uploadedTemplateFiles : editingContract?.attachedFileNames,
@@ -1285,6 +1349,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
           <Button icon={<FileTextOutlined />} onClick={() => navigate('/admin/documents/settings/contract-templates')}>
             Mẫu hợp đồng
           </Button>
+          <HelpGuideButton guideKey="contracts" />
 
           {!laborOnly && (
             <Button
@@ -1412,7 +1477,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                         salary: undefined,
                         allowance: undefined,
                         stockSharesPercent: '',
-                        startDate: new Date().toISOString().split('T')[0],
+                        startDate: todayVietnamIso(),
                         endDate: 'Không thời hạn',
                         workLocation: '',
                         paymentMethod: 'Chuyển khoản ngân hàng',
@@ -1993,9 +2058,17 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
                     onChange={(val) => setSelectedCompanyCert(val)}
                     options={companyCertOptions}
                     allowClear
-                    placeholder={companyCertOptions.length ? 'Chọn chứng thư để ký (để trống nếu chưa ký)' : 'Chưa có chứng thư số còn hiệu lực trong sổ Chữ ký số'}
+                    placeholder={companyCertOptions.length ? 'Chọn chứng thư để ký (để trống nếu chưa ký)' : 'Chưa có chứng thư số đủ điều kiện hiệu lực trong sổ Chữ ký số'}
                     style={{ width: '100%' }}
                   />
+                  {(companyCertMeta.notYetValidCount > 0 || companyCertMeta.unverifiedExpiryCount > 0) && (
+                    <div style={{ marginTop: 6, fontSize: 12, color: '#B45309' }}>
+                      {[
+                        companyCertMeta.notYetValidCount > 0 ? `${companyCertMeta.notYetValidCount} chứng thư chưa đến ngày hiệu lực` : '',
+                        companyCertMeta.unverifiedExpiryCount > 0 ? `${companyCertMeta.unverifiedExpiryCount} chứng thư chưa xác minh (thiếu ngày hết hạn)` : '',
+                      ].filter(Boolean).join('; ')} nên không được chọn để ký.
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (

@@ -1468,24 +1468,8 @@ export const OnboardingModule: React.FC = () => {
                 onChange={e => setTaskDesc(e.target.value)}
               />
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <button
-                  type="button"
-                  disabled title="Chưa hỗ trợ đính kèm tệp cho công việc hội nhập."
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#009688',
-                    fontSize: 13,
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                >
-                  <UploadOutlined /> Đính kèm file
-                </button>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+                Tài liệu đính kèm hội nhập tải lên tại mục Hồ sơ nhân viên sau khi tạo công việc.
               </div>
             </div>
           </div>
