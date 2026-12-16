@@ -2035,12 +2035,16 @@ function safeDecryptBankAccountNumber(rawValue) {
 export async function getDecryptedBankAccounts() {
   let rows = [];
   try {
-    rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, opening_balance, status, provider FROM finance_bank_accounts ORDER BY bank_name, id').all();
+    rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, opening_balance, status, provider, default_shop_id FROM finance_bank_accounts ORDER BY bank_name, id').all();
   } catch {
     try {
-      rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, status FROM finance_bank_accounts ORDER BY bank_name, id').all();
+      rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, opening_balance, status, provider FROM finance_bank_accounts ORDER BY bank_name, id').all();
     } catch {
-      rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, status FROM finance_bank_accounts ORDER BY bank_name, id').all();
+      try {
+        rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, ledger_account_code, status FROM finance_bank_accounts ORDER BY bank_name, id').all();
+      } catch {
+        rows = await db.prepare('SELECT id, bank_name, account_number, account_holder, currency, status FROM finance_bank_accounts ORDER BY bank_name, id').all();
+      }
     }
   }
   return rows.map((row) => {
@@ -2060,6 +2064,7 @@ export async function getDecryptedBankAccounts() {
       openingBalance: Number(row.opening_balance || 0),
       status: row.status || 'Đang hoạt động',
       provider,
+      defaultShopId: String(row.default_shop_id || '').trim(),
       displayName: `${row.bank_name || 'Ngân hàng'} (${accountNumber || row.id})`,
     };
   });
@@ -2191,6 +2196,9 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
     paymentCode: String(bankRow.payment_code || '').trim(),
     referenceCode: String(bankRow.reference_code || '').trim(),
     provider: String(bankRow.provider || 'bank'),
+    shopId: String(bankRow.shop_id || linkedEinvoice?.shop_id || matchedBank?.defaultShopId || '').trim(),
+    shopCode: '',
+    shopName: '',
     invoiceNumber: linkedEinvoice?.invoice_number || '',
     invoiceRef: linkedEinvoice?.reference_code || '',
     issuedWithoutCash: Boolean(linkedEinvoice && linkedEinvoice.status === 'issued' && !linkedEinvoice.cash_transaction_id),
@@ -2774,6 +2782,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
   }
 
   const v = validation.normalized;
+  const resolvedShopId = String(mergedDraft.shopId || bankRow.shop_id || matchedBank?.defaultShopId || '').trim();
   const ts = nowIso();
   const id = randomUUID();
   const codePrefix = v.txType === 'Thu' ? 'PTNH' : 'PCNH';
@@ -2792,14 +2801,14 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
       account_name, status, note, journal_lines_json, attachments_json, voucher_date, currency,
       reference, staff_employee_code, payer_name, counterparty_address, attachment_count,
       source_document, source_account_id, counterparty_type, counterparty_contact_id, department,
-      created_by, created_at, updated_at
-    ) VALUES (?, ?, ?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      shop_id, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         id, code, v.txType, v.category, v.amount, v.date, v.recipientOrPayer,
         accountName, v.status, v.note, JSON.stringify(journalLines), v.voucherDate, v.currency || matchedBank?.currency || 'VND',
         v.reference, v.staffEmployeeCode, v.payerName, v.counterpartyAddress, v.attachmentCount,
         sourceDoc, sourceAccountId, v.counterpartyType, v.counterpartyContactId || null, v.department,
-        createdBy, ts, ts,
+        resolvedShopId, createdBy, ts, ts,
       );
   } catch {
     // Fallback if optional columns differ in legacy test SQLite schemas
@@ -2877,11 +2886,17 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
       console.warn('Back-link cash transaction to external web tx skipped:', extLinkErr instanceof Error ? extLinkErr.message : String(extLinkErr));
     }
 
+    if (resolvedShopId && resolvedShopId !== String(bankRow.shop_id || '').trim()) {
+      try {
+        await db.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(resolvedShopId, ts, bankRow.id);
+      } catch { /* non-fatal */ }
+    }
+
     // Tự động tạo bản nháp Hóa đơn điện tử (Chờ phát hành) cho phiếu Thu doanh thu đã đi qua luồng Ngân hàng -> Sổ Thu chi
     if (v.txType === 'Thu' && bankRow.transfer_type === 'in' && !skipDraftForThisItem) {
       try {
         const draftRes = await ensureDraftEInvoiceFromBankCashVoucher(
-          bankRow,
+          { ...bankRow, shop_id: resolvedShopId || bankRow.shop_id || '' },
           {
             id,
             code,
@@ -2896,6 +2911,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
             note: v.note,
             reference: v.reference,
             creditAccount: v.creditAccount,
+            shop_id: resolvedShopId,
           },
           { policy: options.policy },
         );
@@ -2912,6 +2928,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
             recipientOrPayer: v.recipientOrPayer,
             sourceAccountId,
             accountName,
+            shopId: resolvedShopId,
             status: v.status,
             debitAccount: v.debitAccount,
             creditAccount: v.creditAccount,
@@ -2938,6 +2955,7 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
     recipientOrPayer: v.recipientOrPayer,
     sourceAccountId,
     accountName,
+    shopId: resolvedShopId,
     status: v.status,
     debitAccount: v.debitAccount,
     creditAccount: v.creditAccount,
@@ -6281,6 +6299,7 @@ export async function handleTaxHubRequest({
     const legalFilter = String(url.searchParams.get('legalFilter') || 'all').trim();
     const sourceFilter = String(url.searchParams.get('sourceFilter') || 'all').trim();
     const categoryFilter = String(url.searchParams.get('categoryFilter') || '').trim();
+    const shopIdFilter = String(url.searchParams.get('shopId') || '').trim();
     const sortBy = String(url.searchParams.get('sortBy') || '').trim();
     const parsePositiveAmountParam = (rawVal) => {
       if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') return null;
@@ -6313,12 +6332,14 @@ export async function handleTaxHubRequest({
       : null;
 
     const accountingCtx = await loadCashPostingAccountingContext(policy, bankAccounts);
-    const [allBankRows, postedCashRows, allInvoices, automationCtx] = await Promise.all([
+    const [allBankRows, postedCashRows, allInvoices, automationCtx, allShopsRows] = await Promise.all([
       db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date ASC, created_at ASC').all(),
       db.prepare("SELECT source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all(),
-      db.prepare('SELECT id, reference_code, invoice_number, cqt_code, status, bank_tx_id, cash_transaction_id FROM tax_hub_einvoices').all().catch(() => []),
+      db.prepare('SELECT id, reference_code, invoice_number, cqt_code, status, bank_tx_id, cash_transaction_id, shop_id FROM tax_hub_einvoices').all().catch(() => []),
       loadCashAutomationContext(),
+      db.prepare('SELECT id, code, name FROM shop_sources').all().catch(() => []),
     ]);
+    const shopById = new Map((allShopsRows || []).map((s) => [String(s.id), s]));
 
     const postedIds = new Set(postedCashRows.map((c) => String(c.source_document || '').replace(/^bank-tx:/, '')));
     const invoiceByBankTxId = new Map();
@@ -6377,7 +6398,14 @@ export async function handleTaxHubRequest({
       const payTok = String(row.payment_code || '').trim().toUpperCase();
       const linkedEinvoice = invoiceByBankTxId.get(row.id) || (payTok ? invoiceByPayCode.get(payTok) : null) || null;
       const matchedBank = selectedBank || matchDecryptedBankAccount(bankAccounts, row, '');
-      const draft = buildDefaultCashDraftFromBankTx(row, matchedBank, accountingCtx, linkedEinvoice, automationCtx);
+      const draftRaw = buildDefaultCashDraftFromBankTx(row, matchedBank, accountingCtx, linkedEinvoice, automationCtx);
+      const matchedShop = draftRaw.shopId ? shopById.get(String(draftRaw.shopId)) : null;
+      const draft = {
+        ...draftRaw,
+        shopId: String(draftRaw.shopId || ''),
+        shopCode: String(matchedShop?.code || ''),
+        shopName: String(matchedShop?.name || ''),
+      };
 
       totalUnfiltered += 1;
       if (draft.category) categorySet.add(String(draft.category).trim());
@@ -6398,9 +6426,14 @@ export async function handleTaxHubRequest({
 
       if (qNorm) {
         const amountMatched = qAmount !== null && draft.amount === qAmount;
-        const hay = normalizePlainVi(`${draft.paymentCode} ${draft.referenceCode} ${draft.recipientOrPayer} ${draft.content} ${draft.description} ${draft.category} ${draft.date} ${draft.amount} ${draft.invoiceNumber} ${draft.invoiceRef} ${draft.externalIntegrationName || ''} ${draft.externalOrderCode || ''} ${draft.matchedRuleName || ''}`);
+        const hay = normalizePlainVi(`${draft.paymentCode} ${draft.referenceCode} ${draft.recipientOrPayer} ${draft.content} ${draft.description} ${draft.category} ${draft.date} ${draft.amount} ${draft.invoiceNumber} ${draft.invoiceRef} ${draft.shopCode || ''} ${draft.shopName || ''} ${draft.externalIntegrationName || ''} ${draft.externalOrderCode || ''} ${draft.matchedRuleName || ''}`);
         const textMatched = hay.includes(qNorm) || (qTokens.length > 0 && qTokens.every((t) => hay.includes(t)));
         if (!amountMatched && !textMatched) continue;
+      }
+
+      if (shopIdFilter) {
+        if (shopIdFilter === '__none__' && draft.shopId) continue;
+        if (shopIdFilter !== '__none__' && draft.shopId !== shopIdFilter) continue;
       }
 
       if (!matchesContentExpr(draft)) continue;

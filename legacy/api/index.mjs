@@ -1749,6 +1749,7 @@ function publicFinanceDocument(row) {
     taxCode: row.tax_code,
     vatRate: financeStoredInteger(row.vat_rate),
     vatAmount: financeStoredInteger(row.vat_amount),
+    shopId: String(row.shop_id || ''),
     ...(row.adjusts_document_id ? { adjustsDocumentId: row.adjusts_document_id } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -7086,7 +7087,7 @@ async function postCashTransactionToLedger(transaction, id, actor, profile) {
 
 // Lập phiếu thu hoặc chi đã ghi sổ cái từ một nghiệp vụ nguồn (thanh toán chứng từ, tạm ứng). Gọi trong giao dịch đã khóa sổ.
 // partnerAccount là tài khoản đối ứng với tiền (131, 331, 141...); tài khoản tiền lấy từ tài khoản ngân hàng (112 chi tiết) hoặc quỹ (111).
-async function createPostedCashVoucher({ id, actor, profile, timestamp, sourceAccountId, type, partnerAccount, category, amount, date, reference, description, note, sourceDocument, recipientOrPayer, counterpartyType, employeeCode }) {
+async function createPostedCashVoucher({ id, actor, profile, timestamp, sourceAccountId, type, partnerAccount, category, amount, date, reference, description, note, sourceDocument, recipientOrPayer, counterpartyType, employeeCode, shopId = '' }) {
   const account = (await internalTransferAccounts()).find(item => item.key === sourceAccountId);
   if (!account || account.status !== 'Đang hoạt động') throw new HttpError(422, 'Tài khoản tiền không tồn tại hoặc đã ngừng hoạt động.');
   const bank = account.source === 'bank' ? await db.prepare('SELECT ledger_account_code FROM finance_bank_accounts WHERE id = ?').get(account.key) : null;
@@ -7100,7 +7101,7 @@ async function createPostedCashVoucher({ id, actor, profile, timestamp, sourceAc
   const transaction = validateCashTransaction({
     type, source: account.source, category, amount, journalLines, date, voucherDate: date, currency: account.currency || 'VND',
     reference, sourceDocument, recipientOrPayer, account: account.name, status: 'Chờ duyệt', note: note || description,
-    sourceAccountId: account.key, counterpartyType, ...(employeeCode ? { employeeCode } : {}),
+    sourceAccountId: account.key, counterpartyType, ...(employeeCode ? { employeeCode } : {}), ...(shopId ? { shopId } : {}),
   });
   transaction.code = await nextUniqueCode(type === 'Thu' ? 'PT' : 'PC', 'finance_cash_transactions');
   await insertCashTransactionRow(transaction, id, actor, timestamp);
@@ -12360,12 +12361,26 @@ async function handleRequest(request, response) {
   if (request.method === 'DELETE' && inputInvMatch) {
     const actor = await requireAdmin(request);
     const id = decodeURIComponent(inputInvMatch[1]);
-    const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
-    if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
-    if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào đã hạch toán Sổ Cái; hãy đảo bút toán trước khi xóa.');
-    await db.prepare('DELETE FROM finance_input_einvoices WHERE id = ?').run(id);
-    await recordAuditEvent(actor.id, 'delete_input_einvoice', 'finance_input_einvoices', id, { invoiceNumber: row.invoice_number });
-    sendJson(response, 200, { deleted: true });
+    let trashItemId = '';
+    await db.transaction(async () => {
+      const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+      if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
+      if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào đã hạch toán Sổ Cái; hãy đảo bút toán trước khi xóa.');
+      trashItemId = await archiveSqlRecordToTrash(actor, {
+        scope: 'sql_input_einvoices',
+        recordKey: id,
+        originalId: id,
+        ownerId: actor.id,
+        label: row.invoice_number ? `HĐ đầu vào ${row.invoice_series || ''}${row.invoice_number}` : id,
+        snapshot: { table: 'finance_input_einvoices', row },
+      });
+      await db.prepare('DELETE FROM finance_input_einvoices WHERE id = ?').run(id);
+      await cleanupEntityReferencesFromDb({ entityType: 'finance_input_einvoice', entityId: id });
+      await recordAuditEvent(actor.id, 'delete_input_einvoice', 'finance_input_einvoices', id, { invoiceNumber: row.invoice_number, trashItemId });
+    });
+    invalidateAlertEvalCache();
+    await evaluateContextualAlerts(db, { trigger: 'input_einvoice_deleted' }).catch(() => {});
+    sendJson(response, 200, { deleted: true, trashItemId });
     return;
   }
 
@@ -18135,39 +18150,361 @@ async function handleRequest(request, response) {
     return;
   }
 
+  async function resolveValidOwnerId(preferredId, fallbackActorId) {
+    const cand = String(preferredId || '').trim();
+    if (cand) {
+      const hit = await db.prepare('SELECT id FROM users WHERE id = ? LIMIT 1').get(cand).catch(() => null);
+      if (hit?.id) return hit.id;
+    }
+    return fallbackActorId;
+  }
+
+  async function archiveSqlRecordToTrash(actor, { scope, recordKey, originalId, ownerId = '', label = '', snapshot }) {
+    const ts = now();
+    const trashItemId = randomUUID();
+    const validOwnerId = await resolveValidOwnerId(ownerId, actor.id);
+    const payload = { ...snapshot, label: label || snapshot?.label || recordKey };
+    await db.prepare(`INSERT INTO trash_items
+      (id, original_id, scope, record_key, owner_id, payload_json, created_at, updated_at, deleted_by_id, deleted_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(trashItemId, originalId || recordKey, scope, String(recordKey), validOwnerId, JSON.stringify(payload), ts, ts, actor.id, ts);
+    return trashItemId;
+  }
+
+  async function restoreSqlRowFromSnapshot(tableName, rowObj) {
+    if (!rowObj || typeof rowObj !== 'object') throw new HttpError(409, 'Dữ liệu khôi phục không hợp lệ.');
+    if (!/^[a-z0-9_]+$/i.test(tableName)) throw new HttpError(400, 'Bảng không hợp lệ.');
+    const colsRaw = db.pool
+      ? (await db.prepare('SELECT column_name FROM information_schema.columns WHERE table_name = ? AND table_schema = current_schema()').all(tableName)).map((c) => c.column_name)
+      : (await db.prepare(`PRAGMA table_info(${tableName})`).all()).map((c) => c.name);
+    const allowedCols = new Set(colsRaw);
+    const keys = Object.keys(rowObj).filter((k) => allowedCols.has(k));
+    if (!keys.length) throw new HttpError(409, 'Không có cột hợp lệ để khôi phục.');
+    const colList = keys.join(', ');
+    const placeholders = keys.map(() => '?').join(', ');
+    const vals = keys.map((k) => rowObj[k] === undefined ? null : rowObj[k]);
+    await db.prepare(`INSERT INTO ${tableName} (${colList}) VALUES (${placeholders})`).run(...vals);
+  }
+
+  async function cleanupEntityReferencesFromDb({ entityType = '', entityId = '', code = '', notifLink = '' } = {}) {
+    if (entityId) {
+      await db.prepare('DELETE FROM document_links WHERE (source_type = ? AND source_id = ?) OR (target_type = ? AND target_id = ?)')
+        .run(entityType, entityId, entityType, entityId).catch(() => {});
+      await db.prepare('DELETE FROM alert_evidence_attachments WHERE entity_type = ? AND entity_id = ?')
+        .run(entityType, entityId).catch(() => {});
+      await db.prepare('DELETE FROM contextual_alerts WHERE entity_id = ?').run(entityId).catch(() => {});
+      if (entityType === 'contract') {
+        await db.prepare('DELETE FROM reminder_log WHERE entity_key = ?').run(entityId).catch(() => {});
+      }
+    }
+    if (code && notifLink) {
+      await db.prepare('DELETE FROM notifications WHERE link = ? AND message LIKE ?').run(notifLink, `%${code}%`).catch(() => {});
+    }
+  }
+
+  async function hardDeleteFileNodeWithDiskCleanup(nodeId) {
+    const node = await db.prepare('SELECT * FROM file_nodes WHERE id = ? LIMIT 1').get(nodeId).catch(() => null);
+    if (!node) return;
+    await db.prepare('DELETE FROM file_shares WHERE file_node_id = ?').run(node.id).catch(() => {});
+    await db.prepare('DELETE FROM file_nodes WHERE id = ?').run(node.id).catch(() => {});
+    await cleanupEntityReferencesFromDb({ entityType: 'file_node', entityId: node.id });
+    if (node.storage_key) {
+      const stillReferenced = await db.prepare('SELECT id FROM file_nodes WHERE storage_key = ? LIMIT 1').get(node.storage_key).catch(() => null);
+      if (!stillReferenced) {
+        await unlink(fileStoragePath(node.storage_key)).catch(() => {});
+      }
+    }
+  }
+
+  function trashScopeTitle(scope) {
+    const map = {
+      sql_contracts: 'Hợp đồng',
+      sql_tasks: 'Nhiệm vụ',
+      sql_finance_documents: 'Đơn hàng / Chứng từ',
+      sql_bank_accounts: 'Tài khoản ngân hàng',
+      sql_input_einvoices: 'Hóa đơn đầu vào',
+      file_nodes: 'Tệp / Thư mục',
+      documents: 'Tài liệu soạn thảo',
+      hr_recruitment_candidates: 'Ứng viên',
+      finance_general_ledger: 'Bút toán sổ cái',
+      finance_fixed_assets: 'Tài sản cố định',
+      finance_inventory: 'Vật tư / Hàng hóa',
+      finance_loans: 'Khoản vay',
+      workflow_requests: 'Đề xuất quy trình',
+      business_travels: 'Đề xuất công tác',
+    };
+    return map[scope] || scope;
+  }
+
+  async function purgeSingleTrashEntry(entry, { force = false, actor }) {
+    const idStr = String(entry.id || '');
+    if (idStr.startsWith('file:')) {
+      const nodeId = idStr.slice('file:'.length);
+      await hardDeleteFileNodeWithDiskCleanup(nodeId);
+      await recordAuditEvent(actor.id, 'permanently_delete_trash_item', 'file_nodes', nodeId, { trashItemId: idStr });
+      return 'file_nodes';
+    }
+    if (idStr.startsWith('doc:')) {
+      const docId = idStr.slice('doc:'.length);
+      await db.prepare('DELETE FROM document_comments WHERE document_id = ?').run(docId).catch(() => {});
+      await db.prepare('DELETE FROM document_members WHERE document_id = ?').run(docId).catch(() => {});
+      await db.prepare('DELETE FROM document_versions WHERE document_id = ?').run(docId).catch(() => {});
+      await db.prepare('DELETE FROM document_operations WHERE document_id = ?').run(docId).catch(() => {});
+      await db.prepare('DELETE FROM documents WHERE id = ?').run(docId).catch(() => {});
+      await cleanupEntityReferencesFromDb({ entityType: 'document', entityId: docId });
+      await recordAuditEvent(actor.id, 'permanently_delete_trash_item', 'documents', docId, { trashItemId: idStr });
+      return 'documents';
+    }
+    if (!force) {
+      const retentionProblem = trashPurgeProblem(entry, todayInVietnam());
+      if (retentionProblem) throw new HttpError(409, retentionProblem);
+    }
+    const payload = parseJsonObject(entry.payload_json);
+    if (entry.scope === 'sql_contracts') {
+      const contractRow = payload.row || payload;
+      if (contractRow?.file_node_id) {
+        await hardDeleteFileNodeWithDiskCleanup(contractRow.file_node_id);
+      }
+      await cleanupEntityReferencesFromDb({
+        entityType: 'contract',
+        entityId: contractRow?.id || entry.original_id || entry.record_key,
+        code: contractRow?.code || '',
+        notifLink: '/admin/hr/contracts',
+      });
+    } else if (entry.scope === 'sql_tasks') {
+      const taskId = entry.original_id || entry.record_key;
+      await db.prepare('DELETE FROM task_checklist_items WHERE task_id = ?').run(taskId).catch(() => {});
+      await db.prepare('DELETE FROM task_comments WHERE task_id = ?').run(taskId).catch(() => {});
+      await db.prepare('DELETE FROM task_reports WHERE task_id = ?').run(taskId).catch(() => {});
+      await db.prepare('DELETE FROM task_activities WHERE task_id = ?').run(taskId).catch(() => {});
+      await db.prepare('DELETE FROM task_collaborators WHERE task_id = ?').run(taskId).catch(() => {});
+      await cleanupEntityReferencesFromDb({ entityType: 'task', entityId: taskId });
+    } else if (entry.scope === 'sql_finance_documents') {
+      const docId = entry.original_id || entry.record_key;
+      await cleanupEntityReferencesFromDb({ entityType: 'finance_document', entityId: docId });
+    } else if (entry.scope === 'sql_input_einvoices') {
+      await cleanupEntityReferencesFromDb({ entityType: 'finance_input_einvoice', entityId: entry.original_id || entry.record_key });
+    } else if (entry.scope === 'sql_bank_accounts') {
+      await cleanupEntityReferencesFromDb({ entityType: 'finance_bank_account', entityId: entry.original_id || entry.record_key });
+    } else {
+      const targetId = entry.original_id || entry.record_key;
+      await cleanupEntityReferencesFromDb({ entityType: entry.scope, entityId: targetId });
+      await db.prepare('DELETE FROM contextual_alerts WHERE entity_id = ?').run(entry.record_key).catch(() => {});
+    }
+    await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
+    await recordAuditEvent(actor.id, 'permanently_delete_trash_item', entry.scope, entry.record_key, { trashItemId: entry.id, force });
+    return entry.scope;
+  }
+
+  async function restoreSingleTrashEntry(entry, actor) {
+    const idStr = String(entry.id || '');
+    if (idStr.startsWith('file:')) {
+      const nodeId = idStr.slice('file:'.length);
+      const node = await db.prepare('SELECT * FROM file_nodes WHERE id = ? AND deleted_at IS NOT NULL LIMIT 1').get(nodeId);
+      if (!node) throw new HttpError(404, 'Không tìm thấy tệp/thư mục trong thùng rác.');
+      let nextParentId = node.parent_id;
+      if (nextParentId) {
+        const parentOk = await db.prepare('SELECT id FROM file_nodes WHERE id = ? AND deleted_at IS NULL LIMIT 1').get(nextParentId);
+        if (!parentOk) {
+          const fallbackRoot = await db.prepare("SELECT id FROM file_nodes WHERE owner_id = ? AND parent_id IS NULL AND deleted_at IS NULL LIMIT 1").get(node.owner_id);
+          nextParentId = fallbackRoot?.id || null;
+        }
+      }
+      await db.prepare('UPDATE file_nodes SET deleted_at = NULL, parent_id = ?, updated_at = ? WHERE id = ?').run(nextParentId, now(), nodeId);
+      await recordAuditEvent(actor.id, 'restore_from_trash', 'file_nodes', nodeId, { trashItemId: idStr });
+      return { scope: 'file_nodes', record: { id: nodeId, name: node.name } };
+    }
+    if (idStr.startsWith('doc:')) {
+      const docId = idStr.slice('doc:'.length);
+      const docRow = await db.prepare('SELECT * FROM documents WHERE id = ? AND deleted_at IS NOT NULL LIMIT 1').get(docId);
+      if (!docRow) throw new HttpError(404, 'Không tìm thấy tài liệu trong thùng rác.');
+      await db.prepare('UPDATE documents SET deleted_at = NULL, updated_at = ? WHERE id = ?').run(now(), docId);
+      await recordAuditEvent(actor.id, 'restore_from_trash', 'documents', docId, { trashItemId: idStr });
+      return { scope: 'documents', record: { id: docId, title: docRow.title } };
+    }
+
+    const payload = parseJsonObject(entry.payload_json);
+    if (entry.scope === 'sql_contracts') {
+      const contractRow = payload.row || payload;
+      const dup = await db.prepare('SELECT id FROM contracts WHERE id = ? LIMIT 1').get(contractRow.id);
+      if (dup) throw new HttpError(409, 'Hợp đồng này đã tồn tại trong danh sách.');
+      await restoreSqlRowFromSnapshot('contracts', contractRow);
+      if (contractRow.file_node_id) {
+        await db.prepare('UPDATE file_nodes SET deleted_at = NULL, updated_at = ? WHERE id = ?').run(now(), contractRow.file_node_id).catch(() => {});
+      }
+      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
+      await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: entry.id });
+      return { scope: entry.scope, record: contractRow };
+    }
+    if (entry.scope === 'sql_tasks') {
+      const taskRow = payload.row || payload.task;
+      const dup = await db.prepare('SELECT id FROM tasks WHERE id = ? LIMIT 1').get(taskRow.id);
+      if (dup) throw new HttpError(409, 'Nhiệm vụ này đã tồn tại.');
+      await restoreSqlRowFromSnapshot('tasks', taskRow);
+      for (const c of (payload.collaborators || [])) await restoreSqlRowFromSnapshot('task_collaborators', c).catch(() => {});
+      for (const c of (payload.checklist || [])) await restoreSqlRowFromSnapshot('task_checklist_items', c).catch(() => {});
+      for (const c of (payload.comments || [])) await restoreSqlRowFromSnapshot('task_comments', c).catch(() => {});
+      for (const c of (payload.reports || [])) await restoreSqlRowFromSnapshot('task_reports', c).catch(() => {});
+      for (const c of (payload.activities || [])) await restoreSqlRowFromSnapshot('task_activities', c).catch(() => {});
+      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
+      await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: entry.id });
+      return { scope: entry.scope, record: taskRow };
+    }
+    if (entry.scope === 'sql_bank_accounts') {
+      const row = payload.row || payload;
+      await restoreSqlRowFromSnapshot('finance_bank_accounts', row);
+      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
+      await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: entry.id });
+      return { scope: entry.scope, record: row };
+    }
+    if (entry.scope === 'sql_input_einvoices') {
+      const row = payload.row || payload;
+      await restoreSqlRowFromSnapshot('finance_input_einvoices', row);
+      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
+      await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: entry.id });
+      return { scope: entry.scope, record: row };
+    }
+    if (entry.scope === 'sql_finance_documents') {
+      const docRow = payload.row;
+      await restoreSqlRowFromSnapshot('finance_documents', docRow);
+      if (payload.termsRow) await restoreSqlRowFromSnapshot('collection_records', payload.termsRow).catch(() => {});
+      if (payload.customerLinkRow) await restoreSqlRowFromSnapshot('collection_records', payload.customerLinkRow).catch(() => {});
+      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
+      await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: entry.id });
+      return { scope: entry.scope, record: docRow };
+    }
+
+    if (db.pool) await db.query('SELECT pg_advisory_xact_lock(hashtext(?))', [entry.scope]);
+    if (!await db.prepare('SELECT id FROM users WHERE id = ?').get(entry.owner_id)) throw new HttpError(409, 'Không thể khôi phục vì tài khoản sở hữu bản ghi đã bị xóa.');
+    const existing = await db.prepare('SELECT id FROM collection_records WHERE scope = ? AND record_key = ? AND owner_id = ?').get(entry.scope, entry.record_key, entry.owner_id);
+    if (existing) throw new HttpError(409, 'Đã có bản ghi cùng khóa; hãy xử lý bản ghi hiện tại trước khi khôi phục.');
+    const restoreCurrent = entry.scope === 'hr_recruitment_candidates' ? payload : null;
+    const normalized = await normalizeCollectionRecord(payload, entry.scope, actor, restoreCurrent);
+    if (normalized.recordKey !== entry.record_key) throw new HttpError(409, 'Khóa bản ghi đã thay đổi; không thể khôi phục an toàn.');
+    const idConflict = await db.prepare('SELECT id FROM collection_records WHERE id = ?').get(entry.original_id);
+    const restoredId = idConflict ? randomUUID() : entry.original_id;
+    await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(restoredId, entry.scope, entry.record_key, entry.owner_id, entry.payload_json, entry.created_at, entry.updated_at);
+    await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
+    await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: entry.id });
+    const restoredRow = await db.prepare('SELECT * FROM collection_records WHERE scope = ? AND record_key = ? AND owner_id = ?')
+      .get(entry.scope, entry.record_key, entry.owner_id);
+    return { scope: entry.scope, record: publicCollectionRecord(restoredRow) };
+  }
+
   if (request.method === 'GET' && resource === '/admin/trash') {
     await requireAdmin(request);
     const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
-    const limit = Math.min(200, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+    const limit = Math.min(500, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '50', 10) || 50));
     const search = String(url.searchParams.get('q') || '').trim().slice(0, 200).toLocaleLowerCase('vi');
     const requestedScope = String(url.searchParams.get('scope') || '').trim();
-    const scope = requestedScope ? normalizeCollectionScope(requestedScope) : '';
-    const filters = [];
-    const params = [];
-    if (scope) { filters.push('t.scope = ?'); params.push(scope); }
-    if (search) {
-      filters.push(`(LOWER(t.scope) LIKE ? OR LOWER(t.record_key) LIKE ? OR LOWER(t.payload_json) LIKE ?
-        OR LOWER(COALESCE(u.name, '')) LIKE ? OR LOWER(COALESCE(u.email, '')) LIKE ?)`);
-      const term = `%${search}%`;
-      params.push(term, term, term, term, term);
-    }
-    const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
-    const total = Number((await db.prepare(`SELECT COUNT(*) AS count FROM trash_items t LEFT JOIN users u ON u.id = t.deleted_by_id ${where}`).get(...params))?.count || 0);
-    const rows = await db.prepare(`SELECT t.*, u.name AS deleted_by_name, u.email AS deleted_by_email
-      FROM trash_items t LEFT JOIN users u ON u.id = t.deleted_by_id ${where}
-      ORDER BY t.deleted_at DESC LIMIT ? OFFSET ?`).all(...params, limit, (page - 1) * limit);
-    const scopes = await db.prepare('SELECT DISTINCT scope FROM trash_items ORDER BY scope').all();
-    const data = rows.map(row => {
+    const scope = requestedScope
+      ? (['file_nodes', 'documents'].includes(requestedScope) || requestedScope.startsWith('sql_') ? requestedScope : normalizeCollectionScope(requestedScope))
+      : '';
+
+    const [trashRows, deletedFiles, deletedDocs] = await Promise.all([
+      db.prepare(`SELECT t.*, u.name AS deleted_by_name, u.email AS deleted_by_email
+        FROM trash_items t LEFT JOIN users u ON u.id = t.deleted_by_id ORDER BY t.deleted_at DESC`).all(),
+      db.prepare(`SELECT f.*, u.name AS owner_name, u.email AS owner_email
+        FROM file_nodes f LEFT JOIN users u ON u.id = f.owner_id WHERE f.deleted_at IS NOT NULL ORDER BY f.deleted_at DESC`).all().catch(() => []),
+      db.prepare(`SELECT d.*, u.name AS owner_name, u.email AS owner_email
+        FROM documents d LEFT JOIN users u ON u.id = d.owner_id WHERE d.deleted_at IS NOT NULL ORDER BY d.deleted_at DESC`).all().catch(() => []),
+    ]);
+
+    const unified = [];
+    const scopeSet = new Set();
+
+    for (const row of trashRows) {
+      scopeSet.add(row.scope);
       const record = parseJsonObject(row.payload_json);
-      const label = ['name', 'title', 'code', 'requestNumber', 'employeeName', 'documentName', 'workflowName', 'assetName', 'licenseCode']
-        .map(field => String(record[field] || '').trim()).find(Boolean) || row.record_key;
-      return {
-        id: row.id, key: row.id, scope: row.scope, recordKey: row.record_key, label,
-        deletedAt: row.deleted_at, deletedBy: row.deleted_by_name ? `${row.deleted_by_name} (${row.deleted_by_email || ''})` : (row.deleted_by_email || 'Tài khoản đã xóa'),
-        createdAt: row.created_at, updatedAt: row.updated_at,
-      };
+      const innerRow = record.row || record;
+      const label = [
+        record.label,
+        innerRow?.name,
+        innerRow?.title,
+        innerRow?.code ? `${innerRow.code}${innerRow.partner_name || innerRow.employee_name || innerRow.party_b_name ? ` - ${innerRow.partner_name || innerRow.employee_name || innerRow.party_b_name}` : ''}` : '',
+        innerRow?.bank_name,
+        innerRow?.invoice_number,
+        record.requestNumber,
+        record.employeeName,
+        record.documentName,
+        record.workflowName,
+        record.assetName,
+        record.licenseCode,
+      ].map((v) => String(v || '').trim()).find(Boolean) || row.record_key;
+      const deletedBy = row.deleted_by_name
+        ? `${row.deleted_by_name} (${row.deleted_by_email || ''})`
+        : (row.deleted_by_email || 'Tài khoản đã xóa');
+      unified.push({
+        id: row.id,
+        key: row.id,
+        scope: row.scope,
+        entityTypeLabel: trashScopeTitle(row.scope),
+        recordKey: row.record_key,
+        label,
+        deletedAt: row.deleted_at,
+        deletedBy,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        _searchText: `${row.scope} ${trashScopeTitle(row.scope)} ${row.record_key} ${label} ${deletedBy} ${row.payload_json}`.toLocaleLowerCase('vi'),
+      });
+    }
+
+    for (const f of deletedFiles) {
+      scopeSet.add('file_nodes');
+      const deletedBy = f.owner_name ? `${f.owner_name} (${f.owner_email || ''})` : (f.owner_email || 'Hệ thống');
+      const vId = `file:${f.id}`;
+      unified.push({
+        id: vId,
+        key: vId,
+        scope: 'file_nodes',
+        entityTypeLabel: f.node_type === 'folder' ? 'Thư mục' : 'Tệp tin',
+        recordKey: f.id,
+        label: f.name || f.id,
+        deletedAt: f.deleted_at,
+        deletedBy,
+        createdAt: f.created_at,
+        updatedAt: f.updated_at,
+        _searchText: `file_nodes tệp thư mục ${f.id} ${f.name || ''} ${deletedBy}`.toLocaleLowerCase('vi'),
+      });
+    }
+
+    for (const d of deletedDocs) {
+      scopeSet.add('documents');
+      const deletedBy = d.owner_name ? `${d.owner_name} (${d.owner_email || ''})` : (d.owner_email || 'Hệ thống');
+      const vId = `doc:${d.id}`;
+      unified.push({
+        id: vId,
+        key: vId,
+        scope: 'documents',
+        entityTypeLabel: 'Tài liệu soạn thảo',
+        recordKey: d.id,
+        label: d.title || d.id,
+        deletedAt: d.deleted_at,
+        deletedBy,
+        createdAt: d.created_at,
+        updatedAt: d.updated_at,
+        _searchText: `documents tài liệu ${d.id} ${d.title || ''} ${deletedBy}`.toLocaleLowerCase('vi'),
+      });
+    }
+
+    const filtered = unified
+      .filter((item) => {
+        if (scope && item.scope !== scope) return false;
+        if (search && !item._searchText.includes(search)) return false;
+        return true;
+      })
+      .sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || '')));
+
+    const total = filtered.length;
+    const offset = (page - 1) * limit;
+    const data = filtered.slice(offset, offset + limit).map(({ _searchText, ...rest }) => rest);
+    sendJson(response, 200, {
+      data,
+      scopes: [...scopeSet].sort(),
+      pagination: { page, limit, total, totalPages: total === 0 ? 0 : Math.ceil(total / limit) },
     });
-    sendJson(response, 200, { data, scopes: scopes.map(row => row.scope), pagination: { page, limit, total, totalPages: total === 0 ? 0 : Math.ceil(total / limit) } });
     return;
   }
 
@@ -18175,34 +18512,88 @@ async function handleRequest(request, response) {
   if (trashRestoreMatch && request.method === 'POST') {
     const actor = await requireAdmin(request);
     const trashId = requiredText(decodeURIComponent(trashRestoreMatch[1]), 'Mã mục thùng rác', 160);
-    let restoredScope = '';
-    let restoredKey = '';
-    let restoredOwnerId = '';
+    let result;
     await db.transaction(async () => {
-      const entry = await db.prepare('SELECT * FROM trash_items WHERE id = ?').get(trashId);
+      const entry = trashId.startsWith('file:') || trashId.startsWith('doc:')
+        ? { id: trashId }
+        : await db.prepare('SELECT * FROM trash_items WHERE id = ?').get(trashId);
       if (!entry) throw new HttpError(404, 'Không tìm thấy mục trong thùng rác.');
-      if (db.pool) await db.query('SELECT pg_advisory_xact_lock(hashtext(?))', [entry.scope]);
-      if (!await db.prepare('SELECT id FROM users WHERE id = ?').get(entry.owner_id)) throw new HttpError(409, 'Không thể khôi phục vì tài khoản sở hữu bản ghi đã bị xóa.');
-      const existing = await db.prepare('SELECT id FROM collection_records WHERE scope = ? AND record_key = ? AND owner_id = ?').get(entry.scope, entry.record_key, entry.owner_id);
-      if (existing) throw new HttpError(409, 'Đã có bản ghi cùng khóa; hãy xử lý bản ghi hiện tại trước khi khôi phục.');
-      const record = parseJsonObject(entry.payload_json);
-      const restoreCurrent = entry.scope === 'hr_recruitment_candidates' ? record : null;
-      const normalized = await normalizeCollectionRecord(record, entry.scope, actor, restoreCurrent);
-      if (normalized.recordKey !== entry.record_key) throw new HttpError(409, 'Khóa bản ghi đã thay đổi; không thể khôi phục an toàn.');
-      const idConflict = await db.prepare('SELECT id FROM collection_records WHERE id = ?').get(entry.original_id);
-      const restoredId = idConflict ? randomUUID() : entry.original_id;
-      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(restoredId, entry.scope, entry.record_key, entry.owner_id, entry.payload_json, entry.created_at, entry.updated_at);
-      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(trashId);
-      await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: trashId });
-      restoredScope = entry.scope;
-      restoredKey = entry.record_key;
-      restoredOwnerId = entry.owner_id;
+      result = await restoreSingleTrashEntry(entry, actor);
     });
-    const restoredRow = await db.prepare('SELECT * FROM collection_records WHERE scope = ? AND record_key = ? AND owner_id = ?')
-      .get(restoredScope, restoredKey, restoredOwnerId);
-    sendJson(response, 200, { restored: true, record: publicCollectionRecord(restoredRow) });
+    invalidateAlertEvalCache();
+    await evaluateContextualAlerts(db, { trigger: 'trash_restored' }).catch(() => {});
+    sendJson(response, 200, { restored: true, record: result?.record });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/admin/trash/restore-batch') {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request, 256 * 1024);
+    const ids = Array.isArray(body?.ids) ? [...new Set(body.ids.map((x) => String(x || '').trim()).filter(Boolean))] : [];
+    if (!ids.length) throw new HttpError(422, 'Vui lòng chọn ít nhất một mục cần khôi phục.');
+    let restoredCount = 0;
+    const errors = [];
+    await db.transaction(async () => {
+      for (const trashId of ids) {
+        try {
+          const entry = trashId.startsWith('file:') || trashId.startsWith('doc:')
+            ? { id: trashId }
+            : await db.prepare('SELECT * FROM trash_items WHERE id = ?').get(trashId);
+          if (!entry) continue;
+          await restoreSingleTrashEntry(entry, actor);
+          restoredCount += 1;
+        } catch (err) {
+          errors.push({ id: trashId, message: err instanceof Error ? err.message : 'Lỗi khôi phục' });
+        }
+      }
+    });
+    invalidateAlertEvalCache();
+    await evaluateContextualAlerts(db, { trigger: 'trash_restored_batch' }).catch(() => {});
+    sendJson(response, 200, { restored: true, restoredCount, errors });
+    return;
+  }
+
+  if (request.method === 'POST' && resource === '/admin/trash/purge-batch') {
+    const actor = await requireAdmin(request);
+    const body = await readJson(request, 256 * 1024);
+    const force = body?.force === true || body?.force === 1;
+    const purgeAll = body?.all === true;
+    const ids = Array.isArray(body?.ids) ? [...new Set(body.ids.map((x) => String(x || '').trim()).filter(Boolean))] : [];
+    if (!purgeAll && !ids.length) throw new HttpError(422, 'Vui lòng chọn mục cần xóa vĩnh viễn.');
+    let deletedCount = 0;
+    await db.transaction(async () => {
+      if (purgeAll) {
+        const [tRows, fRows, dRows] = await Promise.all([
+          db.prepare('SELECT * FROM trash_items').all(),
+          db.prepare('SELECT id FROM file_nodes WHERE deleted_at IS NOT NULL').all().catch(() => []),
+          db.prepare('SELECT id FROM documents WHERE deleted_at IS NOT NULL').all().catch(() => []),
+        ]);
+        for (const t of tRows) {
+          await purgeSingleTrashEntry(t, { force: true, actor });
+          deletedCount += 1;
+        }
+        for (const f of fRows) {
+          await purgeSingleTrashEntry({ id: `file:${f.id}` }, { force: true, actor });
+          deletedCount += 1;
+        }
+        for (const d of dRows) {
+          await purgeSingleTrashEntry({ id: `doc:${d.id}` }, { force: true, actor });
+          deletedCount += 1;
+        }
+      } else {
+        for (const trashId of ids) {
+          const entry = trashId.startsWith('file:') || trashId.startsWith('doc:')
+            ? { id: trashId }
+            : await db.prepare('SELECT * FROM trash_items WHERE id = ?').get(trashId);
+          if (!entry) continue;
+          await purgeSingleTrashEntry(entry, { force, actor });
+          deletedCount += 1;
+        }
+      }
+    });
+    invalidateAlertEvalCache();
+    await evaluateContextualAlerts(db, { trigger: 'trash_purged_batch' }).catch(() => {});
+    sendJson(response, 200, { deleted: true, deletedCount });
     return;
   }
 
@@ -18210,14 +18601,16 @@ async function handleRequest(request, response) {
   if (trashItemMatch && request.method === 'DELETE') {
     const actor = await requireAdmin(request);
     const trashId = requiredText(decodeURIComponent(trashItemMatch[1]), 'Mã mục thùng rác', 160);
+    const force = url.searchParams.get('force') === '1' || url.searchParams.get('force') === 'true';
     await db.transaction(async () => {
-      const entry = await db.prepare('SELECT scope, record_key, created_at FROM trash_items WHERE id = ?').get(trashId);
+      const entry = trashId.startsWith('file:') || trashId.startsWith('doc:')
+        ? { id: trashId }
+        : await db.prepare('SELECT * FROM trash_items WHERE id = ?').get(trashId);
       if (!entry) throw new HttpError(404, 'Không tìm thấy mục trong thùng rác.');
-      const retentionProblem = trashPurgeProblem(entry, todayInVietnam());
-      if (retentionProblem) throw new HttpError(409, retentionProblem);
-      await db.prepare('DELETE FROM trash_items WHERE id = ?').run(trashId);
-      await recordAuditEvent(actor.id, 'permanently_delete_trash_item', entry.scope, entry.record_key, { trashItemId: trashId });
+      await purgeSingleTrashEntry(entry, { force, actor });
     });
+    invalidateAlertEvalCache();
+    await evaluateContextualAlerts(db, { trigger: 'trash_purged' }).catch(() => {});
     sendJson(response, 200, { deleted: true });
     return;
   }
@@ -19207,6 +19600,7 @@ async function handleRequest(request, response) {
       const transaction = await createPostedCashVoucher({
         id, actor, profile, timestamp, sourceAccountId, type: plan.type, partnerAccount: plan.partnerAccount, category: plan.category, amount, date, reference,
         description: `${plan.note} ${document.code}`, note, sourceDocument: document.code, recipientOrPayer: document.partnerName, counterpartyType: 'other',
+        shopId: document.shopId || row.shop_id || '',
       });
       const update = await db.prepare('UPDATE finance_documents SET paid_amount = paid_amount + ?, updated_at = ? WHERE id = ? AND paid_amount + ? <= ?').run(amount, timestamp, documentId, amount, plan.limit);
       if (!update.changes) throw new HttpError(409, 'Chứng từ vừa được thanh toán ở nơi khác; hãy tải lại.');
@@ -20588,10 +20982,18 @@ async function handleRequest(request, response) {
     const promotionsBySale = new Map(promotions.map((snapshot) => [snapshot.key, snapshot]));
     const termsByDocument = await financeDocumentTerms();
     const adjusted = await adjustedAmounts();
+    const shopRows = await db.prepare('SELECT id, code, name FROM shop_sources').all().catch(() => []);
+    const shopById = new Map((shopRows || []).map((s) => [String(s.id), s]));
     sendJson(response, 200, { data: rows.map((row) => {
       const document = withAdjustmentCredit(withDocumentTerms(publicFinanceDocument(row), termsByDocument.get(row.id)), adjusted);
       const link = linksBySale.get(row.id);
-      return { ...document, ...(link ? { customerId: link.customerId, customerCode: link.customerCode } : {}), ...publicSalePromotion(promotionsBySale.get(row.id)) };
+      const shop = document.shopId ? shopById.get(document.shopId) : null;
+      return {
+        ...document,
+        ...(shop ? { shopCode: shop.code, shopName: shop.name } : {}),
+        ...(link ? { customerId: link.customerId, customerCode: link.customerCode } : {}),
+        ...publicSalePromotion(promotionsBySale.get(row.id)),
+      };
     }) });
     return;
   }
@@ -20641,6 +21043,12 @@ async function handleRequest(request, response) {
     if (supplierId && input.documentType !== 'purchase') throw new HttpError(422, 'Liên kết nhà cung cấp chỉ áp dụng cho chứng từ mua hàng.');
     const salespersonId = optionalText(input.salespersonId, 'Nhân viên bán hàng', 160);
     if (salespersonId && (input.documentType !== 'sale' || isAdjustment)) throw new HttpError(422, 'Nhân viên bán hàng chỉ ghi cho chứng từ bán (không phải chứng từ trả lại, giảm giá).');
+    const shopId = optionalText(input.shopId, 'Nguồn thu', 160);
+    let shopRecord = null;
+    if (shopId) {
+      shopRecord = await db.prepare('SELECT id, code, name FROM shop_sources WHERE id = ? LIMIT 1').get(shopId).catch(() => null);
+      if (!shopRecord) throw new HttpError(422, 'Nguồn thu được chọn không tồn tại.');
+    }
     const salesperson = salespersonId ? await salespersonSnapshot(salespersonId) : null;
     let terms;
     try { terms = normalizeTradeTerms(input.terms); } catch (error) { throw new HttpError(422, error.message); }
@@ -20655,8 +21063,8 @@ async function handleRequest(request, response) {
     const timestamp = now();
     const insertDocument = await db.prepare(`INSERT INTO finance_documents (
       id, document_type, code, subtype, partner_name, description, amount, paid_amount,
-      document_date, due_date, status, tax_code, vat_rate, vat_amount, created_by, created_at, updated_at, adjusts_document_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      document_date, due_date, status, tax_code, vat_rate, vat_amount, created_by, created_at, updated_at, adjusts_document_id, shop_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     await db.transaction(async () => {
       if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_documents_write'))");
       if (promotionKeys.length && db.pool) {
@@ -20750,6 +21158,7 @@ async function handleRequest(request, response) {
         timestamp,
         timestamp,
         original ? original.key : null,
+        shopId || '',
       );
       if (customer) link = await insertSaleCustomerLink(id, document.code, customer, actor, timestamp);
       if (supplier || salesperson || lines.length || Object.keys(terms).length) {
@@ -20768,7 +21177,12 @@ async function handleRequest(request, response) {
       });
     });
     const saved = withAdjustmentCredit(withDocumentTerms(publicFinanceDocument(await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(id)), (await financeDocumentTerms()).get(id)), await adjustedAmounts());
-    const result = { ...saved, ...(link ? { customerId: link.customerId, customerCode: link.customerCode } : {}), ...publicSalePromotion(snapshot) };
+    const result = {
+      ...saved,
+      ...(shopRecord ? { shopCode: shopRecord.code, shopName: shopRecord.name } : {}),
+      ...(link ? { customerId: link.customerId, customerCode: link.customerCode } : {}),
+      ...publicSalePromotion(snapshot),
+    };
     sendJson(response, replayed ? 200 : 201, promotionKeys.length ? { document: result, replayed } : { document: result });
     return;
   }
@@ -20826,22 +21240,73 @@ async function handleRequest(request, response) {
           nextLines = [];
         }
       }
+      let nextShopId = currentDoc.shopId || '';
+      if (input.shopId !== undefined) {
+        nextShopId = optionalText(input.shopId, 'Nguồn thu', 160);
+        if (nextShopId) {
+          const shopHit = await db.prepare('SELECT id FROM shop_sources WHERE id = ? LIMIT 1').get(nextShopId).catch(() => null);
+          if (!shopHit) throw new HttpError(422, 'Nguồn thu được chọn không tồn tại.');
+        }
+      }
       await db.prepare(`UPDATE finance_documents SET
         subtype = ?, partner_name = ?, description = ?, amount = ?, document_date = ?, due_date = ?,
-        status = ?, tax_code = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ?`)
+        status = ?, tax_code = ?, vat_rate = ?, vat_amount = ?, shop_id = ?, updated_at = ? WHERE id = ?`)
         .run(nextDoc.subtype, nextDoc.partnerName, nextDoc.description, nextDoc.amount, nextDoc.documentDate, nextDoc.dueDate || null,
-          nextDoc.status, nextDoc.taxCode, nextDoc.vatRate, nextDoc.vatAmount, timestamp, id);
+          nextDoc.status, nextDoc.taxCode, nextDoc.vatRate, nextDoc.vatAmount, nextShopId, timestamp, id);
       if (input.terms !== undefined || input.lines !== undefined) {
         const nextMeta = { ...existingTermsMeta, terms: nextTerms, ...(Array.isArray(nextLines) ? { lines: nextLines } : {}) };
         if (termsRow) await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(nextMeta), timestamp, termsRow.id);
         else await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_document_terms', ?, ?, ?, ?, ?)").run(randomUUID(), id, actor.id, JSON.stringify(nextMeta), timestamp, timestamp);
       }
       await recordAuditEvent(actor.id, 'update_finance_document', 'finance_documents', id, {
-        code: currentDoc.code, amount: nextDoc.amount, status: nextDoc.status,
+        code: currentDoc.code, amount: nextDoc.amount, status: nextDoc.status, shopId: nextShopId,
       });
     });
     const updated = withAdjustmentCredit(withDocumentTerms(publicFinanceDocument(await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(id)), (await financeDocumentTerms()).get(id)), await adjustedAmounts());
-    sendJson(response, 200, { document: updated });
+    const updatedShop = updated.shopId ? await db.prepare('SELECT id, code, name FROM shop_sources WHERE id = ? LIMIT 1').get(updated.shopId).catch(() => null) : null;
+    sendJson(response, 200, {
+      document: {
+        ...updated,
+        ...(updatedShop ? { shopCode: updatedShop.code, shopName: updatedShop.name } : {}),
+      },
+    });
+    return;
+  }
+
+  if (financeDocumentItemMatch && request.method === 'DELETE') {
+    const actor = await requireAdmin(request);
+    const id = requiredText(decodeURIComponent(financeDocumentItemMatch[1]), 'Chứng từ', 160);
+    let trashItemId = '';
+    await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_documents_write'))");
+      const currentRow = await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(id);
+      if (!currentRow) throw new HttpError(404, 'Không tìm thấy chứng từ.');
+      const currentDoc = publicFinanceDocument(currentRow);
+      if (currentDoc.paidAmount > 0) throw new HttpError(409, 'Chứng từ đã phát sinh thu chi; không thể đưa vào thùng rác trực tiếp.');
+      const hasAdj = await db.prepare("SELECT id FROM finance_documents WHERE adjusts_document_id = ? AND status <> 'Đã hủy' LIMIT 1").get(id);
+      if (hasAdj) throw new HttpError(409, 'Chứng từ đã có chứng từ điều chỉnh liên kết.');
+      const activeGl = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceReference') IN (?, ?)").all(`document:${id}`, `finance_document:${id}`);
+      if (activeGl.some((r) => { const p = parseJsonObject(r.payload_json); return p.status === 'Đã ghi sổ cái' && !p.reversed; })) {
+        throw new HttpError(409, 'Chứng từ đã ghi Sổ Cái; hãy lập bút toán đảo trong Sổ Cái trước khi xóa.');
+      }
+      const termsRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(id).catch(() => null);
+      const customerLinkRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_sale_customer_links' AND record_key = ? LIMIT 1").get(id).catch(() => null);
+      trashItemId = await archiveSqlRecordToTrash(actor, {
+        scope: 'sql_finance_documents',
+        recordKey: id,
+        originalId: id,
+        ownerId: currentRow.created_by || actor.id,
+        label: `${currentRow.code} - ${currentRow.partner_name || ''}`,
+        snapshot: { table: 'finance_documents', row: currentRow, termsRow, customerLinkRow },
+      });
+      await db.prepare("DELETE FROM collection_records WHERE scope IN ('finance_document_terms', 'finance_sale_customer_links') AND record_key = ?").run(id).catch(() => {});
+      await db.prepare('DELETE FROM finance_documents WHERE id = ?').run(id);
+      await cleanupEntityReferencesFromDb({ entityType: 'finance_document', entityId: id });
+      await recordAuditEvent(actor.id, 'delete_finance_document', 'finance_documents', id, { code: currentRow.code, trashItemId });
+    });
+    invalidateAlertEvalCache();
+    await evaluateContextualAlerts(db, { trigger: 'finance_document_deleted' }).catch(() => {});
+    sendJson(response, 200, { deleted: true, trashItemId });
     return;
   }
 
@@ -21221,6 +21686,7 @@ async function handleRequest(request, response) {
   if (bankAccountItemMatch && request.method === 'DELETE') {
     const actor = await requireAdmin(request);
     const id = requiredText(decodeURIComponent(bankAccountItemMatch[1]), 'Tài khoản ngân hàng', 160);
+    let trashItemId = '';
     await db.transaction(async () => {
       if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_bank_accounts'))");
       const existingRow = await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id);
@@ -21230,10 +21696,21 @@ async function handleRequest(request, response) {
       if (hasCashTx || hasTransfer || Number(existingRow.opening_balance || 0) !== 0) {
         throw new HttpError(409, 'Tài khoản đã có số dư ban đầu hoặc giao dịch phát sinh; hãy chuyển trạng thái sang Ngừng hoạt động thay vì xóa.');
       }
+      trashItemId = await archiveSqlRecordToTrash(actor, {
+        scope: 'sql_bank_accounts',
+        recordKey: id,
+        originalId: id,
+        ownerId: existingRow.created_by || actor.id,
+        label: existingRow.bank_name || id,
+        snapshot: { table: 'finance_bank_accounts', row: existingRow },
+      });
       await db.prepare('DELETE FROM finance_bank_accounts WHERE id = ?').run(id);
-      await recordAuditEvent(actor.id, 'delete_bank_account', 'finance_bank_accounts', id, { bankName: existingRow.bank_name });
+      await cleanupEntityReferencesFromDb({ entityType: 'finance_bank_account', entityId: id });
+      await recordAuditEvent(actor.id, 'delete_bank_account', 'finance_bank_accounts', id, { bankName: existingRow.bank_name, trashItemId });
     });
-    sendJson(response, 200, { deleted: true, id });
+    invalidateAlertEvalCache();
+    await evaluateContextualAlerts(db, { trigger: 'bank_account_deleted' }).catch(() => {});
+    sendJson(response, 200, { deleted: true, id, trashItemId });
     return;
   }
 
@@ -21603,14 +22080,34 @@ async function handleRequest(request, response) {
     if (actor.role !== 'ADMIN' && current.created_by !== actor.id && current.created_by !== actor.employee_code) {
       throw new HttpError(403, 'Chỉ Quản trị viên hoặc người tạo mới có quyền xóa nhiệm vụ.');
     }
+    let trashItemId = '';
     await db.transaction(async () => {
+      const [collaborators, checklist, comments, reports, activities] = await Promise.all([
+        db.prepare('SELECT * FROM task_collaborators WHERE task_id = ?').all(id).catch(() => []),
+        db.prepare('SELECT * FROM task_checklist_items WHERE task_id = ?').all(id).catch(() => []),
+        db.prepare('SELECT * FROM task_comments WHERE task_id = ?').all(id).catch(() => []),
+        db.prepare('SELECT * FROM task_reports WHERE task_id = ?').all(id).catch(() => []),
+        db.prepare('SELECT * FROM task_activities WHERE task_id = ?').all(id).catch(() => []),
+      ]);
+      trashItemId = await archiveSqlRecordToTrash(actor, {
+        scope: 'sql_tasks',
+        recordKey: id,
+        originalId: id,
+        ownerId: current.created_by || actor.id,
+        label: current.title || current.code || id,
+        snapshot: { table: 'tasks', row: current, collaborators, checklist, comments, reports, activities },
+      });
       await db.prepare('DELETE FROM task_checklist_items WHERE task_id = ?').run(id);
       await db.prepare('DELETE FROM task_comments WHERE task_id = ?').run(id);
       await db.prepare('DELETE FROM task_reports WHERE task_id = ?').run(id);
       await db.prepare('DELETE FROM task_activities WHERE task_id = ?').run(id);
+      await db.prepare('DELETE FROM task_collaborators WHERE task_id = ?').run(id).catch(() => {});
       await db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+      await cleanupEntityReferencesFromDb({ entityType: 'task', entityId: id });
     });
-    sendJson(response, 200, { deleted: true });
+    invalidateAlertEvalCache();
+    await evaluateContextualAlerts(db, { trigger: 'task_deleted' }).catch(() => {});
+    sendJson(response, 200, { deleted: true, trashItemId });
     return;
   }
 
@@ -22178,19 +22675,34 @@ async function handleRequest(request, response) {
     }
 
     if (request.method === 'DELETE') {
-      await requireAdmin(request);
+      const actor = await requireAdmin(request);
       const row = await db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
       if (!row) throw new HttpError(404, 'Không tìm thấy hợp đồng.');
-      if (row.file_node_id) {
-        await db.prepare('UPDATE file_nodes SET deleted_at = ? WHERE id = ?').run(now(), row.file_node_id);
-      }
-      await db.prepare('DELETE FROM contracts WHERE id = ?').run(contractId);
-      if (row.code) {
-        await db.prepare("DELETE FROM notifications WHERE link = '/admin/hr/contracts' AND message LIKE ?").run(`%${row.code}%`).catch(() => {});
-      }
+      let trashItemId = '';
+      await db.transaction(async () => {
+        trashItemId = await archiveSqlRecordToTrash(actor, {
+          scope: 'sql_contracts',
+          recordKey: row.id,
+          originalId: row.id,
+          ownerId: row.employee_user_id || actor.id,
+          label: `${row.code}${row.party_b_name || row.employee_name ? ` - ${row.party_b_name || row.employee_name}` : ''}`,
+          snapshot: { table: 'contracts', row },
+        });
+        if (row.file_node_id) {
+          await db.prepare('UPDATE file_nodes SET deleted_at = ?, updated_at = ? WHERE id = ?').run(now(), now(), row.file_node_id).catch(() => {});
+        }
+        await db.prepare('DELETE FROM contracts WHERE id = ?').run(contractId);
+        await cleanupEntityReferencesFromDb({
+          entityType: 'contract',
+          entityId: contractId,
+          code: row.code || '',
+          notifLink: '/admin/hr/contracts',
+        });
+        await recordAuditEvent(actor.id, 'delete_contract', 'contracts', contractId, { code: row.code, trashItemId });
+      });
       invalidateAlertEvalCache();
       await evaluateContextualAlerts(db, { trigger: 'contract_deleted' }).catch(() => {});
-      sendJson(response, 200, { deleted: true });
+      sendJson(response, 200, { deleted: true, trashItemId });
       return;
     }
   }

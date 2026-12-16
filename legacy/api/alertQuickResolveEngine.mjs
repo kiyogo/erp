@@ -474,6 +474,16 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       actionHint: '',
       hint: '',
       route: '/admin/finance/cash/settings?tab=shops',
+      nativeDialogRoute: targetKind === 'bank'
+        ? '/admin/finance/cash/transactions?openBankSync=1&transferType=in'
+        : targetKind === 'cash'
+          ? '/admin/finance/cash/transactions?openCreate=1'
+          : '/admin/finance/e-invoice/list',
+      nativeDialogLabel: targetKind === 'bank'
+        ? 'Mở Đồng bộ thu chi NH'
+        : targetKind === 'cash'
+          ? 'Mở Sổ Thu chi'
+          : 'Mở danh sách Hóa đơn',
       affectedItems,
       totalAffectedCount,
       existingEvidenceOptions,
@@ -701,6 +711,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       actionHint: '',
       hint: '',
       route: '/admin/finance/sales/orders',
+      nativeDialogRoute: '/admin/finance/sales/orders?openCreate=1',
+      nativeDialogLabel: 'Mở form Chứng từ bán hàng',
       affectedItems,
       totalAffectedCount,
       existingEvidenceOptions,
@@ -839,6 +851,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       actionHint: '',
       hint: '',
       route: '/admin/finance/purchasing/orders',
+      nativeDialogRoute: '/admin/finance/purchasing/orders?openCreate=1',
+      nativeDialogLabel: 'Mở form Hồ sơ mua hàng',
       affectedItems,
       totalAffectedCount,
       existingEvidenceOptions,
@@ -1060,6 +1074,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       actionHint: '',
       hint: '',
       route: '/admin/finance/cash/transactions',
+      nativeDialogRoute: isBankUnclassified
+        ? '/admin/finance/cash/transactions?openBankSync=1&transferType=in'
+        : '/admin/finance/cash/transactions?openCreate=1',
+      nativeDialogLabel: isBankUnclassified
+        ? 'Mở Đồng bộ thu chi NH'
+        : 'Mở Sổ Thu chi',
       affectedItems,
       totalAffectedCount: affectedItems.length,
       existingEvidenceOptions,
@@ -1333,12 +1353,17 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const affectedItems = [];
     if (code === 'HR_ACTIVE_NO_CONTRACT') {
       const users = await dbConn.prepare("SELECT id, name, email, employee_code, role FROM users WHERE is_active = 1 AND role <> 'ADMIN'").all().catch(() => []);
-      const contracts = await dbConn.prepare('SELECT employee_user_id, employee_name FROM contracts').all().catch(() => []);
+      const contracts = await dbConn.prepare('SELECT employee_user_id, employee_name, party_b_name, status FROM contracts').all().catch(() => []);
+      const activeC = contracts.filter((c) => {
+        const st = String(c.status || '').toLowerCase();
+        return !st.includes('hủy') && !st.includes('thanh lý') && !st.includes('chấm dứt');
+      });
       const profiles = await dbConn.prepare('SELECT * FROM employee_profiles').all().catch(() => []);
       const pMap = new Map(profiles.map((p) => [String(p.user_id), p]));
-      const hasContractNames = new Set(contracts.map((c) => normalizeText(c.employee_name).toLowerCase()));
+      const hasContractUserIds = new Set(activeC.map((c) => normalizeText(c.employee_user_id)).filter(Boolean));
+      const hasContractNames = new Set(activeC.map((c) => normalizeText(c.employee_name || c.party_b_name).toLowerCase()).filter(Boolean));
       for (const u of users) {
-        if (hasContractNames.has(normalizeText(u.name).toLowerCase())) continue;
+        if (hasContractUserIds.has(String(u.id)) || hasContractNames.has(normalizeText(u.name).toLowerCase())) continue;
         const p = pMap.get(String(u.id)) || {};
         affectedItems.push({
           id: String(u.id),
@@ -1439,6 +1464,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       actionHint: '',
       hint: '',
       route: '/admin/hr/contracts',
+      nativeDialogRoute: '/admin/hr/contracts?openCreate=1',
+      nativeDialogLabel: 'Mở form Hợp đồng',
       affectedItems,
       initialValues: affectedItems[0]?.values || {
         mode: 'create',
@@ -2178,6 +2205,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       submitLabel: 'Áp dụng cho phiếu đã chọn',
       hint: 'Đánh dấu chọn một hoặc toàn bộ phiếu thu chi đang Chờ duyệt để hoàn tất ghi sổ ngay trong một lần thao tác.',
       route: '/admin/finance/cash/transactions',
+      nativeDialogRoute: '/admin/finance/cash/transactions?openCreate=1',
+      nativeDialogLabel: 'Mở Sổ Thu chi',
       affectedItems,
       initialValues: affectedItems[0]?.values || { cashId: '', code: '', decision: 'Đã hoàn thành', note: '' },
       fields: [
@@ -2331,6 +2360,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       submitLabel: 'Cân bằng bằng giá trị chứng từ',
       hint: 'Điều chỉnh số tiền đã thu/chi về đúng giá trị chứng từ gốc cho các chứng từ bị ghi vượt.',
       route: '/admin/finance/sales/orders',
+      nativeDialogRoute: '/admin/finance/sales/orders?openCreate=1',
+      nativeDialogLabel: 'Mở form Chứng từ bán hàng',
       affectedItems,
       initialValues: affectedItems[0]?.values || { docId: '', code: '', amount: 0, paidAmount: 0 },
       fields: [
@@ -2375,6 +2406,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       submitLabel: 'Cập nhật Hợp đồng',
       hint: 'Chỉnh sửa ngày bắt đầu, ngày kết thúc hoặc mức lương/giá trị hợp đồng để đồng bộ bảng lương và pháp lý.',
       route: '/admin/hr/contracts',
+      nativeDialogRoute: '/admin/hr/contracts?openCreate=1',
+      nativeDialogLabel: 'Mở form Hợp đồng',
       affectedItems,
       initialValues: affectedItems[0]?.values || { mode: 'update', contractId: '', code: '', name: '', employeeName: '', startDate: today, endDate: addDaysIso(today, 365), salary: 5000000, status: 'Còn hiệu lực' },
       fields: [
@@ -2720,6 +2753,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       actionHint: '',
       hint: '',
       route: '/admin/finance/sales/orders',
+      nativeDialogRoute: '/admin/finance/sales/orders?openCreate=1',
+      nativeDialogLabel: 'Mở form Chứng từ bán hàng',
       affectedItems,
       totalAffectedCount: matched.length,
       initialValues: {
@@ -2789,6 +2824,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       actionHint: '',
       hint: '',
       route: '/admin/finance/cash/transactions',
+      nativeDialogRoute: '/admin/finance/cash/transactions?openCreate=1',
+      nativeDialogLabel: 'Mở Sổ Thu chi',
       affectedItems,
       totalAffectedCount: matched.length,
       initialValues: {
@@ -2998,6 +3035,16 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       submitLabel: 'Lưu cấu hình người mua',
       hint: `Tên người mua mặc định nên giữ là "${DEFAULT_CONSUMER_BUYER_NAME}". Khi tích hợp web ngoài, dùng biến mẫu {{buyer_name}} để lấy tên thật từ API đơn hàng.`,
       route: '/admin/finance/cash/settings?tab=shops',
+      nativeDialogRoute: targetKind === 'bank'
+        ? '/admin/finance/cash/transactions?openBankSync=1&transferType=in'
+        : targetKind === 'cash'
+          ? '/admin/finance/cash/transactions?openCreate=1'
+          : '/admin/finance/e-invoice/list',
+      nativeDialogLabel: targetKind === 'bank'
+        ? 'Mở Đồng bộ thu chi NH'
+        : targetKind === 'cash'
+          ? 'Mở Sổ Thu chi'
+          : 'Mở danh sách Hóa đơn',
       affectedItems,
       initialValues: affectedItems[0]?.values || { shopId: '', defaultBuyerName: DEFAULT_CONSUMER_BUYER_NAME, buyerNameTemplate: '{{buyer_name}}' },
       fields: [
@@ -3188,9 +3235,14 @@ export async function executeAlertQuickResolve(dbConn = db, {
           updatedCount += 1;
         } else if (eType === 'bank_transaction') {
           await dbConn.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
+          await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE source_document = ? AND (shop_id IS NULL OR shop_id = '')")
+            .run(sid, now, `bank-tx:${eId}`).catch(() => {});
           updatedCount += 1;
         } else if (eType === 'cash_transaction') {
           await dbConn.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
+          updatedCount += 1;
+        } else if (eType === 'finance_document') {
+          await dbConn.prepare('UPDATE finance_documents SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
           updatedCount += 1;
         }
       }
@@ -3227,10 +3279,11 @@ export async function executeAlertQuickResolve(dbConn = db, {
           if (!c) continue;
           docDate = String(c.transaction_date || todayIsoVn()).slice(0, 10);
           amount = Math.max(1, toVndInt(c.amount));
+          const cPartyClean = inferRealSupplierName(c.counterparty, c.note);
           partnerName = isSale
-            ? sanitizeIntermediaryBuyerForPrefill(c.counterparty || c.payer_name || DEFAULT_CONSUMER_BUYER_NAME)
-            : normalizeText(values.partnerName || c.counterparty || 'Nhà cung cấp');
-          shopIdVal = c.shop_id || shopIdVal;
+            ? sanitizeIntermediaryBuyerForPrefill(values.partnerName || c.counterparty || c.payer_name || DEFAULT_CONSUMER_BUYER_NAME)
+            : normalizeText(values.partnerName || cPartyClean || 'Nhà cung cấp');
+          shopIdVal = normalizeText(values.shopId) || c.shop_id || shopIdVal;
           descVal = normalizeText(c.note || `${isSale ? 'Chứng từ bán hàng' : 'Hồ sơ mua hàng'} đối ứng ${c.code || ''}`);
         } else if (srcType === 'tax_hub_einvoice') {
           const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
@@ -3495,9 +3548,9 @@ export async function executeAlertQuickResolve(dbConn = db, {
           txDate = String(b.transaction_date || todayIsoVn()).slice(0, 10);
           amount = Math.max(1, toVndInt(b.amount));
           counterparty = txType === 'Thu'
-            ? sanitizeIntermediaryBuyerForPrefill(b.counterparty_name || DEFAULT_CONSUMER_BUYER_NAME)
-            : normalizeText(b.counterparty_name || 'Đối tác nhận tiền');
-          shopIdVal = b.shop_id || shopIdVal;
+            ? sanitizeIntermediaryBuyerForPrefill(b.counterparty_name || values.counterparty || DEFAULT_CONSUMER_BUYER_NAME)
+            : normalizeText(b.counterparty_name || values.counterparty || 'Đối tác nhận tiền');
+          shopIdVal = normalizeText(values.shopId) || b.shop_id || shopIdVal;
           descVal = normalizeText(b.content || `Thu chi từ sao kê ${b.reference_code || ''}`);
           refCode = normalizeText(b.payment_code || b.reference_code || b.provider_tx_id || '');
           if (isBank) {
@@ -3636,6 +3689,11 @@ export async function executeAlertQuickResolve(dbConn = db, {
           now,
         });
         if (srcType === 'bank_transaction') {
+          if (shopIdVal) {
+            await dbConn.prepare(
+              "UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND (shop_id IS NULL OR shop_id = '')",
+            ).run(shopIdVal, now, srcId).catch(() => {});
+          }
           await dbConn.prepare(
             "UPDATE tax_hub_einvoices SET cash_transaction_id = ?, updated_at = ? WHERE bank_tx_id = ? AND (cash_transaction_id IS NULL OR cash_transaction_id = '')",
           ).run(txId, now, srcId).catch(() => {});
@@ -3693,67 +3751,96 @@ export async function executeAlertQuickResolve(dbConn = db, {
     affectedModules = ['alerts', 'einvoices', 'overviews'];
     resultMessage = `Đã cập nhật tên hàng hóa thành "${itemName}" (VAT ${vatRate}%) cho ${updatedCount || 1} bản nháp.`;
   } else if (dialogKind === 'create_or_post_input_invoice') {
-    const total = Math.max(0, toVndInt(values.totalAmount));
-    const vatRate = Number.isFinite(Number(values.vatRate)) ? Number(values.vatRate) : 10;
-    const sub = vatRate > 0 ? Math.round(total / (1 + vatRate / 100)) : total;
-    const vatAmt = total - sub;
-    if (values.inputEinvoiceId) {
-      await dbConn.prepare(`
-        UPDATE finance_input_einvoices
-        SET invoice_number = ?, invoice_series = ?, invoice_date = ?, seller_name = ?, seller_tax_code = ?,
-            subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?, status = 'posted', notes = ?, updated_at = ?
-        WHERE id = ?
-      `).run(
-        normalizeText(values.invoiceNumber),
-        normalizeText(values.invoiceSeries),
-        normalizeText(values.issuedDate) || todayIsoVn(),
-        normalizeText(values.sellerName),
-        normalizeText(values.sellerTaxCode),
-        sub,
-        vatRate,
-        vatAmt,
-        total,
-        normalizeText(values.note),
-        now,
-        values.inputEinvoiceId,
-      );
-    } else {
-      const invId = randomUUID();
-      const dedupKey = `${normalizeText(values.sellerTaxCode || 'NCC')}|${normalizeText(values.invoiceSeries || '1C')}|${normalizeText(values.invoiceNumber || shortToken())}|${invId.slice(0, 6)}`;
-      await dbConn.prepare(`
-        INSERT INTO finance_input_einvoices (
-          id, dedup_key, invoice_number, invoice_series, invoice_date, seller_name, seller_tax_code,
-          subtotal_amount, vat_rate, vat_amount, total_amount, status, notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?)
-      `).run(
-        invId,
-        dedupKey,
-        normalizeText(values.invoiceNumber),
-        normalizeText(values.invoiceSeries),
-        normalizeText(values.issuedDate) || todayIsoVn(),
-        normalizeText(values.sellerName),
-        normalizeText(values.sellerTaxCode),
-        sub,
-        vatRate,
-        vatAmt,
-        total,
-        normalizeText(values.note),
-        now,
-        now,
-      );
-      if (values.assetKey) {
-        const aRow = await dbConn.prepare("SELECT scope, payload_json FROM collection_records WHERE record_key = ? AND scope IN ('finance_fixed_assets', 'assets', 'asset_items') LIMIT 1").get(values.assetKey);
-        if (aRow) {
-          const p = safeJsonParse(aRow.payload_json, {});
-          p.invoiceCode = normalizeText(values.invoiceNumber);
-          p.inputInvoiceId = invId;
-          await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
-            .run(JSON.stringify(p), now, aRow.scope, values.assetKey);
+    const targetItems = batchIds.length > 1 ? batchIds : [null];
+    let savedCount = 0;
+    for (const rawKey of targetItems) {
+      const targetKey = rawKey ? (rawKey.includes(':') ? rawKey.slice(rawKey.indexOf(':') + 1) : rawKey) : '';
+      const targetEntityType = rawKey && rawKey.includes(':') ? rawKey.slice(0, rawKey.indexOf(':')) : '';
+      const invLookupId = normalizeText(values.inputEinvoiceId) || (targetEntityType === 'finance_input_einvoice' ? targetKey : '');
+      const assetLookupKey = normalizeText(values.assetKey) || ((targetEntityType && targetEntityType !== 'finance_input_einvoice') ? targetKey : '');
+      const existingInv = invLookupId
+        ? await dbConn.prepare('SELECT * FROM finance_input_einvoices WHERE id = ? LIMIT 1').get(invLookupId).catch(() => null)
+        : null;
+      const total = existingInv && targetItems.length > 1
+        ? Math.max(0, toVndInt(existingInv.total_amount))
+        : Math.max(0, toVndInt(values.totalAmount));
+      const vatRate = Number.isFinite(Number(values.vatRate)) ? Number(values.vatRate) : 10;
+      const sub = vatRate > 0 ? Math.round(total / (1 + vatRate / 100)) : total;
+      const vatAmt = total - sub;
+      if (invLookupId) {
+        await dbConn.prepare(`
+          UPDATE finance_input_einvoices
+          SET invoice_number = COALESCE(NULLIF(?, ''), invoice_number),
+              invoice_series = COALESCE(NULLIF(?, ''), invoice_series),
+              invoice_date = COALESCE(NULLIF(?, ''), invoice_date),
+              seller_name = COALESCE(NULLIF(?, ''), seller_name),
+              seller_tax_code = COALESCE(NULLIF(?, ''), seller_tax_code),
+              subtotal_amount = CASE WHEN ? > 0 THEN ? ELSE subtotal_amount END,
+              vat_rate = ?,
+              vat_amount = CASE WHEN ? > 0 THEN ? ELSE vat_amount END,
+              total_amount = CASE WHEN ? > 0 THEN ? ELSE total_amount END,
+              status = 'posted',
+              notes = COALESCE(NULLIF(?, ''), notes),
+              updated_at = ?
+          WHERE id = ?
+        `).run(
+          normalizeText(values.invoiceNumber),
+          normalizeText(values.invoiceSeries),
+          normalizeText(values.issuedDate) || (targetItems.length === 1 ? todayIsoVn() : ''),
+          normalizeText(values.sellerName),
+          normalizeText(values.sellerTaxCode),
+          total, sub,
+          vatRate,
+          total, vatAmt,
+          total, total,
+          normalizeText(values.note),
+          now,
+          invLookupId,
+        );
+      } else {
+        const invId = randomUUID();
+        const invNum = targetItems.length > 1 && normalizeText(values.invoiceNumber)
+          ? `${normalizeText(values.invoiceNumber)}-${shortToken()}`
+          : normalizeText(values.invoiceNumber);
+        const dedupKey = `${normalizeText(values.sellerTaxCode || 'NCC')}|${normalizeText(values.invoiceSeries || '1C')}|${normalizeText(invNum || shortToken())}|${invId.slice(0, 6)}`;
+        await dbConn.prepare(`
+          INSERT INTO finance_input_einvoices (
+            id, dedup_key, invoice_number, invoice_series, invoice_date, seller_name, seller_tax_code,
+            subtotal_amount, vat_rate, vat_amount, total_amount, status, notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?)
+        `).run(
+          invId,
+          dedupKey,
+          invNum,
+          normalizeText(values.invoiceSeries),
+          normalizeText(values.issuedDate) || todayIsoVn(),
+          normalizeText(values.sellerName),
+          normalizeText(values.sellerTaxCode),
+          sub,
+          vatRate,
+          vatAmt,
+          total,
+          normalizeText(values.note),
+          now,
+          now,
+        );
+        if (assetLookupKey) {
+          const aRow = await dbConn.prepare("SELECT scope, payload_json FROM collection_records WHERE record_key = ? AND scope IN ('finance_fixed_assets', 'assets', 'asset_items') LIMIT 1").get(assetLookupKey);
+          if (aRow) {
+            const p = safeJsonParse(aRow.payload_json, {});
+            p.invoiceCode = invNum;
+            p.inputInvoiceId = invId;
+            await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
+              .run(JSON.stringify(p), now, aRow.scope, assetLookupKey);
+          }
         }
       }
+      savedCount += 1;
     }
     affectedModules = ['alerts', 'tax', 'purchasing', 'assets', 'ledger', 'overviews'];
-    resultMessage = `Đã lưu và hạch toán hóa đơn đầu vào ${values.invoiceNumber || ''}.`;
+    resultMessage = savedCount > 1
+      ? `Đã lưu và hạch toán hàng loạt ${savedCount} hóa đơn đầu vào.`
+      : `Đã lưu và hạch toán hóa đơn đầu vào ${values.invoiceNumber || ''}.`;
   } else if (dialogKind === 'create_gl_adjustment') {
     const debit = normalizeText(values.debitAccount);
     const credit = normalizeText(values.creditAccount);

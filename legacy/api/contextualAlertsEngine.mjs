@@ -1917,8 +1917,16 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
 
   // I11. Active non-admin employees without any contract
-  const contractNamesSet = new Set(contracts.map((c) => String(c.employee_name || c.party_b_name || '').trim().toLowerCase()).filter(Boolean));
-  const activeNoContract = users.filter((u) => Number(u.is_active) === 1 && String(u.role || '').toUpperCase() !== 'ADMIN' && !contractNamesSet.has(String(u.name || '').trim().toLowerCase()));
+  const activeContractsForHr = contracts.filter((c) => {
+    const st = String(c.status || '').toLowerCase();
+    return !st.includes('hủy') && !st.includes('thanh lý') && !st.includes('chấm dứt');
+  });
+  const contractUserIdSet = new Set(activeContractsForHr.map((c) => String(c.employee_user_id || '').trim()).filter(Boolean));
+  const contractNamesSet = new Set(activeContractsForHr.map((c) => String(c.employee_name || c.party_b_name || '').trim().toLowerCase()).filter(Boolean));
+  const activeNoContract = users.filter((u) => Number(u.is_active) === 1
+    && String(u.role || '').toUpperCase() !== 'ADMIN'
+    && !contractUserIdSet.has(String(u.id))
+    && !contractNamesSet.has(String(u.name || '').trim().toLowerCase()));
   if (activeNoContract.length > 0) {
     const sampleStaff = activeNoContract.slice(0, 3).map((u) => u.name || u.email).join(', ');
     addDetected({
@@ -2772,7 +2780,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // Prune stale contract notifications in notifications table for deleted or terminated contracts
+  // Prune stale notifications in notifications table for deleted, terminated, or expired/missing contracts and deleted entities
   try {
     const activeContractCodes = new Set(
       contracts
@@ -2785,8 +2793,11 @@ export async function evaluateContextualAlerts(dbConn = db, {
     );
     const contractNotifs = await dbConn.prepare("SELECT id, message FROM notifications WHERE link = '/admin/hr/contracts'").all().catch(() => []);
     for (const nf of contractNotifs) {
-      const m = /hợp đồng\s+([A-Z0-9/_-]+)/i.exec(String(nf.message || ''));
-      if (m && m[1] && !activeContractCodes.has(m[1].toUpperCase())) {
+      const msgText = String(nf.message || '');
+      const codeMatch = /(?:hợp đồng\s+|[(])([A-Z]{2,}[A-Z0-9/_-]*\d+[A-Z0-9/_-]*)/i.exec(msgText);
+      const tokenCodes = msgText.match(/\b(?:HDLD|HDDV|HDCV|HDCP|HD|NDA)[-_A-Z0-9/]+\b/gi) || [];
+      const extractedCodes = [...new Set([codeMatch?.[1], ...tokenCodes].filter(Boolean).map((s) => s.toUpperCase()))];
+      if (contracts.length === 0 || (extractedCodes.length > 0 && extractedCodes.every((c) => !activeContractCodes.has(c)))) {
         await dbConn.prepare('DELETE FROM notifications WHERE id = ?').run(nf.id).catch(() => {});
       }
     }

@@ -704,9 +704,15 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     const customCredit = pick(ruleV.creditAccountCode, intV.creditAccountCode, '');
     if (customDebit) nextDebit = pickValidCode(validSet, [customDebit, nextDebit], nextDebit);
     if (customCredit) nextCredit = pickValidCode(validSet, [customCredit, nextCredit], nextCredit);
+    const nextShopId = pick(
+      ruleV.shopId,
+      intV.shopId,
+      matchedRule?.shop_id || extMatch?.integration?.default_shop_id || draft.shopId || '',
+    );
 
     return {
       ...draft,
+      ...(nextShopId ? { shopId: nextShopId } : {}),
       ...(counterpartyType ? { counterpartyType } : {}),
       ...(counterpartyContactId ? { counterpartyContactId } : {}),
       recipientOrPayer: nextRecipient,
