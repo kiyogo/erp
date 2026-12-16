@@ -42,6 +42,46 @@ function formatDateVn(iso) {
   return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 }
 
+function foldViBasic(raw) {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const GENERIC_CUSTOMER_NAMES = new Set([
+  '',
+  'ban cho nguoi tieu dung',
+  'khach le',
+  'khach hang le',
+  'khach hang chuyen khoan',
+  'khach vang lai',
+  'khach hang',
+  'nguoi mua khong lay hoa don',
+  'khach hang khong lay hoa don',
+  'doi tac nhan tien',
+  'doi tac',
+]);
+
+function isGenericOrIntermediaryBuyer(rawName) {
+  const clean = normalizeText(rawName);
+  if (!clean) return true;
+  if (GENERIC_CUSTOMER_NAMES.has(foldViBasic(clean))) return true;
+  if (detectPaymentIntermediaryBuyer(clean).isIntermediary) return true;
+  return false;
+}
+
+function pickCanonicalCustomerName(primaryName, secondaryName) {
+  const p = normalizeText(primaryName);
+  const s = normalizeText(secondaryName);
+  if (p && !isGenericOrIntermediaryBuyer(p)) return p;
+  if (s && !isGenericOrIntermediaryBuyer(s)) return s;
+  return sanitizeIntermediaryBuyerForPrefill(p || s || DEFAULT_CONSUMER_BUYER_NAME);
+}
+
 function inferRealSupplierName(rawCounterparty, rawNote) {
   const cp = normalizeText(rawCounterparty);
   const genericSet = new Set([
@@ -57,16 +97,6 @@ function inferRealSupplierName(rawCounterparty, rawNote) {
     'nhà cung cấp',
   ]);
   if (cp && !genericSet.has(cp.toLowerCase())) return cp;
-  const note = normalizeText(rawNote).toLowerCase();
-  if (/\bsep\d{5,}\b|sepay/.test(note)) return 'SePay';
-  if (/\bfpt\b/.test(note)) return 'FPT Telecom';
-  if (/\binet\b/.test(note)) return 'CTY TNHH PHAN MEM INET';
-  if (/\bshopee\b/.test(note)) return 'Shopee';
-  if (/\blazada\b/.test(note)) return 'Lazada';
-  if (/\btiki\b/.test(note)) return 'Tiki';
-  if (/\bviettel\b/.test(note)) return 'Viettel';
-  if (/\bvnpt\b/.test(note)) return 'VNPT';
-  if (/\bmisa\b/.test(note)) return 'MISA';
   return '';
 }
 
@@ -2906,7 +2936,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const k = `fd_ei:${fd.id}:${ei.id}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        const targetBuyer = sanitizeIntermediaryBuyerForPrefill(eiBuyer);
+        const targetBuyer = pickCanonicalCustomerName(eiBuyer, fdBuyer);
         const invNumLabel = ei.invoice_number ? `${ei.invoice_series || ''}${ei.invoice_number}` : ei.reference_code;
         matchedPairs.push({
           id: k,
@@ -2945,9 +2975,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const k = `fd_cr:${fd.id}:${cr.id}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        const targetBuyer = detectPaymentIntermediaryBuyer(fdBuyer).isIntermediary
-          ? sanitizeIntermediaryBuyerForPrefill(crBuyer)
-          : fdBuyer;
+        const targetBuyer = pickCanonicalCustomerName(fdBuyer, crBuyer);
         const isTelecomOrWallet = /^(vinaphone|viettel|mobifone|vietnamobile|gmobile|zing|garena)$/i.test(crBuyer) || detectPaymentIntermediaryBuyer(crBuyer).isIntermediary;
         matchedPairs.push({
           id: k,
@@ -2972,9 +3000,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { label: 'Ngày giao dịch', value: formatDateVn(fd.document_date || cr.transaction_date) },
             { label: 'Số tiền', value: `${toVndInt(fd.amount || cr.amount).toLocaleString('vi-VN')} đ` },
             { label: 'Nội dung gốc', value: cr.note || fd.description || '-' },
-            { label: 'Sau khi bấm Lưu', value: `Hệ thống tự sửa tên người nộp trên Phiếu thu khớp với Đơn bán thành "${targetBuyer}".` },
+            { label: 'Sau khi bấm Lưu', value: `Đồng bộ tên khách hàng giữa Đơn bán và Phiếu thu thành "${targetBuyer}".` },
           ],
-          values: { syncStrategy: 'from_einvoice_or_consumer' },
+          values: { syncStrategy: 'prefer_real_name' },
         });
       }
     }
@@ -2983,7 +3011,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       dialogKind: 'fix_cross_doc_buyer_mismatch',
       dialogTitle: `Sửa tên khách hàng bị lệch (${matchedPairs.length})`,
       submitLabel: 'Cập nhật tên khách hàng',
-      problemSummary: 'Đơn bán, Hóa đơn và Phiếu thu của cùng giao dịch đang ghi 2 tên khác nhau.',
+      problemSummary: 'Đơn bán, Hóa đơn và Phiếu thu của cùng giao dịch đang ghi tên khác nhau.',
       howToResolve: '',
       actionHint: '',
       hint: '',
@@ -2991,18 +3019,19 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       affectedItems: matchedPairs.slice(0, 2000),
       totalAffectedCount: matchedPairs.length,
       initialValues: {
-        syncStrategy: 'from_einvoice_or_consumer',
+        syncStrategy: 'prefer_real_name',
       },
       fields: [
         {
           name: 'syncStrategy',
-          label: 'Chọn cách sửa tên khách hàng',
+          label: 'Cách đồng bộ tên khách hàng',
           type: 'select',
           required: true,
           span: 2,
           options: [
-            { value: 'from_einvoice_or_consumer', label: 'Giữ tên chuẩn theo Hóa đơn / Đơn bán (tự bỏ tên ví, nhà mạng)' },
-            { value: 'force_consumer', label: 'Đổi tất cả các dòng đã chọn về "Bán cho người tiêu dùng"' },
+            { value: 'prefer_real_name', label: 'Giữ tên khách hàng thật (chỉ thay tên chung chung hoặc ví trung gian)' },
+            { value: 'from_einvoice_or_consumer', label: 'Theo tên trên Hóa đơn / Đơn bán' },
+            { value: 'force_consumer', label: 'Đổi về "Bán cho người tiêu dùng"' },
           ],
         },
       ],
@@ -4804,7 +4833,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
     affectedModules = ['alerts', 'cash', 'overviews'];
     resultMessage = `Đã chuẩn hóa đối tượng nộp tiền thành "${nextCounterparty}" cho ${count} phiếu thu (giữ nguyên mã sao kê ngân hàng).`;
   } else if (dialogKind === 'fix_cross_doc_buyer_mismatch') {
-    const strategy = normalizeText(values.syncStrategy) || 'from_einvoice_or_consumer';
+    const strategy = normalizeText(values.syncStrategy) || 'prefer_real_name';
     if (batchIds.length === 0) throw createLinkError(422, 'Vui lòng chọn ít nhất 1 cặp chứng từ bị lệch trong danh sách.');
     let syncedCount = 0;
     for (const pairKey of batchIds) {
@@ -4812,23 +4841,31 @@ export async function executeAlertQuickResolve(dbConn = db, {
       if (parts.length < 3) continue;
       const [kindTag, fdId, otherId] = parts;
       if (kindTag === 'fd_ei') {
+        const fd = await dbConn.prepare('SELECT partner_name FROM finance_documents WHERE id = ? LIMIT 1').get(fdId).catch(() => null);
         const ei = await dbConn.prepare('SELECT buyer_json FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(otherId).catch(() => null);
         const eiBuyer = ei ? normalizeText(safeJsonParse(ei.buyer_json, {})?.name || '') : '';
+        const fdBuyer = normalizeText(fd?.partner_name || '');
         const targetName = strategy === 'force_consumer'
           ? DEFAULT_CONSUMER_BUYER_NAME
-          : sanitizeIntermediaryBuyerForPrefill(eiBuyer || DEFAULT_CONSUMER_BUYER_NAME);
+          : strategy === 'from_einvoice_or_consumer'
+            ? sanitizeIntermediaryBuyerForPrefill(eiBuyer || DEFAULT_CONSUMER_BUYER_NAME)
+            : pickCanonicalCustomerName(eiBuyer, fdBuyer);
         await dbConn.prepare('UPDATE finance_documents SET partner_name = ?, updated_at = ? WHERE id = ?').run(targetName, now, fdId);
         syncedCount += 1;
       } else if (kindTag === 'fd_cr') {
         const fd = await dbConn.prepare('SELECT partner_name FROM finance_documents WHERE id = ? LIMIT 1').get(fdId).catch(() => null);
         const cr = await dbConn.prepare('SELECT counterparty FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(otherId).catch(() => null);
+        const fdBuyer = normalizeText(fd?.partner_name || '');
+        const crBuyer = normalizeText(cr?.counterparty || '');
         const targetName = strategy === 'force_consumer'
           ? DEFAULT_CONSUMER_BUYER_NAME
-          : sanitizeIntermediaryBuyerForPrefill(
-              detectPaymentIntermediaryBuyer(fd?.partner_name || '').isIntermediary
-                ? (cr?.counterparty || DEFAULT_CONSUMER_BUYER_NAME)
-                : (fd?.partner_name || DEFAULT_CONSUMER_BUYER_NAME),
-            );
+          : strategy === 'from_einvoice_or_consumer'
+            ? sanitizeIntermediaryBuyerForPrefill(
+                detectPaymentIntermediaryBuyer(fdBuyer).isIntermediary
+                  ? (crBuyer || DEFAULT_CONSUMER_BUYER_NAME)
+                  : (fdBuyer || DEFAULT_CONSUMER_BUYER_NAME),
+              )
+            : pickCanonicalCustomerName(fdBuyer, crBuyer);
         await dbConn.prepare('UPDATE finance_documents SET partner_name = ?, updated_at = ? WHERE id = ?').run(targetName, now, fdId);
         await dbConn.prepare('UPDATE finance_cash_transactions SET counterparty = ?, updated_at = ? WHERE id = ?').run(targetName, now, otherId);
         syncedCount += 1;

@@ -11,7 +11,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
-import { Modal, Form, Input, Select, Button, message, Tag, Progress, Segmented, Checkbox, Switch, Alert } from '../../custom-ui';
+import { Modal, Form, Input, Select, DatePicker, Button, message, Tag, Progress, Segmented, Checkbox, Switch, Alert } from '../../custom-ui';
 import { ContactSelect } from '../crm/ContactSelect';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { TradeAdjustmentsModule } from './TradeAdjustmentsModule';
@@ -1064,10 +1064,10 @@ const SalesDocumentsModule: React.FC = () => {
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="documentDate" label="Ngày chứng từ" rules={[{ required: true }]}>
-              <Input type="date" onChange={(event: React.ChangeEvent<HTMLInputElement>) => { setDocumentDate(event.target.value); setPromotionPreview(null); }} />
+              <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => { setDocumentDate(dateStr); setPromotionPreview(null); }} />
             </Form.Item>
             <Form.Item name="dueDate" label="Hạn thanh toán">
-              <Input type="date" />
+              <DatePicker placeholder="Chọn hạn thanh toán" />
             </Form.Item>
           </div>
           <DocumentLinesEditor value={lines} onChange={(next) => {
@@ -1084,7 +1084,7 @@ const SalesDocumentsModule: React.FC = () => {
             </Form.Item>
           </div>
           <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
-            Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount)}</span>. Khuyến mại chỉ áp dụng cho chứng từ thuế suất 0%.
+            Thuế GTGT {formatMoney(vatAmount)}, tổng thanh toán <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount)}</span>.
           </div>
           {showAccounts && suggestedJournal.lines.length > 0 && (
             <div style={{ marginBottom: 14, padding: 12, border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8 }}>

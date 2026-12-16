@@ -25,7 +25,7 @@ export interface EnterprisePrepaidExpense {
   key: string;
   code: string;
   name: string;
-  category: 'Chi phí thuê địa điểm' | 'Bản quyền phần mềm' | 'Bảo hiểm tài sản' | 'Chi phí sửa chữa lớn';
+  category: string;
   totalAmount: number; // Tổng chi phí trả trước
   allocationMonths: number; // Số kỳ phân bổ (tháng)
   monthlyAmount: number; // Số phân bổ hàng tháng
@@ -300,26 +300,25 @@ export const PrepaidExpensesModule: React.FC = () => {
 
       {/* Filter Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {[
-            { key: 'all', label: 'Tất cả CPTT' },
-            { key: 'Chi phí thuê địa điểm', label: 'Thuê địa điểm', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
-            { key: 'Bản quyền phần mềm', label: 'Bản quyền phần mềm', icon: <DatabaseOutlined style={{ color: '#6366F1' }} /> },
-            { key: 'Bảo hiểm tài sản', label: 'Bảo hiểm tài sản', icon: <SafetyCertificateOutlined style={{ color: '#10B981' }} /> },
-          ].map((tab) => (
-            <Button
-              key={tab.key}
-              onClick={() => setCategoryFilter(tab.key)}
-              style={{
-                backgroundColor: categoryFilter === tab.key ? '#E0F2F1' : '#FFFFFF',
-                borderColor: categoryFilter === tab.key ? '#009688' : '#CBD5E1',
-                color: categoryFilter === tab.key ? '#00796B' : '#475569',
-                fontWeight: 400,
-              }}
-            >
-              {tab.label}
-            </Button>
-          ))}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Select
+            aria-label="Lọc danh mục chi phí trả trước"
+            value={categoryFilter}
+            onChange={(val: string) => setCategoryFilter(val || 'all')}
+            style={{ width: 240 }}
+            options={[
+              { value: 'all', label: 'Tất cả danh mục CPTT' },
+              ...Array.from(new Set([
+                'Công cụ dụng cụ xuất dùng',
+                'Chi phí thuê mặt bằng',
+                'Phần mềm và dịch vụ trả trước',
+                'Bảo hiểm tài sản',
+                'Chi phí sửa chữa lớn',
+                'Chi phí trả trước khác',
+                ...data.map((item) => item.category).filter(Boolean),
+              ])).map((cat) => ({ value: cat, label: cat })),
+            ]}
+          />
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -382,22 +381,24 @@ export const PrepaidExpensesModule: React.FC = () => {
             <Form.Item name="category" label="Danh mục chi phí" rules={[{ required: true }]}>
               <Select
                 options={[
-                  { label: 'Chi phí thuê địa điểm', value: 'Chi phí thuê địa điểm' },
-                  { label: 'Bản quyền phần mềm', value: 'Bản quyền phần mềm' },
+                  { label: 'Công cụ dụng cụ xuất dùng', value: 'Công cụ dụng cụ xuất dùng' },
+                  { label: 'Chi phí thuê mặt bằng', value: 'Chi phí thuê mặt bằng' },
+                  { label: 'Phần mềm và dịch vụ trả trước', value: 'Phần mềm và dịch vụ trả trước' },
                   { label: 'Bảo hiểm tài sản', value: 'Bảo hiểm tài sản' },
                   { label: 'Chi phí sửa chữa lớn', value: 'Chi phí sửa chữa lớn' },
+                  { label: 'Chi phí trả trước khác', value: 'Chi phí trả trước khác' },
                 ]}
               />
             </Form.Item>
           </div>
 
-          <Form.Item name="name" label="Tên khoản chi phí trả trước chi tiết" rules={[{ required: true }]}>
-            <Input placeholder="Ví dụ: Thuê đường truyền Leased Line 1 năm" />
+          <Form.Item name="name" label="Tên khoản chi phí trả trước" rules={[{ required: true }]}>
+            <Input placeholder="Nhập tên khoản chi phí trả trước" />
           </Form.Item>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="totalAmount" label="Tổng số tiền trả trước (VNĐ)" rules={[{ required: true }]}>
-              <Input type="number" min={0} step={5000000} />
+              <Input type="number" min={0} step={1000} />
             </Form.Item>
             <Form.Item name="allocationMonths" label="Số tháng phân bổ" rules={[{ required: true }]}>
               <Input type="number" min={1} max={60} />

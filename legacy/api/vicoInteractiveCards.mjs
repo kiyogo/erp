@@ -115,8 +115,8 @@ export async function buildVicoInteractiveTurn(dbConn = db, {
     }
   }
 
-  // 2. Shop Comparison / Per-shop P&L ("So sanh Kishop vs KiyoMC")
-  if (/(kishop|kiyomc|so sanh shop|doanh thu.*shop|nguon thu|bao cao shop)/.test(norm) && rights.finance) {
+  // 2. Shop Comparison / Per-shop P&L
+  if (/(so sanh nguon thu|so sanh shop|doanh thu.*nguon thu|doanh thu.*shop|nguon thu|bao cao shop)/.test(norm) && rights.finance) {
     const shopRows = await computeShopReport(dbConn, { allowedShopIds });
     cards.push({
       id: 'card-shop-cmp',

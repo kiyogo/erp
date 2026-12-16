@@ -1037,8 +1037,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <Input aria-label="Từ ngày" type="date" value={dateFrom} onChange={event => { setDateFrom(event.target.value); setCurrentPage(1); }} style={{ width: 160 }} />
-        <Input aria-label="Đến ngày" type="date" value={dateTo} onChange={event => { setDateTo(event.target.value); setCurrentPage(1); }} style={{ width: 160 }} />
+        <DatePicker aria-label="Từ ngày" placeholder="Từ ngày" value={dateFrom} onChange={(dateStr) => { setDateFrom(dateStr); setCurrentPage(1); }} style={{ width: 160 }} />
+        <DatePicker aria-label="Đến ngày" placeholder="Đến ngày" value={dateTo} onChange={(dateStr) => { setDateTo(dateStr); setCurrentPage(1); }} style={{ width: 160 }} />
         <Select aria-label="Trạng thái chứng từ" value={statusFilter} onChange={value => { setStatusFilter(value as typeof statusFilter); setCurrentPage(1); }} style={{ width: 180 }} options={[
           { label: 'Mọi trạng thái', value: 'all' },
           { label: 'Chờ duyệt', value: 'Chờ duyệt' },
@@ -1148,8 +1148,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               }} options={partyOptionsFor(form.getFieldValue('type'))} /></Form.Item><Button className="ant-btn-square-icon" aria-label={activeVoucherType === 'Chi' ? 'Thêm nhà cung cấp' : 'Thêm khách hàng'} icon={<PlusOutlined />} onClick={() => setContactCreateOpen(true)} /></div>
             </Form.Item>
             <Form.Item name="recipientOrPayer" label={activeVoucherType === 'Chi' ? 'Tên nhà cung cấp / đối tượng' : 'Tên khách hàng / đối tượng'} rules={[{ required: true, whitespace: true, message: 'Hãy nhập tên đối tượng.' }]} style={{ marginBottom: 6, gridArea: 'name' }}><Input /></Form.Item>
-            <Form.Item name="date" label="Ngày hạch toán" rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'date' }}><Input type="date" /></Form.Item>
-            <Form.Item name="voucherDate" label={activeVoucherType === 'Chi' ? 'Ngày phiếu chi' : 'Ngày phiếu thu'} rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'voucherDate' }}><Input type="date" /></Form.Item>
+            <Form.Item name="date" label="Ngày hạch toán" rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'date' }}><DatePicker placeholder="Chọn ngày hạch toán" /></Form.Item>
+            <Form.Item name="voucherDate" label={activeVoucherType === 'Chi' ? 'Ngày phiếu chi' : 'Ngày phiếu thu'} rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'voucherDate' }}><DatePicker placeholder="Chọn ngày chứng từ" /></Form.Item>
             <Form.Item name="amount" label={activeVoucherType === 'Chi' ? 'Tổng tiền chi' : 'Tổng tiền thu'} rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'total' }}><Input type="number" min={1} step={1} /></Form.Item>
 
             <Form.Item name="payerName" label={activeVoucherType === 'Chi' ? 'Người nhận' : 'Người nộp'} style={{ marginBottom: 6, gridArea: 'payer' }}><Input /></Form.Item>

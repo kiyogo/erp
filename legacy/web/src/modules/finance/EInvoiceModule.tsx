@@ -2122,7 +2122,7 @@ export const EInvoiceModule: React.FC = () => {
                 Tạo nháp từ Thu chi
               </Button>
               <Button icon={<SyncOutlined />} loading={syncingFromSePay} onClick={() => void handleSyncFromSePay()}>
-                Đồng bộ từ SePay
+                Đồng bộ HĐĐT
               </Button>
               <Button icon={<SyncOutlined />} onClick={() => void loadSyncedData()}>Làm mới</Button>
               <Button icon={<DownloadOutlined />} onClick={exportInvoiceList} disabled={!unifiedRows.length && !filteredData.length}>
@@ -2274,7 +2274,7 @@ export const EInvoiceModule: React.FC = () => {
                           {row.sources.length > 1 ? 'Hợp nhất' : row.source === 'synced' ? 'Đồng bộ API' : 'Nháp nội bộ'}
                         </Tag>
                         {row.links?.ledgerEntryKey && (
-                          <span style={{ fontSize: 11, color: '#009688' }}>Sổ cái: {row.links.ledgerEntryKey}</span>
+                          <Tag color="green">Đã ghi Sổ cái</Tag>
                         )}
                       </div>
                     ),

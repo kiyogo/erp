@@ -187,7 +187,7 @@ export const DebtReconciliationPanel: React.FC<{
           `${idx + 1}. ${v.code} | Ngay ${v.documentDate} | Han ${v.dueDate} | Tong ${formatMoney(v.amount)} | Da tra ${formatMoney(v.paidAmount)} | Con lai ${formatMoney(v.remainingAmount)}${v.overdueDays > 0 ? ` (Qua han ${v.overdueDays} ngay)` : ''}`,
       ),
       '--- XAC NHAN HAI BEN ---',
-      'Dai dien KIYOVN (Ke toan truong / Giam doc)                    Dai dien doi tac (Ky, ghi ro ho ten, dong dau)',
+      'Dai dien doanh nghiep (Ke toan truong / Giam doc)              Dai dien doi tac (Ky, ghi ro ho ten, dong dau)',
     ];
     const blob = generateValidPdfBlob(
       `BIEN BAN DOI CHIEU CONG NO (${accountLabel})`,

@@ -25,29 +25,34 @@ export const FinanceAnalysisModule: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [ledgerRows, cashResponse, documentResponse, budgetRows, profileResponse] = await Promise.all([
+      const [ledgerRes, cashRes, docRes, budgetRes, profileRes] = await Promise.allSettled([
         dataService.refreshGenericData('finance_general_ledger'),
         financeCashApi.getAll(),
         financeDocumentsApi.getAll(),
         dataService.refreshGenericData('finance_budgets'),
         systemApi.getCompanyProfile(),
       ]);
-      if (!Array.isArray(ledgerRows) || !Array.isArray(cashResponse.data?.data) || !Array.isArray(documentResponse.data?.data) || !Array.isArray(budgetRows)) {
-        throw new Error('Dữ liệu phân tích tài chính không hợp lệ.');
+      const ledgerRows = ledgerRes.status === 'fulfilled' && Array.isArray(ledgerRes.value) ? ledgerRes.value : [];
+      const cashRows = cashRes.status === 'fulfilled' && Array.isArray(cashRes.value?.data?.data) ? cashRes.value.data.data : [];
+      const docRows = docRes.status === 'fulfilled' && Array.isArray(docRes.value?.data?.data) ? docRes.value.data.data : [];
+      const budgetRows = budgetRes.status === 'fulfilled' && Array.isArray(budgetRes.value) ? budgetRes.value : [];
+      const anySuccess = ledgerRes.status === 'fulfilled' || cashRes.status === 'fulfilled' || docRes.status === 'fulfilled';
+      if (!anySuccess) {
+        throw new Error('Không tải được dữ liệu phân tích tài chính.');
       }
-      const profile = profileResponse.data.profile;
-      const month = Number(profile.fiscalYearStartMonth);
-      const day = Number(profile.fiscalYearStartDay);
+      const profile = profileRes.status === 'fulfilled' ? profileRes.value?.data?.profile : null;
+      const month = Number(profile?.fiscalYearStartMonth);
+      const day = Number(profile?.fiscalYearStartDay);
       const validFiscalStart = month >= 1 && month <= 12 && day >= 1 && day <= 31;
       const start = validFiscalStart ? { month, day } : { month: 1, day: 1 };
       setFiscalStart(start);
       setFiscalStartConfigured(validFiscalStart);
-      setAccountingProfileComplete(Boolean(profile.accountingProfileComplete));
+      setAccountingProfileComplete(Boolean(profile?.accountingProfileComplete));
       const currentPeriod = getFiscalQuarterPeriod(new Date(), start.month, start.day);
       setSelectedQuarter(current => quarterOptionsForFiscalYear(currentPeriod, 8).includes(current) ? current : currentPeriod);
       setLedger(ledgerRows);
-      setCash(cashResponse.data.data);
-      setDocuments(documentResponse.data.data);
+      setCash(cashRows);
+      setDocuments(docRows);
       setBudgets(budgetRows);
       setDataAvailable(true);
     } catch (error: any) {
@@ -83,7 +88,6 @@ export const FinanceAnalysisModule: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 400 }}>Phân tích tài chính</h1>
-          <div style={{ marginTop: 4, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Kết quả kế toán lấy từ Sổ Cái đã ghi sổ; dòng tiền lấy từ phiếu thu chi đã hoàn thành.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Select value={selectedQuarter} options={quarters.map(value => ({ value, label: `Quý ${value.slice(-1)} - ${value.slice(0, 4)}` }))} onChange={setSelectedQuarter} style={{ width: 190 }} />
@@ -112,10 +116,10 @@ export const FinanceAnalysisModule: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginBottom: 14 }}>
-        Kỳ trước để so sánh: {previousQuarter ? `Quý ${previousQuarter.slice(-1)} - ${previousQuarter.slice(0, 4)}` : 'chưa có kỳ trước trong danh sách'}.
-      </div>
-      {!accountingProfileComplete && <div role="status" style={{ color: '#92400E', background: '#FFFBEB', borderRadius: 6, padding: '9px 12px', marginBottom: 14, fontSize: 13 }}>{fiscalStartConfigured ? 'Hồ sơ kế toán chưa hoàn tất. Hãy kiểm tra thiết lập kế toán trước khi dùng các số liệu này để chốt báo cáo.' : 'Chưa có ngày bắt đầu năm tài chính hợp lệ; kỳ đang dùng mốc năm dương lịch mặc định. Hãy hoàn thiện hồ sơ kế toán để đối chiếu đúng kỳ của doanh nghiệp.'}</div>}
+      {loading && !dataAvailable ? (
+        <div role="status" style={{ padding: '24px 0', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Đang tải dữ liệu phân tích tài chính...</div>
+      ) : null}
+      {!loading && !accountingProfileComplete && <div role="status" style={{ color: '#92400E', background: '#FFFBEB', borderRadius: 6, padding: '9px 12px', marginBottom: 14, fontSize: 13 }}>{fiscalStartConfigured ? 'Chưa hoàn tất hồ sơ kế toán doanh nghiệp.' : 'Đang dùng năm tài chính theo năm dương lịch.'}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 16 }}>
         <Metric title="Doanh thu ghi sổ" value={money(current?.revenue ?? null)} compare={compare(current?.revenue ?? null, prior?.revenue ?? null)} />
@@ -154,7 +158,6 @@ export const FinanceAnalysisModule: React.FC = () => {
 
       <section style={{ ...panelStyle, marginTop: 14 }}>
         <h2 style={sectionTitle}>Công nợ tại ngày {new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</h2>
-        <p style={noteStyle}>Số dư còn lại trên chứng từ chưa hủy; quá hạn dựa trên ngày đến hạn và ngày hiện tại.</p>
         <div style={metricGrid}>
           <Metric title={`Phải thu${outstanding ? ` (${outstanding.receivableCount} chứng từ)` : ''}`} value={money(outstanding?.receivable ?? null)} compare={`Quá hạn ${money(outstanding?.overdueReceivable ?? null)}`} />
           <Metric title={`Phải trả${outstanding ? ` (${outstanding.payableCount} chứng từ)` : ''}`} value={money(outstanding?.payable ?? null)} compare={`Quá hạn ${money(outstanding?.overduePayable ?? null)}`} />

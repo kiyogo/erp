@@ -71,7 +71,7 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.match(read('src/components/generic/GenericModulePage.tsx'), /\/finance\/prepaid/);
 
   // 7. SePay eInvoice sync-down, SePay file import, issuedWithoutCash warnings, and bank->cash->invoice gate
-  assert.match(einv, /Đồng bộ từ SePay/);
+  assert.match(einv, /Đồng bộ HĐĐT/);
   assert.match(einv, /Nhập hóa đơn điện tử từ SePay/);
   assert.match(einv, /importSePayEInvoicesFile/);
   assert.match(einv, /Xuất hóa đơn từ ngân hàng/);

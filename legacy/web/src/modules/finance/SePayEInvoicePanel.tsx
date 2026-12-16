@@ -675,7 +675,7 @@ export const SyncedEInvoiceQueue: React.FC<{
         )}
         {(selectedSyncableIds.length > 0 || !draftsOnly) && (
           <Button icon={<SyncOutlined />} disabled={submitting} onClick={() => void runBatchSync()}>
-            {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : 'Đồng bộ từ SePay và cập nhật CQT'}
+            {selectedSyncableIds.length > 0 ? `Cập nhật CQT đã chọn (${selectedSyncableIds.length})` : 'Đồng bộ HĐĐT và cập nhật CQT'}
           </Button>
         )}
         <ExportMenuButton

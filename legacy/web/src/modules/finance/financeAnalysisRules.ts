@@ -55,10 +55,15 @@ function accountCode(value: string): string {
   return String(value || '').match(/(?:TK\s*)?(\d{3,6})/i)?.[1] || '';
 }
 
+function normalizeIsoDate(raw: string): string {
+  const s = String(raw || '').trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+}
+
 function linesFor(entry: AnalysisLedgerEntry): AnalysisLedgerLine[] {
   if (Array.isArray(entry.lines) && entry.lines.length) return entry.lines;
-  const amount = Number(entry.amount);
-  if (!Number.isSafeInteger(amount) || amount < 0) return [];
+  const amount = Math.round(Number(entry.amount));
+  if (!Number.isFinite(amount) || amount < 0) return [];
   return [
     ...(entry.debitAccount ? [{ account: entry.debitAccount, debit: amount, credit: 0 }] : []),
     ...(entry.creditAccount ? [{ account: entry.creditAccount, debit: 0, credit: amount }] : []),
@@ -70,9 +75,13 @@ export function summarizeAnalysisPeriod(
   cash: AnalysisCashTransaction[],
   range: AnalysisRange,
 ) {
-  const entries = ledger.filter(entry => entry.status === 'Đã ghi sổ cái'
-    && /^\d{4}-\d{2}-\d{2}$/.test(entry.entryDate)
-    && entry.entryDate >= range.startDate && entry.entryDate < range.endExclusive);
+  const entries = ledger.filter((entry) => {
+    const entryDate = normalizeIsoDate(entry.entryDate);
+    return entry.status === 'Đã ghi sổ cái'
+      && Boolean(entryDate)
+      && entryDate >= range.startDate
+      && entryDate < range.endExclusive;
+  });
   let revenue = 0;
   let expenses = 0;
   let hasRevenueAccount = false;
@@ -80,9 +89,9 @@ export function summarizeAnalysisPeriod(
   for (const entry of entries) {
     for (const line of linesFor(entry)) {
       const code = accountCode(line.account);
-      const debit = Number(line.debit);
-      const credit = Number(line.credit);
-      if (!code || !Number.isSafeInteger(debit) || !Number.isSafeInteger(credit) || debit < 0 || credit < 0) continue;
+      const debit = Math.round(Number(line.debit));
+      const credit = Math.round(Number(line.credit));
+      if (!code || !Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0) continue;
       if (['5', '7'].includes(code[0])) {
         revenue += credit - debit;
         hasRevenueAccount = true;
@@ -92,18 +101,25 @@ export function summarizeAnalysisPeriod(
       }
     }
   }
-  const transactions = cash.filter(item => item.status === 'Đã hoàn thành'
-    && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
-    && item.date >= range.startDate && item.date < range.endExclusive
-    && Number.isSafeInteger(Number(item.amount)) && Number(item.amount) >= 0);
-  const cashIn = transactions.filter(item => item.type === 'Thu').reduce((sum, item) => sum + Number(item.amount), 0);
-  const cashOut = transactions.filter(item => item.type === 'Chi').reduce((sum, item) => sum + Number(item.amount), 0);
+  const transactions = cash.filter((item) => {
+    const txDate = normalizeIsoDate(item.date);
+    const amount = Number(item.amount);
+    return item.status === 'Đã hoàn thành'
+      && Boolean(txDate)
+      && txDate >= range.startDate
+      && txDate < range.endExclusive
+      && Number.isFinite(amount)
+      && amount >= 0;
+  });
+  const cashIn = Math.round(transactions.filter(item => item.type === 'Thu').reduce((sum, item) => sum + Number(item.amount), 0));
+  const cashOut = Math.round(transactions.filter(item => item.type === 'Chi').reduce((sum, item) => sum + Number(item.amount), 0));
+  const hasProfitData = hasRevenueAccount || hasExpenseAccount;
   return {
     entryCount: entries.length,
-    revenue: hasRevenueAccount ? revenue : null,
-    expenses: hasExpenseAccount ? expenses : null,
-    profit: hasRevenueAccount && hasExpenseAccount ? revenue - expenses : null,
-    netMargin: hasRevenueAccount && hasExpenseAccount && revenue > 0 ? (revenue - expenses) / revenue : null,
+    revenue: hasRevenueAccount ? revenue : (entries.length > 0 ? 0 : null),
+    expenses: hasExpenseAccount ? expenses : (entries.length > 0 ? 0 : null),
+    profit: hasProfitData ? revenue - expenses : null,
+    netMargin: hasProfitData && revenue > 0 ? (revenue - expenses) / revenue : null,
     cashIn,
     cashOut,
     netCash: cashIn - cashOut,

@@ -4,7 +4,7 @@ import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { ArrowDownOutlined, ArrowUpOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { useNavigate } from 'react-router-dom';
-import { Button, Input, Progress, Select, message } from '../../custom-ui';
+import { Button, DatePicker, Progress, Select, message } from '../../custom-ui';
 import { financeOverviewApi, FinanceOverviewSummary, financePaymentAccountsApi, FinancePaymentAccount } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { FinanceOverviewPeriod, getFinanceOverviewDateRange } from './financeOverviewRules';
@@ -127,7 +127,7 @@ export const FinanceOverviewModule: React.FC = () => {
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="all" /></div>
+      <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="ledger" /></div>
       <OverviewMetricDeck domain="finance" title="Chỉ số tài chính" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <div>
@@ -138,8 +138,8 @@ export const FinanceOverviewModule: React.FC = () => {
             { value: 'all', label: 'Toàn thời gian' }, { value: 'day', label: 'Hôm nay' }, { value: 'week', label: 'Tuần này' },
             { value: 'month', label: 'Tháng này' }, { value: 'quarter', label: 'Quý này' }, { value: 'year', label: 'Năm nay' }, { value: 'custom', label: 'Tùy chọn' },
           ]} />
-          <Input aria-label="Từ ngày tổng quan" type="date" disabled={period !== 'custom'} value={dateRange.dateFrom} onChange={event => { setPeriod('custom'); setDateRange(current => ({ ...current, dateFrom: event.target.value })); }} style={{ width: 160 }} />
-          <Input aria-label="Đến ngày tổng quan" type="date" disabled={period !== 'custom'} value={dateRange.dateTo} onChange={event => { setPeriod('custom'); setDateRange(current => ({ ...current, dateTo: event.target.value })); }} style={{ width: 160 }} />
+          <DatePicker aria-label="Từ ngày tổng quan" placeholder="Từ ngày" disabled={period !== 'custom'} value={dateRange.dateFrom} onChange={(dateStr) => { setPeriod('custom'); setDateRange(current => ({ ...current, dateFrom: dateStr })); }} style={{ width: 160 }} />
+          <DatePicker aria-label="Đến ngày tổng quan" placeholder="Đến ngày" disabled={period !== 'custom'} value={dateRange.dateTo} onChange={(dateStr) => { setPeriod('custom'); setDateRange(current => ({ ...current, dateTo: dateStr })); }} style={{ width: 160 }} />
           {!loading && !loadFailed && <ExportMenuButton
             label="Xuất"
             fileName={`Tong_quan_tai_chinh_${period}`}

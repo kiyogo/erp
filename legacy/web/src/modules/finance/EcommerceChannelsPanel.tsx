@@ -186,7 +186,7 @@ export const EcommerceChannelsPanel: React.FC = () => {
               title: 'Tên gian hàng',
               key: 'shopName',
               render: (_: unknown, row: ChannelRow) => (
-                <Input value={row.shopName} placeholder="KIYOVN Official Store" onChange={(e: any) => setChannels((p) => p.map((it) => (it.id === row.id ? { ...it, shopName: e.target.value } : it)))} />
+                <Input value={row.shopName} placeholder="Tên gian hàng" onChange={(e: any) => setChannels((p) => p.map((it) => (it.id === row.id ? { ...it, shopName: e.target.value } : it)))} />
               ),
             },
             {

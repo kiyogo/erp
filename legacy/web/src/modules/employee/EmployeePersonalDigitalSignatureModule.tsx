@@ -381,7 +381,7 @@ export const EmployeePersonalDigitalSignatureModule: React.FC = () => {
           <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px' }}>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Nhà cung cấp chứng thực CA</div>
             <div style={{ fontWeight: 400, color: hasCert ? '#1E293B' : '#94A3B8', fontSize: 13.5 }}>
-              {hasCert ? (digisigData.provider || 'KIYO GROUP') : 'Chưa có dữ liệu'}
+              {hasCert ? (digisigData.provider || 'Tổ chức cấp chứng thư') : 'Chưa có dữ liệu'}
             </div>
           </div>
 

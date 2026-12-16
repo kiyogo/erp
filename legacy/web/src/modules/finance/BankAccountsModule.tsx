@@ -2106,7 +2106,7 @@ export const BankAccountsModule: React.FC = () => {
             />
           </Form.Item>
           {accountCategory === 'bank' && (
-            <Form.Item label="Nhà cung cấp">
+            <Form.Item label="Cổng kết nối sao kê">
               <Select
                 disabled={!editingAccount && accountModalStep === 2}
                 value={accountProvider}
@@ -2169,7 +2169,7 @@ export const BankAccountsModule: React.FC = () => {
                     'CAKE by VPBank', 'Ubank by VPBank', 'Timo by BVBank', 'Liobank by OCB', 'TNEX by MSB',
                     'KBank Việt Nam', 'DBS Bank Việt Nam', 'Nonghyup Bank', 'IBK (Industrial Bank of Korea)', 'Kookmin Bank', 'KEB Hana Bank',
                   ].map((n) => ({ value: n, label: <BankOptionLabel name={n} /> }))
-                  : ['TheSieuRe', 'Gachthe1s', 'MoMo', 'ZaloPay', 'VNPay', 'Viettel Money', 'ShopeePay', 'Payoo', '9Pay', 'BaoKim', 'OnePay', 'NganLuong'].map((n) => ({ value: n, label: <BankOptionLabel name={n} /> }))
+                  : ['MoMo', 'VNPay', 'ZaloPay', 'Viettel Money', 'ShopeePay', 'Payoo', 'OnePay', '9Pay', 'BaoKim', 'NganLuong', 'TheSieuRe', 'Gachthe1s', 'Đơn vị trung gian khác'].map((n) => ({ value: n, label: <BankOptionLabel name={n} /> }))
               }
             />
           </Form.Item>
@@ -2194,9 +2194,6 @@ export const BankAccountsModule: React.FC = () => {
                     const defaultBankCode = cachedCoa.some((a) => a.code === '1121') ? '1121' : '112';
                     form.setFieldsValue({ ledgerAccountCode: accountCategory === 'intermediary' ? '1388' : defaultBankCode });
                   }
-                  if (accountCategory === 'intermediary' && /thesieure/i.test(chosen) && !form.getFieldValue('intermediaryApiUrl')) {
-                    form.setFieldsValue({ intermediaryApiUrl: 'https://thesieure.com' });
-                  }
                   setAccountModalStep(2);
                 }}
               >
@@ -2207,44 +2204,34 @@ export const BankAccountsModule: React.FC = () => {
             <>
           <Form.Item
             name="accountNumber"
-            label={accountCategory === 'intermediary' ? (/thesieure/i.test(step1BankName) ? 'Tài khoản đăng nhập' : 'Tài khoản / Merchant ID') : 'Số tài khoản'}
-            rules={[{ required: true, message: accountCategory === 'intermediary' ? 'Nhập tài khoản đăng nhập' : 'Nhập số tài khoản' }]}
+            label={accountCategory === 'intermediary' ? 'Tài khoản / Merchant ID' : 'Số tài khoản'}
+            rules={[{ required: true, message: accountCategory === 'intermediary' ? 'Nhập tài khoản hoặc Merchant ID' : 'Nhập số tài khoản' }]}
           >
-            <Input placeholder={accountCategory === 'intermediary' ? (/thesieure/i.test(step1BankName) ? 'Tên đăng nhập / SĐT / Email TheSieuRe' : 'Nhập tài khoản / Merchant ID') : '6666662018'} />
+            <Input placeholder={accountCategory === 'intermediary' ? 'Nhập tài khoản hoặc Merchant ID' : 'Nhập số tài khoản'} />
           </Form.Item>
           {accountCategory === 'intermediary' && (
             <>
               <Form.Item
                 name="intermediaryPassword"
-                label={/thesieure/i.test(step1BankName) ? 'Mật khẩu TheSieuRe' : 'Mật khẩu / API Secret'}
+                label="Mật khẩu / API Secret"
               >
                 <Input
                   autoComplete="off"
-                  placeholder={/thesieure/i.test(step1BankName) ? 'Nhập mật khẩu đăng nhập TheSieuRe' : 'Nhập mật khẩu hoặc API Secret'}
+                  placeholder="Nhập mật khẩu hoặc API Secret"
                 />
               </Form.Item>
-              <Form.Item name="intermediaryPartnerId" label="Partner ID">
-                <Input placeholder={/thesieure/i.test(step1BankName) ? 'Partner ID trên TheSieuRe' : 'Partner ID / App ID'} />
+              <Form.Item name="intermediaryPartnerId" label="Partner ID / App ID">
+                <Input placeholder="Nhập Partner ID hoặc App ID" />
               </Form.Item>
-              <Form.Item name="intermediaryPartnerKey" label="Partner Key">
+              <Form.Item name="intermediaryPartnerKey" label="Partner Key / API Key">
                 <Input
                   autoComplete="off"
-                  placeholder={/thesieure/i.test(step1BankName) ? 'Partner Key / Secret Key TheSieuRe' : 'Partner Key / API Key'}
+                  placeholder="Nhập Partner Key hoặc API Key"
                 />
               </Form.Item>
-              {/thesieure/i.test(step1BankName) && (
-                <>
-                  <Form.Item name="intermediaryContact" label="SĐT / Email nhận OTP">
-                    <Input placeholder="SĐT hoặc Email đăng ký TheSieuRe" />
-                  </Form.Item>
-                  <Form.Item name="intermediaryCookie" label="Cookie / Phiên đăng nhập">
-                    <Input placeholder="Cookie / Session (tùy chọn đọc lịch sử ví)" />
-                  </Form.Item>
-                  <Form.Item name="intermediaryApiUrl" label="Địa chỉ API / Callback">
-                    <Input placeholder="https://thesieure.com" />
-                  </Form.Item>
-                </>
-              )}
+              <Form.Item name="intermediaryApiUrl" label="Địa chỉ API / Callback">
+                <Input placeholder="https://api.example.com" />
+              </Form.Item>
             </>
           )}
           <Form.Item name="currency" label="Tiền tệ" initialValue="VND" rules={[{ required: true, message: 'Chọn tiền tệ của tài khoản.' }]}>
@@ -2254,7 +2241,7 @@ export const BankAccountsModule: React.FC = () => {
             />
           </Form.Item>
           {accountCategory === 'bank' && accountProvider !== 'manual' && (() => {
-            const origin = typeof window !== 'undefined' ? window.location.origin : 'https://gp.kiyovn.fun';
+            const origin = typeof window !== 'undefined' ? window.location.origin : '';
             const webhookUrl = accountProvider === 'sepay'
               ? `${origin}/api/v1/integrations/sepay/webhook`
               : `${origin}/api/v1/integrations/pay2s/webhook`;

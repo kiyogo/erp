@@ -94,7 +94,7 @@ export const OverviewMetricDeck: React.FC<OverviewMetricDeckProps> = ({ domain, 
             type="month"
             value={period}
             onChange={(e: any) => setPeriod(e.target.value)}
-            style={{ width: 155 }}
+            style={{ width: 196 }}
           />
           <Button onClick={() => void loadMetrics()} loading={loading}>Làm mới</Button>
           <Button onClick={() => setCustomizeOpen(true)}>Tùy chỉnh thẻ</Button>
@@ -124,9 +124,11 @@ export const OverviewMetricDeck: React.FC<OverviewMetricDeckProps> = ({ domain, 
               <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', fontWeight: 400, marginTop: 4 }}>
                 {metric.formattedValue}
               </div>
-              <div style={{ fontSize: 12, color: metric.trend === 'up' ? '#16A34A' : metric.trend === 'down' ? '#DC2626' : 'var(--text-muted, #64748B)', marginTop: 4 }}>
-                {metric.deltaLabel}
-              </div>
+              {metric.deltaLabel ? (
+                <div style={{ fontSize: 12, color: metric.trend === 'up' ? '#16A34A' : metric.trend === 'down' ? '#DC2626' : 'var(--text-muted, #64748B)', marginTop: 4 }}>
+                  {metric.deltaLabel}
+                </div>
+              ) : null}
             </div>
           );
         })}

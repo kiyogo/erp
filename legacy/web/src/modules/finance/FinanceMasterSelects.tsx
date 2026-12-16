@@ -200,7 +200,7 @@ export const BankAccountSelect: React.FC<BankSelectProps> = ({
         accountNumber: safeTrim(vals.accountNumber),
         accountHolder: safeTrim(vals.accountHolder) || 'Công ty',
         branch: safeTrim(vals.branch) || 'Hội sở',
-        legalEntity: safeTrim(vals.legalEntity) || 'KIYOVN',
+        legalEntity: safeTrim(vals.legalEntity) || '',
         currency: 'VND',
         balance,
         status: 'Đang hoạt động',
@@ -1711,7 +1711,7 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
               <Input placeholder="Ví dụ: KISHOP" maxLength={40} />
             </Form.Item>
             <Form.Item name="name" label="Tên hiển thị" rules={[{ required: true, message: 'Nhập tên nguồn thu' }]}>
-              <Input placeholder="Ví dụ: Nguồn thu Kishop" maxLength={160} />
+              <Input placeholder="Ví dụ: Bán lẻ cửa hàng, Website, Dịch vụ B2B" maxLength={160} />
             </Form.Item>
             <Form.Item name="orgUnitId" label="Thuộc đơn vị">
               <DepartmentSelect

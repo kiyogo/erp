@@ -376,15 +376,23 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     setQuickResolveTarget(al);
   };
 
+  const FINANCE_MODULE_KEYS = useMemo(() => new Set([
+    'einvoices', 'cash', 'bank', 'sales', 'receivables', 'payables', 'purchasing',
+    'inventory', 'assets', 'ledger', 'tax', 'loans', 'advances', 'prepaid', 'budget', 'digital_signature',
+  ]), []);
+
   const openAlerts = useMemo(() => alerts.filter((a) => a.status === 'open'), [alerts]);
   const groupedOpenAlerts = useMemo(() => {
     const grouped = groupContextualAlerts(openAlerts);
     if (!moduleKey || moduleKey === 'all') return grouped;
-    return [
-      ...grouped.filter((g) => g.representative.moduleKey === moduleKey),
-      ...grouped.filter((g) => g.representative.moduleKey !== moduleKey),
-    ];
-  }, [openAlerts, moduleKey]);
+    if (FINANCE_MODULE_KEYS.has(moduleKey)) {
+      const exact = grouped.filter((g) => g.representative.moduleKey === moduleKey);
+      const relatedFinance = grouped.filter((g) => g.representative.moduleKey !== moduleKey && FINANCE_MODULE_KEYS.has(g.representative.moduleKey));
+      return exact.length > 0 ? exact : relatedFinance;
+    }
+    const exact = grouped.filter((g) => g.representative.moduleKey === moduleKey);
+    return exact;
+  }, [openAlerts, moduleKey, FINANCE_MODULE_KEYS]);
 
   const centerDisplayRows = useMemo(() => {
     if (centerGrouped === 'detailed') {
@@ -417,9 +425,10 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     return null;
   }
 
+  const collapsedLimit = isHostFallback ? 0 : Math.min(2, MAX_COLLAPSED_BANNER_ROWS);
   const visibleGroups = bannerExpanded
     ? groupedOpenAlerts
-    : groupedOpenAlerts.slice(0, MAX_COLLAPSED_BANNER_ROWS);
+    : groupedOpenAlerts.slice(0, collapsedLimit);
   const hiddenGroupCount = Math.max(0, groupedOpenAlerts.length - visibleGroups.length);
   const redGroupCount = groupedOpenAlerts.filter((g) => g.highestSeverity === 'error' || g.highestSeverity === 'blocker').length;
   const amberGroupCount = groupedOpenAlerts.filter((g) => g.highestSeverity === 'warning').length;
@@ -452,12 +461,12 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {blueGroupCount > 0 && <Tag color="processing">Lưu ý: {blueGroupCount}</Tag>}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {groupedOpenAlerts.length > MAX_COLLAPSED_BANNER_ROWS && (
+              {groupedOpenAlerts.length > collapsedLimit && (
                 <Button
                   icon={bannerExpanded ? <UpOutlined /> : <DownOutlined />}
                   onClick={() => setBannerExpanded((prev) => !prev)}
                 >
-                  {bannerExpanded ? 'Thu gọn' : `Xem thêm ${hiddenGroupCount} nhóm`}
+                  {bannerExpanded ? 'Thu gọn' : (collapsedLimit === 0 ? `Mở rộng (${hiddenGroupCount})` : `Xem thêm ${hiddenGroupCount} nhóm`)}
                 </Button>
               )}
               <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterOpen(true); }}>

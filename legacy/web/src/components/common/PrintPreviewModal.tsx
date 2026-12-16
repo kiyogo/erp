@@ -70,7 +70,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({ open, onCl
           ${showCompanyHeader ? `
             <div class="company-header">
               <div>
-                <div class="company-name">${escapeHtml(doc.companyName || 'CÔNG TY CỔ PHẦN KIYOVN')}</div>
+                <div class="company-name">${escapeHtml(doc.companyName || 'Đơn vị lập chứng từ')}</div>
                 ${doc.companyAddress ? `<div class="muted">${escapeHtml(doc.companyAddress)}</div>` : ''}
                 ${doc.taxCode ? `<div class="muted">MST: ${escapeHtml(doc.taxCode)}</div>` : ''}
               </div>
@@ -194,7 +194,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({ open, onCl
             {showCompanyHeader && (
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 12.5 }}>
                 <div>
-                  <div>{doc.companyName || 'CÔNG TY CỔ PHẦN KIYOVN'}</div>
+                  <div>{doc.companyName || 'Đơn vị lập chứng từ'}</div>
                   {doc.companyAddress && <div style={{ color: '#64748B' }}>{doc.companyAddress}</div>}
                   {doc.taxCode && <div style={{ color: '#64748B' }}>MST: {doc.taxCode}</div>}
                 </div>

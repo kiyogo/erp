@@ -1093,7 +1093,7 @@ export function generateWordViewerHtml(
       <div class="sig-stamp-box">
         <div class="sig-stamp-card">
           <div class="sig-stamp-signer">Người ký: ${signInfo?.signerName || (() => { try { const u = JSON.parse(localStorage.getItem('minepanel_user') || '{}'); return u.fullName || u.name || 'Cán bộ phê duyệt'; } catch { return 'Cán bộ phê duyệt'; } })()}</div>
-          <div>Đơn vị: KIYO GROUP</div>
+          <div>Đơn vị phát hành</div>
           <div>Ngày ký: ${signInfo?.signedAt || new Date().toLocaleDateString('vi-VN')}</div>
           <div>Chứng thư: ${signInfo?.certNumber || 'CERT-KIYO-2026-8801'}</div>
         </div>

@@ -1215,7 +1215,7 @@ export const CashSettingsModule: React.FC = () => {
       "customerContact": "a@example.com",
       "serviceName": "Gói dịch vụ tháng 12",
       "description": "Thanh toán đơn hàng ORD1001",
-      "bankAccountNumber": "6666662018",
+      "bankAccountNumber": "0123456789",
       "status": "paid"
     }
   ]
@@ -1302,10 +1302,7 @@ export const CashSettingsModule: React.FC = () => {
       {/* TAB 1: EXTERNAL WEB INTEGRATIONS */}
       {activeTab === 'integrations' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-              Mỗi website ngoài có thể cấu hình riêng đầy đủ thông tin Phiếu thu chi (loại phiếu, khách hàng, nhân viên, phòng ban, tài khoản hạch toán, chứng từ gốc), cấp API Key riêng và bật tự động ghi Sổ Thu chi khi khớp sao kê.
-            </span>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <Button
               type="primary"
               icon={<PlusOutlined />}

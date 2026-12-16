@@ -168,12 +168,12 @@ export const TaxPolicyEditorPanel: React.FC = () => {
             { value: 'vat', label: 'GTGT' },
             { value: 'services', label: 'Dịch vụ' },
             { value: 'invoice', label: 'Thời điểm HĐ' },
-            { value: 'marketplace', label: 'Sàn NĐ 117' },
+            { value: 'marketplace', label: 'Thương mại điện tử' },
             { value: 'pit', label: 'TNCN và Kênh' },
           ]}
         />
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Tag color="cyan">v{policy.version}</Tag>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Tag color="cyan">Phiên bản v{policy.version}</Tag>
           {versions.length > 0 && (
             <Select
               placeholder="Bản cũ"
@@ -582,16 +582,16 @@ export const TaxPolicyEditorPanel: React.FC = () => {
           setChannelModal(false);
         }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="code" label="Mã kênh" rules={[{ required: true }]}><Input placeholder="thesieure" /></Form.Item>
-            <Form.Item name="name" label="Tên kênh" rules={[{ required: true }]}><Input placeholder="TheSieuRe Thẻ cào" /></Form.Item>
+            <Form.Item name="code" label="Mã kênh" rules={[{ required: true }]}><Input placeholder="vnpay, momo, bank_transfer" /></Form.Item>
+            <Form.Item name="name" label="Tên kênh" rules={[{ required: true }]}><Input placeholder="Cổng thanh toán / Ví điện tử" /></Form.Item>
             <Form.Item name="channelType" label="Loại kênh">
-              <Select options={[{ value: 'bank', label: 'Ngân hàng' }, { value: 'intermediary', label: 'Trung gian thu hộ' }, { value: 'internal', label: 'Nội bộ' }]} />
+              <Select options={[{ value: 'bank', label: 'Ngân hàng' }, { value: 'intermediary', label: 'Cổng thanh toán / Thu hộ' }, { value: 'internal', label: 'Nội bộ' }]} />
             </Form.Item>
             <Form.Item name="ledgerAccount" label="Tài khoản"><CoaAccountSelect /></Form.Item>
             <Form.Item name="feePercent" label="Tỷ lệ phí dịch vụ"><Input type="number" step="0.1" placeholder="%" /></Form.Item>
             <Form.Item name="memoPrefixesText" label="Tiền tố mã GD"><Input placeholder="DH, ORD, INV" /></Form.Item>
           </div>
-          <Form.Item name="settlementKeywordsText" label="Từ khóa nhận diện rút tiền về NH"><Input placeholder="THESIEURE, TSR" /></Form.Item>
+          <Form.Item name="settlementKeywordsText" label="Từ khóa nhận diện đối soát ngân hàng"><Input placeholder="VNPAY, MOMO, SHOPEE" /></Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setChannelModal(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={PRIMARY_BTN}>Xác nhận</Button>
@@ -986,16 +986,16 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           )}
         </div>
         <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phí trung gian - Thu hộ sàn</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Phí thanh toán và Thu hộ</div>
           <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
             {money(summary.totals?.gatewayFees || 0)} - {money(summary.totals?.passthroughAmount || 0)}
           </div>
         </div>
         <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '10px 12px', background: 'var(--bg-surface, #FFFFFF)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>TNDN ({summary.citProjection?.calculationMode === 'gl_backed' ? 'Theo Sổ cái' : 'Dự báo'})</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Thuế TNDN</span>
             <Tag color={summary.citProjection?.calculationMode === 'gl_backed' ? 'success' : 'warning'}>
-              {summary.citProjection?.calculationMode === 'gl_backed' ? 'GL' : 'Forecast'}
+              {summary.citProjection?.calculationMode === 'gl_backed' ? 'Theo Sổ cái' : 'Ước tính'}
             </Tag>
           </div>
           <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
@@ -1141,7 +1141,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="serviceCode" label="Dịch vụ" rules={[{ required: true }]}><Select options={serviceOptions} /></Form.Item>
             <Form.Item name="grossAmount" label="Số tiền giao dịch" rules={[{ required: true }]}><Input type="number" min={0} placeholder="VNĐ" /></Form.Item>
-            <Form.Item name="paymentChannel" label="Kênh"><Select options={[{ value: 'sepay', label: 'SePay' }, { value: 'pay2s', label: 'Pay2S' }, { value: 'thesieure', label: 'TheSieuRe' }]} /></Form.Item>
+            <Form.Item name="paymentChannel" label="Kênh thanh toán"><Select options={[{ value: 'bank_manual', label: 'Chuyển khoản ngân hàng' }, { value: 'sepay', label: 'SePay' }, { value: 'pay2s', label: 'Pay2S' }, { value: 'payment_gateway', label: 'Cổng thanh toán / Ví điện tử' }, { value: 'ecommerce_cod', label: 'Thu hộ Sàn TMĐT / COD' }]} /></Form.Item>
             <Form.Item name="date" label="Ngày"><Input type="date" /></Form.Item>
           </div>
           {quoteRes && (

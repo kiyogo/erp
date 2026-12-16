@@ -8049,9 +8049,9 @@ export async function handleTaxHubRequest({
   // Record Intermediary Input VAT Invoice into ERP finance_documents (Hóa đơn đầu vào)
   if (method === 'POST' && resource === '/tax-hub/intermediary/record-fee-invoice') {
     const body = parseJsonOrThrow(await readRawBody(request));
-    const provider = String(body.provider || 'thesieure').trim().toLowerCase();
+    const provider = String(body.provider || 'payment_gateway').trim().toLowerCase();
     const invoiceCode = String(body.invoiceCode || '').trim();
-    const partnerName = String(body.partnerName || (provider === 'thesieure' ? 'TheSieuRe (Trung gian thẻ cào)' : provider.toUpperCase())).trim();
+    const partnerName = String(body.partnerName || (provider === 'payment_gateway' ? 'Đơn vị trung gian thanh toán' : provider.toUpperCase())).trim();
     const taxCode = String(body.taxCode || '').trim();
     const amount = Math.round(Number(body.amount || 0));
     const vatRate = Math.max(0, Math.min(100, Math.round(Number(body.vatRate ?? 8))));
