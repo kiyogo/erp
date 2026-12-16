@@ -145,11 +145,77 @@ export interface DialogCommitToken {
   kind: DialogCommitKind;
   errSeqAtStart: number;
   successSeqAtStart: number;
+  openModalSeqAtStart: number;
 }
 
 let globalMessageSuccessSeq = 0;
 let globalMessageErrorSeq = 0;
 let nextDialogCommitId = 1;
+let globalModalOpenSeq = 0;
+const globalOpenModalStack: string[] = [];
+const modalStackListeners = new Set<() => void>();
+
+function notifyModalStackChanged() {
+  modalStackListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {}
+  });
+}
+
+function pushModalToStack(id: string) {
+  globalModalOpenSeq += 1;
+  const idx = globalOpenModalStack.indexOf(id);
+  if (idx >= 0) globalOpenModalStack.splice(idx, 1);
+  globalOpenModalStack.push(id);
+  notifyModalStackChanged();
+}
+
+function removeModalFromStack(id: string) {
+  const idx = globalOpenModalStack.indexOf(id);
+  if (idx >= 0) {
+    globalOpenModalStack.splice(idx, 1);
+    notifyModalStackChanged();
+  }
+}
+
+function isTopmostModalInStack(id: string): boolean {
+  return globalOpenModalStack.length > 0 && globalOpenModalStack[globalOpenModalStack.length - 1] === id;
+}
+
+function useModalStackEntry(isOpen: boolean) {
+  const modalId = useId();
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const listener = () => setTick((t) => t + 1);
+    modalStackListeners.add(listener);
+    return () => {
+      modalStackListeners.delete(listener);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      removeModalFromStack(modalId);
+      return undefined;
+    }
+    pushModalToStack(modalId);
+    return () => {
+      removeModalFromStack(modalId);
+    };
+  }, [isOpen, modalId]);
+
+  const stackPos = globalOpenModalStack.indexOf(modalId);
+  const safeIndex = stackPos >= 0 ? stackPos : Math.max(0, globalOpenModalStack.length);
+  const baseZIndex = 10000 + Math.min(safeIndex, 400) * 20;
+  return {
+    modalId,
+    stackPos,
+    baseZIndex,
+    hasDialogBehind: safeIndex > 0,
+  };
+}
 
 function hasRenderableChildren(node: React.ReactNode): boolean {
   if (node === null || node === undefined || typeof node === 'boolean') return false;
@@ -177,6 +243,7 @@ export const ModalContext = createContext<{
     kind,
     errSeqAtStart: globalMessageErrorSeq,
     successSeqAtStart: globalMessageSuccessSeq,
+    openModalSeqAtStart: globalModalOpenSeq,
   }),
   upgradeCommitToAsync: () => {},
   notifyCommitFinished: () => {},
@@ -191,8 +258,9 @@ function useDialogAutoCloseController(params: {
   children: React.ReactNode;
   onRequestClose?: () => void;
   autoCloseAfterSubmit?: boolean;
+  modalId?: string;
 }) {
-  const { parentOpen, isSaving, children, onRequestClose, autoCloseAfterSubmit } = params;
+  const { parentOpen, isSaving, children, onRequestClose, autoCloseAfterSubmit, modalId } = params;
   const disableAutoCloseControl = autoCloseAfterSubmit !== undefined;
   const [keptOpenAfterSave, setKeptOpenAfterSave] = useState(false);
   const prevParentOpenRef = useRef(parentOpen);
@@ -208,12 +276,15 @@ function useDialogAutoCloseController(params: {
     finishedAt: number;
     errSeqAtStart: number;
     successSeqAtStart: number;
+    openModalSeqAtStart: number;
   } | null>(null);
   const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const parentOpenRef = useRef(parentOpen);
   parentOpenRef.current = parentOpen;
   const onRequestCloseRef = useRef(onRequestClose);
   onRequestCloseRef.current = onRequestClose;
+  const modalIdRef = useRef(modalId);
+  modalIdRef.current = modalId;
 
   const finalizeCommit = useCallback((token: DialogCommitToken, threw = false) => {
     const current = activeCommitRef.current;
@@ -228,6 +299,13 @@ function useDialogAutoCloseController(params: {
       clearTimeout(fallbackTimerRef.current);
       fallbackTimerRef.current = null;
     }
+    // Never auto-close a parent dialog if this click opened another dialog or another dialog is stacked on top
+    const openedAnotherDialog = globalModalOpenSeq > token.openModalSeqAtStart;
+    const mid = modalIdRef.current;
+    const coveredByChildModal = Boolean(mid) && globalOpenModalStack.length > 0 && !isTopmostModalInStack(mid!);
+    if (openedAnotherDialog || coveredByChildModal) {
+      return;
+    }
     const autoCloseEnabled = autoCloseAfterSubmit !== undefined
       ? Boolean(autoCloseAfterSubmit)
       : getDialogAutoCloseEnabled();
@@ -241,6 +319,9 @@ function useDialogAutoCloseController(params: {
     });
     if (shouldClose) {
       setTimeout(() => {
+        if (globalModalOpenSeq > token.openModalSeqAtStart) return;
+        const activeId = modalIdRef.current;
+        if (activeId && globalOpenModalStack.length > 0 && !isTopmostModalInStack(activeId)) return;
         if (parentOpenRef.current && onRequestCloseRef.current) {
           explicitCloseRef.current = true;
           onRequestCloseRef.current();
@@ -269,6 +350,7 @@ function useDialogAutoCloseController(params: {
           kind: commit.kind,
           errSeqAtStart: commit.errSeqAtStart,
           successSeqAtStart: commit.successSeqAtStart,
+          openModalSeqAtStart: commit.openModalSeqAtStart,
         },
         false,
       );
@@ -345,6 +427,7 @@ function useDialogAutoCloseController(params: {
       kind,
       errSeqAtStart: globalMessageErrorSeq,
       successSeqAtStart: globalMessageSuccessSeq,
+      openModalSeqAtStart: globalModalOpenSeq,
     };
     const waitingForSavingCycle = options?.asyncReturn === false;
     activeCommitRef.current = {
@@ -3665,6 +3748,7 @@ export const Modal: ModalComponent = ({
 }) => {
   const isOpen = open !== undefined ? open : visible;
   const { isBusy, isSaving, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(isOpen), confirmLoading, loading);
+  const stackEntry = useModalStackEntry(Boolean(isOpen));
   const {
     effectiveOpen,
     notifyExplicitClose,
@@ -3678,6 +3762,7 @@ export const Modal: ModalComponent = ({
     children,
     onRequestClose: onCancel,
     autoCloseAfterSubmit,
+    modalId: stackEntry.modalId,
   });
   const { shouldRender, animClass, overlayRef } = useOverlayAnimation(effectiveOpen, 220);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -3720,24 +3805,27 @@ export const Modal: ModalComponent = ({
     if (!effectiveOpen || !keyboard || isBusy || closable === false || !onCancel) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      const roots = Array.from(document.querySelectorAll('.ant-modal-root'));
-      const topRoot = roots[roots.length - 1];
-      if (!topRoot || topRoot !== modalRootRef.current) return;
+      if (globalOpenModalStack.length > 0) {
+        if (!isTopmostModalInStack(stackEntry.modalId)) return;
+      } else {
+        const roots = Array.from(document.querySelectorAll('.ant-modal-root'));
+        const topRoot = roots[roots.length - 1];
+        if (!topRoot || topRoot !== modalRootRef.current) return;
+      }
       event.preventDefault();
       event.stopPropagation();
       handleExplicitClose();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [effectiveOpen, keyboard, isBusy, closable, onCancel, handleExplicitClose]);
+  }, [effectiveOpen, keyboard, isBusy, closable, onCancel, handleExplicitClose, stackEntry.modalId]);
 
   if (!shouldRender) return null;
 
   const topOffset = style?.top !== undefined ? style.top : undefined;
   const isCentered = centered !== undefined ? centered : (topOffset === undefined);
-  const hasExistingDialog = typeof document !== 'undefined' && Boolean(
-    document.querySelectorAll('.ant-modal-root').length > 1,
-  );
+  const hasExistingDialog = stackEntry.hasDialogBehind;
+  const modalBaseZ = stackEntry.baseZIndex;
 
   const handleOkClick = async (e: any) => {
     if (isBusy) return;
@@ -3770,10 +3858,11 @@ export const Modal: ModalComponent = ({
     <div
       ref={modalRootRef}
       className="ant-modal-root"
+      onClick={(e) => e.stopPropagation()}
       style={{
         position: isScopedModal ? 'absolute' : 'fixed',
         inset: 0,
-        zIndex: 10000,
+        zIndex: modalBaseZ,
         pointerEvents: isBusy ? 'all' : 'auto',
       }}
     >
@@ -3782,8 +3871,8 @@ export const Modal: ModalComponent = ({
         style={{
           position: isScopedModal ? 'absolute' : 'fixed',
           inset: 0,
-          background: hasExistingDialog ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.45)',
-          zIndex: 10000,
+          background: hasExistingDialog ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.45)',
+          zIndex: modalBaseZ,
           cursor: isBusy ? 'wait' : 'default',
         }}
       />
@@ -3794,7 +3883,7 @@ export const Modal: ModalComponent = ({
           inset: 0,
           overflowY: 'auto',
           outline: 0,
-          zIndex: 10001,
+          zIndex: modalBaseZ + 1,
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center',
@@ -3821,7 +3910,7 @@ export const Modal: ModalComponent = ({
             maxHeight: isScopedModal ? 'calc(100% - 24px)' : 'calc(100vh - 48px)',
             minWidth: 0,
             boxSizing: 'border-box',
-            zIndex: 10002,
+            zIndex: modalBaseZ + 2,
             overflow: 'visible',
             padding: '20px 22px',
             gap: 16,
@@ -3838,7 +3927,7 @@ export const Modal: ModalComponent = ({
                 position: 'absolute',
                 inset: 0,
                 background: 'var(--antd-busy-mask, rgba(255, 255, 255, 0.88))',
-                zIndex: 10020,
+                zIndex: modalBaseZ + 15,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -4105,6 +4194,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
   const portalContainer = usePortalContainer();
   const isScopedDrawer = Boolean(portalContainer);
   const { isBusy, isSaving, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(open), confirmLoading, loading);
+  const stackEntry = useModalStackEntry(Boolean(open));
   const {
     effectiveOpen,
     notifyExplicitClose,
@@ -4118,6 +4208,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
     children,
     onRequestClose: onClose,
     autoCloseAfterSubmit,
+    modalId: stackEntry.modalId,
   });
   const { shouldRender, animClass, overlayRef } = useOverlayAnimation(effectiveOpen, 220);
 
@@ -4125,8 +4216,10 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
 
   if (!shouldRender) return null;
 
+  const drawerBaseZ = stackEntry.baseZIndex;
+
   return createPortal(
-    <div className="ant-drawer-root" style={{ position: isScopedDrawer ? 'absolute' : 'fixed', inset: 0, zIndex: 10000, pointerEvents: 'none' }}>
+    <div className="ant-drawer-root" onClick={(e) => e.stopPropagation()} style={{ position: isScopedDrawer ? 'absolute' : 'fixed', inset: 0, zIndex: drawerBaseZ, pointerEvents: 'none' }}>
       {mask && (
         <div
           className={`ant-drawer-mask ${animClass === 'enter' ? 'k-mask-enter' : 'k-mask-exit'}`}
@@ -4134,7 +4227,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
             position: isScopedDrawer ? 'absolute' : 'fixed',
             inset: 0,
             background: 'rgba(0,0,0,0.2)',
-            zIndex: 10000,
+            zIndex: drawerBaseZ,
             pointerEvents: 'auto',
           }}
           onClick={() => { if (!isBusy) handleExplicitClose(); }}
@@ -4151,7 +4244,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
           width,
           maxWidth: isScopedDrawer ? '100%' : '100vw',
           background: '#fff',
-          zIndex: 10001,
+          zIndex: drawerBaseZ + 1,
           boxShadow: '-6px 0 24px rgba(0, 0, 0, 0.12)',
           display: 'flex',
           flexDirection: 'column',
@@ -4166,7 +4259,7 @@ export const Drawer: React.FC<any> = ({ title, open, onClose, width = 378, child
               position: 'absolute',
               inset: 0,
               background: 'var(--antd-busy-mask, rgba(255, 255, 255, 0.88))',
-              zIndex: 10020,
+              zIndex: drawerBaseZ + 15,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',

@@ -191,6 +191,7 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
       open={open}
       title={title || `Xem liên kết chứng từ${entity?.code ? `: ${entity.code}` : ''}`}
       width={920}
+      autoCloseAfterSubmit={false}
       onCancel={onClose}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>

@@ -533,6 +533,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         open={centerOpen}
         title="Danh sách việc cần kiểm tra và xử lý toàn hệ thống"
         width={1140}
+        autoCloseAfterSubmit={false}
         onCancel={() => setCenterOpen(false)}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>

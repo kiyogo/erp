@@ -16,14 +16,14 @@ export function classifyDialogButtonAction(params: {
     return 'explicit_close';
   }
 
-  // 2. Explicit "Save and Add another" actions never auto-close
-  if (/lưu\s+và\s+thêm|tạo\s+và\s+thêm|save\s+and\s+add/i.test(text)) {
+  // 2. Explicit "Save and Add another" or multi-item step-through actions never auto-close
+  if (/lưu\s+và\s+thêm|tạo\s+và\s+thêm|save\s+and\s+add|lưu\s+mục\s+\d+\s*\/\s*\d+\s+và|lưu\s+và\s+sang\s+mục\s+tiếp/i.test(text)) {
     return 'keep_open_commit';
   }
 
   // 3. Utility, export, filter, navigation, preview, or row-helper buttons never trigger auto-close
   if (
-    /(xuất|tải\s|download|sao\s*chép|copy|làm\s*mới|kiểm\s*tra|xem\s|tìm\s*kiếm|lọc|gán\s*nhanh|khôi\s*phục|thêm\s*dòng|xóa\s*hết\s*dòng|tiếp\s*theo|bước\s*tiếp|quay\s*lại|bỏ\s*chọn|chọn\s*tất\s*cả|chọn\s*trang|mở\s|hướng\s*dẫn|in\s*phiếu|đính\s*kèm)/i.test(text)
+    /(xuất|tải\s|download|sao\s*chép|copy|làm\s*mới|kiểm\s*tra|xem\s|tìm\s*kiếm|lọc|gán\s*nhanh|khôi\s*phục|thêm\s*dòng|xóa\s*hết\s*dòng|tiếp\s*theo|tiếp\s*tục|bước\s*tiếp|quay\s*lại|bỏ\s*chọn|chọn\s*tất\s*cả|chọn\s*trang|chọn\s*tệp|mở\s|hướng\s*dẫn|in\s*phiếu|đính\s*kèm|xử\s*lý|bỏ\s*qua\s*mục)/i.test(text)
   ) {
     return 'neutral';
   }

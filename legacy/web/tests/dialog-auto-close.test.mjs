@@ -28,24 +28,41 @@ test('classifyDialogButtonAction accurately distinguishes commit, explicit close
   assert.equal(classifyDialogButtonAction({ label: 'Hủy bỏ' }), 'explicit_close');
   assert.equal(classifyDialogButtonAction({ label: 'Cancel' }), 'explicit_close');
 
-  // Save & add another -> never auto-closes
+  // Save & add another or multi-item queue step -> never auto-closes
   assert.equal(classifyDialogButtonAction({ label: 'Lưu và thêm', type: 'primary' }), 'keep_open_commit');
+  assert.equal(classifyDialogButtonAction({ label: 'Lưu mục 1/10 và tiếp', type: 'primary' }), 'keep_open_commit');
 
   // Destructive confirmation actions -> delete_commit (never kept open)
   assert.equal(classifyDialogButtonAction({ label: 'Xóa', danger: true }), 'delete_commit');
   assert.equal(classifyDialogButtonAction({ label: 'Xóa tài khoản', danger: true }), 'delete_commit');
   assert.equal(classifyDialogButtonAction({ label: 'Hủy phiếu', danger: true }), 'delete_commit');
 
-  // Utility / navigation / helper buttons -> neutral (never auto-close)
+  // Utility / navigation / helper / secondary-dialog opener buttons -> neutral (never auto-close)
   assert.equal(classifyDialogButtonAction({ label: 'Xuất nhanh file Excel' }), 'neutral');
   assert.equal(classifyDialogButtonAction({ label: 'Áp dụng gán nhanh', type: 'primary' }), 'neutral');
   assert.equal(classifyDialogButtonAction({ label: 'Khôi phục mặc định' }), 'neutral');
   assert.equal(classifyDialogButtonAction({ label: 'Thêm dòng' }), 'neutral');
   assert.equal(classifyDialogButtonAction({ label: 'Xóa hết dòng' }), 'neutral');
   assert.equal(classifyDialogButtonAction({ label: 'Tiếp theo', type: 'primary' }), 'neutral');
+  assert.equal(classifyDialogButtonAction({ label: 'Tiếp tục (4 mục)', type: 'primary' }), 'neutral');
+  assert.equal(classifyDialogButtonAction({ label: 'Xử lý', type: 'primary' }), 'neutral');
+  assert.equal(classifyDialogButtonAction({ label: 'Xử lý lần lượt (10 mục)', type: 'primary' }), 'neutral');
+  assert.equal(classifyDialogButtonAction({ label: 'Chọn tệp tải lên' }), 'neutral');
+  assert.equal(classifyDialogButtonAction({ label: 'Bỏ qua mục này' }), 'neutral');
   assert.equal(classifyDialogButtonAction({ label: 'Quay lại' }), 'neutral');
   assert.equal(classifyDialogButtonAction({ label: 'Sao chép' }), 'neutral');
   assert.equal(classifyDialogButtonAction({ label: 'Kiểm tra kết nối' }), 'neutral');
+});
+
+test('Modal stack prevents nested dialogs from closing parent dialogs or rendering underneath', () => {
+  const uiSrc = readFileSync(path.join(webRoot, 'src/custom-ui/index.tsx'), 'utf8');
+  assert.match(uiSrc, /useModalStackEntry/);
+  assert.match(uiSrc, /openModalSeqAtStart/);
+  assert.match(uiSrc, /coveredByChildModal/);
+  const resolveSrc = readFileSync(path.join(webRoot, 'src/components/AlertQuickResolveModal.tsx'), 'utf8');
+  assert.match(resolveSrc, /Lưu mục \$\{queueIndex \+ 1\}\/\$\{actionQueue\.length\} và tiếp/);
+  assert.doesNotMatch(resolveSrc, /queueIndex \+ 2/);
+  assert.match(resolveSrc, /autoCloseAfterSubmit=\{false\}/);
 });
 
 test('shouldTriggerDialogAutoClose honors global setting and blocks closing on error, warning, throw, or keep-open actions', () => {

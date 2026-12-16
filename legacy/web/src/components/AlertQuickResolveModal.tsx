@@ -829,8 +829,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   const actionSubmitLabel = !isSharedBulk && actionQueue.length > 1
     ? (queueIndex + 1 < actionQueue.length
-        ? `Lưu và sang mục tiếp (${queueIndex + 2}/${actionQueue.length})`
-        : 'Lưu hoàn tất')
+        ? `Lưu mục ${queueIndex + 1}/${actionQueue.length} và tiếp`
+        : `Lưu mục cuối (${actionQueue.length}/${actionQueue.length})`)
     : isSharedBulk && actionQueue.length > 1
       ? `${prefill?.submitLabel || 'Lưu'} (${actionQueue.length} mục)`
       : (prefill?.submitLabel || 'Lưu');
@@ -958,11 +958,12 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   return (
     <>
-      {/* Modal 1: Clean List Modal (or direct form when alert has no list items) */}
+      {/* Modal 1: Clean List Modal (stays open underneath when Step 2 Action Dialog opens on top) */}
       <Modal
-        open={open && !actionDialogOpen}
+        open={open}
         title={displayTitle}
         width={hasListMode ? 1180 : 780}
+        autoCloseAfterSubmit={false}
         onCancel={onClose}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
@@ -1092,11 +1093,12 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         ) : null}
       </Modal>
 
-      {/* Modal 2: On-demand Action Dialog (opens ONLY when clicking Save/Process or row Xử lý; steps 1-by-1 for per-item queues) */}
+      {/* Modal 2: On-demand Action Dialog (stacks on top of Modal 1; steps 1-by-1 for per-item queues) */}
       <Modal
         open={open && actionDialogOpen}
         title={actionDialogTitle}
         width={isSharedBulk ? 660 : 780}
+        autoCloseAfterSubmit={false}
         onCancel={() => {
           if (saving) return;
           setActionDialogOpen(false);
@@ -1152,6 +1154,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         open={Boolean(viewingItem)}
         title={viewingItem ? `Chi tiết: ${viewingItem.code || viewingItem.label}` : 'Chi tiết'}
         width={720}
+        autoCloseAfterSubmit={false}
         onCancel={() => setViewingItem(null)}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
