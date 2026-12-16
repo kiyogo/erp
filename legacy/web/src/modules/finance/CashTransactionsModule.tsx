@@ -51,7 +51,6 @@ import {
   TaxHubUnpostedBankCashItem,
   TaxHubUnpostedBankPreviewResponse,
   cashIntegrationsApi,
-  CashBankReconciliationAlerts,
 } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
@@ -206,11 +205,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [autoSyncAccountingCtx, setAutoSyncAccountingCtx] = useState<TaxHubUnpostedBankPreviewResponse['accountingContext'] | null>(null);
   const [autoSyncBankInfo, setAutoSyncBankInfo] = useState<TaxHubUnpostedBankPreviewResponse['bankAccount'] | null>(null);
   const [autoSyncAutomationSummary, setAutoSyncAutomationSummary] = useState<TaxHubUnpostedBankPreviewResponse['automationSummary'] | null>(null);
-  const [reconciliationAlerts, setReconciliationAlerts] = useState<CashBankReconciliationAlerts | null>(null);
-  const [missingBankAlertModalOpen, setMissingBankAlertModalOpen] = useState(false);
-  const [alertCashState, setAlertCashState] = useState<{ rows: any[]; page: number; pageSize: number; total: number; loading: boolean }>({ rows: [], page: 1, pageSize: 10, total: 0, loading: false });
-  const [alertExtState, setAlertExtState] = useState<{ rows: any[]; page: number; pageSize: number; total: number; loading: boolean }>({ rows: [], page: 1, pageSize: 10, total: 0, loading: false });
-  const [alertMismatchState, setAlertMismatchState] = useState<{ rows: any[]; page: number; pageSize: number; total: number; loading: boolean }>({ rows: [], page: 1, pageSize: 10, total: 0, loading: false });
   const [reconcilingWebInModal, setReconcilingWebInModal] = useState(false);
   const batchTableSectionRef = useRef<HTMLDivElement>(null);
   const [selectedBatchKeys, setSelectedBatchKeys] = useState<string[]>([]);
@@ -320,53 +314,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     }
   };
 
-  const loadReconciliationAlerts = async () => {
-    try {
-      const { data: res } = await cashIntegrationsApi.getReconciliationAlerts({ summaryOnly: '1' });
-      setReconciliationAlerts(res || null);
-    } catch {
-      setReconciliationAlerts(null);
-    }
-  };
-
-  const loadAlertSectionPage = async (section: 'cash' | 'external' | 'mismatch', page = 1, pageSize = 10) => {
-    const setter = section === 'cash' ? setAlertCashState : section === 'external' ? setAlertExtState : setAlertMismatchState;
-    setter((prev) => ({ ...prev, loading: true, page, pageSize }));
-    try {
-      const { data: res } = await cashIntegrationsApi.getReconciliationAlerts({ section, page, limit: pageSize });
-      if (res?.summary) {
-        setReconciliationAlerts((prev) => ({
-          ...(prev || { cashWithoutBankStatement: [], externalWithoutBankStatement: [], amountMismatches: [], bankMatchedPendingCash: [] }),
-          summary: res.summary,
-        }));
-      }
-      setter({
-        rows: Array.isArray(res?.items) ? res.items : [],
-        page: res?.pagination?.page || page,
-        pageSize: res?.pagination?.pageSize || pageSize,
-        total: Number(res?.pagination?.total ?? 0),
-        loading: false,
-      });
-    } catch {
-      setter((prev) => ({ ...prev, rows: [], loading: false }));
-    }
-  };
-
-  const openMissingBankAlertModal = () => {
-    setMissingBankAlertModalOpen(true);
-    const s = reconciliationAlerts?.summary;
-    if ((s?.cashWithoutBankCount || 0) > 0) void loadAlertSectionPage('cash', 1, alertCashState.pageSize);
-    else setAlertCashState((prev) => ({ ...prev, rows: [], total: 0, page: 1, loading: false }));
-    if ((s?.externalWithoutBankCount || 0) > 0) void loadAlertSectionPage('external', 1, alertExtState.pageSize);
-    else setAlertExtState((prev) => ({ ...prev, rows: [], total: 0, page: 1, loading: false }));
-    if ((s?.amountMismatchCount || 0) > 0) void loadAlertSectionPage('mismatch', 1, alertMismatchState.pageSize);
-    else setAlertMismatchState((prev) => ({ ...prev, rows: [], total: 0, page: 1, loading: false }));
-  };
-
   useEffect(() => {
     void loadCategories();
     void loadBankSyncSummary();
-    void loadReconciliationAlerts();
     void financePaymentAccountsApi.getAccounts().then(response => {
       if (!Array.isArray(response.data?.accounts)) throw new Error('Dữ liệu tài khoản không hợp lệ.');
       setCashAccounts(response.data.accounts);
@@ -397,7 +347,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
   useDomainEventInvalidation(['cash', 'bank', 'einvoices', 'alerts'], () => {
     void loadData();
-    void loadReconciliationAlerts();
   });
 
   useEffect(() => {
@@ -646,7 +595,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       const addAnother = saveAndAddRef.current;
       saveAndAddRef.current = false;
       if (selectedTransaction?.key === editingTransaction?.key) setSelectedTransaction(null);
-      await Promise.all([loadData(), loadReconciliationAlerts()]);
+      await loadData();
       if (addAnother || !getDialogAutoCloseEnabled()) {
         openCreateForm();
       } else {
@@ -757,7 +706,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           await financeCashApi.cancel(trx.key);
           message.success('Đã hủy chứng từ thu chi');
           setDrawerOpen(false);
-          await Promise.all([loadData(), loadReconciliationAlerts()]);
+          await loadData();
         } catch (error: any) {
           message.error(error?.response?.data?.message || 'Không thể hủy chứng từ thu chi.');
         }
@@ -785,7 +734,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           setSelectedTransaction(response.data.transaction);
           await Promise.all([
             loadData(),
-            loadReconciliationAlerts(),
             financePaymentAccountsApi.getAccounts().then(result => setCashAccounts(result.data.accounts)),
             dataService.refreshGenericData('finance_general_ledger').catch(() => {
               message.warning('Đã ghi sổ phiếu nhưng chưa tải lại được Sổ Cái.');
@@ -1466,7 +1414,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       await Promise.all([
         loadData(),
         loadBankSyncSummary(selectedSyncBankId),
-        loadReconciliationAlerts(),
         financePaymentAccountsApi.getAccounts().then(response => {
           if (Array.isArray(response.data?.accounts)) setCashAccounts(response.data.accounts);
         }).catch(() => {}),
@@ -1574,7 +1521,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             allowClear
           />
 
-          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => { void loadData(); void loadReconciliationAlerts(); }}>
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => { void loadData(); }}>
             Làm mới
           </Button>
 
@@ -1618,41 +1565,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           </Button>
         </div>
       </div>
-
-      {reconciliationAlerts && reconciliationAlerts.summary.totalAlerts > 0 && (() => {
-        const s = reconciliationAlerts.summary;
-        const headlineParts: string[] = [];
-        if (s.cashWithoutBankCount > 0) {
-          headlineParts.push(`${s.cashWithoutBankCount} phiếu thu chi ngân hàng chưa có sao kê (${(Number(s.cashWithoutBankTotalVnd) || 0).toLocaleString('vi-VN')} ₫)`);
-        }
-        if (s.externalWithoutBankCount > 0) {
-          headlineParts.push(`${s.externalWithoutBankCount} giao dịch web chưa có sao kê (${(Number(s.externalWithoutBankTotalVnd) || 0).toLocaleString('vi-VN')} ₫)`);
-        }
-        if (s.amountMismatchCount > 0) {
-          headlineParts.push(`${s.amountMismatchCount} giao dịch lệch số tiền sao kê`);
-        }
-        return (
-          <div style={{ marginBottom: 12 }}>
-            <Alert
-              type="warning"
-              showIcon
-              message={
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <span>Có {headlineParts.join(' và ')}</span>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <Button onClick={openMissingBankAlertModal}>
-                      Xem danh sách thiếu sao kê
-                    </Button>
-                    <Button onClick={() => navigate('/admin/finance/cash/bank/accounts')}>
-                      Kiểm tra sao kê
-                    </Button>
-                  </div>
-                </div>
-              }
-            />
-          </div>
-        );
-      })()}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <Input aria-label="Từ ngày" type="date" value={dateFrom} onChange={event => { setDateFrom(event.target.value); setCurrentPage(1); }} style={{ width: 160 }} />
@@ -2562,10 +2474,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                         const res = await cashIntegrationsApi.reconcileExternalTransactions();
                         const d = res.data;
                         message.success(`Đã đối chiếu web tích hợp: khớp ${d.matchedBank} sao kê, tự ghi ${d.postedCash} phiếu mới.`);
-                        await Promise.all([
-                          loadAutoSyncPreview({ bankId: selectedSyncBankId }),
-                          loadReconciliationAlerts(),
-                        ]);
+                        await loadAutoSyncPreview({ bankId: selectedSyncBankId });
                       } catch (err: any) {
                         message.error(err?.response?.data?.message || 'Không thể đối chiếu dữ liệu web tích hợp.');
                       } finally {
@@ -3022,216 +2931,6 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             </div>
           );
         })()}
-      </Modal>
-
-      <Modal
-        open={missingBankAlertModalOpen}
-        title="Danh sách phiếu thu chi và giao dịch chưa có sao kê ngân hàng"
-        onCancel={() => setMissingBankAlertModalOpen(false)}
-        width={980}
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button onClick={() => { setMissingBankAlertModalOpen(false); navigate('/admin/finance/cash/bank/accounts'); }}>
-              Mở Tài khoản ngân hàng
-            </Button>
-            <Button
-              type="primary"
-              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-              onClick={() => setMissingBankAlertModalOpen(false)}
-            >
-              Đóng
-            </Button>
-          </div>
-        }
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {((reconciliationAlerts?.summary?.cashWithoutBankCount || 0) > 0 || alertCashState.total > 0) && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
-                Phiếu Thu chi ngân hàng chưa có sao kê
-              </span>
-              <KTable
-                rowKey="id"
-                loading={alertCashState.loading}
-                dataSource={alertCashState.rows}
-                pagination={{
-                  current: alertCashState.page,
-                  pageSize: alertCashState.pageSize,
-                  total: alertCashState.total || reconciliationAlerts?.summary?.cashWithoutBankCount || 0,
-                  showSizeChanger: true,
-                  onChange: (page, size) => {
-                    const nextPage = size !== alertCashState.pageSize ? 1 : page;
-                    void loadAlertSectionPage('cash', nextPage, size);
-                  },
-                }}
-                disableCache
-                columns={[
-                  {
-                    title: 'Mã phiếu và Ngày',
-                    key: 'code',
-                    width: 170,
-                    render: (_: any, row: any) => (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.code}</span>
-                        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.transactionDate}</span>
-                      </div>
-                    ),
-                  },
-                  {
-                    title: 'Loại và Tài khoản',
-                    key: 'type',
-                    width: 210,
-                    render: (_: any, row: any) => (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <Tag color={row.transactionType === 'Thu' ? 'success' : 'error'}>{`${row.transactionType} - ${row.category}`}</Tag>
-                        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.accountName || '-'}</span>
-                      </div>
-                    ),
-                  },
-                  {
-                    title: 'Đối tượng và Mã tham chiếu',
-                    key: 'cp',
-                    width: 190,
-                    render: (_: any, row: any) => (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span>{row.counterparty || '-'}</span>
-                        {row.reference ? <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.reference}</span> : null}
-                      </div>
-                    ),
-                  },
-                  {
-                    title: 'Số tiền',
-                    key: 'amt',
-                    width: 130,
-                    align: 'right' as const,
-                    render: (_: any, row: any) => (
-                      <span style={{ color: row.transactionType === 'Thu' ? '#16A34A' : '#DC2626', whiteSpace: 'nowrap' }}>
-                        {`${Number(row.amount || 0).toLocaleString('vi-VN')} ₫`}
-                      </span>
-                    ),
-                  },
-                  {
-                    title: 'Lý do cảnh báo',
-                    dataIndex: 'reason',
-                    key: 'reason',
-                    render: (val: string) => <span style={{ fontSize: 12, color: '#C2410C' }}>{val}</span>,
-                  },
-                ]}
-              />
-            </div>
-          )}
-
-          {((reconciliationAlerts?.summary?.externalWithoutBankCount || 0) > 0 || alertExtState.total > 0) && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
-                Giao dịch web tích hợp chưa có sao kê ngân hàng
-              </span>
-              <KTable
-                rowKey="id"
-                loading={alertExtState.loading}
-                dataSource={alertExtState.rows}
-                pagination={{
-                  current: alertExtState.page,
-                  pageSize: alertExtState.pageSize,
-                  total: alertExtState.total || reconciliationAlerts?.summary?.externalWithoutBankCount || 0,
-                  showSizeChanger: true,
-                  onChange: (page, size) => {
-                    const nextPage = size !== alertExtState.pageSize ? 1 : page;
-                    void loadAlertSectionPage('external', nextPage, size);
-                  },
-                }}
-                disableCache
-                columns={[
-                  {
-                    title: 'Website và Mã đơn',
-                    key: 'order',
-                    width: 190,
-                    render: (_: any, row: any) => (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{row.orderCode}</span>
-                        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.integrationName}</span>
-                      </div>
-                    ),
-                  },
-                  {
-                    title: 'Khách hàng và Dịch vụ',
-                    key: 'cust',
-                    width: 210,
-                    render: (_: any, row: any) => (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span>{row.customerName || '-'}</span>
-                        {row.serviceName ? <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.serviceName}</span> : null}
-                      </div>
-                    ),
-                  },
-                  {
-                    title: 'Số tiền',
-                    key: 'amt',
-                    width: 130,
-                    align: 'right' as const,
-                    render: (_: any, row: any) => (
-                      <span style={{ color: row.direction === 'in' ? '#16A34A' : '#DC2626', whiteSpace: 'nowrap' }}>
-                        {`${Number(row.amount || 0).toLocaleString('vi-VN')} ₫`}
-                      </span>
-                    ),
-                  },
-                  {
-                    title: 'Lý do cảnh báo',
-                    dataIndex: 'reason',
-                    key: 'reason',
-                    render: (val: string) => <span style={{ fontSize: 12, color: '#C2410C' }}>{val}</span>,
-                  },
-                ]}
-              />
-            </div>
-          )}
-
-          {((reconciliationAlerts?.summary?.amountMismatchCount || 0) > 0 || alertMismatchState.total > 0) && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ fontSize: 14, color: 'var(--text-primary, #0F172A)' }}>
-                Giao dịch web lệch số tiền với sao kê
-              </span>
-              <KTable
-                rowKey="id"
-                loading={alertMismatchState.loading}
-                dataSource={alertMismatchState.rows}
-                pagination={{
-                  current: alertMismatchState.page,
-                  pageSize: alertMismatchState.pageSize,
-                  total: alertMismatchState.total || reconciliationAlerts?.summary?.amountMismatchCount || 0,
-                  showSizeChanger: true,
-                  onChange: (page, size) => {
-                    const nextPage = size !== alertMismatchState.pageSize ? 1 : page;
-                    void loadAlertSectionPage('mismatch', nextPage, size);
-                  },
-                }}
-                disableCache
-                columns={[
-                  { title: 'Website', dataIndex: 'integrationName', key: 'web', width: 160 },
-                  { title: 'Mã đơn', dataIndex: 'orderCode', key: 'code', width: 150 },
-                  {
-                    title: 'Số tiền web',
-                    key: 'webAmt',
-                    width: 130,
-                    render: (_: any, r: any) => `${Number(r.amount || 0).toLocaleString('vi-VN')} ₫`,
-                  },
-                  {
-                    title: 'Số tiền sao kê',
-                    key: 'bankAmt',
-                    width: 130,
-                    render: (_: any, r: any) => `${Number(r.bankAmount || 0).toLocaleString('vi-VN')} ₫`,
-                  },
-                  {
-                    title: 'Chi tiết lệch',
-                    dataIndex: 'reason',
-                    key: 'reason',
-                    render: (val: string) => <span style={{ fontSize: 12, color: '#DC2626' }}>{val}</span>,
-                  },
-                ]}
-              />
-            </div>
-          )}
-        </div>
       </Modal>
     </div>
   );

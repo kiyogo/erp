@@ -7,7 +7,6 @@ import {
   ExclamationCircleOutlined,
   FormOutlined,
   InfoCircleOutlined,
-  LinkOutlined,
   SafetyCertificateOutlined,
   SyncOutlined,
   UpOutlined,
@@ -15,7 +14,6 @@ import {
 } from '@ant-design/icons';
 import { Button, DatePicker, Input, Modal, Select, Tag, message } from '../custom-ui';
 import { alertsApi, type ContextualAlertRecord, type ContextualAlertSummary } from '../api/endpoints';
-import { DocumentLinkInspectorModal } from './DocumentLinkInspectorModal';
 import { AlertQuickResolveModal } from './AlertQuickResolveModal';
 import { useDomainEventInvalidation } from '../services/domainEvents';
 import { KTable } from './KTable';
@@ -270,7 +268,6 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   const [centerModule, setCenterModule] = useState(moduleKey || 'all');
   const [centerStatus, setCenterStatus] = useState('open');
   const [centerGrouped, setCenterGrouped] = useState<'grouped' | 'detailed'>('grouped');
-  const [inspectTarget, setInspectTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
   const [quickResolveTarget, setQuickResolveTarget] = useState<ContextualAlertRecord | null>(null);
   const [exceptionTarget, setExceptionTarget] = useState<ContextualAlertRecord | null>(null);
   const [exceptionReason, setExceptionReason] = useState('');
@@ -350,6 +347,18 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     } finally {
       setBusy(false);
     }
+  };
+
+  const handlePrimaryAlertAction = (al: ContextualAlertRecord) => {
+    if (al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.actionType === 'open_native_dialog') {
+      const route = typeof al.actionPayload?.route === 'string' && al.actionPayload.route.trim()
+        ? al.actionPayload.route.trim()
+        : '/admin/finance/cash/transactions?openBankSync=1&transferType=in';
+      setCenterOpen(false);
+      navigate(route);
+      return;
+    }
+    setQuickResolveTarget(al);
   };
 
   const openAlerts = useMemo(() => alerts.filter((a) => a.status === 'open'), [alerts]);
@@ -473,7 +482,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                       cursor: 'pointer',
                       textDecoration: 'none',
                     }}
-                    onClick={() => setQuickResolveTarget(al)}
+                    onClick={() => handlePrimaryAlertAction(al)}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       {renderSeverityIcon(group.highestSeverity)}
@@ -496,37 +505,17 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                   </div>
 
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
-                    {(al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE') && (
-                      <Button
-                        icon={<SyncOutlined />}
-                        onClick={() => navigate('/admin/finance/cash/transactions?openBankSync=1&transferType=in')}
-                      >
-                        Mở Thu chi NH
-                      </Button>
-                    )}
                     <Button
                       type="primary"
-                      icon={<FormOutlined />}
+                      icon={al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.actionType === 'open_native_dialog' ? <SyncOutlined /> : <FormOutlined />}
                       style={{
                         backgroundColor: group.highestSeverity === 'error' || group.highestSeverity === 'blocker' ? '#DC2626' : '#009688',
                         borderColor: group.highestSeverity === 'error' || group.highestSeverity === 'blocker' ? '#DC2626' : '#009688',
                       }}
-                      onClick={() => setQuickResolveTarget(al)}
+                      onClick={() => handlePrimaryAlertAction(al)}
                     >
-                      {al.actionLabel || 'Xử lý ngay'}
+                      {al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' ? 'Mở Thu chi' : (al.actionLabel || 'Xử lý ngay')}
                     </Button>
-                    {al.actionType === 'open_link_inspector' && (
-                      <Button
-                        icon={<LinkOutlined />}
-                        onClick={() => setInspectTarget({
-                          entityType: al.entityType,
-                          entityId: al.entityId,
-                          title: al.title,
-                        })}
-                      >
-                        Liên kết
-                      </Button>
-                    )}
                   </div>
                 </div>
               );
@@ -639,7 +628,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                   <div
                     style={{ display: 'flex', flexDirection: 'column', gap: 3, cursor: item.record.status === 'open' ? 'pointer' : 'default', textDecoration: 'none' }}
                     onClick={() => {
-                      if (item.record.status === 'open') setQuickResolveTarget(item.record);
+                      if (item.record.status === 'open') handlePrimaryAlertAction(item.record);
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -669,23 +658,11 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                       {row.status === 'open' && (
                         <Button
                           type="primary"
-                          icon={<FormOutlined />}
+                          icon={row.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || row.actionType === 'open_native_dialog' ? <SyncOutlined /> : <FormOutlined />}
                           style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                          onClick={() => setQuickResolveTarget(row)}
+                          onClick={() => handlePrimaryAlertAction(row)}
                         >
-                          {row.actionLabel || 'Xử lý ngay'}
-                        </Button>
-                      )}
-                      {row.actionType === 'open_link_inspector' && (
-                        <Button
-                          icon={<LinkOutlined />}
-                          onClick={() => setInspectTarget({
-                            entityType: row.entityType,
-                            entityId: row.entityId,
-                            title: row.title,
-                          })}
-                        >
-                          Liên kết
+                          {row.alertCode === 'BANK_INFLOW_UNCLASSIFIED' ? 'Mở Thu chi' : (row.actionLabel || 'Xử lý ngay')}
                         </Button>
                       )}
                       {row.status === 'open' && (
@@ -751,15 +728,6 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           )}
         </div>
       </Modal>
-
-      <DocumentLinkInspectorModal
-        open={Boolean(inspectTarget)}
-        entityType={inspectTarget?.entityType || ''}
-        entityId={inspectTarget?.entityId || ''}
-        title={inspectTarget?.title}
-        onClose={() => setInspectTarget(null)}
-        onChanged={() => void loadAlerts(false)}
-      />
 
       <AlertQuickResolveModal
         open={Boolean(quickResolveTarget)}

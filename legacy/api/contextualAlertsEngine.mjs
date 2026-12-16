@@ -60,7 +60,8 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   CASH_OUT_WITHOUT_PURCHASE_DOC: 'Thêm Hóa đơn mua hàng',
   PURCHASE_REQUEST_WITHOUT_PO: 'Tạo Đơn mua hàng',
   PURCHASE_PURPOSE_MISSING: 'Chọn mục đích chi',
-  BANK_INFLOW_UNCLASSIFIED: 'Tạo Phiếu thu',
+  BANK_INFLOW_UNCLASSIFIED: 'Mở Thu chi',
+  CASH_BANK_VOUCHER_MISSING_STATEMENT: 'Kiểm tra phiếu NH',
   EINVOICE_UNDETERMINED_PAYMENT: 'Tạo Phiếu thu',
   AR_PARTIAL_OPEN: 'Thu tiếp tiền còn thiếu',
   DEBT_OVERDUE: 'Thu hoặc trả nợ',
@@ -665,7 +666,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         surfaceLevel: 'row',
         title: `${d.code} mới trả một phần (còn ${remaining.toLocaleString('vi-VN')} đ)`,
         message: `${d.partner_name || 'Đối tác'}: đã trả ${paid.toLocaleString('vi-VN')} / ${total.toLocaleString('vi-VN')} đ${isOverdue ? ` (quá hạn ${formatDateVn(d.due_date)})` : ''}.`,
-        actionType: 'open_link_inspector',
+        actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'finance_document', entityId: d.id, remaining },
         expectedAmount: total,
         actualAmount: paid,
@@ -684,7 +685,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         surfaceLevel: 'row',
         title: `${d.code} quá hạn từ ${formatDateVn(d.due_date)}`,
         message: `${d.partner_name || 'Đối tác'}: còn ${remaining.toLocaleString('vi-VN')} đ.`,
-        actionType: 'open_link_inspector',
+        actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'finance_document', entityId: d.id },
         expectedAmount: total,
         actualAmount: paid,
@@ -728,7 +729,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         surfaceLevel: 'row',
         title: `Đơn sàn lệch ${Math.abs(variance).toLocaleString('vi-VN')} đ (${ev.external_id || ev.payment_code || ev.id})`,
         message: `Dự kiến ${expectedNet.toLocaleString('vi-VN')} đ, thực nhận ${actualSettled.toLocaleString('vi-VN')} đ.`,
-        actionType: 'open_link_inspector',
+        actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'tax_hub_event', entityId: ev.id, variance },
         expectedAmount: expectedNet,
         actualAmount: actualSettled,
@@ -757,8 +758,12 @@ export async function evaluateContextualAlerts(dbConn = db, {
         surfaceLevel: 'row',
         title: `Tiền vào NH ${toVndInt(b.amount).toLocaleString('vi-VN')} đ${txDateVn ? ` (${txDateVn})` : ''} chưa ghi sổ thu`,
         message: shortNote || 'Chuyển khoản ngân hàng',
-        actionType: 'open_link_inspector',
-        actionPayload: { entityType: 'bank_transaction', entityId: b.id },
+        actionType: 'open_native_dialog',
+        actionPayload: {
+          entityType: 'bank_transaction',
+          entityId: b.id,
+          route: '/admin/finance/cash/transactions?openBankSync=1&transferType=in',
+        },
         expectedAmount: toVndInt(b.amount),
         actualAmount: 0,
         varianceAmount: toVndInt(b.amount),
@@ -791,7 +796,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         surfaceLevel: 'row',
         title: `Hóa đơn ${inv.invoice_series || ''}${inv.invoice_number || inv.reference_code} (${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ) chưa thấy tiền vào`,
         message: `${invBuyerName}${invDateVn ? ` (${invDateVn})` : ''}`,
-        actionType: 'open_link_inspector',
+        actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'tax_hub_einvoice', entityId: inv.id },
         expectedAmount: toVndInt(inv.total_amount),
         actualAmount: 0,
@@ -849,7 +854,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         surfaceLevel: 'row',
         title: `Khoản chi ${toVndInt(c.amount).toLocaleString('vi-VN')} đ mua thiết bị chưa chọn mục đích`,
         message: `${c.code}: ${summarizeNoteForUser(c.note, c.category)}`,
-        actionType: 'open_link_inspector',
+        actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'cash_transaction', entityId: c.id },
         expectedAmount: toVndInt(c.amount),
         actualAmount: 0,
@@ -871,7 +876,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         surfaceLevel: 'row',
         title: `Khoản chi tiền mặt ${toVndInt(c.amount).toLocaleString('vi-VN')} đ (${c.code}) vượt mức ${nonCashLimit.toLocaleString('vi-VN')} đ`,
         message: `Mua hàng từ ${nonCashLimit.toLocaleString('vi-VN')} đ trở lên phải chuyển khoản ngân hàng mới được tính chi phí hợp lệ và khấu trừ thuế. Bấm để kiểm tra lại cách thanh toán.`,
-        actionType: 'open_link_inspector',
+        actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'cash_transaction', entityId: c.id },
         expectedAmount: toVndInt(c.amount),
         actualAmount: toVndInt(c.amount),
@@ -894,7 +899,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         surfaceLevel: 'row',
         title: `Hóa đơn mua vào ${ii.invoice_series}${ii.invoice_number} (${toVndInt(ii.total_amount).toLocaleString('vi-VN')} đ) chưa gắn chuyển khoản ngân hàng`,
         message: `Hóa đơn mua của ${ii.seller_name || 'nhà cung cấp'} cần gắn giao dịch chuyển khoản ngân hàng để được khấu trừ ${toVndInt(ii.vat_amount).toLocaleString('vi-VN')} đ tiền thuế.`,
-        actionType: 'open_link_inspector',
+        actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'finance_input_einvoice', entityId: ii.id },
         expectedAmount: toVndInt(ii.total_amount),
         actualAmount: 0,
@@ -1138,6 +1143,59 @@ export async function evaluateContextualAlerts(dbConn = db, {
       message: `${humanSamples}${cashOutMissingPurchase.length > 2 ? ` và ${cashOutMissingPurchase.length - 2} khoản khác` : ''}${over5mCount > 0 ? ` (${over5mCount} khoản từ 5 triệu)` : ''}`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/purchasing/orders' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // G4b. Completed bank cash vouchers missing linked bank statement (moved out of misplaced toolbar banner into unified Contextual Alerts)
+  const cashBankMissingStatement = cashRows.filter((c) => {
+    if (c.status !== 'Đã hoàn thành' || c.source !== 'bank') return false;
+    if (hasUploadedEvidence('cash_transaction', c.id)) return false;
+    const sd = String(c.source_document || '').trim();
+    if (sd.startsWith('bank-tx:') && bankById.has(sd.slice('bank-tx:'.length).trim())) return false;
+    const linkedBank = cashToBankMap.get(c.id);
+    if (linkedBank && bankById.has(linkedBank)) return false;
+    const expectedDir = c.transaction_type === 'Chi' ? 'out' : 'in';
+    const expectedAmt = toVndInt(c.amount);
+    const refNorm = String(c.reference || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const cashDate = String(c.transaction_date || '').slice(0, 10);
+    const fallbackBankHit = bankRows.find((b) => {
+      if (String(b.transfer_type || '').toLowerCase() !== expectedDir) return false;
+      if (toVndInt(b.amount) !== expectedAmt) return false;
+      if (refNorm.length >= 4) {
+        const pCode = String(b.payment_code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        const rCode = String(b.reference_code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        if (pCode === refNorm || rCode === refNorm || String(b.content || '').toUpperCase().includes(refNorm)) return true;
+      }
+      const bDate = String(b.transaction_date || '').slice(0, 10);
+      if (cashDate && bDate) {
+        const d1 = new Date(`${cashDate}T00:00:00Z`).getTime();
+        const d2 = new Date(`${bDate}T00:00:00Z`).getTime();
+        if (Number.isFinite(d1) && Number.isFinite(d2) && Math.abs(d1 - d2) <= 86_400_000) return true;
+      }
+      return false;
+    });
+    return !fallbackBankHit;
+  });
+  if (cashBankMissingStatement.length > 0 && bankRows.length > 0) {
+    const totalAmt = cashBankMissingStatement.reduce((s, c) => s + toVndInt(c.amount), 0);
+    const sample = cashBankMissingStatement.slice(0, 2).map((c) => `${c.code} (${toVndInt(c.amount).toLocaleString('vi-VN')} đ)`).join(', ');
+    addDetected({
+      ruleKey: 'CASH_BANK_VOUCHER_MISSING_STATEMENT:cash',
+      alertCode: 'CASH_BANK_VOUCHER_MISSING_STATEMENT',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'cash',
+      entityType: 'workflow_summary',
+      entityId: 'cash_bank_no_statement:cash',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${cashBankMissingStatement.length} phiếu thu chi ngân hàng chưa có sao kê (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${sample}${cashBankMissingStatement.length > 2 ? ` và ${cashBankMissingStatement.length - 2} phiếu khác` : ''}`,
+      actionType: 'open_quick_resolve',
+      actionPayload: { route: '/admin/finance/cash/transactions' },
       expectedAmount: totalAmt,
       actualAmount: 0,
       varianceAmount: totalAmt,
@@ -2888,7 +2946,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         await dbConn.prepare(`
           UPDATE contextual_alerts
           SET company_id = ?, shop_id = ?, severity = ?, title = ?, message = ?,
-              action_payload_json = ?, expected_amount = ?, actual_amount = ?, variance_amount = ?,
+              action_type = ?, action_payload_json = ?, expected_amount = ?, actual_amount = ?, variance_amount = ?,
               status = ?, exception_id = ?, updated_at = ?
           WHERE id = ?
         `).run(
@@ -2897,6 +2955,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
           desc.severity,
           desc.title,
           desc.message,
+          desc.actionType,
           JSON.stringify(desc.actionPayload || {}),
           desc.expectedAmount,
           desc.actualAmount,

@@ -307,7 +307,6 @@ export const EInvoiceModule: React.FC = () => {
   const [watchedSyncedBuyer, setWatchedSyncedBuyer] = useState('');
   const [watchedBankBuyer, setWatchedBankBuyer] = useState(DEFAULT_CONSUMER_BUYER_NAME);
   const [inspectingLinkTarget, setInspectingLinkTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
-  const [quickAlertCode, setQuickAlertCode] = useState<string | null>(null);
   const [syncedDraftForm] = Form.useForm();
   const [syncedBusy, setSyncedBusy] = useState(false);
   const [warningSummary, setWarningSummary] = useState<{
@@ -2006,105 +2005,6 @@ export const EInvoiceModule: React.FC = () => {
       {isList && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <ContextualAlertBanner moduleKey="einvoices" />
-          {((warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)) > 0 && (
-            <Alert
-              type="error"
-              showIcon
-              message={(
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <span>
-                    {(warningSummary.intermediaryBuyerIssuedCount || 0) + (warningSummary.intermediaryBuyerDraftCount || 0)} hóa đơn ghi nhầm tên ví thanh toán
-                  </span>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <Button
-                      danger
-                      onClick={() => {
-                        setListSourceFilter('all');
-                        setLegalStatusFilter('intermediary_buyer');
-                        setSelectedUnifiedKeys([]);
-                        setUnifiedPage(1);
-                      }}
-                    >
-                      Lọc hóa đơn sai tên
-                    </Button>
-                    {(warningSummary.intermediaryBuyerDraftCount || 0) > 0 && (
-                      <Button onClick={() => openNormalizeDraftsModal()}>
-                        Chuẩn hóa bản nháp
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-            />
-          )}
-          {warningSummary.revenueSourcesCount === 0 && (
-            <Alert
-              type="error"
-              showIcon
-              message={(
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <span>Chưa có Nguồn thu nào dù đã có hóa đơn điện tử</span>
-                  <Button
-                    type="primary"
-                    icon={<PlusOutlined />}
-                    style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                    onClick={() => setQuickAlertCode('NO_REVENUE_SOURCE_CONFIGURED')}
-                  >
-                    Thêm Nguồn thu
-                  </Button>
-                </div>
-              )}
-            />
-          )}
-          {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0 || (warningSummary.revenueSourcesMissingItemCount || 0) > 0) && (
-            <Alert
-              type="warning"
-              showIcon
-              message={(
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <span>
-                    {warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount > 0
-                      ? `${warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount} hóa đơn dùng tên hàng hóa chung chung`
-                      : `${warningSummary.revenueSourcesMissingItemCount} Nguồn thu chưa khai báo tên hàng hóa`}
-                  </span>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {(warningSummary.draftGenericItemCount > 0 || warningSummary.issuedGenericItemCount > 0) && (
-                      <Button
-                        type="primary"
-                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                        onClick={() => {
-                          setListSourceFilter('all');
-                          setLegalStatusFilter('generic_item');
-                          setSelectedUnifiedKeys([]);
-                          setUnifiedPage(1);
-                        }}
-                      >
-                        Lọc {warningSummary.draftGenericItemCount + warningSummary.issuedGenericItemCount} hóa đơn
-                      </Button>
-                    )}
-                    {warningSummary.draftGenericItemCount > 0 && (
-                      <Button onClick={() => openNormalizeDraftsModal()}>
-                        Sửa bản nháp
-                      </Button>
-                    )}
-                    {(warningSummary.revenueSourcesMissingItemCount || 0) > 0 ? (
-                      <Button
-                        type="primary"
-                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                        onClick={() => setQuickAlertCode('REVENUE_SOURCE_MISSING_ITEM')}
-                      >
-                        Cập nhật Nguồn thu
-                      </Button>
-                    ) : (
-                      <Button onClick={() => navigate('/admin/finance/cash/settings?tab=shops')}>
-                        Nguồn thu và Sản phẩm
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-            />
-          )}
           {listSourceFilter === 'all' && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <Segmented
@@ -3906,13 +3806,6 @@ export const EInvoiceModule: React.FC = () => {
         title={inspectingLinkTarget?.title}
         onClose={() => setInspectingLinkTarget(null)}
         onChanged={() => void loadSyncedData()}
-      />
-
-      <AlertQuickResolveModal
-        open={Boolean(quickAlertCode)}
-        alertCode={quickAlertCode}
-        onClose={() => setQuickAlertCode(null)}
-        onResolved={() => void loadSyncedData()}
       />
     </div>
   );

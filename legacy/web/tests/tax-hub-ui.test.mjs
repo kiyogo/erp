@@ -91,7 +91,7 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.match(cash, /getUnpostedBankPreview/);
   assert.match(cash, /Xuất nhanh file Excel/);
   assert.match(cash, /postBankTransactionsToCash/);
-  assert.match(cash, /getReconciliationAlerts/);
+  assert.match(cash, /ContextualAlertBanner/);
   assert.match(cash, /reconcileExternalTransactions/);
   assert.match(cash, /\/admin\/finance\/cash\/settings/);
 
@@ -103,7 +103,7 @@ test('Features are placed inside existing ERP pages with zero duplicate menus or
   assert.match(cashSettings, /cash-integrations\/external\/transactions/);
   assert.match(cashSettings, /Quy tắc tự động điền Diễn giải/);
   assert.doesNotMatch(cashSettings, /Cảnh báo thiếu sao kê/);
-  assert.match(cash, /Xem danh sách thiếu sao kê/);
+  assert.doesNotMatch(cash, /Có .*phiếu thu chi ngân hàng chưa có sao kê/);
 });
 
 test('Zero legacy kiyomc.com / KMCNAP hardcoded references in legacy/web/src', () => {

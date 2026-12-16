@@ -4,6 +4,8 @@ import { Modal, Tag, Button, Input, Select, Alert, message } from '../custom-ui'
 import { KTable } from './KTable';
 import {
   documentLinksApi,
+  financeCashApi,
+  financeDocumentsApi,
   taxHubApi,
   type DocumentLinkInspectorResponse,
   type DocumentLinkRecord,
@@ -67,6 +69,45 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
   const [manualSourceId, setManualSourceId] = useState('');
   const [manualLinkType, setManualLinkType] = useState<'payment_settlement' | 'marketplace_netting'>('payment_settlement');
   const [manualAmount, setManualAmount] = useState('');
+  const [manualSourceOptions, setManualSourceOptions] = useState<Record<string, Array<{ value: string; label: string }>>>({});
+
+  const loadManualSourceOptions = async (sourceType: 'bank_transaction' | 'cash_transaction' | 'finance_document') => {
+    try {
+      if (sourceType === 'bank_transaction') {
+        const res = await taxHubApi.listBankTransactions({ limit: 80 });
+        const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+        setManualSourceOptions((prev) => ({
+          ...prev,
+          bank_transaction: rows.map((b: any) => ({
+            value: b.id,
+            label: `${b.referenceCode || b.id.slice(0, 8)} - ${String(b.transferType || '').toLowerCase() === 'out' ? 'Chi' : 'Thu'} ${Number(b.amount || 0).toLocaleString('vi-VN')} đ - ${String(b.transactionDate || '').slice(0, 10)}`,
+          })),
+        }));
+      } else if (sourceType === 'cash_transaction') {
+        const res = await financeCashApi.getPage({ page: 1, limit: 80 });
+        const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+        setManualSourceOptions((prev) => ({
+          ...prev,
+          cash_transaction: rows.map((c: any) => ({
+            value: c.id || c.key,
+            label: `${c.code} - ${c.type} ${Number(c.amount || 0).toLocaleString('vi-VN')} đ - ${String(c.date || '').slice(0, 10)} - ${c.recipientOrPayer || ''}`,
+          })),
+        }));
+      } else {
+        const res = await financeDocumentsApi.getAll();
+        const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+        setManualSourceOptions((prev) => ({
+          ...prev,
+          finance_document: rows.slice(0, 80).map((d: any) => ({
+            value: d.key || d.id,
+            label: `${d.code} - ${d.subtype || d.documentType} ${Number(d.amount || 0).toLocaleString('vi-VN')} đ - ${d.partnerName || ''}`,
+          })),
+        }));
+      }
+    } catch {
+      // Ignore option load failures so inspector remains usable
+    }
+  };
 
   const loadInspector = async () => {
     if (!open || !entityType || !entityId) return;
@@ -101,6 +142,7 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
       setUnlinkReason('');
       setManualSourceId('');
       void loadInspector();
+      void loadManualSourceOptions(manualSourceType);
     }
   }, [open, entityType, entityId]);
 
@@ -130,7 +172,7 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
   const handleManualConfirm = async () => {
     const cleanSrcId = manualSourceId.trim();
     if (!cleanSrcId) {
-      message.warning('Vui lòng nhập mã hoặc ID chứng từ nguồn.');
+      message.warning('Vui lòng chọn chứng từ nguồn cần gắn.');
       return;
     }
     const amt = Math.round(Number(manualAmount || 0));
@@ -431,7 +473,11 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
               aria-label="Loại chứng từ nguồn"
               value={manualSourceType}
               style={{ width: 200 }}
-              onChange={(v: any) => setManualSourceType(v)}
+              onChange={(v: any) => {
+                setManualSourceType(v);
+                setManualSourceId('');
+                void loadManualSourceOptions(v);
+              }}
               options={[
                 { value: 'bank_transaction', label: 'Giao dịch ngân hàng' },
                 { value: 'cash_transaction', label: 'Phiếu Thu / Chi' },
@@ -448,11 +494,16 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
                 { value: 'marketplace_netting', label: 'Đối trừ công nợ / phí sàn' },
               ]}
             />
-            <Input
-              placeholder="Nhập ID hoặc mã phiếu / mã GDNH..."
-              value={manualSourceId}
-              onChange={(e) => setManualSourceId(e.target.value)}
-              style={{ flex: 1, minWidth: 200 }}
+            <Select
+              aria-label="Chọn chứng từ nguồn"
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder="Chọn giao dịch hoặc chứng từ cần gắn"
+              value={manualSourceId || undefined}
+              onChange={(v: string) => setManualSourceId(String(v || ''))}
+              style={{ flex: 1, minWidth: 240 }}
+              options={manualSourceOptions[manualSourceType] || []}
             />
             <Input
               placeholder="Số tiền phân bổ (VND)"
