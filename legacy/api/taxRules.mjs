@@ -79,14 +79,69 @@ export function taxFilingDeadline({ taxType, filingMethod, periodEnd }) {
 }
 
 // Luật Thuế TNDN 67/2025/QH15 Điều 10 (kỳ tính thuế từ 2025): doanh thu kỳ liền trước tới 3 tỷ 15%, trên 3 đến 50 tỷ 17%, còn lại 20%.
-// Trước 2025 thuế suất phổ thông 20% theo Luật Thuế TNDN 14/2008/QH12 (đã sửa đổi); ưu đãi theo ngành, địa bàn chưa được tính.
-export function citRate({ taxYear, previousYearRevenue }) {
+// Miễn thuế theo NĐ 141/2026 / NQ 198/2025 được tách riêng khỏi bậc thuế suất và xét thêm kỳ ngắn quy năm, ngoại lệ giao dịch liên kết.
+export function citRate({
+  taxYear,
+  previousYearRevenue,
+  activeMonths = 12,
+  smeExemptionEligible = false,
+  hasRelatedPartyException = false,
+}) {
   if (!Number.isInteger(taxYear)) throw new Error('Năm tính thuế không hợp lệ.');
-  if (taxYear < 2025) return { rate: 0.20, basis: 'Thuế suất phổ thông 20% (Luật Thuế TNDN 14/2008/QH12)' };
+  if (taxYear < 2025) {
+    return {
+      rate: 0.20,
+      effectiveRate: 0.20,
+      annualizedRevenue: Number.isFinite(previousYearRevenue) ? previousYearRevenue : 0,
+      exemptionApplied: false,
+      exemptionBasis: '',
+      basis: 'Thuế suất phổ thông 20% (Luật Thuế TNDN 14/2008/QH12)',
+    };
+  }
   if (!Number.isFinite(previousYearRevenue) || previousYearRevenue < 0) throw new Error('Doanh thu năm trước không hợp lệ.');
-  if (previousYearRevenue <= 3_000_000_000) return { rate: 0.15, basis: 'Doanh thu kỳ trước tới 3 tỷ đồng: 15% (Luật 67/2025/QH15 Điều 10)' };
-  if (previousYearRevenue <= 50_000_000_000) return { rate: 0.17, basis: 'Doanh thu kỳ trước trên 3 tỷ đến 50 tỷ đồng: 17% (Luật 67/2025/QH15 Điều 10)' };
-  return { rate: 0.20, basis: 'Doanh thu kỳ trước trên 50 tỷ đồng: 20% (Luật 67/2025/QH15 Điều 10)' };
+  const months = Number.isFinite(Number(activeMonths)) && Number(activeMonths) > 0 && Number(activeMonths) <= 12
+    ? Number(activeMonths)
+    : 12;
+  const annualizedRevenue = months < 12
+    ? Math.round((previousYearRevenue * 12) / months)
+    : previousYearRevenue;
+
+  let rate = 0.20;
+  let basis = 'Doanh thu kỳ trước trên 50 tỷ đồng: 20% (Luật 67/2025/QH15 Điều 10)';
+  if (annualizedRevenue <= 3_000_000_000) {
+    rate = 0.15;
+    basis = months < 12
+      ? `Doanh thu kỳ trước quy năm (${months} tháng) tới 3 tỷ đồng: 15% (Luật 67/2025/QH15 Điều 10)`
+      : 'Doanh thu kỳ trước tới 3 tỷ đồng: 15% (Luật 67/2025/QH15 Điều 10)';
+  } else if (annualizedRevenue <= 50_000_000_000) {
+    rate = 0.17;
+    basis = 'Doanh thu kỳ trước trên 3 tỷ đến 50 tỷ đồng: 17% (Luật 67/2025/QH15 Điều 10)';
+  }
+
+  let exemptionApplied = false;
+  let exemptionBasis = '';
+  let exemptionBlockedReason = '';
+  if (smeExemptionEligible) {
+    if (hasRelatedPartyException) {
+      exemptionBlockedReason = 'Không áp dụng miễn TNDN do thuộc ngoại lệ có giao dịch liên kết hoặc công ty liên kết theo NĐ 141/2026.';
+    } else if (annualizedRevenue <= 1_000_000_000) {
+      exemptionApplied = true;
+      exemptionBasis = 'Thuộc diện xem xét miễn thuế TNDN (doanh thu quy năm tới 1 tỷ đồng, NĐ 141/2026 Điều 2 và NQ 198/2025/QH15).';
+    } else {
+      exemptionBlockedReason = `Doanh thu quy năm (${annualizedRevenue.toLocaleString('vi-VN')} đồng) vượt ngưỡng 1 tỷ đồng nên không thuộc diện miễn theo NĐ 141/2026.`;
+    }
+  }
+
+  return {
+    rate,
+    effectiveRate: exemptionApplied ? 0 : rate,
+    annualizedRevenue,
+    activeMonths: months,
+    exemptionApplied,
+    exemptionBasis,
+    exemptionBlockedReason,
+    basis,
+  };
 }
 
 // Lợi nhuận kế toán trước thuế từ các bút toán sổ cái: doanh thu (5), thu nhập khác (7) trừ chi phí (6), chi phí khác (8).
@@ -117,74 +172,266 @@ export function vatNonCashThreshold(isoDate) {
   return [...VAT_NON_CASH_THRESHOLDS].reverse().find(item => isoDate >= item.from).amount;
 }
 
+const EXCLUDED_VAT_DOC_STATUSES = new Set([
+  'đã hủy',
+  'hóa đơn nháp',
+  'nháp',
+  'chờ duyệt',
+  'từ chối',
+  'đã thay thế',
+  'cancelled',
+  'canceled',
+  'draft',
+  'voided_draft',
+  'replaced',
+  'pending',
+  'rejected',
+]);
+
+export function parseVatRateCategory(rawRate) {
+  if (rawRate === null || rawRate === undefined || rawRate === '') {
+    return { key: '0', category: 'taxable', rate: 0, label: '0%', valid: true };
+  }
+  const str = String(rawRate).trim().toUpperCase();
+  if (str === 'KCT' || str === '-2' || str === 'KHONG CHIU THUE' || str === 'KHÔNG CHỊU THUẾ') {
+    return { key: 'KCT', category: 'exempt', rate: null, label: 'Không chịu thuế (KCT)', valid: true };
+  }
+  if (str === 'KKKNT' || str === '-1' || str === 'KHONG KE KHAI' || str === 'KHÔNG KÊ KHAI') {
+    return { key: 'KKKNT', category: 'non_declarable', rate: null, label: 'Không kê khai tính nộp (KKKNT)', valid: true };
+  }
+  const num = Number(str.replace(/%$/, '').trim());
+  if (Number.isFinite(num) && num >= 0 && num <= 100) {
+    return { key: String(num), category: 'taxable', rate: num, label: `${num}%`, valid: true };
+  }
+  return { key: `INVALID:${str}`, category: 'invalid', rate: null, label: `Mã thuế không hợp lệ (${str})`, valid: false };
+}
+
 // Ước tính thuế GTGT theo phương pháp khấu trừ. Điều 26 Nghị định 181/2025/NĐ-CP
 // (VBHN 67/2026/VBHN-NĐ-BTC): từng hóa đơn đạt ngưỡng hoặc nhiều lần mua dưới
 // ngưỡng cùng một nhà cung cấp trong ngày có tổng đạt ngưỡng phải kiểm tra chứng từ.
 export function vatSummary(documents, startDate, endDate) {
-  const inPeriod = documents.filter(doc => !['Đã hủy', 'Hóa đơn nháp', 'Nháp'].includes(doc.status) && doc.documentDate >= startDate && doc.documentDate <= endDate);
+  const inPeriod = documents.filter((doc) => {
+    const st = String(doc.status || '').trim().toLowerCase();
+    return !EXCLUDED_VAT_DOC_STATUSES.has(st)
+      && doc.documentDate >= startDate
+      && doc.documentDate <= endDate;
+  });
   const output = inPeriod.filter(doc => doc.subtype === 'Đầu ra');
   const input = inPeriod.filter(doc => doc.subtype === 'Đầu vào' || doc.subtype === 'Hóa đơn đầu vào');
   const byRate = new Map();
+  const outputSpecialCategories = new Map();
+  const invalidVatRateDocs = [];
+
   for (const doc of output) {
-    const rate = Number(doc.vatRate) || 0;
-    const row = byRate.get(rate) || { rate, base: 0, vat: 0 };
-    row.vat += Number(doc.vatAmount) || 0;
-    row.base += (Number(doc.amount) || 0) - (Number(doc.vatAmount) || 0);
-    byRate.set(rate, row);
-  }
-  const groups = new Map();
-  const needsProof = [];
-  let deductibleInputVat = 0;
-  for (const doc of input) {
-    const vat = Number(doc.vatAmount) || 0;
-    const total = Number(doc.amount) || 0;
-    const hasProof = doc.paymentProof === true;
-    const date = doc.documentDate;
-    if (total >= vatNonCashThreshold(date)) {
-      if (hasProof) deductibleInputVat += vat;
-      else if (vat > 0) needsProof.push({ partnerName: doc.partnerName, date, total, vat, invoices: 1 });
+    const parsed = parseVatRateCategory(doc.vatRate);
+    const vat = Math.round(Number(doc.vatAmount) || 0);
+    const base = Math.round((Number(doc.amount) || 0) - vat);
+    if (!parsed.valid) {
+      invalidVatRateDocs.push({
+        id: doc.id || doc.key || '',
+        code: doc.code || '',
+        rawVatRate: doc.vatRate,
+        amount: Number(doc.amount) || 0,
+        vatAmount: vat,
+      });
       continue;
     }
+    if (parsed.category !== 'taxable') {
+      const row = outputSpecialCategories.get(parsed.key) || { code: parsed.key, label: parsed.label, base: 0, vat: 0, count: 0 };
+      row.base += base;
+      row.vat += vat;
+      row.count += 1;
+      outputSpecialCategories.set(parsed.key, row);
+      continue;
+    }
+    const row = byRate.get(parsed.rate) || { rate: parsed.rate, base: 0, vat: 0 };
+    row.vat += vat;
+    row.base += base;
+    byRate.set(parsed.rate, row);
+  }
+
+  // Xây bảng ánh xạ tên NCC -> mã định danh duy nhất trong cùng ngày để chống lách ngưỡng khi thiếu 1 MST
+  const dayNameToTaxIds = new Map();
+  for (const doc of input) {
+    const date = doc.documentDate;
+    const contactId = String(doc.supplierId || doc.partnerContactId || '').trim();
     const taxCode = String(doc.taxCode || '').replace(/\s+/g, '');
     const partnerName = String(doc.partnerName || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    const supplier = taxCode ? `tax:${taxCode}` : partnerName ? `name:${partnerName}` : '';
+    if (!partnerName) continue;
+    const nameDayKey = `${partnerName}|${date}`;
+    const set = dayNameToTaxIds.get(nameDayKey) || new Set();
+    if (contactId) set.add(`id:${contactId}`);
+    else if (taxCode) set.add(`tax:${taxCode}`);
+    dayNameToTaxIds.set(nameDayKey, set);
+  }
+
+  const groups = new Map();
+  const needsProof = [];
+  const deductedVatByDocId = new Map();
+  const heldVatByDocId = new Map();
+  let deductibleInputVat = 0;
+
+  for (const doc of input) {
+    const docId = String(doc.id || doc.key || '').trim();
+    const vat = Math.round(Number(doc.vatAmount) || 0);
+    const total = Math.round(Number(doc.amount) || 0);
+    const hasProof = doc.paymentProof === true;
+    const date = doc.documentDate;
+    const contactId = String(doc.supplierId || doc.partnerContactId || '').trim();
+    const taxCode = String(doc.taxCode || '').replace(/\s+/g, '');
+    const partnerName = String(doc.partnerName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    if (total >= vatNonCashThreshold(date)) {
+      if (hasProof) {
+        deductibleInputVat += vat;
+        if (docId) deductedVatByDocId.set(docId, (deductedVatByDocId.get(docId) || 0) + vat);
+      } else if (vat > 0) {
+        needsProof.push({ partnerName: doc.partnerName, date, total, vat, invoices: 1, reason: 'Đạt ngưỡng thanh toán không dùng tiền mặt' });
+        if (docId) heldVatByDocId.set(docId, (heldVatByDocId.get(docId) || 0) + vat);
+      }
+      continue;
+    }
+
+    let supplier = contactId ? `id:${contactId}` : taxCode ? `tax:${taxCode}` : '';
+    let identityUncertain = false;
+    if (!supplier && partnerName) {
+      const sameDayKnownIds = dayNameToTaxIds.get(`${partnerName}|${date}`);
+      if (sameDayKnownIds && sameDayKnownIds.size === 1) {
+        // Gộp vào đúng nhà cung cấp đã có MST/ID cùng tên trong ngày để không lách ngưỡng 5 triệu
+        supplier = [...sameDayKnownIds][0];
+        identityUncertain = true;
+      } else {
+        supplier = `name:${partnerName}`;
+        identityUncertain = true;
+      }
+    }
+
     if (!supplier) {
-      if (hasProof) deductibleInputVat += vat;
-      else if (vat > 0) needsProof.push({ partnerName: doc.partnerName, date, total, vat, invoices: 1 });
+      if (hasProof) {
+        deductibleInputVat += vat;
+        if (docId) deductedVatByDocId.set(docId, (deductedVatByDocId.get(docId) || 0) + vat);
+      } else if (vat > 0) {
+        needsProof.push({ partnerName: doc.partnerName, date, total, vat, invoices: 1, reason: 'Thiếu thông tin định danh nhà cung cấp' });
+        if (docId) heldVatByDocId.set(docId, (heldVatByDocId.get(docId) || 0) + vat);
+      }
       continue;
     }
     const key = `${supplier}|${date}`;
-    const group = groups.get(key) || { total: 0, vatWithoutProof: 0, date, partnerName: doc.partnerName, invoices: 0 };
+    const group = groups.get(key) || {
+      total: 0,
+      vatWithoutProof: 0,
+      date,
+      partnerName: doc.partnerName,
+      invoices: 0,
+      identityUncertain: false,
+      unprovenDocs: [],
+    };
     group.total += total;
     group.invoices += 1;
-    if (hasProof) deductibleInputVat += vat;
-    else group.vatWithoutProof += vat;
+    if (identityUncertain) group.identityUncertain = true;
+    if (hasProof) {
+      deductibleInputVat += vat;
+      if (docId) deductedVatByDocId.set(docId, (deductedVatByDocId.get(docId) || 0) + vat);
+    } else {
+      group.vatWithoutProof += vat;
+      if (docId && vat > 0) group.unprovenDocs.push({ docId, vat });
+    }
     groups.set(key, group);
   }
-  for (const { date, partnerName, total, vatWithoutProof, invoices } of groups.values()) {
+
+  for (const group of groups.values()) {
+    const { date, partnerName, total, vatWithoutProof, invoices, identityUncertain, unprovenDocs } = group;
     if (vatWithoutProof <= 0) continue;
-    if (total >= vatNonCashThreshold(date)) needsProof.push({ partnerName, date, total, vat: vatWithoutProof, invoices });
-    else deductibleInputVat += vatWithoutProof;
-  }
-  const inputVatNeedingProof = needsProof.reduce((sum, item) => sum + item.vat, 0);
-  // Hàng trả lại, giảm giá có hóa đơn điều chỉnh: trừ thuế đầu ra, hoặc trừ thuế đầu vào được khấu trừ, ở kỳ lập chứng từ điều chỉnh
-  // (kỳ kê khai điều chỉnh chưa đối chiếu được văn bản gốc). Không đối chiếu với việc gốc có đủ chứng từ thanh toán hay không.
-  for (const doc of inPeriod.filter(item => item.adjustment?.onTaxInvoice)) {
-    const vat = Number(doc.vatAmount) || 0;
-    if (doc.adjustment.side === 'sale') {
-      const rate = Number(doc.vatRate) || 0;
-      const row = byRate.get(rate) || { rate, base: 0, vat: 0 };
-      row.vat -= vat;
-      row.base -= (Number(doc.amount) || 0) - vat;
-      byRate.set(rate, row);
+    if (total >= vatNonCashThreshold(date)) {
+      needsProof.push({
+        partnerName,
+        date,
+        total,
+        vat: vatWithoutProof,
+        invoices,
+        identityUncertain,
+        reason: identityUncertain
+          ? 'Nhiều hóa đơn cùng ngày đạt ngưỡng (thiếu MST ở ít nhất 1 hóa đơn, cần xác minh nhà cung cấp)'
+          : 'Nhiều hóa đơn cùng nhà cung cấp trong ngày đạt ngưỡng không tiền mặt',
+      });
+      for (const item of unprovenDocs) {
+        heldVatByDocId.set(item.docId, (heldVatByDocId.get(item.docId) || 0) + item.vat);
+      }
     } else {
-      deductibleInputVat -= vat;
+      deductibleInputVat += vatWithoutProof;
+      for (const item of unprovenDocs) {
+        deductedVatByDocId.set(item.docId, (deductedVatByDocId.get(item.docId) || 0) + item.vat);
+      }
     }
   }
+
+  let inputVatNeedingProof = needsProof.reduce((sum, item) => sum + item.vat, 0);
+  const adjustmentDetails = [];
+
+  // Hàng trả lại, giảm giá có hóa đơn điều chỉnh: đối chiếu phần thuế thực tế đã khấu trừ của hóa đơn gốc (nếu cùng kỳ) để không làm âm thuế đầu vào từ khoản vốn chưa được khấu trừ.
+  for (const doc of inPeriod.filter(item => item.adjustment?.onTaxInvoice)) {
+    const vat = Math.round(Number(doc.vatAmount) || 0);
+    const origId = String(doc.adjustsDocumentId || '').trim();
+    const adjReason = String(doc.adjustment?.reason || doc.terms?.reason || '').trim();
+    const origPeriod = String(doc.adjustment?.originalDate || '').slice(0, 7);
+    const adjPeriod = String(doc.documentDate || '').slice(0, 7);
+    if (doc.adjustment.side === 'sale') {
+      const parsed = parseVatRateCategory(doc.vatRate);
+      if (parsed.valid && parsed.category === 'taxable') {
+        const row = byRate.get(parsed.rate) || { rate: parsed.rate, base: 0, vat: 0 };
+        row.vat -= vat;
+        row.base -= Math.round((Number(doc.amount) || 0) - vat);
+        byRate.set(parsed.rate, row);
+      }
+      adjustmentDetails.push({
+        side: 'sale',
+        code: doc.code || '',
+        vatAmount: vat,
+        originalPeriod: origPeriod || null,
+        adjustmentPeriod: adjPeriod,
+        reason: adjReason,
+      });
+    } else {
+      const origHeld = origId ? (heldVatByDocId.get(origId) || 0) : 0;
+      const origDeducted = origId ? (deductedVatByDocId.get(origId) || 0) : 0;
+      let reducedFromHeld = 0;
+      let reducedFromDeductible = 0;
+      if (origId && (origHeld > 0 || origDeducted > 0)) {
+        // Nếu hóa đơn gốc trong kỳ bị tạm loại chưa khấu trừ, giảm vào phần tạm loại trước
+        reducedFromHeld = Math.min(vat, origHeld);
+        inputVatNeedingProof = Math.max(0, inputVatNeedingProof - reducedFromHeld);
+        const remaining = vat - reducedFromHeld;
+        reducedFromDeductible = Math.min(remaining, origDeducted);
+        deductibleInputVat = Math.max(0, deductibleInputVat - reducedFromDeductible);
+      } else if (deductibleInputVat >= vat) {
+        reducedFromDeductible = vat;
+        deductibleInputVat -= vat;
+      } else {
+        // Không trừ quá số đầu vào đã khấu trừ khi không đối chiếu được hóa đơn gốc đã khấu trừ kỳ trước
+        reducedFromDeductible = Math.min(vat, Math.max(0, deductibleInputVat));
+        deductibleInputVat = Math.max(0, deductibleInputVat - reducedFromDeductible);
+      }
+      adjustmentDetails.push({
+        side: 'purchase',
+        code: doc.code || '',
+        adjustsDocumentId: origId || null,
+        vatAmount: vat,
+        reducedFromDeductible,
+        reducedFromHeld,
+        originalPeriod: origPeriod || null,
+        adjustmentPeriod: adjPeriod,
+        reason: adjReason,
+      });
+    }
+  }
+
   const outputVat = [...byRate.values()].reduce((sum, row) => sum + row.vat, 0);
   const net = outputVat - deductibleInputVat;
   return {
     outputByRate: [...byRate.values()].sort((a, b) => a.rate - b.rate),
+    outputSpecialCategories: [...outputSpecialCategories.values()],
+    invalidVatRateDocs,
+    adjustmentDetails,
     outputVat,
     deductibleInputVat,
     inputVatNeedingProof,

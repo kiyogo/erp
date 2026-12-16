@@ -86,3 +86,53 @@ test('GTGT cộng các hóa đơn dưới ngưỡng cùng mã số thuế, kể 
   assert.equal(summary.needsProof[0].total, 5_000_000);
   assert.equal(summary.needsProof[0].invoices, 2);
 });
+
+test('GTGT tách riêng KCT/KKKNT/mã lỗi, không gộp vào 0% và chặn chứng từ Chờ duyệt / Đã thay thế (Mục 18-19)', () => {
+  const summary = vatSummary([
+    { subtype: 'Đầu ra', partnerName: 'Khách 1', documentDate: '2026-10-05', amount: 1_000_000, vatRate: 'KCT', vatAmount: 0, status: 'Đã phát hành' },
+    { subtype: 'Đầu ra', partnerName: 'Khách 2', documentDate: '2026-10-05', amount: 2_000_000, vatRate: 'KKKNT', vatAmount: 0, status: 'Đã phát hành' },
+    { subtype: 'Đầu ra', partnerName: 'Khách 3', documentDate: '2026-10-05', amount: 3_000_000, vatRate: 0, vatAmount: 0, status: 'Đã phát hành' },
+    { subtype: 'Đầu ra', partnerName: 'Khách 4', documentDate: '2026-10-05', amount: 4_000_000, vatRate: 'XYZ', vatAmount: 0, status: 'Đã phát hành' },
+    { subtype: 'Đầu ra', partnerName: 'Khách 5', documentDate: '2026-10-05', amount: 5_500_000, vatRate: 10, vatAmount: 500_000, status: 'Chờ duyệt' },
+    { subtype: 'Đầu ra', partnerName: 'Khách 6', documentDate: '2026-10-05', amount: 5_500_000, vatRate: 10, vatAmount: 500_000, status: 'Đã thay thế' },
+  ], '2026-10-01', '2026-10-31');
+  assert.equal(summary.outputByRate.length, 1);
+  assert.equal(summary.outputByRate[0].rate, 0);
+  assert.equal(summary.outputByRate[0].base, 3_000_000);
+  assert.deepEqual(summary.outputSpecialCategories.map((c) => c.code).sort(), ['KCT', 'KKKNT']);
+  assert.equal(summary.invalidVatRateDocs.length, 1);
+  assert.equal(summary.outputVat, 0);
+});
+
+test('GTGT gộp hóa đơn cùng tên thiếu 1 MST trong ngày vào cùng NCC và không làm âm đầu vào khi điều chỉnh hóa đơn bị tạm loại (Mục 14, 16)', () => {
+  const s14 = vatSummary([
+    { id: 'i1', subtype: 'Đầu vào', partnerName: 'Công ty X', taxCode: '0101234567', documentDate: '2026-10-08', amount: 3_000_000, vatAmount: 200_000, status: 'Đã phát hành' },
+    { id: 'i2', subtype: 'Đầu vào', partnerName: 'Công ty X', taxCode: '', documentDate: '2026-10-08', amount: 3_000_000, vatAmount: 200_000, status: 'Đã phát hành' },
+  ], '2026-10-01', '2026-10-31');
+  assert.equal(s14.deductibleInputVat, 0);
+  assert.equal(s14.inputVatNeedingProof, 400_000);
+
+  const s16 = vatSummary([
+    { id: 'orig-1', subtype: 'Đầu vào', partnerName: 'NCC B', taxCode: '0109998888', documentDate: '2026-10-08', amount: 6_000_000, vatAmount: 200_000, status: 'Đã phát hành', paymentProof: false },
+    { id: 'adj-1', subtype: 'Giảm giá mua hàng', adjustsDocumentId: 'orig-1', partnerName: 'NCC B', documentDate: '2026-10-10', amount: 6_000_000, vatAmount: 200_000, status: 'Đã phát hành', adjustment: { side: 'purchase', onTaxInvoice: true, originalDate: '2026-10-08' } },
+  ], '2026-10-01', '2026-10-31');
+  assert.equal(s16.deductibleInputVat, 0);
+  assert.equal(s16.amountPayable, 0);
+  assert.equal(s16.inputVatNeedingProof, 0);
+});
+
+test('TNDN tách bậc thuế suất với miễn theo NĐ 141/2026, quy năm kỳ ngắn và xét ngoại lệ liên kết (Mục 20, 22)', () => {
+  const exempt = citRate({ taxYear: 2026, previousYearRevenue: 900_000_000, activeMonths: 12, smeExemptionEligible: true, hasRelatedPartyException: false });
+  assert.equal(exempt.rate, 0.15);
+  assert.equal(exempt.exemptionApplied, true);
+  assert.equal(exempt.effectiveRate, 0);
+
+  const shortPeriod = citRate({ taxYear: 2026, previousYearRevenue: 900_000_000, activeMonths: 6, smeExemptionEligible: true, hasRelatedPartyException: false });
+  assert.equal(shortPeriod.annualizedRevenue, 1_800_000_000);
+  assert.equal(shortPeriod.exemptionApplied, false);
+  assert.equal(shortPeriod.effectiveRate, 0.15);
+
+  const related = citRate({ taxYear: 2026, previousYearRevenue: 900_000_000, activeMonths: 12, smeExemptionEligible: true, hasRelatedPartyException: true });
+  assert.equal(related.exemptionApplied, false);
+  assert.equal(related.effectiveRate, 0.15);
+});

@@ -974,7 +974,8 @@ function allowedAccountingRegimes(profile) {
   }
   if (['state_owned_enterprise', 'public_company'].includes(profile.legalForm)) return ['TT99', ...specialRegime];
   if (['nonprofit_organization', 'public_unit', 'foreign_representative_office'].includes(profile.legalForm)) return specialRegime;
-  if (profile.legalForm === 'branch' || profile.legalForm === 'other') return ['TT99', 'TT133', ...microRegimes, 'TT24', 'TT152', ...specialRegime];
+  if (profile.legalForm === 'branch') return ['TT99', 'TT133', ...microRegimes, ...specialRegime];
+  if (profile.legalForm === 'other') return ['TT99', 'TT133', ...microRegimes, 'TT24', 'TT152', ...specialRegime];
   if (profile.companySize === 'micro') return ['TT99', 'TT133', ...microRegimes, ...specialRegime];
   if (['small', 'medium'].includes(profile.companySize)) return ['TT99', 'TT133', ...specialRegime];
   return ['TT99', ...specialRegime];
@@ -995,18 +996,32 @@ function accountingFiscalYearStartDate(profile, businessDate = new Intl.DateTime
   return businessDate >= startThisYear ? startThisYear : makeDate(year - 1);
 }
 
-async function getCompanyProfile() {
-  const row = await db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile'").get();
+function companyProfileSettingKey(companyId = '') {
+  const cid = String(companyId || '').trim();
+  return cid ? `company_profile:${cid}` : 'company_profile';
+}
+
+async function getCompanyProfile(companyId = '') {
+  const settingKey = companyProfileSettingKey(companyId);
+  const row = await db.prepare('SELECT setting_value FROM system_settings WHERE setting_key = ?').get(settingKey);
   const profile = {
+    companyId: String(companyId || '').trim(),
     companyName: '', fullName: '', shortName: '', companyCode: '', taxCode: '', businessType: '',
     establishedDate: '', registrationDate: '', registrationNo: '', registrationIssuer: '', representative: '', representativeTitle: '',
     address: '', phone: '', fax: '', email: '', website: '', domain: '', timezone: 'Asia/Ho_Chi_Minh', currency: 'VND', bankAccountId: '',
     legalForm: '', legalFormOther: '', companySize: '', industry: '', accountingRegime: '', accountingRegimeOther: '', cooperativeUsesTT133: false, accountingEffectiveDate: '',
+    parentCompanyTaxCode: '', branchAccountingMode: '',
     fiscalYearStartMonth: null, fiscalYearStartDay: null, vatMethod: '', vatMethodOther: '', citMethod: '',
     ...parseJsonObject(row?.setting_value),
   };
   profile.accountingProfileMissing = accountingProfileMissing(profile);
   profile.accountingProfileComplete = profile.accountingProfileMissing.length === 0;
+  profile.vatEstimateSupported = profile.vatMethod === 'deduction';
+  profile.vatEstimateScopeNote = profile.vatMethod === 'deduction'
+    ? 'Hỗ trợ ước tính GTGT phương pháp khấu trừ.'
+    : profile.vatMethod
+      ? 'Hồ sơ dùng phương pháp GTGT trực tiếp; hệ thống hiện mới hỗ trợ tự ước tính cho phương pháp khấu trừ.'
+      : 'Chưa chọn phương pháp tính thuế GTGT trong hồ sơ kế toán.';
   return profile;
 }
 
@@ -2979,9 +2994,9 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       if (!configuredType) throw new HttpError(422, 'Sắc thuế không có trong danh mục chuẩn hoặc hồ sơ nội bộ đang tạm ngưng.');
     }
     record.period = requiredText(record.period, 'Kỳ kê khai', 120);
-    // Lệ phí môn bài được bãi bỏ từ 01/01/2026 (Nghị quyết 198/2025/QH15, xác minh qua bài tổng hợp); hồ sơ kỳ trước vẫn được lưu.
-    const filingYear = Number(String(record.taxYear || record.periodStart || '').slice(0, 4));
-    if (record.taxType === 'Lệ phí Môn bài' && filingYear >= 2026) throw new HttpError(422, 'Lệ phí môn bài không còn thu từ năm 2026.');
+    // Lệ phí môn bài được bãi bỏ từ 01/01/2026 (Nghị quyết 198/2025/QH15); kiểm tra đồng bộ taxYear, periodStart, periodEnd và năm trong nhãn kỳ.
+    const periodLabelYearMatch = /(19\d{2}|20\d{2}|21\d{2})/.exec(record.period);
+    const periodLabelYear = periodLabelYearMatch ? Number(periodLabelYearMatch[1]) : null;
     if (record.filingMethod !== undefined && record.filingMethod !== '') {
       record.filingMethod = oneOf(record.filingMethod, 'Chu kỳ kê khai', ['Tháng', 'Quý', 'Năm', 'Khác']);
     }
@@ -2995,17 +3010,29 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     record.periodStart = hasPeriodStart ? requiredIsoDate(record.periodStart, 'Ngày bắt đầu kỳ') : '';
     record.periodEnd = hasPeriodEnd ? requiredIsoDate(record.periodEnd, 'Ngày kết thúc kỳ') : '';
     if (record.periodStart && record.periodStart > record.periodEnd) throw new HttpError(422, 'Ngày bắt đầu kỳ không được sau ngày kết thúc kỳ.');
+    const startYear = record.periodStart ? Number(record.periodStart.slice(0, 4)) : null;
+    const endYear = record.periodEnd ? Number(record.periodEnd.slice(0, 4)) : null;
+    if (record.taxYear && startYear && endYear && (record.taxYear < startYear || record.taxYear > endYear)) {
+      throw new HttpError(422, 'Năm tính thuế không khớp với khoảng ngày bắt đầu và kết thúc kỳ kê khai.');
+    }
+    const detectedYears = [record.taxYear, startYear, endYear, periodLabelYear].filter((y) => Number.isInteger(y));
+    if (record.taxType === 'Lệ phí Môn bài' && detectedYears.some((y) => y >= 2026)) {
+      throw new HttpError(422, 'Lệ phí môn bài không còn thu từ năm 2026 (áp dụng cho hồ sơ kỳ cũ đến hết 2025).');
+    }
     record.filingDeadline = record.filingDeadline ? requiredIsoDate(record.filingDeadline, 'Hạn nộp hồ sơ') : '';
     record.taxAuthority = optionalText(record.taxAuthority, 'Cơ quan thuế quản lý', 300);
     record.deadline = requiredIsoDate(record.deadline, 'Hạn nộp');
     record.businessUnit = optionalText(record.businessUnit, 'Đơn vị hoặc chi nhánh', 180);
+    record.companyId = optionalText(record.companyId, 'Mã pháp nhân', 120);
     record.assignee = optionalText(record.assignee, 'Người phụ trách', 180);
+    record.assigneeId = optionalText(record.assigneeId, 'Mã người phụ trách', 120);
     record.notes = optionalText(record.notes, 'Ghi chú nội bộ', 1000);
     if (record.amountPayable === '' || record.amountPayable === null || record.amountPayable === undefined) throw new HttpError(422, 'Nhập số tiền thuế phải nộp.');
     record.amountPayable = Number(record.amountPayable);
     if (!Number.isFinite(record.amountPayable) || record.amountPayable < 0 || record.amountPayable > 1_000_000_000_000_000) throw new HttpError(422, 'Số tiền thuế phải nộp không hợp lệ.');
+    if (!Number.isInteger(record.amountPayable)) throw new HttpError(422, 'Số tiền thuế phải nộp (VND) phải là số nguyên đồng.');
     record.amountPaid = 0;
-    record.status = 'Chờ nộp thuế';
+    record.status = record.amountPayable === 0 ? 'Không phát sinh tiền nộp' : 'Chờ nộp thuế';
     record.externalStatus = 'Chưa xác minh với cơ quan thuế';
     record.paymentEvidence = [];
   }
@@ -11146,43 +11173,108 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/tax/estimate') {
     await requireAdmin(request);
     const query = new URL(request.url || '/', 'http://localhost').searchParams;
+    const companyId = String(query.get('companyId') || '').trim();
     const taxType = oneOf(query.get('taxType'), 'Loại thuế', Object.values(TAX_FILING_TYPES));
     const periodStart = requiredIsoDate(query.get('periodStart'), 'Ngày bắt đầu kỳ');
     const periodEnd = requiredIsoDate(query.get('periodEnd'), 'Ngày kết thúc kỳ');
     if (periodStart > periodEnd) throw new HttpError(422, 'Ngày bắt đầu kỳ không được sau ngày kết thúc kỳ.');
     let filing;
     try { filing = taxFilingDeadline({ taxType, filingMethod: query.get('filingMethod') || '', periodEnd }); } catch (error) { throw new HttpError(422, error.message); }
-    const profile = await getCompanyProfile();
-    const result = { taxType, periodStart, periodEnd, deadline: filing.deadline, deadlineBasis: filing.basis, notes: [] };
+    const profile = await getCompanyProfile(companyId);
+    const result = {
+      taxType,
+      companyId,
+      periodStart,
+      periodEnd,
+      deadline: filing.deadline,
+      deadlineBasis: filing.basis,
+      rulesUpdatedAt: '2026-07-01',
+      notes: [],
+      reviewItems: [],
+    };
+    const normalizeInvoiceDedupKey = (series, num) => {
+      const s = String(series || '').trim().toUpperCase().replace(/[\s\-_/]+/g, '');
+      const nRaw = String(num || '').trim().toUpperCase();
+      const nNoZero = /^\d+$/.test(nRaw) ? String(Number(nRaw)) : nRaw.replace(/^0+(?=\d)/, '');
+      if (s && nNoZero) return `sn:${s}#${nNoZero}`;
+      if (nNoZero) return `n:${nNoZero}`;
+      return '';
+    };
     if (taxType === TAX_FILING_TYPES.vat) {
-      if (profile.vatMethod && profile.vatMethod !== 'deduction') throw new HttpError(409, 'Hồ sơ kế toán dùng phương pháp tính thuế GTGT trực tiếp; hệ thống mới tính được phương pháp khấu trừ.');
-      const rows = await db.prepare("SELECT * FROM finance_documents WHERE document_type IN ('invoice', 'purchase') AND document_date >= ? AND document_date <= ?").all(periodStart, periodEnd);
-      const originals = new Map((await db.prepare('SELECT id, subtype FROM finance_documents WHERE id IN (SELECT adjusts_document_id FROM finance_documents WHERE adjusts_document_id IS NOT NULL)').all()).map(row => [row.id, row.subtype]));
+      if (!profile.vatMethod) {
+        throw new HttpError(409, 'Chưa khai báo phương pháp tính thuế GTGT trong Hồ sơ doanh nghiệp. Vui lòng chọn phương pháp trước khi ước tính.');
+      }
+      if (profile.vatMethod !== 'deduction') {
+        throw new HttpError(409, 'Hồ sơ kế toán dùng phương pháp tính thuế GTGT trực tiếp; hệ thống hiện mới ước tính tự động cho phương pháp khấu trừ.');
+      }
+      const docSql = companyId
+        ? "SELECT * FROM finance_documents WHERE document_type IN ('invoice', 'purchase') AND document_date >= ? AND document_date <= ? AND company_id = ?"
+        : "SELECT * FROM finance_documents WHERE document_type IN ('invoice', 'purchase') AND document_date >= ? AND document_date <= ?";
+      const rows = companyId
+        ? await db.prepare(docSql).all(periodStart, periodEnd, companyId)
+        : await db.prepare(docSql).all(periodStart, periodEnd);
+      const originalRows = await db.prepare('SELECT id, subtype, document_date FROM finance_documents WHERE id IN (SELECT adjusts_document_id FROM finance_documents WHERE adjusts_document_id IS NOT NULL)').all();
+      const originals = new Map(originalRows.map(row => [row.id, { subtype: row.subtype, documentDate: row.document_date }]));
       const mappedDocs = rows.map(row => {
         const document = publicFinanceDocument(row);
+        const orig = originals.get(document.adjustsDocumentId);
         // Hàng trả lại, giảm giá chỉ điều chỉnh thuế khi chứng từ gốc là hóa đơn (hóa đơn điều chỉnh).
         const adjustment = isAdjustmentSubtype(document.subtype)
-          ? { side: adjustmentSide(document.subtype), onTaxInvoice: document.documentType === 'invoice' || originals.get(document.adjustsDocumentId) === 'Hóa đơn đầu vào' }
+          ? {
+            side: adjustmentSide(document.subtype),
+            onTaxInvoice: document.documentType === 'invoice' || orig?.subtype === 'Hóa đơn đầu vào',
+            originalDate: orig?.documentDate || '',
+          }
           : undefined;
         return { ...document, adjustment };
       });
-      const existingOutRefs = new Set(
-        mappedDocs
-          .filter(d => d.subtype === 'Đầu ra')
-          .flatMap(d => [String(d.code || '').trim(), String(d.invoiceNumber || '').trim()])
-          .filter(Boolean)
-      );
-      const hubInvoices = await db.prepare(
-        "SELECT reference_code, invoice_series, invoice_number, issued_date, vat_rate, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') AND SUBSTR(issued_date, 1, 10) >= ? AND SUBSTR(issued_date, 1, 10) <= ?"
-      ).all(periodStart, periodEnd).catch(() => []);
+      const inactiveStatuses = new Set(['đã hủy', 'hóa đơn nháp', 'nháp', 'chờ duyệt', 'từ chối', 'đã thay thế', 'cancelled', 'draft', 'voided_draft', 'replaced']);
+      const existingOutRefs = new Set();
+      const registerOutKeys = (ref, series, number) => {
+        const cleanRef = String(ref || '').trim().toUpperCase();
+        if (cleanRef) existingOutRefs.add(`ref:${cleanRef}`);
+        const snKey = normalizeInvoiceDedupKey(series, number);
+        if (snKey) existingOutRefs.add(snKey);
+        const rawCombined = `${String(series || '').trim()}${String(number || '').trim()}`.toUpperCase();
+        if (rawCombined) existingOutRefs.add(`raw:${rawCombined}`);
+      };
+      for (const d of mappedDocs) {
+        if (d.subtype !== 'Đầu ra') continue;
+        if (inactiveStatuses.has(String(d.status || '').trim().toLowerCase())) continue;
+        registerOutKeys(d.code, d.invoiceSeries || d.terms?.invoiceSymbol || '', d.invoiceNumber || d.terms?.invoiceNo || '');
+      }
+      let hubInvoices;
+      try {
+        if (companyId) {
+          hubInvoices = await db.prepare(
+            `SELECT e.reference_code, e.invoice_series, e.invoice_number, e.issued_date, e.vat_rate, e.vat_amount, e.total_amount, e.status
+             FROM tax_hub_einvoices e
+             LEFT JOIN shop_sources s ON s.id = e.shop_id
+             WHERE e.status IN ('issued', 'adjusted')
+               AND SUBSTR(e.issued_date, 1, 10) >= ? AND SUBSTR(e.issued_date, 1, 10) <= ?
+               AND (COALESCE(e.company_id, '') = ? OR COALESCE(s.company_id, '') = ?)`,
+          ).all(periodStart, periodEnd, companyId, companyId);
+        } else {
+          hubInvoices = await db.prepare(
+            "SELECT reference_code, invoice_series, invoice_number, issued_date, vat_rate, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') AND SUBSTR(issued_date, 1, 10) >= ? AND SUBSTR(issued_date, 1, 10) <= ?",
+          ).all(periodStart, periodEnd);
+        }
+      } catch (hubErr) {
+        throw new HttpError(503, `Không đọc được nguồn Hóa đơn điện tử nên chưa thể ước tính thuế GTGT chính xác (${hubErr?.message || 'lỗi dữ liệu'}). Vui lòng thử lại.`);
+      }
       for (const inv of hubInvoices) {
-        const ref = String(inv.reference_code || '').trim();
-        const fullNo = `${String(inv.invoice_series || '').trim()}${String(inv.invoice_number || '').trim()}`;
-        if ((ref && existingOutRefs.has(ref)) || (fullNo && existingOutRefs.has(fullNo))) continue;
+        const ref = String(inv.reference_code || '').trim().toUpperCase();
+        const snKey = normalizeInvoiceDedupKey(inv.invoice_series, inv.invoice_number);
+        const rawCombined = `${String(inv.invoice_series || '').trim()}${String(inv.invoice_number || '').trim()}`.toUpperCase();
+        if ((ref && existingOutRefs.has(`ref:${ref}`)) || (snKey && existingOutRefs.has(snKey)) || (rawCombined && existingOutRefs.has(`raw:${rawCombined}`))) {
+          continue;
+        }
+        registerOutKeys(ref, inv.invoice_series, inv.invoice_number);
         mappedDocs.push({
           documentType: 'invoice',
           subtype: 'Đầu ra',
-          vatRate: Number(inv.vat_rate || 0),
+          code: ref || rawCombined,
+          vatRate: inv.vat_rate,
           vatAmount: Number(inv.vat_amount || 0),
           amount: Number(inv.total_amount || 0),
           documentDate: String(inv.issued_date || '').slice(0, 10),
@@ -11191,31 +11283,142 @@ async function handleRequest(request, response) {
       }
       const summary = vatSummary(mappedDocs, periodStart, periodEnd);
       Object.assign(result, { vat: summary, amountPayable: summary.amountPayable });
-      if (summary.inputVatNeedingProof > 0) result.notes.push(`Có ${summary.needsProof.length} hóa đơn hoặc nhóm hóa đơn đầu vào cần đối chiếu, thuế ${summary.inputVatNeedingProof.toLocaleString('vi-VN')} đồng đang tạm loại khỏi số khấu trừ ước tính. Kiểm tra chứng từ thanh toán không dùng tiền mặt, điều kiện mua trả chậm, trả góp và thông tin nhà cung cấp. Hình thức thanh toán khai trên chứng từ chỉ là thông tin tham chiếu.`);
-      if (summary.carriedForward > 0) result.notes.push(`Thuế đầu vào lớn hơn đầu ra ${summary.carriedForward.toLocaleString('vi-VN')} đồng: không phải nộp, số này được khấu trừ kỳ sau hoặc xét hoàn thuế. Số dư khấu trừ chuyển từ kỳ trước chưa được cộng vào.`);
+      if (summary.inputVatNeedingProof > 0) {
+        const msg = `Có ${summary.needsProof.length} hóa đơn hoặc nhóm đầu vào (thuế ${summary.inputVatNeedingProof.toLocaleString('vi-VN')} đồng) đang tạm loại do chưa đủ chứng từ thanh toán không dùng tiền mặt.`;
+        result.notes.push(msg);
+        result.reviewItems.push({ code: 'INPUT_VAT_NEEDS_PROOF', count: summary.needsProof.length, amount: summary.inputVatNeedingProof, message: msg });
+      }
+      if (summary.invalidVatRateDocs.length > 0) {
+        const msg = `Có ${summary.invalidVatRateDocs.length} hóa đơn đầu ra ghi mã thuế suất không hợp lệ, cần kiểm tra trước khi lập tờ khai.`;
+        result.notes.push(msg);
+        result.reviewItems.push({ code: 'INVALID_VAT_RATE', count: summary.invalidVatRateDocs.length, message: msg });
+      }
+      if (summary.carriedForward > 0) {
+        result.notes.push(`Thuế đầu vào lớn hơn đầu ra ${summary.carriedForward.toLocaleString('vi-VN')} đồng (chưa phải nộp, chuyển khấu trừ kỳ sau).`);
+      }
+      result.notes.push('Lưu ý: Số ước tính chỉ tính phát sinh trong kỳ, chưa cộng số dư thuế GTGT còn được khấu trừ từ kỳ trước chuyển sang.');
     } else if (taxType === TAX_FILING_TYPES.citProvisional || taxType === TAX_FILING_TYPES.citFinalization) {
       const fiscalStart = accountingFiscalYearStartDate(profile, periodEnd) || `${periodEnd.slice(0, 4)}-01-01`;
       const taxYear = Number(fiscalStart.slice(0, 4));
-      const ledger = (await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all()).map(row => parseJsonObject(row.payload_json));
+      const allLedger = (await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all()).map(row => parseJsonObject(row.payload_json));
+      const ledger = companyId
+        ? allLedger.filter((entry) => String(entry.companyId || '').trim() === companyId)
+        : allLedger;
       const previousStart = `${taxYear - 1}${fiscalStart.slice(4)}`;
       const previousEnd = new Date(Date.parse(`${fiscalStart}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
       const requestedRevenue = query.get('previousYearRevenue');
-      const previousRevenue = requestedRevenue !== null && requestedRevenue !== '' ? Number(requestedRevenue) : ledgerProfit(ledger, previousStart, previousEnd).revenue;
+      const requestedMonths = Number(query.get('previousYearActiveMonths') || 12);
+      const previousActiveMonths = Number.isFinite(requestedMonths) && requestedMonths > 0 && requestedMonths <= 12 ? requestedMonths : 12;
+      const priorEntries = ledger.filter((entry) => entry.status === 'Đã ghi sổ cái' && entry.sourceModule !== 'general_ledger_close' && entry.entryDate >= previousStart && entry.entryDate <= previousEnd);
+      const ledgerPrevRevenue = ledgerProfit(ledger, previousStart, previousEnd).revenue;
+      const previousRevenueSource = (requestedRevenue !== null && requestedRevenue !== '')
+        ? 'user_input'
+        : priorEntries.length > 0 ? 'ledger' : 'missing';
+      const previousRevenue = previousRevenueSource === 'user_input' ? Number(requestedRevenue) : ledgerPrevRevenue;
+      const smeExemptionEligible = query.get('smeExemptionEligible') === 'true' || query.get('smeExemptionEligible') === '1';
+      const hasRelatedPartyException = query.get('hasRelatedPartyException') === 'true' || query.get('hasRelatedPartyException') === '1';
       let rate;
-      try { rate = citRate({ taxYear, previousYearRevenue: previousRevenue }); } catch (error) { throw new HttpError(422, error.message); }
+      try {
+        rate = citRate({
+          taxYear,
+          previousYearRevenue: previousRevenue,
+          activeMonths: previousActiveMonths,
+          smeExemptionEligible,
+          hasRelatedPartyException,
+        });
+      } catch (error) {
+        throw new HttpError(422, error.message);
+      }
       const current = ledgerProfit(ledger, fiscalStart, periodEnd);
-      const declared = (await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_tax'").all()).map(row => parseJsonObject(row.payload_json))
-        .filter(item => item.taxType === TAX_FILING_TYPES.citProvisional && item.periodEnd >= fiscalStart && item.periodEnd <= periodEnd && (taxType === TAX_FILING_TYPES.citFinalization || item.periodEnd !== periodEnd));
-      const alreadyDeclared = declared.reduce((sum, item) => sum + (Number(item.amountPayable) || 0), 0);
-      const taxDue = Math.max(0, Math.round(current.profit * rate.rate));
-      result.cit = { fiscalYearStart: fiscalStart, revenue: current.revenue, expense: current.expense, profit: current.profit, previousYearRevenue: previousRevenue, rate: rate.rate, rateBasis: rate.basis, taxDueToDate: taxDue, alreadyDeclared };
-      result.amountPayable = Math.max(0, taxDue - alreadyDeclared);
-      result.notes.push('Lợi nhuận lấy từ sổ cái chưa điều chỉnh chi phí không được trừ, thu nhập miễn thuế, lỗ chuyển và ưu đãi thuế; kiểm tra lại trước khi nộp.');
-      if (requestedRevenue === null && previousRevenue === 0) result.notes.push('Sổ cái không có doanh thu năm trước nên thuế suất tính theo mức doanh thu tới 3 tỷ đồng; nhập doanh thu năm trước thực tế nếu khác.');
+      const nonDeductibleExpenses = Math.max(0, Math.round(Number(query.get('nonDeductibleExpenses') || 0) || 0));
+      const exemptIncome = Math.max(0, Math.round(Number(query.get('exemptIncome') || 0) || 0));
+      const lossCarryForward = Math.max(0, Math.round(Number(query.get('lossCarryForward') || 0) || 0));
+      const taxIncentive = Math.max(0, Math.round(Number(query.get('taxIncentive') || 0) || 0));
+      const taxableIncome = Math.max(0, current.profit + nonDeductibleExpenses - exemptIncome - lossCarryForward);
+      const rawTaxDue = Math.max(0, Math.round(taxableIncome * rate.effectiveRate) - taxIncentive);
+
+      const allTaxFilings = (await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_tax'").all()).map(row => parseJsonObject(row.payload_json));
+      const activeProvisional = allTaxFilings.filter((item) => {
+        if (companyId && String(item.companyId || '').trim() !== companyId) return false;
+        const st = String(item.status || '').trim().toLowerCase();
+        if (['đã hủy', 'đã thay thế', 'cancelled', 'replaced', 'nháp'].includes(st)) return false;
+        return item.taxType === TAX_FILING_TYPES.citProvisional
+          && item.periodEnd >= fiscalStart
+          && item.periodEnd <= periodEnd
+          && (taxType === TAX_FILING_TYPES.citFinalization || item.periodEnd !== periodEnd);
+      });
+      // Loại trùng nhiều hồ sơ tạm tính cùng quý (giữ bản mới nhất theo kỳ)
+      const latestByQuarter = new Map();
+      for (const item of activeProvisional) {
+        const qKey = `${item.periodStart || ''}|${item.periodEnd || ''}`;
+        const prev = latestByQuarter.get(qKey);
+        const itemTs = String(item.updatedAt || item.createdAt || '');
+        const prevTs = String(prev?.updatedAt || prev?.createdAt || '');
+        if (!prev || itemTs >= prevTs) latestByQuarter.set(qKey, item);
+      }
+      const declared = [...latestByQuarter.values()];
+      const alreadyDeclared = declared.reduce((sum, item) => sum + Math.round(Number(item.amountPayable) || 0), 0);
+      const provisionalPaid = declared.reduce((sum, item) => sum + Math.round(Number(item.amountPaid) || 0), 0);
+      const unpaidDeclared = Math.max(0, alreadyDeclared - provisionalPaid);
+      const netAgainstPaid = rawTaxDue - provisionalPaid;
+      const overpaidAmount = netAgainstPaid < 0 ? Math.abs(netAgainstPaid) : 0;
+
+      result.cit = {
+        fiscalYearStart: fiscalStart,
+        revenue: current.revenue,
+        expense: current.expense,
+        profit: current.profit,
+        nonDeductibleExpenses,
+        exemptIncome,
+        lossCarryForward,
+        taxIncentive,
+        taxableIncome,
+        previousYearRevenue: previousRevenue,
+        previousRevenueSource,
+        annualizedPreviousRevenue: rate.annualizedRevenue,
+        previousActiveMonths,
+        rate: rate.rate,
+        effectiveRate: rate.effectiveRate,
+        exemptionApplied: rate.exemptionApplied,
+        exemptionBasis: rate.exemptionBasis,
+        exemptionBlockedReason: rate.exemptionBlockedReason,
+        rateBasis: rate.basis,
+        taxDueToDate: rawTaxDue,
+        alreadyDeclared,
+        provisionalPaid,
+        unpaidDeclared,
+        overpaidAmount,
+      };
+      result.amountPayable = taxType === TAX_FILING_TYPES.citFinalization
+        ? Math.max(0, rawTaxDue - provisionalPaid)
+        : Math.max(0, rawTaxDue - alreadyDeclared);
+      if (nonDeductibleExpenses === 0 && lossCarryForward === 0 && exemptIncome === 0) {
+        result.notes.push('Số ước tính đang tính trực tiếp từ lợi nhuận sổ cái; hãy nhập thêm chi phí không được trừ, lỗ kết chuyển hoặc ưu đãi (nếu có) trước khi chốt quyết toán.');
+      }
+      if (previousRevenueSource === 'missing') {
+        const msg = 'Chưa có dữ liệu doanh thu năm trước trong sổ cái; hãy nhập doanh thu năm trước thực tế để xác định đúng bậc thuế suất (15% / 17% / 20%).';
+        result.notes.push(msg);
+        result.reviewItems.push({ code: 'MISSING_PREV_REVENUE', message: msg });
+      }
+      if (rate.exemptionApplied && rate.exemptionBasis) {
+        result.notes.push(rate.exemptionBasis);
+      } else if (rate.exemptionBlockedReason) {
+        result.notes.push(rate.exemptionBlockedReason);
+      }
+      if (overpaidAmount > 0) {
+        result.notes.push(`Số đã thực nộp tạm tính lớn hơn số phải nộp ${overpaidAmount.toLocaleString('vi-VN')} đồng; cần đối chiếu giấy nộp tiền trước khi bù trừ kỳ sau (không tự coi là số được hoàn).`);
+      }
       if (taxType === TAX_FILING_TYPES.citFinalization) {
-        const provisional = declared.reduce((sum, item) => sum + (Number(item.amountPayable) || 0), 0);
-        result.cit.provisionalPaid = provisional;
-        if (taxDue > 0 && provisional < taxDue * 0.8) result.notes.push(`Tổng tạm nộp ${provisional.toLocaleString('vi-VN')} đồng thấp hơn 80% số quyết toán: phần thiếu bị tính tiền chậm nộp kể từ ngày sau hạn tạm nộp quý 4 (Nghị định 252/2026 Điều 24 khoản 3).`);
+        if (unpaidDeclared > 0) {
+          const msg = `Có ${unpaidDeclared.toLocaleString('vi-VN')} đồng thuế TNDN đã kê khai tạm tính nhưng chưa ghi nhận thanh toán thực tế.`;
+          result.notes.push(msg);
+          result.reviewItems.push({ code: 'UNPAID_PROVISIONAL_CIT', amount: unpaidDeclared, message: msg });
+        }
+        if (rawTaxDue > 0 && provisionalPaid < rawTaxDue * 0.8) {
+          const msg = `Số đã thực nộp tạm tính (${provisionalPaid.toLocaleString('vi-VN')} đồng) thấp hơn 80% số thuế quyết toán (${rawTaxDue.toLocaleString('vi-VN')} đồng): phần thiếu có thể bị tính tiền chậm nộp theo Nghị định 252/2026.`;
+          result.notes.push(msg);
+          result.reviewItems.push({ code: 'CIT_UNDER_80_PERCENT', paid: provisionalPaid, due: rawTaxDue, message: msg });
+        }
       }
     }
     sendJson(response, 200, { data: result });
@@ -21232,10 +21435,15 @@ async function handleRequest(request, response) {
         supplier = await findCrmContactByRole(supplierId, 'supplier');
         if (!supplier || String(supplier.status || '').toLocaleLowerCase().includes('tạm')) throw new HttpError(422, 'Nhà cung cấp không tồn tại hoặc đang tạm dừng.');
       }
+      const manualTaxCode = String(input.taxCode || '').trim();
+      const linkedCrmTaxCode = String((supplier?.tax_code || customer?.tax_code || '')).trim();
+      if (!original && manualTaxCode && linkedCrmTaxCode && manualTaxCode.replace(/\s+/g, '') !== linkedCrmTaxCode.replace(/\s+/g, '') && !String(terms.taxCodeMismatchReason || '').trim()) {
+        throw new HttpError(422, `Mã số thuế nhập tay (${manualTaxCode}) khác với MST của đối tác đã chọn (${linkedCrmTaxCode}). Vui lòng kiểm tra lại hoặc ghi rõ lý do chênh lệch.`);
+      }
       document = validateFinanceDocument({
         ...input,
         partnerName: original ? original.partnerName : customer ? customer.name : supplier ? supplier.name : input.partnerName,
-        taxCode: original ? original.taxCode : supplier && !String(input.taxCode || '').trim() ? supplier.tax_code : input.taxCode,
+        taxCode: original ? original.taxCode : supplier && !manualTaxCode ? supplier.tax_code : customer && !manualTaxCode ? customer.tax_code : input.taxCode,
       });
       // Dòng hàng (documentLineRules.mjs): mặt hàng chọn từ danh mục kho thì lấy mã, tên, đơn vị tính từ danh mục; tổng thành tiền phải bằng tiền hàng chưa thuế.
       // Chứng từ trả lại hàng: dòng hàng trỏ về dòng của chứng từ gốc, chỉ nhập số lượng trả (không vượt số còn trả được); giảm giá chỉ ghi theo giá trị.
@@ -22972,15 +23180,19 @@ async function handleRequest(request, response) {
 
   if (resource === '/system/company-profile' && ['GET', 'PUT'].includes(request.method)) {
     const actor = await requireAdmin(request);
-    if (request.method === 'GET') { sendJson(response, 200, { profile: await getCompanyProfile() }); return; }
+    const reqUrl = new URL(request.url || '/', 'http://localhost');
+    const queryCompanyId = String(reqUrl.searchParams.get('companyId') || '').trim();
+    if (request.method === 'GET') { sendJson(response, 200, { profile: await getCompanyProfile(queryCompanyId) }); return; }
     const payload = await readJson(request);
+    const targetCompanyId = String(payload.companyId || queryCompanyId || '').trim();
+    const settingKey = companyProfileSettingKey(targetCompanyId);
     let profile;
     await db.transaction(async () => {
-      if (db.pool) await db.prepare("SELECT pg_advisory_xact_lock(hashtext('company-profile'))").get();
-      const current = await getCompanyProfile();
+      if (db.pool) await db.prepare('SELECT pg_advisory_xact_lock(hashtext(?))').get(settingKey);
+      const current = await getCompanyProfile(targetCompanyId);
       if ((current.updatedAt && payload.updatedAt !== current.updatedAt) || (current.revision && payload.revision !== current.revision)) throw new HttpError(409, 'Thông tin công ty đã được thay đổi. Vui lòng tải lại trước khi lưu.');
-      profile = {};
-      for (const field of ['companyName', 'fullName', 'shortName', 'companyCode', 'taxCode', 'businessType', 'registrationNo', 'registrationIssuer', 'representative', 'representativeTitle', 'address', 'phone', 'fax', 'email', 'website', 'domain', 'bankAccountId', 'legalFormOther', 'industry', 'accountingRegimeOther', 'vatMethodOther']) profile[field] = optionalText(payload[field], 'Thông tin công ty', field === 'address' ? 1000 : 300);
+      profile = { companyId: targetCompanyId };
+      for (const field of ['companyName', 'fullName', 'shortName', 'companyCode', 'taxCode', 'businessType', 'registrationNo', 'registrationIssuer', 'representative', 'representativeTitle', 'address', 'phone', 'fax', 'email', 'website', 'domain', 'bankAccountId', 'legalFormOther', 'industry', 'accountingRegimeOther', 'vatMethodOther', 'parentCompanyTaxCode', 'branchAccountingMode']) profile[field] = optionalText(payload[field], 'Thông tin công ty', field === 'address' ? 1000 : 300);
       for (const [field, allowed] of [
         ['legalForm', ['private_enterprise', 'llc_single', 'llc_multiple', 'joint_stock', 'partnership', 'household_business', 'cooperative', 'branch', 'state_owned_enterprise', 'public_company', 'foreign_invested', 'nonprofit_organization', 'public_unit', 'foreign_representative_office', 'other']],
         ['companySize', ['micro', 'small', 'medium', 'large', 'not_applicable']],
@@ -23039,7 +23251,10 @@ async function handleRequest(request, response) {
       const changedAccountingFields = accountingFields.filter(field => JSON.stringify(profile[field] ?? null) !== JSON.stringify(current[field] ?? null));
       const currentAccountingBasisConfigured = Boolean(current.legalForm && current.companySize && current.industry && current.accountingRegime && current.fiscalYearStartMonth && current.fiscalYearStartDay);
       if (changedAccountingFields.length && currentAccountingBasisConfigured) {
-        const existingLedgerEntries = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+        const rawLedgerRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+        const existingLedgerEntries = targetCompanyId
+          ? rawLedgerRows.filter((row) => String(parseJsonObject(row.payload_json).companyId || '').trim() === targetCompanyId)
+          : rawLedgerRows;
         if (existingLedgerEntries.length) {
           const regimeOnlyChange = changedAccountingFields.every(field => ['accountingRegime', 'accountingRegimeOther', 'cooperativeUsesTT133', 'accountingEffectiveDate'].includes(field));
           const fiscalYearStart = accountingFiscalYearStartDate(current);
@@ -23052,8 +23267,8 @@ async function handleRequest(request, response) {
       }
       if (profile.bankAccountId && !await db.prepare("SELECT id FROM finance_bank_accounts WHERE id = ? AND status = 'Đang hoạt động'").get(profile.bankAccountId)) throw new HttpError(422, 'Tài khoản ngân hàng không tồn tại hoặc đã ngừng hoạt động.');
       profile.updatedAt = now(); profile.updatedBy = actor.name; profile.revision = Number(current.revision || 0) + 1;
-      await db.prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES ('company_profile', ?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at").run(JSON.stringify(profile), profile.updatedAt);
-      await recordAuditEvent(actor.id, 'update', 'company_profile', 'company_profile');
+      await db.prepare('INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at').run(settingKey, JSON.stringify(profile), profile.updatedAt);
+      await recordAuditEvent(actor.id, 'update', 'company_profile', settingKey);
     });
     profile.accountingProfileMissing = accountingProfileMissing(profile);
     profile.accountingProfileComplete = profile.accountingProfileMissing.length === 0;
