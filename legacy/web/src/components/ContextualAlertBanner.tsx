@@ -101,54 +101,54 @@ export function formatGroupedAlertDisplay(group: GroupedContextualAlert): { titl
   const code = group.alertCode;
   if (code === 'BANK_INFLOW_UNCLASSIFIED') {
     return {
-      title: `${group.count} khoản tiền vào ngân hàng (tổng ${totalVnd} đ) chưa ghi vào sổ thu`,
-      message: `Tài khoản ngân hàng đã nhận ${group.count} khoản chuyển khoản nhưng chưa tạo phiếu thu trong sổ. Bấm nút bên phải để xem danh sách và ghi vào sổ thu.`,
+      title: `${group.count} khoản tiền vào ngân hàng chưa ghi sổ thu (${totalVnd} đ)`,
+      message: '',
     };
   }
   if (code === 'CONTRACT_EXPIRING_SOON') {
     const sampleContracts = group.items
       .slice(0, 2)
-      .map((it) => it.title.replace(/^Hợp đồng với\s+/i, '').replace(/^Hợp đồng\s+/i, ''))
+      .map((it) => it.title.replace(/^Hợp đồng\s+(?:với\s+)?/i, ''))
       .join('; ');
     return {
-      title: `${group.count} hợp đồng sắp hết hạn trong 30 ngày tới`,
-      message: `Gồm: ${sampleContracts}${group.count > 2 ? ` và ${group.count - 2} hợp đồng khác` : ''}. Bấm để xem chi tiết, gia hạn thêm thời gian hoặc đánh dấu đã thanh lý.`,
+      title: `${group.count} hợp đồng sắp hết hạn trong 30 ngày`,
+      message: `${sampleContracts}${group.count > 2 ? ` và ${group.count - 2} hợp đồng khác` : ''}`,
     };
   }
   if (code === 'EINVOICE_UNDETERMINED_PAYMENT') {
     return {
-      title: `${group.count} hóa đơn đã xuất (tổng ${totalVnd} đ) chưa thấy tiền vào`,
-      message: `Đã xuất ${group.count} hóa đơn cho khách nhưng hệ thống chưa thấy khoản chuyển khoản hay phiếu thu tiền nào khớp. Bấm để xem và ghi nhận đã thu tiền.`,
+      title: `${group.count} hóa đơn đã xuất chưa thấy tiền vào (${totalVnd} đ)`,
+      message: '',
     };
   }
   if (code === 'AR_PARTIAL_OPEN') {
     return {
-      title: `${group.count} đơn hàng mới thanh toán một phần (còn thiếu ${totalVnd} đ)`,
-      message: 'Khách hàng hoặc công ty mới thanh toán một phần giá trị đơn. Bấm để xem danh sách và ghi nhận số tiền còn lại.',
+      title: `${group.count} đơn hàng mới thanh toán một phần (còn ${totalVnd} đ)`,
+      message: '',
     };
   }
   if (code === 'DEBT_OVERDUE') {
     return {
-      title: `${group.count} khoản công nợ đã quá hạn thanh toán (tổng ${totalVnd} đ)`,
-      message: 'Các chứng từ mua bán này đã qua ngày hẹn thanh toán. Bấm để xem chi tiết và ghi nhận thu chi.',
+      title: `${group.count} khoản công nợ quá hạn (${totalVnd} đ)`,
+      message: '',
     };
   }
   if (code === 'PURCHASE_PURPOSE_MISSING') {
     return {
-      title: `${group.count} khoản chi mua thiết bị / linh kiện (tổng ${totalVnd} đ) chưa chọn mục đích dùng`,
-      message: 'Chưa rõ các khoản mua này dùng làm tài sản công ty, nhập kho bán lại hay tính chi phí vận hành. Bấm để phân loại.',
+      title: `${group.count} khoản chi thiết bị chưa chọn mục đích (${totalVnd} đ)`,
+      message: '',
     };
   }
   if (code === 'EINVOICE_GENERIC_ITEM_NAME') {
     return {
-      title: `${group.count} bản nháp hóa đơn đang dùng tên hàng hóa chung chung`,
-      message: 'Cần sửa thành tên sản phẩm hoặc dịch vụ thực tế đã bán trước khi xuất hóa đơn chính thức.',
+      title: `${group.count} bản nháp hóa đơn dùng tên hàng chung chung`,
+      message: '',
     };
   }
   if (code === 'PLATFORM_NET_MISMATCH') {
     return {
-      title: `${group.count} đơn sàn bị lệch tiền thực nhận (tổng lệch ${totalVnd} đ)`,
-      message: 'Số tiền nhận về ngân hàng khác với số tiền dự kiến sau khi trừ phí sàn. Bấm để đối chiếu.',
+      title: `${group.count} đơn sàn lệch tiền thực nhận (${totalVnd} đ)`,
+      message: '',
     };
   }
   return {
@@ -419,7 +419,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)', textDecoration: 'none' }}>
-                {title || `Việc cần kiểm tra và xử lý (${totalOpenGroups} nhóm)`}
+                {title || `Cần xử lý (${totalOpenGroups})`}
               </span>
               {redGroupCount > 0 && <Tag color="error">Nghiêm trọng: {redGroupCount}</Tag>}
               {amberGroupCount > 0 && <Tag color="warning">Cảnh báo: {amberGroupCount}</Tag>}
@@ -486,9 +486,11 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                         {disp.title}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12.5, color: palette.descColor, paddingLeft: 21, lineHeight: 1.45, textDecoration: 'none' }}>
-                      {disp.message}
-                    </div>
+                    {disp.message && (
+                      <div style={{ fontSize: 12.5, color: palette.descColor, paddingLeft: 21, lineHeight: 1.4, textDecoration: 'none' }}>
+                        {disp.message}
+                      </div>
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
@@ -531,7 +533,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
 
       <Modal
         open={centerOpen}
-        title="Danh sách việc cần kiểm tra và xử lý toàn hệ thống"
+        title="Việc cần xử lý"
         width={1140}
         autoCloseAfterSubmit={false}
         onCancel={() => setCenterOpen(false)}

@@ -1969,9 +1969,47 @@ textarea.ant-input {
 
 .ant-modal .ant-modal-body {
   min-height: 0;
+  min-width: 0 !important;
   max-width: none !important;
   margin-right: calc(var(--modal-pad-x, 22px) * -1) !important;
   padding-right: var(--modal-pad-x, 22px) !important;
+  box-sizing: border-box !important;
+}
+
+/* Prevent flex children and tables inside Modal/Drawer from expanding past modal width and clipping right-edge controls */
+.ant-modal .ant-modal-body > *,
+.ant-drawer .ant-drawer-body > * {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.ant-modal .transparent-table-card,
+.ant-modal .kiyovn-data-table-shell,
+.ant-modal .ant-table-wrapper,
+.ant-modal .ant-spin-nested-loading,
+.ant-modal .ant-spin-container,
+.ant-modal .ant-table,
+.ant-modal .ant-table-container,
+.ant-drawer .transparent-table-card,
+.ant-drawer .kiyovn-data-table-shell,
+.ant-drawer .ant-table-wrapper,
+.ant-drawer .ant-spin-nested-loading,
+.ant-drawer .ant-spin-container,
+.ant-drawer .ant-table,
+.ant-drawer .ant-table-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.ant-modal .ant-table-content,
+.ant-drawer .ant-table-content {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  overflow-x: auto !important;
 }
 
 .ant-modal .ant-modal-body > form,

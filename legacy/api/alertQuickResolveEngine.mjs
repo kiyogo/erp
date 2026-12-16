@@ -360,15 +360,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         affectedItems.push({
           id: `tax_hub_einvoice:${e.id}`,
           code: invCode,
-          docLines: [`Hóa đơn: ${invCode}`],
+          docLines: [invCode],
           date: String(e.issued_date || e.created_at || '').slice(0, 10),
           party: buyerName,
-          summary: `${itemName}${e.app_code ? ` (từ kênh ${e.app_code})` : ''}`,
-          issueText: 'Hóa đơn này chưa chọn Nguồn thu nên chưa thống kê được doanh thu theo kênh bán.',
-          fixPreview: shops[0]?.name ? `Bấm Xử lý để gắn vào Nguồn thu (ví dụ: ${shops[0].name}).` : 'Bấm Xử lý để chọn Nguồn thu.',
+          summary: `${itemName}${e.app_code ? ` (${e.app_code})` : ''}`,
+          issueText: '',
+          fixPreview: '',
           amount: amt,
           status: e.status === 'draft' ? 'Bản nháp' : 'Đã xuất',
-          evidenceSummary: [e.invoice_number ? `Hóa đơn số ${e.invoice_number}` : '', e.bank_tx_id ? 'Đã khớp sao kê ngân hàng' : ''].filter(Boolean).join(', '),
+          evidenceSummary: e.bank_tx_id ? 'Có sao kê' : '',
           entityType: 'tax_hub_einvoice',
           entityId: e.id,
           label: `${invCode} - ${amt.toLocaleString('vi-VN')} đ - ${buyerName} - ${itemName}`,
@@ -394,15 +394,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         affectedItems.push({
           id: `bank_transaction:${b.id}`,
           code: refCode,
-          docLines: [`Sao kê ngân hàng: ${refCode}`],
+          docLines: [refCode],
           date: String(b.transaction_date || '').slice(0, 10),
-          party: normalizeText(b.counterparty_name || 'Khách chuyển khoản'),
-          summary: normalizeText(b.content || 'Khoản tiền chuyển vào ngân hàng'),
-          issueText: 'Khoản tiền vào này chưa gắn Nguồn thu nên hệ thống chưa biết thu từ kênh/dịch vụ nào.',
-          fixPreview: shops[0]?.name ? `Bấm Xử lý để chọn Nguồn thu (ví dụ: ${shops[0].name}).` : 'Bấm Xử lý để chọn Nguồn thu phù hợp.',
+          party: normalizeText(b.counterparty_name || ''),
+          summary: normalizeText(b.content || 'Tiền vào ngân hàng'),
+          issueText: '',
+          fixPreview: '',
           amount: amt,
           status: '',
-          evidenceSummary: 'Đã đồng bộ từ sao kê ngân hàng',
+          evidenceSummary: 'Sao kê NH',
           entityType: 'bank_transaction',
           entityId: b.id,
           label: `${refCode} - ${amt.toLocaleString('vi-VN')} đ - ${String(b.content || '').slice(0, 60)}`,
@@ -425,15 +425,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
           code: cashCode,
-          docLines: [`Phiếu ${String(c.transaction_type || 'thu chi').toLowerCase()}: ${cashCode}`],
+          docLines: [cashCode],
           date: String(c.transaction_date || '').slice(0, 10),
-          party: normalizeText(c.counterparty || 'Chưa ghi tên'),
+          party: normalizeText(c.counterparty || ''),
           summary: normalizeText(c.note || c.category || 'Phiếu thu chi'),
-          issueText: 'Phiếu này chưa gắn Nguồn thu nên chưa tính vào lãi lỗ theo từng kênh bán.',
-          fixPreview: shops[0]?.name ? `Bấm Xử lý để gắn Nguồn thu (ví dụ: ${shops[0].name}).` : 'Bấm Xử lý để chọn Nguồn thu.',
+          issueText: '',
+          fixPreview: '',
           amount: amt,
           status: '',
-          evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Đã khớp sao kê ngân hàng' : '',
+          evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê' : '',
           entityType: 'cash_transaction',
           entityId: c.id,
           label: `${cashCode} - ${amt.toLocaleString('vi-VN')} đ - ${c.counterparty || ''}`,
@@ -464,19 +464,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       alert: baseAlert,
       dialogKind: 'assign_shop_source',
       dialogTitle: targetKind === 'einvoices'
-        ? `Chọn Nguồn thu cho ${totalAffectedCount} hóa đơn`
+        ? `Chọn Nguồn thu cho hóa đơn (${totalAffectedCount})`
         : targetKind === 'bank'
-          ? `Chọn Nguồn thu cho ${totalAffectedCount} khoản tiền vào ngân hàng`
-          : `Chọn Nguồn thu cho ${totalAffectedCount} phiếu thu chi`,
+          ? `Chọn Nguồn thu cho sao kê ngân hàng (${totalAffectedCount})`
+          : `Chọn Nguồn thu cho phiếu thu chi (${totalAffectedCount})`,
       submitLabel: 'Gắn Nguồn thu',
-      problemSummary: targetKind === 'einvoices'
-        ? 'Các hóa đơn dưới đây chưa chọn Nguồn thu (kênh bán) nên chưa thống kê được doanh thu theo từng nguồn.'
-        : targetKind === 'bank'
-          ? 'Các khoản tiền chuyển vào ngân hàng dưới đây chưa chọn Nguồn thu nên hệ thống chưa biết thu từ kênh bán hay dịch vụ nào.'
-          : 'Các phiếu thu chi dưới đây chưa chọn Nguồn thu nên chưa tính được lãi lỗ theo từng kênh bán.',
-      howToResolve: 'Tích chọn các dòng thuộc cùng một Nguồn thu rồi bấm "Gắn Nguồn thu" ở góc dưới, hoặc bấm "Xử lý" ở từng dòng.',
-      actionHint: 'Chọn Nguồn thu tương ứng bên dưới rồi bấm Lưu. Hệ thống sẽ tự động gắn Nguồn thu này cho toàn bộ các dòng bạn đã chọn.',
-      hint: 'Chọn Nguồn thu để hệ thống phân loại đúng doanh thu và mặt hàng.',
+      problemSummary: 'Chọn các mục cần gắn Nguồn thu rồi bấm Xử lý.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/finance/cash/settings?tab=shops',
       affectedItems,
       totalAffectedCount,
@@ -545,19 +541,17 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
           code: cashCode,
-          docLines: [`Phiếu thu: ${cashCode}`],
+          docLines: [cashCode],
           date: String(c.transaction_date || today).slice(0, 10),
           party: rawParty,
-          summary: normalizeText(c.note || c.category || 'Khoản thu tiền bán hàng'),
-          issueText: inter.isIntermediary
-            ? `Phiếu thu đang ghi nhầm tên ví thanh toán "${rawParty}" và chưa có hóa đơn hay đơn bán hàng.`
-            : 'Đã ghi nhận tiền vào sổ thu nhưng chưa có hóa đơn bán ra hay đơn bán hàng đi kèm.',
-          fixPreview: `Bấm Xử lý để tạo đơn bán hàng đối chiếu (khách hàng: "${safeParty}").`,
+          summary: normalizeText(c.note || c.category || 'Khoản thu'),
+          issueText: inter.isIntermediary ? `Ghi nhầm ví "${rawParty}"` : '',
+          fixPreview: '',
           amount: amt,
           status: '',
-          warningTag: inter.isIntermediary ? `Sai tên khách - ${inter.matchedProvider}` : 'Chưa có đơn bán hàng',
+          warningTag: inter.isIntermediary ? `Ghi nhầm ${inter.matchedProvider}` : '',
           severity: inter.isIntermediary ? 'error' : 'warning',
-          evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Đã có sao kê ngân hàng' : '',
+          evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê' : '',
           entityType: 'cash_transaction',
           entityId: c.id,
           label: `${cashCode} - ${amt.toLocaleString('vi-VN')} đ - ${formatDateVn(c.transaction_date)} - ${rawParty}`,
@@ -700,12 +694,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'create_sales_order',
-      dialogTitle: `Tạo Đơn bán hàng đối chiếu (${totalAffectedCount} khoản)`,
+      dialogTitle: `Tạo Đơn bán hàng (${totalAffectedCount})`,
       submitLabel: 'Tạo Đơn bán hàng',
-      problemSummary: 'Các khoản thu tiền dưới đây đã vào sổ nhưng chưa có hóa đơn bán ra hay đơn bán hàng đi kèm.',
-      howToResolve: 'Bấm "Xử lý" ở từng dòng để kiểm tra thông tin điền sẵn và tạo đơn bán hàng, hoặc tích chọn nhiều dòng để làm lần lượt.',
-      actionHint: 'Thông tin ngày, số tiền và nội dung đã lấy sẵn từ phiếu thu và sao kê. Kiểm tra lại rồi bấm Lưu để tạo đơn bán hàng.',
-      hint: 'Tạo đơn bán hàng đối chiếu cho khoản thu tiền đã chọn.',
+      problemSummary: 'Các khoản thu dưới đây chưa có hóa đơn hoặc đơn bán hàng.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/finance/sales/orders',
       affectedItems,
       totalAffectedCount,
@@ -793,19 +787,17 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
           code: cashCode,
-          docLines: [`Phiếu chi: ${cashCode}`],
+          docLines: [cashCode],
           date: String(c.transaction_date || today).slice(0, 10),
-          party: cleanSupplier || 'Chưa ghi tên người bán',
+          party: cleanSupplier || '',
           summary: normalizeText(c.note || c.category || 'Khoản chi mua hàng'),
-          issueText: over5m
-            ? 'Khoản chi từ 5 triệu trở lên bắt buộc phải có hóa đơn mua hàng từ người bán.'
-            : 'Đã chuyển tiền mua hàng nhưng chưa tải ảnh hoặc file hóa đơn từ người bán.',
-          fixPreview: 'Bấm Xử lý để tải ảnh/PDF hóa đơn mua hàng hoặc chọn hóa đơn đã lưu.',
+          issueText: over5m ? 'Từ 5 triệu - bắt buộc có hóa đơn mua hàng' : '',
+          fixPreview: '',
           amount: amt,
           status: '',
-          warningTag: over5m ? 'Từ 5 triệu - Bắt buộc có hóa đơn mua hàng' : 'Thiếu hóa đơn mua hàng',
+          warningTag: over5m ? 'Từ 5 triệu - bắt buộc có hóa đơn' : '',
           severity: over5m ? 'error' : 'warning',
-          evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Đã có sao kê chuyển tiền' : '',
+          evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê' : '',
           entityType: 'cash_transaction',
           entityId: c.id,
           label: `${cashCode} - ${amt.toLocaleString('vi-VN')} đ - ${formatDateVn(c.transaction_date)} - ${c.note || cleanSupplier || 'Chưa rõ người bán'}`,
@@ -840,12 +832,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'create_purchase_order',
-      dialogTitle: `Bổ sung Hóa đơn mua hàng (${totalAffectedCount} khoản chi)`,
-      submitLabel: 'Lưu hóa đơn mua hàng',
-      problemSummary: 'Các khoản chi mua hàng dưới đây mới chỉ có sao kê chuyển tiền ngân hàng, chưa có hóa đơn mua hàng từ người bán.',
-      howToResolve: 'Bấm "Xử lý" ở từng khoản chi để tải ảnh/PDF hóa đơn mua hàng lên, hoặc tích chọn nhiều khoản để bổ sung lần lượt.',
-      actionHint: 'Tải ảnh/file hóa đơn từ người bán (hoặc chọn hóa đơn đã lưu), điền đúng tên người bán và mục đích mua hàng rồi bấm Lưu.',
-      hint: 'Chọn hóa đơn đã có hoặc tải ảnh/PDF hóa đơn mua hàng từ người bán.',
+      dialogTitle: `Bổ sung Hóa đơn mua hàng (${totalAffectedCount})`,
+      submitLabel: 'Lưu hóa đơn',
+      problemSummary: 'Các khoản chi mua hàng dưới đây chưa có hóa đơn từ người bán.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/finance/purchasing/orders',
       affectedItems,
       totalAffectedCount,
@@ -861,22 +853,22 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         description: alertRow.title,
       },
       fields: [
-        { name: 'code', label: 'Mã hồ sơ mua hàng', type: 'text', required: true },
+        { name: 'code', label: 'Mã hồ sơ', type: 'text', required: true },
         { name: 'docDate', label: 'Ngày mua', type: 'date', required: true },
-        { name: 'partnerName', label: 'Tên người bán / Nhà cung cấp', type: 'text', required: true, placeholder: 'Ví dụ: FPT Telecom, Shopee, Công ty TNHH...' },
+        { name: 'partnerName', label: 'Nhà cung cấp', type: 'text', required: true, placeholder: 'Tên người bán trên hóa đơn' },
         { name: 'amount', label: 'Số tiền (VND)', type: 'number', required: true },
         {
           name: 'purpose',
-          label: 'Khoản chi này dùng để làm gì',
+          label: 'Mục đích chi',
           type: 'select',
           options: [
-            { value: 'business_expense', label: 'Chi phí dịch vụ, vận hành (mạng, phần mềm, điện nước...)' },
-            { value: 'inventory', label: 'Mua hàng hóa nhập kho để bán lại' },
-            { value: 'fixed_asset', label: 'Mua máy móc, thiết bị, linh kiện dùng cho công ty' },
+            { value: 'business_expense', label: 'Chi phí dịch vụ, vận hành' },
+            { value: 'inventory', label: 'Mua hàng nhập kho' },
+            { value: 'fixed_asset', label: 'Mua máy móc, thiết bị' },
             { value: 'individual_01tndn', label: 'Mua của cá nhân không có hóa đơn' },
           ],
         },
-        { name: 'description', label: 'Nội dung mua hàng', type: 'text', span: 2 },
+        { name: 'description', label: 'Nội dung', type: 'text', span: 2 },
       ],
     };
   }
@@ -930,12 +922,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             description: normalizeText(b.content || `Thu tiền từ sao kê ${refCode}`),
           };
           itemCode = refCode;
-          itemDocLines = [`Sao kê ngân hàng: ${refCode}`];
+          itemDocLines = [refCode];
           itemParty = safeParty;
-          itemSummary = normalizeText(b.content || 'Khoản chuyển khoản vào ngân hàng');
-          itemIssue = 'Ngân hàng đã nhận tiền nhưng chưa ghi thành phiếu thu trong sổ thu chi.';
-          itemFix = `Bấm Xử lý để tạo Phiếu thu ${amt.toLocaleString('vi-VN')} đ (dữ liệu đã điền sẵn từ sao kê).`;
-          itemEvidenceSummary = 'Đã có sao kê ngân hàng';
+          itemSummary = normalizeText(b.content || 'Chuyển khoản vào ngân hàng');
+          itemIssue = '';
+          itemFix = '';
+          itemEvidenceSummary = 'Sao kê NH';
           label = `${refCode} - ${amt.toLocaleString('vi-VN')} đ - ${formatDateVn(itemInit.transactionDate)} - ${String(b.content || '').slice(0, 48)}`;
           itemDetails = [
             { label: 'Mã giao dịch ngân hàng', value: refCode },
@@ -967,12 +959,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             description: `Thu tiền hóa đơn ${invCode}${itemName ? ` (${itemName})` : ''}`,
           };
           itemCode = `HĐ ${invCode}`;
-          itemDocLines = [`Hóa đơn số: ${invCode}`];
+          itemDocLines = [`HĐ ${invCode}`];
           itemParty = rawBuyer;
-          itemSummary = itemName ? `Mặt hàng: ${itemName}` : `Hóa đơn đã xuất cho ${rawBuyer}`;
-          itemIssue = 'Đã xuất hóa đơn cho khách nhưng chưa thấy khoản tiền vào hay phiếu thu nào khớp.';
-          itemFix = `Nếu khách đã thanh toán, bấm Xử lý để ghi nhận Phiếu thu ${amt.toLocaleString('vi-VN')} đ cho hóa đơn này.`;
-          itemEvidenceSummary = `Hóa đơn số ${invCode}`;
+          itemSummary = itemName || `Hóa đơn ${invCode}`;
+          itemIssue = '';
+          itemFix = '';
+          itemEvidenceSummary = '';
           label = `HĐ ${invCode} - ${amt.toLocaleString('vi-VN')} đ - ${rawBuyer}`;
           itemDetails = [
             { label: 'Số hóa đơn', value: `${invCode} (mã ${e.reference_code})` },
@@ -998,11 +990,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             description: `${isPayable ? 'Trả tiền còn thiếu' : 'Thu tiền còn thiếu'} cho ${d.code}`,
           };
           itemCode = d.code;
-          itemDocLines = [`${isPayable ? 'Đơn mua' : 'Đơn bán'}: ${d.code}`];
+          itemDocLines = [d.code];
           itemParty = itemInit.counterparty || 'Đối tác';
-          itemSummary = normalizeText(d.description || `${isPayable ? 'Đơn mua hàng' : 'Đơn bán hàng'} ${d.code}`);
-          itemIssue = `Còn thiếu ${rem.toLocaleString('vi-VN')} đ chưa thanh toán (tổng ${toVndInt(d.amount).toLocaleString('vi-VN')} đ).`;
-          itemFix = `Bấm Xử lý để tạo ${isPayable ? 'Phiếu chi' : 'Phiếu thu'} cho số tiền còn lại.`;
+          itemSummary = normalizeText(d.description || d.code);
+          itemIssue = `Còn thiếu ${rem.toLocaleString('vi-VN')} đ / ${toVndInt(d.amount).toLocaleString('vi-VN')} đ`;
+          itemFix = '';
           label = `${d.code} - ${rem.toLocaleString('vi-VN')} đ - ${itemParty}`;
           itemDetails = [
             { label: isPayable ? 'Mã đơn mua' : 'Mã đơn bán', value: d.code },
@@ -1054,19 +1046,19 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       alert: baseAlert,
       dialogKind: 'create_cash_voucher',
       dialogTitle: isBankUnclassified
-        ? `Ghi tiền vào ngân hàng vào Sổ thu (${affectedItems.length} khoản)`
+        ? `Ghi vào Sổ thu (${affectedItems.length})`
         : isEinvUnpaid
-          ? `Ghi nhận đã thu tiền cho Hóa đơn (${affectedItems.length} hóa đơn)`
-          : (init.type === 'Chi' ? 'Tạo Phiếu chi thanh toán' : 'Tạo Phiếu thu tiền'),
+          ? `Ghi thu tiền Hóa đơn (${affectedItems.length})`
+          : (init.type === 'Chi' ? 'Tạo Phiếu chi' : 'Tạo Phiếu thu'),
       submitLabel: init.type === 'Chi' ? 'Lưu Phiếu chi' : 'Lưu Phiếu thu',
       problemSummary: isBankUnclassified
-        ? 'Các khoản chuyển khoản dưới đây đã vào tài khoản ngân hàng nhưng chưa được ghi thành Phiếu thu trong Sổ thu chi.'
+        ? 'Các khoản chuyển khoản đã vào ngân hàng nhưng chưa tạo Phiếu thu.'
         : isEinvUnpaid
-          ? 'Hóa đơn đã xuất cho khách nhưng chưa thấy khoản chuyển khoản hay phiếu thu tiền nào khớp trên hệ thống.'
-          : 'Các khoản công nợ hoặc chênh lệch dưới đây chưa được ghi nhận phiếu thu chi tương ứng.',
-      howToResolve: 'Bấm "Xử lý" ở từng dòng để kiểm tra thông tin điền sẵn và lưu phiếu, hoặc tích chọn nhiều dòng để ghi lần lượt.',
-      actionHint: 'Ngày, số tiền và nội dung đã tự động lấy sẵn từ sao kê ngân hàng / hóa đơn. Bạn chỉ cần kiểm tra lại rồi bấm Lưu để ghi vào Sổ thu chi.',
-      hint: 'Dữ liệu lấy sẵn từ sao kê ngân hàng hoặc hóa đơn. Kiểm tra lại rồi bấm Lưu.',
+          ? 'Các hóa đơn đã xuất nhưng chưa ghi nhận tiền vào.'
+          : 'Ghi nhận phiếu thu chi cho các mục còn thiếu.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/finance/cash/transactions',
       affectedItems,
       totalAffectedCount: affectedItems.length,
@@ -1294,12 +1286,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         return {
           id: String(u.id),
           code: u.employee_code || 'NV',
-          docLines: [`Nhân viên: ${u.employee_code || 'Chưa có mã'}`],
+          docLines: [u.employee_code || 'NV'],
           date: p.join_date ? String(p.join_date).slice(0, 10) : '',
           party: u.name || u.email,
-          summary: `Chức vụ: ${p.position || 'Nhân viên'}${u.email ? ` (${u.email})` : ''}`,
-          issueText: 'Nhân viên đang làm việc nhưng chưa được xếp vào Phòng ban nào.',
-          fixPreview: 'Bấm Xử lý để chọn Phòng ban trực thuộc cho nhân viên này.',
+          summary: `${p.position || 'Nhân viên'}${u.email ? ` (${u.email})` : ''}`,
+          issueText: '',
+          fixPreview: '',
           label: `${u.employee_code || 'NV'} - ${u.name || u.email}`,
           details: [
             { label: 'Mã nhân viên', value: u.employee_code || '-' },
@@ -1319,12 +1311,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'update_employee_dept',
-      dialogTitle: `Xếp Phòng ban cho nhân viên (${affectedItems.length} người)`,
+      dialogTitle: `Xếp Phòng ban (${affectedItems.length})`,
       submitLabel: 'Lưu Phòng ban',
-      problemSummary: 'Các nhân viên dưới đây đang làm việc nhưng chưa thuộc Phòng ban nào nên không gom được vào bảng công và bảng lương theo bộ phận.',
-      howToResolve: 'Tích chọn nhân viên thuộc cùng 1 phòng ban rồi bấm "Lưu Phòng ban", hoặc bấm "Xử lý" ở từng người.',
-      actionHint: 'Chọn Phòng ban trực thuộc bên dưới rồi bấm Lưu để cập nhật hồ sơ nhân viên.',
-      hint: 'Chọn nhân viên và gắn phòng ban trực thuộc để đồng bộ chấm công và bảng lương.',
+      problemSummary: 'Chọn nhân viên chưa có phòng ban để gắn đơn vị trực thuộc.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/hr/employees',
       affectedItems,
       initialValues: affectedItems[0]?.values || { userId: '', fullName: '', department: '', position: 'Nhân viên' },
@@ -1351,12 +1343,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         affectedItems.push({
           id: String(u.id),
           code: u.employee_code || 'NV',
-          docLines: [`Nhân viên: ${u.employee_code || 'Chưa có mã'}`],
+          docLines: [u.employee_code || 'NV'],
           date: p.join_date ? String(p.join_date).slice(0, 10) : '',
           party: u.name || u.email,
           summary: `${p.position || 'Nhân viên'}${p.department ? `, ${p.department}` : ''}`,
-          issueText: 'Nhân viên đang làm việc nhưng chưa có Hợp đồng lao động trong hệ thống.',
-          fixPreview: 'Bấm Xử lý để tạo nhanh Hợp đồng lao động (thông tin đã điền sẵn từ hồ sơ).',
+          issueText: '',
+          fixPreview: '',
           label: `${u.employee_code || 'NV'} - ${u.name || u.email}`,
           details: [
             { label: 'Mã nhân viên', value: u.employee_code || '-' },
@@ -1396,16 +1388,16 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         affectedItems.push({
           id: c.id,
           code: c.code,
-          docLines: [`Hợp đồng: ${c.code}`],
+          docLines: [c.code],
           date: endDate || String(c.start_date || '').slice(0, 10),
           party: partyLabel,
           summary: normalizeText(c.name || 'Hợp đồng'),
           issueText: isExpired
-            ? `Hợp đồng đã hết hạn từ ${formatDateVn(endDate)} nhưng vẫn đang mở.`
+            ? `Hết hạn ${formatDateVn(endDate)}`
             : isPendingSign
-              ? `Hợp đồng đang ở trạng thái "Chờ ký" (hiệu lực từ ${formatDateVn(c.start_date)}).`
-              : `Hợp đồng sắp hết hạn vào ngày ${formatDateVn(endDate)}.`,
-          fixPreview: 'Bấm Xử lý để gia hạn thêm thời gian, hoàn tất ký hoặc chuyển sang Đã thanh lý.',
+              ? `Chờ ký (từ ${formatDateVn(c.start_date)})`
+              : `Hết hạn ${formatDateVn(endDate)}`,
+          fixPreview: '',
           amount: toVndInt(c.contract_value || c.salary || 0) || undefined,
           label: `${c.code} - ${partyLabel} - ${c.status} (${endDate ? formatDateVn(endDate) : 'Không thời hạn'})`,
           details: [
@@ -1437,15 +1429,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       alert: baseAlert,
       dialogKind: 'create_or_update_contract',
       dialogTitle: code === 'HR_ACTIVE_NO_CONTRACT'
-        ? `Tạo Hợp đồng lao động cho nhân viên (${affectedItems.length} người)`
-        : `Gia hạn hoặc cập nhật Hợp đồng (${affectedItems.length} hợp đồng)`,
+        ? `Tạo Hợp đồng lao động (${affectedItems.length})`
+        : `Cập nhật Hợp đồng (${affectedItems.length})`,
       submitLabel: 'Lưu Hợp đồng',
       problemSummary: code === 'HR_ACTIVE_NO_CONTRACT'
-        ? 'Các nhân viên dưới đây đang làm việc nhưng chưa có Hợp đồng lao động lưu trên hệ thống.'
-        : 'Các hợp đồng dưới đây sắp hết hạn, đã hết hạn hoặc vẫn đang ở trạng thái Chờ ký.',
-      howToResolve: 'Bấm "Xử lý" ở từng dòng để điền mức lương, ngày kết thúc mới hoặc đổi trạng thái rồi bấm Lưu.',
-      actionHint: 'Thông tin đã lấy sẵn từ hồ sơ. Hãy kiểm tra lại ngày bắt đầu, ngày kết thúc, mức lương và trạng thái rồi bấm Lưu.',
-      hint: 'Thông tin nhân sự và thời hạn đã được điền sẵn từ hồ sơ thực tế. Bạn có thể điều chỉnh lương, ngày hiệu lực và trạng thái.',
+        ? 'Các nhân viên dưới đây chưa có Hợp đồng lao động.'
+        : 'Các hợp đồng dưới đây sắp hết hạn, đã hết hạn hoặc đang Chờ ký.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/hr/contracts',
       affectedItems,
       initialValues: affectedItems[0]?.values || {
@@ -2120,11 +2112,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         return {
           id: String(u.id),
           code: u.employee_code || 'NV',
-          docLines: [`Nhân viên: ${u.employee_code || 'Chưa có mã'}`],
+          docLines: [u.employee_code || 'NV'],
           party: u.name || u.email,
           summary: `${p.position || 'Nhân viên'}${p.department ? `, ${p.department}` : ''} (${u.email})`,
-          issueText: 'Hồ sơ vẫn ghi "Chính thức" nhưng tài khoản đăng nhập đang bị tắt.',
-          fixPreview: 'Nếu còn làm việc: bật tài khoản. Nếu đã nghỉ: đổi sang "Đã nghỉ việc".',
+          issueText: '',
+          fixPreview: '',
           label: `${u.employee_code || 'NV'} - ${u.name || u.email} (${u.email})`,
           details: [
             { label: 'Mã nhân viên', value: u.employee_code || '-' },
@@ -2140,12 +2132,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'update_inactive_user',
-      dialogTitle: `Bật tài khoản hoặc cập nhật nhân viên đã nghỉ (${affectedItems.length} người)`,
+      dialogTitle: `Cập nhật tài khoản nhân viên (${affectedItems.length})`,
       submitLabel: 'Cập nhật tài khoản',
-      problemSummary: 'Các nhân viên dưới đây vẫn đang ghi trạng thái "Chính thức" trong hồ sơ, nhưng tài khoản đăng nhập của họ đang bị tắt.',
-      howToResolve: 'Tích chọn những người cần xử lý giống nhau rồi bấm "Cập nhật tài khoản", hoặc bấm "Xử lý" ở từng người.',
-      actionHint: 'Chọn bật tài khoản đăng nhập (nếu nhân viên còn làm việc) hoặc chuyển sang "Đã nghỉ việc" (nếu đã nghỉ).',
-      hint: 'Chọn bật tài khoản đăng nhập hoặc đánh dấu nhân viên đã nghỉ việc.',
+      problemSummary: 'Nhân viên đang ghi "Chính thức" nhưng tài khoản bị tắt.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/hr/employees',
       affectedItems,
       initialValues: affectedItems[0]?.values || { userId: '', fullName: '', action: 'activate' },
@@ -2617,21 +2609,17 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       return {
         id: e.id,
         code: invCode,
-        docLines: [e.invoice_number ? `Hóa đơn số: ${e.invoice_series || ''}${e.invoice_number}` : `Bản nháp: ${e.reference_code}`],
+        docLines: [e.invoice_number ? `HĐ ${e.invoice_series || ''}${e.invoice_number}` : e.reference_code],
         date: String(e.issued_date || e.created_at || '').slice(0, 10),
         party: bName,
-        summary: `Mặt hàng: ${itemName}`,
-        issueText: inter.isIntermediary
-          ? `Đang ghi nhầm tên ví thanh toán "${bName}" làm người mua.`
-          : `Bản nháp đang ghi tên riêng "${bName}" (không có mã số thuế).`,
-        fixPreview: e.status === 'issued'
-          ? 'Hóa đơn đã xuất, cần mở danh sách để lập hóa đơn thay thế đổi tên người mua.'
-          : `Bấm Xử lý để đổi tên người mua về "${DEFAULT_CONSUMER_BUYER_NAME}" (hoặc giữ nguyên nếu đúng tên khách).`,
+        summary: itemName,
+        issueText: inter.isIntermediary ? `Ghi nhầm ví ${inter.matchedProvider}` : '',
+        fixPreview: '',
         amount: amt,
         status: '',
-        warningTag: inter.isIntermediary ? `Sai người mua - ${inter.matchedProvider}` : 'Tên khách khác mặc định',
+        warningTag: inter.isIntermediary ? `Ghi nhầm ${inter.matchedProvider}` : '',
         severity: inter.isIntermediary ? 'error' : 'warning',
-        evidenceSummary: e.status === 'issued' ? `Đã xuất hóa đơn` : 'Bản nháp (sửa trực tiếp được)',
+        evidenceSummary: e.status === 'issued' ? 'Đã xuất' : 'Bản nháp',
         entityType: 'tax_hub_einvoice',
         entityId: e.id,
         label: `${invCode} - "${bName}" - ${amt.toLocaleString('vi-VN')} đ`,
@@ -2654,23 +2642,19 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       alert: baseAlert,
       dialogKind: hasOnlyIssued ? 'navigate_intermediary_issued' : 'fix_einvoice_buyer_name',
       dialogTitle: hasOnlyIssued
-        ? `Thay thế ${matched.length} hóa đơn ghi nhầm tên ví thanh toán`
+        ? `Thay thế hóa đơn sai tên người mua (${matched.length})`
         : code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER'
-          ? `Sửa tên người mua ghi nhầm ví thanh toán (${matched.length} hóa đơn)`
-          : `Kiểm tra tên người mua trên bản nháp hóa đơn (${matched.length} bản nháp)`,
+          ? `Sửa tên người mua ghi nhầm ví (${matched.length})`
+          : `Kiểm tra tên người mua trên bản nháp (${matched.length})`,
       submitLabel: hasOnlyIssued ? 'Mở danh sách để thay thế' : 'Đổi tên người mua',
       problemSummary: hasOnlyIssued
-        ? 'Các hóa đơn này đã xuất lên Cơ quan Thuế nhưng bị ghi nhầm tên ví điện tử làm người mua.'
+        ? 'Các hóa đơn đã xuất đang ghi nhầm tên ví thanh toán.'
         : code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER'
-          ? 'Các bản nháp hóa đơn này đang ghi nhầm tên ví thanh toán thay vì tên khách hàng.'
-          : 'Các bản nháp hóa đơn dưới đây đang ghi tên người mua riêng (chưa có mã số thuế) khác với mặc định "Bán cho người tiêu dùng".',
-      howToResolve: hasOnlyIssued
-        ? 'Bấm "Mở danh sách để thay thế" ở góc dưới để vào màn hình hóa đơn và phát hành hóa đơn thay thế.'
-        : 'Tích chọn các bản nháp cần đổi về mặc định rồi bấm "Đổi tên người mua", hoặc bấm "Xử lý" ở từng dòng.',
-      actionHint: `Nhập tên người mua chuẩn (mặc định: "${DEFAULT_CONSUMER_BUYER_NAME}") rồi bấm Lưu để cập nhật các bản nháp đã chọn.`,
-      hint: hasOnlyIssued
-        ? 'Các hóa đơn này đã xuất, bấm Mở danh sách để thay thế thành "Bán cho người tiêu dùng".'
-        : 'Chọn các bản nháp cần sửa rồi đổi tên người mua về "Bán cho người tiêu dùng".',
+          ? 'Các bản nháp hóa đơn đang ghi nhầm tên ví thanh toán.'
+          : 'Các bản nháp đang ghi tên riêng khác mặc định "Bán cho người tiêu dùng".',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER'
         ? '/admin/finance/e-invoice/list?status=intermediary_buyer'
         : '/admin/finance/e-invoice/list?status=non_default_buyer',
@@ -2697,12 +2681,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       return {
         id: d.id,
         code: d.code || d.id.slice(0, 10),
-        docLines: [`Đơn bán: ${d.code || d.id.slice(0, 10)}`],
+        docLines: [d.code || d.id.slice(0, 10)],
         date: String(d.document_date || '').slice(0, 10),
         party: normalizeText(d.partner_name),
         summary: normalizeText(d.description || d.subtype || 'Đơn bán hàng'),
-        issueText: `Đang ghi nhầm tên ví thanh toán "${d.partner_name}" (${inter.matchedProvider}) làm khách mua hàng.`,
-        fixPreview: `Bấm Xử lý để đổi tên khách hàng về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
+        issueText: `Ghi nhầm ${inter.matchedProvider}`,
+        fixPreview: '',
         amount: amt,
         status: '',
         warningTag: `Sai khách hàng - ${inter.matchedProvider}`,
@@ -2729,12 +2713,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'fix_sales_doc_buyer',
-      dialogTitle: `Sửa tên khách hàng ghi nhầm ví thanh toán (${matched.length} đơn bán)`,
-      submitLabel: 'Áp dụng cho mục đã chọn',
-      problemSummary: 'Các đơn bán hàng dưới đây đang ghi nhầm tên ví điện tử hoặc cổng thanh toán làm tên khách hàng.',
-      howToResolve: 'Tích chọn các đơn cần sửa rồi bấm "Áp dụng cho mục đã chọn", hoặc bấm "Xử lý" ở từng dòng.',
-      actionHint: `Chọn đổi tên khách hàng về "${DEFAULT_CONSUMER_BUYER_NAME}" (hoặc hủy đơn thừa nếu bị tạo trùng) rồi bấm Lưu.`,
-      hint: 'Đổi tên khách hàng thành "Bán cho người tiêu dùng" hoặc hủy các đơn lập thừa.',
+      dialogTitle: `Sửa tên khách ghi nhầm ví (${matched.length})`,
+      submitLabel: 'Áp dụng',
+      problemSummary: 'Các đơn bán hàng đang ghi nhầm tên ví thanh toán làm khách hàng.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/finance/sales/orders',
       affectedItems,
       totalAffectedCount: matched.length,
@@ -2768,12 +2752,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       return {
         id: c.id,
         code: c.code || c.id.slice(0, 10),
-        docLines: [`Phiếu thu: ${c.code || c.id.slice(0, 10)}`],
+        docLines: [c.code || c.id.slice(0, 10)],
         date: String(c.transaction_date || '').slice(0, 10),
         party: normalizeText(c.counterparty),
-        summary: normalizeText(c.note || c.category || 'Phiếu thu tiền'),
-        issueText: `Đang ghi nhầm tên ví thanh toán "${c.counterparty}" (${inter.matchedProvider}) làm người nộp tiền.`,
-        fixPreview: `Bấm Xử lý để đổi tên người nộp tiền về "${DEFAULT_CONSUMER_BUYER_NAME}".`,
+        summary: normalizeText(c.note || c.category || 'Phiếu thu'),
+        issueText: `Ghi nhầm ${inter.matchedProvider}`,
+        fixPreview: '',
         amount: amt,
         status: '',
         warningTag: `Sai người nộp - ${inter.matchedProvider}`,
@@ -2798,12 +2782,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'fix_cash_intermediary_buyer',
-      dialogTitle: `Sửa tên người nộp ghi nhầm ví thanh toán (${matched.length} phiếu thu)`,
-      submitLabel: 'Đổi tên người nộp tiền',
-      problemSummary: 'Các phiếu thu dưới đây đang ghi nhầm tên ví điện tử hoặc cổng thanh toán thay vì tên khách mua hàng.',
-      howToResolve: 'Tích chọn các phiếu thu cần sửa rồi bấm "Đổi tên người nộp tiền", hoặc bấm "Xử lý" ở từng dòng.',
-      actionHint: `Nhập tên người nộp chuẩn (mặc định: "${DEFAULT_CONSUMER_BUYER_NAME}") rồi bấm Lưu để cập nhật đồng loạt.`,
-      hint: 'Đổi tên người nộp trên phiếu thu thành "Bán cho người tiêu dùng" cho khớp với hóa đơn.',
+      dialogTitle: `Sửa tên người nộp ghi nhầm ví (${matched.length})`,
+      submitLabel: 'Đổi tên người nộp',
+      problemSummary: 'Các phiếu thu đang ghi nhầm tên ví thanh toán thay vì tên khách mua.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/finance/cash/transactions',
       affectedItems,
       totalAffectedCount: matched.length,
@@ -2850,9 +2834,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           docLines: [`Đơn bán: ${fd.code}`, `Hóa đơn: ${invNumLabel}`],
           date: String(fd.document_date || ei.issued_date || '').slice(0, 10),
           party: `${fdBuyer} / ${eiBuyer}`,
-          summary: `Đơn bán đang ghi "${fdBuyer}" nhưng Hóa đơn đã xuất ghi "${eiBuyer}"`,
-          issueText: `Hai chứng từ của cùng 1 giao dịch đang ghi tên khách hàng khác nhau.`,
-          fixPreview: `Khi bấm Lưu sẽ đồng bộ cả hai về: "${targetBuyer}"`,
+          summary: `Đơn bán: "${fdBuyer}" | Hóa đơn: "${eiBuyer}"`,
+          issueText: '',
+          fixPreview: `Đổi về: "${targetBuyer}"`,
           amount: toVndInt(fd.amount || ei.total_amount),
           status: '',
           warningTag: `Sẽ sửa thành: "${targetBuyer}"`,
@@ -2891,11 +2875,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           docLines: [`Đơn bán: ${fd.code}`, `Phiếu thu: ${cr.code}`],
           date: String(fd.document_date || cr.transaction_date || '').slice(0, 10),
           party: `${fdBuyer} / ${crBuyer}`,
-          summary: `Đơn bán đang ghi "${fdBuyer}", nhưng Phiếu thu lại ghi "${crBuyer}"`,
-          issueText: isTelecomOrWallet
-            ? `Phiếu thu đang ghi nhầm tên nhà mạng / cổng thanh toán ("${crBuyer}") thay vì tên khách mua.`
-            : 'Đơn bán hàng và Phiếu thu của cùng 1 giao dịch đang ghi tên khách hàng khác nhau.',
-          fixPreview: `Khi bấm Lưu sẽ đồng bộ cả hai về: "${targetBuyer}"`,
+          summary: `Đơn bán: "${fdBuyer}" | Phiếu thu: "${crBuyer}"`,
+          issueText: '',
+          fixPreview: `Đổi về: "${targetBuyer}"`,
           amount: toVndInt(fd.amount || cr.amount),
           status: '',
           warningTag: `Sẽ sửa thành: "${targetBuyer}"`,
@@ -2919,12 +2901,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'fix_cross_doc_buyer_mismatch',
-      dialogTitle: `Sửa tên khách hàng bị lệch nhau (${matchedPairs.length} giao dịch)`,
+      dialogTitle: `Sửa tên khách hàng bị lệch (${matchedPairs.length})`,
       submitLabel: 'Cập nhật tên khách hàng',
-      problemSummary: 'Cùng một giao dịch bán hàng nhưng Đơn bán, Hóa đơn và Phiếu thu đang ghi 2 tên khách hàng khác nhau (thường do phiếu thu ghi nhầm tên nhà mạng hoặc ví thanh toán).',
-      howToResolve: 'Bấm "Xử lý" ở từng dòng để sửa riêng, hoặc tích chọn nhiều dòng rồi bấm "Cập nhật tên khách hàng" ở góc dưới để sửa cùng lúc.',
-      actionHint: 'Chọn cách đồng bộ bên dưới rồi bấm Lưu. Hệ thống sẽ tự sửa tên khách hàng giống nhau trên cả Đơn bán và Phiếu thu / Hóa đơn (không làm thay đổi số tiền).',
-      hint: 'Chọn cách đồng bộ để tên khách hàng trên Đơn bán, Hóa đơn và Phiếu thu khớp nhau.',
+      problemSummary: 'Đơn bán, Hóa đơn và Phiếu thu của cùng giao dịch đang ghi 2 tên khác nhau.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/finance/sales/orders',
       affectedItems: matchedPairs.slice(0, 2000),
       totalAffectedCount: matchedPairs.length,

@@ -1160,9 +1160,13 @@ export const Spin: React.FC<{ size?: 'small' | 'default' | 'large'; tip?: string
   }
 
   return (
-    <div style={{ position: 'relative', display: 'block', width: '100%', ...style }}>
+    <div style={{ position: 'relative', display: 'block', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', ...style }}>
       <div
-        style={spinning ? { opacity: 0.45, pointerEvents: 'none', filter: 'blur(0.5px)', transition: 'opacity 0.2s ease-in-out', userSelect: 'none' } : undefined}
+        style={{
+          minWidth: 0,
+          maxWidth: '100%',
+          ...(spinning ? { opacity: 0.45, pointerEvents: 'none', filter: 'blur(0.5px)', transition: 'opacity 0.2s ease-in-out', userSelect: 'none' } : {}),
+        }}
       >
         {children}
       </div>
@@ -3502,11 +3506,11 @@ export function Table<T = any>({
       className={`ant-table-wrapper ${sizeClass} ${className}`}
       style={{ ...style, width: '100%', maxWidth: '100%', minWidth: 0 }}
     >
-      <div className="ant-spin-nested-loading">
-        <div className="ant-spin-container">
+      <div className="ant-spin-nested-loading" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
+        <div className="ant-spin-container" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
           <Spin spinning={!!loading}>
-            <div className="ant-table" style={{ background: '#FFFFFF', border: '1px solid var(--antd-border, #E2E8F0)', borderRadius: 8, overflow: 'hidden' }}>
-              <div className="ant-table-container">
+            <div className="ant-table" style={{ background: '#FFFFFF', border: '1px solid var(--antd-border, #E2E8F0)', borderRadius: 8, overflow: 'hidden', width: '100%', maxWidth: '100%', minWidth: 0 }}>
+              <div className="ant-table-container" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
                 <div className="ant-table-content" style={{ overflowX: 'auto', overflowY: scroll?.y ? 'auto' : undefined, maxHeight: scroll?.y, width: '100%', maxWidth: '100%', minWidth: 0 }}>
                   <table style={{ width: '100%', minWidth: tableMinWidth, borderCollapse: 'separate', borderSpacing: 0 }}>
                     <thead className="ant-table-thead">

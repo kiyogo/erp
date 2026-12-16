@@ -108,8 +108,8 @@ export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof
     return {
       requiresEvidence: true,
       hasBuiltInProof: false,
-      legalBasis: 'Khoản chi mua hàng cần có hóa đơn mua hàng từ người bán (sao kê chuyển tiền không thay thế được hóa đơn đầu vào).',
-      evidenceRuleSummary: 'Chọn hóa đơn mua hàng đã lưu hoặc tải ảnh/file hóa đơn (PDF, XML, ảnh) trước khi lưu.',
+      legalBasis: '',
+      evidenceRuleSummary: 'Cần tải hoặc chọn hóa đơn mua hàng.',
       requiredDocuments: [],
       steps: [],
     };
@@ -119,8 +119,8 @@ export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof
     return {
       requiresEvidence: true,
       hasBuiltInProof: false,
-      legalBasis: 'Cần có hóa đơn mua hàng để ghi nhận đúng chi phí và khấu trừ thuế.',
-      evidenceRuleSummary: 'Tải ảnh/file hóa đơn mua hàng hoặc chọn hóa đơn đã lưu.',
+      legalBasis: '',
+      evidenceRuleSummary: 'Cần tải hoặc chọn hóa đơn mua hàng.',
       requiredDocuments: [],
       steps: [],
     };
@@ -130,8 +130,8 @@ export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof
     return {
       requiresEvidence: true,
       hasBuiltInProof: false,
-      legalBasis: 'Cần đính kèm giấy nộp tiền thuế hoặc chứng từ chuyển tiền nộp thuế.',
-      evidenceRuleSummary: 'Tải lên giấy nộp tiền thuế (PDF/ảnh) trước khi xác nhận đã nộp.',
+      legalBasis: '',
+      evidenceRuleSummary: 'Cần tải giấy nộp tiền thuế.',
       requiredDocuments: [],
       steps: [],
     };
@@ -141,12 +141,8 @@ export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof
     return {
       requiresEvidence: !hasBuiltInProof,
       hasBuiltInProof,
-      legalBasis: hasBuiltInProof
-        ? 'Đã có sẵn dữ liệu sao kê ngân hàng hoặc hóa đơn trên hệ thống.'
-        : 'Chưa có sao kê ngân hàng hoặc hóa đơn trên hệ thống, cần tải tệp đối chiếu.',
-      evidenceRuleSummary: hasBuiltInProof
-        ? 'Tự động dùng sao kê ngân hàng hoặc hóa đơn có sẵn trên hệ thống.'
-        : 'Tải tệp chứng từ (PDF, ảnh, Excel) hoặc chọn giao dịch sao kê có sẵn.',
+      legalBasis: '',
+      evidenceRuleSummary: hasBuiltInProof ? '' : 'Cần tải hoặc chọn chứng từ đối chiếu.',
       requiredDocuments: [],
       steps: [],
     };
@@ -523,7 +519,7 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
     ? item.docLines.map((x) => String(x || '').trim()).filter(Boolean)
     : (code ? [code] : []);
 
-  const issueText = String(item.issueText || warningTag || '').trim();
+  const issueText = String(item.issueText || '').trim();
   const fixPreview = String(item.fixPreview || '').trim();
 
   const details = Array.isArray(item.details) && item.details.length > 0
@@ -603,15 +599,10 @@ export async function enrichPrefillResponse(prefill, dbConn = db) {
 
   const complianceGuide = prefill.complianceGuide || getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof });
   const resolveMode = SHARED_BULK_DIALOG_KINDS.has(dialogKind) ? 'bulk_shared' : 'per_item';
-  const defaultHowToResolve = enrichedItems.length > 0
-    ? (resolveMode === 'bulk_shared'
-      ? 'Bấm "Xử lý" ở từng dòng để sửa riêng, hoặc tích chọn nhiều dòng rồi bấm nút xanh ở góc dưới để sửa cùng lúc.'
-      : 'Bấm "Xử lý" ở từng dòng để kiểm tra và nhập thông tin riêng cho dòng đó, hoặc tích chọn nhiều dòng để xử lý lần lượt từng mục.')
-    : 'Kiểm tra thông tin đã điền sẵn bên dưới, sửa lại nếu cần rồi bấm nút xanh để lưu.';
 
   const problemSummary = String(prefill.problemSummary || prefill.hint || prefill.alert?.message || '').trim();
-  const howToResolve = String(prefill.howToResolve || defaultHowToResolve).trim();
-  const actionHint = String(prefill.actionHint || prefill.hint || '').trim();
+  const howToResolve = String(prefill.howToResolve || '').trim();
+  const actionHint = String(prefill.actionHint || '').trim();
 
   return {
     ...prefill,

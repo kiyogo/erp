@@ -605,88 +605,50 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     if (!prefill) return null;
     const hasSavedEvidenceChoices = existingEvidenceOptions.length > 0;
     const isPurchaseInvoiceMode = prefill.dialogKind === 'create_purchase_order' || prefill.dialogKind === 'create_or_post_input_invoice';
-    const actionGuideText = prefill.actionHint || prefill.hint || prefill.alert.message;
+    const itemHeadline = currentQueueItem
+      ? (currentQueueItem.docLines && currentQueueItem.docLines.length > 0
+        ? currentQueueItem.docLines.join(' / ')
+        : (currentQueueItem.code || currentQueueItem.label))
+      : '';
+    const singleFormNote = !hasListMode ? (prefill.problemSummary || prefill.hint || prefill.alert.message) : '';
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
         {currentQueueItem && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, lineHeight: 1.5 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, lineHeight: 1.45 }}>
             <div style={{ fontSize: 13.5, color: '#0F172A' }}>
-              Đang xử lý: {(currentQueueItem.docLines && currentQueueItem.docLines.length > 0 ? currentQueueItem.docLines.join(' và ') : (currentQueueItem.code || currentQueueItem.label))}
-              {currentQueueItem.date ? ` (ngày ${formatDateVnDisplay(currentQueueItem.date)})` : ''}
+              {itemHeadline}
+              {currentQueueItem.date ? ` (${formatDateVnDisplay(currentQueueItem.date)})` : ''}
               {typeof currentQueueItem.amount === 'number' && currentQueueItem.amount > 0
-                ? `, số tiền ${currentQueueItem.amount.toLocaleString('vi-VN')} đ`
+                ? ` - ${currentQueueItem.amount.toLocaleString('vi-VN')} đ`
                 : ''}
             </div>
-            {currentQueueItem.summary && (
-              <div style={{ fontSize: 13, color: '#475569' }}>
-                Nội dung gốc: {currentQueueItem.summary}
-              </div>
-            )}
-            {currentQueueItem.issueText && (
-              <div style={{ fontSize: 13, color: currentQueueItem.severity === 'error' || currentQueueItem.severity === 'blocker' ? '#B91C1C' : '#B45309' }}>
-                Vấn đề: {currentQueueItem.issueText}
-              </div>
-            )}
-            {actionGuideText && (
-              <div style={{ fontSize: 13, color: '#0F766E' }}>
-                Hướng dẫn: {actionGuideText}
+            {currentQueueItem.issueText && (currentQueueItem.severity === 'error' || currentQueueItem.severity === 'blocker') && (
+              <div style={{ fontSize: 12.5, color: '#B91C1C' }}>
+                {currentQueueItem.issueText}
               </div>
             )}
           </div>
         )}
 
         {hasListMode && isSharedBulk && actionQueue.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, lineHeight: 1.5 }}>
-            <div style={{ fontSize: 13.5, color: '#0F172A' }}>
-              Đang áp dụng cho {actionQueue.length} mục đã chọn:
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingLeft: 10 }}>
-              {actionQueue.slice(0, 3).map((it) => (
-                <div key={it.id} style={{ fontSize: 12.5, color: '#475569' }}>
-                  - {(it.docLines && it.docLines.length > 0 ? it.docLines.join(' / ') : (it.code || it.label))}
-                  {typeof it.amount === 'number' && it.amount > 0 ? ` (${it.amount.toLocaleString('vi-VN')} đ)` : ''}
-                  {it.summary ? `: ${it.summary}` : ''}
-                </div>
-              ))}
-              {actionQueue.length > 3 && (
-                <div style={{ fontSize: 12.5, color: '#64748B' }}>
-                  ... và {actionQueue.length - 3} mục khác.
-                </div>
-              )}
-            </div>
-            {actionGuideText && (
-              <div style={{ fontSize: 13, color: '#0F766E' }}>
-                Khi bấm Lưu: {actionGuideText}
-              </div>
-            )}
+          <div style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.45 }}>
+            Áp dụng cho {actionQueue.length} mục đã chọn.
           </div>
         )}
 
-        {!hasListMode && (prefill.problemSummary || prefill.actionHint || prefill.hint || prefill.alert.message) && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, lineHeight: 1.5 }}>
-            {(prefill.problemSummary || prefill.alert.message) && (
-              <div style={{ fontSize: 13.5, color: '#0F172A' }}>
-                Vấn đề: {prefill.problemSummary || prefill.alert.message}
-              </div>
-            )}
-            {(prefill.actionHint || prefill.hint) && (prefill.actionHint || prefill.hint) !== (prefill.problemSummary || prefill.alert.message) && (
-              <div style={{ fontSize: 13, color: '#0F766E' }}>
-                Cách làm: {prefill.actionHint || prefill.hint}
-              </div>
-            )}
+        {singleFormNote && (
+          <div style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.45 }}>
+            {singleFormNote}
           </div>
         )}
 
         {requiresEvidence && !isNavOnly && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ fontSize: 13, color: '#0F172A', lineHeight: 1.45 }}>
-              {isPurchaseInvoiceMode
-                ? 'Đính kèm hóa đơn mua hàng từ người bán (bắt buộc vì sao kê chuyển tiền chỉ chứng minh đã chuyển tiền, chưa thay thế được hóa đơn mua hàng):'
-                : 'Đính kèm tệp chứng từ gốc (PDF, XML hoặc ảnh chụp) hoặc chọn chứng từ đã lưu trên hệ thống:'}
-            </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, gridColumn: hasSavedEvidenceChoices ? undefined : '1 / -1' }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Tải ảnh hoặc file hóa đơn từ máy</span>
+                <span style={{ fontSize: 13, color: '#334155' }}>
+                  {isPurchaseInvoiceMode ? 'Hóa đơn mua hàng *' : 'Tệp chứng từ *'}
+                </span>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <input
                     ref={evidenceFileInputRef}
@@ -701,23 +663,23 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                     loading={uploadingEvidence}
                     onClick={() => evidenceFileInputRef.current?.click()}
                   >
-                    Chọn tệp tải lên
+                    Chọn tệp
                   </Button>
                   <span style={{ fontSize: 12, color: '#64748B' }}>
-                    PDF, XML, ảnh, Excel (tối đa 10 MB)
+                    PDF, XML, ảnh (tối đa 10 MB)
                   </span>
                 </div>
               </div>
 
               {hasSavedEvidenceChoices && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn hóa đơn đã lưu sẵn</span>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn hóa đơn đã lưu</span>
                   <Select
                     allowClear
                     showSearch
                     optionFilterProp="label"
                     value={linkedEvidenceId || undefined}
-                    placeholder="Chọn hóa đơn đã có trên hệ thống"
+                    placeholder="Chọn hóa đơn"
                     options={existingEvidenceOptions}
                     onChange={(val: string) => setLinkedEvidenceId(val || '')}
                   />
@@ -728,16 +690,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 <span style={{ fontSize: 13, color: '#334155' }}>Số hóa đơn</span>
                 <Input
                   value={evidenceDocumentNumber}
-                  placeholder="Nhập số hóa đơn trên giấy hoặc PDF (nếu có)"
+                  placeholder="Nhập số hóa đơn"
                   onChange={(e) => setEvidenceDocumentNumber(e.target.value)}
                 />
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Ghi chú thêm</span>
+                <span style={{ fontSize: 13, color: '#334155' }}>Ghi chú</span>
                 <Input
                   value={evidenceNote}
-                  placeholder="Ghi chú ngắn gọn để dễ nhớ về sau"
+                  placeholder="Ghi chú"
                   onChange={(e) => setEvidenceNote(e.target.value)}
                 />
               </div>
@@ -823,8 +785,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       ? (isSharedBulk ? `Tiếp tục (${selectedCount} mục)` : `Xử lý lần lượt (${selectedCount} mục)`)
       : (prefill?.submitLabel || 'Xử lý');
 
+  const baseActionTitle = displayTitle.replace(/\s*\([^)]*\)\s*$/, '').trim() || displayTitle;
   const actionDialogTitle = !isSharedBulk && actionQueue.length > 1
-    ? `${displayTitle} (Mục ${queueIndex + 1} / ${actionQueue.length})`
+    ? `${baseActionTitle} (${queueIndex + 1}/${actionQueue.length})`
     : displayTitle;
 
   const actionSubmitLabel = !isSharedBulk && actionQueue.length > 1
@@ -840,9 +803,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   const tableColumns = [
     {
-      title: 'Chứng từ và ngày',
+      title: 'Chứng từ',
       key: 'code',
-      width: 245,
+      width: 195,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const lines = Array.isArray(row.docLines) && row.docLines.length > 0
           ? row.docLines
@@ -850,21 +813,21 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         const dateVn = formatDateVnDisplay(row.date);
         const subMeta = [dateVn, row.evidenceSummary].filter(Boolean).join(', ');
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal' }}>
             {lines.map((line, idx) => (
               <span
                 key={idx}
                 style={{
                   color: idx === 0 ? '#009688' : '#334155',
                   fontSize: 13,
-                  lineHeight: 1.4,
+                  lineHeight: 1.35,
                 }}
               >
                 {line}
               </span>
             ))}
             {subMeta && (
-              <span style={{ fontSize: 12, color: '#64748B', lineHeight: 1.35 }}>
+              <span style={{ fontSize: 12, color: '#64748B', lineHeight: 1.3 }}>
                 {subMeta}
               </span>
             )}
@@ -873,28 +836,28 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       },
     },
     ...(showPartyColumn ? [{
-      title: 'Khách hàng / Đối tượng',
+      title: 'Đối tượng',
       key: 'party',
-      width: 175,
+      width: 145,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const badInter = isIntermediaryClient(row.party || '');
-        const isUnset = !row.party || row.party === 'Chưa ghi tên người bán' || row.party === 'Đối tác nhận tiền';
+        const isUnset = !row.party || row.party === 'Chưa ghi tên người bán' || row.party === 'Chưa ghi' || row.party === 'Đối tác nhận tiền';
         return (
-          <span style={{ color: badInter ? '#B91C1C' : isUnset ? '#64748B' : '#0F172A', fontSize: 13, lineHeight: 1.4, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal' }}>
-            {row.party && row.party !== 'Đối tác nhận tiền' ? row.party : 'Chưa ghi tên'}
+          <span style={{ color: badInter ? '#B91C1C' : isUnset ? '#64748B' : '#0F172A', fontSize: 13, lineHeight: 1.35, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal' }}>
+            {!isUnset ? row.party : 'Chưa ghi'}
           </span>
         );
       },
     }] : []),
     {
-      title: 'Chi tiết và cần xử lý',
+      title: 'Nội dung',
       key: 'summary',
       render: (_: any, row: AlertPrefillAffectedItem) => {
-        const issue = String(row.issueText || row.warningTag || '').trim();
+        const issue = String(row.issueText || '').trim();
         const fix = String(row.fixPreview || '').trim();
         const isRed = row.severity === 'error' || row.severity === 'blocker';
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 320, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal', lineHeight: 1.45 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 160, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal', lineHeight: 1.4 }}>
             {row.summary && (
               <span style={{ fontSize: 13.5, color: '#0F172A' }}>{row.summary}</span>
             )}
@@ -916,7 +879,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       title: 'Số tiền',
       dataIndex: 'amount',
       key: 'amount',
-      width: 118,
+      width: 108,
       render: (v: number | undefined) => (
         <span style={{ fontSize: 13, color: '#0F172A', whiteSpace: 'nowrap' }}>
           {typeof v === 'number' && v > 0 ? `${v.toLocaleString('vi-VN')} đ` : '-'}
@@ -926,9 +889,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 168,
+      width: 158,
       render: (_: any, row: AlertPrefillAffectedItem) => (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, whiteSpace: 'nowrap' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, whiteSpace: 'nowrap' }}>
           <Button
             icon={<EyeOutlined />}
             onClick={(e: any) => {
@@ -1010,46 +973,39 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           </div>
         ) : prefill ? (
           hasListMode ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, lineHeight: 1.5 }}>
-                {(prefill.problemSummary || prefill.alert.message) && (
-                  <div style={{ fontSize: 13.5, color: '#0F172A' }}>
-                    Vấn đề: {prefill.problemSummary || prefill.alert.message}
-                  </div>
-                )}
-                {prefill.howToResolve && (
-                  <div style={{ fontSize: 13, color: '#0F766E' }}>
-                    Cách làm: {prefill.howToResolve}
-                  </div>
-                )}
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, maxWidth: '100%' }}>
+              {(prefill.problemSummary || prefill.alert.message) && (
+                <div style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.45 }}>
+                  {prefill.problemSummary || prefill.alert.message}
+                </div>
+              )}
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <Button onClick={toggleSelectAllFiltered}>
-                    {allFilteredChecked ? `Bỏ chọn tất cả (${filteredItems.length})` : `Chọn tất cả (${filteredItems.length})`}
+                    {allFilteredChecked ? `Bỏ chọn (${filteredItems.length})` : `Chọn tất cả (${filteredItems.length})`}
                   </Button>
                   <span style={{ fontSize: 13, color: '#475569' }}>
-                    Đã chọn {selectedCount} / {totalAffectedCount} mục
+                    Đã chọn {selectedCount} / {totalAffectedCount}
                   </span>
                 </div>
                 <Input
                   prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-                  placeholder="Tìm theo mã, tên khách hàng, nội dung..."
+                  placeholder="Tìm mã, khách hàng, nội dung..."
                   value={itemSearch}
                   onChange={(e) => { setItemSearch(e.target.value); setTablePage(1); }}
-                  style={{ width: 300 }}
+                  style={{ width: 260, maxWidth: '100%' }}
                   allowClear
                 />
               </div>
 
-              <div className="transparent-table-card">
+              <div className="transparent-table-card" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
                 <KTable
                   rowKey="id"
                   dataSource={pagedItems}
                   columns={tableColumns}
                   pagination={false}
-                  scroll={{ x: 920 }}
+                  scroll={{ x: 760 }}
                   enableFloatingActionBar={false}
                   enableExport={false}
                   rowSelection={{
@@ -1192,20 +1148,6 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       >
         {viewingItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {(viewingItem.issueText || viewingItem.warningTag || viewingItem.fixPreview) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, lineHeight: 1.5 }}>
-                {(viewingItem.issueText || viewingItem.warningTag) && (
-                  <div style={{ fontSize: 13.5, color: viewingItem.severity === 'error' || viewingItem.severity === 'blocker' ? '#B91C1C' : '#B45309' }}>
-                    Vấn đề phát hiện: {viewingItem.issueText || viewingItem.warningTag}
-                  </div>
-                )}
-                {viewingItem.fixPreview && (
-                  <div style={{ fontSize: 13, color: '#0F766E' }}>
-                    Hướng xử lý: {viewingItem.fixPreview}
-                  </div>
-                )}
-              </div>
-            )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               {(viewingItem.details || []).map((d, idx) => (
                 <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
