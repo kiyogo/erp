@@ -797,8 +797,8 @@ export const InventoryModule: React.FC = () => {
         { title: 'Cập nhật', key: 'actions', render: (_: unknown, item: InventoryTransaction) => item.shipmentStatus === 'Chờ giao' ? <Button loading={saving} onClick={() => void updateShipment(item, 'Đang giao')}>Bắt đầu giao</Button> : item.shipmentStatus === 'Đang giao' ? <div style={{ display: 'flex', gap: 6 }}><Button type="primary" onClick={() => void updateShipment(item, 'Đã giao')}>Đã giao</Button><Button danger onClick={() => void updateShipment(item, 'Giao thất bại')}>Thất bại</Button></div> : item.shipmentStatus === 'Giao thất bại' && item.lines.some((_, index) => shipmentLineRemainingQty(item, index) > 0) ? <Button type="primary" loading={saving} onClick={() => openShipmentReturn(item)}>Nhận hàng về</Button> : item.shipmentStatus === 'Giao thất bại' ? 'Đã nhận đủ' : '-' },
       ]} /></div>}
 
-      {isCosting && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><div style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>Giá trị và phương pháp tính giá tồn</div><KTable viewKeyPrefix="legacy-inventory-costing" dataSource={data} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} columns={[
+      {isCosting && <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><div style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>Giá trị và phương pháp tính giá tồn</div><KTable viewKeyPrefix="legacy-inventory-costing" dataSource={data} rowKey="key" loading={loading} pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }} columns={[
           { title: 'SKU', dataIndex: 'sku', key: 'sku' }, { title: 'Tên hàng', dataIndex: 'name', key: 'name' },
           { title: 'Phương pháp xuất', dataIndex: 'issueMethod', key: 'method', render: (value: string) => settings.issueMethodMode === 'Dùng chung' ? `${settings.issueMethod} (dùng chung)` : value || 'FIFO' },
           { title: 'Số lượng tồn', dataIndex: 'stockQty', key: 'qty' }, { title: 'Đơn giá bình quân', dataIndex: 'unitPrice', key: 'unitPrice', render: (value: number) => money(value) },
@@ -819,14 +819,24 @@ export const InventoryModule: React.FC = () => {
             ledgerPostingColumn('inventory-provisions', ledgerPosted, (key, title) => setLedgerTarget({ kind: 'inventory-provisions', key, title }), (record) => record.key),
           ] as any} />
         </div>
-        <Card title="Đối chiếu tồn kho với sổ cái" style={cardStyle}>
-          {reconciliation ? <div style={{ display: 'grid', gap: 6 }}>
-            <div>Giá trị tồn trong kho: <span>{money(reconciliation.inventoryValue)}</span></div>
-            <div>Số dư sổ cái (TK 152, 153, 155, 156): <span>{money(reconciliation.ledgerBalance)}</span></div>
-            <div style={{ color: reconciliation.difference === 0 ? '#16A34A' : '#D97706' }}>Chênh lệch: {money(reconciliation.difference)}</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>Đối chiếu tồn kho với sổ cái</div>
+          {reconciliation ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '12px 14px' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Giá trị tồn trong kho</div>
+              <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{money(reconciliation.inventoryValue)}</div>
+            </div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '12px 14px' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Số dư sổ cái (TK 152, 153, 155, 156)</div>
+              <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{money(reconciliation.ledgerBalance)}</div>
+            </div>
+            <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '12px 14px' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Chênh lệch</div>
+              <div style={{ fontSize: 16, color: reconciliation.difference === 0 ? '#16A34A' : '#D97706', marginTop: 4 }}>{money(reconciliation.difference)}</div>
+            </div>
           </div> : <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa tải được số liệu đối chiếu.</div>}
-        </Card>
-        <div style={{ gridColumn: '1 / -1' }}>
+        </div>
+        <div>
           <InventoryUomAndFourMethodsPanel products={data} />
         </div>
       </div>}

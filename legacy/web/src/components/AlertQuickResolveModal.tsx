@@ -848,6 +848,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const sampleHelpItem = currentQueueItem || actionQueue[0] || affectedItems.find((it) => checkedItemIds.includes(it.id)) || affectedItems[0] || null;
   const dynamicHelpContext = useMemo(() => {
     if (!prefill) return undefined;
+    const isUploadDialog = prefill.dialogKind === 'create_purchase_order' || prefill.dialogKind === 'create_or_post_input_invoice';
     const firstField = (prefill.fields || []).find((f) => !PER_ITEM_UNIQUE_FIELD_NAMES.has(f.name)) || (prefill.fields || [])[0];
     const firstOpt = firstField?.options?.[0]?.label;
     return {
@@ -859,11 +860,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       amountText: typeof sampleHelpItem?.amount === 'number' && sampleHelpItem.amount > 0
         ? `${sampleHelpItem.amount.toLocaleString('vi-VN')} ₫`
         : undefined,
-      fieldLabel: firstField?.label || undefined,
-      fieldValue: firstOpt || undefined,
-      primaryActionLabel: prefill.submitLabel || 'Áp dụng',
+      fieldLabel: isUploadDialog ? 'Hóa đơn mua hàng' : (firstField?.label || undefined),
+      fieldValue: isUploadDialog ? 'Chọn tệp PDF / XML hoặc ảnh hóa đơn' : (firstOpt || undefined),
+      primaryActionLabel: actionDialogOpen ? actionSubmitLabel : listPrimaryLabel,
     };
-  }, [prefill, alert?.title, sampleHelpItem]);
+  }, [prefill, alert?.title, sampleHelpItem, actionDialogOpen, actionSubmitLabel, listPrimaryLabel]);
 
   const tableColumns = [
     {

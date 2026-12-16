@@ -9,6 +9,7 @@ import {
 } from '@ant-design/icons';
 import { Progress, Segmented, Tag } from '../../custom-ui';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
+import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { auditLogsApi, type AuditLogEntry } from '../../api/endpoints';
 import { dataService, type AssetRecord } from '../../services/dataService';
 
@@ -30,8 +31,27 @@ export const AssetOverviewModule: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'category' | 'lifecycle' | 'maintenance'>('category');
 
   useEffect(() => {
-    const syncAssets = () => setAssets(dataService.getAssets());
+    const normalizeAsset = (raw: any): AssetRecord => ({
+      ...raw,
+      key: String(raw?.key || raw?.id || raw?.code || ''),
+      code: String(raw?.code || ''),
+      name: String(raw?.name || ''),
+      category: String(raw?.category || 'Chưa phân loại'),
+      assignedTo: String(raw?.assignedTo || ''),
+      department: String(raw?.department || ''),
+      purchaseDate: String(raw?.purchaseDate || ''),
+      value: Number(raw?.originalPrice ?? raw?.value ?? 0),
+      status: String(raw?.status || 'Đang sử dụng'),
+    });
+    const syncAssets = () => {
+      const genericItems = dataService.getGenericData('asset_items');
+      const primaryList = Array.isArray(genericItems) && genericItems.length > 0
+        ? genericItems
+        : dataService.getAssets();
+      setAssets(Array.isArray(primaryList) ? primaryList.map(normalizeAsset) : []);
+    };
     syncAssets();
+    void dataService.refreshGenericData('asset_items').then(() => syncAssets()).catch(() => undefined);
     const unsubscribe = dataService.subscribe(syncAssets);
     auditLogsApi.getAll(1, 50).then((response) => {
       setLogs(response.data.data || []);
@@ -90,18 +110,20 @@ export const AssetOverviewModule: React.FC = () => {
       <div className="kiyovn-overview-header">
         <div>
           <h1 className="kiyovn-overview-title">Tổng quan tài sản</h1>
-          <div className="kiyovn-overview-subtitle">Theo dõi nguyên giá, hiện trạng khai thác, vòng đời và nhật ký biến động tài sản.</div>
         </div>
-        <ExportMenuButton
-          label="Xuất báo cáo"
-          fileName="Bao_cao_tai_san"
-          title="Tổng quan danh mục tài sản"
-          disabled={assets.length === 0}
-          getMatrix={() => ({
-            headers: ['Mã tài sản', 'Tên tài sản', 'Nhóm', 'Người sử dụng', 'Bộ phận', 'Ngày mua', 'Giá trị (VND)', 'Trạng thái'],
-            rows: assets.map((a) => [a.code || '', a.name || '', a.category || '', a.assignedTo || '', a.department || '', a.purchaseDate || '', Number(a.value || 0), a.status || '']),
-          })}
-        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <HelpGuideButton guideKey="assets_list" />
+          <ExportMenuButton
+            label="Xuất báo cáo"
+            fileName="Bao_cao_tai_san"
+            title="Tổng quan danh mục tài sản"
+            disabled={assets.length === 0}
+            getMatrix={() => ({
+              headers: ['Mã tài sản', 'Tên tài sản', 'Nhóm', 'Người sử dụng', 'Bộ phận', 'Ngày mua', 'Giá trị (VND)', 'Trạng thái'],
+              rows: assets.map((a) => [a.code || '', a.name || '', a.category || '', a.assignedTo || '', a.department || '', a.purchaseDate || '', Number(a.value || 0), a.status || '']),
+            })}
+          />
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>

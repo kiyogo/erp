@@ -423,6 +423,8 @@ export const AssetsModule: React.FC = () => {
           </div>
           <div className="transparent-table-card">
             <KTable
+              enableExport={false}
+              scroll={{ x: 'max-content' }}
               dataSource={usageHistory}
               columns={[
                 { title: 'Thời gian', dataIndex: 'date', key: 'date', width: 150 },
@@ -446,7 +448,7 @@ export const AssetsModule: React.FC = () => {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <Input
                 prefix={<SearchOutlined style={{ color: '#bbb' }} />}
-                placeholder="Tìm mã TS, tên, Barcode, Serial, người dùng, vị trí..."
+                placeholder="Tìm mã TS, tên, serial, người dùng..."
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 style={{ width: 340, borderRadius: 6 }}
@@ -459,9 +461,9 @@ export const AssetsModule: React.FC = () => {
                 options={[
                   { label: 'Tất cả nhóm tài sản', value: 'all' },
                   { label: 'Thiết bị IT', value: 'Thiết bị IT' },
-                  { label: 'Máy chủ & Hạ tầng IDC', value: 'Máy chủ & Hạ tầng IDC' },
+                  { label: 'Máy chủ và Hạ tầng IDC', value: 'Máy chủ & Hạ tầng IDC' },
                   { label: 'Nội thất văn phòng', value: 'Nội thất văn phòng' },
-                  { label: 'Phương tiện & Vận chuyển', value: 'Phương tiện & Vận chuyển' },
+                  { label: 'Phương tiện và Vận chuyển', value: 'Phương tiện & Vận chuyển' },
                 ]}
               />
               <Select
@@ -497,6 +499,8 @@ export const AssetsModule: React.FC = () => {
           {/* Table Main */}
           <div className="transparent-table-card">
             <KTable
+              enableExport={false}
+              scroll={{ x: 'max-content' }}
               dataSource={filteredData}
               columns={[
                 {

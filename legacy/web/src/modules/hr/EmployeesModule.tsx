@@ -776,7 +776,7 @@ export const EmployeesModule: React.FC = () => {
 
       {/* Main Table */}
       <div className="transparent-table-card">
-        <KTable loading={loading} dataSource={filteredData} columns={columns} pagination={{ pageSize: 8 }} />
+        <KTable enableExport={false} scroll={{ x: 'max-content' }} loading={loading} dataSource={filteredData} columns={columns} pagination={{ pageSize: 8 }} />
       </div>
 
       <EmployeeQuickCreateDialog open={createOpen} onClose={() => setCreateOpen(false)}

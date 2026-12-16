@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import { DownOutlined, RightOutlined } from '@ant-design/icons';
 import api from '../../api/axios';
 import {Button} from '../../custom-ui';
 
@@ -8,6 +9,7 @@ type Result = {company:string,providers:{id:string,type:string,enabled:boolean,c
 }[]};
 const labels:Record<string,string>={rate_limited:'ERP đang giới hạn lượt nhập, chờ gửi lại',pending:'Chờ đối chiếu, chưa xác nhận',received:'Đối tác đã tiếp nhận',approved:'Đối tác báo duyệt',needs_info:'Yêu cầu bổ sung',rejected:'Từ chối',imported:'Đã nhập CV'};
 export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:(mapping:Map<string,string>)=>void}) {
+  const [expanded,setExpanded]=useState(false);
   const [data,setData]=useState<Result>();
   const [partner,setPartner]=useState('');
   const [record,setRecord]=useState('');
@@ -71,10 +73,16 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
       else setNotice('Chưa xác định được kết quả. Kiểm tra biên nhận và làm mới sổ giao dịch trước khi gửi lại.');}
     finally{setBusy(false);}
   }
-  return <details style={{padding:'10px 0'}}>
-    <summary>{filings?'Kết nối BHXH và biên nhận':'Đồng bộ từ website tuyển dụng'}</summary>
-    <Button disabled={busy} onClick={()=>void refresh()}>Kiểm tra đầu nối</Button>
-    <p role="status" style={{overflowWrap:"anywhere"}}>{notice}</p>
+  return <div style={{padding:'10px 0'}}>
+    <Button
+      icon={expanded ? <DownOutlined style={{ fontSize: 11 }} /> : <RightOutlined style={{ fontSize: 11 }} />}
+      onClick={() => setExpanded((prev) => !prev)}
+    >
+      {filings?'Kết nối BHXH và biên nhận':'Đồng bộ từ website tuyển dụng'}
+    </Button>
+    {expanded && <div style={{marginTop:10,display:'flex',flexDirection:'column',gap:8}}>
+    <div><Button disabled={busy} onClick={()=>void refresh()}>Kiểm tra đầu nối</Button></div>
+    <p role="status" style={{overflowWrap:"anywhere",margin:0}}>{notice}</p>
     {data&&<><p>Đơn vị {data.company} - {providers.map(p=>p.id+' ('+p.protocol+')').join(', ')||'Chưa cấu hình đối tác'}</p>
     {!filings&&providers.length>0&&<div style={{display:'grid',gap:8,marginBottom:12}}>
       {providers.map(p=><div key={p.id} style={{overflowWrap:'anywhere'}}>
@@ -95,9 +103,10 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
       <Button disabled={busy||!selected||!partner||!file} onClick={()=>void submit(true)}>Xác thực chữ ký</Button>
       <Button disabled={busy||!verified||!selected||!file||!providers.some(p=>p.id===partner&&p.enabled)} onClick={()=>void submit(false)}>Gửi qua đối tác</Button>
     </div>}
-    <p>Giao dịch gần nhất (tối đa 1.000 giao dịch cho cả hai nhóm)</p>
+    <p style={{margin:0}}>Giao dịch gần nhất (tối đa 1.000 giao dịch cho cả hai nhóm)</p>
     <div style={{maxHeight:240,overflow:'auto'}}>{events.map(e=><div key={e.partner+'/'+e.event}>
       {new Date(e.at).toLocaleString('vi-VN')} - {e.partner} - {e.code} - {labels[e.state]||e.state} - {e.receipt||e.event}
     </div>)}</div></>}
-  </details>;
+    </div>}
+  </div>;
 }

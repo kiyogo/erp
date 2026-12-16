@@ -178,17 +178,17 @@ export const AdminTrashModule: React.FC = () => {
       title: 'Phân hệ dữ liệu',
       dataIndex: 'scope',
       key: 'scope',
-      width: 195,
+      width: 155,
       render: (value: string, item: AdminTrashItem) => (
         <Tag color="blue">{formatScopeLabel(value, item.entityTypeLabel)}</Tag>
       ),
     },
-    { title: 'Thời điểm xóa', dataIndex: 'deletedAt', key: 'deletedAt', width: 190, render: (value: string) => formatDate(value) },
-    { title: 'Người xóa', dataIndex: 'deletedBy', key: 'deletedBy', width: 210 },
+    { title: 'Thời điểm xóa', dataIndex: 'deletedAt', key: 'deletedAt', width: 150, render: (value: string) => formatDate(value) },
+    { title: 'Người xóa', dataIndex: 'deletedBy', key: 'deletedBy', width: 145 },
     {
-      title: 'Thao tác', key: 'actions', width: 215,
+      title: 'Thao tác', key: 'actions', width: 235,
       render: (_: unknown, item: AdminTrashItem) => (
-        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
           <Button icon={<RollbackOutlined />} disabled={Boolean(busyItemId)} loading={busyItemId === item.id} onClick={() => void restore(item)}>Khôi phục</Button>
           <Button danger icon={<DeleteOutlined />} disabled={Boolean(busyItemId)} onClick={() => permanentlyDelete(item)}>Xóa vĩnh viễn</Button>
         </div>
@@ -238,6 +238,8 @@ export const AdminTrashModule: React.FC = () => {
 
       <div className="transparent-table-card">
         <KTable
+          enableExport={false}
+          scroll={{ x: 'max-content' }}
           dataSource={items}
           columns={columns}
           rowKey="id"

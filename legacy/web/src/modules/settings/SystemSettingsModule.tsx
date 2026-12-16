@@ -158,8 +158,8 @@ export const SystemSettingsModule: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
-            { key: 'legal', label: 'Pháp nhân & Doanh nghiệp', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
-            { key: 'accounting', label: 'Hồ sơ kế toán & Thuế', icon: <SafetyCertificateOutlined style={{ color: '#009688' }} /> },
+            { key: 'legal', label: 'Pháp nhân và Doanh nghiệp', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
+            { key: 'accounting', label: 'Hồ sơ kế toán và Thuế', icon: <SafetyCertificateOutlined style={{ color: '#009688' }} /> },
             { key: 'network', label: 'Mạng hạ tầng & Tên miền', icon: <GlobalOutlined style={{ color: '#06B6D4' }} /> },
             { key: 'smtp', label: 'Email SMTP & Thông báo', icon: <MailOutlined style={{ color: '#EC4899' }} /> },
             { key: 'payment', label: 'Đơn vị tiền tệ & Ngân hàng', icon: <CreditCardOutlined style={{ color: '#0284C7' }} /> },

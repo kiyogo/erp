@@ -14,7 +14,7 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     summary: 'Cùng 1 lần bán hàng nhưng Đơn bán, Hóa đơn và Phiếu thu đang ghi 2 tên khác nhau.',
     steps: [
       'Chọn Tên khách cần giữ (nên chọn Lấy tên người chuyển tiền hoặc Ghi Bán cho người tiêu dùng).',
-      'Bấm nút Áp dụng để phần mềm tự sửa khớp cả Đơn bán, Hóa đơn và Phiếu thu.',
+      'Bấm nút Sửa / Áp dụng ở góc dưới phải để phần mềm tự sửa khớp cả Đơn bán, Hóa đơn và Phiếu thu.',
     ],
     visual: {
       mode: 'diff_fix',
@@ -39,8 +39,8 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     title: 'Bổ sung hóa đơn mua hàng',
     summary: 'Khoản tiền đã chi ra cần có hóa đơn của người bán để được tính chi phí hợp lệ.',
     steps: [
-      'Bấm Chọn tệp để tải ảnh hoặc file PDF/XML hóa đơn mua vào.',
-      'Chọn đúng Mục đích chi và bấm Lưu hóa đơn để gắn vào khoản chi.',
+      'Bấm Chọn tệp để tải ảnh hoặc file PDF/XML hóa đơn mua vào của nhà cung cấp.',
+      'Kiểm tra Nhà cung cấp và bấm Lưu hóa đơn để gắn chứng từ hợp lệ vào khoản chi.',
     ],
     visual: {
       mode: 'diff_fix',
@@ -116,7 +116,7 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     summary: 'Nguồn thu cho biết khoản tiền này bán từ kênh nào để tự điền đúng tên hàng khi xuất hóa đơn.',
     steps: [
       'Chọn 1 Nguồn thu trong ô chọn (hoặc bấm dấu + để thêm nguồn thu mới).',
-      'Bấm Áp dụng để gắn Nguồn thu cho toàn bộ các dòng đã tích.',
+      'Bấm nút Gắn Nguồn thu ở góc dưới phải để gắn cho toàn bộ các dòng đã chọn.',
     ],
     visual: {
       mode: 'diff_fix',
@@ -1317,7 +1317,7 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     visual: {
       mode: 'screen_walkthrough',
       screenTitle: 'Khách hàng và Nhà cung cấp',
-      searchPlaceholder: 'Tìm tên, MST, số điện thoại...',
+      searchPlaceholder: 'Tìm tên, MST, SĐT...',
       searchStepIndex: 2,
       toolbarButtons: [
         { label: 'Thêm mới', primary: true, icon: 'plus', stepIndex: 1 },
@@ -1441,7 +1441,7 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     title: 'Quy trình phê duyệt',
     summary: 'Thiết lập các bước duyệt tự động cho đề xuất chi tiền, nghỉ phép và mua hàng.',
     steps: [
-      'Bấm Tạo quy trình mới và chọn loại yêu cầu áp dụng.',
+      'Bấm Thiết kế quy trình mới và chọn loại yêu cầu áp dụng.',
       'Chọn người phê duyệt cho từng cấp rồi bấm Lưu.',
     ],
     visual: {
@@ -1525,8 +1525,8 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     title: 'Cấu hình Doanh nghiệp và Hệ thống',
     summary: 'Khai báo tên công ty, mã số thuế, chế độ kế toán và phương pháp tính thuế áp dụng cho toàn phần mềm.',
     steps: [
-      'Điền đủ thông tin pháp lý công ty ở tab Thông tin pháp lý.',
-      'Chọn đúng Loại hình pháp nhân, Chế độ kế toán và Phương pháp thuế GTGT ở tab Kế toán và thuế.',
+      'Điền đủ thông tin pháp lý công ty ở tab Pháp nhân và Doanh nghiệp.',
+      'Chọn đúng Loại hình pháp nhân, Chế độ kế toán và Phương pháp thuế GTGT ở tab Hồ sơ kế toán và Thuế.',
       'Bấm Lưu cấu hình hệ thống ở góc trên phải để áp dụng.',
     ],
     visual: {

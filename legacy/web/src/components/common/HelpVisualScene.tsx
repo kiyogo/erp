@@ -169,7 +169,7 @@ const TAG_STYLE: Record<string, { bg: string; border: string; color: string }> =
   default: { bg: '#FAFAFA', border: '#D9D9D9', color: '#595959' },
 };
 
-const StepPin: React.FC<{ stepIndex?: number; active: boolean; onClick?: () => void }> = ({ stepIndex, active, onClick }) => {
+const StepPin: React.FC<{ stepIndex?: number; active: boolean; inline?: boolean; onClick?: () => void }> = ({ stepIndex, active, inline, onClick }) => {
   if (!stepIndex) return null;
   return (
     <span
@@ -177,22 +177,42 @@ const StepPin: React.FC<{ stepIndex?: number; active: boolean; onClick?: () => v
         e.stopPropagation();
         onClick?.();
       }}
-      style={{
-        position: 'absolute',
-        top: -9,
-        right: -9,
-        width: 20,
-        height: 20,
-        borderRadius: '50%',
-        background: active ? '#009688' : '#64748B',
-        color: '#FFFFFF',
-        fontSize: 11.5,
-        lineHeight: '20px',
-        textAlign: 'center',
-        boxShadow: active ? '0 0 0 3px rgba(0, 150, 136, 0.22)' : '0 1px 2px rgba(15, 23, 42, 0.16)',
-        cursor: 'pointer',
-        zIndex: 4,
-      }}
+      style={
+        inline
+          ? {
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 18,
+              height: 18,
+              marginLeft: 6,
+              borderRadius: '50%',
+              background: active ? '#009688' : '#64748B',
+              color: '#FFFFFF',
+              fontSize: 11,
+              lineHeight: '18px',
+              verticalAlign: 'middle',
+              boxShadow: active ? '0 0 0 3px rgba(0, 150, 136, 0.22)' : 'none',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }
+          : {
+              position: 'absolute',
+              top: -9,
+              right: -9,
+              width: 20,
+              height: 20,
+              borderRadius: '50%',
+              background: active ? '#009688' : '#64748B',
+              color: '#FFFFFF',
+              fontSize: 11.5,
+              lineHeight: '20px',
+              textAlign: 'center',
+              boxShadow: active ? '0 0 0 3px rgba(0, 150, 136, 0.22)' : '0 1px 2px rgba(15, 23, 42, 0.16)',
+              cursor: 'pointer',
+              zIndex: 4,
+            }
+      }
     >
       {stepIndex}
     </span>
@@ -692,7 +712,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
           <span style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>{effectiveTitle}</span>
           {spec.searchPlaceholder && (
-            <div style={{ width: 200 }}>
+            <div style={{ width: 235 }}>
               <MockControlBox
                 value={spec.searchPlaceholder}
                 kind="search"
@@ -827,13 +847,13 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
                                 ...spotlightStyle(active),
                               }}
                             >
-                              {cell.text}
-                              <StepPin stepIndex={cell.stepIndex} active={active} onClick={() => cell.stepIndex && onSelectStep(cell.stepIndex)} />
+                              <span>{cell.text}</span>
+                              <StepPin inline stepIndex={cell.stepIndex} active={active} onClick={() => cell.stepIndex && onSelectStep(cell.stepIndex)} />
                             </span>
                           ) : (
-                            <span style={{ display: 'inline-block', ...spotlightStyle(active) }}>
-                              {cell.text}
-                              <StepPin stepIndex={cell.stepIndex} active={active} onClick={() => cell.stepIndex && onSelectStep(cell.stepIndex)} />
+                            <span style={{ display: 'inline-flex', alignItems: 'center', borderRadius: 4, padding: cell.stepIndex ? '1px 4px' : undefined, ...spotlightStyle(active) }}>
+                              <span>{cell.text}</span>
+                              <StepPin inline stepIndex={cell.stepIndex} active={active} onClick={() => cell.stepIndex && onSelectStep(cell.stepIndex)} />
                             </span>
                           )}
                         </td>

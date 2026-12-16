@@ -469,7 +469,7 @@ export const DocumentsModule: React.FC = () => {
       </div>
 
       <div className="transparent-table-card">
-        <KTable dataSource={filteredData} columns={columns} pagination={{ pageSize: 8 }} />
+        <KTable scroll={{ x: 'max-content' }} dataSource={filteredData} columns={columns} pagination={{ pageSize: 8 }} />
       </div>
 
       <Modal

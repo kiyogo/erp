@@ -511,6 +511,7 @@ export const FinancialStatementsPanel: React.FC<{
 
           <div className="transparent-table-card">
             <KTable
+              enableExport={false}
               dataSource={bundle.b01}
               rowKey="code"
               pagination={false}
@@ -575,6 +576,7 @@ export const FinancialStatementsPanel: React.FC<{
 
           <div className="transparent-table-card">
             <KTable
+              enableExport={false}
               dataSource={bundle.b02}
               rowKey="code"
               pagination={false}
@@ -661,6 +663,7 @@ export const FinancialStatementsPanel: React.FC<{
 
           <div className="transparent-table-card">
             <KTable
+              enableExport={false}
               dataSource={bundle.b03}
               rowKey="code"
               pagination={false}
@@ -756,6 +759,7 @@ export const FinancialStatementsPanel: React.FC<{
               {sec.rows.length > 0 && (
                 <div className="transparent-table-card">
                   <KTable
+                    enableExport={false}
                     rowKey="key"
                     pagination={false}
                     dataSource={sec.rows}
@@ -802,6 +806,7 @@ export const FinancialStatementsPanel: React.FC<{
 
           <div className="transparent-table-card">
             <KTable
+              enableExport={false}
               dataSource={bundle.trialBalance}
               rowKey="key"
               pagination={{ pageSize: 15 }}
@@ -852,6 +857,7 @@ export const FinancialStatementsPanel: React.FC<{
             </div>
             <div className="transparent-table-card">
               <KTable
+                enableExport={false}
                 rowKey="key"
                 dataSource={drillRows}
                 pagination={{ pageSize: 10 }}

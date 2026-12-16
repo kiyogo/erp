@@ -290,7 +290,7 @@ export const WorkflowsModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <Input
             prefix={<SearchOutlined style={{ color: '#bbb' }} />}
-            placeholder="Tìm theo mã quy trình, tên, phân nhóm, người tạo..."
+            placeholder="Tìm mã, tên quy trình, người tạo..."
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             style={{ width: 340, borderRadius: 6 }}

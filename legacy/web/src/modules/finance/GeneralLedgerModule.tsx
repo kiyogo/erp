@@ -579,12 +579,13 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 140,
+      width: 170,
       render: (_: any, r: any) => {
         const canReverse = r.status === 'Đã ghi sổ cái' && !r.reversed && !r.reversesEntryKey && r.sourceModule !== 'general_ledger_close';
         if (!canReverse) return <span style={{ color: '#94A3B8', fontSize: 12 }}>-</span>;
         return (
           <Button
+            style={{ whiteSpace: 'nowrap' }}
             onClick={() => {
               setReverseTarget(r);
               setReverseReason('');
@@ -974,6 +975,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
               dataSource={filteredData}
               columns={configuredGlColumns}
               enableExport={false}
+              scroll={{ x: 'max-content' }}
               pagination={{ pageSize: 10 }}
             />
           </div>

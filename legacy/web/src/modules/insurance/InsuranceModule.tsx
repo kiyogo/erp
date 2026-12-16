@@ -373,8 +373,8 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 <div>{label} - {moneyLabel(amount)}</div>
                 {amount!=null && !!currentMonthPayable && <Progress percent={Math.round(amount/currentMonthPayable*1000)/10} strokeColor="#009688" size="small"/>}
               </div>)}
-              <p>Đã ghi phiếu chi - {moneyLabel(currentContribution?.paidAmount)}</p>
-              <p>{currentContribution?.state} - Chưa xác minh C12</p>
+              <p>Đã ghi phiếu chi: {moneyLabel(currentContribution?.paidAmount)}</p>
+              <p>{currentContribution?.state ? `${currentContribution.state} - Chưa xác minh C12` : 'Chưa xác minh đối chiếu C12'}</p>
               <div style={{ marginTop: 14, padding: 12, background: 'var(--color-accent-soft, #E0F2F1)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>
                 {hasInsuranceData
                   ? 'Tổng quan đang phản ánh dữ liệu hiện có từ hồ sơ nhân sự, hợp đồng và bảng lương đã phát sinh.'

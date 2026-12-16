@@ -413,9 +413,9 @@ export const AdminUsersModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 220,
+      width: 270,
       render: (_: any, record: any) => (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
           <Button
             icon={<EyeOutlined />}
             onClick={() => {
@@ -485,7 +485,7 @@ export const AdminUsersModule: React.FC = () => {
             { key: 'active', label: 'Đang hoạt động', icon: <CheckCircleOutlined style={{ color: '#10B981' }} /> },
             { key: 'locked', label: 'Đã khóa', icon: <CloseCircleOutlined style={{ color: '#EF4444' }} /> },
             { key: 'pending', label: 'Chờ kích hoạt' },
-            { key: 'admin', label: 'Quản trị & Lãnh đạo', icon: <CrownOutlined style={{ color: '#F59E0B' }} /> },
+            { key: 'admin', label: 'Quản trị và Lãnh đạo', icon: <CrownOutlined style={{ color: '#F59E0B' }} /> },
             { key: 'mfa', label: 'Đã bật 2FA', icon: <SafetyCertificateOutlined style={{ color: '#10B981' }} /> },
           ].map((tab) => (
             <Button
@@ -506,10 +506,10 @@ export const AdminUsersModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-            placeholder="Tìm theo username, họ tên, email, vai trò..."
+            placeholder="Tìm theo username, họ tên, email"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            style={{ width: 280 }}
+            style={{ width: 320 }}
             allowClear
           />
 
@@ -543,6 +543,8 @@ export const AdminUsersModule: React.FC = () => {
       {/* Users Table */}
       <div className="transparent-table-card">
         <KTable
+          enableExport={false}
+          scroll={{ x: 'max-content' }}
           dataSource={filteredData}
           columns={columns}
           rowKey="key"
@@ -553,7 +555,7 @@ export const AdminUsersModule: React.FC = () => {
 
       {/* Add User Modal */}
       <Modal
-        title={editingUser ? 'Cập nhật tài khoản người dùng' : 'Tạo Mới Tài Khoản Người Dùng và Phân Quyền'}
+        title={editingUser ? 'Cập nhật tài khoản người dùng' : 'Tạo mới tài khoản người dùng và phân quyền'}
         open={modalOpen}
         onCancel={() => {
           if (saving) return;
@@ -565,9 +567,12 @@ export const AdminUsersModule: React.FC = () => {
         width={780}
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>Thông tin tài khoản</div>
+            <HelpGuideButton guideKey="admin_users" />
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <section style={{ padding: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 10 }}>Thông tin tài khoản</div>
               <Form.Item name="username" label="Mã nhân viên / Tên đăng nhập" rules={[{ required: true }]}>
                 <Input disabled={Boolean(editingUser)} placeholder="Nhập mã nhân viên" />
               </Form.Item>
