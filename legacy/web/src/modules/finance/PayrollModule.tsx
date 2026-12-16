@@ -1236,14 +1236,14 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 840 }}>
           <div style={{ display: 'flex', alignItems: 'end', gap: 8 }}><label style={{ flex: 1 }}>Chọn bảng lương<Select value={accountingSheetKey} onChange={setAccountingSheetKey} options={payrollSheets.map((sheet: any) => ({ value: sheet.key, label: sheet.name }))} placeholder="Bảng lương" /></label><Button onClick={() => { const sheet = payrollSheets.find((item: any) => item.key === accountingSheetKey); if (!sheet) { message.error('Chọn bảng lương trước.'); return; } setSelectedMonth(`${sheet.month}/${sheet.year}`); }}>Đồng ý</Button></div>
           <Card title={`Bút Toán Hạch Toán Kế Toán Lương Tháng ${selectedMonth}`} style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-              {payrollAccountingLines.filter((line) => line.amount > 0).map((bt) => (
-                <div key={`${bt.desc}-${bt.debit}-${bt.credit}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+              {payrollAccountingLines.filter((line) => line.amount > 0).map((bt, idx, arr) => (
+                <div key={`${bt.desc}-${bt.debit}-${bt.credit}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: idx < arr.length - 1 ? '1px solid var(--border-color, #E2E8F0)' : 'none' }}>
                   <div>
-                    <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{bt.desc}</div>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{bt.desc}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{bt.debit} / {bt.credit}</div>
                   </div>
-                  <span style={{ color: '#009688', fontSize: 13.5 }}>{(Number(bt.amount) || 0).toLocaleString('vi-VN')} ₫</span>
+                  <span style={{ color: '#009688', fontSize: 14 }}>{(Number(bt.amount) || 0).toLocaleString('vi-VN')} ₫</span>
                 </div>
               ))}
             </div>

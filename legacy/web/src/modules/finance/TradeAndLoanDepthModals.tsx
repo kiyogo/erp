@@ -466,8 +466,9 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
             {options.map((opt, idx) => {
               const s = summary.find((x) => x.optionId === opt.optionId);
               return (
-                <Card key={opt.optionId || idx} title={opt.title} style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 40px', gap: 10, alignItems: 'end', marginBottom: 10 }}>
+                <div key={opt.optionId || idx} style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: idx > 0 ? 10 : 0 }}>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{opt.title}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 40px', gap: 10, alignItems: 'end' }}>
                     <div>
                       <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Tên phương án</div>
                       <Input
@@ -510,7 +511,7 @@ export const MultiOptionQuoteAndHandoverModal: React.FC<{
                       <span style={{ color: '#009688' }}>Tổng thanh toán: {fmtVnd(s.grandTotalVnd)}</span>
                     </div>
                   )}
-                </Card>
+                </div>
               );
             })}
           </div>

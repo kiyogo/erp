@@ -3170,7 +3170,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
               alignItems: 'center',
               gap: 6,
               fontSize: 12,
-              fontWeight: 600,
+              fontWeight: 400,
               color: '#FFFFFF',
               padding: '0 12px',
               height: 24,
@@ -3239,7 +3239,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
                 borderRadius: 4,
                 border: 'none',
                 fontSize: 12,
-                fontWeight: 600,
+                fontWeight: 400,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -3312,7 +3312,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
                     borderRadius: 4,
                     border: '1px solid #CBD5E1',
                     fontSize: 12,
-                    fontWeight: 500,
+                    fontWeight: 400,
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -3337,7 +3337,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
                   borderRadius: 4,
                   border: '1px solid #CBD5E1',
                   fontSize: 12,
-                  fontWeight: 500,
+                  fontWeight: 400,
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -3871,7 +3871,7 @@ export const DocxEditorModal: React.FC<DocxEditorModalProps> = ({
 
         {showNavigation && (
           <aside className="absolute top-[98px] right-4 z-20 w-[220px] max-h-[55%] overflow-auto bg-white border border-[#CBD5E1] shadow-lg p-3 text-[12px]">
-            <div className="flex items-center justify-between mb-2"><strong>Dàn bài</strong><button type="button" onClick={() => setShowNavigation(false)} className="text-[#64748B]" title="Đóng"><X className="w-4 h-4" /></button></div>
+            <div className="flex items-center justify-between mb-2"><span>Dàn bài</span><button type="button" onClick={() => setShowNavigation(false)} className="text-[#64748B]" title="Đóng"><X className="w-4 h-4" /></button></div>
             {Array.from(editorRef.current?.querySelectorAll("h1, h2") || []).length ? Array.from(editorRef.current?.querySelectorAll<HTMLElement>("h1, h2") || []).map((heading, index) => {
               const id = heading.id || `docx-nav-${index}`;
               heading.id = id;

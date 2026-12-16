@@ -782,15 +782,15 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
                   <Select value={selectedQuarter} onChange={setSelectedQuarter} options={quarterOptions} style={{ width: 170 }} />
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 12 }}>Chỉ tính bút toán đã ghi sổ trong quý đã chọn.</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
                   {[
                     { step: `Doanh thu tài khoản đầu 5 và 7`, amount: revenue },
                     { step: `Chi phí tài khoản đầu 6 và 8`, amount: expenses },
                     { step: `Kết quả sơ bộ quý ${quarterText}/${yearText}`, amount: netResult },
                   ].map((item, idx) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
-                      <span style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{item.step}</span>
-                      <span style={{ color: '#009688', fontSize: 13.5 }}>{(Number(item.amount) || 0).toLocaleString('vi-VN')} ₫</span>
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: idx < 2 ? '1px solid var(--border-color, #E2E8F0)' : 'none' }}>
+                      <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{item.step}</span>
+                      <span style={{ color: '#009688', fontSize: 14 }}>{(Number(item.amount) || 0).toLocaleString('vi-VN')} ₫</span>
                     </div>
                   ))}
                 </div>

@@ -1740,7 +1740,693 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
       ],
     },
   },
+  budget: {
+    title: 'Quản lý Ngân sách',
+    summary: 'Đặt hạn mức chi tiêu theo tháng hoặc phòng ban để cảnh báo ngay khi sắp vượt ngân sách.',
+    steps: [
+      'Bấm Thêm ngân sách để nhập hạn mức cho từng phòng ban hoặc khoản chi.',
+      'Theo dõi cột Đã chi và Tỷ lệ sử dụng để kiểm soát chi phí kịp thời.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Ngân sách doanh nghiệp',
+      toolbarButtons: [
+        { label: 'Thêm ngân sách', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      metrics: [
+        { label: 'Tổng ngân sách', value: '500.000.000 ₫', tone: 'accent' },
+        { label: 'Đã sử dụng', value: '320.000.000 ₫', tone: 'success', stepIndex: 2 },
+        { label: 'Còn lại', value: '180.000.000 ₫', tone: 'neutral' },
+      ],
+      columns: [
+        { label: 'Phòng ban' },
+        { label: 'Hạn mức' },
+        { label: 'Đã chi' },
+        { label: 'Trạng thái' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Phòng Kinh doanh' },
+            { text: '150.000.000 ₫' },
+            { text: '96.000.000 ₫', stepIndex: 2 },
+            { text: 'Trong hạn mức', tone: 'success', tag: true },
+          ],
+        },
+      ],
+    },
+  },
+  loans: {
+    title: 'Quản lý Khoản vay và Khế ước',
+    summary: 'Theo dõi các khoản đi vay, cho vay, lịch trả gốc lãi và tự tách nợ ngắn hạn, dài hạn.',
+    steps: [
+      'Bấm Thêm khế ước vay để khai báo số tiền vay, lãi suất và ngày đáo hạn.',
+      'Bấm Trích trước lãi hoặc Ghi trả gốc lãi khi đến kỳ thanh toán.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Khoản vay và Khế ước',
+      toolbarButtons: [
+        { label: 'Trích trước lãi', icon: 'sync', stepIndex: 2 },
+        { label: 'Thêm khế ước', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Số khế ước' },
+        { label: 'Ngân hàng / Đối tác' },
+        { label: 'Dư nợ gốc' },
+        { label: 'Đáo hạn' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'KU-2026-01', tone: 'accent' },
+            { text: 'Ngân hàng TMCP Quân Đội' },
+            { text: '300.000.000 ₫' },
+            { text: '31/12/2027' },
+          ],
+          actionLabel: 'Trả nợ',
+          actionPrimary: true,
+          actionStepIndex: 2,
+        },
+      ],
+    },
+  },
+  advances: {
+    title: 'Tạm ứng và Hoàn ứng nhân viên',
+    summary: 'Quản lý tiền ứng trước cho nhân viên đi công tác, mua hàng và đối chiếu chứng từ hoàn ứng.',
+    steps: [
+      'Bấm Lập phiếu tạm ứng khi chi tiền ứng cho nhân viên.',
+      'Khi nhân viên nộp lại hóa đơn, bấm Hoàn ứng để quyết toán số tiền còn thừa hoặc thiếu.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Tạm ứng và Hoàn ứng',
+      toolbarButtons: [
+        { label: 'Lập phiếu tạm ứng', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Nhân viên' },
+        { label: 'Số tiền ứng' },
+        { label: 'Trạng thái' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Nguyễn Văn An' },
+            { text: '5.000.000 ₫' },
+            { text: 'Chờ hoàn ứng', tone: 'warning', tag: true },
+          ],
+          actionLabel: 'Hoàn ứng',
+          actionPrimary: true,
+          actionStepIndex: 2,
+        },
+      ],
+    },
+  },
+  prepaid_expenses: {
+    title: 'Chi phí trả trước và Phân bổ',
+    summary: 'Chia đều các khoản chi dùng nhiều tháng (thuê văn phòng, phần mềm, chữ ký số) vào chi phí từng tháng.',
+    steps: [
+      'Bấm Thêm khoản trả trước, nhập tổng tiền và số tháng phân bổ.',
+      'Cuối mỗi tháng bấm Phân bổ kỳ này để tự động ghi nhận chi phí đều đặn.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Chi phí trả trước',
+      toolbarButtons: [
+        { label: 'Phân bổ kỳ này', icon: 'sync', stepIndex: 2 },
+        { label: 'Thêm khoản trả trước', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Khoản chi' },
+        { label: 'Tổng giá trị' },
+        { label: 'Số kỳ' },
+        { label: 'Còn lại' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Chữ ký số 3 năm' },
+            { text: '1.800.000 ₫' },
+            { text: '36 tháng' },
+            { text: '1.750.000 ₫', tone: 'accent' },
+          ],
+        },
+      ],
+    },
+  },
+  cash_count: {
+    title: 'Kiểm kê quỹ tiền mặt',
+    summary: 'Đối chiếu số tiền mặt thực tế trong két với số dư trên sổ quỹ để phát hiện thừa thiếu ngay.',
+    steps: [
+      'Bấm Lập biên bản kiểm kê và nhập số tờ theo từng mệnh giá đang có trong két.',
+      'So sánh tổng tiền thực tế với sổ sách và bấm Lưu biên bản.',
+    ],
+    visual: {
+      mode: 'form_walkthrough',
+      screenTitle: 'Biên bản kiểm kê quỹ tiền mặt',
+      fields: [
+        { label: 'Ngày kiểm kê', value: '16/12/2026', kind: 'date', stepIndex: 1 },
+        { label: 'Tiền thực đếm trong két', value: '12.500.000 ₫', kind: 'input', stepIndex: 1 },
+        { label: 'Số dư theo sổ quỹ', value: '12.500.000 ₫', kind: 'input' },
+        { label: 'Chênh lệch', value: '0 ₫ (Khớp quỹ)', kind: 'input', successText: 'Khớp số liệu' },
+      ],
+      footerButtons: [
+        { label: 'Đóng' },
+        { label: 'Lưu biên bản', primary: true, icon: 'save', stepIndex: 2 },
+      ],
+    },
+  },
+  cash_forecast: {
+    title: 'Dự báo dòng tiền',
+    summary: 'Ước tính tiền sắp thu về và tiền sắp phải chi trong 30 đến 90 ngày tới để không bị hụt tiền mặt.',
+    steps: [
+      'Xem tổng tiền hiện có, khoản sắp thu từ khách và khoản sắp chi cho nhà cung cấp.',
+      'Chọn khoảng thời gian dự báo để lên kế hoạch xoay vòng vốn sớm.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Dự báo dòng tiền',
+      toolbarButtons: [
+        { label: '30 ngày tới', stepIndex: 2 },
+        { label: '90 ngày tới', primary: true, stepIndex: 2 },
+      ],
+      metrics: [
+        { label: 'Tiền hiện có', value: '185.000.000 ₫', tone: 'accent', stepIndex: 1 },
+        { label: 'Dự kiến thu', value: '+90.000.000 ₫', tone: 'success', stepIndex: 1 },
+        { label: 'Dự kiến chi', value: '-45.000.000 ₫', tone: 'warning', stepIndex: 1 },
+      ],
+    },
+  },
+  digital_signature: {
+    title: 'Chữ ký số và Kiểm tra văn bản',
+    summary: 'Quản lý chứng thư số công ty và kiểm tra xem tệp PDF/XML đã được ký số hợp lệ hay chưa.',
+    steps: [
+      'Tải tệp PDF hoặc XML cần kiểm tra lên vùng kiểm tra chữ ký số.',
+      'Xem kết quả xác thực tên tổ chức ký, thời gian ký và hiệu lực chứng thư.',
+    ],
+    visual: {
+      mode: 'form_walkthrough',
+      screenTitle: 'Kiểm tra chữ ký số điện tử',
+      fields: [
+        { label: 'Chọn tệp PDF hoặc XML', value: 'hop_dong_da_ky.pdf', kind: 'upload', span: 2, stepIndex: 1 },
+        { label: 'Trạng thái chữ ký', value: 'Hợp lệ - Chưa bị chỉnh sửa', kind: 'input', successText: 'Đúng chữ ký gốc', stepIndex: 2 },
+        { label: 'Hiệu lực chứng thư', value: 'Còn hiệu lực', kind: 'input' },
+      ],
+      footerButtons: [
+        { label: 'Kiểm tra lại', primary: true, icon: 'sync', stepIndex: 2 },
+      ],
+    },
+  },
+  equity: {
+    title: 'Vốn góp cổ đông và Lợi nhuận',
+    summary: 'Theo dõi tỷ lệ góp vốn của từng thành viên, cổ đông và lịch sử chia lợi nhuận.',
+    steps: [
+      'Bấm Thêm cổ đông hoặc Ghi nhận góp vốn để cập nhật sổ đăng ký vốn.',
+      'Xem tỷ lệ sở hữu tự tính theo tổng vốn điều lệ công ty.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Vốn góp và Cổ đông',
+      toolbarButtons: [
+        { label: 'Thêm đợt góp vốn', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Thành viên / Cổ đông' },
+        { label: 'Số vốn đã góp' },
+        { label: 'Tỷ lệ' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Nguyễn Văn A' },
+            { text: '1.000.000.000 ₫' },
+            { text: '100%', tone: 'accent', tag: true, stepIndex: 2 },
+          ],
+        },
+      ],
+    },
+  },
+  purchase_requests: {
+    title: 'Đề nghị mua hàng',
+    summary: 'Nhân viên gửi yêu cầu mua vật tư, thiết bị để quản lý duyệt trước khi lập đơn mua hàng.',
+    steps: [
+      'Bấm Tạo đề nghị mua hàng, nhập mặt hàng cần mua và số tiền dự kiến.',
+      'Quản lý bấm Duyệt để chuyển thẳng thành Đơn mua hàng.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Đề nghị mua hàng',
+      toolbarButtons: [
+        { label: 'Tạo đề nghị mua', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Mã đề nghị' },
+        { label: 'Nội dung cần mua' },
+        { label: 'Dự toán' },
+        { label: 'Trạng thái' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'DNM-001', tone: 'accent' },
+            { text: 'Mua máy in hóa đơn' },
+            { text: '3.200.000 ₫' },
+            { text: 'Chờ duyệt', tone: 'warning', tag: true },
+          ],
+          actionLabel: 'Duyệt',
+          actionPrimary: true,
+          actionStepIndex: 2,
+        },
+      ],
+    },
+  },
+  admin_roles: {
+    title: 'Vai trò và Phân quyền',
+    summary: 'Quy định rõ mỗi vị trí (Kế toán, Nhân sự, Kinh doanh, Quản trị) được xem, thêm, sửa hay xóa mục nào.',
+    steps: [
+      'Chọn 1 vai trò trong danh sách hoặc bấm Thêm vai trò mới.',
+      'Tích chọn các quyền được phép sử dụng rồi bấm Lưu phân quyền.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Vai trò và Phân quyền',
+      toolbarButtons: [
+        { label: 'Thêm vai trò', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Tên vai trò' },
+        { label: 'Số tài khoản' },
+        { label: 'Phạm vi quyền' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Kế toán viên' },
+            { text: '2 người' },
+            { text: 'Tài chính, Hóa đơn, Thuế', tone: 'accent', tag: true },
+          ],
+          actionLabel: 'Sửa quyền',
+          actionPrimary: true,
+          actionStepIndex: 2,
+        },
+      ],
+    },
+  },
+  admin_backup: {
+    title: 'Sao lưu và Khôi phục dữ liệu',
+    summary: 'Tạo bản sao lưu định kỳ toàn bộ dữ liệu công ty để an tâm khôi phục khi cần thiết.',
+    steps: [
+      'Bấm Tạo bản sao lưu ngay để lưu lại toàn bộ dữ liệu hiện tại.',
+      'Tải bản sao lưu về máy tính cá nhân hoặc khôi phục khi gặp sự cố.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Sao lưu dữ liệu',
+      toolbarButtons: [
+        { label: 'Tạo bản sao lưu ngay', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Thời điểm sao lưu' },
+        { label: 'Dung lượng' },
+        { label: 'Trạng thái' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: '16/12/2026 09:00' },
+            { text: '14,2 MB' },
+            { text: 'An toàn', tone: 'success', tag: true },
+          ],
+          actionLabel: 'Tải về',
+          actionStepIndex: 2,
+        },
+      ],
+    },
+  },
+  admin_audit_logs: {
+    title: 'Nhật ký hoạt động hệ thống',
+    summary: 'Ghi lại đầy đủ ai đã thêm, sửa, xóa chứng từ hoặc đăng nhập vào thời điểm nào để dễ tra soát.',
+    steps: [
+      'Dùng ô tìm kiếm hoặc lọc theo người dùng, ngày giờ để tìm thao tác cần kiểm tra.',
+      'Bấm Xem chi tiết để đối chiếu dữ liệu trước và sau khi thay đổi.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Nhật ký hệ thống',
+      searchPlaceholder: 'Tìm tài khoản, thao tác...',
+      searchStepIndex: 1,
+      columns: [
+        { label: 'Thời gian' },
+        { label: 'Người thực hiện' },
+        { label: 'Thao tác' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: '16/12/2026 14:20' },
+            { text: 'Quản Trị Viên' },
+            { text: 'Cập nhật phiếu thu PTNH-001', tone: 'accent' },
+          ],
+          actionLabel: 'Xem',
+          actionStepIndex: 2,
+        },
+      ],
+    },
+  },
+  recruitment: {
+    title: 'Tuyển dụng nhân sự',
+    summary: 'Quản lý tin tuyển dụng, hồ sơ ứng viên, lịch phỏng vấn và chuyển ứng viên trúng tuyển thành nhân viên.',
+    steps: [
+      'Bấm Tạo đợt tuyển dụng hoặc Thêm ứng viên mới.',
+      'Cập nhật kết quả phỏng vấn và chuyển sang nhận việc ngay khi đạt.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Tuyển dụng',
+      toolbarButtons: [
+        { label: 'Thêm ứng viên', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Ứng viên' },
+        { label: 'Vị trí ứng tuyển' },
+        { label: 'Vòng hiện tại' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Trần Minh Anh' },
+            { text: 'Nhân viên Kinh doanh' },
+            { text: 'Phỏng vấn', tone: 'accent', tag: true },
+          ],
+          actionLabel: 'Cập nhật',
+          actionPrimary: true,
+          actionStepIndex: 2,
+        },
+      ],
+    },
+  },
+  onboarding: {
+    title: 'Hội nhập nhân viên mới',
+    summary: 'Theo dõi danh sách việc cần chuẩn bị cho nhân viên mới (hợp đồng, tài khoản, máy tính, đào tạo).',
+    steps: [
+      'Bấm Tạo lộ trình hội nhập cho nhân sự mới nhận việc.',
+      'Tích hoàn thành từng đầu việc để không bỏ sót bàn giao.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Hội nhập nhân viên mới',
+      toolbarButtons: [
+        { label: 'Tạo lộ trình', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Nhân viên mới' },
+        { label: 'Tiến độ chuẩn bị' },
+        { label: 'Trạng thái' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Lê Thu Hà' },
+            { text: '4 / 5 mục hoàn thành', tone: 'success', stepIndex: 2 },
+            { text: 'Đang hội nhập', tone: 'accent', tag: true },
+          ],
+        },
+      ],
+    },
+  },
+  suppliers: {
+    title: 'Danh bạ Nhà cung cấp',
+    summary: 'Lưu thông tin nhà cung cấp, mã số thuế, tài khoản nhận tiền và công nợ phải trả.',
+    steps: [
+      'Bấm Thêm nhà cung cấp và nhập tên, mã số thuế, số tài khoản.',
+      'Khi lập đơn mua hàng hoặc chi tiền, chỉ cần chọn nhanh nhà cung cấp từ danh bạ này.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Danh bạ Nhà cung cấp',
+      searchPlaceholder: 'Tìm tên, mã số thuế...',
+      toolbarButtons: [
+        { label: 'Thêm nhà cung cấp', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Nhà cung cấp' },
+        { label: 'Mã số thuế' },
+        { label: 'Công nợ phải trả' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Công ty TNHH Thiết Bị Việt', stepIndex: 2 },
+            { text: '0101234567' },
+            { text: '12.500.000 ₫', tone: 'warning' },
+          ],
+        },
+      ],
+    },
+  },
+  plans: {
+    title: 'Kế hoạch và Mục tiêu',
+    summary: 'Đặt mục tiêu theo quý/năm, chia nhỏ mốc tiến độ và theo dõi tỷ lệ hoàn thành toàn công ty.',
+    steps: [
+      'Bấm Tạo kế hoạch mới, đặt mốc thời gian và người chịu trách nhiệm.',
+      'Cập nhật tiến độ từng mốc để thấy ngay mục tiêu nào đang chậm.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Kế hoạch và Tiến độ',
+      toolbarButtons: [
+        { label: 'Tạo kế hoạch', primary: true, icon: 'plus', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Kế hoạch' },
+        { label: 'Tiến độ' },
+        { label: 'Trạng thái' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Mở rộng kênh bán hàng Quý 4' },
+            { text: '75%', tone: 'success', stepIndex: 2 },
+            { text: 'Đúng tiến độ', tone: 'success', tag: true },
+          ],
+        },
+      ],
+    },
+  },
+  reports: {
+    title: 'Báo cáo tổng hợp doanh nghiệp',
+    summary: 'Xem nhanh bức tranh doanh thu, chi phí, nhân sự và tiến độ công việc trên một màn hình duy nhất.',
+    steps: [
+      'Chọn khoảng thời gian (tháng, quý hoặc năm) cần xem báo cáo.',
+      'Bấm Xuất file để tải bảng số liệu về máy khi cần họp hoặc lưu trữ.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Báo cáo tổng hợp',
+      toolbarButtons: [
+        { label: 'Tháng này', stepIndex: 1 },
+        { label: 'Xuất file', primary: true, icon: 'download', stepIndex: 2 },
+      ],
+      metrics: [
+        { label: 'Doanh thu', value: '245.000.000 ₫', tone: 'success' },
+        { label: 'Chi phí', value: '112.000.000 ₫', tone: 'warning' },
+        { label: 'Lợi nhuận', value: '133.000.000 ₫', tone: 'accent' },
+      ],
+    },
+  },
+  employee_portal: {
+    title: 'Cổng thông tin nhân viên',
+    summary: 'Nhân viên tự xem phiếu lương, ngày công, hợp đồng, gửi đơn nghỉ phép và cập nhật hồ sơ cá nhân.',
+    steps: [
+      'Chọn mục tương ứng ở cột bên trái (Phiếu lương, Nghỉ phép, Chấm công, Hồ sơ).',
+      'Bấm Gửi đơn hoặc Tải phiếu khi cần nộp đề xuất hoặc lưu chứng từ cá nhân.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Cổng nhân viên',
+      toolbarButtons: [
+        { label: 'Gửi đơn nghỉ phép', primary: true, icon: 'plus', stepIndex: 2 },
+      ],
+      metrics: [
+        { label: 'Ngày công tháng này', value: '20 / 22', tone: 'accent', stepIndex: 1 },
+        { label: 'Phép năm còn lại', value: '8 ngày', tone: 'success', stepIndex: 1 },
+      ],
+    },
+  },
+  vico_ai: {
+    title: 'Trợ lý điều hành Vico AI',
+    summary: 'Hỏi Vico bằng tiếng Việt tự nhiên để kiểm tra lỗi sổ sách, tổng hợp thu chi, công nợ, nhân sự và xử lý việc nhanh.',
+    steps: [
+      'Gõ câu hỏi tự nhiên (ví dụ: Còn việc gì chưa làm, Kiểm tra thu chi tháng này) rồi bấm Gửi.',
+      'Xem bảng tổng hợp và bấm vào nút hành động gợi ý để mở đúng màn hình cần xử lý.',
+    ],
+    visual: {
+      mode: 'form_walkthrough',
+      screenTitle: 'Trợ lý AI Vico',
+      fields: [
+        { label: 'Bạn hỏi Vico', value: 'Kiểm tra giúp tôi tháng này còn khoản nào thiếu hóa đơn không?', kind: 'input', span: 2, stepIndex: 1 },
+      ],
+      bannerText: 'Vico tự kiểm tra toàn bộ sổ sách, ngân hàng, hóa đơn, nhân sự và liệt kê rõ từng việc cần làm.',
+      bannerTone: 'info',
+      bannerStepIndex: 2,
+      footerButtons: [
+        { label: 'Gửi câu hỏi', primary: true, icon: 'save', stepIndex: 1 },
+      ],
+    },
+  },
+  cloud_drive: {
+    title: 'Kho tệp và Tài liệu dùng chung',
+    summary: 'Lưu trữ, phân thư mục và chia sẻ hợp đồng, hóa đơn, ảnh chứng từ tập trung cho toàn công ty.',
+    steps: [
+      'Bấm Tải tệp lên hoặc Tạo thư mục mới để sắp xếp tài liệu.',
+      'Bấm vào tệp để xem trước, chỉnh sửa trực tiếp hoặc chia sẻ link nội bộ.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Kho tệp dùng chung',
+      searchPlaceholder: 'Tìm tên tệp, thư mục...',
+      toolbarButtons: [
+        { label: 'Tạo thư mục', icon: 'plus', stepIndex: 1 },
+        { label: 'Tải tệp lên', primary: true, icon: 'upload', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Tên tệp' },
+        { label: 'Loại' },
+        { label: 'Cập nhật' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Hoa_don_thang_12.pdf', tone: 'accent' },
+            { text: 'PDF' },
+            { text: '16/12/2026' },
+          ],
+          actionLabel: 'Xem',
+          actionStepIndex: 2,
+        },
+      ],
+    },
+  },
+  dashboard: {
+    title: 'Bảng điều khiển doanh nghiệp',
+    summary: 'Nắm ngay tình hình thu chi, cảnh báo cần xử lý, công việc và nhân sự trong ngày ngay khi mở phần mềm.',
+    steps: [
+      'Xem mục Cần xử lý ở trên cùng để giải quyết ngay các cảnh báo tài chính và hợp đồng.',
+      'Bấm vào các thẻ chỉ số hoặc mở ứng dụng cần dùng ở thanh dưới cùng.',
+    ],
+    visual: {
+      mode: 'screen_walkthrough',
+      screenTitle: 'Bảng điều khiển',
+      metrics: [
+        { label: 'Thực thu tháng này', value: '150.000.000 ₫', tone: 'success', stepIndex: 2 },
+        { label: 'Thực chi tháng này', value: '62.000.000 ₫', tone: 'warning', stepIndex: 2 },
+        { label: 'Cảnh báo cần xử lý', value: '3 mục', tone: 'danger', stepIndex: 1 },
+      ],
+      columns: [
+        { label: 'Việc cần xử lý ngay' },
+        { label: 'Phân hệ' },
+      ],
+      rows: [
+        {
+          cells: [
+            { text: 'Giao dịch ngân hàng chưa ghi sổ thu' },
+            { text: 'Tài chính', tone: 'accent', tag: true },
+          ],
+          actionLabel: 'Xử lý ngay',
+          actionPrimary: true,
+          actionStepIndex: 1,
+        },
+      ],
+    },
+  },
 };
+
+export const ROUTE_GUIDE_RULES: Array<{ match: (path: string) => boolean; guideKey: string }> = [
+  { match: (p) => p === '/admin/dashboard' || p === '/dashboard', guideKey: 'dashboard' },
+  { match: (p) => p.includes('/finance/overview') || p === '/admin/finance', guideKey: 'finance_overview' },
+  { match: (p) => p.includes('/finance/cash-flow') || p.includes('/finance/cashflow'), guideKey: 'cash_flow' },
+  { match: (p) => p.includes('/finance/cash-transactions') || p.includes('/finance/cash/transactions'), guideKey: 'cash_transactions' },
+  { match: (p) => p.includes('/finance/cash-count'), guideKey: 'cash_count' },
+  { match: (p) => p.includes('/finance/cash-forecast'), guideKey: 'cash_forecast' },
+  { match: (p) => p.includes('/finance/bank-accounts') || p.includes('/finance/banks'), guideKey: 'bank_accounts' },
+  { match: (p) => p.includes('/finance/revenue-sources') || p.includes('/finance/shops'), guideKey: 'assign_shop_source' },
+  { match: (p) => p.includes('/finance/sales') || p.includes('/finance/orders'), guideKey: 'sales_orders' },
+  { match: (p) => p.includes('/finance/purchase-requests'), guideKey: 'purchase_requests' },
+  { match: (p) => p.includes('/finance/purchasing') || p.includes('/finance/purchases'), guideKey: 'purchasing_orders' },
+  { match: (p) => p.includes('/finance/einvoice') || p.includes('/finance/invoices'), guideKey: 'einvoice' },
+  { match: (p) => p.includes('/finance/inventory'), guideKey: 'inventory' },
+  { match: (p) => p.includes('/finance/tax') || p.includes('/finance/pit') || p.includes('/finance/contractor-tax'), guideKey: 'tax_declaration' },
+  { match: (p) => p.includes('/finance/payroll'), guideKey: 'payroll' },
+  { match: (p) => p.includes('/finance/costing/runs') || p.includes('/finance/costing-runs'), guideKey: 'costing_runs' },
+  { match: (p) => p.includes('/finance/costing'), guideKey: 'costing' },
+  { match: (p) => p.includes('/finance/ledger') || p.includes('/finance/general-ledger') || p.includes('/finance/journal') || p.includes('/finance/statements'), guideKey: 'general_ledger' },
+  { match: (p) => p.includes('/finance/budget'), guideKey: 'budget' },
+  { match: (p) => p.includes('/finance/loans'), guideKey: 'loans' },
+  { match: (p) => p.includes('/finance/advances'), guideKey: 'advances' },
+  { match: (p) => p.includes('/finance/prepaid'), guideKey: 'prepaid_expenses' },
+  { match: (p) => p.includes('/finance/digital-signature'), guideKey: 'digital_signature' },
+  { match: (p) => p.includes('/finance/equity'), guideKey: 'equity' },
+  { match: (p) => p.includes('/finance/open-api') || p.includes('/admin/system/open-api'), guideKey: 'openapi_connectors' },
+  { match: (p) => p.includes('/finance/settings') || p.includes('/finance/cash-settings'), guideKey: 'system_settings' },
+  { match: (p) => p.includes('/admin/trash'), guideKey: 'admin_trash' },
+  { match: (p) => p.includes('/admin/users') || p.includes('/admin/accounts'), guideKey: 'admin_users' },
+  { match: (p) => p.includes('/admin/roles') || p.includes('/admin/permissions'), guideKey: 'admin_roles' },
+  { match: (p) => p.includes('/admin/backup'), guideKey: 'admin_backup' },
+  { match: (p) => p.includes('/admin/audit') || p.includes('/admin/logs') || p.includes('/settings/logs'), guideKey: 'admin_audit_logs' },
+  { match: (p) => p.includes('/admin/system') || p.includes('/settings'), guideKey: 'system_settings' },
+  { match: (p) => p.includes('/hr/recruitment'), guideKey: 'recruitment' },
+  { match: (p) => p.includes('/hr/onboarding'), guideKey: 'onboarding' },
+  { match: (p) => p.includes('/hr/contracts') || p.includes('/contracts'), guideKey: 'contracts' },
+  { match: (p) => p.includes('/hr/insurance') || p.includes('/insurance'), guideKey: 'insurance' },
+  { match: (p) => p.includes('/hr/org') || p.includes('/business/org'), guideKey: 'org_units' },
+  { match: (p) => p.includes('/hr/'), guideKey: 'employees' },
+  { match: (p) => p.includes('/attendance/shift'), guideKey: 'shifts' },
+  { match: (p) => p.includes('/attendance/leave'), guideKey: 'leaves' },
+  { match: (p) => p.includes('/attendance/overview'), guideKey: 'attendance_overview' },
+  { match: (p) => p.includes('/attendance'), guideKey: 'timesheet' },
+  { match: (p) => p.includes('/assets/depreciation'), guideKey: 'asset_depreciation' },
+  { match: (p) => p.includes('/assets/licenses'), guideKey: 'licenses' },
+  { match: (p) => p.includes('/assets'), guideKey: 'assets_list' },
+  { match: (p) => p.includes('/crm/suppliers'), guideKey: 'suppliers' },
+  { match: (p) => p.includes('/crm'), guideKey: 'crm_contacts' },
+  { match: (p) => p.includes('/documents'), guideKey: 'documents' },
+  { match: (p) => p.includes('/tickets') || p.includes('/incidents'), guideKey: 'tickets' },
+  { match: (p) => p.includes('/meeting'), guideKey: 'meeting_rooms' },
+  { match: (p) => p.includes('/workflows'), guideKey: 'workflows' },
+  { match: (p) => p.includes('/tasks'), guideKey: 'tasks' },
+  { match: (p) => p.includes('/plans'), guideKey: 'plans' },
+  { match: (p) => p.includes('/reports'), guideKey: 'reports' },
+  { match: (p) => p.includes('/employee'), guideKey: 'employee_portal' },
+  { match: (p) => p.includes('/ai') || p.includes('/vico'), guideKey: 'vico_ai' },
+  { match: (p) => p.includes('/files') || p.includes('/drive'), guideKey: 'cloud_drive' },
+];
+
+export function resolveHelpGuideForPath(
+  pathname: string,
+  fallbackTitle?: string,
+): { guideKey?: string; title: string; summary: string; steps: string[] } {
+  const cleanPath = String(pathname || '').split('?')[0].toLowerCase();
+  const matched = ROUTE_GUIDE_RULES.find((rule) => rule.match(cleanPath));
+  if (matched && HELP_GUIDES[matched.guideKey]) {
+    const entry = HELP_GUIDES[matched.guideKey];
+    return {
+      guideKey: matched.guideKey,
+      title: entry.title,
+      summary: entry.summary,
+      steps: entry.steps,
+    };
+  }
+  const safeTitle = (fallbackTitle || 'Màn hình làm việc').trim();
+  return {
+    title: safeTitle,
+    summary: `Quản lý danh sách và thao tác trực tiếp tại mục ${safeTitle}.`,
+    steps: [
+      'Dùng ô tìm kiếm hoặc bộ lọc ở đầu bảng để tìm nhanh bản ghi cần xem.',
+      'Bấm nút Thêm mới ở góc trên phải để tạo bản ghi, hoặc bấm Xem / Sửa ngay trên từng dòng.',
+    ],
+  };
+}
 
 export function buildDynamicFallbackVisual(
   title: string,

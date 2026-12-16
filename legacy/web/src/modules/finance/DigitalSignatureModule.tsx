@@ -502,19 +502,17 @@ export const DigitalSignatureModule: React.FC = () => {
                   ))}
                 </>
               ) : (
-                <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
-                  <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '20px 18px', display: 'flex', alignItems: 'center', gap: 16 }}>
-                    <CloseCircleOutlined style={{ color: '#DC2626', fontSize: 32 }} />
-                    <div>
-                      <div style={{ fontWeight: 400, color: '#991B1B', fontSize: 15 }}>
-                        VĂN BẢN KHÔNG CÓ CHỮ KÝ SỐ ĐIỆN TỬ HỢP LỆ
-                      </div>
-                      <div style={{ fontSize: 13, color: '#B91C1C', marginTop: 4 }}>
-                        Tệp tin "{verifyResults.fileName}" ({verifyResults.fileSize}) không chứa chứng thư số hoặc khối chữ ký điện tử hợp lệ theo tiêu chuẩn PAdES / CAdES / XMLDSig.
-                      </div>
+                <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '20px 18px', display: 'flex', alignItems: 'center', gap: 16 }}>
+                  <CloseCircleOutlined style={{ color: '#DC2626', fontSize: 32 }} />
+                  <div>
+                    <div style={{ fontWeight: 400, color: '#991B1B', fontSize: 15 }}>
+                      VĂN BẢN KHÔNG CÓ CHỮ KÝ SỐ ĐIỆN TỬ HỢP LỆ
+                    </div>
+                    <div style={{ fontSize: 13, color: '#B91C1C', marginTop: 4 }}>
+                      Tệp tin "{verifyResults.fileName}" ({verifyResults.fileSize}) không chứa chứng thư số hoặc khối chữ ký điện tử hợp lệ theo tiêu chuẩn PAdES / CAdES / XMLDSig.
                     </div>
                   </div>
-                </Card>
+                </div>
               )}
             </div>
           )}

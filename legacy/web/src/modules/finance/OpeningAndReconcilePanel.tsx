@@ -195,8 +195,9 @@ export const OpeningBalancesTab: React.FC<{
         ))}
       </div>
 
-      <Card title="Bảng nhập số dư tài khoản đầu kỳ (ghi Sổ Cái)" style={{ borderRadius: 8 }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginBottom: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Bảng nhập số dư tài khoản đầu kỳ (ghi Sổ Cái)</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
           <div>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Năm tài chính</div>
             <Input
@@ -277,9 +278,9 @@ export const OpeningBalancesTab: React.FC<{
         </div>
 
         {check.error && (
-          <div style={{ marginTop: 12, fontSize: 12.5, color: '#D97706' }}>{check.error}</div>
+          <div style={{ fontSize: 12.5, color: '#D97706' }}>{check.error}</div>
         )}
-      </Card>
+      </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>Quản lý nhiều năm tài chính và Chuyển số dư sang năm mới</div>

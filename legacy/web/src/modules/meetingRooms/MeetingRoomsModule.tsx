@@ -636,30 +636,30 @@ export const MeetingRoomsModule: React.FC = () => {
                   <Input type="number" min={1} max={365} suffix="ngày" />
                 </Form.Item>
               </div>
-              <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 12, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
+              <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13, marginBottom: 14 }}>
                 Tự động hủy sau check-in và thông báo nhắc lịch chưa được kết nối với dịch vụ check-in hoặc gửi thông báo.
               </div>
 
-              <div style={{ borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 16, marginTop: 8 }}>
-                <h4 style={{ margin: '0 0 12px 0', fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
+              <div style={{ paddingTop: 6 }}>
+                <h4 style={{ margin: '0 0 10px 0', fontSize: 14, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>
                   Tích hợp Nền tảng Hội nghị Trực tuyến
                 </h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                     <div>
                       <span>Google Meet API</span>
                       <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tự động tạo link phòng họp ảo Google Meet khi đặt phòng</div>
                     </div>
                     <Switch disabled checked={false} />
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
                     <div>
                       <span>Microsoft Teams Integration</span>
                       <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đồng bộ lịch phòng họp với Microsoft Outlook 365</div>
                     </div>
                     <Switch disabled checked={false} />
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-subtle, #F8FAFC)', padding: '10px 14px', borderRadius: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
                     <div>
                       <span>Thông báo qua Kênh Chat Nội bộ</span>
                       <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Gửi bot thông báo lịch họp đến kênh #thông-báo-chung</div>

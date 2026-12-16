@@ -1,9 +1,11 @@
 import React from 'react';
 import {
   ArrowRightOutlined,
+  CalendarOutlined,
   CheckCircleFilled,
   CloseCircleFilled,
   DownloadOutlined,
+  DownOutlined,
   EditOutlined,
   EyeOutlined,
   PlusOutlined,
@@ -261,7 +263,7 @@ const MockButton: React.FC<{
 
 const MockControlBox: React.FC<{
   value: string;
-  kind?: 'input' | 'select' | 'date' | 'upload';
+  kind?: 'input' | 'select' | 'date' | 'upload' | 'search';
   error?: boolean;
   success?: boolean;
   stepIndex?: number;
@@ -322,17 +324,20 @@ const MockControlBox: React.FC<{
         background,
         boxSizing: 'border-box',
         fontSize: 13,
-        color: error ? '#CF1322' : 'var(--text-primary, #0F172A)',
+        color: error ? '#CF1322' : kind === 'search' ? 'var(--text-muted, #94A3B8)' : 'var(--text-primary, #0F172A)',
         cursor: stepIndex ? 'pointer' : 'default',
         ...spotlightStyle(active),
       }}
     >
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
+        {kind === 'search' && <SearchOutlined style={{ fontSize: 13, color: 'var(--text-muted, #94A3B8)', flexShrink: 0 }} />}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+      </span>
       {kind === 'select' && (
-        <span style={{ fontSize: 10, color: 'var(--text-muted, #64748B)', flexShrink: 0 }}>▼</span>
+        <DownOutlined style={{ fontSize: 10, color: 'var(--text-muted, #64748B)', flexShrink: 0 }} />
       )}
       {kind === 'date' && (
-        <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', flexShrink: 0 }}>Lịch</span>
+        <CalendarOutlined style={{ fontSize: 13, color: 'var(--text-muted, #64748B)', flexShrink: 0 }} />
       )}
       <StepPin stepIndex={stepIndex} active={active} onClick={() => stepIndex && onSelectStep(stepIndex)} />
     </div>
@@ -384,10 +389,6 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       <div
         aria-label={`Minh họa giao diện: ${effectiveTitle}`}
         style={{
-          background: 'var(--bg-subtle, #F8FAFC)',
-          border: '1px solid var(--border-color, #E2E8F0)',
-          borderRadius: 8,
-          padding: 12,
           display: 'flex',
           flexDirection: 'column',
           gap: 10,
@@ -600,26 +601,18 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
       <div
         aria-label={`Minh họa hộp thoại: ${effectiveTitle}`}
         style={{
-          background: 'var(--bg-subtle, #F8FAFC)',
+          background: 'var(--bg-surface, #FFFFFF)',
           border: '1px solid var(--border-color, #E2E8F0)',
           borderRadius: 8,
-          padding: 12,
+          padding: 14,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
         }}
       >
-        <div
-          style={{
-            background: 'var(--bg-surface, #FFFFFF)',
-            border: '1px solid var(--border-color, #E2E8F0)',
-            borderRadius: 8,
-            padding: 14,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12,
-          }}
-        >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>{effectiveTitle}</span>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Giao diện hộp thoại thật</span>
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>Minh họa hộp thoại thật</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
@@ -680,7 +673,6 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
               ))}
             </div>
           )}
-        </div>
       </div>
     );
   }
@@ -690,10 +682,6 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
     <div
       aria-label={`Minh họa màn hình: ${effectiveTitle}`}
       style={{
-        background: 'var(--bg-subtle, #F8FAFC)',
-        border: '1px solid var(--border-color, #E2E8F0)',
-        borderRadius: 8,
-        padding: 12,
         display: 'flex',
         flexDirection: 'column',
         gap: 10,
@@ -704,10 +692,10 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
           <span style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>{effectiveTitle}</span>
           {spec.searchPlaceholder && (
-            <div style={{ width: 190 }}>
+            <div style={{ width: 200 }}>
               <MockControlBox
                 value={spec.searchPlaceholder}
-                kind="input"
+                kind="search"
                 stepIndex={spec.searchStepIndex}
                 activeStep={activeStep}
                 onSelectStep={onSelectStep}

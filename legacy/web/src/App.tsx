@@ -38,6 +38,7 @@ import { DocumentEditorPage } from './pages/DocumentEditorPage';
 import { WorkspaceTab, MenuItem } from './types/menu';
 import { findItemByPath } from './utils/routeHelper';
 import { NotificationDropdown } from './components/notification/NotificationDropdown';
+import { HelpGuideButton, resolveHelpGuideForPath } from './components/common/HelpGuideButton';
 import { MobileBottomNav } from './components/navigation/MobileBottomNav';
 import { AppLauncher } from './components/navigation/AppLauncher';
 import { QuickCommandPalette } from './components/navigation/QuickCommandPalette';
@@ -759,6 +760,8 @@ const AppLayout: React.FC = () => {
               <OsAppIcon iconId="kiyovn" size={16} />
               <span>Web OS</span>
             </button>
+
+            <HelpGuideButton {...resolveHelpGuideForPath(location.pathname)} />
 
             <NotificationDropdown />
 

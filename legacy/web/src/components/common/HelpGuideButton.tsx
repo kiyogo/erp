@@ -9,10 +9,11 @@ import {
 import {
   HELP_GUIDES,
   buildDynamicFallbackVisual,
+  resolveHelpGuideForPath,
   type HelpGuideEntry,
 } from './helpGuidesCatalog';
 
-export { HELP_GUIDES, type HelpGuideEntry };
+export { HELP_GUIDES, resolveHelpGuideForPath, type HelpGuideEntry };
 export type { HelpVisualLiveContext, HelpVisualSceneSpec };
 
 export interface HelpGuideButtonProps {
@@ -23,6 +24,7 @@ export interface HelpGuideButtonProps {
   label?: string;
   visual?: HelpVisualSceneSpec;
   liveContext?: HelpVisualLiveContext;
+  triggerVariant?: 'default' | 'titlebar';
 }
 
 export const HelpGuideButton: React.FC<HelpGuideButtonProps> = ({
@@ -33,6 +35,7 @@ export const HelpGuideButton: React.FC<HelpGuideButtonProps> = ({
   label,
   visual,
   liveContext,
+  triggerVariant = 'default',
 }) => {
   const [open, setOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(1);
@@ -54,19 +57,35 @@ export const HelpGuideButton: React.FC<HelpGuideButtonProps> = ({
 
   return (
     <>
-      <Button
-        htmlType="button"
-        className={label ? undefined : 'ant-btn-square-icon'}
-        icon={<QuestionCircleOutlined />}
-        aria-label={`Hướng dẫn: ${resolvedTitle}`}
-        title={`Hướng dẫn: ${resolvedTitle}`}
-        onClick={(e: any) => {
-          e?.stopPropagation?.();
-          setOpen(true);
-        }}
-      >
-        {label || null}
-      </Button>
+      {triggerVariant === 'titlebar' ? (
+        <button
+          type="button"
+          className="kiyovn-os-caption-btn"
+          aria-label={`Hướng dẫn: ${resolvedTitle}`}
+          title={`Hướng dẫn: ${resolvedTitle}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(true);
+          }}
+        >
+          <QuestionCircleOutlined style={{ fontSize: 13 }} />
+        </button>
+      ) : (
+        <Button
+          htmlType="button"
+          className={label ? undefined : 'ant-btn-square-icon'}
+          icon={<QuestionCircleOutlined />}
+          aria-label={`Hướng dẫn: ${resolvedTitle}`}
+          title={`Hướng dẫn: ${resolvedTitle}`}
+          onClick={(e: any) => {
+            e?.stopPropagation?.();
+            setOpen(true);
+          }}
+        >
+          {label || null}
+        </Button>
+      )}
       <Modal
         open={open}
         title={resolvedTitle}

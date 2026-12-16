@@ -24,6 +24,7 @@ import {
   setActiveOsWindowPortalTarget,
   clearActiveOsWindowPortalTarget,
 } from '../custom-ui/portalContext';
+import { HelpGuideButton, resolveHelpGuideForPath } from '../components/common/HelpGuideButton';
 
 interface OsWindowProps {
   win: OsWindowInstance;
@@ -430,6 +431,10 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
   };
 
   const isDocked = isDockedWindowState(win.state);
+  const windowHelp = useMemo(
+    () => resolveHelpGuideForPath(win.currentPath, activeSubTitle || win.title),
+    [win.currentPath, activeSubTitle, win.title],
+  );
   const animClass =
     win.animPhase === 'opening'
       ? 'is-opening'
@@ -469,6 +474,7 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
       }}
     >
       {/* Windows 11 Mica Title Bar */}
+      <PortalContainerContext.Provider value={portalEl}>
       <div
         className="kiyovn-os-titlebar"
         onPointerDown={handleTitlebarPointerDown}
@@ -519,6 +525,13 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
 
         {/* Flush 46x36 Windows 11 Caption Controls */}
         <div className="kiyovn-os-caption-controls">
+          <HelpGuideButton
+            triggerVariant="titlebar"
+            guideKey={windowHelp.guideKey}
+            title={windowHelp.title}
+            summary={windowHelp.summary}
+            steps={windowHelp.steps}
+          />
           <button
             type="button"
             className="kiyovn-os-caption-btn"
@@ -558,7 +571,6 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
           if (portalEl) setActiveOsWindowPortalTarget(portalEl);
         }}
       >
-        <PortalContainerContext.Provider value={portalEl}>
           {hasSidebar && !sidebarCollapsed && (
             <aside className="kiyovn-os-app-sidebar">
               <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', padding: '2px 12px 6px 12px' }}>
@@ -588,8 +600,8 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
             settingsRenderer={settingsRenderer}
           />
         </div>
-        </PortalContainerContext.Provider>
       </div>
+      </PortalContainerContext.Provider>
 
       {/* Full-window overlay portal layer (covers titlebar + body seamlessly inside this app window) */}
       <div ref={setPortalEl} className="kiyovn-os-window-portal-layer" />
