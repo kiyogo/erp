@@ -585,7 +585,7 @@ export const financeCashApi = {
     data: FinanceCashTransaction[];
     pagination: { page: number; limit: number; total: number; totalPages: number };
     summary: { totalIncome: number; totalExpense: number; pendingCount: number };
-  }>('/finance/cash-transactions', { params }),
+  }>('/finance/cash-transactions', { params, timeout: 60000 }),
   getCategories: (type: FinanceCashTransaction['type']) => api.get<{ data: string[] }>('/finance/cash-categories', { params: { type } }),
   addCategory: (type: FinanceCashTransaction['type'], name: string) => api.post<{ category: { key: string; type: FinanceCashTransaction['type']; name: string; createdAt: string } }>('/finance/cash-categories', { type, name }),
   create: (data: CreateFinanceCashTransaction) => api.post<{ transaction: FinanceCashTransaction }>('/finance/cash-transactions', data),

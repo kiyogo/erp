@@ -112,11 +112,17 @@ const prefixFromLabel = (label?: ReactNode) => {
   return 'SYS';
 };
 
-export const isSystemGeneratedCodeField = (name?: string, force?: boolean) => {
+export const isSystemGeneratedCodeField = (name?: string, force?: boolean, label?: ReactNode) => {
   if (force) return true;
   if (!name) return false;
   const normalized = name.replace(/[^a-z0-9]/gi, '').toLowerCase();
   if (REFERENCE_OR_EXTERNAL_CODES.has(normalized) || normalized.includes('taxcode')) return false;
+  if (typeof label === 'string') {
+    const labelNorm = label.toLocaleLowerCase('vi-VN');
+    if (labelNorm.includes('tài khoản') || labelNorm.includes('mã số thuế') || /\bmst\b/.test(labelNorm)) {
+      return false;
+    }
+  }
   return normalized === 'code' || normalized.endsWith('code') || normalized === 'barcode';
 };
 
