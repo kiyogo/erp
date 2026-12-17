@@ -101,7 +101,7 @@ export const PitDeclarationModule: React.FC = () => {
         }}>Xuất tờ khai</Button>
         </div>
       </div>
-      {data && <Alert type="info" showIcon message={`Kỳ ${data.filingMethod.toLowerCase()} ${data.period}: ${data.deadlineBasis}. Thu nhập chịu thuế là tổng thu nhập trừ phần miễn thuế, chưa trừ giảm trừ gia cảnh, bảo hiểm. Số chỉ tiêu theo mẫu 05/KK-TNCN Thông tư 80/2021, cần đối chiếu mẫu hiện hành trước khi nộp.`} />}
+      {data && <Alert type="info" showIcon message={`Kỳ ${data.filingMethod.toLowerCase()} ${data.period}: ${data.deadlineBasis}. Thu nhập chịu thuế là tổng thu nhập trừ phần miễn thuế, chưa trừ giảm trừ gia cảnh, bảo hiểm. Chỉ tiêu mẫu 05/KK-TNCN theo Thông tư 89/2026/TT-BTC (từ 01/07/2026) hoặc Thông tư 80/2021/TT-BTC (kỳ trước 01/07/2026).`} />}
       <div className="transparent-table-card">
         <KTable dataSource={indicatorRows} rowKey="code" pagination={false} columns={[
           { title: 'Chỉ tiêu', dataIndex: 'code', key: 'code', width: 90, render: (code: string) => `[${code}]` },

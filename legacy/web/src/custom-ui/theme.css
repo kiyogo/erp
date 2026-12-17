@@ -907,10 +907,12 @@ textarea.ant-input {
   color: var(--antd-text);
   font-size: 13.5px;
   text-align: left;
+  white-space: nowrap;
 }
 
 .ant-form-item-label>label {
   color: var(--antd-text);
+  white-space: nowrap;
 }
 
 .ant-form-item-control {
@@ -928,6 +930,7 @@ textarea.ant-input {
   font-size: 13px;
   font-weight: 500 !important;
   color: var(--antd-text-secondary);
+  white-space: nowrap;
 }
 
 .ant-table-tbody>tr>td {

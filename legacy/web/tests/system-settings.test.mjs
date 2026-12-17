@@ -69,7 +69,7 @@ test('company settings load real fields, await persistence, preserve failure sta
     f.button('In Thông Số').props.onClick();
     assert.match(await f.downloads.at(-1).content.text(), /Unsaved address/);
     assert.ok(!(await f.downloads.at(-1).content.text()).includes('actual-smtp-user'));
-    f.button('Đơn vị tiền tệ & Ngân hàng').props.onClick(); f.render();
+    f.button('Đơn vị tiền tệ và Ngân hàng').props.onClick(); f.render();
     const account = f.nodes().find(node => node.type === 'Select' && node.props.value === 'bank-1');
     assert.ok(account.props.options.some(option => option.label.includes('Actual Bank')));
     assert.ok(!account.props.options.some(option => option.label.includes('Locked Bank')));
@@ -79,7 +79,7 @@ test('company settings load real fields, await persistence, preserve failure sta
 test('SMTP tab saves through the real email endpoint and failed company reads cannot overwrite existing settings', async () => {
   const f = await fixture();
   try {
-    f.button('Email SMTP & Thông báo').props.onClick(); f.render();
+    f.button('Email SMTP và Thông báo').props.onClick(); f.render();
     f.input('actual.smtp.test').props.onChange({ target: { value: 'updated.smtp.test' } }); f.render();
     await f.button('Lưu cấu hình hệ thống').props.onClick(); f.render();
     assert.equal(f.writes.at(-1).type, 'email'); assert.equal(f.writes.at(-1).config.host, 'updated.smtp.test');

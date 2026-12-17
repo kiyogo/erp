@@ -17,6 +17,9 @@ test('Finance entry enforces mandatory accounting profile gate and auto-opens fi
   assert.match(gateSrc, /Nghị định 80\/2021\/NĐ-CP/);
   assert.match(gateSrc, /PREREQUISITE_REPAIR_EVENT/);
   assert.match(gateSrc, /normalizeVatMethodValue/);
+  assert.match(gateSrc, /normalizeCitMethodValue/);
+  assert.match(gateSrc, /width=\{900\}/);
+  assert.doesNotMatch(gateSrc, /gridTemplateColumns:\s*'1fr 1fr'/);
 
   const axiosSrc = readSrc('api/axios.ts');
   assert.match(axiosSrc, /kiyovn:open-accounting-profile-gate/);

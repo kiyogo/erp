@@ -2850,10 +2850,27 @@ select:focus,
 select:focus-visible,
 [role="button"]:focus,
 [role="button"]:focus-visible,
-[tabindex]:focus,
-[tabindex]:focus-visible,
-svg:focus,
-svg *:focus,
-svg *:focus-visible {
-  outline: none !important;
-}
+  [tabindex]:focus,
+  [tabindex]:focus-visible,
+  svg:focus,
+  svg *:focus,
+  svg *:focus-visible {
+    outline: none !important;
+  }
+
+  /* Keep form labels, buttons, tags, tabs and table headers single-line */
+  .ant-btn,
+  .ant-tag,
+  .ant-tabs-tab,
+  .ant-segmented-item-label,
+  .ant-table-thead > tr > th,
+  .ant-table-header-cell-title {
+    white-space: nowrap;
+  }
+
+  @media (min-width: 641px) {
+    .ant-form-item-label,
+    .ant-form-item-label > label {
+      white-space: nowrap;
+    }
+  }

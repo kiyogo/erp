@@ -17,9 +17,18 @@ export function emitAccountingProfileGateOpen(errorMessage = ''): void {
 
 export function normalizeVatMethodValue(raw: unknown): string {
   const s = String(raw || '').trim();
-  if (s === 'Khấu trừ') return 'deduction';
+  if (s === 'Khấu trừ' || s === 'Khấu trừ GTGT') return 'deduction';
   if (s === 'Trực tiếp trên doanh thu') return 'direct_revenue';
-  if (s === 'Trực tiếp trên giá trị gia tăng') return 'direct_added_value';
+  if (s === 'Trực tiếp trên giá trị gia tăng' || s === 'Trực tiếp trên GTGT') return 'direct_added_value';
+  if (s === 'Chưa áp dụng / phương pháp khác') return 'other';
+  return s;
+}
+
+export function normalizeCitMethodValue(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (s === 'Theo thu nhập tính thuế' || s === 'Thu nhập tính thuế') return 'taxable_income';
+  if (s === 'Theo tỷ lệ phần trăm trên doanh thu' || s === 'Tỷ lệ phần trăm trên doanh thu' || s === 'Tỷ lệ % trên doanh thu') return 'revenue_percentage';
+  if (s === 'Khác' || s === 'Phương pháp khác') return 'other';
   return s;
 }
 
@@ -140,7 +149,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
       legalFormOther: initialProfile.legalFormOther || '',
       accountingRegimeOther: initialProfile.accountingRegimeOther || '',
       vatMethodOther: initialProfile.vatMethodOther || '',
-      citMethod: initialProfile.citMethod || 'taxable_income',
+      citMethod: normalizeCitMethodValue(initialProfile.citMethod) || 'taxable_income',
     });
   }, [initialProfile, form]);
 
@@ -169,7 +178,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
         fiscalYearStartDay: Number(vals.fiscalYearStartDay || 1),
         vatMethod: normalizeVatMethodValue(vals.vatMethod) as CompanyProfile['vatMethod'],
         vatMethodOther: String(vals.vatMethodOther || '').trim(),
-        citMethod: String(vals.citMethod || initialProfile.citMethod || 'taxable_income').trim() as CompanyProfile['citMethod'],
+        citMethod: (normalizeCitMethodValue(vals.citMethod || initialProfile.citMethod) || 'taxable_income') as CompanyProfile['citMethod'],
       };
       const res = await systemApi.saveCompanyProfile(payload);
       const saved = res.data.profile;
@@ -215,7 +224,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
         </span>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px 14px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(265px, 1fr))', gap: '12px 14px' }}>
         <Form.Item name="companyName" label="Tên doanh nghiệp đầy đủ" rules={[{ required: true, message: 'Nhập tên doanh nghiệp' }]} style={{ gridColumn: '1 / -1', margin: 0 }}>
           <Input placeholder="Ví dụ: Công ty Cổ phần KIYOVN" />
         </Form.Item>
@@ -290,20 +299,18 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
         <Form.Item name="accountingEffectiveDate" label="Ngày bắt đầu áp dụng chế độ kế toán" rules={[{ required: true, message: 'Chọn ngày bắt đầu' }]} style={{ margin: 0 }}>
           <DatePicker style={{ width: '100%' }} />
         </Form.Item>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <Form.Item name="fiscalYearStartMonth" label="Tháng đầu năm tài chính" rules={[{ required: true, message: 'Chọn tháng' }]} style={{ margin: 0 }}>
-            <Select
-              options={Array.from({ length: 12 }, (_, idx) => ({ value: idx + 1, label: `Tháng ${idx + 1}` }))}
-              onChange={(val: number) => setFiscalMonth(Number(val))}
-            />
-          </Form.Item>
-          <Form.Item name="fiscalYearStartDay" label="Ngày đầu năm tài chính" rules={[{ required: true, message: 'Chọn ngày' }]} style={{ margin: 0 }}>
-            <Select
-              options={Array.from({ length: 31 }, (_, idx) => ({ value: idx + 1, label: `Ngày ${idx + 1}` }))}
-              onChange={(val: number) => setFiscalDay(Number(val))}
-            />
-          </Form.Item>
-        </div>
+        <Form.Item name="fiscalYearStartMonth" label="Tháng đầu năm tài chính" rules={[{ required: true, message: 'Chọn tháng' }]} style={{ margin: 0 }}>
+          <Select
+            options={Array.from({ length: 12 }, (_, idx) => ({ value: idx + 1, label: `Tháng ${idx + 1}` }))}
+            onChange={(val: number) => setFiscalMonth(Number(val))}
+          />
+        </Form.Item>
+        <Form.Item name="fiscalYearStartDay" label="Ngày đầu năm tài chính" rules={[{ required: true, message: 'Chọn ngày' }]} style={{ margin: 0 }}>
+          <Select
+            options={Array.from({ length: 31 }, (_, idx) => ({ value: idx + 1, label: `Ngày ${idx + 1}` }))}
+            onChange={(val: number) => setFiscalDay(Number(val))}
+          />
+        </Form.Item>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
@@ -405,7 +412,7 @@ export const AccountingProfileModalHost: React.FC = () => {
         title="Hoàn tất Hồ sơ kế toán doanh nghiệp"
         onCancel={() => setOpen(false)}
         footer={null}
-        width={780}
+        width={900}
         destroyOnClose
       >
         {loading && !profile ? (
@@ -500,7 +507,7 @@ export const FinanceAccountingProfileGuard: React.FC<{ children: React.ReactNode
         footer={null}
         closable={false}
         maskClosable={false}
-        width={780}
+        width={900}
         destroyOnClose
       >
         {canEdit ? (

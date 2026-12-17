@@ -81,11 +81,20 @@ export const SystemSettingsModule: React.FC = () => {
     if (results[0].status === 'fulfilled') {
       const fetched = results[0].value.data.profile;
       const vm = String(fetched?.vatMethod || '').trim();
-      const normVm = vm === 'Khấu trừ' ? 'deduction'
+      const normVm = vm === 'Khấu trừ' || vm === 'Khấu trừ GTGT' ? 'deduction'
         : vm === 'Trực tiếp trên doanh thu' ? 'direct_revenue'
-          : vm === 'Trực tiếp trên giá trị gia tăng' ? 'direct_added_value'
+          : vm === 'Trực tiếp trên giá trị gia tăng' || vm === 'Trực tiếp trên GTGT' ? 'direct_added_value'
             : vm;
-      setProfile({ ...fetched, ...(normVm ? { vatMethod: normVm as CompanyProfile['vatMethod'] } : {}) });
+      const cm = String(fetched?.citMethod || '').trim();
+      const normCm = cm === 'Theo thu nhập tính thuế' || cm === 'Thu nhập tính thuế' ? 'taxable_income'
+        : cm === 'Theo tỷ lệ phần trăm trên doanh thu' || cm === 'Tỷ lệ phần trăm trên doanh thu' || cm === 'Tỷ lệ % trên doanh thu' ? 'revenue_percentage'
+          : cm === 'Khác' ? 'other'
+            : cm;
+      setProfile({
+        ...fetched,
+        ...(normVm ? { vatMethod: normVm as CompanyProfile['vatMethod'] } : {}),
+        ...(normCm ? { citMethod: normCm as CompanyProfile['citMethod'] } : {}),
+      });
       setCompanyLoaded(true);
     }
     else { setCompanyLoaded(false); message.error('Không tải được hồ sơ công ty. Vui lòng tải lại.'); }
@@ -169,9 +178,9 @@ export const SystemSettingsModule: React.FC = () => {
           {[
             { key: 'legal', label: 'Pháp nhân và Doanh nghiệp', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
             { key: 'accounting', label: 'Hồ sơ kế toán và Thuế', icon: <SafetyCertificateOutlined style={{ color: '#009688' }} /> },
-            { key: 'network', label: 'Mạng hạ tầng & Tên miền', icon: <GlobalOutlined style={{ color: '#06B6D4' }} /> },
-            { key: 'smtp', label: 'Email SMTP & Thông báo', icon: <MailOutlined style={{ color: '#EC4899' }} /> },
-            { key: 'payment', label: 'Đơn vị tiền tệ & Ngân hàng', icon: <CreditCardOutlined style={{ color: '#0284C7' }} /> },
+            { key: 'network', label: 'Mạng hạ tầng và Tên miền', icon: <GlobalOutlined style={{ color: '#06B6D4' }} /> },
+            { key: 'smtp', label: 'Email SMTP và Thông báo', icon: <MailOutlined style={{ color: '#EC4899' }} /> },
+            { key: 'payment', label: 'Đơn vị tiền tệ và Ngân hàng', icon: <CreditCardOutlined style={{ color: '#0284C7' }} /> },
           ].map((tab) => (
             <Button
               key={tab.key}
@@ -305,7 +314,7 @@ export const SystemSettingsModule: React.FC = () => {
         {activeTab === 'network' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <GlobalOutlined style={{ color: '#009688' }} /> Cấu Hình Mạng &amp; Tên Miền Enterprise
+              <GlobalOutlined style={{ color: '#009688' }} /> Cấu Hình Mạng và Tên Miền Enterprise
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
