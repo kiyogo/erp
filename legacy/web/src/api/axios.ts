@@ -215,6 +215,22 @@ api.interceptors.response.use(
         try {
           window.dispatchEvent(new CustomEvent('kiyovn:open-accounting-profile-gate', { detail: { message: serverMsg } }));
         } catch {}
+      } else if (/chưa gắn Nguồn thu|chọn Nguồn thu|Nguồn thu.*không tồn tại|NO_REVENUE_SOURCE/i.test(serverMsg)) {
+        try {
+          window.dispatchEvent(new CustomEvent('kiyovn:open-prerequisite-repair', { detail: { kind: 'shop_source', message: serverMsg } }));
+        } catch {}
+      } else if (/Kỳ kế toán đã khóa|Mở khóa kỳ kế toán|PERIOD_LOCKED/i.test(serverMsg)) {
+        try {
+          window.dispatchEvent(new CustomEvent('kiyovn:open-prerequisite-repair', { detail: { kind: 'period_lock', message: serverMsg } }));
+        } catch {}
+      } else if (/chứng thư số|chữ ký số/i.test(serverMsg) && !/đã được đăng ký/i.test(serverMsg)) {
+        try {
+          window.dispatchEvent(new CustomEvent('kiyovn:open-prerequisite-repair', { detail: { kind: 'digital_cert', message: serverMsg } }));
+        } catch {}
+      } else if (/Chọn tài khoản ngân hàng đang hoạt động|Tài khoản ngân hàng của sao kê không còn tồn tại/i.test(serverMsg)) {
+        try {
+          window.dispatchEvent(new CustomEvent('kiyovn:open-prerequisite-repair', { detail: { kind: 'bank_account', message: serverMsg } }));
+        } catch {}
       }
     }
     if (err.response?.status === 401) {

@@ -273,6 +273,10 @@ html.app-booting *,
   -webkit-user-select: none !important;
 }
 
+.kiyovn-no-select-svg text {
+  pointer-events: none !important;
+}
+
 .kiyovn-main-content *:not(.ant-switch):not(.ant-switch-handle),
 .ant-modal *:not(.ant-switch):not(.ant-switch-handle),
 .ant-drawer-root *:not(.ant-switch):not(.ant-switch-handle) {

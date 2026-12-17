@@ -42,10 +42,10 @@ const LEGAL_FORM_OPTIONS = [
 ];
 
 const COMPANY_SIZE_OPTIONS = [
-  { value: 'micro', label: 'Siêu nhỏ' },
-  { value: 'small', label: 'Nhỏ' },
-  { value: 'medium', label: 'Vừa' },
-  { value: 'large', label: 'Lớn' },
+  { value: 'micro', label: 'Siêu nhỏ (tối đa 10 lao động, vốn ≤ 3 tỷ hoặc doanh thu ≤ 10 tỷ)' },
+  { value: 'small', label: 'Nhỏ (tối đa 50 lao động TM-DV, DT ≤ 100 tỷ / Vốn ≤ 50 tỷ)' },
+  { value: 'medium', label: 'Vừa (tối đa 100 lao động TM-DV, DT ≤ 300 tỷ / Vốn ≤ 100 tỷ)' },
+  { value: 'large', label: 'Lớn (trên 100 lao động hoặc vượt ngưỡng vừa)' },
   { value: 'not_applicable', label: 'Không áp dụng quy mô doanh nghiệp nhỏ và vừa' },
 ];
 
@@ -256,7 +256,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
           />
         </Form.Item>
         <Form.Item name="industry" label="Ngành nghề chính" rules={[{ required: true, message: 'Nhập ngành nghề kinh doanh' }]} style={{ margin: 0 }}>
-          <Input placeholder="Ví dụ: Phần mềm và dịch vụ công nghệ thông tin" />
+          <Input placeholder="Ví dụ: Lập trình máy tính khác (6219)" />
         </Form.Item>
         <Form.Item name="accountingRegime" label="Chế độ kế toán áp dụng" rules={[{ required: true, message: 'Chọn chế độ kế toán' }]} style={{ margin: 0 }}>
           <Select
@@ -314,15 +314,26 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
           {submitLabel}
         </Button>
       </div>
+      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+        Căn cứ phân loại quy mô theo Điều 5 Nghị định 80/2021/NĐ-CP và chế độ kế toán theo Thông tư 99/2025/TT-BTC, Thông tư 133/2016/TT-BTC.
+      </div>
     </Form>
   );
 };
+
+export const PREREQUISITE_REPAIR_EVENT = 'kiyovn:open-prerequisite-repair';
+
+interface PrerequisiteRepairDetail {
+  kind: 'shop_source' | 'period_lock' | 'digital_cert' | 'bank_account';
+  message: string;
+}
 
 export const AccountingProfileModalHost: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [errorBannerText, setErrorBannerText] = useState('');
+  const [repairDetail, setRepairDetail] = useState<PrerequisiteRepairDetail | null>(null);
 
   const openModalWithMessage = useCallback((msg: string) => {
     setErrorBannerText(msg);
@@ -339,33 +350,101 @@ export const AccountingProfileModalHost: React.FC = () => {
       const detail = (ev as CustomEvent<{ message?: string }>).detail;
       openModalWithMessage(String(detail?.message || ''));
     };
+    const repairHandler = (ev: Event) => {
+      const detail = (ev as CustomEvent<PrerequisiteRepairDetail>).detail;
+      if (detail?.kind) setRepairDetail(detail);
+    };
     window.addEventListener(ACCOUNTING_PROFILE_GATE_EVENT, handler);
-    return () => window.removeEventListener(ACCOUNTING_PROFILE_GATE_EVENT, handler);
+    window.addEventListener(PREREQUISITE_REPAIR_EVENT, repairHandler);
+    return () => {
+      window.removeEventListener(ACCOUNTING_PROFILE_GATE_EVENT, handler);
+      window.removeEventListener(PREREQUISITE_REPAIR_EVENT, repairHandler);
+    };
   }, [openModalWithMessage]);
 
+  const navigateToFixRoute = (route: string) => {
+    setRepairDetail(null);
+    const base = String((import.meta as any).env?.BASE_URL || '/').replace(/\/+$/, '');
+    window.location.href = `${base}${route}`;
+  };
+
+  const repairMeta = useMemo(() => {
+    if (!repairDetail) return null;
+    if (repairDetail.kind === 'shop_source') {
+      return {
+        title: 'Thiếu Nguồn thu trước khi thao tác',
+        actionLabel: 'Mở trang Thiết lập Nguồn thu',
+        route: '/admin/finance/cash/settings?tab=shops',
+      };
+    }
+    if (repairDetail.kind === 'period_lock') {
+      return {
+        title: 'Kỳ kế toán đã khóa sổ',
+        actionLabel: 'Mở trang Mở khóa kỳ kế toán',
+        route: '/admin/finance/general/period-close',
+      };
+    }
+    if (repairDetail.kind === 'digital_cert') {
+      return {
+        title: 'Thiếu hoặc lỗi Chứng thư số',
+        actionLabel: 'Mở trang Chữ ký số',
+        route: '/admin/digital-signature/certificates',
+      };
+    }
+    return {
+      title: 'Thiếu Tài khoản ngân hàng hợp lệ',
+      actionLabel: 'Mở trang Tài khoản ngân hàng',
+      route: '/admin/finance/cash/bank',
+    };
+  }, [repairDetail]);
+
   return (
-    <Modal
-      open={open}
-      title="Hoàn tất Hồ sơ kế toán doanh nghiệp"
-      onCancel={() => setOpen(false)}
-      footer={null}
-      width={780}
-      destroyOnClose
-    >
-      {loading && !profile ? (
-        <div style={{ padding: 32, display: 'flex', justifyContent: 'center' }}>
-          <Spin />
-        </div>
-      ) : (
-        <AccountingProfileFormBody
-          initialProfile={profile}
-          errorBannerText={errorBannerText}
-          submitLabel="Lưu Hồ sơ kế toán và Tiếp tục"
-          onSaved={() => setOpen(false)}
-          onCancel={() => setOpen(false)}
-        />
-      )}
-    </Modal>
+    <>
+      <Modal
+        open={open}
+        title="Hoàn tất Hồ sơ kế toán doanh nghiệp"
+        onCancel={() => setOpen(false)}
+        footer={null}
+        width={780}
+        destroyOnClose
+      >
+        {loading && !profile ? (
+          <div style={{ padding: 32, display: 'flex', justifyContent: 'center' }}>
+            <Spin />
+          </div>
+        ) : (
+          <AccountingProfileFormBody
+            initialProfile={profile}
+            errorBannerText={errorBannerText}
+            submitLabel="Lưu Hồ sơ kế toán và Tiếp tục"
+            onSaved={() => setOpen(false)}
+            onCancel={() => setOpen(false)}
+          />
+        )}
+      </Modal>
+      <Modal
+        open={Boolean(repairDetail && repairMeta)}
+        title={repairMeta?.title || 'Cần xử lý điều kiện trước khi tiếp tục'}
+        onCancel={() => setRepairDetail(null)}
+        footer={null}
+        width={560}
+        destroyOnClose
+      >
+        {repairDetail && repairMeta && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ padding: '10px 12px', borderRadius: 6, background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#B91C1C', fontSize: 13.5 }}>
+              {repairDetail.message}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => setRepairDetail(null)}>Đóng</Button>
+              <Button type="primary" onClick={() => navigateToFixRoute(repairMeta.route)}>
+                {repairMeta.actionLabel}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
   );
 };
 

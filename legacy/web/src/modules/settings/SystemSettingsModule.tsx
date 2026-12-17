@@ -78,7 +78,16 @@ export const SystemSettingsModule: React.FC = () => {
     setLoading(true);
     const started = performance.now();
     const results = await Promise.allSettled([systemApi.getCompanyProfile(), systemApi.getEmailConfig(), financeBankAccountsApi.getAll(), api.get('/health').then(() => Math.round(performance.now() - started))]);
-    if (results[0].status === 'fulfilled') { setProfile(results[0].value.data.profile); setCompanyLoaded(true); }
+    if (results[0].status === 'fulfilled') {
+      const fetched = results[0].value.data.profile;
+      const vm = String(fetched?.vatMethod || '').trim();
+      const normVm = vm === 'Khấu trừ' ? 'deduction'
+        : vm === 'Trực tiếp trên doanh thu' ? 'direct_revenue'
+          : vm === 'Trực tiếp trên giá trị gia tăng' ? 'direct_added_value'
+            : vm;
+      setProfile({ ...fetched, ...(normVm ? { vatMethod: normVm as CompanyProfile['vatMethod'] } : {}) });
+      setCompanyLoaded(true);
+    }
     else { setCompanyLoaded(false); message.error('Không tải được hồ sơ công ty. Vui lòng tải lại.'); }
     if (results[1].status === 'fulfilled') { setEmailConfig({ ...results[1].value.data.config, password: '' }); setEmailLoaded(true); }
     else { setEmailLoaded(false); message.error('Không tải được cấu hình email.'); }
@@ -230,7 +239,10 @@ export const SystemSettingsModule: React.FC = () => {
               {profile.legalForm === 'other' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Mô tả loại hình<Input aria-label="Mô tả loại hình pháp nhân khác" value={profile.legalFormOther} onChange={event => changeProfile('legalFormOther', event.target.value)} /></label>}
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Quy mô doanh nghiệp
                 <Select aria-label="Quy mô doanh nghiệp" value={profile.companySize || undefined} onChange={value => changeAccountingBasis('companySize', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={[
-                  { value: 'micro', label: 'Siêu nhỏ' }, { value: 'small', label: 'Nhỏ' }, { value: 'medium', label: 'Vừa' }, { value: 'large', label: 'Lớn' },
+                  { value: 'micro', label: 'Siêu nhỏ (≤ 10 người, vốn ≤ 3 tỷ hoặc DT ≤ 10 tỷ)' },
+                  { value: 'small', label: 'Nhỏ (≤ 50 người TM-DV, vốn ≤ 50 tỷ / DT ≤ 100 tỷ)' },
+                  { value: 'medium', label: 'Vừa (≤ 100 người TM-DV, vốn ≤ 100 tỷ / DT ≤ 300 tỷ)' },
+                  { value: 'large', label: 'Lớn (vượt ngưỡng doanh nghiệp vừa NĐ 80/2021)' },
                   { value: 'not_applicable', label: 'Không áp dụng quy mô doanh nghiệp nhỏ và vừa' },
                 ]} />
               </label>

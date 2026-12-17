@@ -3191,7 +3191,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                 </div>
               </div>
 
-              <div style={{ overflowX: 'auto' }}>
+              <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'auto' }}>
                 <KTable
                   rowKey="bankTxId"
                   loading={autoSyncLoading}

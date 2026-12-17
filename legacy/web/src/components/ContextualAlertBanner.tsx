@@ -628,6 +628,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             })()}
           </div>
 
+          <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
           <KTable
             dataSource={centerDisplayRows}
             rowKey="rowId"
@@ -731,6 +732,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               },
             ]}
           />
+          </div>
 
           {exceptionTarget && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
