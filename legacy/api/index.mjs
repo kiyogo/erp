@@ -1004,6 +1004,12 @@ function companyProfileSettingKey(companyId = '') {
 async function getCompanyProfile(companyId = '') {
   const settingKey = companyProfileSettingKey(companyId);
   const row = await db.prepare('SELECT setting_value FROM system_settings WHERE setting_key = ?').get(settingKey);
+  const parsed = parseJsonObject(row?.setting_value);
+  const rawVat = String(parsed.vatMethod || '').trim();
+  const normalizedVat = rawVat === 'Khấu trừ' ? 'deduction'
+    : rawVat === 'Trực tiếp trên doanh thu' ? 'direct_revenue'
+      : rawVat === 'Trực tiếp trên giá trị gia tăng' ? 'direct_added_value'
+        : rawVat;
   const profile = {
     companyId: String(companyId || '').trim(),
     companyName: '', fullName: '', shortName: '', companyCode: '', taxCode: '', businessType: '',
@@ -1012,7 +1018,8 @@ async function getCompanyProfile(companyId = '') {
     legalForm: '', legalFormOther: '', companySize: '', industry: '', accountingRegime: '', accountingRegimeOther: '', cooperativeUsesTT133: false, accountingEffectiveDate: '',
     parentCompanyTaxCode: '', branchAccountingMode: '',
     fiscalYearStartMonth: null, fiscalYearStartDay: null, vatMethod: '', vatMethodOther: '', citMethod: '',
-    ...parseJsonObject(row?.setting_value),
+    ...parsed,
+    ...(normalizedVat ? { vatMethod: normalizedVat } : {}),
   };
   profile.accountingProfileMissing = accountingProfileMissing(profile);
   profile.accountingProfileComplete = profile.accountingProfileMissing.length === 0;

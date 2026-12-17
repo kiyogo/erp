@@ -300,13 +300,33 @@ export const VN_NON_BANK_FEE_ITEM_TYPES = Object.freeze([
   'intermediary_clearing',
 ]);
 
-export function parseProductItemType(rawDescription = '') {
+export function inferProductItemTypeFromName(productName = '') {
+  const folded = String(productName || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!folded) return '';
+  if (/(phi san|hoa hong san|san tmdt|cuoc san)/.test(folded)) return 'platform_fee';
+  if (/(phi giao dich|phi cong thanh toan|phi gach the|phi nap)/.test(folded)) return 'transaction_fee';
+  if (/(phi ngan hang|phi chuyen khoan|phi duy tri|phi sms)/.test(folded)) return 'bank_fee';
+  if (/(phi van chuyen|phi giao hang|cuoc van chuyen|giao nhan)/.test(folded)) return 'shipping_fee';
+  if (/(chiet khau|giam gia thanh toan|hoan tien khuyen mai)/.test(folded)) return 'payment_discount';
+  if (/(thu ho|doi soat trung gian|ky quy)/.test(folded)) return 'intermediary_clearing';
+  if (/(dich vu|cho thue|tu van|bao tri|thiet ke)/.test(folded)) return 'service';
+  return '';
+}
+
+export function parseProductItemType(rawDescription = '', fallbackProductName = '') {
   const s = String(rawDescription || '');
   const m = /^\[VN_ITEM_TYPE:([a-z_]+)\]\s*/i.exec(s);
   if (m && VN_LEGAL_PRODUCT_ITEM_TYPES.includes(m[1].toLowerCase())) {
     return { itemType: m[1].toLowerCase(), description: s.slice(m[0].length).trim() };
   }
-  return { itemType: 'goods', description: s.trim() };
+  const inferred = inferProductItemTypeFromName(fallbackProductName);
+  return { itemType: inferred || 'goods', description: s.trim() };
 }
 
 export function encodeProductDescriptionWithItemType(description = '', itemType = '') {
@@ -325,7 +345,7 @@ export function normalizeShopProductRow(row) {
   const suffixTo = Math.max(suffixFrom, Math.min(20, Math.floor(Number(row.payment_code_suffix_to ?? 10) || 10)));
   const suffixType = PAYMENT_CODE_SUFFIX_TYPES.includes(row.payment_code_suffix_type) ? row.payment_code_suffix_type : 'digits';
   const prefix = String(row.payment_code_prefix || '').trim().toUpperCase();
-  const parsedDesc = parseProductItemType(row.description || '');
+  const parsedDesc = parseProductItemType(row.description || '', row.name || '');
   return {
     id: row.id,
     shopId: row.shop_id,

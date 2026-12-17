@@ -962,7 +962,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         if (evidencedSet.has(`tax_hub_einvoice:${e.id}`)) return false;
         if (linkedSaleEntities.has(`tax_hub_einvoice:${e.id}`)) return false;
         const buyer = safeJsonParse(e.buyer_json, {});
-        return Boolean(normalizeText(buyer?.taxCode)) || buyer?.type === 'organization' || toVndInt(e.total_amount) >= 20_000_000;
+        const isB2BOrLarge = Boolean(normalizeText(buyer?.taxCode)) || buyer?.type === 'organization' || toVndInt(e.total_amount) >= 20_000_000;
+        const isSelfIssuedErp = String(e.app_code || '').trim().toLowerCase() === 'erp';
+        return isB2BOrLarge || isSelfIssuedErp;
       });
       totalAffectedCount = unresolved.length;
       for (const e of unresolved.slice(0, 2000)) {
@@ -2561,29 +2563,104 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
-  if (code === 'COMPANY_PROFILE_INCOMPLETE') {
+  if (code === 'COMPANY_PROFILE_INCOMPLETE' || code === 'ACCOUNTING_PROFILE_INCOMPLETE') {
     const kv = await dbConn.prepare("SELECT setting_value AS value_json FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
     const cur = kv ? safeJsonParse(kv.value_json, {}) : {};
+    const rawVat = normalizeText(cur.vatMethod);
+    const normalizedVat = rawVat === 'Khấu trừ' ? 'deduction'
+      : rawVat === 'Trực tiếp trên doanh thu' ? 'direct_revenue'
+        : rawVat === 'Trực tiếp trên giá trị gia tăng' ? 'direct_added_value'
+          : rawVat;
     return {
       alert: baseAlert,
       dialogKind: 'update_company_profile',
-      dialogTitle: 'Điền thông tin Công ty và Mã số thuế',
-      submitLabel: 'Lưu thông tin công ty',
-      problemSummary: 'Hệ thống đang thiếu Tên công ty hoặc Mã số thuế trong phần Cài đặt doanh nghiệp.',
-      howToResolve: 'Điền đầy đủ các ô bên dưới rồi bấm "Lưu thông tin công ty".',
-      actionHint: 'Thông tin bạn lưu ở đây sẽ tự động dùng làm bên bán trên hóa đơn điện tử, hợp đồng và tờ khai thuế.',
-      hint: 'Điền tên công ty và mã số thuế để dùng chung cho hóa đơn và hợp đồng.',
+      dialogTitle: 'Hoàn tất Hồ sơ kế toán và Pháp nhân doanh nghiệp',
+      submitLabel: 'Lưu Hồ sơ kế toán',
+      problemSummary: 'Doanh nghiệp chưa khai báo đủ thông tin pháp nhân, chế độ kế toán hoặc phương pháp tính thuế GTGT.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
       route: '/admin/settings/system',
       affectedItems: [],
       initialValues: {
         companyName: cur.companyName || cur.name || '',
         taxCode: cur.taxCode || '',
-        address: cur.address || '',
+        legalForm: cur.legalForm || '',
+        companySize: cur.companySize || '',
+        industry: cur.industry || '',
+        accountingRegime: cur.accountingRegime || 'TT99',
+        accountingEffectiveDate: cur.accountingEffectiveDate || today,
+        fiscalYearStartMonth: cur.fiscalYearStartMonth ? String(cur.fiscalYearStartMonth) : '1',
+        fiscalYearStartDay: cur.fiscalYearStartDay ? String(cur.fiscalYearStartDay) : '1',
+        vatMethod: normalizedVat || 'deduction',
         representative: cur.representative || '',
+        address: cur.address || '',
       },
       fields: [
-        { name: 'companyName', label: 'Tên công ty đầy đủ', type: 'text', required: true, span: 2, placeholder: 'Ví dụ: Công ty TNHH Thương mại ABC' },
+        { name: 'companyName', label: 'Tên công ty đầy đủ', type: 'text', required: true, span: 2, placeholder: 'Ví dụ: Công ty Cổ phần Thương mại ABC' },
         { name: 'taxCode', label: 'Mã số thuế', type: 'text', required: true, placeholder: 'Nhập 10 hoặc 13 chữ số' },
+        {
+          name: 'legalForm',
+          label: 'Loại hình pháp nhân',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'joint_stock', label: 'Công ty cổ phần' },
+            { value: 'llc_single', label: 'Công ty TNHH một thành viên' },
+            { value: 'llc_multiple', label: 'Công ty TNHH từ hai thành viên' },
+            { value: 'private_enterprise', label: 'Doanh nghiệp tư nhân' },
+            { value: 'partnership', label: 'Công ty hợp danh' },
+            { value: 'household_business', label: 'Hộ kinh doanh / cá nhân kinh doanh' },
+            { value: 'cooperative', label: 'Hợp tác xã' },
+            { value: 'state_owned_enterprise', label: 'Doanh nghiệp nhà nước' },
+            { value: 'public_company', label: 'Công ty đại chúng' },
+            { value: 'foreign_invested', label: 'Doanh nghiệp FDI' },
+            { value: 'branch', label: 'Chi nhánh / đơn vị phụ thuộc' },
+            { value: 'other', label: 'Loại hình khác' },
+          ],
+        },
+        {
+          name: 'companySize',
+          label: 'Quy mô doanh nghiệp',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'micro', label: 'Siêu nhỏ' },
+            { value: 'small', label: 'Nhỏ' },
+            { value: 'medium', label: 'Vừa' },
+            { value: 'large', label: 'Lớn' },
+          ],
+        },
+        { name: 'industry', label: 'Ngành nghề chính', type: 'text', required: true, placeholder: 'Ví dụ: Phần mềm và dịch vụ công nghệ' },
+        {
+          name: 'accountingRegime',
+          label: 'Chế độ kế toán áp dụng',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'TT99', label: 'Thông tư 99/2025/TT-BTC' },
+            { value: 'TT133', label: 'Thông tư 133/2016/TT-BTC' },
+            { value: 'TT58', label: 'Thông tư 58/2026/TT-BTC (Siêu nhỏ)' },
+            { value: 'TT132', label: 'Thông tư 132/2018/TT-BTC' },
+            { value: 'TT152', label: 'Thông tư 152 (Hộ kinh doanh)' },
+            { value: 'TT71', label: 'Thông tư 71 (Hợp tác xã)' },
+            { value: 'TT24', label: 'Thông tư 24' },
+            { value: 'other', label: 'Chế độ kế toán khác' },
+          ],
+        },
+        {
+          name: 'vatMethod',
+          label: 'Phương pháp thuế GTGT',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'deduction', label: 'Khấu trừ GTGT' },
+            { value: 'direct_revenue', label: 'Trực tiếp trên doanh thu' },
+            { value: 'direct_added_value', label: 'Trực tiếp trên giá trị gia tăng' },
+            { value: 'other', label: 'Phương pháp khác' },
+          ],
+        },
+        { name: 'accountingEffectiveDate', label: 'Ngày bắt đầu áp dụng chế độ kế toán', type: 'date', required: true },
         { name: 'representative', label: 'Người đại diện pháp luật', type: 'text', placeholder: 'Họ và tên Giám đốc' },
         { name: 'address', label: 'Địa chỉ trụ sở', type: 'text', span: 2, placeholder: 'Nhập địa chỉ theo giấy phép kinh doanh' },
       ],
@@ -2923,6 +3000,100 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { value: '0', label: '0%' },
           ],
         },
+      ],
+    };
+  }
+
+  if (code === 'EINVOICE_AMOUNT_MISMATCH') {
+    const einvRows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC").all().catch(() => []);
+    const bankRows = await dbConn.prepare('SELECT id, amount, reference_code, transaction_date, content FROM tax_hub_bank_transactions').all().catch(() => []);
+    const cashRows = await dbConn.prepare("SELECT id, code, amount, transaction_date, counterparty FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all().catch(() => []);
+    const bankById = new Map(bankRows.map((b) => [b.id, b]));
+    const cashById = new Map(cashRows.map((c) => [c.id, c]));
+    const evRows = await dbConn.prepare("SELECT entity_id FROM alert_evidence_attachments WHERE entity_type = 'tax_hub_einvoice' AND status = 'active'").all().catch(() => []);
+    const evIds = new Set(evRows.map((r) => r.entity_id));
+
+    const hasReplacementMap = new Set(
+      einvRows
+        .filter((other) => String(other.parent_einvoice_id || '').trim())
+        .map((other) => String(other.parent_einvoice_id || '').trim()),
+    );
+    const affectedItems = [];
+    for (const e of einvRows) {
+      if (hasReplacementMap.has(String(e.id || '').trim())) continue;
+      if (evIds.has(e.id)) continue;
+      const invTotal = toVndInt(e.total_amount);
+      if (invTotal <= 0) continue;
+      const linkedBank = e.bank_tx_id ? bankById.get(e.bank_tx_id) : null;
+      const linkedCash = e.cash_transaction_id ? cashById.get(e.cash_transaction_id) : null;
+      const txAmt = linkedBank ? toVndInt(linkedBank.amount) : (linkedCash ? toVndInt(linkedCash.amount) : null);
+      if (txAmt === null) continue;
+      const variance = invTotal - txAmt;
+      if (Math.abs(variance) < 1) continue;
+      const buyer = safeJsonParse(e.buyer_json, {});
+      affectedItems.push({
+        id: `tax_hub_einvoice:${e.id}`,
+        entityType: 'tax_hub_einvoice',
+        entityId: e.id,
+        code: `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code}`,
+        date: String(e.issued_date || '').slice(0, 10),
+        party: buyer.name || 'Người mua',
+        summary: `Hóa đơn ${invTotal.toLocaleString('vi-VN')} đ / Chứng từ ${txAmt.toLocaleString('vi-VN')} đ (lệch ${variance > 0 ? `+${variance}` : variance} đ)`,
+        warningTag: `Lệch ${Math.abs(variance).toLocaleString('vi-VN')} đ`,
+        severity: 'error',
+        amount: invTotal,
+        status: e.status === 'draft' ? 'Bản nháp' : 'Đã phát hành',
+        label: `HĐ ${e.invoice_number || e.reference_code} - ${invTotal.toLocaleString('vi-VN')} đ vs Chứng từ ${txAmt.toLocaleString('vi-VN')} đ`,
+        details: [
+          { label: 'Số hóa đơn', value: `${e.invoice_series || ''}${e.invoice_number || e.reference_code} (${e.status})` },
+          { label: 'Tiền trên hóa đơn', value: `${invTotal.toLocaleString('vi-VN')} đ` },
+          { label: 'Tiền sao kê / thu chi', value: `${txAmt.toLocaleString('vi-VN')} đ (${linkedBank?.reference_code || linkedCash?.code || '-'})` },
+          { label: 'Chênh lệch', value: `${(invTotal - txAmt).toLocaleString('vi-VN')} đ` },
+        ],
+        values: {
+          einvoiceId: e.id,
+          referenceCode: `${e.invoice_series || ''}${e.invoice_number || e.reference_code || ''}`,
+          correctTotalAmount: txAmt,
+          actionMode: e.status === 'draft' ? 'sync_draft_amount' : 'create_replacement_draft',
+          note: '',
+        },
+      });
+    }
+    return {
+      alert: baseAlert,
+      dialogKind: 'fix_einvoice_amount_mismatch',
+      dialogTitle: `Xử lý hóa đơn lệch số tiền với sao kê / thu chi (${affectedItems.length})`,
+      submitLabel: 'Áp dụng xử lý',
+      problemSummary: 'Tổng tiền thanh toán trên hóa đơn không khớp số tiền thực tế trên sao kê ngân hàng hoặc phiếu thu.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
+      route: '/admin/finance/e-invoice/list',
+      affectedItems,
+      totalAffectedCount: affectedItems.length,
+      initialValues: affectedItems[0]?.values || {
+        einvoiceId: '',
+        referenceCode: '',
+        correctTotalAmount: 0,
+        actionMode: 'create_replacement_draft',
+        note: '',
+      },
+      fields: [
+        { name: 'referenceCode', label: 'Số hóa đơn', type: 'text', disabled: true },
+        { name: 'correctTotalAmount', label: 'Số tiền đúng theo chứng từ (VND)', type: 'number', required: true },
+        {
+          name: 'actionMode',
+          label: 'Cách xử lý theo NĐ 70/2025',
+          type: 'select',
+          required: true,
+          span: 2,
+          options: [
+            { value: 'create_replacement_draft', label: 'Lập bản nháp Hóa đơn thay thế / điều chỉnh đúng số tiền (NĐ 70/2025)' },
+            { value: 'sync_draft_amount', label: 'Cập nhật lại số tiền bản nháp cho khớp sao kê / thu chi' },
+            { value: 'mark_verified_rounding', label: 'Ghi nhận chênh lệch làm tròn / phí hợp lệ (kèm giải trình)' },
+          ],
+        },
+        { name: 'note', label: 'Ghi chú đối chiếu', type: 'text', span: 2 },
       ],
     };
   }
@@ -5388,13 +5559,36 @@ export async function executeAlertQuickResolve(dbConn = db, {
   } else if (dialogKind === 'update_company_profile') {
     const kv = await dbConn.prepare("SELECT setting_value AS value_json FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
     const cur = kv ? safeJsonParse(kv.value_json, {}) : {};
+    const nextCompanyName = normalizeText(values.companyName) || cur.companyName || cur.name || '';
+    const nextTaxCode = normalizeText(values.taxCode);
+    const nextLegalForm = normalizeText(values.legalForm) || cur.legalForm || '';
+    const nextCompanySize = normalizeText(values.companySize) || cur.companySize || '';
+    const nextIndustry = normalizeText(values.industry) || cur.industry || '';
+    const nextRegime = normalizeText(values.accountingRegime) || cur.accountingRegime || 'TT99';
+    const nextEffective = normalizeText(values.accountingEffectiveDate) || cur.accountingEffectiveDate || todayIsoVn();
+    const rawVatVal = normalizeText(values.vatMethod) || cur.vatMethod || 'deduction';
+    const nextVatMethod = rawVatVal === 'Khấu trừ' ? 'deduction'
+      : rawVatVal === 'Trực tiếp trên doanh thu' ? 'direct_revenue'
+        : rawVatVal === 'Trực tiếp trên giá trị gia tăng' ? 'direct_added_value'
+          : rawVatVal;
+    const nextMonth = Number(values.fiscalYearStartMonth || cur.fiscalYearStartMonth || 1);
+    const nextDay = Number(values.fiscalYearStartDay || cur.fiscalYearStartDay || 1);
     const next = {
       ...cur,
-      companyName: normalizeText(values.companyName),
-      name: normalizeText(values.companyName),
-      taxCode: normalizeText(values.taxCode),
-      address: normalizeText(values.address),
-      representative: normalizeText(values.representative),
+      companyName: nextCompanyName,
+      name: nextCompanyName,
+      taxCode: nextTaxCode,
+      legalForm: nextLegalForm,
+      companySize: nextCompanySize,
+      industry: nextIndustry,
+      accountingRegime: nextRegime,
+      accountingEffectiveDate: nextEffective,
+      fiscalYearStartMonth: Number.isInteger(nextMonth) && nextMonth >= 1 && nextMonth <= 12 ? nextMonth : 1,
+      fiscalYearStartDay: Number.isInteger(nextDay) && nextDay >= 1 && nextDay <= 31 ? nextDay : 1,
+      vatMethod: nextVatMethod,
+      citMethod: cur.citMethod || 'taxable_income',
+      address: normalizeText(values.address) || cur.address || '',
+      representative: normalizeText(values.representative) || cur.representative || '',
       updatedAt: now,
     };
     const existingSet = await dbConn.prepare("SELECT setting_key FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
@@ -5405,8 +5599,8 @@ export async function executeAlertQuickResolve(dbConn = db, {
       await dbConn.prepare('INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)')
         .run('company_profile', JSON.stringify(next), now);
     }
-    affectedModules = ['alerts', 'system', 'overviews'];
-    resultMessage = 'Đã cập nhật thông tin pháp nhân doanh nghiệp.';
+    affectedModules = ['alerts', 'system', 'einvoices', 'overviews'];
+    resultMessage = 'Đã hoàn tất Hồ sơ kế toán và Pháp nhân doanh nghiệp.';
   } else if (dialogKind === 'approve_payroll_sheet') {
     if (values.scope && values.recordKey) {
       const row = await dbConn.prepare('SELECT payload_json FROM collection_records WHERE scope = ? AND record_key = ? LIMIT 1').get(values.scope, values.recordKey);
@@ -5534,6 +5728,94 @@ export async function executeAlertQuickResolve(dbConn = db, {
     }
     affectedModules = ['alerts', 'einvoices', 'tax', 'overviews'];
     resultMessage = `Đã chuẩn hóa lại công thức tiền trước thuế và thuế GTGT cho ${fixedCount} hóa đơn.`;
+  } else if (dialogKind === 'fix_einvoice_amount_mismatch') {
+    const targetIds = targetEntities.length > 0
+      ? targetEntities.map((t) => t.entityId)
+      : (batchIds.length > 0 ? batchIds.map((id) => (id.includes(':') ? id.split(':').slice(1).join(':') : id)) : (normalizeText(values.einvoiceId) ? [normalizeText(values.einvoiceId)] : []));
+    const actionMode = normalizeText(values.actionMode) || 'create_replacement_draft';
+    const noteText = normalizeText(values.note);
+    if (targetIds.length === 0) throw createLinkError(422, 'Vui lòng chọn ít nhất 1 hóa đơn cần xử lý.');
+    let processedCount = 0;
+    for (const eid of targetIds) {
+      const inv = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(eid).catch(() => null);
+      if (!inv) continue;
+      let targetAmt = toVndInt(values.correctTotalAmount);
+      if (targetIds.length > 1 || targetAmt <= 0) {
+        const b = inv.bank_tx_id ? await dbConn.prepare('SELECT amount FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(inv.bank_tx_id).catch(() => null) : null;
+        const c = inv.cash_transaction_id ? await dbConn.prepare('SELECT amount FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(inv.cash_transaction_id).catch(() => null) : null;
+        targetAmt = b ? toVndInt(b.amount) : (c ? toVndInt(c.amount) : toVndInt(inv.total_amount));
+      }
+      if (targetAmt <= 0) continue;
+      const rate = Number(inv.vat_rate || 0);
+      const nextSub = rate > 0 ? Math.round(targetAmt / (1 + rate / 100)) : targetAmt;
+      const nextVat = targetAmt - nextSub;
+      if (actionMode === 'mark_verified_rounding') {
+        await dbConn.prepare(`
+          INSERT INTO alert_evidence_attachments (
+            id, alert_id, entity_type, entity_id, evidence_kind, file_name, mime_type, file_size, storage_path, note, uploaded_by, status, created_at
+          ) VALUES (?, ?, 'tax_hub_einvoice', ?, 'rounding_note', ?, 'text/plain', 0, '', ?, ?, 'active', ?)
+        `).run(
+          randomUUID(),
+          cleanId,
+          inv.id,
+          `Xac nhan chenh lech HĐ ${inv.invoice_number || inv.reference_code}`,
+          noteText || `Đối chiếu số tiền ${targetAmt.toLocaleString('vi-VN')} đ`,
+          actorId,
+          now,
+        );
+      } else if (inv.status === 'draft' || actionMode === 'sync_draft_amount') {
+        if (inv.status !== 'draft') {
+          throw createLinkError(422, `Hóa đơn #${inv.invoice_number || inv.reference_code} đã phát hành. Hãy chọn Lập bản nháp Hóa đơn thay thế (NĐ 70/2025).`);
+        }
+        await dbConn.prepare('UPDATE tax_hub_einvoices SET subtotal_amount = ?, vat_amount = ?, total_amount = ?, updated_at = ? WHERE id = ?')
+          .run(nextSub, nextVat, targetAmt, now, inv.id);
+      } else {
+        const draftId = randomUUID();
+        const items = safeJsonParse(inv.items_json, []);
+        const nextItems = Array.isArray(items) && items.length > 0
+          ? items.map((it, idx) => (idx === 0 ? { ...it, unit_price: nextSub, amount: targetAmt, tax_amount: nextVat } : it))
+          : [];
+        await dbConn.prepare(`
+          INSERT INTO tax_hub_einvoices (
+            id, event_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
+            template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
+            subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json,
+            status, tracking_code, parent_einvoice_id, adjustment_type, bank_tx_id, cash_transaction_id, company_id, shop_id, created_at, updated_at
+          ) VALUES (?, ?, 'erp', ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, 'replace', ?, ?, ?, ?, ?, ?)
+        `).run(
+          draftId,
+          randomUUID(),
+          `${inv.reference_code || inv.id}-REPLACE-${shortToken()}`,
+          `${inv.reference_code || inv.invoice_number || inv.id}-TT`,
+          inv.provider || 'viettel_sinvoice',
+          inv.environment || 'production',
+          inv.provider_account_id || '',
+          inv.template_code || '1/001',
+          inv.invoice_series || '',
+          inv.issued_date || todayIsoVn(),
+          inv.currency || 'VND',
+          nextSub,
+          rate,
+          nextVat,
+          targetAmt,
+          inv.buyer_json || '{}',
+          JSON.stringify(nextItems),
+          `TT-${inv.invoice_number || inv.id.slice(0, 8)}-${shortToken()}`,
+          inv.id,
+          inv.bank_tx_id || '',
+          inv.cash_transaction_id || '',
+          inv.company_id || '',
+          inv.shop_id || '',
+          now,
+          now,
+        );
+      }
+      processedCount += 1;
+    }
+    affectedModules = ['alerts', 'einvoices', 'bank', 'cash', 'tax', 'overviews'];
+    resultMessage = actionMode === 'create_replacement_draft'
+      ? `Đã lập ${processedCount} bản nháp Hóa đơn thay thế khớp số tiền chứng từ.`
+      : `Đã xử lý lệch số tiền cho ${processedCount} hóa đơn.`;
   } else if (dialogKind === 'fix_einvoice_future_date') {
     const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.einvoiceId) ? [normalizeText(values.einvoiceId)] : []);
     const validDate = normalizeText(values.issuedDate) || todayIsoVn();
@@ -6077,7 +6359,8 @@ export async function executeAlertQuickResolve(dbConn = db, {
     HR_ACTIVE_NO_CONTRACT: ['HR_ACTIVE_NO_CONTRACT', 'HR_CONTRACT_EXPIRED_OR_UNSIGNED', 'BHXH_UNENROLLED_ACTIVE'],
     CASH_IN_WITHOUT_SALES_ORDER: ['CASH_IN_WITHOUT_SALES_ORDER', 'EINVOICE_WITHOUT_SALES_ORDER', 'BANK_INFLOW_UNCLASSIFIED'],
     CASH_OUT_WITHOUT_PURCHASE_DOC: ['CASH_OUT_WITHOUT_PURCHASE_DOC', 'TAX_INPUT_EINVOICE_UNPOSTED'],
-    COMPANY_PROFILE_INCOMPLETE: ['NO_REVENUE_SOURCE_CONFIGURED', 'SYSTEM_BACKUP_STALE_OR_MISSING'],
+    COMPANY_PROFILE_INCOMPLETE: ['ACCOUNTING_PROFILE_INCOMPLETE', 'NO_REVENUE_SOURCE_CONFIGURED', 'SYSTEM_BACKUP_STALE_OR_MISSING'],
+    ACCOUNTING_PROFILE_INCOMPLETE: ['NO_REVENUE_SOURCE_CONFIGURED', 'SYSTEM_BACKUP_STALE_OR_MISSING'],
   };
   const openRes = await listContextualAlerts(dbConn, { status: 'open', limit: 200 }).catch(() => ({ alerts: [] }));
   const openList = openRes.alerts || [];
@@ -6093,6 +6376,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
     'EINVOICE_UNDETERMINED_PAYMENT',
     'EINVOICE_GENERIC_ITEM_NAME',
     'EINVOICE_VAT_MATH_MISMATCH',
+    'EINVOICE_AMOUNT_MISMATCH',
     'EINVOICE_FUTURE_DATE',
     'CASH_VOUCHER_PENDING_APPROVAL',
     'CASH_DUPLICATE_VOUCHER_SUSPECT',

@@ -170,12 +170,14 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   CERT_EXPIRED_OR_EXPIRING: 'Gia hạn Chữ ký số',
   SYSTEM_BACKUP_STALE_OR_MISSING: 'Sao lưu ngay',
   COMPANY_PROFILE_INCOMPLETE: 'Điền thông tin Công ty',
+  ACCOUNTING_PROFILE_INCOMPLETE: 'Hoàn tất Hồ sơ kế toán',
   PAYROLL_DRAFT_UNPAID: 'Chốt Bảng lương',
   INVENTORY_LOW_OR_NEGATIVE: 'Nhập thêm kho',
   ORG_UNITS_MISSING: 'Thêm Phòng ban',
   TAX_DECLARATION_UNFILED: 'Ghi nhận Nộp thuế',
   USER_ACCOUNT_INACTIVE_PENDING: 'Kích hoạt Tài khoản',
   EINVOICE_VAT_MATH_MISMATCH: 'Sửa tiền thuế hóa đơn',
+  EINVOICE_AMOUNT_MISMATCH: 'Xử lý lệch tiền hóa đơn',
   EINVOICE_FUTURE_DATE: 'Sửa ngày hóa đơn',
   CASH_VOUCHER_PENDING_APPROVAL: 'Duyệt phiếu Thu chi',
   CASH_DUPLICATE_VOUCHER_SUSPECT: 'Hủy phiếu ghi trùng',
@@ -1148,7 +1150,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G2. B2B / High-Value (>= 20M) Issued E-Invoices without Contract / Sales Order / Evidence
+  // G2. B2B / High-Value (>= 20M) / Self-issued ERP Issued E-Invoices without Contract / Sales Order / Evidence
   const einvMissingSales = einvoices.filter((inv) => {
     if (!['issued', 'adjusted'].includes(inv.status)) return false;
     if (hasUploadedEvidence('tax_hub_einvoice', inv.id)) return false;
@@ -1156,7 +1158,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     const isB2BOrLarge = Boolean(String(buyer?.taxCode || '').trim())
       || buyer?.type === 'organization'
       || toVndInt(inv.total_amount) >= 20_000_000;
-    if (!isB2BOrLarge) return false;
+    const isSelfIssuedErp = String(inv.app_code || '').trim().toLowerCase() === 'erp';
+    if (!isB2BOrLarge && !isSelfIssuedErp) return false;
     return !hasLinkedDoc('tax_hub_einvoice', inv.id, saleDocIds);
   });
   if (einvMissingSales.length > 0) {
@@ -1171,9 +1174,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'einv_no_sales:einvoices',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${einvMissingSales.length} hóa đơn doanh nghiệp chưa có đơn bán (${totalAmt.toLocaleString('vi-VN')} đ)`,
-      message: '',
-      actionType: 'open_module',
+      title: `${einvMissingSales.length} hóa đơn đã xuất chưa gắn đơn bán hàng (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${einvMissingSales.slice(0, 2).map((e) => `#${e.invoice_number || e.reference_code} (${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ)`).join(', ')}${einvMissingSales.length > 2 ? ` và ${einvMissingSales.length - 2} hóa đơn khác` : ''}`,
+      actionType: 'open_quick_resolve',
       actionPayload: { route: '/admin/finance/sales/orders' },
       expectedAmount: totalAmt,
       actualAmount: 0,
@@ -2324,27 +2327,56 @@ export async function evaluateContextualAlerts(dbConn = db, {
   if (!String(companyProfile.taxCode || '').trim()) {
     missingCompanyFields.push('Mã số thuế');
   }
-  if (missingCompanyFields.length > 0) {
-    if (einvoices.length > 0 || cashRows.length > 0) {
-      addDetected({
-        ruleKey: 'COMPANY_PROFILE_INCOMPLETE:system',
-        alertCode: 'COMPANY_PROFILE_INCOMPLETE',
-        companyId: '',
-        shopId: '',
-        moduleKey: 'system',
-        entityType: 'workflow_summary',
-        entityId: 'company_profile_incomplete',
-        severity: 'warning',
-        surfaceLevel: 'banner',
-        title: `Thiếu thông tin công ty (${missingCompanyFields.join(', ')})`,
-        message: '',
-        actionType: 'open_module',
-        actionPayload: { route: '/admin/settings/system' },
-        expectedAmount: 0,
-        actualAmount: 0,
-        varianceAmount: 0,
-      });
-    }
+  if (missingCompanyFields.length > 0 && (einvoices.length > 0 || cashRows.length > 0)) {
+    addDetected({
+      ruleKey: 'COMPANY_PROFILE_INCOMPLETE:system',
+      alertCode: 'COMPANY_PROFILE_INCOMPLETE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'system',
+      entityType: 'workflow_summary',
+      entityId: 'company_profile_incomplete',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `Thiếu thông tin công ty (${missingCompanyFields.join(', ')})`,
+      message: '',
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/settings/system' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
+  }
+
+  // I16b. Mandatory Accounting Regime & Tax Profile Incomplete (RED alert across Finance)
+  const missingAccountingFields = [];
+  if (!String(companyProfile.taxCode || '').trim()) missingAccountingFields.push('Mã số thuế');
+  if (!String(companyProfile.legalForm || '').trim()) missingAccountingFields.push('Loại hình pháp nhân');
+  if (!String(companyProfile.companySize || '').trim()) missingAccountingFields.push('Quy mô doanh nghiệp');
+  if (!String(companyProfile.industry || '').trim()) missingAccountingFields.push('Ngành nghề chính');
+  if (!String(companyProfile.accountingRegime || '').trim()) missingAccountingFields.push('Chế độ kế toán');
+  if (!String(companyProfile.accountingEffectiveDate || '').trim()) missingAccountingFields.push('Ngày bắt đầu chế độ kế toán');
+  if (!companyProfile.fiscalYearStartMonth || !companyProfile.fiscalYearStartDay) missingAccountingFields.push('Ngày đầu năm tài chính');
+  if (!String(companyProfile.vatMethod || '').trim()) missingAccountingFields.push('Phương pháp thuế GTGT');
+  if (missingAccountingFields.length > 0) {
+    addDetected({
+      ruleKey: 'ACCOUNTING_PROFILE_INCOMPLETE:system',
+      alertCode: 'ACCOUNTING_PROFILE_INCOMPLETE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'system',
+      entityType: 'workflow_summary',
+      entityId: 'accounting_profile_incomplete',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `Chưa hoàn tất Hồ sơ kế toán doanh nghiệp (thiếu ${missingAccountingFields.length} mục)`,
+      message: `${missingAccountingFields.slice(0, 4).join(', ')}${missingAccountingFields.length > 4 ? ` và ${missingAccountingFields.length - 4} mục khác` : ''}`,
+      actionType: 'open_quick_resolve',
+      actionPayload: { route: '/admin/settings/system' },
+      expectedAmount: 0,
+      actualAmount: 0,
+      varianceAmount: 0,
+    });
   }
 
   // I17. Payroll sheets stuck in draft / unpaid
@@ -2514,6 +2546,61 @@ export async function evaluateContextualAlerts(dbConn = db, {
       expectedAmount: 0,
       actualAmount: 0,
       varianceAmount: 0,
+    });
+  }
+
+  // J1b. Active/Issued E-Invoices whose total_amount mismatches linked Bank or Cash transaction amount
+  const hasReplacementMap = new Set(
+    einvoices
+      .filter((other) => String(other.parent_einvoice_id || '').trim() && !['cancelled', 'voided_draft'].includes(other.status))
+      .map((other) => String(other.parent_einvoice_id || '').trim()),
+  );
+  const bankCashAmountMismatches = [];
+  for (const e of einvoices) {
+    if (['cancelled', 'voided_draft', 'replaced'].includes(e.status)) continue;
+    if (hasReplacementMap.has(String(e.id || '').trim())) continue;
+    if (hasUploadedEvidence('tax_hub_einvoice', e.id)) continue;
+    const invTotal = toVndInt(e.total_amount);
+    if (invTotal <= 0) continue;
+    const linkedBank = e.bank_tx_id ? bankById.get(e.bank_tx_id) : null;
+    const linkedCash = e.cash_transaction_id ? cashById.get(e.cash_transaction_id) : null;
+    const bankAmt = linkedBank ? toVndInt(linkedBank.amount) : null;
+    const cashAmt = linkedCash ? toVndInt(linkedCash.amount) : null;
+    const bankDiff = bankAmt !== null ? invTotal - bankAmt : 0;
+    const cashDiff = cashAmt !== null ? invTotal - cashAmt : 0;
+    if ((bankAmt !== null && Math.abs(bankDiff) >= 1) || (cashAmt !== null && Math.abs(cashDiff) >= 1)) {
+      bankCashAmountMismatches.push({
+        inv: e,
+        invTotal,
+        bankAmt,
+        cashAmt,
+        variance: Math.abs(bankDiff) >= 1 ? bankDiff : cashDiff,
+      });
+    }
+  }
+  if (bankCashAmountMismatches.length > 0) {
+    const totalDiff = bankCashAmountMismatches.reduce((s, m) => s + Math.abs(m.variance), 0);
+    const sample = bankCashAmountMismatches
+      .slice(0, 2)
+      .map((m) => `HĐ #${m.inv.invoice_number || m.inv.reference_code} (${m.invTotal.toLocaleString('vi-VN')} đ / chứng từ ${(m.bankAmt ?? m.cashAmt ?? 0).toLocaleString('vi-VN')} đ)`)
+      .join(', ');
+    addDetected({
+      ruleKey: 'EINVOICE_AMOUNT_MISMATCH:einvoices',
+      alertCode: 'EINVOICE_AMOUNT_MISMATCH',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einvoice_amount_mismatch',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${bankCashAmountMismatches.length} hóa đơn đã xuất lệch số tiền với sao kê hoặc thu chi (lệch ${totalDiff.toLocaleString('vi-VN')} đ)`,
+      message: `${sample}${bankCashAmountMismatches.length > 2 ? ` và ${bankCashAmountMismatches.length - 2} hóa đơn khác` : ''}`,
+      actionType: 'open_quick_resolve',
+      actionPayload: { route: '/admin/finance/e-invoice/list' },
+      expectedAmount: totalDiff,
+      actualAmount: 0,
+      varianceAmount: totalDiff,
     });
   }
 

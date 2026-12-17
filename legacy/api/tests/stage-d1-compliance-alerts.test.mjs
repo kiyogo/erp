@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { getFreePort } from './helpers/ephemeral-postgres.mjs';
+
+const apiDir = fileURLToPath(new URL('..', import.meta.url));
+const tempDir = mkdtempSync(path.join(tmpdir(), 'kiyovn-stage-d1-'));
+const apiPort = await getFreePort();
+const dbPath = path.join(tempDir, 'stage-d1.sqlite');
+
+const env = {
+  ...process.env,
+  TZ: 'Asia/Ho_Chi_Minh',
+  PORT: String(apiPort),
+  HOST: '127.0.0.1',
+  USE_SQLITE: 'true',
+  DATABASE_URL: '',
+  KIYOVN_DATA_DIR: tempDir,
+  KIYOVN_DB_PATH: dbPath,
+  KIYOVN_FILES_DIR: path.join(tempDir, 'files'),
+  KIYOVN_MASTER_KEY: 'stage-d1-test-master-key-0123456789abcdef',
+  JWT_SECRET: 'stage-d1-test-jwt-secret-0123456789abcdef',
+  SEED_ADMIN_EMAIL: 'staged1admin@example.test',
+  SEED_ADMIN_PASSWORD: 'StageD1Admin-Safe!2026',
+  SEED_ADMIN_EMPLOYEE_CODE: 'ADM-D1',
+  GOOGLE_ENFORCE_LOGIN: 'false',
+  FRONTEND_ORIGIN: 'http://127.0.0.1:5173',
+};
+
+const seeded = spawnSync(process.execPath, ['index.mjs', '--seed-admin'], { cwd: apiDir, env, encoding: 'utf8', timeout: 30000 });
+assert.equal(seeded.status, 0, `seed-admin failed:\n${seeded.stdout}\n${seeded.stderr}`);
+const sqliteConn = new DatabaseSync(dbPath);
+
+const server = spawn(process.execPath, ['index.mjs'], { cwd: apiDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+for (let i = 0; i < 120; i += 1) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${apiPort}/api/v1/health`);
+    if (res.ok) break;
+  } catch {}
+  await new Promise((r) => setTimeout(r, 150));
+}
+
+after(async () => {
+  server.kill('SIGTERM');
+  await new Promise((resolve) => {
+    const t = setTimeout(resolve, 2500);
+    server.once('exit', () => { clearTimeout(t); resolve(); });
+  });
+  try { sqliteConn.close(); } catch {}
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+async function apiJson(route, opts = {}) {
+  const res = await fetch(`http://127.0.0.1:${apiPort}/api/v1${route}`, {
+    method: opts.method || 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+    },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { data = text; }
+  return { status: res.status, data };
+}
+
+const loginRes = await apiJson('/auth/login', {
+  method: 'POST',
+  body: { email: env.SEED_ADMIN_EMAIL, password: env.SEED_ADMIN_PASSWORD },
+});
+assert.equal(loginRes.status, 200);
+const token = loginRes.data.token;
+
+test('parseProductItemType infers platform_fee for Phi san even when description is empty', async () => {
+  const { parseProductItemType } = await import('../shopSourcesEngine.mjs');
+  assert.equal(parseProductItemType('', 'Phí sàn').itemType, 'platform_fee');
+  assert.equal(parseProductItemType('', 'Phí giao dịch cổng thanh toán').itemType, 'transaction_fee');
+  assert.equal(parseProductItemType('', 'Sản phẩm phần cứng').itemType, 'goods');
+});
+
+test('ACCOUNTING_PROFILE_INCOMPLETE raises RED alert and closes cleanly via update_company_profile', async () => {
+  const now = new Date().toISOString();
+  sqliteConn.prepare("DELETE FROM system_settings WHERE setting_key = 'company_profile'").run();
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const list1 = await apiJson('/alerts?status=open', { token });
+  const redAlert = list1.data.alerts.find((a) => a.alertCode === 'ACCOUNTING_PROFILE_INCOMPLETE');
+  assert.ok(redAlert, 'Expected ACCOUNTING_PROFILE_INCOMPLETE alert when accounting profile is missing');
+  assert.equal(redAlert.severity, 'error');
+  assert.equal(redAlert.actionType, 'open_quick_resolve');
+
+  const res = await apiJson(`/alerts/${encodeURIComponent(redAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'update_company_profile',
+      values: {
+        companyName: 'CONG TY CO PHAN TEST KIYOVN',
+        taxCode: '0109998887',
+        legalForm: 'joint_stock',
+        companySize: 'small',
+        industry: 'Phan mem cong nghe thong tin',
+        accountingRegime: 'TT99',
+        accountingEffectiveDate: '2026-01-01',
+        fiscalYearStartMonth: '1',
+        fiscalYearStartDay: '1',
+        vatMethod: 'deduction',
+        representative: 'Nguyen Van A',
+        address: 'Ha Noi',
+      },
+    },
+  });
+  assert.equal(res.status, 200);
+
+  const list2 = await apiJson('/alerts?status=open', { token });
+  assert.ok(!list2.data.alerts.some((a) => a.alertCode === 'ACCOUNTING_PROFILE_INCOMPLETE'));
+
+  const profRes = await apiJson('/system/company-profile', { token });
+  assert.equal(profRes.status, 200);
+  assert.equal(profRes.data.profile.accountingProfileComplete, true);
+});
+
+test('EINVOICE_AMOUNT_MISMATCH detects issued invoice vs bank statement 1 VND diff and resolves with replacement draft', async () => {
+  const now = new Date().toISOString();
+  const bankId = randomUUID();
+  const einvId = randomUUID();
+  const bankAcctId = randomUUID();
+  const userRow = sqliteConn.prepare('SELECT id FROM users LIMIT 1').get();
+  const shopId = randomUUID();
+
+  sqliteConn.prepare(`
+    INSERT INTO shop_sources (id, code, name, status, created_at, updated_at)
+    VALUES (?, 'SHOP-D1', 'Nguon Test D1', 'active', ?, ?)
+  `).run(shopId, now, now);
+
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', ?, 'FTD100001', '2026-12-16', 'in', 20000, 'KMCNAPTEST01', ?, ?, ?)
+  `).run(bankId, `SEPAY-${bankId}`, shopId, now, now);
+
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_einvoices (
+      id, event_id, app_code, external_id, reference_code, provider, environment, template_code, invoice_series,
+      invoice_number, cqt_code, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount,
+      buyer_json, items_json, status, tracking_code, bank_tx_id, shop_id, created_at, updated_at
+    ) VALUES (?, ?, 'erp', ?, 'REF-D1-1', 'viettel_sinvoice', 'production', '1/001', '1C26T',
+      '1999', '001CQT', '2026-12-16', 'VND', 18183, 10, 1818, 20001,
+      ?, ?, 'issued', 'TRK-D1-1', ?, ?, ?, ?)
+  `).run(
+    einvId,
+    randomUUID(),
+    `EINV-${einvId}`,
+    JSON.stringify({ name: 'Bán cho người tiêu dùng', type: 'individual' }),
+    JSON.stringify([{ item_name: 'Dich vu may chu', amount: 20001 }]),
+    bankId,
+    shopId,
+    now,
+    now,
+  );
+  void bankAcctId;
+  void userRow;
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const listRes = await apiJson('/alerts?status=open', { token });
+  const mismatchAlert = listRes.data.alerts.find((a) => a.alertCode === 'EINVOICE_AMOUNT_MISMATCH');
+  assert.ok(mismatchAlert, 'Expected EINVOICE_AMOUNT_MISMATCH alert for 20001 vs 20000');
+  assert.equal(mismatchAlert.severity, 'error');
+
+  const prefillRes = await apiJson(`/alerts/${encodeURIComponent(mismatchAlert.id)}/prefill`, { token });
+  assert.equal(prefillRes.status, 200);
+  assert.equal(prefillRes.data.dialogKind, 'fix_einvoice_amount_mismatch');
+  assert.equal(prefillRes.data.affectedItems.length, 1);
+
+  const execRes = await apiJson(`/alerts/${encodeURIComponent(mismatchAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'fix_einvoice_amount_mismatch',
+      selectedItemIds: [`tax_hub_einvoice:${einvId}`],
+      values: {
+        einvoiceId: einvId,
+        correctTotalAmount: 20000,
+        actionMode: 'create_replacement_draft',
+        note: 'Thay the chenh lech 1d lam tron',
+      },
+    },
+  });
+  assert.equal(execRes.status, 200);
+
+  const listAfter = await apiJson('/alerts?status=open', { token });
+  assert.ok(!listAfter.data.alerts.some((a) => a.alertCode === 'EINVOICE_AMOUNT_MISMATCH'));
+  const replacementRow = sqliteConn.prepare('SELECT total_amount, parent_einvoice_id, status FROM tax_hub_einvoices WHERE parent_einvoice_id = ?').get(einvId);
+  assert.ok(replacementRow);
+  assert.equal(Number(replacementRow.total_amount), 20000);
+  assert.equal(replacementRow.status, 'draft');
+});
