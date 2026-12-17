@@ -201,3 +201,45 @@ test('EINVOICE_AMOUNT_MISMATCH detects issued invoice vs bank statement 1 VND di
   assert.equal(Number(replacementRow.total_amount), 20000);
   assert.equal(replacementRow.status, 'draft');
 });
+
+test('GET and PUT /system/company-profile normalize legacy Vietnamese citMethod and vatMethod labels', async () => {
+  const legacyProfile = {
+    companyName: 'CONG TY CO PHAN KIYOVN',
+    taxCode: '5901249295',
+    accountingEffectiveDate: '2026-01-01',
+    fiscalYearStartMonth: 1,
+    fiscalYearStartDay: 1,
+    vatMethod: 'Khấu trừ',
+    citMethod: 'Theo thu nhập tính thuế',
+    accountingRegime: 'TT99',
+  };
+  sqliteConn.prepare(`
+    INSERT INTO system_settings (setting_key, setting_value, updated_at)
+    VALUES ('company_profile', ?, ?)
+    ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at
+  `).run(JSON.stringify(legacyProfile), new Date().toISOString());
+
+  const getRes = await apiJson('/system/company-profile', { token });
+  assert.equal(getRes.status, 200);
+  assert.equal(getRes.data.profile.vatMethod, 'deduction');
+  assert.equal(getRes.data.profile.citMethod, 'taxable_income');
+
+  const putRes = await apiJson('/system/company-profile', {
+    method: 'PUT',
+    token,
+    body: {
+      ...getRes.data.profile,
+      taxCode: '5901249295',
+      legalForm: 'joint_stock',
+      companySize: 'micro',
+      industry: 'Nghien cuu khoa hoc',
+      accountingRegime: 'TT99',
+      vatMethod: 'Khấu trừ',
+      citMethod: 'Theo thu nhập tính thuế',
+    },
+  });
+  assert.equal(putRes.status, 200);
+  assert.equal(putRes.data.profile.vatMethod, 'deduction');
+  assert.equal(putRes.data.profile.citMethod, 'taxable_income');
+  assert.equal(putRes.data.profile.accountingProfileComplete, true);
+});

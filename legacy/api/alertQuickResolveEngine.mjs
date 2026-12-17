@@ -5567,10 +5567,15 @@ export async function executeAlertQuickResolve(dbConn = db, {
     const nextRegime = normalizeText(values.accountingRegime) || cur.accountingRegime || 'TT99';
     const nextEffective = normalizeText(values.accountingEffectiveDate) || cur.accountingEffectiveDate || todayIsoVn();
     const rawVatVal = normalizeText(values.vatMethod) || cur.vatMethod || 'deduction';
-    const nextVatMethod = rawVatVal === 'Khấu trừ' ? 'deduction'
+    const nextVatMethod = rawVatVal === 'Khấu trừ' || rawVatVal === 'Khấu trừ GTGT' ? 'deduction'
       : rawVatVal === 'Trực tiếp trên doanh thu' ? 'direct_revenue'
-        : rawVatVal === 'Trực tiếp trên giá trị gia tăng' ? 'direct_added_value'
+        : rawVatVal === 'Trực tiếp trên giá trị gia tăng' || rawVatVal === 'Trực tiếp trên GTGT' ? 'direct_added_value'
           : rawVatVal;
+    const rawCitVal = normalizeText(values.citMethod) || normalizeText(cur.citMethod) || 'taxable_income';
+    const nextCitMethod = rawCitVal === 'Theo thu nhập tính thuế' || rawCitVal === 'Thu nhập tính thuế' ? 'taxable_income'
+      : rawCitVal === 'Theo tỷ lệ phần trăm trên doanh thu' || rawCitVal === 'Tỷ lệ phần trăm trên doanh thu' || rawCitVal === 'Tỷ lệ % trên doanh thu' ? 'revenue_percentage'
+        : rawCitVal === 'Khác' ? 'other'
+          : rawCitVal;
     const nextMonth = Number(values.fiscalYearStartMonth || cur.fiscalYearStartMonth || 1);
     const nextDay = Number(values.fiscalYearStartDay || cur.fiscalYearStartDay || 1);
     const next = {
@@ -5586,7 +5591,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
       fiscalYearStartMonth: Number.isInteger(nextMonth) && nextMonth >= 1 && nextMonth <= 12 ? nextMonth : 1,
       fiscalYearStartDay: Number.isInteger(nextDay) && nextDay >= 1 && nextDay <= 31 ? nextDay : 1,
       vatMethod: nextVatMethod,
-      citMethod: cur.citMethod || 'taxable_income',
+      citMethod: nextCitMethod,
       address: normalizeText(values.address) || cur.address || '',
       representative: normalizeText(values.representative) || cur.representative || '',
       updatedAt: now,

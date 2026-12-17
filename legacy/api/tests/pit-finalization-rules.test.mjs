@@ -35,7 +35,9 @@ test('năm 2026 dùng mức giảm trừ 15,5 triệu, hạn nộp dời khỏi 
   assert.equal(finalizationDeadline(2029), '2030-04-01');
 });
 
-test('điều kiện ủy quyền: còn làm việc, hợp đồng từ 3 tháng, thu nhập vãng lai không quá 10 triệu', () => {
+test('điều kiện ủy quyền: còn làm việc, hợp đồng từ 3 tháng, thu nhập vãng lai không quá 10 triệu (<=2025) hoặc 15 triệu (>=2026)', () => {
   assert.deepEqual(authorizationProblems({ employed: true, contractMonths: 12 }), []);
   assert.equal(authorizationProblems({ employed: false, contractMonths: 2, otherIncomeMonthlyAverage: 11_000_000 }).length, 3);
+  assert.deepEqual(authorizationProblems({ employed: true, contractMonths: 12, otherIncomeMonthlyAverage: 12_000_000, year: 2026 }), []);
+  assert.equal(authorizationProblems({ employed: true, contractMonths: 12, otherIncomeMonthlyAverage: 16_000_000, year: 2026 }).length, 1);
 });

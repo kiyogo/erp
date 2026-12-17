@@ -996,6 +996,25 @@ function accountingFiscalYearStartDate(profile, businessDate = new Intl.DateTime
   return businessDate >= startThisYear ? startThisYear : makeDate(year - 1);
 }
 
+function normalizeVatMethodCode(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (s === 'Khấu trừ' || s === 'Khấu trừ GTGT') return 'deduction';
+  if (s === 'Trực tiếp trên doanh thu') return 'direct_revenue';
+  if (s === 'Trực tiếp trên giá trị gia tăng' || s === 'Trực tiếp trên GTGT') return 'direct_added_value';
+  if (s === 'Chưa áp dụng / phương pháp khác') return 'other';
+  return s;
+}
+
+function normalizeCitMethodCode(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (s === 'Theo thu nhập tính thuế' || s === 'Thu nhập tính thuế') return 'taxable_income';
+  if (s === 'Theo tỷ lệ phần trăm trên doanh thu' || s === 'Tỷ lệ phần trăm trên doanh thu' || s === 'Tỷ lệ % trên doanh thu') return 'revenue_percentage';
+  if (s === 'Khác' || s === 'Phương pháp khác') return 'other';
+  return s;
+}
+
 function companyProfileSettingKey(companyId = '') {
   const cid = String(companyId || '').trim();
   return cid ? `company_profile:${cid}` : 'company_profile';
@@ -1005,11 +1024,8 @@ async function getCompanyProfile(companyId = '') {
   const settingKey = companyProfileSettingKey(companyId);
   const row = await db.prepare('SELECT setting_value FROM system_settings WHERE setting_key = ?').get(settingKey);
   const parsed = parseJsonObject(row?.setting_value);
-  const rawVat = String(parsed.vatMethod || '').trim();
-  const normalizedVat = rawVat === 'Khấu trừ' ? 'deduction'
-    : rawVat === 'Trực tiếp trên doanh thu' ? 'direct_revenue'
-      : rawVat === 'Trực tiếp trên giá trị gia tăng' ? 'direct_added_value'
-        : rawVat;
+  const normalizedVat = normalizeVatMethodCode(parsed.vatMethod);
+  const normalizedCit = normalizeCitMethodCode(parsed.citMethod);
   const profile = {
     companyId: String(companyId || '').trim(),
     companyName: '', fullName: '', shortName: '', companyCode: '', taxCode: '', businessType: '',
@@ -1020,6 +1036,7 @@ async function getCompanyProfile(companyId = '') {
     fiscalYearStartMonth: null, fiscalYearStartDay: null, vatMethod: '', vatMethodOther: '', citMethod: '',
     ...parsed,
     ...(normalizedVat ? { vatMethod: normalizedVat } : {}),
+    ...(normalizedCit ? { citMethod: normalizedCit } : {}),
   };
   profile.accountingProfileMissing = accountingProfileMissing(profile);
   profile.accountingProfileComplete = profile.accountingProfileMissing.length === 0;
@@ -11637,7 +11654,7 @@ async function handleRequest(request, response) {
   if (resource === '/finance/costing/runs' && request.method === 'POST') {
     const actor = await requireAdmin(request);
     const payload = await readJson(request, 256 * 1024);
-    const activeRegime = (await getCompanyProfile().catch(() => null))?.accountingRegime || 'TT200';
+    const activeRegime = (await getCompanyProfile().catch(() => null))?.accountingRegime || 'TT99';
     let result;
     try { result = calculateCosting(payload, activeRegime); } catch (error) { throw new HttpError(422, error.message); }
     if (payload.preview === true) {
@@ -23336,7 +23353,11 @@ async function handleRequest(request, response) {
         ['vatMethod', ['deduction', 'direct_revenue', 'direct_added_value', 'other']],
         ['citMethod', ['revenue_percentage', 'taxable_income', 'other']],
       ]) {
-        const raw = payload[field];
+        const raw = field === 'vatMethod'
+          ? normalizeVatMethodCode(payload[field])
+          : field === 'citMethod'
+            ? normalizeCitMethodCode(payload[field])
+            : payload[field];
         profile[field] = raw ? oneOf(raw, field, allowed) : '';
       }
       if (payload.cooperativeUsesTT133 !== undefined && typeof payload.cooperativeUsesTT133 !== 'boolean') throw new HttpError(422, 'Xác nhận điều kiện áp dụng TT133 phải là giá trị đúng hoặc sai.');
@@ -24041,6 +24062,7 @@ async function handleRequest(request, response) {
         employed: Boolean(row.is_active) && row.employment_status !== 'Đã nghỉ việc',
         contractMonths: await contractMonthsOf(row.id),
         otherIncomeMonthlyAverage: request.method === 'POST' ? params.otherIncomeMonthlyAverage : authorization?.otherIncomeMonthlyAverage,
+        year,
       });
       if (!residency.resident) problems.push(`Cá nhân không cư trú năm ${year} (${residency.basis}): không quyết toán theo biểu lũy tiến, thuế 20% đã khấu trừ là số cuối cùng.`);
       rows.push({
@@ -24052,7 +24074,8 @@ async function handleRequest(request, response) {
       const row = rows[0];
       const authorized = params.authorized !== false;
       if (authorized && row.authorizationProblems.length) throw new HttpError(422, row.authorizationProblems.join(' '));
-      if (authorized && params.onlyIncomeConfirmed !== true) throw new HttpError(422, 'Cần xác nhận chỉ có thu nhập tiền lương tại doanh nghiệp (hoặc thu nhập vãng lai nơi khác bình quân không quá 10 triệu đồng một tháng đã khấu trừ 10%).');
+      const casualLimitMillions = year >= 2026 ? 15 : 10;
+      if (authorized && params.onlyIncomeConfirmed !== true) throw new HttpError(422, `Cần xác nhận chỉ có thu nhập tiền lương tại doanh nghiệp (hoặc thu nhập vãng lai nơi khác bình quân không quá ${casualLimitMillions} triệu đồng một tháng đã khấu trừ 10%).`);
       if (row.deadline < todayInVietnam() && authorized) throw new HttpError(409, `Đã quá hạn quyết toán thay năm ${year} (${row.deadline}); cá nhân tự quyết toán.`);
       const key = `${year}:${row.employeeId}`;
       const record = {

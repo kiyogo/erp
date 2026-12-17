@@ -46,10 +46,14 @@ export function taxFilingDeadline({ taxType, filingMethod, periodEnd }) {
   if (taxType === TAX_FILING_TYPES.vat || taxType === TAX_FILING_TYPES.pitWithholding) {
     if (filingMethod === 'Tháng') {
       deadline = `${next.year}-${pad(next.month)}-20`;
-      basis = 'Hạn nộp hồ sơ và nộp tiền: ngày 20 của tháng sau kỳ kê khai tháng (Luật Quản lý thuế 38/2019 Điều 44, Nghị định 252/2026 Điều 10)';
+      basis = deadline >= NEW_TAX_ADMINISTRATION_FROM
+        ? 'Hạn nộp hồ sơ và nộp tiền: ngày 20 của tháng sau kỳ kê khai tháng (Luật Quản lý thuế 108/2025/QH15, Nghị định 252/2026/NĐ-CP Điều 10)'
+        : 'Hạn nộp hồ sơ và nộp tiền: ngày 20 của tháng sau kỳ kê khai tháng (Luật Quản lý thuế 38/2019 Điều 44)';
     } else if (filingMethod === 'Quý') {
       deadline = lastOfNext;
-      basis = 'Hạn nộp hồ sơ và nộp tiền: ngày cuối của tháng đầu quý sau (Luật Quản lý thuế 38/2019 Điều 44, Nghị định 252/2026 Điều 10)';
+      basis = deadline >= NEW_TAX_ADMINISTRATION_FROM
+        ? 'Hạn nộp hồ sơ và nộp tiền: ngày cuối của tháng đầu quý sau (Luật Quản lý thuế 108/2025/QH15, Nghị định 252/2026/NĐ-CP Điều 10)'
+        : 'Hạn nộp hồ sơ và nộp tiền: ngày cuối của tháng đầu quý sau (Luật Quản lý thuế 38/2019 Điều 44)';
     } else {
       throw new Error('Chọn chu kỳ kê khai Tháng hoặc Quý để tính hạn nộp.');
     }

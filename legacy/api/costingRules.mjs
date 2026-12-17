@@ -73,7 +73,7 @@ export function normalizeCostingInput(input) {
   return normalized;
 }
 
-export function calculateCosting(input, accountingRegime = 'TT200') {
+export function calculateCosting(input, accountingRegime = 'TT99') {
   const n = normalizeCostingInput(input);
   const completedUnits = n.method === 'simple' ? n.completedQuantity : n.products.reduce((sum, product) => sum + product.quantity * product.coefficient, 0);
   const wipEquivalent = n.wipQuantity * (n.wipCompletionRate / 100);
@@ -110,7 +110,7 @@ export function calculateCosting(input, accountingRegime = 'TT200') {
 }
 
 // Bút toán kết chuyển gợi ý của kỳ theo chế độ kế toán (TT99/TT200 dùng 621/622/627->154->155; TT133 trực tiếp trên 154->155; TT132 dùng 1524->1526).
-export function costingJournal(r, accountingRegime = 'TT200') {
+export function costingJournal(r, accountingRegime = 'TT99') {
   const lines = [];
   const add = (account, debit, credit, note) => { if (debit > 0 || credit > 0) lines.push({ account, debit, credit, note }); };
   const lossTotal = Math.round(Number(r.abnormalMaterialLoss || 0) + Number(r.fixedUnallocated || 0));

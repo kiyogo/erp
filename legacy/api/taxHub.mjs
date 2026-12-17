@@ -11509,7 +11509,11 @@ export async function handleTaxHubRequest({
       });
       const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
       await notifyOwningApp(row.app_code, 'invoice.cancelled', { ...serializeEInvoiceRow(updated), action, reason });
-      sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), transition: evtRes });
+      const issuedDate = String(row.issued_at || row.created_at || '').slice(0, 10);
+      const legalNotice = issuedDate >= '2025-06-01'
+        ? 'Lưu ý NĐ 70/2025/NĐ-CP và NĐ 254/2026/NĐ-CP: từ 01/06/2025 hóa đơn đã phát hành có sai sót nên lập Hóa đơn điều chỉnh hoặc Hóa đơn thay thế (hoặc Mẫu 04/SS-HĐĐT) thay vì hủy.'
+        : '';
+      sendJson(response, 200, { invoice: serializeEInvoiceRow(updated), transition: evtRes, ...(legalNotice ? { legalNotice } : {}) });
       return true;
     }
   }

@@ -17,11 +17,15 @@ export function finalizationDeadline(year) {
 }
 
 // Điều kiện được ủy quyền: trả về danh sách lý do không đủ điều kiện (rỗng là đủ).
-export function authorizationProblems({ employed, contractMonths, otherIncomeMonthlyAverage = 0 }) {
+// Điều kiện ủy quyền quyết toán thuế TNCN theo NĐ 126/2020/NĐ-CP Điều 8 (tới kỳ 2025: 10 triệu/tháng)
+// và Điều 51 NĐ 253/2026/NĐ-CP (từ kỳ 2026: 15 triệu/tháng).
+export function authorizationProblems({ employed, contractMonths, otherIncomeMonthlyAverage = 0, year = 2025 }) {
   const problems = [];
   if (!employed) problems.push('Người lao động không còn làm việc tại thời điểm quyết toán.');
   if (!(contractMonths >= 3)) problems.push('Chưa có hợp đồng lao động từ 3 tháng trở lên (hoặc không xác định thời hạn) tại doanh nghiệp.');
-  if (money(otherIncomeMonthlyAverage) > 10_000_000) problems.push('Thu nhập vãng lai nơi khác bình quân trên 10 triệu đồng một tháng: cá nhân phải tự quyết toán.');
+  const limit = Number(year) >= 2026 ? 15_000_000 : 10_000_000;
+  const limitLabel = Number(year) >= 2026 ? '15 triệu' : '10 triệu';
+  if (money(otherIncomeMonthlyAverage) > limit) problems.push(`Thu nhập vãng lai nơi khác bình quân trên ${limitLabel} đồng một tháng: cá nhân phải tự quyết toán.`);
   return problems;
 }
 
