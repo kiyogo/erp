@@ -997,7 +997,7 @@ const PurchasingDocumentsModule: React.FC = () => {
               ]),
             })}
           />
-          <Button onClick={() => setLandedCostOpen(true)}>Phân bổ CP mua và GRNI</Button>
+          <Button onClick={() => setLandedCostOpen(true)}>Phân bổ chi phí mua và hàng về chưa có HĐ</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/requests')}>Đề nghị mua sắm</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/returns')}>Trả lại hàng mua</Button>
           <Button onClick={() => navigate('/admin/finance/purchasing/discounts')}>Giảm giá hàng mua</Button>

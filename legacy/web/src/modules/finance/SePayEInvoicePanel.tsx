@@ -231,7 +231,7 @@ export const SePayEInvoiceConfigPanel: React.FC<{ onConfigSaved?: (config: any) 
             <Input placeholder="SePay eInvoice Client ID" />
           </Form.Item>
           <Form.Item name="einvoiceClientSecret" label="Client Secret">
-            <Input autoComplete="off" placeholder="Nhập Client Secret" />
+            <Input.Password autoComplete="new-password" placeholder="Nhập Client Secret" />
           </Form.Item>
           <Form.Item name="einvoiceProviderAccountId" label="Mã TK nhà cung cấp">
             {providers.length > 0 ? (

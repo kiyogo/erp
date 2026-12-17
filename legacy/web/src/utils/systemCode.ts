@@ -15,6 +15,11 @@ import { generateShortCode } from './canonicalId';
 const REFERENCE_OR_EXTERNAL_CODES = new Set([
   'taxcode',
   'buyertaxcode',
+  'sellertaxcode',
+  'suppliertaxcode',
+  'companytaxcode',
+  'partnertaxcode',
+  'parentcode',
   'invoicecode',
   'originalcode',
   'trackingcode',
@@ -23,6 +28,10 @@ const REFERENCE_OR_EXTERNAL_CODES = new Set([
   'accountcode',
   'counteraccountcode',
   'templatecode',
+  'einvoicetemplatecode',
+  'defaultitemcode',
+  'lotcode',
+  'serialcode',
   'currencycode',
   'appcode',
   'servicecode',
@@ -99,6 +108,7 @@ const prefixFromLabel = (label?: ReactNode) => {
   if (value.includes('đánh giá')) return 'DG';
   if (value.includes('giá thành')) return 'GT';
   if (value.includes('đề xuất') || value.includes('kiến nghị')) return 'KNG';
+  if (value.includes('thuế')) return 'KT';
   return 'SYS';
 };
 
@@ -106,7 +116,7 @@ export const isSystemGeneratedCodeField = (name?: string, force?: boolean) => {
   if (force) return true;
   if (!name) return false;
   const normalized = name.replace(/[^a-z0-9]/gi, '').toLowerCase();
-  if (REFERENCE_OR_EXTERNAL_CODES.has(normalized)) return false;
+  if (REFERENCE_OR_EXTERNAL_CODES.has(normalized) || normalized.includes('taxcode')) return false;
   return normalized === 'code' || normalized.endsWith('code') || normalized === 'barcode';
 };
 

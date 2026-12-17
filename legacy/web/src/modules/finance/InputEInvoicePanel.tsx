@@ -177,6 +177,9 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
   const previewRate = Number(watched.vatRate ?? 8);
   const previewVat = previewRate > 0 ? Math.round((previewSub * previewRate) / 100) : 0;
   const previewTotal = previewSub + previewVat;
+  const previewDate = String(watched.invoiceDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const nonCashLimit = previewDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
+  const isCashOverLimit = previewTotal >= nonCashLimit && String(watched.paymentMethod || 'CK').toUpperCase() === 'TM';
 
   return (
     <Modal
@@ -221,14 +224,28 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>
-            <Form.Item name="sellerTaxCode" label="MST người bán" style={{ marginBottom: 0 }}>
+            <Form.Item
+              name="sellerTaxCode"
+              label="MST người bán"
+              rules={[
+                {
+                  validator: async (_: unknown, val: string) => {
+                    const clean = String(val || '').trim();
+                    if (!clean) return;
+                    if (!/^\d{10}(-\d{3})?$/.test(clean)) {
+                      throw new Error('MST Việt Nam phải gồm 10 số hoặc 13 số (VD: 0101234567 hoặc 0101234567-001).');
+                    }
+                  },
+                },
+              ]}
+              style={{ marginBottom: 0 }}
+            >
               <Input placeholder="0101234567" />
             </Form.Item>
             <Form.Item name="sellerName" label="Tên người bán" rules={[{ required: true, message: 'Nhập tên người bán' }]} style={{ marginBottom: 0 }}>
               <PartnerNameField
                 type="supplier"
-                allowWalkIn
-                placeholder="Chọn nhà cung cấp"
+                placeholder="Chọn hoặc thêm nhà cung cấp"
                 onSelectContact={(contact) => {
                   if (contact?.taxCode) form.setFieldsValue({ sellerTaxCode: contact.taxCode });
                 }}
@@ -271,6 +288,15 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
               <Input placeholder="Nội dung dịch vụ, hàng hóa mua vào" />
             </Form.Item>
           </div>
+          {isCashOverLimit && (
+            <div style={{ marginTop: 14 }}>
+              <Alert
+                type="error"
+                showIcon
+                message={`Cảnh báo Luật Thuế GTGT 48/2024/QH15 và NĐ 181/2025/NĐ-CP: Hóa đơn từ ${nonCashLimit.toLocaleString('vi-VN')} đ thanh toán bằng Tiền mặt không đủ điều kiện khấu trừ thuế GTGT đầu vào và dễ bị loại chi phí được trừ TNDN. Hãy chuyển sang Chuyển khoản nếu thanh toán qua ngân hàng.`}
+              />
+            </div>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <Button htmlType="button" disabled={busy} onClick={onCancel}>Hủy</Button>
             <Button type="primary" htmlType="submit" style={PRIMARY_BTN} loading={busy}>Lưu hóa đơn đầu vào</Button>
@@ -405,7 +431,7 @@ export const InputEInvoicePanel: React.FC = () => {
       message.success(`Đã nhập ${data.createdCount}/${data.totalRows} hóa đơn từ bảng kê Excel (trùng ${data.skippedCount}, khớp ngân hàng ${data.matchedBankCount}).`);
       await load();
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không đọc được tệp bảng kê Excel Cổng TCT.');
+      message.error(err?.response?.data?.message || 'Không đọc được tệp bảng kê Excel Cổng Cục Thuế.');
     } finally {
       setBusy(false);
       if (excelInputRef.current) excelInputRef.current.value = '';
@@ -559,8 +585,8 @@ export const InputEInvoicePanel: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load(complianceFilter, search)}>Làm mới</Button>
           <Button icon={<DownloadOutlined />} onClick={exportPurchaseRegisterExcel} disabled={!rows.length}>Xuất bảng kê</Button>
-          <Button icon={<FileExcelOutlined />} loading={busy} onClick={() => excelInputRef.current?.click()}>Nhập Excel Cổng TCT</Button>
-          <Button icon={<UploadOutlined />} loading={busy} onClick={() => xmlInputRef.current?.click()}>Nhập tệp XML TT78</Button>
+          <Button icon={<FileExcelOutlined />} loading={busy} onClick={() => excelInputRef.current?.click()}>Nhập Excel Cổng Cục Thuế</Button>
+          <Button icon={<UploadOutlined />} loading={busy} onClick={() => xmlInputRef.current?.click()}>Nhập XML HĐĐT (NĐ 70/2025)</Button>
           <Button
             type="primary"
             style={PRIMARY_BTN}
@@ -578,7 +604,7 @@ export const InputEInvoicePanel: React.FC = () => {
           loading={loading}
           dataSource={rows}
           pagination={{ pageSize: 10 }}
-          locale={{ emptyText: 'Chưa có hóa đơn điện tử đầu vào. Hãy bấm Nhập tệp XML TT78 hoặc Nhập Excel Cổng TCT.' }}
+          locale={{ emptyText: 'Chưa có hóa đơn điện tử đầu vào. Hãy bấm Nhập XML HĐĐT (NĐ 70/2025 / TT 32/2025) hoặc Nhập Excel Cổng Cục Thuế.' }}
           columns={[
             {
               title: 'Hóa đơn',

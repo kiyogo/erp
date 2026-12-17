@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   DownloadOutlined,
   EyeOutlined,
@@ -9,7 +9,7 @@ import {
   HistoryOutlined,
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
-import { Alert, Modal, Drawer, Select, Button, Input, message, Card, Tag } from '../../custom-ui';
+import { Alert, Modal, Drawer, Segmented, Select, Button, Input, message, Card, Tag } from '../../custom-ui';
 import { dataService, PayrollRecord, resolveCanonicalEntityId } from '../../services/dataService';
 import { collectionsApi, employeesApi, EnterpriseEmployee, financeCashApi, financePaymentAccountsApi, FinancePaymentAccount, payrollCalculationApi, PayrollCalculationResult, payrollLedgerApi, systemApi } from '../../api/endpoints';
 import { computeTimesheetSnapshotFingerprint, fetchAllCollectionRows } from '../attendance/TimesheetBoardDialog';
@@ -24,6 +24,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
   const [cashReady,setCashReady] = useState(false);
   const [cashRevision,reloadCash] = useState(0);
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = embeddedPage ? "/finance/payroll/"+embeddedPage : location.pathname.replace(/^\/admin/, '');
 
   const isAttendance = currentPath === '/finance/payroll/attendance';
@@ -875,10 +876,20 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="payroll" /></div>
-      {!embeddedPage && !isAttendance && <nav style={{display:'flex',gap:14,flexWrap:'wrap',marginBottom:12}}>
-        {Object.entries({calculate:'Bảng lương',accounting:'Hạch toán',disburse:'Chi lương',insurance:'Chi bảo hiểm'}).map(([key,label])=>
-          <a key={key} href={'/admin/finance/payroll/'+key}>{label}</a>)}
-      </nav>}
+      {!embeddedPage && !isAttendance && (
+        <div style={{ marginBottom: 12 }}>
+          <Segmented
+            value={isAccounting ? 'accounting' : isDisburse ? 'disburse' : isInsurance ? 'insurance' : 'calculate'}
+            onChange={(val: string) => navigate(`/admin/finance/payroll/${val}`)}
+            options={[
+              { value: 'calculate', label: 'Bảng lương' },
+              { value: 'accounting', label: 'Hạch toán lương' },
+              { value: 'disburse', label: 'Chi lương' },
+              { value: 'insurance', label: 'Chi bảo hiểm' },
+            ]}
+          />
+        </div>
+      )}
       {!isAttendance && periodData.length>0 && <section style={{marginBottom:12}}>
         Chờ duyệt {review.waiting} - Chưa chi {review.pending} phiếu - Thực lĩnh chưa chi {review.outstanding===null?'cần kiểm tra':review.outstanding.toLocaleString('vi-VN')+' ₫'}
         {review.issues.length>0 && <details><summary>Kiểm tra {review.issues.length} phiếu lương</summary>

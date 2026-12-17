@@ -284,10 +284,10 @@ export const GoodsInTransit151Panel: React.FC = () => {
 // ============================================================================
 // #43 Bad Debt Allowance (TK 2293) & #105-#106 Security Deposits/Escrow (244/344)
 // ============================================================================
-export const BadDebtAndEscrowPanel: React.FC<{ initialTab?: 'bad_debt' | 'escrow' }> = ({ initialTab = 'bad_debt' }) => {
+export const BadDebtAndEscrowPanel: React.FC<{ initialTab?: 'bad_debt' | 'escrow'; hideBadDebt?: boolean }> = ({ initialTab = 'bad_debt', hideBadDebt = false }) => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [tab, setTab] = useState<'bad_debt' | 'escrow'>(initialTab);
+  const [tab, setTab] = useState<'bad_debt' | 'escrow'>(hideBadDebt ? 'escrow' : initialTab);
   const [badDebts, setBadDebts] = useState<any[]>([]);
   const [escrows, setEscrows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -400,10 +400,10 @@ export const BadDebtAndEscrowPanel: React.FC<{ initialTab?: 'bad_debt' | 'escrow
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Segmented
-          value={tab}
-          onChange={(v: any) => setTab(v)}
+          value={hideBadDebt ? 'escrow' : tab}
+          onChange={(v: any) => setTab(hideBadDebt ? 'escrow' : v)}
           options={[
-            { value: 'bad_debt', label: 'Nợ khó đòi và Dự phòng (TK 2293)' },
+            ...(!hideBadDebt ? [{ value: 'bad_debt', label: 'Nợ khó đòi và Dự phòng (TK 2293)' }] : []),
             { value: 'escrow', label: 'Đặt cọc, Ký cược và Ký quỹ (TK 244 / 344)' },
           ]}
         />

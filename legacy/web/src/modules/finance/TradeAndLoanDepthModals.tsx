@@ -531,7 +531,7 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
   const [method, setMethod] = useState<'value' | 'quantity' | 'manual'>('value');
   const [creditAccount, setCreditAccount] = useState('331');
   const [entryDate, setEntryDate] = useState(() => todayIso());
-  const [description, setDescription] = useState('Phân bổ chi phí vận chuyển, bốc xếp và chênh lệch giá GRNI');
+  const [description, setDescription] = useState('Phân bổ chi phí vận chuyển, bốc xếp và chênh lệch giá hàng về chưa có hóa đơn');
   const [items, setItems] = useState<Array<{ id: string; sku: string; name: string; quantity: string; soldQuantity: string; unitValue: string; manualCost: string }>>([
     { id: 'row-1', sku: '', name: '', quantity: '10', soldQuantity: '0', unitValue: '100000', manualCost: '0' },
   ]);
@@ -541,7 +541,7 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
   const runAllocate = async (postToLedger: boolean) => {
     const costNum = Math.round(Number(totalExtraCost || 0));
     if (!Number.isFinite(costNum) || costNum === 0) {
-      message.warning('Nhập tổng chi phí mua hàng hoặc số chênh lệch giá GRNI khác 0.');
+      message.warning('Nhập tổng chi phí mua hàng hoặc số chênh lệch giá khác 0.');
       return;
     }
     setWorking(true);
@@ -576,10 +576,10 @@ export const GrniLandedCostModal: React.FC<{ open: boolean; onClose: () => void;
   };
 
   return (
-    <Modal title="Phân bổ chi phí mua hàng và Chênh lệch giá GRNI (TK 1562 và TK 632)" open={open} onCancel={onClose} footer={null} width={1040} style={{ top: 40, maxWidth: '96vw' }}>
+    <Modal title="Phân bổ chi phí mua hàng và Hàng về chưa có hóa đơn (TK 1562 và TK 632)" open={open} onCancel={onClose} footer={null} width={1040} style={{ top: 40, maxWidth: '96vw' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
         <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
-          Phân bổ chi phí vận chuyển, hải quan, bốc xếp hoặc chênh lệch giá khi hóa đơn về sau nhập kho (GRNI) theo tỷ lệ hàng còn tồn (TK 1562) và hàng đã bán (TK 632) bằng số nguyên lớn BigInt không lệch 1 đồng.
+          Phân bổ chi phí vận chuyển, hải quan, bốc xếp hoặc chênh lệch giá khi hóa đơn về sau nhập kho theo tỷ lệ hàng còn tồn (TK 1562) và hàng đã bán (TK 632) bằng số nguyên lớn chính xác từng đồng.
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
           <div>

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { OverviewMetricDeck } from '../../components/OverviewMetricDeck';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { ArrowDownOutlined, ArrowUpOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
@@ -85,7 +84,11 @@ export const FinanceOverviewModule: React.FC = () => {
   const income = Number(summary.cash.income) || 0;
   const expense = Number(summary.cash.expense) || 0;
   const pending = Number(summary.cash.pending) || 0;
-  const revenueBreakdown = useMemo(() => summary.cash.categories.filter(item => item.type === 'Thu').map(({ name, amount }) => ({ name, amount })).sort((a, b) => b.amount - a.amount), [summary.cash.categories]);
+  const isNonOperatingInflow = (name: string) => /(vốn góp|góp vốn|chủ sở hữu|cổ đông|411|chuyển khoản nội bộ|chuyển quỹ|rút tiền|nộp tiền quỹ|hoàn tạm ứng|tạm ứng|vay vốn|giải ngân)/i.test(String(name || ''));
+  const revenueBreakdown = useMemo(() => summary.cash.categories.filter(item => item.type === 'Thu' && !isNonOperatingInflow(item.name)).map(({ name, amount }) => ({ name, amount })).sort((a, b) => b.amount - a.amount), [summary.cash.categories]);
+  const nonOperatingInflowBreakdown = useMemo(() => summary.cash.categories.filter(item => item.type === 'Thu' && isNonOperatingInflow(item.name)).map(({ name, amount }) => ({ name, amount })).sort((a, b) => b.amount - a.amount), [summary.cash.categories]);
+  const operatingIncome = useMemo(() => revenueBreakdown.reduce((s, r) => s + r.amount, 0), [revenueBreakdown]);
+  const nonOperatingIncome = useMemo(() => nonOperatingInflowBreakdown.reduce((s, r) => s + r.amount, 0), [nonOperatingInflowBreakdown]);
   const expenseBreakdown = useMemo(() => summary.cash.categories.filter(item => item.type === 'Chi').map(({ name, amount }) => ({ name, amount })).sort((a, b) => b.amount - a.amount), [summary.cash.categories]);
   const outstandingReceivable = Number(summary.documents.receivable) || 0;
   const overdueReceivable = Number(summary.documents.overdueReceivable) || 0;
@@ -129,7 +132,6 @@ export const FinanceOverviewModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="ledger" /></div>
-      <OverviewMetricDeck domain="finance" title="Chỉ số tài chính" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20 }}>Tổng quan tài chính</h1>
@@ -234,8 +236,16 @@ export const FinanceOverviewModule: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16, marginBottom: 18 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
-          <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 7 }}><ArrowDownOutlined style={{ color: '#16A34A' }} /> Cơ cấu thực thu</div>
-          {renderBreakdown(revenueBreakdown, income, '#16A34A', 'Chưa có phiếu thu hoàn thành.')}
+          <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 7 }}><ArrowDownOutlined style={{ color: '#16A34A' }} /> Cơ cấu thu hoạt động kinh doanh</div>
+          {renderBreakdown(revenueBreakdown, operatingIncome, '#16A34A', 'Chưa có khoản thu hoạt động kinh doanh.')}
+          {nonOperatingInflowBreakdown.length > 0 && (
+            <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border-color, #E2E8F0)' }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 10 }}>
+                Thu tài chính, vốn góp chủ sở hữu (TK 411) và nội bộ (tách riêng khỏi doanh thu): {formatMoney(nonOperatingIncome)}
+              </div>
+              {renderBreakdown(nonOperatingInflowBreakdown, nonOperatingIncome, '#0284C7', '')}
+            </div>
+          )}
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 20 }}>
           <div style={{ color: 'var(--text-primary, #0F172A)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 7 }}><ArrowUpOutlined style={{ color: '#DC2626' }} /> Cơ cấu thực chi</div>

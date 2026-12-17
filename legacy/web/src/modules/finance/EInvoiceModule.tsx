@@ -1691,7 +1691,7 @@ export const EInvoiceModule: React.FC = () => {
         />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button onClick={() => navigate('/admin/finance/settings')}>
-            Cấu hình nhà cung cấp
+            Cấu hình kết nối HĐĐT
           </Button>
           <Button onClick={() => navigate('/admin/finance/inventory/reports')}>
             Báo cáo hóa đơn
@@ -2233,7 +2233,7 @@ export const EInvoiceModule: React.FC = () => {
                   selectedRowKeys: selectedUnifiedKeys,
                   onChange: (keys) => setSelectedUnifiedKeys(keys),
                 }}
-                locale={{ emptyText: 'Chưa có hóa đơn điện tử hoặc bản nháp.' }}
+                locale={{ emptyText: unifiedLoading ? 'Đang tải danh sách hóa đơn...' : 'Chưa có hóa đơn điện tử hoặc bản nháp.' }}
                 columns={[
                   {
                     title: 'Số HĐ hoặc mã tham chiếu',

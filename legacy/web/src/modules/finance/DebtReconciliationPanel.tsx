@@ -417,7 +417,7 @@ export const DebtReconciliationPanel: React.FC<{
           { value: 'aging', label: `Tuổi nợ và Đối chiếu (${accountLabel})` },
           { value: 'clearing', label: 'Đối trừ theo từng hóa đơn' },
           ...(isAr ? [{ value: 'reminder', label: 'Email nhắc nợ tự động' }] : []),
-          { value: 'bad_debt_escrow', label: 'Nợ khó đòi (2293) và Ký quỹ (244 / 344)' },
+          { value: 'bad_debt_escrow', label: isAr ? 'Nợ khó đòi (TK 2293) và Ký quỹ (TK 244 / 344)' : 'Đặt cọc, Ký cược và Ký quỹ (TK 244 / 344)' },
         ]}
       />
 
@@ -426,7 +426,7 @@ export const DebtReconciliationPanel: React.FC<{
       ) : debtSubTab === 'reminder' ? (
         <DeferredRevenueAndClearingPanel mode="reminder" />
       ) : debtSubTab === 'bad_debt_escrow' ? (
-        <BadDebtAndEscrowPanel initialTab={isAr ? 'bad_debt' : 'escrow'} />
+        <BadDebtAndEscrowPanel initialTab={isAr ? 'bad_debt' : 'escrow'} hideBadDebt={!isAr} />
       ) : (
         <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
