@@ -1055,6 +1055,8 @@ class DataService {
     return this.refreshGenericData(key);
   }
 
+  private inflightGenericRefresh = new Map<string, Promise<any[]>>();
+
   public async refreshGenericData(scope: string): Promise<any[]> {
     const key = scope.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
     const requestNamespace = this.getEffectiveNamespace();
@@ -1062,42 +1064,55 @@ class DataService {
     if (isUnauthenticatedBrowser) {
       return [];
     }
+    const inflightKey = `${requestNamespace || ''}:${key}`;
+    const existingInflight = this.inflightGenericRefresh.get(inflightKey);
+    if (existingInflight) {
+      return existingInflight;
+    }
     const requestEpoch = this.sessionEpoch;
     const initialRows = this.genericCache.get(key);
-    const rows: any[] = [];
-    const versionsMap = new Map<string, string>();
-    let latestUpdatedAt = '';
-    let page = 1;
-    let totalPages = 1;
-    do {
-      const res = await collectionsApi.get(key, { page, limit: 500 });
-      if (!Array.isArray(res.data?.data)) throw new Error('Dữ liệu trả về không hợp lệ.');
-      rows.push(...res.data.data);
-      if (res.data.versions && typeof res.data.versions === 'object') {
-        for (const [recKey, ts] of Object.entries(res.data.versions)) {
-          if (ts) versionsMap.set(recKey, String(ts));
+    const task = (async (): Promise<any[]> => {
+      const rows: any[] = [];
+      const versionsMap = new Map<string, string>();
+      let latestUpdatedAt = '';
+      let page = 1;
+      let totalPages = 1;
+      do {
+        const res = await collectionsApi.get(key, { page, limit: 5000 });
+        if (!Array.isArray(res.data?.data)) throw new Error('Dữ liệu trả về không hợp lệ.');
+        rows.push(...res.data.data);
+        if (res.data.versions && typeof res.data.versions === 'object') {
+          for (const [recKey, ts] of Object.entries(res.data.versions)) {
+            if (ts) versionsMap.set(recKey, String(ts));
+          }
         }
+        if (res.data.maxUpdatedAt && res.data.maxUpdatedAt > latestUpdatedAt) {
+          latestUpdatedAt = res.data.maxUpdatedAt;
+        }
+        totalPages = Number(res.data.pagination?.totalPages) || 0;
+        page++;
+      } while (page <= totalPages);
+      // Không ghi đè nếu người dùng đã đổi phiên/đăng xuất trong lúc tải.
+      if (this.sessionEpoch !== requestEpoch || this.getEffectiveNamespace() !== requestNamespace) {
+        return [];
       }
-      if (res.data.maxUpdatedAt && res.data.maxUpdatedAt > latestUpdatedAt) {
-        latestUpdatedAt = res.data.maxUpdatedAt;
+      // A late read must not overwrite a change made while loading.
+      if (this.genericCache.get(key) === initialRows) {
+        this.genericCache.set(key, rows);
+        this.recordVersions.set(key, versionsMap);
+        if (latestUpdatedAt) this.scopeMaxUpdatedAt.set(key, latestUpdatedAt);
+        saveToStorage(key, rows, requestNamespace);
+        this.notify();
+        return rows;
       }
-      totalPages = Number(res.data.pagination?.totalPages) || 0;
-      page++;
-    } while (page <= totalPages);
-    // Không ghi đè nếu người dùng đã đổi phiên/đăng xuất trong lúc tải.
-    if (this.sessionEpoch !== requestEpoch || this.getEffectiveNamespace() !== requestNamespace) {
-      return [];
-    }
-    // A late read must not overwrite a change made while loading.
-    if (this.genericCache.get(key) === initialRows) {
-      this.genericCache.set(key, rows);
-      this.recordVersions.set(key, versionsMap);
-      if (latestUpdatedAt) this.scopeMaxUpdatedAt.set(key, latestUpdatedAt);
-      saveToStorage(key, rows, requestNamespace);
-      this.notify();
-      return rows;
-    }
-    return this.genericCache.get(key) || [];
+      return this.genericCache.get(key) || [];
+    })().finally(() => {
+      if (this.inflightGenericRefresh.get(inflightKey) === task) {
+        this.inflightGenericRefresh.delete(inflightKey);
+      }
+    });
+    this.inflightGenericRefresh.set(inflightKey, task);
+    return task;
   }
 
   public async createGenericRecord(scope: string, record: Record<string, any>): Promise<any> {

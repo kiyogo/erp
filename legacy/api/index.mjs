@@ -17121,7 +17121,7 @@ async function handleRequest(request, response) {
     const actor = await requireCollectionActor(request, scope);
     if (['payroll', 'employee_payslips'].includes(scope)) await requireSecurityPin(request, actor);
     const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
-    const limit = Math.min(500, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '100', 10) || 100));
+    const limit = Math.min(5000, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '100', 10) || 100));
     const query = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 200);
     const sort = String(url.searchParams.get('sort') || '').trim();
     const order = url.searchParams.get('order') === 'asc' ? 'ASC' : 'DESC';
@@ -17179,7 +17179,7 @@ async function handleRequest(request, response) {
       parameters.push(`%${query.replace(/[\\%_]/g, '\\$&')}%`);
     }
     const whereSql = where.join(' AND ');
-    const total = (await db.prepare(`SELECT COUNT(*) AS count FROM collection_records WHERE ${whereSql}`).get(...parameters))?.count;
+    const total = Number((await db.prepare(`SELECT COUNT(*) AS count FROM collection_records WHERE ${whereSql}`).get(...parameters))?.count || 0);
     const rows = await db.prepare(`SELECT * FROM collection_records WHERE ${whereSql}
       ORDER BY ${sortExpression} ${order}, record_key ASC LIMIT ? OFFSET ?`)
       .all(...parameters, limit, (page - 1) * limit);

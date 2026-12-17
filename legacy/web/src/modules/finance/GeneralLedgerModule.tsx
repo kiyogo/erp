@@ -131,6 +131,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
 
   const [data, setData] = useState<LedgerEntry[]>(INITIAL_ENTRIES);
   const [chartData, setChartData] = useState<ChartAccount[]>([]);
+  const [ledgerLoading, setLedgerLoading] = useState(true);
   const [accountingRegime, setAccountingRegime] = useState('');
   const [vatMethod, setVatMethod] = useState('');
   const [citMethod, setCitMethod] = useState('');
@@ -141,6 +142,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [fiscalYearStart, setFiscalYearStart] = useState({ month: 1, day: 1, ready: false });
 
   useEffect(() => {
+    let active = true;
     const list = dataService.getGenericData('finance_general_ledger');
     setData(Array.isArray(list) ? list : []);
     const initialChart = dataService.getGenericData('finance_chart_of_accounts');
@@ -148,6 +150,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
     const advances = dataService.getGenericData('finance_advances');
     setAdvanceData(Array.isArray(advances) ? advances : []);
     const unsub = dataService.subscribe(() => {
+      if (!active) return;
       const updated = dataService.getGenericData('finance_general_ledger');
       setData(Array.isArray(updated) ? updated : []);
       const nextChart = dataService.getGenericData('finance_chart_of_accounts');
@@ -155,14 +158,28 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       const nextAdvances = dataService.getGenericData('finance_advances');
       setAdvanceData(Array.isArray(nextAdvances) ? nextAdvances : []);
     });
-    void Promise.all([
+    setLedgerLoading(true);
+    void Promise.allSettled([
       dataService.refreshGenericData('finance_general_ledger'),
       dataService.refreshGenericData('finance_chart_of_accounts'),
       dataService.refreshGenericData('finance_advances'),
-    ]).catch(() => {
-      message.error('Không tải được dữ liệu Sổ Cái.');
+    ]).then(([glRes, coaRes]) => {
+      if (!active) return;
+      if (glRes.status === 'rejected') {
+        message.error('Không tải được dữ liệu Sổ Cái.');
+      } else if (Array.isArray(glRes.value)) {
+        setData(glRes.value);
+      }
+      if (coaRes.status === 'fulfilled' && Array.isArray(coaRes.value)) {
+        setChartData(coaRes.value);
+      }
+    }).finally(() => {
+      if (active) setLedgerLoading(false);
     });
-    return unsub;
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -218,7 +235,9 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const [editingAccount, setEditingAccount] = useState<ChartAccount | null>(null);
   const [transitionPreview, setTransitionPreview] = useState<TT58TransitionPreview | null>(null);
   const [transitionLoading, setTransitionLoading] = useState(false);
-  const activeChart = chartData.filter((account) => account.accountingRegime === accountingRegime);
+  const activeChart = accountingRegime
+    ? chartData.filter((account) => account.accountingRegime === accountingRegime)
+    : chartData;
   const tt58Books = getTT58RequiredBooks(vatMethod, citMethod);
 
   const loadTT58TransitionPreview = async () => {
@@ -927,7 +946,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
       )}
 
       {!isStatements && !isProfitLoss && !isAdvance && glTab === 'reconcile' && (
-        <SubLedgerReconciliationTab glEntries={data} />
+        <SubLedgerReconciliationTab glEntries={data} glLoading={ledgerLoading} />
       )}
 
       {/* VIEW: DEFAULT */}
@@ -1238,7 +1257,7 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
           pagination={{ pageSize: 12, showSizeChanger: true }}
           disableCache
         />
-        {!activeChart.length && <div style={{ color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>Chưa có tài khoản cho chế độ kế toán này.</div>}
+        {!ledgerLoading && !activeChart.length && <div style={{ color: 'var(--text-muted, #64748B)', padding: '8px 0' }}>Chưa có tài khoản cho chế độ kế toán này.</div>}
       </Modal>
     </div>
   );

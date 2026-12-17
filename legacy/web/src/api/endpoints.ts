@@ -1460,7 +1460,7 @@ export type CollectionRecordMeta = {
 
 export const collectionsApi = {
   get: <T = any>(scope: string, params?: { page?: number; limit?: number; q?: string; sort?: string; order?: 'asc' | 'desc' }) =>
-    api.get<{ data: T[]; versions?: Record<string, string>; maxUpdatedAt?: string; pagination: { page: number; limit: number; total: number; totalPages: number } }>(`/collections/${encodeURIComponent(scope)}`, { params }),
+    api.get<{ data: T[]; versions?: Record<string, string>; maxUpdatedAt?: string; pagination: { page: number; limit: number; total: number; totalPages: number } }>(`/collections/${encodeURIComponent(scope)}`, { params, timeout: 60000 }),
   replace: <T = any>(scope: string, records: T[], options?: { expectedMaxUpdatedAt?: string }) =>
     api.put<{ data: T[]; versions?: Record<string, string>; maxUpdatedAt?: string }>(`/collections/${encodeURIComponent(scope)}`, {
       records,

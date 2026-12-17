@@ -266,7 +266,13 @@ export const PeriodLockAndAuditPanel: React.FC<{
   };
 
   if (mode === 'audit') {
-    const summary = auditData?.summary || { totalRules: 25, errorCount: 0, blockCount: 0, warnCount: 0, ignoredCount: 0, passedCount: 0, canLockPeriod: true };
+    const hasAudit = Boolean(auditData && auditData.summary && Number(auditData.summary.totalRules || 0) > 0);
+    const summary = auditData?.summary || { totalRules: 25, errorCount: 0, blockCount: 0, warnCount: 0, ignoredCount: 0, passedCount: 0, canLockPeriod: false };
+    const actuallyCanLock = hasAudit
+      && Boolean(summary.canLockPeriod)
+      && Number(summary.errorCount || 0) === 0
+      && Number(summary.blockCount || 0) === 0
+      && Number(summary.passedCount || 0) > 0;
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -308,12 +314,14 @@ export const PeriodLockAndAuditPanel: React.FC<{
         </div>
 
         <Alert
-          type={summary.canLockPeriod ? 'success' : 'warning'}
+          type={auditLoading || !hasAudit ? 'info' : actuallyCanLock ? 'success' : 'warning'}
           showIcon
           message={
-            summary.canLockPeriod
-              ? `Đủ điều kiện khóa sổ kỳ ${auditData?.period || auditPeriod} (${summary.passedCount}/${summary.totalRules} quy tắc đạt).`
-              : `Chưa đủ điều kiện khóa sổ kỳ ${auditData?.period || auditPeriod}: còn ${summary.errorCount} lỗi đỏ và ${summary.blockCount} mục chặn khóa sổ.`
+            auditLoading || !hasAudit
+              ? `Đang kiểm tra quy tắc đối chiếu sổ sách kỳ ${auditPeriod}...`
+              : actuallyCanLock
+                ? `Đủ điều kiện khóa sổ kỳ ${auditData?.period || auditPeriod} (${summary.passedCount}/${summary.totalRules} quy tắc đạt).`
+                : `Chưa đủ điều kiện khóa sổ kỳ ${auditData?.period || auditPeriod}: còn ${summary.errorCount} lỗi đỏ và ${summary.blockCount} mục chặn khóa sổ (${summary.passedCount}/${summary.totalRules} đạt).`
           }
         />
 

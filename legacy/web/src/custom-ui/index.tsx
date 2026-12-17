@@ -3464,6 +3464,35 @@ export function Table<T = any>({
     ? processedEntries.slice(pageView.sliceStart, pageView.sliceEnd)
     : processedEntries;
 
+  // Progressive chunked rendering for large lists (e.g. "Tất cả" = 1,300+ rows) to prevent browser UI freezes.
+  const PROGRESSIVE_THRESHOLD = 150;
+  const PROGRESSIVE_STEP = 120;
+  const [renderLimit, setRenderLimit] = useState<number>(PROGRESSIVE_STEP);
+  const loadMoreRowRef = useRef<HTMLTableRowElement>(null);
+
+  useEffect(() => {
+    setRenderLimit(PROGRESSIVE_STEP);
+  }, [current, pageSize, dataSource.length, sortColumnKey, sortOrder, hasActiveColumnFilters]);
+
+  const isProgressiveActive = pageEntries.length > PROGRESSIVE_THRESHOLD && renderLimit < pageEntries.length;
+  const visiblePageEntries = isProgressiveActive ? pageEntries.slice(0, renderLimit) : pageEntries;
+
+  useEffect(() => {
+    if (!isProgressiveActive) return;
+    const sentinel = loadMoreRowRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setRenderLimit((prev) => Math.min(pageEntries.length, prev + PROGRESSIVE_STEP));
+        }
+      },
+      { rootMargin: '240px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [isProgressiveActive, pageEntries.length, renderLimit]);
+
   const isAllSelected = rowSelection && pageEntries.length > 0 &&
     pageEntries.every(({ record, originalIndex }) => (rowSelection.selectedRowKeys || []).includes(getRowKey(record, originalIndex)));
 
@@ -3607,13 +3636,13 @@ export function Table<T = any>({
                       </tr>
                     </thead>
                     <tbody className="ant-table-tbody">
-                      {pageEntries.map(({ record, originalIndex }, recordIdx: number) => {
+                      {visiblePageEntries.map(({ record, originalIndex }, recordIdx: number) => {
                         const absIdx = startIdx + recordIdx;
                         const key = getRowKey(record, originalIndex);
                         const isSelected = rowSelection && (rowSelection.selectedRowKeys || []).includes(key);
                         const rowProps = onRow ? onRow(record, absIdx) : {};
                         const customRowClass = rowClassName ? rowClassName(record, absIdx) : '';
-                        const cellBorderBottom = recordIdx === pageEntries.length - 1 ? 'none' : '1px solid var(--antd-border, #E0E0E0)';
+                        const cellBorderBottom = recordIdx === visiblePageEntries.length - 1 && !isProgressiveActive ? 'none' : '1px solid var(--antd-border, #E0E0E0)';
 
                         return (
                           <tr
@@ -3652,6 +3681,20 @@ export function Table<T = any>({
                           </tr>
                         );
                       })}
+                      {isProgressiveActive && (
+                        <tr ref={loadMoreRowRef} className="ant-table-progressive-sentinel">
+                          <td colSpan={columns.length + (rowSelection ? 1 : 0)} style={{ textAlign: 'center', padding: '10px 12px', borderBottom: 'none', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
+                            <span>Đang hiển thị {visiblePageEntries.length.toLocaleString('vi-VN')} / {pageEntries.length.toLocaleString('vi-VN')} dòng. </span>
+                            <button
+                              type="button"
+                              onClick={() => setRenderLimit((prev) => Math.min(pageEntries.length, prev + PROGRESSIVE_STEP))}
+                              style={{ background: 'none', border: 'none', color: '#009688', cursor: 'pointer', padding: '0 4px', fontSize: 13 }}
+                            >
+                              Tải thêm
+                            </button>
+                          </td>
+                        </tr>
+                      )}
                       {pageEntries.length === 0 && (
                         <tr className="ant-table-placeholder" style={{ background: 'transparent' }}>
                           <td colSpan={columns.length + (rowSelection ? 1 : 0)} style={{ textAlign: 'center', padding: 24, borderBottom: 'none', background: 'transparent' }}>
