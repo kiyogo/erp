@@ -248,9 +248,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         setCurrentPage(lastPage);
         return;
       }
-      setData(response.data.data);
-      setTotalRows(response.data.pagination.total);
-      setCashSummary(response.data.summary);
+      React.startTransition(() => {
+        setData(response.data.data);
+        setTotalRows(response.data.pagination.total);
+        setCashSummary(response.data.summary);
+      });
     } catch (error: any) {
       setData([]);
       setTotalRows(0);

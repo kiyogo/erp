@@ -3465,8 +3465,8 @@ export function Table<T = any>({
     : processedEntries;
 
   // Progressive chunked rendering for large lists (e.g. "Tất cả" = 1,300+ rows) to prevent browser UI freezes.
-  const PROGRESSIVE_THRESHOLD = 100;
-  const PROGRESSIVE_STEP = 100;
+  const PROGRESSIVE_THRESHOLD = 50;
+  const PROGRESSIVE_STEP = 50;
   const [renderLimit, setRenderLimit] = useState<number>(PROGRESSIVE_STEP);
 
   useEffect(() => {
@@ -3678,10 +3678,10 @@ export function Table<T = any>({
                             {pageEntries.length - visiblePageEntries.length > PROGRESSIVE_STEP && (
                               <button
                                 type="button"
-                                onClick={() => React.startTransition(() => setRenderLimit((prev) => Math.min(pageEntries.length, prev + 500)))}
+                                onClick={() => React.startTransition(() => setRenderLimit((prev) => Math.min(pageEntries.length, prev + 200)))}
                                 style={{ background: 'none', border: 'none', color: '#009688', cursor: 'pointer', padding: '0 6px', fontSize: 13 }}
                               >
-                                Tải thêm 500 dòng
+                                Tải thêm 200 dòng
                               </button>
                             )}
                           </td>
@@ -3713,19 +3713,32 @@ export function Table<T = any>({
                   borderRadius: 0,
                   padding: '10px 16px',
                   display: 'flex',
-                  justifyContent: pagination?.showTotal ? 'space-between' : 'flex-end',
+                  justifyContent: (paginationObj?.showTotal || isProgressiveActive) ? 'space-between' : 'flex-end',
                   alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
                   boxShadow: 'none',
                   width: '100%',
                   maxWidth: '100%',
                   boxSizing: 'border-box',
                 }}
               >
-                {paginationObj?.showTotal && (
+                {paginationObj?.showTotal ? (
                   <div className="ant-pagination-total-text" style={{ fontSize: 13, color: '#64748B' }}>
                     {paginationObj.showTotal(total, [pageView.rangeStart, pageView.rangeEnd])}
                   </div>
-                )}
+                ) : isProgressiveActive ? (
+                  <div className="ant-pagination-total-text" style={{ fontSize: 13, color: '#64748B', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>Đang hiển thị {visiblePageEntries.length.toLocaleString('vi-VN')} / {pageEntries.length.toLocaleString('vi-VN')} dòng</span>
+                    <button
+                      type="button"
+                      onClick={() => React.startTransition(() => setRenderLimit((prev) => Math.min(pageEntries.length, prev + PROGRESSIVE_STEP)))}
+                      style={{ background: 'none', border: 'none', color: '#009688', cursor: 'pointer', padding: '0 4px', fontSize: 13 }}
+                    >
+                      Tải thêm {Math.min(PROGRESSIVE_STEP, pageEntries.length - visiblePageEntries.length)} dòng
+                    </button>
+                  </div>
+                ) : null}
                 <Pagination
                   current={current}
                   pageSize={pageView.pageSize}
