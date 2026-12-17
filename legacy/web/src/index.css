@@ -248,7 +248,10 @@ html.app-booting *,
   margin-right: 0 !important;
 }
 
-.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge {
+.ant-modal .ant-modal-body .transparent-table-card,
+.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge,
+.ant-modal .ant-modal-body .kiyovn-data-table-shell:not(.transparent-table-card .kiyovn-data-table-shell):not(.ant-form *):not([style*="grid-template-columns"] *):not([style*="display: grid"] *),
+.ant-modal .ant-modal-body .ant-table-wrapper:not(.transparent-table-card .ant-table-wrapper):not(.kiyovn-data-table-shell .ant-table-wrapper):not(.ant-form *):not([style*="grid-template-columns"] *):not([style*="display: grid"] *) {
   width: calc(100% + (var(--modal-pad-x, 22px) * 2)) !important;
   max-width: none !important;
   margin-left: calc(var(--modal-pad-x, 22px) * -1) !important;
@@ -256,15 +259,42 @@ html.app-booting *,
   border-left: none !important;
   border-right: none !important;
   border-radius: 0 !important;
+  box-sizing: border-box !important;
 }
 
-.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge .kiyovn-data-table-shell,
-.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge .ant-table-wrapper,
-.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge .ant-table-container,
-.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge .ant-table {
+.ant-modal .ant-modal-body .transparent-table-card .kiyovn-data-table-shell,
+.ant-modal .ant-modal-body .transparent-table-card .ant-table-wrapper,
+.ant-modal .ant-modal-body .transparent-table-card .ant-table-container,
+.ant-modal .ant-modal-body .transparent-table-card .ant-table,
+.ant-modal .ant-modal-body .kiyovn-data-table-shell .ant-table-wrapper,
+.ant-modal .ant-modal-body .kiyovn-data-table-shell .ant-table-container,
+.ant-modal .ant-modal-body .kiyovn-data-table-shell .ant-table {
   border-left: none !important;
   border-right: none !important;
   border-radius: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.ant-modal .ant-modal-body .transparent-table-card .ant-table-thead > tr > th:first-child,
+.ant-modal .ant-modal-body .transparent-table-card .ant-table-tbody > tr > td:first-child,
+.ant-modal .ant-modal-body .kiyovn-data-table-shell:not(.ant-form *):not([style*="grid-template-columns"] *):not([style*="display: grid"] *) .ant-table-thead > tr > th:first-child,
+.ant-modal .ant-modal-body .kiyovn-data-table-shell:not(.ant-form *):not([style*="grid-template-columns"] *):not([style*="display: grid"] *) .ant-table-tbody > tr > td:first-child {
+  padding-left: var(--modal-pad-x, 22px) !important;
+}
+
+.ant-modal .ant-modal-body .transparent-table-card .ant-table-thead > tr > th:last-child,
+.ant-modal .ant-modal-body .transparent-table-card .ant-table-tbody > tr > td:last-child,
+.ant-modal .ant-modal-body .kiyovn-data-table-shell:not(.ant-form *):not([style*="grid-template-columns"] *):not([style*="display: grid"] *) .ant-table-thead > tr > th:last-child,
+.ant-modal .ant-modal-body .kiyovn-data-table-shell:not(.ant-form *):not([style*="grid-template-columns"] *):not([style*="display: grid"] *) .ant-table-tbody > tr > td:last-child {
+  padding-right: var(--modal-pad-x, 22px) !important;
+}
+
+.ant-modal .ant-modal-body .ant-table-selection-column {
+  width: calc(28px + var(--modal-pad-x, 22px)) !important;
+  min-width: calc(28px + var(--modal-pad-x, 22px)) !important;
 }
 
 .kiyovn-no-select-svg,
@@ -2155,7 +2185,8 @@ td.ant-table-column-sort {
 
   .ant-modal .ant-modal-body,
   .ant-modal-body {
-    padding: 0 var(--modal-pad-x, 14px) 0 0 !important;
+    padding: 0 var(--modal-pad-x, 14px) !important;
+    margin-left: calc(var(--modal-pad-x, 14px) * -1) !important;
     margin-right: calc(var(--modal-pad-x, 14px) * -1) !important;
     border: none !important;
     max-width: none !important;

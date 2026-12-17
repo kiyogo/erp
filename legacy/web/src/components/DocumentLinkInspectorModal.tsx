@@ -278,45 +278,47 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
             <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
               Chuỗi hóa đơn thay thế và điều chỉnh
             </div>
-            <KTable
-              dataSource={data.replacementChain}
-              rowKey="id"
-              pagination={false}
-              columns={[
-                {
-                  title: 'Quan hệ',
-                  dataIndex: 'role',
-                  key: 'role',
-                  width: 130,
-                  render: (r: string) => <Tag color={r === 'parent' ? 'default' : 'processing'}>{r === 'parent' ? 'Hóa đơn gốc' : 'Hóa đơn thay thế / ĐC'}</Tag>,
-                },
-                {
-                  title: 'Số hóa đơn',
-                  key: 'inv',
-                  render: (_: any, r: any) => `${r.invoiceSeries || ''}${r.invoiceNumber || ''} (${r.referenceCode || r.id})`,
-                },
-                {
-                  title: 'Ngày lập',
-                  dataIndex: 'issuedDate',
-                  key: 'issuedDate',
-                  width: 110,
-                },
-                {
-                  title: 'Giá trị',
-                  dataIndex: 'totalAmount',
-                  key: 'totalAmount',
-                  width: 120,
-                  render: (v: number) => formatVnd(v),
-                },
-                {
-                  title: 'Trạng thái',
-                  dataIndex: 'status',
-                  key: 'status',
-                  width: 120,
-                  render: (s: string) => <Tag color="default">{s}</Tag>,
-                },
-              ]}
-            />
+            <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%' }}>
+              <KTable
+                dataSource={data.replacementChain}
+                rowKey="id"
+                pagination={false}
+                columns={[
+                  {
+                    title: 'Quan hệ',
+                    dataIndex: 'role',
+                    key: 'role',
+                    width: 130,
+                    render: (r: string) => <Tag color={r === 'parent' ? 'default' : 'processing'}>{r === 'parent' ? 'Hóa đơn gốc' : 'Hóa đơn thay thế / ĐC'}</Tag>,
+                  },
+                  {
+                    title: 'Số hóa đơn',
+                    key: 'inv',
+                    render: (_: any, r: any) => `${r.invoiceSeries || ''}${r.invoiceNumber || ''} (${r.referenceCode || r.id})`,
+                  },
+                  {
+                    title: 'Ngày lập',
+                    dataIndex: 'issuedDate',
+                    key: 'issuedDate',
+                    width: 110,
+                  },
+                  {
+                    title: 'Giá trị',
+                    dataIndex: 'totalAmount',
+                    key: 'totalAmount',
+                    width: 120,
+                    render: (v: number) => formatVnd(v),
+                  },
+                  {
+                    title: 'Trạng thái',
+                    dataIndex: 'status',
+                    key: 'status',
+                    width: 120,
+                    render: (s: string) => <Tag color="default">{s}</Tag>,
+                  },
+                ]}
+              />
+            </div>
           </div>
         )}
 
@@ -325,19 +327,21 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
             <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
               Bút toán Sổ cái đã ghi nhận
             </div>
-            <KTable
-              dataSource={data.glEntries}
-              rowKey="recordKey"
-              pagination={false}
-              columns={[
-                { title: 'Số chứng từ', dataIndex: 'documentCode', key: 'documentCode', width: 130 },
-                { title: 'Ngày hạch toán', dataIndex: 'postingDate', key: 'postingDate', width: 120 },
-                { title: 'TK Nợ', dataIndex: 'debitAccount', key: 'debitAccount', width: 90 },
-                { title: 'TK Có', dataIndex: 'creditAccount', key: 'creditAccount', width: 90 },
-                { title: 'Số tiền', dataIndex: 'amount', key: 'amount', width: 130, render: (v: number) => formatVnd(v) },
-                { title: 'Diễn giải', dataIndex: 'description', key: 'description' },
-              ]}
-            />
+            <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%' }}>
+              <KTable
+                dataSource={data.glEntries}
+                rowKey="recordKey"
+                pagination={false}
+                columns={[
+                  { title: 'Số chứng từ', dataIndex: 'documentCode', key: 'documentCode', width: 130 },
+                  { title: 'Ngày hạch toán', dataIndex: 'postingDate', key: 'postingDate', width: 120 },
+                  { title: 'TK Nợ', dataIndex: 'debitAccount', key: 'debitAccount', width: 90 },
+                  { title: 'TK Có', dataIndex: 'creditAccount', key: 'creditAccount', width: 90 },
+                  { title: 'Số tiền', dataIndex: 'amount', key: 'amount', width: 130, render: (v: number) => formatVnd(v) },
+                  { title: 'Diễn giải', dataIndex: 'description', key: 'description' },
+                ]}
+              />
+            </div>
           </div>
         )}
 
@@ -345,65 +349,67 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
           <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
             Danh sách liên kết trực tiếp ({data?.links?.length || 0})
           </div>
-          <KTable
-            dataSource={data?.links || []}
-            rowKey="id"
-            loading={loading}
-            locale={{ emptyText: 'Chưa có liên kết trực tiếp trong sổ liên kết.' }}
-            pagination={false}
-            columns={[
-              {
-                title: 'Loại liên kết',
-                dataIndex: 'linkType',
-                key: 'linkType',
-                width: 190,
-                render: (lt: string) => LINK_TYPE_LABELS[lt] || lt,
-              },
-              {
-                title: 'Chứng từ đối ứng',
-                key: 'peer',
-                render: (_: any, row: DocumentLinkRecord) => {
-                  const pType = row.relationDirection === 'outbound' ? row.targetType : row.sourceType;
-                  const pId = row.relationDirection === 'outbound' ? row.targetId : row.sourceId;
-                  return `${ENTITY_TYPE_LABELS[pType] || pType}: ${row.peer?.code || pId}`;
+          <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%' }}>
+            <KTable
+              dataSource={data?.links || []}
+              rowKey="id"
+              loading={loading}
+              locale={{ emptyText: 'Chưa có liên kết trực tiếp trong sổ liên kết.' }}
+              pagination={false}
+              columns={[
+                {
+                  title: 'Loại liên kết',
+                  dataIndex: 'linkType',
+                  key: 'linkType',
+                  width: 190,
+                  render: (lt: string) => LINK_TYPE_LABELS[lt] || lt,
                 },
-              },
-              {
-                title: 'Số tiền phân bổ',
-                dataIndex: 'allocatedAmount',
-                key: 'allocatedAmount',
-                width: 130,
-                render: (v: number) => formatVnd(v),
-              },
-              {
-                title: 'Trạng thái',
-                dataIndex: 'certainty',
-                key: 'certainty',
-                width: 110,
-                render: (c: string) => <Tag color={c === 'confirmed' ? 'success' : 'warning'}>{c === 'confirmed' ? 'Đã xác nhận' : c}</Tag>,
-              },
-              {
-                title: 'Thao tác',
-                key: 'act',
-                width: 120,
-                render: (_: any, row: DocumentLinkRecord) => (
-                  row.status === 'active' ? (
-                    <Button
-                      danger
-                      icon={<DisconnectOutlined />}
-                      disabled={busy}
-                      onClick={() => {
-                        setUnlinkTarget(row);
-                        setUnlinkReason('');
-                      }}
-                    >
-                      Gỡ
-                    </Button>
-                  ) : null
-                ),
-              },
-            ]}
-          />
+                {
+                  title: 'Chứng từ đối ứng',
+                  key: 'peer',
+                  render: (_: any, row: DocumentLinkRecord) => {
+                    const pType = row.relationDirection === 'outbound' ? row.targetType : row.sourceType;
+                    const pId = row.relationDirection === 'outbound' ? row.targetId : row.sourceId;
+                    return `${ENTITY_TYPE_LABELS[pType] || pType}: ${row.peer?.code || pId}`;
+                  },
+                },
+                {
+                  title: 'Số tiền phân bổ',
+                  dataIndex: 'allocatedAmount',
+                  key: 'allocatedAmount',
+                  width: 130,
+                  render: (v: number) => formatVnd(v),
+                },
+                {
+                  title: 'Trạng thái',
+                  dataIndex: 'certainty',
+                  key: 'certainty',
+                  width: 110,
+                  render: (c: string) => <Tag color={c === 'confirmed' ? 'success' : 'warning'}>{c === 'confirmed' ? 'Đã xác nhận' : c}</Tag>,
+                },
+                {
+                  title: 'Thao tác',
+                  key: 'act',
+                  width: 120,
+                  render: (_: any, row: DocumentLinkRecord) => (
+                    row.status === 'active' ? (
+                      <Button
+                        danger
+                        icon={<DisconnectOutlined />}
+                        disabled={busy}
+                        onClick={() => {
+                          setUnlinkTarget(row);
+                          setUnlinkReason('');
+                        }}
+                      >
+                        Gỡ
+                      </Button>
+                    ) : null
+                  ),
+                },
+              ]}
+            />
+          </div>
         </div>
 
         {unlinkTarget && (
@@ -424,43 +430,45 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
             <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
               Gợi ý liên kết an toàn ({data.suggestions.length})
             </div>
-            <KTable
-              dataSource={data.suggestions}
-              rowKey={(r: DocumentLinkSuggestion) => `${r.candidateType}:${r.candidateId}`}
-              pagination={false}
-              columns={[
-                { title: 'Chứng từ gợi ý', dataIndex: 'label', key: 'label' },
-                { title: 'Ngày', dataIndex: 'date', key: 'date', width: 110 },
-                { title: 'Số tiền', dataIndex: 'amount', key: 'amount', width: 130, render: (v: number) => formatVnd(v) },
-                {
-                  title: 'Quy tắc khớp',
-                  dataIndex: 'matchRule',
-                  key: 'matchRule',
-                  width: 170,
-                  render: (mr: string, row: DocumentLinkSuggestion) => (
-                    <Tag color={row.certainty === 'suggested' ? 'processing' : 'warning'}>
-                      {mr === 'exact_reference_or_payment_code' ? 'Khớp mã tham chiếu' : mr === 'exact_cash_reference' ? 'Khớp mã phiếu thu' : 'Cùng số tiền gần ngày'}
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Thao tác',
-                  key: 'act',
-                  width: 150,
-                  render: (_: any, row: DocumentLinkSuggestion) => (
-                    <Button
-                      type="primary"
-                      icon={<CheckOutlined />}
-                      disabled={busy}
-                      style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                      onClick={() => void handleConfirmSuggestion(row)}
-                    >
-                      Xác nhận
-                    </Button>
-                  ),
-                },
-              ]}
-            />
+            <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%' }}>
+              <KTable
+                dataSource={data.suggestions}
+                rowKey={(r: DocumentLinkSuggestion) => `${r.candidateType}:${r.candidateId}`}
+                pagination={false}
+                columns={[
+                  { title: 'Chứng từ gợi ý', dataIndex: 'label', key: 'label' },
+                  { title: 'Ngày', dataIndex: 'date', key: 'date', width: 110 },
+                  { title: 'Số tiền', dataIndex: 'amount', key: 'amount', width: 130, render: (v: number) => formatVnd(v) },
+                  {
+                    title: 'Quy tắc khớp',
+                    dataIndex: 'matchRule',
+                    key: 'matchRule',
+                    width: 170,
+                    render: (mr: string, row: DocumentLinkSuggestion) => (
+                      <Tag color={row.certainty === 'suggested' ? 'processing' : 'warning'}>
+                        {mr === 'exact_reference_or_payment_code' ? 'Khớp mã tham chiếu' : mr === 'exact_cash_reference' ? 'Khớp mã phiếu thu' : 'Cùng số tiền gần ngày'}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: 'Thao tác',
+                    key: 'act',
+                    width: 150,
+                    render: (_: any, row: DocumentLinkSuggestion) => (
+                      <Button
+                        type="primary"
+                        icon={<CheckOutlined />}
+                        disabled={busy}
+                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                        onClick={() => void handleConfirmSuggestion(row)}
+                      >
+                        Xác nhận
+                      </Button>
+                    ),
+                  },
+                ]}
+              />
+            </div>
           </div>
         )}
 

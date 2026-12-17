@@ -41,4 +41,11 @@ test('LiveTransformSvgPreview renders non-selectable img with zoom lightbox and 
 
   const cashSrc = readSrc('modules/finance/CashTransactionsModule.tsx');
   assert.match(cashSrc, /modal-edge-to-edge/);
+
+  const docLinkSrc = readSrc('components/DocumentLinkInspectorModal.tsx');
+  assert.match(docLinkSrc, /modal-edge-to-edge/);
+
+  const themeCss = readSrc('custom-ui/theme.css');
+  assert.match(themeCss, /margin-left:\s*calc\(var\(--modal-pad-x,\s*22px\)\s*\*\s*-1\)\s*!important/);
+  assert.match(themeCss, /padding-left:\s*var\(--modal-pad-x,\s*22px\)\s*!important/);
 });
