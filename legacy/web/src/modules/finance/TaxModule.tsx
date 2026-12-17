@@ -933,7 +933,6 @@ export const TaxModule: React.FC = () => {
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         width={780}
-        bodyStyle={{ maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 }}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
             <HelpGuideButton guideKey="tax_declaration" />

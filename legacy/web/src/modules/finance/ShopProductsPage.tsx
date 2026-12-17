@@ -594,10 +594,10 @@ export const ShopProductsPage: React.FC = () => {
               Cấu trúc mã thanh toán (tự động đồng bộ sao kê ngân hàng, thu chi, đơn bán hàng và hóa đơn)
             </div>
 
-            <Form.Item name="paymentCodePrefix" label="Tiền tố" extra="2-5 ký tự chữ cái (tối đa 10 ký tự)">
+            <Form.Item name="paymentCodePrefix" label="Tiền tố" extra="2-12 ký tự chữ cái (VD: DH, DONHANG)">
               <Input
                 placeholder="DH"
-                maxLength={10}
+                maxLength={12}
                 onChange={(e) => {
                   const up = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
                   setPayPrefix(up);

@@ -2271,7 +2271,7 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
                 </Form.Item>
               </div>
               <Form.Item name="paymentCodePrefix" label="Tiền tố mã thanh toán (tùy chọn)">
-                <Input placeholder="Để trống nếu chọn thủ công khi ghi thu chi" maxLength={5} />
+                <Input placeholder="2-12 ký tự chữ cái (VD: DH, DONHANG) hoặc để trống" maxLength={12} />
               </Form.Item>
               <Form.Item name="description" label="Mô tả thêm">
                 <Input placeholder="Mô tả ngắn gọn hàng hóa, dịch vụ hoặc loại phí" maxLength={300} />

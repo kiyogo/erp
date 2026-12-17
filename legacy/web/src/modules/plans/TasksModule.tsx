@@ -1308,7 +1308,6 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         footer={null}
         width={720}
         style={{ top: 24 }}
-        styles={{ body: { maxHeight: 'calc(85vh - 60px)', overflowY: 'auto' } }}
       >
         {detailLoading && <div style={{ padding: '30px 0', textAlign: 'center' }}><Spin tip="Đang tải chi tiết..." /></div>}
         {!detailLoading && selectedTask && <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -1676,7 +1675,6 @@ export const TasksModule: React.FC<{ mode?: 'admin' | 'employee' }> = ({ mode = 
         width={750}
         style={{ top: 24 }}
         maskClosable={false}
-        styles={{ body: { maxHeight: 'calc(85vh - 60px)', overflowY: 'auto' } }}
       >
         {selectedTask && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 4 }}>

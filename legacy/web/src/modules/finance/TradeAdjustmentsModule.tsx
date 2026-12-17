@@ -176,7 +176,7 @@ export const TradeAdjustmentsModule: React.FC<{ side: AdjustmentSide; kind: Adju
       <DocumentPaymentModal target={payTarget} onClose={() => setPayTarget(null)} onPaid={() => void loadData()} />
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => void reloadLedgerPostings()} />
       <Modal title={`Thêm ${label.title.toLocaleLowerCase('vi-VN')}`} open={modalOpen} onCancel={() => setModalOpen(false)} footer={null} width={originalLines.length ? 860 : 640}>
-        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 }}>
+        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <Form.Item name="originalKey" label="Chứng từ gốc" rules={[{ required: true, message: 'Chọn chứng từ gốc' }]}>
             <Select
               showSearch

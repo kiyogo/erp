@@ -28,10 +28,10 @@ export function normalizePaymentCodePatternInput(body = {}, fallback = null) {
   const rawPrefix = body?.paymentCodePrefix !== undefined
     ? String(body.paymentCodePrefix || '').trim().toUpperCase()
     : String(fallback?.payment_code_prefix || '').trim().toUpperCase();
-  if (rawPrefix && !/^[A-Z]{2,10}$/.test(rawPrefix)) {
+  if (rawPrefix && !/^[A-Z]{2,12}$/.test(rawPrefix)) {
     throw createLinkError(
       422,
-      'Tiền tố mã thanh toán phải gồm 2 đến 10 ký tự chữ cái A-Z (ví dụ: DH).',
+      'Tiền tố mã thanh toán phải gồm 2 đến 12 ký tự chữ cái A-Z (ví dụ: DH, DONHANG).',
       'INVALID_PAYMENT_CODE_PREFIX',
     );
   }

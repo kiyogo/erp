@@ -978,3 +978,119 @@ test('Non-bank platform fees and intermediary wallets never raise false statemen
   const createdInv = byBankInv.find((r) => String(r.items_json || '').includes('Gói Thiết Kế Logo Chuyên Nghiệp'));
   assert.ok(createdInv, `Draft e-invoice must be generated using explicitly chosen productId. Found=${JSON.stringify(byBankInv)}, logs=${serverLogs.slice(-1000)}`);
 });
+
+test('assign_shop_source auto-matches rows by product payment code pattern (including 6+ letter prefixes like KMCNAP), leaves unmatched blank, and saves perItemAssignments', async () => {
+  const now = new Date().toISOString();
+  const kmcShopRes = await apiJson('/shop-sources', {
+    method: 'POST',
+    token,
+    body: {
+      code: 'KIYOMC_TEST',
+      name: 'Cloud Server KiyoMC',
+      defaultBuyerName: DEFAULT_CONSUMER_BUYER_NAME,
+      defaultItemName: 'Cloud Server',
+      defaultVatRate: 10,
+    },
+  });
+  assert.equal(kmcShopRes.status, 201);
+  const kmcShopId = kmcShopRes.data.shop.id;
+
+  const altShopRes = await apiJson('/shop-sources', {
+    method: 'POST',
+    token,
+    body: {
+      code: 'ALT_SHOP_TEST',
+      name: 'Kênh Bán Lẻ Riêng',
+      defaultBuyerName: DEFAULT_CONSUMER_BUYER_NAME,
+      defaultItemName: 'Dịch vụ tư vấn',
+      defaultVatRate: 8,
+    },
+  });
+  assert.equal(altShopRes.status, 201);
+  const altShopId = altShopRes.data.shop.id;
+
+  // 6-letter prefix KMCNAP with alphanumeric suffix
+  const kmcProdRes = await apiJson(`/shop-sources/${encodeURIComponent(kmcShopId)}/products`, {
+    method: 'POST',
+    token,
+    body: {
+      code: 'KMC-NAP',
+      name: 'Dịch vụ máy chủ đám mây KiyoMC',
+      unit: 'Lần',
+      unitPrice: 20000,
+      vatRate: 10,
+      paymentCodePrefix: 'KMCNAP',
+      paymentCodeSuffixFrom: 4,
+      paymentCodeSuffixTo: 10,
+      paymentCodeSuffixType: 'alphanumeric',
+    },
+  });
+  assert.equal(kmcProdRes.status, 201);
+  const kmcProdId = kmcProdRes.data.product.id;
+
+  // Insert 1 matching bank tx (KMCNAPCGSQEG) and 1 unmatched bank tx (plain transfer) with empty shop_id
+  const matchedBankId = randomUUID();
+  const unmatchedBankId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-KMC-1', 'FT-KMC-01', '2026-12-17', 'in', 20000, 'QR KMCNAPCGSQEG- Ma GD ACSP/ KN653118', '', ?, ?)
+  `).run(matchedBankId, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-UNM-1', 'FT-UNM-01', '2026-12-17', 'in', 35000, 'Khach chuyen khoan dich vu tu van', '', ?, ?)
+  `).run(unmatchedBankId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const openRes = await apiJson('/alerts?status=open', { token });
+  const bankShopAlert = openRes.data.alerts.find((a) => a.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE');
+  assert.ok(bankShopAlert, 'Expected BANK_TX_MISSING_REVENUE_SOURCE alert');
+
+  const pf = await apiJson(`/alerts/${encodeURIComponent(bankShopAlert.id)}/prefill`, { token });
+  const matchedItem = (pf.data.affectedItems || []).find((it) => it.entityId === matchedBankId);
+  const unmatchedItem = (pf.data.affectedItems || []).find((it) => it.entityId === unmatchedBankId);
+  assert.ok(matchedItem, 'Matched bank tx must appear in prefill');
+  assert.ok(unmatchedItem, 'Unmatched bank tx must appear in prefill');
+  assert.equal(matchedItem.values.shopId, kmcShopId, 'Matched bank tx must auto-select KiyoMC shopId from KMCNAP pattern');
+  assert.equal(matchedItem.values.productId, kmcProdId, 'Matched bank tx must auto-select productId from KMCNAP pattern');
+  assert.equal(unmatchedItem.values.shopId, '', 'Unmatched bank tx must stay empty (never blindly default to shops[0])');
+
+  // Reject perItemAssignments when any selected row is missing shopId
+  const missingShopRes = await apiJson(`/alerts/${encodeURIComponent(bankShopAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'assign_shop_source',
+      values: {
+        perItemAssignments: {
+          [`bank_transaction:${matchedBankId}`]: { shopId: kmcShopId, productId: kmcProdId },
+          [`bank_transaction:${unmatchedBankId}`]: { shopId: '', productId: '' },
+        },
+      },
+      selectedItemIds: [`bank_transaction:${matchedBankId}`, `bank_transaction:${unmatchedBankId}`],
+    },
+  });
+  assert.equal(missingShopRes.status, 422, 'Must reject saving when any selected row lacks shopId');
+
+  // Save distinct shopIds per row via perItemAssignments
+  const saveRes = await apiJson(`/alerts/${encodeURIComponent(bankShopAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'assign_shop_source',
+      values: {
+        perItemAssignments: {
+          [`bank_transaction:${matchedBankId}`]: { shopId: kmcShopId, productId: kmcProdId },
+          [`bank_transaction:${unmatchedBankId}`]: { shopId: altShopId, productId: '' },
+        },
+      },
+      selectedItemIds: [`bank_transaction:${matchedBankId}`, `bank_transaction:${unmatchedBankId}`],
+    },
+  });
+  assert.equal(saveRes.status, 200);
+  const b1 = sqliteConn.prepare('SELECT shop_id FROM tax_hub_bank_transactions WHERE id = ?').get(matchedBankId);
+  const b2 = sqliteConn.prepare('SELECT shop_id FROM tax_hub_bank_transactions WHERE id = ?').get(unmatchedBankId);
+  assert.equal(b1.shop_id, kmcShopId, 'Matched row must get kmcShopId');
+  assert.equal(b2.shop_id, altShopId, 'Unmatched row must get its own manually selected altShopId');
+});

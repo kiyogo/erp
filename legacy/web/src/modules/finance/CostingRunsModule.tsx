@@ -151,7 +151,6 @@ export const CostingRunsModule: React.FC<{ method: 'simple' | 'coefficient' }> =
         open={open}
         onCancel={() => setOpen(false)}
         width={760}
-        bodyStyle={{ maxHeight: '70vh', overflowY: 'auto', paddingRight: 8 }}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
             <HelpGuideButton guideKey="costing_runs" />

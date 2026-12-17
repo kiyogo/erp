@@ -1412,7 +1412,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         onCancel={() => setModalOpen(false)}
         width={1050}
         style={{ top: 20 }}
-        bodyStyle={{ maxHeight: 'calc(100vh - 180px)', overflowY: 'auto', padding: '16px 20px' }}
+        bodyStyle={{ padding: '16px 20px' }}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
             <HelpGuideButton guideKey="contract_form" />
@@ -2220,7 +2220,7 @@ export const ContractsModule: React.FC<ContractsModuleProps> = ({ scope = 'docum
         open={templateViewerOpen}
         onCancel={() => setTemplateViewerOpen(false)}
         width={900}
-        bodyStyle={{ maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', background: 'var(--bg-surface, #FFFFFF)', padding: 24 }}
+        bodyStyle={{ background: 'var(--bg-surface, #FFFFFF)', padding: 24 }}
         footer={[
           <Button key="close" type="primary" onClick={() => setTemplateViewerOpen(false)} style={{ backgroundColor: '#009688', borderColor: '#009688', borderRadius: 6 }}>
             Đóng xem trước

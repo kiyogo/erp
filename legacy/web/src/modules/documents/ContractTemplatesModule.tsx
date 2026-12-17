@@ -346,7 +346,6 @@ export const ContractTemplatesModule: React.FC = () => {
         onCancel={() => setEditorOpen(false)}
         width={900}
         style={{ top: 26 }}
-        bodyStyle={{ maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' }}
         footer={[
           <Button key="cancel" onClick={() => setEditorOpen(false)}>Đóng</Button>,
           <Button key="save" type="primary" onClick={saveTemplate} style={{ background: '#009688', borderColor: '#009688' }}>Lưu mẫu hợp đồng</Button>,
@@ -438,7 +437,6 @@ export const ContractTemplatesModule: React.FC = () => {
         onCancel={() => setFieldManagerOpen(false)}
         width={940}
         style={{ top: 34 }}
-        bodyStyle={{ maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' }}
         footer={<Button type="primary" onClick={() => setFieldManagerOpen(false)} style={{ background: '#009688', borderColor: '#009688' }}>Xong</Button>}
       >
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
@@ -447,7 +445,7 @@ export const ContractTemplatesModule: React.FC = () => {
 
         {(draft.customFields || []).length === 0 ? (
           <div style={{ padding: '26px 18px', textAlign: 'center', color: 'var(--text-muted, #64748B)', border: '1px dashed #CBD5E1', borderRadius: 8 }}>Chưa có trường nào. Nhấn “Thêm trường” để bắt đầu.</div>
-        ) : <div><div style={{ overflowY: 'auto', overflowX: 'auto', borderTop: '1px solid var(--border-color, #E2E8F0)', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
+        ) : <div><div style={{ overflowX: 'auto', borderTop: '1px solid var(--border-color, #E2E8F0)', borderBottom: '1px solid var(--border-color, #E2E8F0)' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
               <tr style={{ background: 'var(--bg-subtle, #F8FAFC)', borderBottom: '1px solid var(--border-color, #E2E8F0)', textAlign: 'left', color: 'var(--text-secondary, #475569)' }}>

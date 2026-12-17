@@ -944,7 +944,7 @@ const SalesDocumentsModule: React.FC = () => {
       <DocumentPaymentModal target={payTarget} onClose={() => setPayTarget(null)} onPaid={() => void loadData()} />
       <LedgerPostingModal target={ledgerTarget} onClose={() => setLedgerTarget(null)} onPosted={() => void reloadLedgerPostings()} />
       <Modal title="Chứng từ bán hàng hợp nhất" open={modalOpen} onCancel={() => { setModalOpen(false); setSelectedCustomerId(''); }} footer={null} width={1000}>
-        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14, maxHeight: '76vh', overflowY: 'auto', paddingRight: 8 }}>
+        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14 }}>
             <div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ bán hàng</div>
@@ -1467,7 +1467,7 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
 
   return (
     <Modal title="Chứng từ bán hàng hợp nhất" open={open} onCancel={() => !saving && onCancel()} footer={null} width={1000} destroyOnClose>
-      <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 10, maxHeight: '78vh', overflowY: 'auto', paddingRight: 8 }}>
+      <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 10 }}>
         {alertBridge && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 14 }}>
             {alertBridge.sourceCashLabel && (

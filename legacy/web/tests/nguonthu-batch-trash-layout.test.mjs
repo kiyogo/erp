@@ -7,19 +7,25 @@ import path from 'node:path';
 const webDir = fileURLToPath(new URL('..', import.meta.url));
 const readSrc = (relPath) => readFileSync(path.join(webDir, 'src', relPath), 'utf8');
 
-test('AlertQuickResolveModal supports batch shared resolution for cash, sales, purchase, contract, and input invoice dialogs plus native module dialog shortcut', () => {
+test('AlertQuickResolveModal enforces per-item invoice/document resolution, inline Nguồn thu column, and zero nested modal Form scrollbars', () => {
   const modal = readSrc('components/AlertQuickResolveModal.tsx');
-  for (const kind of [
-    'create_cash_voucher',
-    'create_sales_order',
-    'create_purchase_order',
-    'create_or_update_contract',
-    'create_or_post_input_invoice',
-  ]) {
-    assert.ok(modal.includes(`'${kind}'`), `${kind} must be enabled in SHARED_BULK_DIALOG_KINDS`);
-  }
+  assert.doesNotMatch(modal, /SHARED_BULK_DIALOG_KINDS/, 'AlertQuickResolveModal must not use blind batch apply-all popups');
+  assert.doesNotMatch(modal, /Áp dụng cho \$\{actionQueue\.length\} mục/, 'AlertQuickResolveModal must never allow applying 1 invoice/doc form to all items');
+  assert.ok(modal.includes("title: 'Nguồn thu'"), 'AlertQuickResolveModal list table must include inline Nguồn thu dropdown column');
+  assert.ok(modal.includes('perItemAssignments'), 'Inline Nguồn thu assignment must save per-row assignments directly without a second apply-all popup');
+  assert.ok(modal.includes('nativeModalQueue'), 'Multi-item purchase/input-invoice/sales queues must step 1-by-1 through real original module modals');
   assert.ok(modal.includes('nativeDialogRoute'), 'Modal must render native module dialog navigation shortcut');
-  assert.ok(modal.includes('Áp dụng cho ${actionQueue.length} mục'), 'Batch mode button must reflect batch apply count');
+  assert.ok(modal.includes('Lưu mục ${queueIndex + 1}/${actionQueue.length} và tiếp'), 'Per-item queue must step item by item cleanly');
+
+  for (const rel of [
+    'modules/finance/PurchasingModule.tsx',
+    'modules/finance/SalesModule.tsx',
+    'modules/finance/TradeAdjustmentsModule.tsx',
+    'modules/crm/PromotionsModule.tsx',
+  ]) {
+    const src = readSrc(rel);
+    assert.doesNotMatch(src, /<Form[^>]*overflowY:\s*'auto'/, `${rel} must not add a second nested scrollbar on <Form> inside <Modal>`);
+  }
 
   const banner = readSrc('components/ContextualAlertBanner.tsx');
   assert.ok(banner.includes('openBankSync=1&transferType=in'), 'Banner must link directly to Bank Sync modal for bank alerts');

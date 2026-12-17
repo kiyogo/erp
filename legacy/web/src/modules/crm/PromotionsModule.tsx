@@ -218,7 +218,7 @@ export const PromotionsModule: React.FC = () => {
     </div>
 
     <Modal title={editing ? 'Cập nhật chương trình khuyến mại' : 'Thêm chương trình khuyến mại'} open={formOpen} onCancel={() => { setFormOpen(false); setEditing(null); }} footer={null} width={900}>
-      <Form form={form} layout="vertical" onFinish={save} style={{ marginTop: 14, maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 }}>
+      <Form form={form} layout="vertical" onFinish={save} style={{ marginTop: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
           <Form.Item name="code" label="Mã chương trình" rules={[{ required: true, whitespace: true }]}><Input maxLength={80} /></Form.Item>
           <Form.Item name="name" label="Tên chương trình" rules={[{ required: true, whitespace: true }]}><Input maxLength={180} /></Form.Item>

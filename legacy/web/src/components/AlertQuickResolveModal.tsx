@@ -65,35 +65,6 @@ export interface AlertQuickResolveModalProps {
 
 const INTERMEDIARY_BUYER_RE = /\b(?:vi\s+)?momo\b|dich\s+vu\s+di\s+dong\s+truc\s+tuyen|\bshopeepay\b|\bairpay\b|\bzalopay\b|cong\s+ty\s+(?:co\s+phan\s+)?zion\b|\bvnpay\b|vnpt[\s-]*(?:media|pay|money)|viettel\s*(?:pay|money)|\bpayoo\b|\bbaokim\b|\bnganluong\b|\bonepay\b|\b9pay\b|\bappotapay\b|\balepay\b|\bfoxpay\b|\bpay2s\b|\bsepay\b|\bpayos\b|\bcasso\b|\bnapas\b|\bthesieure\b|\bgachthe1s\b|\bmoca\b|\bgrabpay\b|\bsmartpay\b|\bvimo\b|\bsenpay\b|\btruemoney\b|\bvtcpay\b/i;
 
-const SHARED_BULK_DIALOG_KINDS = new Set([
-  'assign_shop_source',
-  'create_cash_voucher',
-  'create_sales_order',
-  'create_purchase_order',
-  'create_or_update_contract',
-  'create_or_post_input_invoice',
-  'fix_einvoice_buyer_name',
-  'fix_sales_doc_buyer',
-  'fix_cash_intermediary_buyer',
-  'fix_cross_doc_buyer_mismatch',
-  'fix_crm_intermediary_customer',
-  'reset_shop_buyer_default',
-  'approve_cash_vouchers',
-  'cancel_duplicate_vouchers',
-  'update_employee_dept',
-  'update_inactive_user',
-  'approve_pending_documents',
-  'update_shop_item',
-  'fix_einvoice_draft_item',
-  'fix_einvoice_vat_math',
-  'fix_einvoice_future_date',
-  'fix_cash_missing_statement',
-  'fix_gl_entry_date',
-  'update_digital_cert',
-  'update_asset_useful_life',
-  'fix_duplicate_employee_phone',
-]);
-
 const PER_ITEM_UNIQUE_FIELD_NAMES = new Set([
   'code',
   'transactionDate',
@@ -396,8 +367,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     bridge?: SalesVoucherAlertBridge | null;
   }>({ open: false });
   const [nativeShopModalOpen, setNativeShopModalOpen] = useState(false);
+  const [nativeModalQueue, setNativeModalQueue] = useState<AlertPrefillAffectedItem[]>([]);
   const [debtOffsetModalOpen, setDebtOffsetModalOpen] = useState(false);
   const [extraDebtOffsetOptions, setExtraDebtOffsetOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const [rowShopAssignments, setRowShopAssignments] = useState<Record<string, { shopId: string; productId: string }>>({});
+  const [inlineSavingIds, setInlineSavingIds] = useState<string[]>([]);
 
   const resetEvidenceState = () => {
     setUploadedAttachments([]);
@@ -429,9 +403,26 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     setNativeInputInvModal({ open: false });
     setNativeSalesModal({ open: false });
     setNativeShopModalOpen(false);
+    setNativeModalQueue([]);
+    setInlineSavingIds([]);
     resetEvidenceState();
+    const initialAssignments: Record<string, { shopId: string; productId: string }> = {};
+    const autoMatchedIds: string[] = [];
+    for (const it of (data.affectedItems || [])) {
+      const id = String(it?.id || '');
+      if (!id) continue;
+      const sid = String(it?.values?.shopId || '').trim();
+      const pid = String(it?.values?.productId || '').trim();
+      initialAssignments[id] = { shopId: sid, productId: pid };
+      if (sid) autoMatchedIds.push(id);
+    }
+    setRowShopAssignments(initialAssignments);
     const allIds = (data.affectedItems || []).map((it) => String(it?.id || '')).filter(Boolean);
-    setCheckedItemIds(allIds);
+    if (data.dialogKind === 'assign_shop_source') {
+      setCheckedItemIds(autoMatchedIds);
+    } else {
+      setCheckedItemIds(allIds);
+    }
     loadFormValues(data.initialValues || {});
   };
 
@@ -494,9 +485,14 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const requiresEvidence = Boolean(guide?.requiresEvidence);
   const existingEvidenceOptions = prefill?.existingEvidenceOptions || [];
   const isNavOnly = prefill?.dialogKind === 'navigate_generic_issued' || prefill?.dialogKind === 'navigate_intermediary_issued';
-  const isSharedBulk = !stepMode && (prefill?.resolveMode === 'bulk_shared' || SHARED_BULK_DIALOG_KINDS.has(prefill?.dialogKind || ''));
+  const isInlineShopAssignMode = prefill?.dialogKind === 'assign_shop_source';
+  const showInlineShopColumn = prefill?.dialogKind === 'assign_shop_source'
+    || prefill?.dialogKind === 'create_sales_order'
+    || prefill?.dialogKind === 'create_cash_voucher';
+  // Strictly per-item resolution across the entire ERP (no blind batch apply-all popup dialogs)
+  const isSharedBulk = false;
   const hasListMode = affectedItems.length > 0;
-  const currentQueueItem = !isSharedBulk && actionQueue[queueIndex] ? actionQueue[queueIndex] : null;
+  const currentQueueItem = actionQueue[queueIndex] ? actionQueue[queueIndex] : null;
 
   const hasAmountColumn = useMemo(
     () => affectedItems.some((it) => typeof it.amount === 'number' && it.amount > 0),
@@ -531,6 +527,170 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }
   };
 
+  const saveInlineShopAssignments = async (itemsToSave: AlertPrefillAffectedItem[]) => {
+    const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
+    if (!resolvedId || !prefill || itemsToSave.length === 0) return;
+    const missing = itemsToSave.filter((it) => !String(rowShopAssignments[it.id]?.shopId || it.values?.shopId || '').trim());
+    if (missing.length > 0) {
+      message.warning(`Còn ${missing.length} dòng đã chọn chưa chọn Nguồn thu. Hãy chọn trực tiếp ở cột Nguồn thu cho từng dòng.`);
+      return;
+    }
+    const perItemAssignments: Record<string, { shopId: string; productId: string }> = {};
+    const selectedIds: string[] = [];
+    for (const it of itemsToSave) {
+      const assigned = rowShopAssignments[it.id] || { shopId: String(it.values?.shopId || ''), productId: String(it.values?.productId || '') };
+      perItemAssignments[it.id] = {
+        shopId: String(assigned.shopId || '').trim(),
+        productId: String(assigned.productId || '').trim(),
+      };
+      selectedIds.push(it.id);
+    }
+    setSaving(true);
+    setInlineSavingIds(selectedIds);
+    try {
+      const { data } = await alertsApi.quickResolve(resolvedId, {
+        dialogKind: 'assign_shop_source',
+        values: {
+          perItemAssignments,
+          targetKind: prefill.initialValues?.targetKind || 'bank',
+        },
+        selectedItemIds: selectedIds,
+      });
+      message.success(data?.message || `Đã gắn Nguồn thu cho ${selectedIds.length} mục.`);
+      void dataService.refreshNotifications();
+      emitLocalDomainInvalidation(['alerts', 'shops', 'einvoices', 'cash', 'bank', 'sales', 'overviews']);
+      onResolved();
+      const doneSet = new Set(selectedIds);
+      const remaining = affectedItems.filter((it) => !doneSet.has(it.id));
+      setPrefill((prev) => prev ? {
+        ...prev,
+        affectedItems: remaining,
+        totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - selectedIds.length),
+      } : prev);
+      setCheckedItemIds((prev) => prev.filter((id) => !doneSet.has(id)));
+      if (remaining.length === 0) {
+        onClose();
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể lưu Nguồn thu cho các mục đã chọn.');
+    } finally {
+      setSaving(false);
+      setInlineSavingIds([]);
+    }
+  };
+
+  const openNativeDialogForItem = (single: AlertPrefillAffectedItem, remainingQueue: AlertPrefillAffectedItem[] = []): boolean => {
+    if (!prefill) return false;
+    const inlineAssign = rowShopAssignments[single.id];
+    const v: Record<string, any> = {
+      ...(single?.values || prefill.initialValues || {}),
+      ...(inlineAssign?.shopId ? { shopId: inlineAssign.shopId } : {}),
+      ...(inlineAssign?.productId ? { productId: inlineAssign.productId } : {}),
+    };
+    const itemCode = single.docLines?.[0] || single.code || single.label || '';
+    const amtStr = typeof single.amount === 'number' && single.amount > 0 ? ` - ${single.amount.toLocaleString('vi-VN')} đ` : '';
+    const dateStr = single.date ? ` (${formatDateVnDisplay(single.date)})` : '';
+    const queueTag = remainingQueue.length > 0 ? ` [Còn ${remainingQueue.length} mục tiếp theo]` : '';
+    const headline = `${itemCode}${dateStr}${amtStr}${queueTag}`;
+
+    if (prefill.dialogKind === 'create_purchase_order') {
+      const cashId = single.entityType === 'cash_transaction'
+        ? single.entityId
+        : (String(v.sourceEntityType || '') === 'cash_transaction' ? String(v.sourceEntityId || '') : '');
+      const purpose = String(v.purpose || '');
+      setViewingItem(null);
+      setNativeModalQueue(remainingQueue);
+      setNativePurchaseModal({
+        open: true,
+        item: single,
+        preset: {
+          subtype: 'Hóa đơn đầu vào',
+          partnerName: String(v.partnerName || single.party || '').replace(/^(Đối tác nhận tiền|Chưa ghi.*)$/i, '').trim(),
+          description: String(v.description || single.summary || ''),
+          documentDate: String(v.docDate || single.date || ''),
+          subTotal: Math.max(0, Math.round(Number(v.amount || single.amount || 0))),
+          vatRate: 0,
+          purchaseMode: purpose === 'inventory' ? 'domestic_stock' : 'domestic_non_stock',
+          expenseAccount: purpose === 'fixed_asset' ? '211' : '6427',
+          invoiceMode: 'with_invoice',
+          status: 'Đã nhận hàng',
+        },
+        bridge: {
+          alertId: activeAlertId || prefill.alert.id,
+          alertCode: prefill.alert.alertCode,
+          sourceCashId: cashId || undefined,
+          sourceCashLabel: headline,
+          requiresEvidence: Boolean(prefill.complianceGuide?.requiresEvidence),
+          existingEvidenceOptions: prefill.existingEvidenceOptions || [],
+        },
+      });
+      return true;
+    }
+
+    if (prefill.dialogKind === 'create_or_post_input_invoice') {
+      const cashId = single.entityType === 'cash_transaction' ? single.entityId : String(v.cashTransactionId || '');
+      const bankTxId = single.entityType === 'bank_transaction' ? single.entityId : String(v.bankTxId || '');
+      const total = Math.max(0, Math.round(Number(v.totalAmount || v.amount || single.amount || 0)));
+      const rate = Number(v.vatRate ?? 8);
+      const subtotal = rate > 0 && total > 0 ? Math.round(total / (1 + rate / 100)) : total;
+      setViewingItem(null);
+      setNativeModalQueue(remainingQueue);
+      setNativeInputInvModal({
+        open: true,
+        item: single,
+        headline,
+        preset: {
+          invoiceSeries: String(v.invoiceSeries || '1C26T'),
+          invoiceNumber: String(v.invoiceNumber || ''),
+          invoiceDate: String(v.issuedDate || single.date || ''),
+          sellerName: String(v.sellerName || single.party || '').replace(/^(Đối tác nhận tiền|Chưa ghi.*)$/i, '').trim(),
+          sellerTaxCode: String(v.sellerTaxCode || ''),
+          subtotalAmount: subtotal,
+          vatRate: rate,
+          paymentMethod: 'CK',
+          expenseAccount: '6427',
+          notes: String(v.note || single.summary || ''),
+          cashTransactionId: cashId || undefined,
+          bankTxId: bankTxId || undefined,
+        },
+      });
+      return true;
+    }
+
+    if (prefill.dialogKind === 'create_sales_order') {
+      const cashId = single.entityType === 'cash_transaction'
+        ? single.entityId
+        : (String(v.sourceEntityType || '') === 'cash_transaction' ? String(v.sourceEntityId || '') : '');
+      const total = Math.max(0, Math.round(Number(v.amount || single.amount || 0)));
+      setViewingItem(null);
+      setNativeModalQueue(remainingQueue);
+      setNativeSalesModal({
+        open: true,
+        item: single,
+        preset: {
+          subtype: 'Đơn bán hàng',
+          partnerName: String(v.partnerName || single.party || 'Bán cho người tiêu dùng'),
+          description: String(v.description || single.summary || ''),
+          documentDate: String(v.docDate || single.date || ''),
+          subTotal: total,
+          vatRate: 0,
+          shopId: String(v.shopId || ''),
+          productId: String(v.productId || ''),
+          status: 'Đã duyệt',
+        },
+        bridge: {
+          alertId: activeAlertId || prefill.alert.id,
+          alertCode: prefill.alert.alertCode,
+          sourceCashId: cashId || undefined,
+          sourceCashLabel: headline,
+        },
+      });
+      return true;
+    }
+
+    return false;
+  };
+
   const openActionDialogForItems = (itemsToProcess: AlertPrefillAffectedItem[]) => {
     if (!prefill) return;
     if (isNavOnly) {
@@ -542,117 +702,35 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       return;
     }
 
-    // Reuse REAL original module dialogs for single-item creation/editing instead of stripped-down duplicate forms
-    if (itemsToProcess.length === 1) {
-      const single = itemsToProcess[0];
-      const v = single?.values || prefill.initialValues || {};
-      const itemCode = single.docLines?.[0] || single.code || single.label || '';
-      const amtStr = typeof single.amount === 'number' && single.amount > 0 ? ` - ${single.amount.toLocaleString('vi-VN')} đ` : '';
-      const dateStr = single.date ? ` (${formatDateVnDisplay(single.date)})` : '';
-      const headline = `${itemCode}${dateStr}${amtStr}`;
-
-      if (prefill.dialogKind === 'create_purchase_order') {
-        const cashId = single.entityType === 'cash_transaction'
-          ? single.entityId
-          : (String(v.sourceEntityType || '') === 'cash_transaction' ? String(v.sourceEntityId || '') : '');
-        const purpose = String(v.purpose || '');
-        setViewingItem(null);
-        setNativePurchaseModal({
-          open: true,
-          item: single,
-          preset: {
-            subtype: 'Hóa đơn đầu vào',
-            partnerName: String(v.partnerName || single.party || '').replace(/^(Đối tác nhận tiền|Chưa ghi.*)$/i, '').trim(),
-            description: String(v.description || single.summary || ''),
-            documentDate: String(v.docDate || single.date || ''),
-            subTotal: Math.max(0, Math.round(Number(v.amount || single.amount || 0))),
-            vatRate: 0,
-            purchaseMode: purpose === 'inventory' ? 'domestic_stock' : 'domestic_non_stock',
-            expenseAccount: purpose === 'fixed_asset' ? '211' : '6427',
-            invoiceMode: 'with_invoice',
-            status: 'Đã nhận hàng',
-          },
-          bridge: {
-            alertId: activeAlertId || prefill.alert.id,
-            alertCode: prefill.alert.alertCode,
-            sourceCashId: cashId || undefined,
-            sourceCashLabel: headline,
-            requiresEvidence: Boolean(prefill.complianceGuide?.requiresEvidence),
-            existingEvidenceOptions: prefill.existingEvidenceOptions || [],
-          },
-        });
-        return;
-      }
-
-      if (prefill.dialogKind === 'create_or_post_input_invoice') {
-        const cashId = single.entityType === 'cash_transaction' ? single.entityId : String(v.cashTransactionId || '');
-        const bankTxId = single.entityType === 'bank_transaction' ? single.entityId : String(v.bankTxId || '');
-        const total = Math.max(0, Math.round(Number(v.totalAmount || v.amount || single.amount || 0)));
-        const rate = Number(v.vatRate ?? 8);
-        const subtotal = rate > 0 && total > 0 ? Math.round(total / (1 + rate / 100)) : total;
-        setViewingItem(null);
-        setNativeInputInvModal({
-          open: true,
-          item: single,
-          headline,
-          preset: {
-            invoiceSeries: String(v.invoiceSeries || '1C26T'),
-            invoiceNumber: String(v.invoiceNumber || ''),
-            invoiceDate: String(v.issuedDate || single.date || ''),
-            sellerName: String(v.sellerName || single.party || '').replace(/^(Đối tác nhận tiền|Chưa ghi.*)$/i, '').trim(),
-            sellerTaxCode: String(v.sellerTaxCode || ''),
-            subtotalAmount: subtotal,
-            vatRate: rate,
-            paymentMethod: 'CK',
-            expenseAccount: '6427',
-            notes: String(v.note || single.summary || ''),
-            cashTransactionId: cashId || undefined,
-            bankTxId: bankTxId || undefined,
-          },
-        });
-        return;
-      }
-
-      if (prefill.dialogKind === 'create_sales_order') {
-        const cashId = single.entityType === 'cash_transaction'
-          ? single.entityId
-          : (String(v.sourceEntityType || '') === 'cash_transaction' ? String(v.sourceEntityId || '') : '');
-        const total = Math.max(0, Math.round(Number(v.amount || single.amount || 0)));
-        setViewingItem(null);
-        setNativeSalesModal({
-          open: true,
-          item: single,
-          preset: {
-            subtype: 'Đơn bán hàng',
-            partnerName: String(v.partnerName || single.party || 'Bán cho người tiêu dùng'),
-            description: String(v.description || single.summary || ''),
-            documentDate: String(v.docDate || single.date || ''),
-            subTotal: total,
-            vatRate: 0,
-            shopId: String(v.shopId || ''),
-            productId: String(v.productId || ''),
-            status: 'Đã duyệt',
-          },
-          bridge: {
-            alertId: activeAlertId || prefill.alert.id,
-            alertCode: prefill.alert.alertCode,
-            sourceCashId: cashId || undefined,
-            sourceCashLabel: headline,
-          },
-        });
-        return;
-      }
+    // Inline Nguồn thu assignment saves directly from table without any second apply-all dialog
+    if (isInlineShopAssignMode) {
+      void saveInlineShopAssignments(itemsToProcess);
+      return;
     }
+
+    // Reuse REAL original module dialogs (stepping 1-by-1 even when multiple items are selected)
+    if (openNativeDialogForItem(itemsToProcess[0], itemsToProcess.slice(1))) {
+      return;
+    }
+
+    const hydratedQueue = itemsToProcess.map((it) => {
+      const inlineAssign = rowShopAssignments[it.id];
+      if (!inlineAssign) return it;
+      return {
+        ...it,
+        values: {
+          ...(it.values || {}),
+          ...(inlineAssign.shopId ? { shopId: inlineAssign.shopId } : {}),
+          ...(inlineAssign.productId ? { productId: inlineAssign.productId } : {}),
+        },
+      };
+    });
 
     resetEvidenceState();
-    setStepMode(false);
-    setActionQueue(itemsToProcess);
+    setStepMode(true);
+    setActionQueue(hydratedQueue);
     setQueueIndex(0);
-    if (itemsToProcess.length > 1 && (prefill?.resolveMode === 'bulk_shared' || SHARED_BULK_DIALOG_KINDS.has(prefill?.dialogKind || ''))) {
-      loadFormValues(prefill.initialValues || itemsToProcess[0]?.values || {});
-    } else {
-      loadFormValues(itemsToProcess[0]?.values || prefill.initialValues || {});
-    }
+    loadFormValues(hydratedQueue[0]?.values || prefill.initialValues || {});
     setViewingItem(null);
     setActionDialogOpen(true);
   };
@@ -1235,24 +1313,22 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   const listPrimaryLabel = isNavOnly
     ? (prefill?.submitLabel || 'Mở danh sách')
-    : selectedCount > 1
-      ? `Sửa ${selectedCount} mục đã chọn`
-      : (prefill?.submitLabel || 'Sửa');
+    : isInlineShopAssignMode
+      ? (selectedCount > 0 ? `Lưu Nguồn thu (${selectedCount} mục)` : 'Lưu Nguồn thu')
+      : selectedCount > 1
+        ? `Sửa từng mục (${selectedCount})`
+        : (prefill?.submitLabel || 'Sửa');
 
   const baseActionTitle = displayTitle.replace(/\s*\([^)]*\)\s*$/, '').trim() || displayTitle;
-  const actionDialogTitle = !isSharedBulk && actionQueue.length > 1
+  const actionDialogTitle = actionQueue.length > 1
     ? `${baseActionTitle} (${queueIndex + 1}/${actionQueue.length})`
-    : isSharedBulk && actionQueue.length > 1
-      ? `${baseActionTitle} (${actionQueue.length} mục đã chọn)`
-      : displayTitle;
+    : displayTitle;
 
-  const actionSubmitLabel = !isSharedBulk && actionQueue.length > 1
+  const actionSubmitLabel = actionQueue.length > 1
     ? (queueIndex + 1 < actionQueue.length
         ? `Lưu mục ${queueIndex + 1}/${actionQueue.length} và tiếp`
         : `Lưu mục cuối (${actionQueue.length}/${actionQueue.length})`)
-    : isSharedBulk && actionQueue.length > 1
-      ? `Áp dụng cho ${actionQueue.length} mục`
-      : (prefill?.submitLabel || 'Lưu');
+    : (prefill?.submitLabel || 'Lưu');
 
   const hideSeparatePartyColumn = prefill?.dialogKind === 'fix_cross_doc_buyer_mismatch';
   const showPartyColumn = !hideSeparatePartyColumn && affectedItems.some((it) => Boolean(String(it.party || '').trim()));
@@ -1363,36 +1439,88 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         </span>
       ),
     }] : []),
+    ...(showInlineShopColumn ? [{
+      title: 'Nguồn thu',
+      key: 'inlineShopSource',
+      width: 245,
+      render: (_: any, row: AlertPrefillAffectedItem) => {
+        const curAssign = rowShopAssignments[row.id] || {
+          shopId: String(row.values?.shopId || ''),
+          productId: String(row.values?.productId || ''),
+        };
+        const autoCode = String(row.values?.autoMatchedCode || '').trim();
+        return (
+          <div
+            style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 215 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ShopSourceSelect
+              value={curAssign.shopId || undefined}
+              placeholder="Chọn nguồn thu"
+              onChange={(nextShopId) => {
+                const cleanShop = String(nextShopId || '').trim();
+                setRowShopAssignments((prev) => ({
+                  ...prev,
+                  [row.id]: { shopId: cleanShop, productId: '' },
+                }));
+                if (cleanShop) {
+                  setCheckedItemIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
+                } else if (isInlineShopAssignMode) {
+                  setCheckedItemIds((prev) => prev.filter((id) => id !== row.id));
+                }
+              }}
+            />
+            {curAssign.shopId && isInlineShopAssignMode && (
+              <ShopProductSelect
+                shopId={curAssign.shopId}
+                value={curAssign.productId || undefined}
+                placeholder={autoCode ? `Tự khớp mã ${autoCode}` : 'Chọn sản phẩm (tùy chọn)'}
+                onChange={(nextProdId) => {
+                  setRowShopAssignments((prev) => ({
+                    ...prev,
+                    [row.id]: { shopId: curAssign.shopId, productId: String(nextProdId || '').trim() },
+                  }));
+                }}
+              />
+            )}
+          </div>
+        );
+      },
+    }] : []),
     {
       title: 'Thao tác',
       key: 'actions',
       width: 158,
-      render: (_: any, row: AlertPrefillAffectedItem) => (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, whiteSpace: 'nowrap' }}>
-          <Button
-            icon={<EyeOutlined />}
-            onClick={(e: any) => {
-              e?.stopPropagation?.();
-              setViewingItem(row);
-            }}
-          >
-            Xem
-          </Button>
-          {!isNavOnly && (
+      render: (_: any, row: AlertPrefillAffectedItem) => {
+        const rowBusy = inlineSavingIds.includes(row.id);
+        return (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, whiteSpace: 'nowrap' }}>
             <Button
-              type="primary"
-              icon={<FormOutlined />}
-              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              icon={<EyeOutlined />}
               onClick={(e: any) => {
                 e?.stopPropagation?.();
-                openActionDialogForItems([row]);
+                setViewingItem(row);
               }}
             >
-              Sửa
+              Xem
             </Button>
-          )}
-        </div>
-      ),
+            {!isNavOnly && (
+              <Button
+                type="primary"
+                loading={rowBusy}
+                icon={isInlineShopAssignMode ? <SaveOutlined /> : <FormOutlined />}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                onClick={(e: any) => {
+                  e?.stopPropagation?.();
+                  openActionDialogForItems([row]);
+                }}
+              >
+                {isInlineShopAssignMode ? 'Lưu' : 'Sửa'}
+              </Button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -1427,6 +1555,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 <Button
                   type="primary"
                   icon={<SaveOutlined />}
+                  loading={saving}
                   disabled={loading || !prefill || (!isNavOnly && selectedCount === 0)}
                   style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                   onClick={handleOpenActionFromList}
@@ -1487,7 +1616,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   dataSource={pagedItems}
                   columns={tableColumns}
                   pagination={false}
-                  scroll={{ x: 760 }}
+                  scroll={{ x: showInlineShopColumn ? 980 : 760 }}
                   enableFloatingActionBar={false}
                   enableExport={false}
                   rowSelection={{
@@ -1661,22 +1790,31 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         )}
       </Modal>
 
-      {/* Reused REAL original module modals for single-item resolution */}
+      {/* Reused REAL original module modals for per-item resolution (auto-advances through selected queue) */}
       <PurchaseVoucherModal
         open={open && nativePurchaseModal.open}
         initialPreset={nativePurchaseModal.preset || null}
         alertBridge={nativePurchaseModal.bridge || null}
-        onCancel={() => setNativePurchaseModal({ open: false })}
+        onCancel={() => {
+          setNativePurchaseModal({ open: false });
+          setNativeModalQueue([]);
+        }}
         onSaved={() => {
           const doneId = nativePurchaseModal.item?.id;
+          const nextQueue = [...nativeModalQueue];
           setNativePurchaseModal({ open: false });
           void dataService.refreshNotifications();
           onResolved();
+          const remaining = doneId ? affectedItems.filter((it) => it.id !== doneId) : affectedItems;
           if (doneId) {
-            const remaining = affectedItems.filter((it) => it.id !== doneId);
             setPrefill((prev) => prev ? { ...prev, affectedItems: remaining, totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1) } : prev);
             setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
-            if (remaining.length === 0) onClose();
+          }
+          if (nextQueue.length > 0) {
+            const [nextItem, ...rest] = nextQueue;
+            openNativeDialogForItem(nextItem, rest);
+          } else if (remaining.length === 0) {
+            onClose();
           }
         }}
       />
@@ -1685,17 +1823,26 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         open={open && nativeInputInvModal.open}
         initialPreset={nativeInputInvModal.preset}
         sourceHeadline={nativeInputInvModal.headline}
-        onCancel={() => setNativeInputInvModal({ open: false })}
+        onCancel={() => {
+          setNativeInputInvModal({ open: false });
+          setNativeModalQueue([]);
+        }}
         onSaved={() => {
           const doneId = nativeInputInvModal.item?.id;
+          const nextQueue = [...nativeModalQueue];
           setNativeInputInvModal({ open: false });
           void dataService.refreshNotifications();
           onResolved();
+          const remaining = doneId ? affectedItems.filter((it) => it.id !== doneId) : affectedItems;
           if (doneId) {
-            const remaining = affectedItems.filter((it) => it.id !== doneId);
             setPrefill((prev) => prev ? { ...prev, affectedItems: remaining, totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1) } : prev);
             setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
-            if (remaining.length === 0) onClose();
+          }
+          if (nextQueue.length > 0) {
+            const [nextItem, ...rest] = nextQueue;
+            openNativeDialogForItem(nextItem, rest);
+          } else if (remaining.length === 0) {
+            onClose();
           }
         }}
       />
@@ -1704,17 +1851,26 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         open={open && nativeSalesModal.open}
         initialPreset={nativeSalesModal.preset || null}
         alertBridge={nativeSalesModal.bridge || null}
-        onCancel={() => setNativeSalesModal({ open: false })}
+        onCancel={() => {
+          setNativeSalesModal({ open: false });
+          setNativeModalQueue([]);
+        }}
         onSaved={() => {
           const doneId = nativeSalesModal.item?.id;
+          const nextQueue = [...nativeModalQueue];
           setNativeSalesModal({ open: false });
           void dataService.refreshNotifications();
           onResolved();
+          const remaining = doneId ? affectedItems.filter((it) => it.id !== doneId) : affectedItems;
           if (doneId) {
-            const remaining = affectedItems.filter((it) => it.id !== doneId);
             setPrefill((prev) => prev ? { ...prev, affectedItems: remaining, totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1) } : prev);
             setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
-            if (remaining.length === 0) onClose();
+          }
+          if (nextQueue.length > 0) {
+            const [nextItem, ...rest] = nextQueue;
+            openNativeDialogForItem(nextItem, rest);
+          } else if (remaining.length === 0) {
+            onClose();
           }
         }}
       />

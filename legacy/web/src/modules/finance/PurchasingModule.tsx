@@ -491,7 +491,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
       width={1000}
       destroyOnClose
     >
-      <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 10, maxHeight: '78vh', overflowY: 'auto', paddingRight: 8 }}>
+      <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 10 }}>
         {alertBridge && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 14 }}>
             {alertBridge.sourceCashLabel && (

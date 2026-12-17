@@ -1046,7 +1046,7 @@ export const AdminSystemNotificationsModule: React.FC = () => {
         footer={null}
         width="94vw"
         style={{ maxWidth: 1380, top: 18 }}
-        bodyStyle={{ padding: '16px 22px 20px 22px', maxHeight: 'calc(88vh - 55px)', overflowY: 'auto' }}
+        bodyStyle={{ padding: '16px 22px 20px 22px' }}
         destroyOnClose
       >
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 20, marginTop: 4 }}>
