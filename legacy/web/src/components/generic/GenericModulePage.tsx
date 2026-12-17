@@ -13,6 +13,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../KTable';
 import { GlobalAlertBannerHost } from '../ContextualAlertBanner';
+import { FinanceAccountingProfileGuard } from '../AccountingProfileGateModal';
 import { KIYOVN_MENU_ITEMS } from '../../data/menuData';
 import { findItemByPath } from '../../utils/routeHelper';
 import { Modal, Form, Input, Select, Button, message } from '../../custom-ui';
@@ -273,7 +274,11 @@ export const GenericModulePage: React.FC = () => {
   if (currentPath.startsWith('/employee')) {
     return rendered;
   }
-  return <GlobalAlertBannerHost routePath={p}>{rendered}</GlobalAlertBannerHost>;
+  const isFinanceGateRoute = p === '/finance' || p.startsWith('/finance/') || p === '/digital-signature' || p.startsWith('/digital-signature/');
+  const gatedView = isFinanceGateRoute ? (
+    <FinanceAccountingProfileGuard>{rendered}</FinanceAccountingProfileGuard>
+  ) : rendered;
+  return <GlobalAlertBannerHost routePath={p}>{gatedView}</GlobalAlertBannerHost>;
 };
 
 const resolveGenericModuleView = ({

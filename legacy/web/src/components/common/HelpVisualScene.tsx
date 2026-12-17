@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Modal } from '../../custom-ui';
 
 export type VisualIconKey =
   | 'plus'
@@ -583,9 +584,93 @@ export interface LiveTransformSvgPreviewProps {
   onSelectChoice?: (key: string) => void;
 }
 
+function escXml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildDiffTableSvgDataUrl({
+  beforeTitle,
+  afterTitle,
+  beforeRows,
+  afterRows,
+}: {
+  beforeTitle: string;
+  afterTitle: string;
+  beforeRows: DiffTableRow[];
+  afterRows: DiffTableRow[];
+}): string {
+  const safeBefore = beforeRows.slice(0, 3);
+  const safeAfter = afterRows.slice(0, 3);
+  const { sameLabels, rowCount, rowH, tableH } = measureSvgDiffTable(safeBefore, safeAfter);
+  const top = 1;
+  const totalH = top + tableH + 2;
+  const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  const palette = isDark
+    ? { surface: '#1E293B', subtle: '#0F172A', border: '#334155', text: '#F1F5F9', textSec: '#CBD5E1', textMuted: '#94A3B8', primary: '#2DD4BF', danger: '#F87171' }
+    : { surface: '#FFFFFF', subtle: '#F8FAFC', border: '#E2E8F0', text: '#0F172A', textSec: '#475569', textMuted: '#64748B', primary: '#009688', danger: '#DC2626' };
+
+  const parts: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 ${totalH}" width="740" height="${totalH}">`,
+    `<rect x="1" y="${top}" width="738" height="${tableH}" rx="6" fill="${palette.surface}" stroke="${palette.border}" stroke-width="1"/>`,
+    `<path d="M 1.5 ${top + 6} Q 1.5 ${top + 0.5} 7 ${top + 0.5} L 733 ${top + 0.5} Q 738.5 ${top + 0.5} 738.5 ${top + 6} L 738.5 ${top + 34} L 1.5 ${top + 34} Z" fill="${palette.subtle}"/>`,
+    `<line x1="1" y1="${top + 34}" x2="739" y2="${top + 34}" stroke="${palette.border}" stroke-width="1"/>`,
+  ];
+
+  if (sameLabels) {
+    parts.push(`<text x="14" y="${top + 21}" fill="${palette.textMuted}" font-size="12" font-family="${escXml(FONT_FAMILY)}" font-weight="400">Mục</text>`);
+    parts.push(`<text x="196" y="${top + 21}" fill="${palette.textMuted}" font-size="12" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(beforeTitle, 30))}</text>`);
+    parts.push(`<text x="468" y="${top + 21}" fill="${palette.textMuted}" font-size="12" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(afterTitle, 30))}</text>`);
+    safeBefore.forEach((bRow, idx) => {
+      const aRow = safeAfter[idx];
+      const ry = top + 34 + idx * rowH;
+      const bVal = String(bRow.value || '').trim();
+      const aVal = String(aRow?.value || '').trim();
+      const changed = bVal.toLowerCase() !== aVal.toLowerCase();
+      const beforeFill = changed && bRow.isError !== false ? palette.danger : palette.text;
+      const afterFill = changed && aRow?.isSuccess !== false ? palette.primary : palette.text;
+      if (idx > 0) parts.push(`<line x1="1" y1="${ry}" x2="739" y2="${ry}" stroke="${palette.border}" stroke-width="1"/>`);
+      parts.push(`<text x="14" y="${ry + 22.5}" fill="${palette.textSec}" font-size="13" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(bRow.label, 24))}</text>`);
+      parts.push(`<text x="196" y="${ry + 22.5}" fill="${beforeFill}" font-size="13" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(bVal, 33))}</text>`);
+      if (changed) {
+        parts.push(`<path d="M 445 ${ry + 18} L 457 ${ry + 18} M 453 ${ry + 14.5} L 457 ${ry + 18} L 453 ${ry + 21.5}" fill="none" stroke="${palette.textMuted}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>`);
+      }
+      parts.push(`<text x="468" y="${ry + 22.5}" fill="${afterFill}" font-size="13" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(aVal, 35))}</text>`);
+    });
+  } else {
+    parts.push(`<text x="14" y="${top + 21}" fill="${palette.textMuted}" font-size="12" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(beforeTitle, 40))}</text>`);
+    parts.push(`<text x="386" y="${top + 21}" fill="${palette.textMuted}" font-size="12" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(afterTitle, 40))}</text>`);
+    for (let idx = 0; idx < rowCount; idx += 1) {
+      const bRow = safeBefore[idx];
+      const aRow = safeAfter[idx];
+      const ry = top + 34 + idx * rowH;
+      if (idx > 0) parts.push(`<line x1="1" y1="${ry}" x2="739" y2="${ry}" stroke="${palette.border}" stroke-width="1"/>`);
+      if (bRow) {
+        const bf = bRow.isError !== false ? palette.danger : palette.text;
+        parts.push(`<text x="14" y="${ry + 16}" fill="${palette.textMuted}" font-size="11.5" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(bRow.label, 46))}</text>`);
+        parts.push(`<text x="14" y="${ry + 33}" fill="${bf}" font-size="13" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(bRow.value, 45))}</text>`);
+      }
+      if (bRow && aRow) {
+        parts.push(`<path d="M 362 ${ry + 22} L 374 ${ry + 22} M 370 ${ry + 18.5} L 374 ${ry + 22} L 370 ${ry + 25.5}" fill="none" stroke="${palette.textMuted}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>`);
+      }
+      if (aRow) {
+        const af = aRow.isSuccess !== false ? palette.primary : palette.text;
+        parts.push(`<text x="386" y="${ry + 16}" fill="${palette.textMuted}" font-size="11.5" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(aRow.label, 46))}</text>`);
+        parts.push(`<text x="386" y="${ry + 33}" fill="${af}" font-size="13" font-family="${escXml(FONT_FAMILY)}" font-weight="400">${escXml(clip(aRow.value, 45))}</text>`);
+      }
+    }
+  }
+  parts.push('</svg>');
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(parts.join(''))}`;
+}
+
 /**
- * Native KIYOVN KTable 1:1-scaled SVG preview embedded directly inside update dialogs
- * so users always see clearly what changes into what before clicking Apply/Save.
+ * Non-selectable rasterized-style vector <img> preview embedded directly inside update dialogs;
+ * click opens a standard full-size image lightbox modal.
  */
 export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = ({
   beforeTitle = 'Hiện tại',
@@ -593,26 +678,53 @@ export const LiveTransformSvgPreview: React.FC<LiveTransformSvgPreviewProps> = (
   afterTitle = 'Sau khi áp dụng',
   afterRows,
 }) => {
-  const tableTop = 1;
-  const { tableH } = measureSvgDiffTable(beforeRows, afterRows);
-  const totalH = tableTop + tableH + 2;
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const imgSrc = useMemo(
+    () => buildDiffTableSvgDataUrl({ beforeTitle, afterTitle, beforeRows, afterRows }),
+    [beforeTitle, afterTitle, beforeRows, afterRows],
+  );
 
   return (
-    <svg
-      viewBox={`0 0 740 ${totalH}`}
-      width="100%"
-      role="img"
-      aria-label="Minh họa thay đổi trước và sau"
-      style={{ display: 'block', width: '100%', maxWidth: 740, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
-    >
-      <SvgKTableDiff
-        top={tableTop}
-        beforeTitle={beforeTitle}
-        afterTitle={afterTitle}
-        beforeRows={beforeRows}
-        afterRows={afterRows}
+    <>
+      <img
+        src={imgSrc}
+        alt="Minh họa thay đổi trước và sau"
+        draggable={false}
+        onClick={() => setZoomOpen(true)}
+        style={{
+          display: 'block',
+          width: '100%',
+          maxWidth: 740,
+          height: 'auto',
+          background: 'transparent',
+          outline: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          cursor: 'zoom-in',
+        }}
       />
-    </svg>
+      <Modal
+        open={zoomOpen}
+        title="Xem ảnh minh họa"
+        onCancel={() => setZoomOpen(false)}
+        footer={null}
+        width={920}
+        destroyOnClose
+      >
+        <img
+          src={imgSrc}
+          alt="Minh họa thay đổi trước và sau phóng lớn"
+          draggable={false}
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            userSelect: 'none',
+            WebkitUserSelect: 'none',
+          }}
+        />
+      </Modal>
+    </>
   );
 };
 
@@ -623,6 +735,40 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
   liveContext,
 }) => {
   const effectiveTitle = liveContext?.screenTitle || spec.screenTitle;
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [zoomSrc, setZoomSrc] = useState('');
+
+  const handleOpenZoomFromSvg = (e: React.MouseEvent<SVGSVGElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest?.('[role="button"]')) return;
+    if (!svgRef.current || typeof XMLSerializer === 'undefined') return;
+    try {
+      const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const serialized = new XMLSerializer().serializeToString(clone);
+      setZoomSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`);
+    } catch {}
+  };
+
+  const zoomModal = (
+    <Modal
+      open={Boolean(zoomSrc)}
+      title={`Xem ảnh minh họa: ${effectiveTitle}`}
+      onCancel={() => setZoomSrc('')}
+      footer={null}
+      width={920}
+      destroyOnClose
+    >
+      {zoomSrc ? (
+        <img
+          src={zoomSrc}
+          alt={`Minh họa ${effectiveTitle}`}
+          draggable={false}
+          style={{ display: 'block', width: '100%', height: 'auto', userSelect: 'none', WebkitUserSelect: 'none' }}
+        />
+      ) : null}
+    </Modal>
+  );
 
   /* 1. DIFF_FIX: Native KIYOVN KTable + Action Row directly clickable inside SVG */
   if (spec.mode === 'diff_fix') {
@@ -670,12 +816,16 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
     const totalH = controlY + 38;
 
     return (
+      <>
       <svg
+        ref={svgRef}
+        className="kiyovn-no-select-svg"
         viewBox={`0 0 740 ${totalH}`}
         width="100%"
         role="img"
         aria-label={`Minh họa ${effectiveTitle}`}
-        style={{ display: 'block', width: '100%', maxWidth: 740, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
+        onClick={handleOpenZoomFromSvg}
+        style={{ display: 'block', width: '100%', maxWidth: 740, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: 'zoom-in' }}
       >
         <SvgKTableDiff
           top={tableTop}
@@ -715,6 +865,8 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
           onSelectStep={onSelectStep}
         />
       </svg>
+      {zoomModal}
+      </>
     );
   }
 
@@ -759,12 +911,16 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
     const bannerActive = Boolean(spec.bannerStepIndex && spec.bannerStepIndex === activeStep);
 
     return (
+      <>
       <svg
+        ref={svgRef}
+        className="kiyovn-no-select-svg"
         viewBox={`0 0 680 ${totalH}`}
         width="100%"
         role="img"
         aria-label={`Minh họa ${effectiveTitle}`}
-        style={{ display: 'block', width: '100%', maxWidth: 680, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
+        onClick={handleOpenZoomFromSvg}
+        style={{ display: 'block', width: '100%', maxWidth: 680, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: 'zoom-in' }}
       >
         {layoutItems.map((it, idx) => {
           const fy = 6 + it.row * 62;
@@ -838,6 +994,8 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
           );
         })()}
       </svg>
+      {zoomModal}
+      </>
     );
   }
 
@@ -861,12 +1019,16 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
   const searchW = spec.searchPlaceholder ? Math.min(230, Math.max(140, 676 - totalBtnW - 150)) : 0;
 
   return (
+    <>
     <svg
+      ref={svgRef}
+      className="kiyovn-no-select-svg"
       viewBox={`0 0 680 ${totalH}`}
       width="100%"
       role="img"
       aria-label={`Minh họa ${effectiveTitle}`}
-      style={{ display: 'block', width: '100%', maxWidth: 680, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none' }}
+      onClick={handleOpenZoomFromSvg}
+      style={{ display: 'block', width: '100%', maxWidth: 680, height: 'auto', overflow: 'visible', background: 'transparent', outline: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: 'zoom-in' }}
     >
       {/* Top Toolbar directly on flat canvas */}
       <text x={2} y={24} fill={UI.text} fontSize="14.5" fontFamily={FONT_FAMILY} fontWeight="400">
@@ -1055,5 +1217,7 @@ export const HelpVisualScene: React.FC<HelpVisualSceneProps> = ({
         );
       })()}
     </svg>
+    {zoomModal}
+    </>
   );
 };

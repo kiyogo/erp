@@ -248,6 +248,31 @@ html.app-booting *,
   margin-right: 0 !important;
 }
 
+.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge {
+  width: calc(100% + (var(--modal-pad-x, 22px) * 2)) !important;
+  max-width: none !important;
+  margin-left: calc(var(--modal-pad-x, 22px) * -1) !important;
+  margin-right: calc(var(--modal-pad-x, 22px) * -1) !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-radius: 0 !important;
+}
+
+.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge .kiyovn-data-table-shell,
+.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge .ant-table-wrapper,
+.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge .ant-table-container,
+.ant-modal .ant-modal-body .transparent-table-card.modal-edge-to-edge .ant-table {
+  border-left: none !important;
+  border-right: none !important;
+  border-radius: 0 !important;
+}
+
+.kiyovn-no-select-svg,
+.kiyovn-no-select-svg * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
 .kiyovn-main-content *:not(.ant-switch):not(.ant-switch-handle),
 .ant-modal *:not(.ant-switch):not(.ant-switch-handle),
 .ant-drawer-root *:not(.ant-switch):not(.ant-switch-handle) {

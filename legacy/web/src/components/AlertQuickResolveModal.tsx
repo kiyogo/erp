@@ -1132,7 +1132,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           shopId={currentShopId}
           productId={currentProdId}
           disabled={field.disabled}
-          allowedItemTypes={isNonBankSettlement ? VN_SETTLEMENT_FEE_ITEM_TYPES : undefined}
+          allowedItemTypes={isNonBankSettlement ? [...VN_SETTLEMENT_FEE_ITEM_TYPES, 'goods'] : undefined}
           defaultItemType={isNonBankSettlement ? 'transaction_fee' : undefined}
           placeholder="Chọn sản phẩm"
           onChange={(pid, sid) => {
@@ -1691,7 +1691,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 />
               </div>
 
-              <div className="transparent-table-card" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
+              <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
                 <KTable
                   rowKey="id"
                   dataSource={pagedItems}

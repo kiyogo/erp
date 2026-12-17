@@ -209,6 +209,14 @@ api.interceptors.response.use(
         return Promise.reject(promptError);
       }
     }
+    if (err.response?.status === 409 || err.response?.status === 422) {
+      const serverMsg = String(err.response?.data?.message || '');
+      if (serverMsg.includes('Cần hoàn tất Hồ sơ kế toán') || securityCode === 'ACCOUNTING_PROFILE_INCOMPLETE') {
+        try {
+          window.dispatchEvent(new CustomEvent('kiyovn:open-accounting-profile-gate', { detail: { message: serverMsg } }));
+        } catch {}
+      }
+    }
     if (err.response?.status === 401) {
       const isPublic = isPublicPath(window.location.pathname);
       if (!isPublic) {

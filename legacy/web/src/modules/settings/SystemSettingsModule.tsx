@@ -209,7 +209,7 @@ export const SystemSettingsModule: React.FC = () => {
             <div style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <SafetyCertificateOutlined style={{ color: '#009688' }} /> Hồ sơ áp dụng kế toán và thuế
             </div>
-            <div role="status" style={{ border: `1px solid ${profile.accountingProfileComplete ? '#86EFAC' : '#FCD34D'}`, background: profile.accountingProfileComplete ? '#F0FDF4' : '#FFFBEB', color: 'var(--text-secondary, #475569)', padding: 12, borderRadius: 6 }}>
+            <div role="status" style={{ border: `1px solid ${profile.accountingProfileComplete ? '#86EFAC' : '#FCA5A5'}`, background: profile.accountingProfileComplete ? '#F0FDF4' : '#FEF2F2', color: profile.accountingProfileComplete ? 'var(--text-secondary, #475569)' : '#B91C1C', padding: 12, borderRadius: 6 }}>
               {profile.accountingProfileComplete
                 ? 'Đã khai báo hồ sơ tối thiểu. Kiểm tra lại với kế toán phụ trách trước khi ghi sổ hoặc lập nghĩa vụ thuế.'
                 : `Chưa thể ghi sổ hoặc tạo hồ sơ thuế. Cần bổ sung: ${(profile.accountingProfileMissing || []).join(', ') || 'các trường bắt buộc bên dưới'}.`}

@@ -52,6 +52,7 @@ import { OsDesktopShell } from './os/OsDesktopShell';
 import { OsAppIcon } from './os/osIcons';
 import { OsFilesApp } from './os/apps/OsFilesApp';
 import { useOsStore } from './os/osStore';
+import { AccountingProfileModalHost } from './components/AccountingProfileGateModal';
 
 export const isAdminUser = (user: { role?: string } | null | undefined): boolean => {
   if (!user || !user.role) return false;
@@ -1221,6 +1222,7 @@ const App: React.FC = () => {
         <Route path="/careers/:jobKey" element={<PublicRecruitmentPage />} />
         <Route path="/*" element={<AuthGuardRoute />} />
       </Routes>
+      <AccountingProfileModalHost />
     </Router>
   );
 };
