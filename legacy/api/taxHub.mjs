@@ -1950,7 +1950,7 @@ async function upsertBankTransactions(normalizedRows, policy) {
       .get(item.provider, item.providerTxId);
     if (existing) {
       const nextBankId = existing.bank_account_id || resolvedBankAccountId;
-      const nextShopId = existing.shop_id || shopPayMatch?.shop?.id || '';
+      const nextShopId = item.transferType === 'in' ? (existing.shop_id || shopPayMatch?.shop?.id || '') : '';
       const nextPayCode = existing.payment_code || shopPayMatch?.paymentCode || '';
       if (nextBankId !== (existing.bank_account_id || '') || nextShopId !== (existing.shop_id || '') || nextPayCode !== (existing.payment_code || '')) {
         await db.prepare('UPDATE tax_hub_bank_transactions SET bank_account_id = ?, shop_id = ?, payment_code = ?, updated_at = ? WHERE id = ?')
@@ -2009,7 +2009,9 @@ async function upsertBankTransactions(normalizedRows, policy) {
       }
     }
 
-    const resolvedShopIdForBank = String(shopPayMatch?.shop?.id || matchedBankForItem?.defaultShopId || '').trim();
+    const resolvedShopIdForBank = item.transferType === 'in'
+      ? String(shopPayMatch?.shop?.id || matchedBankForItem?.defaultShopId || '').trim()
+      : '';
     const id = randomUUID();
     const initialStatus = item.transferType === 'out'
       ? 'expense'
@@ -2314,7 +2316,7 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
     paymentCode: String(bankRow.payment_code || '').trim(),
     referenceCode: String(bankRow.reference_code || '').trim(),
     provider: String(bankRow.provider || 'bank'),
-    shopId: String(bankRow.shop_id || linkedEinvoice?.shop_id || matchedBank?.defaultShopId || '').trim(),
+    shopId: isIn ? String(bankRow.shop_id || linkedEinvoice?.shop_id || matchedBank?.defaultShopId || '').trim() : '',
     shopCode: '',
     shopName: '',
     invoiceNumber: linkedEinvoice?.invoice_number || '',
@@ -3188,7 +3190,9 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
   }
 
   const v = validation.normalized;
-  const resolvedShopId = String(mergedDraft.shopId || bankRow.shop_id || matchedBank?.defaultShopId || '').trim();
+  const resolvedShopId = v.txType === 'Thu'
+    ? String(mergedDraft.shopId || bankRow.shop_id || matchedBank?.defaultShopId || '').trim()
+    : '';
   const ts = nowIso();
   const id = randomUUID();
   const codePrefix = v.txType === 'Thu' ? 'PTNH' : 'PCNH';
@@ -7594,7 +7598,9 @@ export async function handleTaxHubRequest({
           nextTxDate = work.txDateTime;
           needsUpdate = true;
         }
-        const nextExistingShopId = String(work.matchedBank.shop_id || stmtExistingMatch?.shop?.id || '').trim();
+        const nextExistingShopId = work.transferType === 'in'
+          ? String(work.matchedBank.shop_id || stmtExistingMatch?.shop?.id || '').trim()
+          : '';
         const nextExistingPayCode = String(work.matchedBank.payment_code || stmtExistingMatch?.paymentCode || work.paymentCode || '').trim().toUpperCase();
         if (nextExistingShopId !== String(work.matchedBank.shop_id || '').trim() || nextExistingPayCode !== String(work.matchedBank.payment_code || '').trim().toUpperCase()) {
           needsUpdate = true;
@@ -7670,7 +7676,9 @@ export async function handleTaxHubRequest({
         ...(work.counterpartyAccText ? { counterAccountNumber: work.counterpartyAccText } : {}),
       };
 
-      const stmtShopId = String(stmtShopMatch?.shop?.id || selectedBank.defaultShopId || '').trim();
+      const stmtShopId = work.transferType === 'in'
+        ? String(stmtShopMatch?.shop?.id || selectedBank.defaultShopId || '').trim()
+        : '';
       await db.prepare(`INSERT INTO tax_hub_bank_transactions (
         id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
         amount, reference_code, payment_code, content, probable_app, matched_event_id,

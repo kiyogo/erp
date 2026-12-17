@@ -73,9 +73,17 @@ test('filterAndSortBankCashBatch filters by amount, invoice, legal status, count
     makeRow({ bankTxId: 'c', date: '2026-12-11', amount: 150000, voucherType: 'Chi', transferType: 'out', recipientOrPayer: 'MBBANK', content: 'Phí quản lý tài khoản', invoiceNumber: '', issuedWithoutCash: false, legalOk: true }),
   ];
 
+  assert.equal(DEFAULT_BANK_CASH_BATCH_FILTER.transferType, 'in');
+
+  const onlyIn = filterAndSortBankCashBatch(rows, DEFAULT_BANK_CASH_BATCH_FILTER, new Set());
+  assert.deepEqual(onlyIn.map((r) => r.bankTxId), ['b', 'a']);
+
+  const onlyOut = filterAndSortBankCashBatch(rows, { ...DEFAULT_BANK_CASH_BATCH_FILTER, transferType: 'out' }, new Set());
+  assert.deepEqual(onlyOut.map((r) => r.bankTxId), ['c']);
+
   const byAmount = filterAndSortBankCashBatch(
     rows,
-    { ...DEFAULT_BANK_CASH_BATCH_FILTER, minAmount: '100.000', maxAmount: '600000', sortBy: 'amount_desc' },
+    { ...DEFAULT_BANK_CASH_BATCH_FILTER, transferType: 'all', minAmount: '100.000', maxAmount: '600000', sortBy: 'amount_desc' },
     new Set(),
   );
   assert.deepEqual(byAmount.map((r) => r.bankTxId), ['b', 'c']);
@@ -96,7 +104,7 @@ test('filterAndSortBankCashBatch filters by amount, invoice, legal status, count
 
   const onlySelected = filterAndSortBankCashBatch(
     rows,
-    { ...DEFAULT_BANK_CASH_BATCH_FILTER, onlySelected: true, sortBy: 'date_asc' },
+    { ...DEFAULT_BANK_CASH_BATCH_FILTER, transferType: 'all', onlySelected: true, sortBy: 'date_asc' },
     new Set(['c', 'a']),
   );
   assert.deepEqual(onlySelected.map((r) => r.bankTxId), ['a', 'c']);

@@ -6943,9 +6943,10 @@ function validateCashTransaction(input) {
   const attachmentCount = input.attachmentCount === undefined || input.attachmentCount === '' ? 0 : Number(input.attachmentCount);
   if (!Number.isSafeInteger(attachmentCount) || attachmentCount < 0 || attachmentCount > 10000) throw new HttpError(422, 'Số lượng chứng từ gốc phải là số nguyên từ 0 đến 10.000.');
   const resolvedContactId = optionalText(input.counterpartyContactId ?? input.contactId, 'Đối tượng liên hệ', 160);
+  const txType = oneOf(input.type, 'Loại chứng từ', ['Thu', 'Chi']);
   return {
     code: '',
-    type: oneOf(input.type, 'Loại chứng từ', ['Thu', 'Chi']),
+    type: txType,
     source: oneOf(input.source || 'bank', 'Nguồn tiền', ['bank', 'petty']),
     category: requiredText(input.category, 'Nội dung thu chi', 500),
     amount,
@@ -6956,7 +6957,7 @@ function validateCashTransaction(input) {
     currency: oneOf(input.currency || 'VND', 'Loại tiền', ['VND']),
     reference: optionalText(input.reference, 'Tham chiếu', 500),
     staffEmployeeId: optionalText(input.staffEmployeeId, 'Nhân viên phụ trách', 160),
-    staffEmployeeCode: optionalText(input.staffEmployeeCode, 'Nhân viên', 64).toUpperCase(),
+    staffEmployeeCode: optionalText(input.staffEmployeeCode, 'Mã nhân viên', 64).toUpperCase(),
     payerName: optionalText(input.payerName, 'Người nộp hoặc nhận', 200),
     counterpartyAddress: optionalText(input.counterpartyAddress, 'Địa chỉ đối tượng', 500),
     attachmentCount,
@@ -6972,8 +6973,8 @@ function validateCashTransaction(input) {
     counterpartyType: oneOf(input.counterpartyType || 'other', 'Loại đối tượng', ['customer', 'supplier', 'partner', 'employee', 'other']),
     counterpartyContactId: resolvedContactId,
     companyId: optionalText(input.companyId, 'Pháp nhân', 160),
-    shopId: optionalText(input.shopId, 'Cửa hàng / nguồn thu', 160),
-    allocations: Array.isArray(input.allocations) ? input.allocations : [],
+    shopId: txType === 'Thu' ? optionalText(input.shopId, 'Nguồn thu', 160) : '',
+    allocations: txType === 'Thu' && Array.isArray(input.allocations) ? input.allocations : [],
   };
 }
 

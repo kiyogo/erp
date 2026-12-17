@@ -667,9 +667,11 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       referenceCode: bankRow.reference_code,
     }, automationCtx.shopSources, automationCtx.shopProducts || [])
     : null;
-  const shopForProduct = shopMatch?.shop || (baseDraft.shopId && automationCtx?.shopSources
-    ? automationCtx.shopSources.find((s) => s.id === baseDraft.shopId) || null
-    : null);
+  const shopForProduct = isIn
+    ? (shopMatch?.shop || (baseDraft.shopId && automationCtx?.shopSources
+      ? automationCtx.shopSources.find((s) => s.id === baseDraft.shopId) || null
+      : null))
+    : null;
   const directMatchedProd = shopMatch?.product
     ? {
         id: shopMatch.product.id,

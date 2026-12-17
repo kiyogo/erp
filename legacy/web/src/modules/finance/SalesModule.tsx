@@ -29,7 +29,7 @@ import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
 import { LedgerPostingModal, isLedgerPosted, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
-import { BankAccountSelect, ShopProductSelect, ShopSourceSelect, type FinanceInventoryRecord } from './FinanceMasterSelects';
+import { BankAccountSelect, UnifiedShopProductSelect, type FinanceInventoryRecord } from './FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentModal';
 import type { FinanceDocument as PayableDocument, FinancePaymentAccount } from '../../api/endpoints';
@@ -1029,67 +1029,54 @@ const SalesDocumentsModule: React.FC = () => {
             </Form.Item>
             <Form.Item
               name="shopId"
-              label="Nguồn thu"
-              rules={includeEInvoiceDraft ? [{ required: true, message: 'Chọn Nguồn thu để lập Hóa đơn điện tử' }] : undefined}
+              label="Sản phẩm"
+              rules={includeEInvoiceDraft ? [{ required: true, message: 'Chọn sản phẩm để lập Hóa đơn điện tử' }] : undefined}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <ShopSourceSelect
-                  allowClear
-                  placeholder="Chọn nguồn thu cho chứng từ"
-                  value={selectedShopId || undefined}
-                  onChange={(sid, shop) => {
-                    setSelectedShopId(sid || '');
-                    setSelectedShopProductId('');
-                    form.setFieldsValue({ shopId: sid || '' });
-                    if (shop) {
-                      const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
-                      if (!lines.length && Number.isFinite(nextVat)) {
-                        setVatRate(nextVat);
-                        form.setFieldsValue({ vatRate: nextVat });
-                        setPromotionPreview(null);
-                      }
-                      const curDesc = String(form.getFieldValue('description') || '').trim();
-                      if (!curDesc && shop.defaultItemName) {
-                        form.setFieldsValue({ description: shop.defaultItemName });
-                      }
+              <UnifiedShopProductSelect
+                allowClear
+                placeholder="Chọn sản phẩm"
+                shopId={selectedShopId || ''}
+                productId={selectedShopProductId || ''}
+                onChange={(pid, sid, prod, shop) => {
+                  setSelectedShopId(sid || '');
+                  setSelectedShopProductId(pid || '');
+                  form.setFieldsValue({ shopId: sid || '' });
+                  if (prod) {
+                    const prodVat = Number.isFinite(Number(prod.vatRate)) && Number(prod.vatRate) >= 0 ? Number(prod.vatRate) : vatRate;
+                    setVatRate(prodVat);
+                    form.setFieldsValue({
+                      vatRate: prodVat,
+                      description: prod.name,
+                    });
+                    if (Number(prod.unitPrice || 0) > 0 && lines.length === 0) {
+                      const price = Math.round(Number(prod.unitPrice || 0));
+                      const nextLines: DocumentLineDraft[] = [{
+                        id: crypto.randomUUID(),
+                        name: prod.name,
+                        unit: prod.unit || 'Lần',
+                        quantity: '1',
+                        unitPrice: String(price),
+                        discount: '',
+                      }];
+                      setLines(nextLines);
+                      setSubTotal(price);
+                      form.setFieldsValue({ subTotal: price });
                     }
-                  }}
-                />
-                {selectedShopId && (
-                  <ShopProductSelect
-                    shopId={selectedShopId}
-                    value={selectedShopProductId || undefined}
-                    allowClear
-                    placeholder="Chọn sản phẩm từ nguồn thu"
-                    onChange={(pid, prod) => {
-                      setSelectedShopProductId(pid || '');
-                      if (prod) {
-                        const prodVat = Number.isFinite(Number(prod.vatRate)) && Number(prod.vatRate) >= 0 ? Number(prod.vatRate) : vatRate;
-                        setVatRate(prodVat);
-                        form.setFieldsValue({
-                          vatRate: prodVat,
-                          description: prod.name,
-                        });
-                        if (Number(prod.unitPrice || 0) > 0 && lines.length === 0) {
-                          const price = Math.round(Number(prod.unitPrice || 0));
-                          const nextLines: DocumentLineDraft[] = [{
-                            id: crypto.randomUUID(),
-                            name: prod.name,
-                            unit: prod.unit || 'Lần',
-                            quantity: '1',
-                            unitPrice: String(price),
-                            discount: '',
-                          }];
-                          setLines(nextLines);
-                          setSubTotal(price);
-                          form.setFieldsValue({ subTotal: price });
-                        }
-                        setPromotionPreview(null);
-                      }
-                    }}
-                  />
-                )}
-              </div>
+                    setPromotionPreview(null);
+                  } else if (shop) {
+                    const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
+                    if (!lines.length && Number.isFinite(nextVat)) {
+                      setVatRate(nextVat);
+                      form.setFieldsValue({ vatRate: nextVat });
+                      setPromotionPreview(null);
+                    }
+                    const curDesc = String(form.getFieldValue('description') || '').trim();
+                    if (!curDesc && shop.defaultItemName) {
+                      form.setFieldsValue({ description: shop.defaultItemName });
+                    }
+                  }
+                }}
+              />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -1531,53 +1518,40 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
           </Form.Item>
           <Form.Item
             name="shopId"
-            label="Nguồn thu"
-            rules={includeEInvoiceDraft ? [{ required: true, message: 'Chọn Nguồn thu để lập Hóa đơn điện tử' }] : undefined}
+            label="Sản phẩm"
+            rules={includeEInvoiceDraft ? [{ required: true, message: 'Chọn sản phẩm để lập Hóa đơn điện tử' }] : undefined}
           >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <ShopSourceSelect
-                allowClear
-                placeholder="Chọn nguồn thu cho chứng từ"
-                value={selectedShopId || undefined}
-                onChange={(sid, shop) => {
-                  setSelectedShopId(sid || '');
-                  setSelectedShopProductId('');
-                  form.setFieldsValue({ shopId: sid || '' });
-                  if (shop) {
-                    const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
-                    if (!lines.length && Number.isFinite(nextVat)) {
-                      setVatRate(nextVat);
-                      form.setFieldsValue({ vatRate: nextVat });
-                    }
-                    if (!String(form.getFieldValue('description') || '').trim() && shop.defaultItemName) {
-                      form.setFieldsValue({ description: shop.defaultItemName });
-                    }
+            <UnifiedShopProductSelect
+              allowClear
+              placeholder="Chọn sản phẩm"
+              shopId={selectedShopId || ''}
+              productId={selectedShopProductId || ''}
+              onChange={(pid, sid, prod, shop) => {
+                setSelectedShopId(sid || '');
+                setSelectedShopProductId(pid || '');
+                form.setFieldsValue({ shopId: sid || '' });
+                if (prod) {
+                  const prodVat = Number.isFinite(Number(prod.vatRate)) && Number(prod.vatRate) >= 0 ? Number(prod.vatRate) : vatRate;
+                  setVatRate(prodVat);
+                  form.setFieldsValue({ vatRate: prodVat, description: prod.name });
+                  if (Number(prod.unitPrice || 0) > 0 && lines.length === 0) {
+                    const price = Math.round(Number(prod.unitPrice || 0));
+                    setLines([{ id: crypto.randomUUID(), name: prod.name, unit: prod.unit || 'Lần', quantity: '1', unitPrice: String(price), discount: '' }]);
+                    setSubTotal(price);
+                    form.setFieldsValue({ subTotal: price });
                   }
-                }}
-              />
-              {selectedShopId && (
-                <ShopProductSelect
-                  shopId={selectedShopId}
-                  value={selectedShopProductId || undefined}
-                  allowClear
-                  placeholder="Chọn sản phẩm từ nguồn thu"
-                  onChange={(pid, prod) => {
-                    setSelectedShopProductId(pid || '');
-                    if (prod) {
-                      const prodVat = Number.isFinite(Number(prod.vatRate)) && Number(prod.vatRate) >= 0 ? Number(prod.vatRate) : vatRate;
-                      setVatRate(prodVat);
-                      form.setFieldsValue({ vatRate: prodVat, description: prod.name });
-                      if (Number(prod.unitPrice || 0) > 0 && lines.length === 0) {
-                        const price = Math.round(Number(prod.unitPrice || 0));
-                        setLines([{ id: crypto.randomUUID(), name: prod.name, unit: prod.unit || 'Lần', quantity: '1', unitPrice: String(price), discount: '' }]);
-                        setSubTotal(price);
-                        form.setFieldsValue({ subTotal: price });
-                      }
-                    }
-                  }}
-                />
-              )}
-            </div>
+                } else if (shop) {
+                  const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
+                  if (!lines.length && Number.isFinite(nextVat)) {
+                    setVatRate(nextVat);
+                    form.setFieldsValue({ vatRate: nextVat });
+                  }
+                  if (!String(form.getFieldValue('description') || '').trim() && shop.defaultItemName) {
+                    form.setFieldsValue({ description: shop.defaultItemName });
+                  }
+                }
+              }}
+            />
           </Form.Item>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>

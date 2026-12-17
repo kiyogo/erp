@@ -31,7 +31,7 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented, Checkbox } from '../../custom-ui';
 import api from '../../api/axios';
 import { ContactSelect } from '../crm/ContactSelect';
-import { ShopSourceSelect } from './FinanceMasterSelects';
+import { UnifiedShopProductSelect } from './FinanceMasterSelects';
 import { collectionsApi, crmContactsApi, shopSourcesApi, taxHubApi, type CrmContact, type ShopSourceRecord, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate, type TaxHubEInvoiceSyncSchedule, type TaxHubEInvoiceItemSuggestion, type TaxHubPreIssueCheckResponse } from '../../api/endpoints';
 import { parseSePayExportFile, type ParsedSePayImportSummary } from './eInvoiceSepayImport';
 import { useAuth } from '../../context/AuthContext';
@@ -2650,29 +2650,28 @@ export const EInvoiceModule: React.FC = () => {
         width={760}
       >
         <Form form={syncedDraftForm} layout="vertical" onFinish={submitSyncedDraftEditor} style={{ marginTop: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8, alignItems: 'end', marginBottom: 14 }}>
-            <Form.Item name="shopId" label="Nguồn thu" rules={[{ required: true, message: 'Chọn Nguồn thu cho hóa đơn' }]} style={{ marginBottom: 0 }}>
-              <ShopSourceSelect
+          <div style={{ marginBottom: 14 }}>
+            <Form.Item name="shopId" label="Sản phẩm" rules={[{ required: true, message: 'Chọn sản phẩm cho hóa đơn' }]} style={{ marginBottom: 0 }}>
+              <UnifiedShopProductSelect
                 allowClear
-                placeholder="Chọn nguồn thu"
-                onChange={(sid) => setEditingSyncedShopId(sid || '')}
+                shopId={editingSyncedShopId || ''}
+                placeholder="Chọn sản phẩm"
+                onChange={(_pid, sid, prod, shop) => {
+                  setEditingSyncedShopId(sid || '');
+                  syncedDraftForm.setFieldsValue({
+                    shopId: sid || '',
+                    ...(prod?.name ? { itemName: prod.name } : shop?.defaultItemName ? { itemName: shop.defaultItemName } : {}),
+                    ...(prod?.code ? { itemCode: prod.code } : shop?.defaultItemCode ? { itemCode: shop.defaultItemCode } : {}),
+                    ...(prod?.unit ? { unit: prod.unit } : shop?.defaultUnit ? { unit: shop.defaultUnit } : {}),
+                    ...(prod && Number.isFinite(Number(prod.vatRate))
+                      ? { vatRate: String(prod.vatRate) }
+                      : shop?.defaultVatRate !== undefined && shop?.defaultVatRate !== null
+                        ? { vatRate: String(shop.defaultVatRate) }
+                        : {}),
+                  });
+                }}
               />
             </Form.Item>
-            <Button
-              disabled={!editingSyncedShopId}
-              onClick={() => {
-                const shop = shopSources.find((s) => s.id === editingSyncedShopId);
-                if (!shop) return;
-                syncedDraftForm.setFieldsValue({
-                  ...(shop.defaultItemName ? { itemName: shop.defaultItemName } : {}),
-                  ...(shop.defaultItemCode ? { itemCode: shop.defaultItemCode } : {}),
-                  ...(shop.defaultUnit ? { unit: shop.defaultUnit } : {}),
-                  ...(shop.defaultVatRate !== undefined && shop.defaultVatRate !== null ? { vatRate: String(shop.defaultVatRate) } : {}),
-                });
-              }}
-            >
-              Điền theo Nguồn thu
-            </Button>
           </div>
           {(() => {
             const interProv = detectIntermediaryBuyerClient(watchedSyncedBuyer);
@@ -3315,22 +3314,26 @@ export const EInvoiceModule: React.FC = () => {
           <Form form={bankIssueForm} layout="vertical">
             <Form.Item
               name="shopId"
-              label="Nguồn thu"
-              rules={[{ required: true, message: 'Bắt buộc chọn Nguồn thu đang hoạt động' }]}
+              label="Sản phẩm"
+              rules={[{ required: true, message: 'Chọn sản phẩm cho hóa đơn' }]}
               style={{ marginBottom: 14 }}
             >
-              <ShopSourceSelect
+              <UnifiedShopProductSelect
                 allowClear
-                placeholder="Chọn Nguồn thu cho giao dịch ngân hàng này"
-                onChange={(sid, shop) => {
+                shopId={bankSelectedShopId || ''}
+                placeholder="Chọn sản phẩm"
+                onChange={(_pid, sid, prod, shop) => {
                   setBankSelectedShopId(sid || '');
-                  if (shop) {
-                    bankIssueForm.setFieldsValue({
-                      ...(shop.defaultItemName ? { itemName: shop.defaultItemName } : {}),
-                      ...(shop.defaultUnit ? { unit: shop.defaultUnit } : {}),
-                      ...(shop.defaultVatRate !== undefined && shop.defaultVatRate !== null ? { vatRate: Number(shop.defaultVatRate) } : {}),
-                    });
-                  }
+                  bankIssueForm.setFieldsValue({
+                    shopId: sid || '',
+                    ...(prod?.name ? { itemName: prod.name } : shop?.defaultItemName ? { itemName: shop.defaultItemName } : {}),
+                    ...(prod?.unit ? { unit: prod.unit } : shop?.defaultUnit ? { unit: shop.defaultUnit } : {}),
+                    ...(prod && Number.isFinite(Number(prod.vatRate))
+                      ? { vatRate: Number(prod.vatRate) }
+                      : shop?.defaultVatRate !== undefined && shop?.defaultVatRate !== null
+                        ? { vatRate: Number(shop.defaultVatRate) }
+                        : {}),
+                  });
                 }}
               />
             </Form.Item>
@@ -3447,18 +3450,26 @@ export const EInvoiceModule: React.FC = () => {
           <Form.Item name="templateKey" label="Mẫu tham chiếu nội bộ">
             <Select allowClear placeholder="Chọn hồ sơ mẫu đã lưu" options={templates.map(template => ({ value: template.key, label: `${template.templateName} - ${template.templateType} - ${template.providerName}` }))} />
           </Form.Item>
-          <Form.Item name="shopId" label="Nguồn thu" rules={[{ required: true, message: 'Vui lòng chọn Nguồn thu đang hoạt động' }]}>
-            <ShopSourceSelect
+          <Form.Item name="shopId" label="Sản phẩm" rules={[{ required: true, message: 'Chọn sản phẩm cho bản nháp hóa đơn' }]}>
+            <UnifiedShopProductSelect
               allowClear
-              placeholder="Chọn nguồn thu cho bản nháp hóa đơn"
-              onChange={(_sid, shop) => {
-                if (shop && invoiceLines.length > 0 && !invoiceLines[0].name.trim()) {
+              shopId={String(form.getFieldValue('shopId') || '')}
+              placeholder="Chọn sản phẩm"
+              onChange={(_pid, sid, prod, shop) => {
+                form.setFieldsValue({ shopId: sid || '' });
+                const pickedName = prod?.name || shop?.defaultItemName || '';
+                const pickedCode = prod?.code || shop?.defaultItemCode || '';
+                const pickedUnit = prod?.unit || shop?.defaultUnit || 'Lần';
+                const pickedVat = prod && Number.isFinite(Number(prod.vatRate))
+                  ? String(prod.vatRate)
+                  : (shop?.defaultVatRate !== undefined && shop?.defaultVatRate !== null ? String(shop.defaultVatRate) : undefined);
+                if (pickedName && invoiceLines.length > 0 && !invoiceLines[0].name.trim()) {
                   setInvoiceLines((curr) => curr.map((ln, idx) => idx === 0 ? {
                     ...ln,
-                    sku: shop.defaultItemCode || ln.sku || '',
-                    name: shop.defaultItemName || ln.name || '',
-                    unit: shop.defaultUnit || ln.unit || 'Lần',
-                    vatRate: shop.defaultVatRate !== undefined && shop.defaultVatRate !== null ? String(shop.defaultVatRate) : ln.vatRate,
+                    sku: pickedCode || ln.sku || '',
+                    name: pickedName || ln.name || '',
+                    unit: pickedUnit || ln.unit || 'Lần',
+                    vatRate: pickedVat ?? ln.vatRate,
                   } : ln));
                 }
               }}

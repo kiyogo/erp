@@ -1093,4 +1093,49 @@ test('assign_shop_source auto-matches rows by product payment code pattern (incl
   const b2 = sqliteConn.prepare('SELECT shop_id FROM tax_hub_bank_transactions WHERE id = ?').get(unmatchedBankId);
   assert.equal(b1.shop_id, kmcShopId, 'Matched row must get kmcShopId');
   assert.equal(b2.shop_id, altShopId, 'Unmatched row must get its own manually selected altShopId');
+
+  // Verify Phiếu Chi & outgoing bank transactions NEVER trigger CASH_TX_MISSING_REVENUE_SOURCE and NEVER accept Nguồn thu
+  const chiCashId = randomUUID();
+  const outBankId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-OUT-CHI-1', 'FT-OUT-CHI-1', '2026-12-17', 'out', 2475000, 'THANH TOAN RAM ECC', '', ?, ?)
+  `).run(outBankId, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, shop_id, created_by, created_at, updated_at
+    ) VALUES (?, 'PCNH-NO-SHOP-1', 'Chi', 'bank', 'Chi mua hàng', 2475000, '2026-12-17', 'NCC Linh kiện', 'MBBank (6666662018)', 'Đã hoàn thành', 'THANH TOAN RAM ECC', ?, '', ?, ?, ?)
+  `).run(chiCashId, `bank-tx:${outBankId}`, adminId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const afterChiAlerts = await apiJson('/alerts?status=open', { token });
+  const cashShopAlert = (afterChiAlerts.data.alerts || []).find((a) => a.alertCode === 'CASH_TX_MISSING_REVENUE_SOURCE');
+  if (cashShopAlert) {
+    const cashPf = await apiJson(`/alerts/${encodeURIComponent(cashShopAlert.id)}/prefill`, { token });
+    assert.ok(
+      !(cashPf.data.affectedItems || []).some((it) => it.entityId === chiCashId),
+      'Phiếu Chi must NEVER appear under CASH_TX_MISSING_REVENUE_SOURCE prefill',
+    );
+  }
+  const rejectChiShop = await apiJson(`/alerts/${encodeURIComponent(bankShopAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'assign_shop_source',
+      values: { shopId: kmcShopId },
+      selectedItemIds: [`cash_transaction:${chiCashId}`],
+    },
+  });
+  assert.equal(rejectChiShop.status, 422, 'Assigning Nguồn thu to a Phiếu Chi must be rejected with 422');
+  const rejectOutBankShop = await apiJson(`/alerts/${encodeURIComponent(bankShopAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'assign_shop_source',
+      values: { shopId: kmcShopId },
+      selectedItemIds: [`bank_transaction:${outBankId}`],
+    },
+  });
+  assert.equal(rejectOutBankShop.status, 422, 'Assigning Nguồn thu to an outgoing (Chi) bank transaction must be rejected with 422');
 });

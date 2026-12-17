@@ -37,9 +37,8 @@ import {
   BankAccountSelect,
   CoaAccountSelect,
   DepartmentSelect,
-  ShopProductSelect,
   ShopSourceFormModal,
-  ShopSourceSelect,
+  UnifiedShopProductSelect,
   VN_SETTLEMENT_FEE_ITEM_TYPES,
 } from '../modules/finance/FinanceMasterSelects';
 import { DebtOffsetModal } from '../modules/finance/DebtReconciliationPanel';
@@ -314,9 +313,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 }) => {
   const navigate = useNavigate();
   const [form] = Form.useForm();
-  const [bankSyncState, setBankSyncState] = useState<{ open: boolean; transferType: 'all' | 'in' | 'out'; bankAccountId?: string }>({
+  const [bankSyncState, setBankSyncState] = useState<{ open: boolean; transferType: 'in' | 'out'; bankAccountId?: string }>({
     open: false,
-    transferType: 'all',
+    transferType: 'in',
   });
   const evidenceFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -959,22 +958,32 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       'create_purchase_order',
       'create_or_post_input_invoice',
     ].includes(kind);
+    const hasShopSelectField = fields.some((f) => f.type === 'shop_select');
     return fields.filter((field) => {
       if (isBatchSharedPerItem && PER_ITEM_UNIQUE_FIELD_NAMES.has(field.name)) {
+        return false;
+      }
+      // Single unified Sản phẩm dropdown covers both shopId and productId
+      if (hasShopSelectField && field.type === 'product_select') {
         return false;
       }
       if (kind === 'fix_sales_doc_buyer' && field.name === 'partnerName') {
         const mode = watchedFormValues.actionMode ?? metaValues.actionMode;
         if (mode === 'cancel_duplicate') return false;
       }
-      if (kind === 'create_cash_voucher' && field.name === 'bankAccountId') {
-        const pm = watchedFormValues.paymentMethod ?? metaValues.paymentMethod;
-        if (pm === 'Tiền mặt' || pm === 'Đối soát nguồn thu / Phí dịch vụ' || pm === 'Ví trung gian / Phí sàn' || pm === 'Bù trừ công nợ') return false;
+      if (kind === 'create_cash_voucher') {
+        const vType = watchedFormValues.type ?? metaValues.type;
+        if (vType === 'Chi' && (field.name === 'shopId' || field.name === 'productId')) return false;
+        if (field.name === 'bankAccountId') {
+          const pm = watchedFormValues.paymentMethod ?? metaValues.paymentMethod;
+          if (pm === 'Tiền mặt' || pm === 'Đối soát nguồn thu / Phí dịch vụ' || pm === 'Ví trung gian / Phí sàn' || pm === 'Bù trừ công nợ') return false;
+        }
       }
       if (kind === 'fix_cash_missing_statement') {
         const mode = String(watchedFormValues.actionMode ?? metaValues.actionMode ?? 'verify_source_and_product');
+        const vType = String(watchedFormValues.voucherType ?? metaValues.voucherType ?? 'Thu');
         if (field.name === 'bankTxId' && mode !== 'link_bank_tx') return false;
-        if ((field.name === 'shopId' || field.name === 'productId') && mode !== 'verify_source_and_product') return false;
+        if ((field.name === 'shopId' || field.name === 'productId') && (mode !== 'verify_source_and_product' || vType === 'Chi')) return false;
         if (field.name === 'debtOffsetId' && mode !== 'mark_debt_offset') return false;
       }
       return true;
@@ -1003,11 +1012,25 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       );
     }
     if (field.type === 'select') {
+      const isChiMissingStmt = prefill?.dialogKind === 'fix_cash_missing_statement'
+        && field.name === 'actionMode'
+        && String(watchedFormValues.voucherType ?? metaValues.voucherType ?? '') === 'Chi';
+      const selectOpts = isChiMissingStmt
+        ? (field.options || []).filter((o) => o.value !== 'verify_source_and_product')
+        : (field.options || []);
       return (
         <Select
           disabled={field.disabled}
           placeholder={field.placeholder}
-          options={field.options || []}
+          options={selectOpts}
+          onChange={(val: string) => {
+            if (prefill?.dialogKind === 'create_cash_voucher' && field.name === 'type' && val === 'Chi') {
+              form.setFieldsValue({ type: 'Chi', shopId: '', productId: '' });
+              setWatchedFormValues((prev) => ({ ...prev, type: 'Chi', shopId: '', productId: '' }));
+            } else {
+              setWatchedFormValues((prev) => ({ ...prev, [field.name]: val }));
+            }
+          }}
         />
       );
     }
@@ -1026,31 +1049,21 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         />
       );
     }
-    if (field.type === 'shop_select') {
-      return (
-        <ShopSourceSelect
-          disabled={field.disabled}
-          placeholder={field.placeholder || 'Chọn nguồn thu'}
-          onChange={(sid) => {
-            form.setFieldsValue({ [field.name]: sid || '', productId: '' });
-            setWatchedFormValues((prev) => ({ ...prev, [field.name]: sid || '', productId: '' }));
-          }}
-        />
-      );
-    }
-    if (field.type === 'product_select') {
+    if (field.type === 'shop_select' || field.type === 'product_select') {
       const currentShopId = String(watchedFormValues.shopId || metaValues.shopId || '');
+      const currentProdId = String(watchedFormValues.productId || metaValues.productId || '');
       const isNonBankSettlement = prefill?.dialogKind === 'fix_cash_missing_statement';
       return (
-        <ShopProductSelect
+        <UnifiedShopProductSelect
           shopId={currentShopId}
+          productId={currentProdId}
           disabled={field.disabled}
           allowedItemTypes={isNonBankSettlement ? VN_SETTLEMENT_FEE_ITEM_TYPES : undefined}
           defaultItemType={isNonBankSettlement ? 'transaction_fee' : undefined}
-          placeholder={field.placeholder || 'Chọn sản phẩm thuộc nguồn thu'}
-          onChange={(pid) => {
-            form.setFieldsValue({ [field.name]: pid || '' });
-            setWatchedFormValues((prev) => ({ ...prev, [field.name]: pid || '' }));
+          placeholder="Chọn sản phẩm"
+          onChange={(pid, sid) => {
+            form.setFieldsValue({ shopId: sid || '', productId: pid || '' });
+            setWatchedFormValues((prev) => ({ ...prev, shopId: sid || '', productId: pid || '' }));
           }}
         />
       );
@@ -1289,17 +1302,20 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         >
           {visibleFields.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              {visibleFields.map((field) => (
-                <Form.Item
-                  key={field.name}
-                  name={field.name}
-                  label={field.label}
-                  rules={field.required ? [{ required: true, message: `Vui lòng nhập ${field.label.toLowerCase()}` }] : undefined}
-                  style={field.span === 2 ? { gridColumn: '1 / -1', marginBottom: 0 } : { marginBottom: 0 }}
-                >
-                  {renderFieldControl(field)}
-                </Form.Item>
-              ))}
+              {visibleFields.map((field) => {
+                const effectiveLabel = field.type === 'shop_select' ? 'Sản phẩm' : field.label;
+                return (
+                  <Form.Item
+                    key={field.name}
+                    name={field.name}
+                    label={effectiveLabel}
+                    rules={field.required ? [{ required: true, message: `Vui lòng chọn ${effectiveLabel.toLowerCase()}` }] : undefined}
+                    style={field.span === 2 ? { gridColumn: '1 / -1', marginBottom: 0 } : { marginBottom: 0 }}
+                  >
+                    {renderFieldControl(field)}
+                  </Form.Item>
+                );
+              })}
             </div>
           )}
         </Form>
@@ -1314,7 +1330,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const listPrimaryLabel = isNavOnly
     ? (prefill?.submitLabel || 'Mở danh sách')
     : isInlineShopAssignMode
-      ? (selectedCount > 0 ? `Lưu Nguồn thu (${selectedCount} mục)` : 'Lưu Nguồn thu')
+      ? (selectedCount > 0 ? `Lưu (${selectedCount})` : 'Lưu')
       : selectedCount > 1
         ? `Sửa từng mục (${selectedCount})`
         : (prefill?.submitLabel || 'Sửa');
@@ -1440,28 +1456,32 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       ),
     }] : []),
     ...(showInlineShopColumn ? [{
-      title: 'Nguồn thu',
+      title: 'Sản phẩm',
       key: 'inlineShopSource',
-      width: 245,
+      width: 265,
       render: (_: any, row: AlertPrefillAffectedItem) => {
+        if (row.values?.type === 'Chi' || row.values?.voucherType === 'Chi') {
+          return <span style={{ color: '#94A3B8' }}>-</span>;
+        }
         const curAssign = rowShopAssignments[row.id] || {
           shopId: String(row.values?.shopId || ''),
           productId: String(row.values?.productId || ''),
         };
-        const autoCode = String(row.values?.autoMatchedCode || '').trim();
         return (
           <div
-            style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 215 }}
+            style={{ minWidth: 230 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <ShopSourceSelect
-              value={curAssign.shopId || undefined}
-              placeholder="Chọn nguồn thu"
-              onChange={(nextShopId) => {
+            <UnifiedShopProductSelect
+              shopId={curAssign.shopId || ''}
+              productId={curAssign.productId || ''}
+              placeholder="Chọn sản phẩm"
+              onChange={(nextProdId, nextShopId) => {
                 const cleanShop = String(nextShopId || '').trim();
+                const cleanProd = String(nextProdId || '').trim();
                 setRowShopAssignments((prev) => ({
                   ...prev,
-                  [row.id]: { shopId: cleanShop, productId: '' },
+                  [row.id]: { shopId: cleanShop, productId: cleanProd },
                 }));
                 if (cleanShop) {
                   setCheckedItemIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
@@ -1470,19 +1490,6 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 }
               }}
             />
-            {curAssign.shopId && isInlineShopAssignMode && (
-              <ShopProductSelect
-                shopId={curAssign.shopId}
-                value={curAssign.productId || undefined}
-                placeholder={autoCode ? `Tự khớp mã ${autoCode}` : 'Chọn sản phẩm (tùy chọn)'}
-                onChange={(nextProdId) => {
-                  setRowShopAssignments((prev) => ({
-                    ...prev,
-                    [row.id]: { shopId: curAssign.shopId, productId: String(nextProdId || '').trim() },
-                  }));
-                }}
-              />
-            )}
           </div>
         );
       },

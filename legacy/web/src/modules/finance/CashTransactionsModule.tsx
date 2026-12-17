@@ -58,7 +58,7 @@ import {
 } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
-import { BankAccountSelect, DepartmentSelect, ShopProductSelect, ShopSourceSelect } from './FinanceMasterSelects';
+import { BankAccountSelect, DepartmentSelect, ShopSourceSelect, UnifiedShopProductSelect } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
 import { printCashVoucher } from './cashVoucherPrint';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -191,9 +191,9 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [tx360, setTx360] = useState<{ glEntries: any[]; linkedDocs: any[]; loading: boolean }>({ glEntries: [], linkedDocs: [], loading: false });
   const [autoSyncState, setAutoSyncState] = useState<{
     open: boolean;
-    transferType: 'all' | 'in' | 'out';
+    transferType: 'in' | 'out';
     bankAccountId?: string;
-  }>({ open: false, transferType: 'all' });
+  }>({ open: false, transferType: 'in' });
 
   useEffect(() => {
     if (!drawerOpen || !selectedTransaction) return;
@@ -473,7 +473,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       message.error('Tổng tiền các dòng hạch toán phải bằng số tiền phiếu.');
       return;
     }
-    const cleanAllocations = splitShopMode
+    const isIncomeVoucher = values.type === 'Thu';
+    const cleanAllocations = isIncomeVoucher && splitShopMode
       ? shopAllocations.map(({ shopId, shopName, amount, note }) => ({
           shopId: String(shopId || '').trim(),
           shopName: String(shopName || '').trim(),
@@ -481,7 +482,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           note: String(note || '').trim(),
         })).filter((line) => line.shopId || line.amount > 0)
       : [];
-    if (splitShopMode && cleanAllocations.length > 0) {
+    if (isIncomeVoucher && splitShopMode && cleanAllocations.length > 0) {
       if (cleanAllocations.some((line) => !line.shopId || line.amount <= 0)) {
         message.error('Mỗi dòng tách shop cần chọn shop và nhập số tiền nguyên dương.');
         return;
@@ -536,8 +537,8 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       status: editingTransaction?.status || values.status || 'Chờ duyệt',
       note: values.note || '',
       department: values.department || '',
-      shopId: values.shopId || '',
-      allocations: cleanAllocations,
+      shopId: isIncomeVoucher ? (values.shopId || '') : '',
+      allocations: isIncomeVoucher ? cleanAllocations : [],
       journalLines: journalLines.map(({ rowId: _rowId, ...line }) => line),
       attachments: [...savedAttachments, ...uploadedAttachments],
     };
@@ -883,7 +884,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const openAutoSyncDialog = (preset?: { transferType?: 'all' | 'in' | 'out'; bankAccountId?: string }) => {
     setAutoSyncState({
       open: true,
-      transferType: preset?.transferType || 'all',
+      transferType: preset?.transferType === 'out' ? 'out' : 'in',
       bankAccountId: preset?.bankAccountId,
     });
   };
@@ -894,7 +895,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       const tType = sp.get('transferType');
       const bankId = sp.get('bankAccountId') || undefined;
       openAutoSyncDialog({
-        transferType: tType === 'in' || tType === 'out' ? tType : 'all',
+        transferType: tType === 'out' ? 'out' : 'in',
         bankAccountId: bankId,
       });
       sp.delete('openBankSync');
@@ -1115,7 +1116,23 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         <Form form={form} layout="vertical" onFinish={handleSave} style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 14 }}>
             <Form.Item name="type" style={{ marginBottom: 0 }} rules={[{ required: true }]}>
-              <Select disabled={Boolean(editingTransaction) || isTypePinned} style={{ width: 180 }} onChange={() => { setPartyRefValue('other'); form.setFieldsValue({ partyRef: 'other', recipientOrPayer: '' }); }} options={[{ label: 'Phiếu thu tiền', value: 'Thu' }, { label: 'Phiếu chi tiền', value: 'Chi' }]} />
+              <Select
+                disabled={Boolean(editingTransaction) || isTypePinned}
+                style={{ width: 180 }}
+                onChange={(nextType: 'Thu' | 'Chi') => {
+                  setPartyRefValue('other');
+                  if (nextType === 'Chi') {
+                    setSelectedManualShopId('');
+                    setSelectedManualProductId('');
+                    setSplitShopMode(false);
+                    setShopAllocations([]);
+                    form.setFieldsValue({ partyRef: 'other', recipientOrPayer: '', shopId: '' });
+                  } else {
+                    form.setFieldsValue({ partyRef: 'other', recipientOrPayer: '' });
+                  }
+                }}
+                options={[{ label: 'Phiếu thu tiền', value: 'Thu' }, { label: 'Phiếu chi tiền', value: 'Chi' }]}
+              />
             </Form.Item>
             <Form.Item label={null} required style={{ margin: 0, flex: 1, maxWidth: 520 }}>
               <div style={{ display: 'flex', gap: 4 }}>
@@ -1144,7 +1161,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               />
             </div>
           )}
-          <div style={{ marginBottom: 14, display: 'grid', gridTemplateColumns: 'minmax(230px, 1fr) minmax(300px, 2.5fr) minmax(170px, 1fr) minmax(170px, 1fr)', gridTemplateAreas: '"party name date total" "payer address voucherDate total" "staff reason documents code" "reference source account status" "department sourceDocument sourceDocument shop"', columnGap: 14, rowGap: 3, alignItems: 'start' }}>
+          <div style={{ marginBottom: 14, display: 'grid', gridTemplateColumns: 'minmax(230px, 1fr) minmax(300px, 2.5fr) minmax(170px, 1fr) minmax(170px, 1fr)', gridTemplateAreas: activeVoucherType === 'Chi' ? '"party name date total" "payer address voucherDate total" "staff reason documents code" "reference source account status" "department sourceDocument sourceDocument sourceDocument"' : '"party name date total" "payer address voucherDate total" "staff reason documents code" "reference source account status" "department sourceDocument sourceDocument shop"', columnGap: 14, rowGap: 3, alignItems: 'start' }}>
             <Form.Item label={activeVoucherType === 'Chi' ? 'Mã nhà cung cấp' : 'Mã khách hàng'} style={{ marginBottom: 6, gridArea: 'party' }}>
               <div style={{ display: 'flex', gap: 4 }}><Form.Item name="partyRef" style={{ flex: 1, minWidth: 0, marginBottom: 0 }} rules={[{ required: true, message: 'Hãy chọn đối tượng.' }]}><Select showSearch onChange={(value: string) => {
                 setPartyRefValue(value);
@@ -1204,31 +1221,23 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <Form.Item label="Tham chiếu" style={{ marginBottom: 6, gridArea: 'reference' }}><div style={{ display: 'flex', gap: 4 }}><Form.Item name="reference" style={{ flex: 1, minWidth: 0, marginBottom: 0 }}><Input maxLength={500} placeholder="Mã tham chiếu" /></Form.Item><Button className="ant-btn-square-icon" aria-label="Chọn chứng từ tham chiếu" title="Chọn chứng từ tham chiếu" icon={<SearchOutlined />} onClick={() => { setReferenceSearch(''); setReferenceOpen(true); }} /></div></Form.Item>
             <Form.Item name="sourceDocument" label="Chứng từ gốc" style={{ marginBottom: 6, gridArea: 'sourceDocument' }}><Input maxLength={500} /></Form.Item>
             <Form.Item name="department" label="Phòng ban" style={{ marginBottom: 6, gridArea: 'department' }}><DepartmentSelect placeholder="Chọn hoặc thêm phòng ban" /></Form.Item>
-            <Form.Item name="shopId" label="Nguồn thu" style={{ marginBottom: 6, gridArea: 'shop' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <ShopSourceSelect
-                  value={selectedManualShopId || form.getFieldValue('shopId') || undefined}
-                  onChange={(val) => {
-                    setSelectedManualShopId(val || '');
-                    setSelectedManualProductId('');
-                    form.setFieldsValue({ shopId: val || '' });
+            {activeVoucherType === 'Thu' && (
+              <Form.Item name="shopId" label="Sản phẩm" style={{ marginBottom: 6, gridArea: 'shop' }}>
+                <UnifiedShopProductSelect
+                  shopId={selectedManualShopId || form.getFieldValue('shopId') || ''}
+                  productId={selectedManualProductId || ''}
+                  placeholder="Chọn sản phẩm"
+                  onChange={(pid, sid, prod) => {
+                    setSelectedManualShopId(sid || '');
+                    setSelectedManualProductId(pid || '');
+                    form.setFieldsValue({ shopId: sid || '' });
+                    if (prod && !String(form.getFieldValue('note') || '').trim()) {
+                      form.setFieldsValue({ note: prod.name });
+                    }
                   }}
                 />
-                {activeVoucherType === 'Thu' && selectedManualShopId && (
-                  <ShopProductSelect
-                    shopId={selectedManualShopId}
-                    value={selectedManualProductId || undefined}
-                    placeholder="Chọn sản phẩm (tùy chọn)"
-                    onChange={(pid, prod) => {
-                      setSelectedManualProductId(pid || '');
-                      if (prod && !String(form.getFieldValue('note') || '').trim()) {
-                        form.setFieldsValue({ note: prod.name });
-                      }
-                    }}
-                  />
-                )}
-              </div>
-            </Form.Item>
+              </Form.Item>
+            )}
             <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]} style={{ marginBottom: 6, gridArea: 'status' }}><Select disabled={Boolean(editingTransaction)} options={[{ label: 'Đã hoàn thành', value: 'Đã hoàn thành' }, { label: 'Chờ duyệt', value: 'Chờ duyệt' }]} /></Form.Item>
             <Form.Item label={activeVoucherType === 'Chi' ? 'Số phiếu chi' : 'Số phiếu thu'} style={{ marginBottom: 6, gridArea: 'code' }}><Input value={editingTransaction?.code || 'Tự cấp khi lưu'} disabled /></Form.Item>
             <Form.Item name="note" label={activeVoucherType === 'Chi' ? 'Lý do chi' : 'Lý do nộp'} style={{ marginBottom: 6, gridArea: 'reason' }}><Input.TextArea rows={1} placeholder="Ghi chú" /></Form.Item>
@@ -1237,19 +1246,21 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
           <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Button
-                  htmlType="button"
-                  onClick={() => {
-                    const next = !splitShopMode;
-                    setSplitShopMode(next);
-                    if (next && shopAllocations.length === 0) {
-                      const amt = Number(form.getFieldValue('amount') || 0);
-                      setShopAllocations([{ rowId: crypto.randomUUID(), shopId: form.getFieldValue('shopId') || '', amount: amt, note: '' }]);
-                    }
-                  }}
-                >
-                  {splitShopMode ? 'Gộp về một nguồn thu' : 'Chia nhiều nguồn thu'}
-                </Button>
+                {activeVoucherType === 'Thu' && (
+                  <Button
+                    htmlType="button"
+                    onClick={() => {
+                      const next = !splitShopMode;
+                      setSplitShopMode(next);
+                      if (next && shopAllocations.length === 0) {
+                        const amt = Number(form.getFieldValue('amount') || 0);
+                        setShopAllocations([{ rowId: crypto.randomUUID(), shopId: form.getFieldValue('shopId') || '', amount: amt, note: '' }]);
+                      }
+                    }}
+                  >
+                    {splitShopMode ? 'Gộp về một nguồn thu' : 'Chia nhiều nguồn thu'}
+                  </Button>
+                )}
                 <Button
                   htmlType="button"
                   onClick={async () => {
@@ -1277,7 +1288,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                   Kiểm tra sai sót
                 </Button>
               </div>
-              {splitShopMode && (
+              {activeVoucherType === 'Thu' && splitShopMode && (
                 <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
                   Còn lại chưa phân bổ: {(Math.round(Number(form.getFieldValue('amount') || 0)) - shopAllocations.reduce((s, r) => s + Math.round(Number(r.amount) || 0), 0)).toLocaleString('vi-VN')} đ
                 </span>
@@ -1292,7 +1303,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                 description={w.message}
               />
             ))}
-            {splitShopMode && (
+            {activeVoucherType === 'Thu' && splitShopMode && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {shopAllocations.map((line, idx) => (
                   <div key={line.rowId} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1604,7 +1615,7 @@ export interface BankCashSyncModalProps {
 export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
   open,
   onClose,
-  transferType = 'all',
+  transferType = 'in',
   bankAccountId,
   onPosted,
   onOpenSettings,
@@ -1630,7 +1641,6 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
   const [batchFilteredSummary, setBatchFilteredSummary] = useState<{ totalInVnd: number; totalOutVnd: number }>({ totalInVnd: 0, totalOutVnd: 0 });
   const [autoSyncAccountingCtx, setAutoSyncAccountingCtx] = useState<TaxHubUnpostedBankPreviewResponse['accountingContext'] | null>(null);
   const [autoSyncBankInfo, setAutoSyncBankInfo] = useState<TaxHubUnpostedBankPreviewResponse['bankAccount'] | null>(null);
-  const [autoSyncAutomationSummary, setAutoSyncAutomationSummary] = useState<TaxHubUnpostedBankPreviewResponse['automationSummary'] | null>(null);
   const [reconcilingWebInModal, setReconcilingWebInModal] = useState(false);
   const batchTableSectionRef = useRef<HTMLDivElement>(null);
   const [selectedBatchKeys, setSelectedBatchKeys] = useState<string[]>([]);
@@ -1741,7 +1751,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
   };
 
   const resetAllBatchFilters = () => {
-    setBatchFilters(DEFAULT_BANK_CASH_BATCH_FILTER);
+    setBatchFilters((prev) => ({ ...DEFAULT_BANK_CASH_BATCH_FILTER, transferType: prev.transferType === 'out' ? 'out' : 'in' }));
     setBatchPage(1);
   };
 
@@ -1835,7 +1845,6 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
 
       setAutoSyncBankInfo(res.bankAccount || null);
       setAutoSyncAccountingCtx(res.accountingContext || null);
-      setAutoSyncAutomationSummary(res.automationSummary || null);
       setAutoSyncPreview(mergedRows);
       setBatchTotalFiltered(Number(res.pagination?.total ?? res.totalUnposted ?? mergedRows.length));
       setBatchTotalUnfiltered(Number(res.totalUnfiltered ?? res.totalUnposted ?? mergedRows.length));
@@ -1870,9 +1879,10 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
     wasOpenRef.current = true;
     if (!justOpened) return;
 
+    const normalizedTransfer: 'in' | 'out' = transferType === 'out' ? 'out' : 'in';
     const initialFilters: BankCashBatchFilterState = {
       ...DEFAULT_BANK_CASH_BATCH_FILTER,
-      ...(transferType ? { transferType } : {}),
+      transferType: normalizedTransfer,
     };
     skipFilterEffectRef.current = true;
     setBatchFilters(initialFilters);
@@ -1985,7 +1995,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
     const transformRow = (row: TaxHubUnpostedBankCashItem) => {
       const next = { ...row };
       if (bulkCategory.trim()) next.category = bulkCategory.trim();
-      if (bulkShopId) {
+      if (bulkShopId && next.voucherType === 'Thu') {
         next.shopId = bulkShopId;
         next.shopCode = bulkShopMeta?.code || next.shopCode || '';
         next.shopName = bulkShopMeta?.name || next.shopName || '';
@@ -2551,52 +2561,30 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                 />
               ),
             },
-            {
-              title: 'Nguồn thu',
+            ...(batchFilters.transferType === 'in' ? [{
+              title: 'Sản phẩm',
               key: 'shopId',
-              width: 240,
+              width: 260,
               render: (_: any, row: TaxHubUnpostedBankCashItem) => (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <ShopSourceSelect
-                    value={row.shopId || undefined}
+                row.voucherType === 'Thu' ? (
+                  <UnifiedShopProductSelect
+                    shopId={row.shopId || ''}
+                    productId={row.matchedProductId || ''}
                     allowClear
-                    placeholder="Chọn nguồn thu"
-                    onChange={(sid, shop) => updateBatchPreviewRow(row.bankTxId, {
+                    placeholder="Chọn sản phẩm"
+                    onChange={(pid, sid, prod, shop) => updateBatchPreviewRow(row.bankTxId, {
                       shopId: sid || '',
                       shopCode: shop?.code || '',
                       shopName: shop?.name || '',
-                      ...(sid !== row.shopId ? { matchedProductId: '', matchedProductCode: '', matchedProductName: '' } : {}),
+                      matchedProductId: pid || '',
+                      matchedProductCode: prod?.code || '',
+                      matchedProductName: prod?.name || '',
                     })}
                     style={{ width: '100%' }}
                   />
-                  {row.voucherType === 'Thu' && row.shopId && (
-                    <ShopProductSelect
-                      shopId={row.shopId}
-                      value={row.matchedProductId || undefined}
-                      allowClear
-                      placeholder="Chọn sản phẩm"
-                      onChange={(pid, prod) => updateBatchPreviewRow(row.bankTxId, {
-                        matchedProductId: pid || '',
-                        matchedProductCode: prod?.code || '',
-                        matchedProductName: prod?.name || '',
-                      })}
-                      style={{ width: '100%' }}
-                    />
-                  )}
-                  {row.voucherType === 'Thu' && !row.invoiceNumber && (
-                    row.shopId ? (
-                      <span style={{ fontSize: 11.5, color: '#0F766E' }}>
-                        {row.matchedProductName
-                          ? `SP: ${row.matchedProductName} - tạo đơn bán và tạo nháp HĐĐT khi ghi thu`
-                          : 'Có Nguồn thu - tạo đơn bán và tạo nháp HĐĐT khi ghi thu'}
-                      </span>
-                    ) : (
-                      <Tag color="warning">Chưa chọn Nguồn thu - chưa lập nháp HĐĐT</Tag>
-                    )
-                  )}
-                </div>
+                ) : null
               ),
-            },
+            }] : []),
             {
               title: 'Nghiệp vụ',
               key: 'businessLaw',
@@ -2643,15 +2631,26 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                   <Select
                     aria-label="Lọc loại thu chi ngân hàng"
                     style={{ width: 200 }}
-                    value={batchFilters.transferType}
+                    value={batchFilters.transferType === 'out' ? 'out' : 'in'}
                     onChange={(v: any) => {
-                      const nextType = (v === 'in' || v === 'out') ? v : 'all';
-                      updateBatchFilter('transferType', nextType);
+                      const nextType: 'in' | 'out' = v === 'out' ? 'out' : 'in';
+                      setBatchFilters((prev) => ({
+                        ...prev,
+                        transferType: nextType,
+                        shopFilter: nextType === 'out' ? '' : prev.shopFilter,
+                      }));
+                      if (nextType === 'out') {
+                        setBulkShopId('');
+                        setBulkShopMeta(null);
+                        setBulkProductId('');
+                        setBulkProductMeta(null);
+                      }
+                      setSelectedBatchKeys([]);
+                      setBatchPage(1);
                     }}
                     options={[
-                      { value: 'all', label: 'Thu và Chi ngân hàng' },
-                      { value: 'in', label: 'Chỉ giao dịch Thu tiền' },
-                      { value: 'out', label: 'Chỉ giao dịch Chi tiền' },
+                      { value: 'in', label: 'Giao dịch Thu tiền' },
+                      { value: 'out', label: 'Giao dịch Chi tiền' },
                     ]}
                   />
                   <Button
@@ -2703,17 +2702,6 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                   </Button>
                 </div>
               </div>
-
-              {autoSyncAutomationSummary && ((autoSyncAutomationSummary.matchedWebCount || 0) > 0 || (autoSyncAutomationSummary.matchedShopPaymentCodeCount || 0) > 0 || (autoSyncAutomationSummary.matchedRuleCount || 0) > 0 || autoSyncAutomationSummary.activeIntegrationsCount > 0) && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
-                  <span>
-                    {`Tự động nhận diện nội dung: ${autoSyncAutomationSummary.matchedShopPaymentCodeCount || 0} dòng khớp Mã TT Sản phẩm, ${autoSyncAutomationSummary.matchedWebCount} dòng khớp Web tích hợp, ${autoSyncAutomationSummary.matchedRuleCount} dòng khớp Quy tắc tự động (${autoSyncAutomationSummary.activeRulesCount} quy tắc đang bật).`}
-                  </span>
-                  <Button onClick={() => openSettingsTarget('rules')}>
-                    Tùy chỉnh quy tắc diễn giải
-                  </Button>
-                </div>
-              )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
@@ -2939,44 +2927,33 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                     ]}
                   />
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nguồn thu</span>
-                  <ShopSourceSelect
-                    value={batchFilters.shopFilter || undefined}
-                    allowClear
-                    placeholder="Tất cả nguồn thu"
-                    onChange={(sid) => updateBatchFilter('shopFilter', String(sid || ''))}
-                  />
-                </div>
+                {batchFilters.transferType === 'in' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Nguồn thu</span>
+                    <ShopSourceSelect
+                      value={batchFilters.shopFilter || undefined}
+                      allowClear
+                      placeholder="Tất cả nguồn thu"
+                      onChange={(sid) => updateBatchFilter('shopFilter', String(sid || ''))}
+                    />
+                  </div>
+                )}
               </div>
               )}
 
               {showBulkAssign && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <div style={{ width: 215 }}>
-                    <ShopSourceSelect
-                      value={bulkShopId || undefined}
-                      allowClear
-                      placeholder="Gán nhanh nguồn thu"
-                      onChange={(sid, shop) => {
-                        setBulkShopId(sid || '');
-                        setBulkShopMeta(shop ? { code: shop.code, name: shop.name } : null);
-                        if (sid !== bulkShopId) {
-                          setBulkProductId('');
-                          setBulkProductMeta(null);
-                        }
-                      }}
-                    />
-                  </div>
-                  {bulkShopId && (
-                    <div style={{ width: 215 }}>
-                      <ShopProductSelect
-                        shopId={bulkShopId}
-                        value={bulkProductId || undefined}
+                  {batchFilters.transferType === 'in' && (
+                    <div style={{ width: 250 }}>
+                      <UnifiedShopProductSelect
+                        shopId={bulkShopId || ''}
+                        productId={bulkProductId || ''}
                         allowClear
                         placeholder="Gán nhanh sản phẩm"
-                        onChange={(pid, prod) => {
+                        onChange={(pid, sid, prod, shop) => {
+                          setBulkShopId(sid || '');
+                          setBulkShopMeta(shop ? { code: shop.code, name: shop.name } : null);
                           setBulkProductId(pid || '');
                           setBulkProductMeta(prod ? { code: prod.code, name: prod.name } : null);
                         }}
@@ -3100,13 +3077,14 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                     const useSelected = selectedBatchKeys.length > 0;
                     const displayIn = useSelected ? selectedInSum : batchFilteredSummary.totalInVnd;
                     const displayOut = useSelected ? selectedOutSum : batchFilteredSummary.totalOutVnd;
-                    const displayNet = displayIn - displayOut;
                     return (
                       <>
                         <span style={{ color: 'var(--text-muted, #64748B)' }}>{useSelected ? 'Đã chọn:' : 'Đang lọc:'}</span>
-                        <span style={{ color: '#16A34A' }}>{`Thu: +${(Number(displayIn) || 0).toLocaleString('vi-VN')} ₫`}</span>
-                        <span style={{ color: '#DC2626' }}>{`Chi: -${(Number(displayOut) || 0).toLocaleString('vi-VN')} ₫`}</span>
-                        <span style={{ color: 'var(--text-primary, #0F172A)' }}>{`Ròng: ${displayNet >= 0 ? '+' : ''}${(Number(displayNet) || 0).toLocaleString('vi-VN')} ₫`}</span>
+                        {batchFilters.transferType === 'in' ? (
+                          <span style={{ color: '#16A34A' }}>{`Thu: +${(Number(displayIn) || 0).toLocaleString('vi-VN')} ₫`}</span>
+                        ) : (
+                          <span style={{ color: '#DC2626' }}>{`Chi: -${(Number(displayOut) || 0).toLocaleString('vi-VN')} ₫`}</span>
+                        )}
                       </>
                     );
                   })()}

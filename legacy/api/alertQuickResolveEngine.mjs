@@ -413,7 +413,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           party: normalizeText(d.partner_name || ''),
           summary: normalizeText(d.description || d.subtype || 'Chứng từ bán hàng'),
           issueText: '',
-          fixPreview: m.autoMatchedCode ? `Tự nhận mã ${m.autoMatchedCode}${m.autoMatchedProductName ? ` - ${m.autoMatchedProductName}` : ''}` : '',
+          fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
           amount: amt,
           status: normalizeText(d.status || ''),
           evidenceSummary: d.subtype || 'Bán hàng',
@@ -454,7 +454,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           party: buyerName,
           summary: `${itemName}${e.app_code ? ` (${e.app_code})` : ''}`,
           issueText: '',
-          fixPreview: m.autoMatchedCode ? `Tự nhận mã ${m.autoMatchedCode}${m.autoMatchedProductName ? ` - ${m.autoMatchedProductName}` : ''}` : '',
+          fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
           amount: amt,
           status: e.status === 'draft' ? 'Bản nháp' : 'Đã xuất',
           evidenceSummary: e.bank_tx_id ? 'Có sao kê' : '',
@@ -489,7 +489,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           party: normalizeText(b.counterparty_name || ''),
           summary: normalizeText(b.content || 'Tiền vào ngân hàng'),
           issueText: '',
-          fixPreview: m.autoMatchedCode ? `Tự nhận mã ${m.autoMatchedCode}${m.autoMatchedProductName ? ` - ${m.autoMatchedProductName}` : ''}` : '',
+          fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
           amount: amt,
           status: '',
           evidenceSummary: 'Sao kê NH',
@@ -507,7 +507,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []);
+      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []);
       totalAffectedCount = rows.length;
       for (const c of rows.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
@@ -519,9 +519,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           docLines: [cashCode],
           date: String(c.transaction_date || '').slice(0, 10),
           party: normalizeText(c.counterparty || ''),
-          summary: normalizeText(c.note || c.category || 'Phiếu thu chi'),
+          summary: normalizeText(c.note || c.category || 'Phiếu thu'),
           issueText: '',
-          fixPreview: m.autoMatchedCode ? `Tự nhận mã ${m.autoMatchedCode}${m.autoMatchedProductName ? ` - ${m.autoMatchedProductName}` : ''}` : '',
+          fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
           amount: amt,
           status: '',
           evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê' : '',
@@ -534,7 +534,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { label: 'Ngày', value: formatDateVn(c.transaction_date) },
             { label: 'Số tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
             { label: 'Khách hàng / Đối tác', value: c.counterparty || '-' },
-            { label: 'Mục thu chi', value: c.category || '-' },
+            { label: 'Mục thu', value: c.category || '-' },
             { label: 'Nội dung', value: c.note || '-' },
           ],
           values: { shopId: m.shopId, productId: m.productId, autoMatchedCode: m.autoMatchedCode, targetKind: 'cash' },
@@ -555,14 +555,14 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       alert: baseAlert,
       dialogKind: 'assign_shop_source',
       dialogTitle: targetKind === 'einvoices'
-        ? `Chọn Nguồn thu cho hóa đơn (${totalAffectedCount})`
+        ? `Chọn sản phẩm cho hóa đơn (${totalAffectedCount})`
         : targetKind === 'bank'
-          ? `Chọn Nguồn thu cho sao kê ngân hàng (${totalAffectedCount})`
+          ? `Chọn sản phẩm cho sao kê thu (${totalAffectedCount})`
           : targetKind === 'sales'
-            ? `Chọn Nguồn thu cho chứng từ bán hàng (${totalAffectedCount})`
-            : `Chọn Nguồn thu cho phiếu thu chi (${totalAffectedCount})`,
-      submitLabel: 'Lưu Nguồn thu',
-      problemSummary: 'Chọn Nguồn thu trực tiếp cho từng dòng (hệ thống tự chọn nếu khớp Cấu trúc mã thanh toán của sản phẩm).',
+            ? `Chọn sản phẩm cho chứng từ bán hàng (${totalAffectedCount})`
+            : `Chọn sản phẩm cho phiếu thu (${totalAffectedCount})`,
+      submitLabel: 'Lưu',
+      problemSummary: '',
       howToResolve: '',
       actionHint: '',
       hint: '',
@@ -3308,10 +3308,10 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             ) || null;
           }
         }
-        const resolvedShopId = String(c.shop_id || linkedDoc?.shop_id || linkedEinv?.shop_id || '').trim();
+        const resolvedShopId = dir === 'Thu' ? String(c.shop_id || linkedDoc?.shop_id || linkedEinv?.shop_id || '').trim() : '';
         const resolvedShop = resolvedShopId ? shopById.get(resolvedShopId) : null;
         const shopProds = resolvedShopId ? (prodsByShopId.get(resolvedShopId) || []) : [];
-        const matchedProd = shopProds.find((p) => toVndInt(p.unit_price) === amt) || shopProds[0] || null;
+        const matchedProd = dir === 'Thu' ? (shopProds.find((p) => toVndInt(p.unit_price) === amt) || shopProds[0] || null) : null;
         const docSummaryText = linkedDoc
           ? `${linkedDoc.code} (${linkedDoc.status || 'Đã lập'})`
           : (linkedEinv ? `Hóa đơn #${linkedEinv.invoice_number || linkedEinv.reference_code} (Chưa gắn đơn bán)` : 'Chưa gắn chứng từ bán/mua');
@@ -3336,11 +3336,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { label: 'Đối tác / Khách hàng', value: c.counterparty || '-' },
             { label: 'Số tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
             { label: 'Chứng từ bán / Hóa đơn', value: docSummaryText },
-            { label: 'Nguồn thu và Sản phẩm', value: resolvedShop ? `${resolvedShop.name}${matchedProd ? ` - ${matchedProd.name}` : ' (Chưa chọn sản phẩm)'}` : 'Chưa gắn nguồn thu / sản phẩm' },
+            ...(dir === 'Thu' ? [{ label: 'Sản phẩm', value: resolvedShop ? `${resolvedShop.name}${matchedProd ? ` - ${matchedProd.name}` : ''}` : 'Chưa chọn sản phẩm' }] : []),
             { label: 'Nội dung', value: c.note || c.category || '-' },
           ],
           values: {
-            actionMode: nearBank ? 'link_bank_tx' : 'verify_source_and_product',
+            voucherType: dir,
+            actionMode: nearBank ? 'link_bank_tx' : (dir === 'Thu' ? 'verify_source_and_product' : 'switch_to_petty'),
             bankTxId: nearBank?.id || '',
             shopId: resolvedShopId,
             productId: matchedProd?.id || '',
@@ -3774,8 +3775,12 @@ export async function executeAlertQuickResolve(dbConn = db, {
         await syncLinkedSalesDocs('tax_hub_einvoice', eId, sid);
         updatedCount += 1;
       } else if (eType === 'bank_transaction') {
+        const bCheck = await dbConn.prepare('SELECT id, transfer_type FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
+        if (bCheck && String(bCheck.transfer_type || '').toLowerCase() === 'out') {
+          throw createLinkError(422, 'Giao dịch Chi tiền không gắn Nguồn thu.');
+        }
         await dbConn.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
-        await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE source_document = ? AND COALESCE(shop_id, '') = ''")
+        await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE source_document = ? AND transaction_type = 'Thu' AND COALESCE(shop_id, '') = ''")
           .run(sid, now, `bank-tx:${eId}`).catch(() => {});
         const relEinvs = await dbConn.prepare("SELECT id FROM tax_hub_einvoices WHERE bank_tx_id = ? AND COALESCE(shop_id, '') = ''").all(eId).catch(() => []);
         for (const re of (relEinvs || [])) {
@@ -3785,13 +3790,16 @@ export async function executeAlertQuickResolve(dbConn = db, {
         syncedBankTxDrafts.set(eId, prodId);
         updatedCount += 1;
       } else if (eType === 'cash_transaction') {
+        const cRow = await dbConn.prepare('SELECT id, transaction_type, source_document FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
+        if (cRow && cRow.transaction_type === 'Chi') {
+          throw createLinkError(422, 'Phiếu Chi không gắn Nguồn thu.');
+        }
         await dbConn.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(sid, now, eId);
-        const cRow = await dbConn.prepare('SELECT id, source_document FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
         const bankTxId = String(cRow?.source_document || '').startsWith('bank-tx:')
           ? String(cRow.source_document).slice('bank-tx:'.length)
           : '';
         if (bankTxId) {
-          await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND COALESCE(shop_id, '') = ''")
+          await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND LOWER(COALESCE(transfer_type, '')) = 'in' AND COALESCE(shop_id, '') = ''")
             .run(sid, now, bankTxId).catch(() => {});
           syncedBankTxDrafts.set(bankTxId, prodId);
         }
@@ -4228,6 +4236,9 @@ export async function executeAlertQuickResolve(dbConn = db, {
             matchedBank = findMatchedBank(b.bank_account_id, b.account_number);
           }
         }
+      }
+      if (txType === 'Chi') {
+        shopIdVal = '';
       }
       if (txType === 'Thu' && detectPaymentIntermediaryBuyer(counterparty).isIntermediary) {
         throw createLinkError(422, `Cảnh báo đỏ: Không ghi tên ví điện tử hoặc đơn vị trung gian thanh toán ("${counterparty}") làm đối tượng nộp tiền trên Phiếu thu. Hãy đổi thành "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc tên khách hàng thực tế.`);
@@ -5244,6 +5255,9 @@ export async function executeAlertQuickResolve(dbConn = db, {
           now,
         });
       } else if (mode === 'verify_source_and_product') {
+        if (cashRow.transaction_type === 'Chi') {
+          throw createLinkError(422, 'Phiếu Chi không gắn Nguồn thu. Hãy chọn Đổi sang Quỹ tiền mặt, Bù trừ công nợ hoặc Hủy phiếu lập nhầm.');
+        }
         const srcTag = `non-bank-settlement:product:${validatedProduct.id}`;
         const nextAccountLabel = `${validatedShop.name} - ${validatedProduct.name}`;
         const nextLedgerAcct = '1388';

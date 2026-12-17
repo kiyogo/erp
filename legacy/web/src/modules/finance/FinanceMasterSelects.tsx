@@ -2000,6 +2000,7 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
           submitLabel="Lưu và chọn"
           onCancel={() => setCreateOpen(false)}
           onSaved={(created) => {
+            invalidateAllShopProductsCache();
             setShops((prev) => [...prev.filter((s) => s.id !== created.id), created]);
             onChange?.(created.id, created);
           }}
@@ -2009,12 +2010,24 @@ export const ShopSourceSelect: React.FC<ShopSourceSelectProps> = ({
   );
 };
 
-// Lightweight shared cache + in-flight deduplication so rendering ShopProductSelect across many table rows makes only 1 HTTP call per shopId.
+// Lightweight shared cache + in-flight deduplication so rendering ShopProductSelect / UnifiedShopProductSelect across many table rows makes only 1 HTTP call.
 const shopProductsCache = new Map<string, { ts: number; items: ShopSourceProductRecord[] }>();
 const shopProductsInflight = new Map<string, Promise<ShopSourceProductRecord[]>>();
 const SHOP_PRODUCTS_TTL_MS = 15000;
 
+let allShopCatalogCache: { ts: number; shops: ShopSourceRecord[]; products: ShopSourceProductRecord[] } | null = null;
+let allShopCatalogInflight: Promise<{ shops: ShopSourceRecord[]; products: ShopSourceProductRecord[] }> | null = null;
+
+export function invalidateAllShopProductsCache(): void {
+  allShopCatalogCache = null;
+  allShopCatalogInflight = null;
+  shopProductsCache.clear();
+  shopProductsInflight.clear();
+}
+
 export function invalidateShopProductsCache(shopId?: string): void {
+  allShopCatalogCache = null;
+  allShopCatalogInflight = null;
   if (shopId) {
     shopProductsCache.delete(shopId);
     shopProductsInflight.delete(shopId);
@@ -2022,6 +2035,34 @@ export function invalidateShopProductsCache(shopId?: string): void {
     shopProductsCache.clear();
     shopProductsInflight.clear();
   }
+}
+
+async function fetchAllShopCatalogCached(force = false): Promise<{ shops: ShopSourceRecord[]; products: ShopSourceProductRecord[] }> {
+  const now = Date.now();
+  if (!force && allShopCatalogCache && now - allShopCatalogCache.ts < SHOP_PRODUCTS_TTL_MS) {
+    return { shops: allShopCatalogCache.shops, products: allShopCatalogCache.products };
+  }
+  if (!force && allShopCatalogInflight) return allShopCatalogInflight;
+  const req = Promise.all([
+    shopSourcesApi.list({ status: 'active' }).catch(() => ({ data: { shops: [] } })),
+    shopSourcesApi.listAllProducts().catch(() => ({ data: { products: [] } })),
+  ])
+    .then(([shopsRes, prodsRes]) => {
+      const shops = (Array.isArray(shopsRes.data?.shops) ? shopsRes.data.shops : []).filter((s) => s.status !== 'inactive');
+      const activeShopIds = new Set(shops.map((s) => s.id));
+      const products = (Array.isArray(prodsRes.data?.products) ? prodsRes.data.products : []).filter(
+        (p) => p.status !== 'inactive' && activeShopIds.has(p.shopId),
+      );
+      allShopCatalogCache = { ts: Date.now(), shops, products };
+      allShopCatalogInflight = null;
+      return { shops, products };
+    })
+    .catch(() => {
+      allShopCatalogInflight = null;
+      return allShopCatalogCache ? { shops: allShopCatalogCache.shops, products: allShopCatalogCache.products } : { shops: [], products: [] };
+    });
+  allShopCatalogInflight = req;
+  return req;
 }
 
 async function fetchShopProductsCached(shopId: string, force = false): Promise<ShopSourceProductRecord[]> {
@@ -2275,6 +2316,304 @@ export const ShopProductSelect: React.FC<ShopProductSelectProps> = ({
               </Form.Item>
               <Form.Item name="description" label="Mô tả thêm">
                 <Input placeholder="Mô tả ngắn gọn hàng hóa, dịch vụ hoặc loại phí" maxLength={300} />
+              </Form.Item>
+            </Form>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+};
+
+export interface UnifiedShopProductSelectProps {
+  shopId?: string;
+  productId?: string;
+  onChange?: (
+    productId: string,
+    shopId: string,
+    product?: ShopSourceProductRecord,
+    shop?: ShopSourceRecord,
+  ) => void;
+  companyId?: string;
+  placeholder?: string;
+  allowClear?: boolean;
+  disabled?: boolean;
+  allowedItemTypes?: string[];
+  defaultItemType?: string;
+  style?: React.CSSProperties;
+}
+
+const SHOP_FALLBACK_PREFIX = '__shop__:';
+
+/** Một menu thả duy nhất chọn sản phẩm của mọi Nguồn thu, kèm nút + mở hộp thoại chọn Nguồn thu để thêm sản phẩm mới. */
+export const UnifiedShopProductSelect: React.FC<UnifiedShopProductSelectProps> = ({
+  shopId = '',
+  productId = '',
+  onChange,
+  companyId = '',
+  placeholder = 'Chọn sản phẩm',
+  allowClear = true,
+  disabled = false,
+  allowedItemTypes,
+  defaultItemType,
+  style,
+}) => {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN' || Boolean(user?.delegatedPermissions?.finance?.create);
+  const itemTypeOptions = useMemo(() => {
+    if (!allowedItemTypes || allowedItemTypes.length === 0) return VN_LEGAL_PRODUCT_ITEM_TYPE_OPTIONS;
+    const allowSet = new Set(allowedItemTypes);
+    const filtered = VN_LEGAL_PRODUCT_ITEM_TYPE_OPTIONS.filter((o) => allowSet.has(o.value));
+    return filtered.length > 0 ? filtered : VN_LEGAL_PRODUCT_ITEM_TYPE_OPTIONS;
+  }, [allowedItemTypes]);
+
+  const [shops, setShops] = useState<ShopSourceRecord[]>(() => allShopCatalogCache?.shops || []);
+  const [products, setProducts] = useState<ShopSourceProductRecord[]>(() => allShopCatalogCache?.products || []);
+  const [loading, setLoading] = useState(() => !allShopCatalogCache);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [modalShopId, setModalShopId] = useState('');
+  const [form] = Form.useForm();
+
+  useEffect(() => {
+    let active = true;
+    const cached = allShopCatalogCache;
+    if (cached) {
+      setShops(cached.shops);
+      setProducts(cached.products);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    void fetchAllShopCatalogCached().then((res) => {
+      if (!active) return;
+      setShops(res.shops);
+      setProducts(res.products);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredShops = useMemo(() => {
+    const cleanCompany = safeTrim(companyId);
+    return cleanCompany ? shops.filter((s) => !s.companyId || s.companyId === cleanCompany) : shops;
+  }, [shops, companyId]);
+
+  const shopById = useMemo(() => new Map(filteredShops.map((s) => [s.id, s])), [filteredShops]);
+
+  const filteredProducts = useMemo(() => {
+    const allowSet = allowedItemTypes && allowedItemTypes.length > 0 ? new Set(allowedItemTypes) : null;
+    return products.filter((p) => {
+      if (!shopById.has(p.shopId)) return false;
+      if (allowSet && p.itemType && !allowSet.has(p.itemType)) return false;
+      return true;
+    });
+  }, [products, shopById, allowedItemTypes]);
+
+  const effectiveValue = useMemo(() => {
+    const cleanPid = safeTrim(productId);
+    const cleanSid = safeTrim(shopId);
+    if (cleanPid && filteredProducts.some((p) => p.id === cleanPid)) return cleanPid;
+    if (cleanSid) {
+      const shopProds = filteredProducts.filter((p) => p.shopId === cleanSid);
+      if (shopProds.length > 0) return shopProds[0].id;
+      if (shopById.has(cleanSid)) return `${SHOP_FALLBACK_PREFIX}${cleanSid}`;
+    }
+    return undefined;
+  }, [productId, shopId, filteredProducts, shopById]);
+
+  const options = useMemo(() => {
+    const shopHasProd = new Set<string>();
+    const list: Array<{ value: string; label: string }> = [];
+    for (const p of filteredProducts) {
+      shopHasProd.add(p.shopId);
+      const shop = shopById.get(p.shopId);
+      const shopSuffix = shop ? ` (${shop.name})` : '';
+      const prefixTag = p.paymentCodePrefix ? ` [${p.paymentCodePrefix}]` : '';
+      list.push({
+        value: p.id,
+        label: `${p.name}${shopSuffix}${prefixTag}`,
+      });
+    }
+    for (const s of filteredShops) {
+      if (!shopHasProd.has(s.id)) {
+        list.push({
+          value: `${SHOP_FALLBACK_PREFIX}${s.id}`,
+          label: `${s.name} (Chưa có sản phẩm)`,
+        });
+      }
+    }
+    return list;
+  }, [filteredProducts, filteredShops, shopById]);
+
+  const handleQuickCreate = async (vals: any) => {
+    const targetShopId = safeTrim(vals.shopId || modalShopId);
+    if (!targetShopId) {
+      message.warning('Hãy chọn Nguồn thu trước khi lưu sản phẩm.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const existingCount = products.filter((p) => p.shopId === targetShopId).length;
+      const res = await shopSourcesApi.createProduct(targetShopId, {
+        code: safeTrim(vals.code).toUpperCase() || `SP-${String(existingCount + 1).padStart(2, '0')}`,
+        name: safeTrim(vals.name),
+        itemType: safeTrim(vals.itemType) || defaultItemType || itemTypeOptions[0]?.value || 'goods',
+        unit: safeTrim(vals.unit) || 'Lần',
+        unitPrice: Math.max(0, Math.round(Number(vals.unitPrice || 0))),
+        vatRate: vals.vatRate !== undefined && vals.vatRate !== '' ? Number(vals.vatRate) : 10,
+        paymentCodePrefix: safeTrim(vals.paymentCodePrefix).toUpperCase().replace(/[^A-Z]/g, ''),
+        status: 'active',
+        description: safeTrim(vals.description),
+      });
+      const created = res.data.product;
+      invalidateAllShopProductsCache();
+      const refreshed = await fetchAllShopCatalogCached(true);
+      setShops(refreshed.shops);
+      setProducts(refreshed.products);
+      const createdShop = refreshed.shops.find((s) => s.id === targetShopId);
+      onChange?.(created.id, targetShopId, created, createdShop);
+      form.resetFields();
+      setCreateOpen(false);
+      message.success(`Đã thêm ${created.name}.`);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể thêm sản phẩm mới.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
+        <Select
+          showSearch
+          allowClear={allowClear}
+          disabled={disabled}
+          loading={loading}
+          placeholder={placeholder}
+          value={effectiveValue}
+          style={{ flex: 1, minWidth: 0 }}
+          filterOption={matchOptionSearch}
+          onChange={(nextVal: string) => {
+            const clean = safeTrim(nextVal);
+            if (!clean) {
+              onChange?.('', '', undefined, undefined);
+              return;
+            }
+            if (clean.startsWith(SHOP_FALLBACK_PREFIX)) {
+              const sid = clean.slice(SHOP_FALLBACK_PREFIX.length);
+              const shop = shopById.get(sid);
+              onChange?.('', sid, undefined, shop);
+              return;
+            }
+            const prod = filteredProducts.find((p) => p.id === clean);
+            const sid = prod?.shopId || '';
+            const shop = sid ? shopById.get(sid) : undefined;
+            onChange?.(clean, sid, prod, shop);
+          }}
+          options={options}
+        />
+        {canCreate && !disabled && (
+          <Button
+            className="ant-btn-square-icon"
+            htmlType="button"
+            aria-label="Thêm sản phẩm mới"
+            title="Thêm sản phẩm mới"
+            icon={<PlusOutlined />}
+            style={SQUARE_PLUS_STYLE}
+            onClick={(e: React.MouseEvent) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const defaultShop = safeTrim(shopId) || (filteredShops.length === 1 ? filteredShops[0].id : '');
+              const countInShop = defaultShop ? products.filter((p) => p.shopId === defaultShop).length : products.length;
+              setModalShopId(defaultShop);
+              form.resetFields();
+              form.setFieldsValue({
+                shopId: defaultShop || undefined,
+                code: `SP-${String(countInShop + 1).padStart(2, '0')}`,
+                itemType: defaultItemType || itemTypeOptions[0]?.value || 'goods',
+                unit: 'Lần',
+                unitPrice: 0,
+                vatRate: '10',
+                paymentCodePrefix: '',
+                description: '',
+              });
+              setCreateOpen(true);
+            }}
+          />
+        )}
+      </div>
+      {canCreate && (
+        <Modal
+          open={createOpen}
+          title="Thêm sản phẩm"
+          width={640}
+          onCancel={() => !saving && setCreateOpen(false)}
+          maskClosable={!saving}
+          destroyOnClose
+          footer={
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button htmlType="button" disabled={saving} onClick={() => setCreateOpen(false)}>Hủy</Button>
+              <Button
+                type="primary"
+                htmlType="button"
+                loading={saving}
+                style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                onClick={() => void form.submit()}
+              >
+                Lưu và chọn
+              </Button>
+            </div>
+          }
+        >
+          <div onSubmit={(e) => e.stopPropagation()}>
+            <Form form={form} layout="vertical" onFinish={handleQuickCreate}>
+              <Form.Item
+                name="shopId"
+                label="Nguồn thu"
+                rules={[{ required: true, message: 'Chọn Nguồn thu' }]}
+              >
+                <ShopSourceSelect
+                  companyId={companyId}
+                  value={modalShopId || undefined}
+                  placeholder="Chọn nguồn thu"
+                  onChange={(sid) => {
+                    const clean = safeTrim(sid);
+                    setModalShopId(clean);
+                    form.setFieldsValue({ shopId: clean || undefined });
+                  }}
+                />
+              </Form.Item>
+              <Form.Item name="itemType" label="Phân loại kế toán" rules={[{ required: true, message: 'Chọn phân loại' }]}>
+                <Select options={itemTypeOptions} />
+              </Form.Item>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14 }}>
+                <Form.Item name="code" label="Mã sản phẩm" rules={[{ required: true, message: 'Nhập mã sản phẩm' }]}>
+                  <Input placeholder="SP-01" maxLength={40} />
+                </Form.Item>
+                <Form.Item name="name" label="Tên sản phẩm, dịch vụ" rules={[{ required: true, message: 'Nhập tên sản phẩm' }]}>
+                  <Input placeholder="Tên sản phẩm hoặc dịch vụ" maxLength={240} />
+                </Form.Item>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
+                <Form.Item name="unit" label="Đơn vị tính">
+                  <Input placeholder="Lần, Gói, Tháng" maxLength={40} />
+                </Form.Item>
+                <Form.Item name="unitPrice" label="Đơn giá (VND)">
+                  <InputNumber min={0} style={{ width: '100%' }} placeholder="0" />
+                </Form.Item>
+                <Form.Item name="vatRate" label="Thuế suất GTGT">
+                  <Select options={SHOP_VAT_OPTIONS} />
+                </Form.Item>
+              </div>
+              <Form.Item name="paymentCodePrefix" label="Tiền tố mã thanh toán">
+                <Input placeholder="DH, DONHANG" maxLength={12} />
+              </Form.Item>
+              <Form.Item name="description" label="Mô tả">
+                <Input placeholder="Mô tả ngắn gọn" maxLength={300} />
               </Form.Item>
             </Form>
           </div>

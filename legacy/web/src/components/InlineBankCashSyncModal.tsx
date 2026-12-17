@@ -9,14 +9,14 @@ const LazyBankCashSyncModal = React.lazy(() =>
 
 export const parseBankSyncPresetFromRoute = (
   route?: string | null,
-): { transferType: 'all' | 'in' | 'out'; bankAccountId?: string } | null => {
+): { transferType: 'in' | 'out'; bankAccountId?: string } | null => {
   const raw = String(route || '').trim();
   if (!raw || !raw.includes('openBankSync=1')) return null;
   const qIdx = raw.indexOf('?');
   const sp = new URLSearchParams(qIdx >= 0 ? raw.slice(qIdx + 1) : '');
   const tType = sp.get('transferType');
   return {
-    transferType: tType === 'in' || tType === 'out' ? tType : 'all',
+    transferType: tType === 'out' ? 'out' : 'in',
     bankAccountId: sp.get('bankAccountId') || undefined,
   };
 };

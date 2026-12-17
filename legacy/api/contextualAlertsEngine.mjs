@@ -1477,7 +1477,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
       });
     }
 
-    const cashNoShop = cashRows.filter((c) => c.status !== 'Đã hủy' && !String(c.shop_id || '').trim() && (!c.allocations_json || c.allocations_json === '[]'));
+    const cashNoShop = cashRows.filter((c) => c.transaction_type === 'Thu' && c.status !== 'Đã hủy' && !String(c.shop_id || '').trim() && (!c.allocations_json || c.allocations_json === '[]'));
     if (cashNoShop.length > 0) {
       addDetected({
         ruleKey: 'CASH_TX_MISSING_REVENUE_SOURCE:cash',
@@ -1489,7 +1489,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'cash_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${cashNoShop.length} phiếu thu chi chưa chọn Nguồn thu`,
+        title: `${cashNoShop.length} phiếu thu chưa chọn Nguồn thu`,
         message: '',
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },

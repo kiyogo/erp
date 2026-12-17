@@ -25,7 +25,7 @@ export interface BankCashBatchFilterState {
 }
 
 export const DEFAULT_BANK_CASH_BATCH_FILTER: BankCashBatchFilterState = {
-  transferType: 'all',
+  transferType: 'in',
   dateFrom: '',
   dateTo: '',
   contentQuery: '',
@@ -201,7 +201,6 @@ export function filterAndSortBankCashBatch(
 
 export function countActiveBatchFilters(filters: BankCashBatchFilterState): number {
   let count = 0;
-  if (filters.transferType !== 'all') count += 1;
   if (filters.dateFrom) count += 1;
   if (filters.dateTo) count += 1;
   if (filters.contentQuery.trim()) count += 1;
