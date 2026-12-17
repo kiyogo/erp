@@ -1918,7 +1918,7 @@ export async function initDatabaseSchema() {
   }
 
   for (const [tblName, cols] of [
-    ['finance_cash_transactions', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['allocations_json', "TEXT NOT NULL DEFAULT '[]'"]]],
+    ['finance_cash_transactions', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['allocations_json', "TEXT NOT NULL DEFAULT '[]'"], ['purchase_purpose', "TEXT NOT NULL DEFAULT ''"]]],
     ['finance_documents', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['bank_tx_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['tax_hub_einvoices', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['bank_tx_id', "TEXT NOT NULL DEFAULT ''"], ['cash_transaction_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['tax_hub_bank_transactions', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],

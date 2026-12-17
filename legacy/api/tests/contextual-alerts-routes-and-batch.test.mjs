@@ -1176,3 +1176,83 @@ test('assign_shop_source auto-matches rows by product payment code pattern (incl
   const cleanedChi = sqliteConn.prepare('SELECT shop_id FROM finance_cash_transactions WHERE id = ?').get(dirtyChiId);
   assert.equal(cleanedChi.shop_id, '', 'clear_invalid_out_shop_source must wipe shop_id from Chi voucher');
 });
+
+test('PURCHASE_PURPOSE_MISSING and INPUT_VAT_NONCASH_RISK open distinct legal dialogs (TT 45/2013 & Luat Thue GTGT 48/2024)', async () => {
+  const now = new Date().toISOString();
+  const equipChiId = randomUUID();
+  const petty5mId = randomUUID();
+
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, created_by, created_at, updated_at
+    ) VALUES (?, 'PCNH-EQUIP-2M', 'Chi', 'bank', 'Chi mua sắm', 2500000, '2026-12-16', 'NCC May In', 'MBBank (6666662018)', 'Đã hoàn thành', 'Mua máy in hóa đơn văn phòng', 'bank-tx:demo-equip', ?, ?, ?)
+  `).run(equipChiId, adminId, now, now);
+
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, created_by, created_at, updated_at
+    ) VALUES (?, 'PCTM-OVER5M', 'Chi', 'petty', 'Chi mua hàng', 6500000, '2026-12-16', 'NCC Vat Tu', 'Quỹ tiền mặt', 'Đã hoàn thành', 'Mua hàng hóa thanh toán tiền mặt', '', ?, ?, ?)
+  `).run(petty5mId, adminId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const alertsRes = await apiJson('/alerts?status=open', { token });
+  const purposeAlert = (alertsRes.data.alerts || []).find((a) => a.alertCode === 'PURCHASE_PURPOSE_MISSING' && a.entityId === equipChiId);
+  const noncashAlert = (alertsRes.data.alerts || []).find((a) => a.alertCode === 'INPUT_VAT_NONCASH_RISK' && a.entityId === petty5mId);
+  assert.ok(purposeAlert, 'Expected PURCHASE_PURPOSE_MISSING alert for equipment purchase');
+  assert.ok(noncashAlert, 'Expected INPUT_VAT_NONCASH_RISK alert for >=5M petty cash purchase');
+
+  // 1. PURCHASE_PURPOSE_MISSING must open classify_purchase_purpose (NOT create_purchase_order!)
+  const purposePf = await apiJson(`/alerts/${encodeURIComponent(purposeAlert.id)}/prefill`, { token });
+  assert.equal(purposePf.status, 200);
+  assert.equal(purposePf.data.dialogKind, 'classify_purchase_purpose');
+  assert.notEqual(purposePf.data.dialogKind, 'create_purchase_order');
+  assert.ok((purposePf.data.affectedItems || []).some((it) => it.entityId === equipChiId));
+
+  // TT 45/2013/TT-BTC: rejecting fixed_asset for < 30M
+  const rejectFixedAsset = await apiJson(`/alerts/${encodeURIComponent(purposeAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'classify_purchase_purpose',
+      values: { purpose: 'fixed_asset' },
+      selectedItemIds: [`cash_transaction:${equipChiId}`],
+    },
+  });
+  assert.equal(rejectFixedAsset.status, 422, 'Fixed asset < 30M must be rejected per TT 45/2013/TT-BTC');
+
+  // Accepting tool_supply (CCDC TK 153/242) persists purchase_purpose and closes alert
+  const acceptTool = await apiJson(`/alerts/${encodeURIComponent(purposeAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'classify_purchase_purpose',
+      values: { purpose: 'tool_supply', note: 'Máy in lễ tân' },
+      selectedItemIds: [`cash_transaction:${equipChiId}`],
+    },
+  });
+  assert.equal(acceptTool.status, 200);
+  const savedEquip = sqliteConn.prepare('SELECT purchase_purpose FROM finance_cash_transactions WHERE id = ?').get(equipChiId);
+  assert.equal(savedEquip.purchase_purpose, 'tool_supply');
+
+  // 2. INPUT_VAT_NONCASH_RISK must open fix_noncash_threshold_risk (NOT create_or_post_input_invoice!)
+  const noncashPf = await apiJson(`/alerts/${encodeURIComponent(noncashAlert.id)}/prefill`, { token });
+  assert.equal(noncashPf.status, 200);
+  assert.equal(noncashPf.data.dialogKind, 'fix_noncash_threshold_risk');
+  assert.ok((noncashPf.data.affectedItems || []).some((it) => it.entityId === petty5mId));
+
+  const markNonDed = await apiJson(`/alerts/${encodeURIComponent(noncashAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'fix_noncash_threshold_risk',
+      values: { actionMode: 'mark_non_deductible', note: 'NCC không nhận CK' },
+      selectedItemIds: [`cash_transaction:${petty5mId}`],
+    },
+  });
+  assert.equal(markNonDed.status, 200);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const afterRes = await apiJson('/alerts?status=open', { token });
+  assert.ok(!(afterRes.data.alerts || []).some((a) => a.alertCode === 'PURCHASE_PURPOSE_MISSING' && a.entityId === equipChiId));
+  assert.ok(!(afterRes.data.alerts || []).some((a) => a.alertCode === 'INPUT_VAT_NONCASH_RISK' && a.entityId === petty5mId));
+});

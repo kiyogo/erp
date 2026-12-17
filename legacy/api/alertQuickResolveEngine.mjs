@@ -1107,8 +1107,112 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
+  // 3B. Classify Purchase Purpose (PURCHASE_PURPOSE_MISSING) — dedicated modal, NEVER lumped into Purchase Invoice upload!
+  if (code === 'PURCHASE_PURPOSE_MISSING') {
+    const [activeLinks, rows] = await Promise.all([
+      dbConn.prepare("SELECT source_type, source_id, target_type, target_id, link_type FROM document_links WHERE status = 'active'").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy' AND amount > 0 ORDER BY transaction_date DESC").all().catch(() => []),
+    ]);
+    const linkedUsageIds = new Set();
+    for (const l of activeLinks) {
+      if (l.source_type === 'cash_transaction' && ['asset_acquisition', 'source_to_target', 'order_to_invoice'].includes(l.link_type)) {
+        linkedUsageIds.add(l.source_id);
+      }
+      if (l.target_type === 'cash_transaction' && ['asset_acquisition', 'order_to_invoice'].includes(l.link_type)) {
+        linkedUsageIds.add(l.target_id);
+      }
+    }
+    const ASSET_OR_GOODS_RE = /(thiết bị|máy móc|linh kiện|công cụ|dụng cụ|máy tính|laptop|màn hình|máy in|máy photocopy|máy lạnh|điều hòa|tủ lạnh|bàn ghế|nội thất|camera|server|máy chủ|ram|ssd|nvme|cpu|card đồ họa|switch|xe máy|ô tô|xe tải|xe nâng|máy phát điện|máy nén|máy cắt|máy hàn|máy đóng gói|máy pos|máy quét|máy chiếu|phụ tùng|dây chuyền)/i;
+    const unresolved = rows.filter((c) => {
+      const desc = `${c.category || ''} ${c.note || ''}`;
+      if (!ASSET_OR_GOODS_RE.test(desc)) return false;
+      if (linkedUsageIds.has(c.id)) return false;
+      const hasPurposeTag = Boolean(String(c.purchase_purpose || '').trim() || c.department || (c.source_document && !c.source_document.startsWith('bank-tx:')));
+      return !hasPurposeTag;
+    });
+    const totalAffectedCount = unresolved.length;
+    const affectedItems = unresolved.slice(0, 1000).map((c) => {
+      const amt = toVndInt(c.amount);
+      const suggestedPurpose = amt >= 30_000_000 ? 'fixed_asset' : amt >= 2_000_000 ? 'tool_supply' : 'business_expense';
+      const cashCode = c.code || c.id.slice(0, 10);
+      const cleanSupplier = inferRealSupplierName(c.counterparty, c.note);
+      return {
+        id: `cash_transaction:${c.id}`,
+        code: cashCode,
+        docLines: [cashCode],
+        date: String(c.transaction_date || today).slice(0, 10),
+        party: cleanSupplier || '',
+        summary: normalizeText(c.note || c.category || 'Khoản chi mua tài sản, thiết bị'),
+        issueText: amt >= 30_000_000 ? 'Từ 30 triệu - đủ điều kiện xét TSCĐ (TT 45/2013)' : 'Dưới 30 triệu - chọn CCDC (TK 153/242), hàng hóa (TK 156) hoặc chi phí (TK 642)',
+        fixPreview: '',
+        amount: amt,
+        status: '',
+        warningTag: amt >= 30_000_000 ? 'Từ 30 triệu (xét TSCĐ)' : 'Dưới 30 triệu (CCDC / Chi phí)',
+        severity: 'warning',
+        evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê' : '',
+        entityType: 'cash_transaction',
+        entityId: c.id,
+        label: `${cashCode} - ${amt.toLocaleString('vi-VN')} đ - ${formatDateVn(c.transaction_date)} - ${c.note || c.category || ''}`,
+        details: [
+          { label: 'Mã phiếu chi', value: cashCode },
+          { label: 'Ngày chi tiền', value: formatDateVn(c.transaction_date) },
+          { label: 'Số tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
+          { label: 'Đối tượng nhận tiền', value: cleanSupplier || '-' },
+          { label: 'Nội dung chi', value: c.note || c.category || '-' },
+          { label: 'Quy chuẩn kế toán VN', value: amt >= 30_000_000 ? 'Từ 30.000.000 đ trở lên: đủ ngưỡng ghi nhận Tài sản cố định (TT 45/2013/TT-BTC)' : 'Dưới 30.000.000 đ: KHÔNG được ghi TSCĐ TK 211 (TT 45/2013/TT-BTC), chọn CCDC (TK 153/242), Hàng hóa (TK 156) hoặc Chi phí (TK 642)' },
+        ],
+        values: {
+          sourceEntityType: 'cash_transaction',
+          sourceEntityId: c.id,
+          purpose: suggestedPurpose,
+          department: normalizeText(c.department || ''),
+          note: normalizeText(c.note || ''),
+        },
+      };
+    });
+
+    return {
+      alert: baseAlert,
+      dialogKind: 'classify_purchase_purpose',
+      dialogTitle: `Phân loại mục đích khoản chi (${totalAffectedCount})`,
+      submitLabel: 'Lưu mục đích chi',
+      problemSummary: 'Chọn mục đích sử dụng theo Thông tư 99/2025 và Thông tư 45/2013/TT-BTC để hạch toán đúng tài khoản.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
+      route: '/admin/finance/cash/transactions',
+      affectedItems,
+      totalAffectedCount,
+      initialValues: affectedItems[0]?.values || {
+        sourceEntityType: alertRow.entity_type,
+        sourceEntityId: alertRow.entity_id,
+        purpose: 'tool_supply',
+        department: '',
+        note: '',
+      },
+      fields: [
+        {
+          name: 'purpose',
+          label: 'Mục đích sử dụng và tài khoản hạch toán',
+          type: 'select',
+          required: true,
+          span: 2,
+          options: [
+            { value: 'tool_supply', label: 'Công cụ dụng cụ dưới 30 triệu phân bổ nhiều kỳ (TK 153 / 242)' },
+            { value: 'business_expense', label: 'Chi phí vận hành, sửa chữa dùng ngay trong kỳ (TK 642 / 641)' },
+            { value: 'inventory', label: 'Mua hàng hóa, vật tư nhập kho để bán lại (TK 156 / 152)' },
+            { value: 'fixed_asset', label: 'Tài sản cố định từ 30 triệu và dùng trên 1 năm (TK 211 - TT 45/2013)' },
+            { value: 'personal_non_deductible', label: 'Chi không phục vụ sản xuất kinh doanh (loại trừ thuế TNDN)' },
+          ],
+        },
+        { name: 'department', label: 'Bộ phận sử dụng', type: 'department_select' },
+        { name: 'note', label: 'Ghi chú bổ sung', type: 'text', placeholder: 'Ghi chú bộ phận nhận hoặc mục đích sử dụng' },
+      ],
+    };
+  }
+
   // 4. Missing Purchase Order / Input VAT Invoice Evidence — STRICTLY FILTER OUT ALREADY-LINKED & ALREADY-EVIDENCED ROWS!
-  if (['CASH_OUT_WITHOUT_PURCHASE_DOC', 'PURCHASE_REQUEST_WITHOUT_PO', 'PURCHASE_PURPOSE_MISSING'].includes(code)) {
+  if (['CASH_OUT_WITHOUT_PURCHASE_DOC', 'PURCHASE_REQUEST_WITHOUT_PO'].includes(code)) {
     const [activeLinks, purchaseDocs, inputEinvs, existingEvidenceRows] = await Promise.all([
       dbConn.prepare("SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active'").all().catch(() => []),
       dbConn.prepare("SELECT id, code, partner_name, amount FROM finance_documents WHERE document_type IN ('purchase', 'bill') AND status <> 'Đã hủy'").all().catch(() => []),
@@ -1177,9 +1281,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const over5m = amt >= 5_000_000;
         const cleanSupplier = inferRealSupplierName(c.counterparty, c.note);
         const defaultPurpose = c.purchase_purpose
-          || (/(ssd|main|x99|linh kien|may tinh|nguon|cpu|ram|server|laptop)/i.test(String(c.note || ''))
+          || (amt >= 30_000_000 && /(thiết bị|máy móc|linh kiện|máy tính|server|máy chủ|xe|dây chuyền)/i.test(String(c.note || ''))
             ? 'fixed_asset'
-            : 'business_expense');
+            : /(ssd|main|x99|linh kien|may tinh|nguon|cpu|ram|server|laptop|thiết bị|máy móc|công cụ)/i.test(String(c.note || ''))
+              ? 'tool_supply'
+              : 'business_expense');
         const cashCode = c.code || c.id.slice(0, 10);
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
@@ -1238,9 +1344,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'create_purchase_order',
-      dialogTitle: `Bổ sung Hóa đơn mua hàng (${totalAffectedCount})`,
+      dialogTitle: code === 'PURCHASE_REQUEST_WITHOUT_PO'
+        ? `Lập Đơn mua hàng từ Đề nghị mua sắm (${totalAffectedCount})`
+        : `Bổ sung Hóa đơn mua hàng (${totalAffectedCount})`,
       submitLabel: 'Lưu hóa đơn',
-      problemSummary: 'Các khoản chi mua hàng dưới đây chưa có hóa đơn từ người bán.',
+      problemSummary: code === 'PURCHASE_REQUEST_WITHOUT_PO'
+        ? 'Các đề nghị mua sắm dưới đây đã duyệt nhưng chưa lập đơn mua hàng.'
+        : 'Các khoản chi mua hàng dưới đây chưa có hóa đơn từ người bán.',
       howToResolve: '',
       actionHint: '',
       hint: '',
@@ -1270,10 +1380,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           label: 'Mục đích chi',
           type: 'select',
           options: [
-            { value: 'business_expense', label: 'Chi phí dịch vụ, vận hành' },
-            { value: 'inventory', label: 'Mua hàng nhập kho' },
-            { value: 'fixed_asset', label: 'Mua máy móc, thiết bị' },
-            { value: 'individual_01tndn', label: 'Mua của cá nhân không có hóa đơn' },
+            { value: 'business_expense', label: 'Chi phí dịch vụ, vận hành (TK 642 / 641)' },
+            { value: 'tool_supply', label: 'Công cụ dụng cụ dưới 30 triệu (TK 153 / 242)' },
+            { value: 'inventory', label: 'Mua hàng hóa, vật tư nhập kho (TK 156 / 152)' },
+            { value: 'fixed_asset', label: 'Tài sản cố định từ 30 triệu (TK 211 - TT 45/2013)' },
+            { value: 'individual_01tndn', label: 'Mua của cá nhân không có hóa đơn (Bảng kê 01/TNDN)' },
+            { value: 'personal_non_deductible', label: 'Chi không phục vụ sản xuất kinh doanh (loại trừ TNDN)' },
           ],
         },
         { name: 'description', label: 'Nội dung', type: 'text', span: 2 },
@@ -1590,8 +1702,94 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
+  // 6B. Petty-cash expenditure >= 5M (Luat Thue GTGT 48/2024/QH15 & ND 181/2025/ND-CP) — dedicated dialog!
+  if (code === 'INPUT_VAT_NONCASH_RISK') {
+    const [cashRows, bankAccounts] = await Promise.all([
+      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND source = 'petty' AND status <> 'Đã hủy' ORDER BY transaction_date DESC").all().catch(() => []),
+      dbConn.prepare("SELECT id, bank_name, account_number, account_holder FROM finance_bank_accounts WHERE status = 'active' ORDER BY bank_name ASC").all().catch(() => []),
+    ]);
+    const offenders = cashRows.filter((c) => {
+      const txDate = String(c.transaction_date || '').slice(0, 10);
+      const nonCashLimit = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
+      const isMarked = String(c.purchase_purpose || '').trim() === 'non_deductible_cash'
+        || String(c.note || '').includes('[Không khấu trừ GTGT]');
+      const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
+      return !isMarked && toVndInt(c.amount) >= nonCashLimit && /(mua|hóa đơn|dịch vụ|thuê|thiết bị|hàng hóa|vật tư|sửa chữa)/.test(desc);
+    });
+    const totalAffectedCount = offenders.length;
+    const bankOpts = bankAccounts.map((b) => ({
+      value: b.id,
+      label: `${b.bank_name} (${b.account_number})${b.account_holder ? ` - ${b.account_holder}` : ''}`,
+    }));
+    const affectedItems = offenders.slice(0, 500).map((c) => {
+      const amt = toVndInt(c.amount);
+      const txDate = String(c.transaction_date || '').slice(0, 10);
+      const limit = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
+      const cashCode = c.code || c.id.slice(0, 10);
+      return {
+        id: `cash_transaction:${c.id}`,
+        code: cashCode,
+        docLines: [cashCode],
+        date: txDate || today,
+        party: normalizeText(c.counterparty || ''),
+        summary: normalizeText(c.note || c.category || 'Phiếu chi tiền mặt'),
+        issueText: `Chi tiền mặt từ ${limit.toLocaleString('vi-VN')} đ (Luật Thuế GTGT 48/2024)`,
+        amount: amt,
+        severity: 'error',
+        entityType: 'cash_transaction',
+        entityId: c.id,
+        label: `${cashCode} - ${amt.toLocaleString('vi-VN')} đ - ${formatDateVn(txDate)} - ${c.note || ''}`,
+        values: {
+          sourceEntityType: 'cash_transaction',
+          sourceEntityId: c.id,
+          actionMode: bankOpts.length > 0 ? 'switch_to_bank' : 'mark_non_deductible',
+          bankAccountId: bankOpts[0]?.value || '',
+          note: '',
+        },
+      };
+    });
+    return {
+      alert: baseAlert,
+      dialogKind: 'fix_noncash_threshold_risk',
+      dialogTitle: `Xử lý khoản chi tiền mặt vượt mức quy định (${totalAffectedCount})`,
+      submitLabel: 'Áp dụng xử lý',
+      problemSummary: 'Theo Luật Thuế GTGT 48/2024/QH15 và NĐ 181/2025/NĐ-CP (từ 01/07/2025), khoản mua từ 5 triệu đồng chi tiền mặt không đủ điều kiện khấu trừ GTGT.',
+      route: '/admin/finance/cash/transactions',
+      affectedItems,
+      totalAffectedCount,
+      initialValues: affectedItems[0]?.values || {
+        sourceEntityType: 'cash_transaction',
+        sourceEntityId: alertRow.entity_id,
+        actionMode: 'mark_non_deductible',
+        bankAccountId: bankOpts[0]?.value || '',
+        note: '',
+      },
+      fields: [
+        {
+          name: 'actionMode',
+          label: 'Cách xử lý',
+          type: 'select',
+          required: true,
+          span: 2,
+          options: [
+            { value: 'switch_to_bank', label: 'Thực tế đã chuyển khoản - chuyển nguồn sang Tài khoản ngân hàng (TK 112)' },
+            { value: 'mark_non_deductible', label: 'Thực tế trả tiền mặt - ghi nhận không khấu trừ thuế GTGT và loại trừ TNDN' },
+            { value: 'cancel_voucher', label: 'Hủy phiếu chi lập sai' },
+          ],
+        },
+        ...(bankOpts.length > 0 ? [{
+          name: 'bankAccountId',
+          label: 'Tài khoản ngân hàng đã chuyển tiền',
+          type: 'select',
+          options: bankOpts,
+        }] : []),
+        { name: 'note', label: 'Ghi chú giải trình', type: 'text', placeholder: 'Ghi chú căn cứ chuyển khoản hoặc lý do chi tiền mặt' },
+      ],
+    };
+  }
+
   // 7. Input e-invoice / Asset acquisition doc
-  if (['TAX_INPUT_EINVOICE_UNPOSTED', 'INPUT_VAT_NONCASH_RISK', 'INPUT_VAT_NONCASH_COMPLIANCE', 'ASSET_WITHOUT_ACQUISITION_DOC'].includes(code)) {
+  if (['TAX_INPUT_EINVOICE_UNPOSTED', 'INPUT_VAT_NONCASH_COMPLIANCE', 'ASSET_WITHOUT_ACQUISITION_DOC'].includes(code)) {
     const affectedItems = [];
     if (code === 'ASSET_WITHOUT_ACQUISITION_DOC') {
       const assets = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []);
@@ -4125,6 +4323,127 @@ export async function executeAlertQuickResolve(dbConn = db, {
     }
     affectedModules = ['alerts', 'shops', 'einvoices', 'bank', 'cash', 'sales', 'overviews'];
     resultMessage = `Đã gắn Nguồn thu cho ${updatedCount} chứng từ theo từng dòng.`;
+  } else if (dialogKind === 'classify_purchase_purpose') {
+    const itemsToProcess = batchIds.length > 0 ? batchIds : [normalizeText(values.sourceEntityId || alertRow.entity_id)];
+    const purposeVal = normalizeText(values.purpose);
+    const ALLOWED_PURPOSES = {
+      tool_supply: { label: 'Công cụ dụng cụ (TK 153 / 242)', debit: '153', category: 'Chi mua công cụ dụng cụ và linh kiện' },
+      business_expense: { label: 'Chi phí vận hành (TK 642)', debit: '642', category: 'Chi phí vận hành doanh nghiệp' },
+      inventory: { label: 'Mua hàng hóa nhập kho (TK 156)', debit: '156', category: 'Chi mua hàng hóa nhập kho' },
+      fixed_asset: { label: 'Tài sản cố định (TK 211)', debit: '211', category: 'Chi mua tài sản cố định' },
+      personal_non_deductible: { label: 'Chi không phục vụ SXKD (loại trừ TNDN)', debit: '811', category: 'Chi phí không được trừ thuế TNDN' },
+    };
+    const purposeMeta = ALLOWED_PURPOSES[purposeVal];
+    if (!purposeMeta) {
+      throw createLinkError(422, 'Vui lòng chọn mục đích sử dụng hợp lệ cho khoản chi.');
+    }
+    const deptVal = normalizeText(values.department);
+    const extraNote = normalizeText(values.note);
+    let updatedCount = 0;
+
+    for (const rawKey of itemsToProcess) {
+      const targetId = rawKey && rawKey.includes(':') ? rawKey.slice(rawKey.indexOf(':') + 1) : normalizeText(rawKey);
+      if (!targetId) continue;
+      const cRow = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(targetId).catch(() => null);
+      if (!cRow) continue;
+      const amt = toVndInt(cRow.amount);
+      if (purposeVal === 'fixed_asset' && amt < 30_000_000) {
+        throw createLinkError(
+          422,
+          `Khoản chi ${cRow.code || targetId} (${amt.toLocaleString('vi-VN')} đ) dưới 30.000.000 đ, không đủ tiêu chuẩn Tài sản cố định theo Thông tư 45/2013/TT-BTC. Hãy chọn Công cụ dụng cụ (TK 153/242), Hàng hóa (TK 156) hoặc Chi phí (TK 642).`,
+        );
+      }
+      const nextNote = extraNote && extraNote !== cRow.note ? extraNote : cRow.note;
+      const nextDept = deptVal || cRow.department || null;
+      let nextJournalJson = cRow.journal_lines_json || '[]';
+      try {
+        const lines = safeJsonParse(cRow.journal_lines_json, []);
+        if (Array.isArray(lines) && lines.length > 0) {
+          const updatedLines = lines.map((ln) => ({
+            ...ln,
+            debitAccount: ln.debitAccount ? purposeMeta.debit : ln.debitAccount,
+          }));
+          nextJournalJson = JSON.stringify(updatedLines);
+        }
+      } catch {
+        // Keep existing journal lines if malformed
+      }
+      await dbConn.prepare(`
+        UPDATE finance_cash_transactions
+        SET purchase_purpose = ?,
+            department = COALESCE(?, department),
+            note = ?,
+            journal_lines_json = ?,
+            updated_at = ?
+        WHERE id = ?
+      `).run(purposeVal, nextDept, nextNote, nextJournalJson, now, targetId);
+      updatedCount += 1;
+    }
+    affectedModules = ['alerts', 'cash', 'purchasing', 'assets', 'inventory', 'ledger', 'overviews'];
+    resultMessage = `Đã phân loại mục đích chi "${purposeMeta.label}" cho ${updatedCount || 1} phiếu chi.`;
+  } else if (dialogKind === 'fix_noncash_threshold_risk') {
+    const itemsToProcess = batchIds.length > 0 ? batchIds : [normalizeText(values.sourceEntityId || alertRow.entity_id)];
+    const actionMode = normalizeText(values.actionMode) || 'mark_non_deductible';
+    const bankAccountId = normalizeText(values.bankAccountId);
+    const extraNote = normalizeText(values.note);
+    let bankRow = null;
+    if (actionMode === 'switch_to_bank') {
+      bankRow = bankAccountId
+        ? await dbConn.prepare('SELECT id, bank_name, account_number FROM finance_bank_accounts WHERE id = ? LIMIT 1').get(bankAccountId).catch(() => null)
+        : await dbConn.prepare("SELECT id, bank_name, account_number FROM finance_bank_accounts WHERE status = 'active' LIMIT 1").get().catch(() => null);
+      if (!bankRow) {
+        throw createLinkError(422, 'Chưa có tài khoản ngân hàng đang hoạt động để chuyển nguồn thanh toán.');
+      }
+    }
+    let updatedCount = 0;
+    for (const rawKey of itemsToProcess) {
+      const targetId = rawKey && rawKey.includes(':') ? rawKey.slice(rawKey.indexOf(':') + 1) : normalizeText(rawKey);
+      if (!targetId) continue;
+      const cRow = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(targetId).catch(() => null);
+      if (!cRow) continue;
+      if (actionMode === 'switch_to_bank' && bankRow) {
+        const bankLabel = `${bankRow.bank_name} (${bankRow.account_number})`;
+        const nextNote = extraNote ? `${cRow.note ? `${cRow.note} - ` : ''}${extraNote}` : cRow.note;
+        await dbConn.prepare(`
+          UPDATE finance_cash_transactions
+          SET source = 'bank',
+              source_account_id = ?,
+              account_name = ?,
+              note = ?,
+              updated_at = ?
+          WHERE id = ?
+        `).run(bankRow.id, bankLabel, nextNote, now, targetId);
+      } else if (actionMode === 'cancel_voucher') {
+        const nextNote = `${cRow.note ? `${cRow.note} - ` : ''}[Hủy do vượt mức tiền mặt 5 triệu${extraNote ? `: ${extraNote}` : ''}]`;
+        await dbConn.prepare(`
+          UPDATE finance_cash_transactions
+          SET status = 'Đã hủy',
+              note = ?,
+              updated_at = ?
+          WHERE id = ?
+        `).run(nextNote, now, targetId);
+      } else {
+        const tag = '[Không khấu trừ GTGT]';
+        const baseNote = String(cRow.note || '');
+        const nextNote = baseNote.includes(tag)
+          ? baseNote
+          : `${baseNote ? `${baseNote} ` : ''}${tag}${extraNote ? ` ${extraNote}` : ''}`;
+        await dbConn.prepare(`
+          UPDATE finance_cash_transactions
+          SET purchase_purpose = 'non_deductible_cash',
+              note = ?,
+              updated_at = ?
+          WHERE id = ?
+        `).run(nextNote, now, targetId);
+      }
+      updatedCount += 1;
+    }
+    affectedModules = ['alerts', 'cash', 'tax', 'ledger', 'overviews'];
+    resultMessage = actionMode === 'switch_to_bank'
+      ? `Đã chuyển ${updatedCount || 1} phiếu chi sang nguồn Ngân hàng (TK 112).`
+      : actionMode === 'cancel_voucher'
+        ? `Đã hủy ${updatedCount || 1} phiếu chi tiền mặt lập sai.`
+        : `Đã đánh dấu không khấu trừ thuế GTGT và loại trừ TNDN cho ${updatedCount || 1} phiếu chi tiền mặt.`;
   } else if (dialogKind === 'create_sales_order' || dialogKind === 'create_purchase_order') {
     const isSale = dialogKind === 'create_sales_order';
     const itemsToProcess = batchIds.length > 0 ? batchIds : [null];

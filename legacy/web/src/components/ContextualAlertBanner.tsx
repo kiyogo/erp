@@ -135,7 +135,7 @@ export function formatGroupedAlertDisplay(group: GroupedContextualAlert): { titl
   }
   if (code === 'PURCHASE_PURPOSE_MISSING') {
     return {
-      title: `${group.count} khoản chi thiết bị chưa chọn mục đích (${totalVnd} đ)`,
+      title: `${group.count} khoản chi mua tài sản, thiết bị chưa chọn mục đích (${totalVnd} đ)`,
       message: '',
     };
   }
@@ -603,22 +603,29 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                 { value: 'detailed', label: 'Xem chi tiết từng dòng' },
               ]}
             />
-            {summary && (
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <Tag color={summary.errorCount + summary.blockerCount > 0 ? 'error' : 'default'}>
-                  Nghiêm trọng: {summary.errorCount + summary.blockerCount}
-                </Tag>
-                <Tag color={summary.warningCount > 0 ? 'warning' : 'default'}>
-                  Cảnh báo: {summary.warningCount}
-                </Tag>
-                <Tag color="processing">
-                  Cần xác nhận: {summary.infoCount}
-                </Tag>
-                <Tag color="success">
-                  Đã tự đóng: {summary.autoClosedCount}
-                </Tag>
-              </div>
-            )}
+            {(() => {
+              const displayedErrorCount = centerDisplayRows.filter((r) => r.record.severity === 'error' || r.record.severity === 'blocker').length;
+              const displayedWarningCount = centerDisplayRows.filter((r) => r.record.severity === 'warning').length;
+              const displayedInfoCount = centerDisplayRows.filter((r) => r.record.severity === 'info').length;
+              return (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <Tag color={displayedErrorCount > 0 ? 'error' : 'default'}>
+                    Nghiêm trọng: {displayedErrorCount}
+                  </Tag>
+                  <Tag color={displayedWarningCount > 0 ? 'warning' : 'default'}>
+                    Cảnh báo: {displayedWarningCount}
+                  </Tag>
+                  <Tag color="processing">
+                    Cần xác nhận: {displayedInfoCount}
+                  </Tag>
+                  {summary && (
+                    <Tag color="success">
+                      Đã tự đóng: {summary.autoClosedCount}
+                    </Tag>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <KTable

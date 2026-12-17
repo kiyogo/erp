@@ -8620,17 +8620,21 @@ async function processExpiryReminders() {
   const today = businessToday();
   let created = 0;
   try {
-    // 1. Hợp đồng lao động và thử việc.
-    const contracts = await db.prepare("SELECT id, code, employee_name, employee_user_id, contract_type, contract_template, start_date, end_date, probation_months, probation_days, probation_category FROM contracts WHERE status = 'Còn hiệu lực'").all();
+    // 1. Hợp đồng lao động, thử việc và hợp đồng dịch vụ/thương mại (phân biệt rõ căn cứ pháp lý).
+    const COMMERCIAL_RENEWAL_NOTE = 'Theo Bộ luật Dân sự 2015 và Luật Thương mại 2005, rà soát điều khoản gia hạn, phụ lục hoặc thanh lý hợp đồng trước ngày hết hạn.';
+    const contracts = await db.prepare("SELECT id, code, contract_category, party_b_name, employee_name, employee_user_id, contract_type, contract_template, start_date, end_date, probation_months, probation_days, probation_category FROM contracts WHERE status = 'Còn hiệu lực'").all();
     for (const contract of contracts) {
-      const person = contract.employee_name || contract.code;
-      const employeeId = contract.employee_user_id;
-      const probationOnly = /thử việc/i.test(`${contract.contract_type || ''} ${contract.contract_template || ''}`);
+      const isLabor = String(contract.contract_category || 'labor').toLowerCase() === 'labor';
+      const person = contract.party_b_name || contract.employee_name || contract.code;
+      const employeeId = isLabor ? contract.employee_user_id : null;
+      const probationOnly = isLabor && /thử việc/i.test(`${contract.contract_type || ''} ${contract.contract_template || ''}`);
       let probationEnd = '';
-      if (probationOnly && isIsoDate(contract.end_date)) probationEnd = contract.end_date;
-      else if (Number(contract.probation_days) > 0 && isIsoDate(contract.start_date)) {
-        probationEnd = contract.probation_category === 'other' ? addWorkingDaysIso(contract.start_date, Number(contract.probation_days)) : addDaysIso(contract.start_date, Number(contract.probation_days) - 1);
-      } else if (Number(contract.probation_months) > 0 && isIsoDate(contract.start_date)) probationEnd = addMonthsIso(contract.start_date, Number(contract.probation_months));
+      if (isLabor) {
+        if (probationOnly && isIsoDate(contract.end_date)) probationEnd = contract.end_date;
+        else if (Number(contract.probation_days) > 0 && isIsoDate(contract.start_date)) {
+          probationEnd = contract.probation_category === 'other' ? addWorkingDaysIso(contract.start_date, Number(contract.probation_days)) : addDaysIso(contract.start_date, Number(contract.probation_days) - 1);
+        } else if (Number(contract.probation_months) > 0 && isIsoDate(contract.start_date)) probationEnd = addMonthsIso(contract.start_date, Number(contract.probation_months));
+      }
       if (probationEnd) {
         const days = daysBetween(today, probationEnd);
         const bucket = days >= 0 && days <= 7 ? reminderBucket(days) : null;
@@ -8647,9 +8651,9 @@ async function processExpiryReminders() {
         const bucket = reminderBucket(days);
         if (bucket !== null) {
           created += await sendReminder({
-            kind: 'contract', entityKey: contract.id, expiry: contract.end_date, bucket, recipients: await reminderRecipients('hr', employeeId),
+            kind: 'contract', entityKey: contract.id, expiry: contract.end_date, bucket, recipients: await reminderRecipients(isLabor ? 'hr' : 'finance', employeeId),
             title: days < 0 ? 'Hợp đồng đã hết hạn' : 'Hợp đồng sắp hết hạn', link: '/admin/hr/contracts',
-            message: `Hợp đồng ${contract.code} của ${person} hết hạn ngày ${contract.end_date}, ${describeDays(days)}. ${LABOR_RENEWAL_NOTE}`,
+            message: `Hợp đồng ${contract.code} với ${person} hết hạn ngày ${contract.end_date}, ${describeDays(days)}. ${isLabor ? LABOR_RENEWAL_NOTE : COMMERCIAL_RENEWAL_NOTE}`,
           });
         }
       }
@@ -18264,18 +18268,25 @@ async function handleRequest(request, response) {
       SELECT a.*, u.name AS actor_name, u.email AS actor_email
       FROM audit_events a
       LEFT JOIN users u ON u.id = a.actor_id
+      WHERE a.action <> 'view_application'
       ORDER BY a.created_at DESC LIMIT 6
     `).all();
 
-    const recentAuditLogs = auditRows.map((r) => ({
-      key: r.id,
-      time: formatRelativeTime(r.created_at),
-      timestamp: r.created_at,
-      action: `${r.actor_name || r.actor_email || 'Hệ thống'} ${r.action === 'create' ? 'tạo mới' : r.action === 'update' ? 'cập nhật' : r.action === 'delete' ? 'xóa' : r.action} [${r.resource_scope}]`,
-      type: r.resource_scope || 'Hệ thống',
-      user: r.actor_name || r.actor_email || 'Hệ thống',
-      detail: r.resource_id ? `Mục: ${r.resource_id}` : '',
-    }));
+    const recentAuditLogs = auditRows.map((r) => {
+      const details = parseJsonObject(r.details_json);
+      const actorLabel = r.actor_name || r.actor_email || 'Hệ thống';
+      const actionLabel = auditActionLabel(r.action);
+      const scopeLabel = details.moduleLabel || auditScopeLabel(r.resource_scope || 'system');
+      return {
+        key: r.id,
+        time: formatRelativeTime(r.created_at),
+        timestamp: r.created_at,
+        action: `${actorLabel}: ${actionLabel} (${scopeLabel})`,
+        type: scopeLabel,
+        user: actorLabel,
+        detail: details.detail || (r.resource_id ? `Mã bản ghi: ${r.resource_id}` : ''),
+      };
+    });
 
     sendJson(response, 200, {
       totalUsers,

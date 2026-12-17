@@ -308,15 +308,15 @@ export async function validateInlineContext(dbConn = db, { contextType = 'cash',
 
   if (contextType === 'cash') {
     const noteText = `${draft.category || ''} ${draft.description || ''} ${draft.note || ''}`.toLowerCase();
-    const isHardwarePurchase = /(ram|ssd|nvme|cpu|laptop|máy tính|màn hình|server|thiết bị|linh kiện|card|switch)/.test(noteText);
-    const cleanPurpose = String(draft.purposeType || '').trim().toLowerCase();
+    const isHardwarePurchase = /(thiết bị|máy móc|linh kiện|công cụ|dụng cụ|máy tính|laptop|màn hình|máy in|máy photocopy|máy lạnh|điều hòa|tủ lạnh|bàn ghế|nội thất|camera|server|máy chủ|ram|ssd|nvme|cpu|card|switch|xe máy|ô tô|xe tải|xe nâng|máy phát điện|máy nén|máy cắt|máy hàn|máy đóng gói|máy pos|máy quét|máy chiếu|phụ tùng|dây chuyền)/.test(noteText);
+    const cleanPurpose = String(draft.purposeType || draft.purchasePurpose || '').trim().toLowerCase();
     if (draft.transactionType === 'Chi' && isHardwarePurchase && !draft.targetAssetId && !draft.targetInventoryCode && !HARDWARE_PURCHASE_PURPOSES.includes(cleanPurpose)) {
       warnings.push({
         field: 'purposeType',
         alertCode: 'PURCHASE_PURPOSE_MISSING',
         severity: 'warning',
-        title: 'Chưa xác định mục đích khoản chi thiết bị / linh kiện',
-        message: 'Chọn rõ mục đích sử dụng (bán lại, tài sản nội bộ, sửa máy khách, nâng cấp, cho thuê, kho dự phòng, mua hộ, hoàn ứng hoặc đặt cọc). Hệ thống không tự ghi tăng tài sản khi chưa xác nhận.',
+        title: 'Chưa xác định mục đích khoản chi tài sản, thiết bị',
+        message: 'Chọn rõ mục đích sử dụng (hàng hóa nhập kho, CCDC dưới 30 triệu, TSCĐ từ 30 triệu theo TT 45/2013 hoặc chi phí vận hành). Hệ thống không tự ghi tăng tài sản khi chưa xác nhận.',
         suggestedPurposes: HARDWARE_PURCHASE_PURPOSES,
       });
     }
@@ -905,26 +905,26 @@ export async function evaluateContextualAlerts(dbConn = db, {
     }
   }
 
-  // E. Purchase / Expense hardware ambiguity (Mua RAM/SSD/thiet bi chua ro TSCD, Nhap kho, hay Chi phi) & >=5M non-cash threshold
+  // E. Purchase / Expense asset & equipment purpose ambiguity (multi-enterprise) & >=5M non-cash threshold (Luat Thue GTGT 48/2024 & ND 181/2025)
   for (const c of cashRows) {
     if (c.status === 'Đã hủy' || c.transaction_type !== 'Chi') continue;
     const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
-    const isHardware = /(ram|ssd|nvme|cpu|laptop|máy tính|màn hình|server|thiết bị|linh kiện|card đồ họa)/.test(desc);
+    const isHardware = /(thiết bị|máy móc|linh kiện|công cụ|dụng cụ|máy tính|laptop|màn hình|máy in|máy photocopy|máy lạnh|điều hòa|tủ lạnh|bàn ghế|nội thất|camera|server|máy chủ|ram|ssd|nvme|cpu|card đồ họa|switch|xe máy|ô tô|xe tải|xe nâng|máy phát điện|máy nén|máy cắt|máy hàn|máy đóng gói|máy pos|máy quét|máy chiếu|phụ tùng|dây chuyền)/.test(desc);
     const linkedUsage = (linksBySource.get(`cash_transaction:${c.id}`) || []).some((l) => ['asset_acquisition', 'source_to_target', 'order_to_invoice'].includes(l.link_type))
       || (linksByTarget.get(`cash_transaction:${c.id}`) || []).some((l) => ['asset_acquisition', 'order_to_invoice'].includes(l.link_type));
-    const hasPurposeTag = Boolean(c.department || c.shop_id || (c.source_document && !c.source_document.startsWith('bank-tx:')));
+    const hasPurposeTag = Boolean(String(c.purchase_purpose || '').trim() || c.department || (c.source_document && !c.source_document.startsWith('bank-tx:')));
     if (isHardware && !linkedUsage && !hasPurposeTag) {
       addDetected({
         ruleKey: `PURCHASE_PURPOSE_MISSING:cash_transaction:${c.id}`,
         alertCode: 'PURCHASE_PURPOSE_MISSING',
         companyId: c.company_id || '',
-        shopId: c.shop_id || '',
+        shopId: '',
         moduleKey: 'cash',
         entityType: 'cash_transaction',
         entityId: c.id,
         severity: 'warning',
         surfaceLevel: 'row',
-        title: `Khoản chi ${toVndInt(c.amount).toLocaleString('vi-VN')} đ mua thiết bị chưa chọn mục đích`,
+        title: `Khoản chi ${toVndInt(c.amount).toLocaleString('vi-VN')} đ mua tài sản, thiết bị chưa chọn mục đích`,
         message: `${c.code}: ${summarizeNoteForUser(c.note, c.category)}`,
         actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'cash_transaction', entityId: c.id },
@@ -935,19 +935,21 @@ export async function evaluateContextualAlerts(dbConn = db, {
     }
     const txDate = String(c.transaction_date || '').slice(0, 10);
     const nonCashLimit = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
-    if (c.source === 'petty' && toVndInt(c.amount) >= nonCashLimit && /(mua|hóa đơn|dịch vụ|thuê)/.test(desc)) {
+    const isMarkedNonDeductible = String(c.purchase_purpose || '').trim() === 'non_deductible_cash'
+      || String(c.note || '').includes('[Không khấu trừ GTGT]');
+    if (c.source === 'petty' && !isMarkedNonDeductible && toVndInt(c.amount) >= nonCashLimit && /(mua|hóa đơn|dịch vụ|thuê|thiết bị|hàng hóa|vật tư|sửa chữa)/.test(desc)) {
       addDetected({
         ruleKey: `INPUT_VAT_NONCASH_RISK:cash_transaction:${c.id}`,
         alertCode: 'INPUT_VAT_NONCASH_RISK',
         companyId: c.company_id || '',
-        shopId: c.shop_id || '',
+        shopId: '',
         moduleKey: 'cash',
         entityType: 'cash_transaction',
         entityId: c.id,
         severity: 'error',
         surfaceLevel: 'row',
         title: `Khoản chi tiền mặt ${toVndInt(c.amount).toLocaleString('vi-VN')} đ (${c.code}) vượt mức ${nonCashLimit.toLocaleString('vi-VN')} đ`,
-        message: `Mua hàng từ ${nonCashLimit.toLocaleString('vi-VN')} đ trở lên phải chuyển khoản ngân hàng mới được tính chi phí hợp lệ và khấu trừ thuế. Bấm để kiểm tra lại cách thanh toán.`,
+        message: `Theo Luật Thuế GTGT 48/2024/QH15 và NĐ 181/2025/NĐ-CP, khoản mua hàng từ ${nonCashLimit.toLocaleString('vi-VN')} đ trở lên cần thanh toán không dùng tiền mặt mới đủ điều kiện khấu trừ thuế GTGT và tính chi phí hợp lệ.`,
         actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'cash_transaction', entityId: c.id },
         expectedAmount: toVndInt(c.amount),

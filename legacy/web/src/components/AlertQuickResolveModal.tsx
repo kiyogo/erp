@@ -190,6 +190,50 @@ function buildLiveTransformPreview(
     };
   }
 
+  if (kind === 'classify_purchase_purpose') {
+    const purposeMap: Record<string, { label: string; account: string }> = {
+      tool_supply: { label: 'Công cụ dụng cụ dưới 30 triệu', account: 'TK 153 / 242' },
+      business_expense: { label: 'Chi phí vận hành dùng ngay', account: 'TK 642 / 641' },
+      inventory: { label: 'Hàng hóa, vật tư nhập kho', account: 'TK 156 / 152' },
+      fixed_asset: { label: 'Tài sản cố định từ 30 triệu (TT 45/2013)', account: 'TK 211' },
+      personal_non_deductible: { label: 'Chi không phục vụ SXKD (loại TNDN)', account: 'TK 811' },
+    };
+    const picked = purposeMap[String(v.purpose || 'tool_supply')] || purposeMap.tool_supply;
+    return {
+      beforeTitle: 'Hiện tại',
+      beforeRows: [
+        { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+        { label: 'Mục đích chi', value: 'Chưa xác định mục đích sử dụng', isError: true },
+      ],
+      afterTitle: 'Sau khi phân loại',
+      afterRows: [
+        { label: 'Mục đích chi', value: picked.label, isSuccess: true },
+        { label: 'Tài khoản hạch toán', value: picked.account, isSuccess: true },
+      ],
+    };
+  }
+
+  if (kind === 'fix_noncash_threshold_risk') {
+    const mode = String(v.actionMode || 'mark_non_deductible');
+    const afterLabel = mode === 'switch_to_bank'
+      ? 'Nguồn Tài khoản ngân hàng (TK 112 - hợp lệ GTGT)'
+      : mode === 'cancel_voucher'
+        ? 'Đã hủy phiếu chi lập sai'
+        : 'Giữ tiền mặt (đánh dấu không khấu trừ GTGT / loại TNDN)';
+    return {
+      beforeTitle: 'Hiện tại',
+      beforeRows: [
+        { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+        { label: 'Nguồn chi', value: 'Tiền mặt từ 5 triệu (vi phạm Luật Thuế GTGT 48/2024)', isError: true },
+      ],
+      afterTitle: 'Sau khi xử lý',
+      afterRows: [
+        { label: 'Chứng từ', value: docCode, isSuccess: false },
+        { label: 'Trạng thái thuế', value: afterLabel, isSuccess: true },
+      ],
+    };
+  }
+
   if (kind === 'assign_shop_source') {
     return {
       beforeTitle: 'Hiện tại',

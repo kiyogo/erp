@@ -104,7 +104,7 @@ export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof
   const isConditionalProof = AUTO_BANK_OR_INVOICE_PROOF_KINDS.has(kind);
   const requiresEvidence = EVIDENCE_REQUIRED_DIALOG_KINDS.has(kind) || (isConditionalProof && !hasBuiltInProof);
 
-  if (['CASH_OUT_WITHOUT_PURCHASE_DOC', 'PURCHASE_REQUEST_WITHOUT_PO', 'PURCHASE_PURPOSE_MISSING'].includes(code)) {
+  if (['CASH_OUT_WITHOUT_PURCHASE_DOC', 'PURCHASE_REQUEST_WITHOUT_PO'].includes(code)) {
     return {
       requiresEvidence: true,
       hasBuiltInProof: false,
@@ -115,7 +115,18 @@ export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof
     };
   }
 
-  if (['TAX_INPUT_EINVOICE_UNPOSTED', 'ASSET_WITHOUT_ACQUISITION_DOC', 'INPUT_VAT_NONCASH_RISK', 'INPUT_VAT_NONCASH_COMPLIANCE'].includes(code)) {
+  if (['PURCHASE_PURPOSE_MISSING', 'INPUT_VAT_NONCASH_RISK'].includes(code)) {
+    return {
+      requiresEvidence: false,
+      hasBuiltInProof: true,
+      legalBasis: '',
+      evidenceRuleSummary: '',
+      requiredDocuments: [],
+      steps: [],
+    };
+  }
+
+  if (['TAX_INPUT_EINVOICE_UNPOSTED', 'ASSET_WITHOUT_ACQUISITION_DOC', 'INPUT_VAT_NONCASH_COMPLIANCE'].includes(code)) {
     return {
       requiresEvidence: true,
       hasBuiltInProof: false,
