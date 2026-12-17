@@ -1700,6 +1700,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
   const [batchTotalUnfiltered, setBatchTotalUnfiltered] = useState(0);
   const [batchServerCategories, setBatchServerCategories] = useState<string[]>([]);
   const [batchFilteredSummary, setBatchFilteredSummary] = useState<{ totalInVnd: number; totalOutVnd: number }>({ totalInVnd: 0, totalOutVnd: 0 });
+  const [unfilteredDirCounts, setUnfilteredDirCounts] = useState<{ in: number; out: number }>({ in: 0, out: 0 });
   const [autoSyncAccountingCtx, setAutoSyncAccountingCtx] = useState<TaxHubUnpostedBankPreviewResponse['accountingContext'] | null>(null);
   const [autoSyncBankInfo, setAutoSyncBankInfo] = useState<TaxHubUnpostedBankPreviewResponse['bankAccount'] | null>(null);
   const [reconcilingWebInModal, setReconcilingWebInModal] = useState(false);
@@ -1868,6 +1869,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
     pageSize?: number;
     filters?: BankCashBatchFilterState;
     resetSelection?: boolean;
+    autoSwitchEmptyDirection?: boolean;
   }) => {
     const requestId = ++autoSyncRequestIdRef.current;
     setAutoSyncLoading(true);
@@ -1881,6 +1883,40 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
         buildPreviewParamsFromFilters(targetBankId, targetFilters, targetPage, targetSize, Boolean(options?.syncGatewayFirst)),
       );
       if (requestId !== autoSyncRequestIdRef.current) return 0;
+
+      const inCnt = Number(res.summary?.unfilteredInCount ?? (targetFilters.transferType === 'in' ? (res.pagination?.total ?? 0) : 0));
+      const outCnt = Number(res.summary?.unfilteredOutCount ?? (targetFilters.transferType === 'out' ? (res.pagination?.total ?? 0) : 0));
+      setUnfilteredDirCounts({ in: inCnt, out: outCnt });
+
+      if (options?.autoSwitchEmptyDirection) {
+        const curDir: 'in' | 'out' = targetFilters.transferType === 'out' ? 'out' : 'in';
+        if (curDir === 'in' && inCnt === 0 && outCnt > 0) {
+          const nextFilters: BankCashBatchFilterState = { ...targetFilters, transferType: 'out', shopFilter: '' };
+          skipFilterEffectRef.current = true;
+          setBatchFilters(nextFilters);
+          return await loadAutoSyncPreview({
+            bankId: targetBankId,
+            page: 1,
+            pageSize: targetSize,
+            filters: nextFilters,
+            resetSelection: options.resetSelection,
+            autoSwitchEmptyDirection: false,
+          });
+        }
+        if (curDir === 'out' && outCnt === 0 && inCnt > 0) {
+          const nextFilters: BankCashBatchFilterState = { ...targetFilters, transferType: 'in' };
+          skipFilterEffectRef.current = true;
+          setBatchFilters(nextFilters);
+          return await loadAutoSyncPreview({
+            bankId: targetBankId,
+            page: 1,
+            pageSize: targetSize,
+            filters: nextFilters,
+            resetSelection: options.resetSelection,
+            autoSwitchEmptyDirection: false,
+          });
+        }
+      }
 
       if (res.gatewaySync?.error) {
         message.warning(`Chưa lấy thêm sao kê từ API ngân hàng: ${res.gatewaySync.error}`);
@@ -1976,6 +2012,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
         pageSize: batchPageSize,
         filters: initialFilters,
         resetSelection: true,
+        autoSwitchEmptyDirection: true,
       });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2278,7 +2315,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
       if (getDialogAutoCloseEnabled()) {
         onClose();
       } else {
-        await loadAutoSyncPreview({ bankId: selectedSyncBankId, page: 1, pageSize: batchPageSize, resetSelection: true });
+        await loadAutoSyncPreview({ bankId: selectedSyncBankId, page: 1, pageSize: batchPageSize, resetSelection: true, autoSwitchEmptyDirection: true });
       }
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Đồng bộ thu chi từ ngân hàng thất bại.');
@@ -2682,7 +2719,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                       setSelectedSyncBankId(nextId);
                       setBatchPage(1);
                       void loadBankSyncSummary(nextId);
-                      void loadAutoSyncPreview({ bankId: nextId, page: 1, pageSize: batchPageSize, resetSelection: true });
+                      void loadAutoSyncPreview({ bankId: nextId, page: 1, pageSize: batchPageSize, resetSelection: true, autoSwitchEmptyDirection: true });
                     }}
                     options={bankSyncSummaries.map((bank) => ({
                       value: bank.id,
@@ -2710,8 +2747,8 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                       setBatchPage(1);
                     }}
                     options={[
-                      { value: 'in', label: 'Giao dịch Thu tiền' },
-                      { value: 'out', label: 'Giao dịch Chi tiền' },
+                      { value: 'in', label: `Giao dịch Thu tiền (${unfilteredDirCounts.in})` },
+                      { value: 'out', label: `Giao dịch Chi tiền (${unfilteredDirCounts.out})` },
                     ]}
                   />
                   <Button
@@ -3102,7 +3139,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
               <div ref={batchTableSectionRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ color: 'var(--text-primary, #0F172A)', whiteSpace: 'nowrap' }}>
-                    {`Hạch toán chi tiết (${(Number(effectiveTotalRows) || 0).toLocaleString('vi-VN')} / ${(Number(batchTotalUnfiltered) || 0).toLocaleString('vi-VN')})`}
+                    {`Hạch toán chi tiết (${(Number(effectiveTotalRows) || 0).toLocaleString('vi-VN')} / ${(Number(batchFilters.transferType === 'out' ? unfilteredDirCounts.out : unfilteredDirCounts.in) || 0).toLocaleString('vi-VN')})`}
                   </span>
                   <Button
                     disabled={!currentPageIds.length}
@@ -3158,9 +3195,39 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                   loading={autoSyncLoading}
                   dataSource={displayedBatchRows}
                   locale={{
-                    emptyText: batchTotalUnfiltered > 0
-                      ? 'Không có giao dịch nào khớp bộ lọc hiện tại.'
-                      : 'Tất cả giao dịch của tài khoản ngân hàng này đã được ghi sang Sổ Thu chi.',
+                    emptyText: (() => {
+                      const activeDirTotal = batchFilters.transferType === 'out' ? unfilteredDirCounts.out : unfilteredDirCounts.in;
+                      const otherDir: 'in' | 'out' = batchFilters.transferType === 'out' ? 'in' : 'out';
+                      const otherDirCount = otherDir === 'out' ? unfilteredDirCounts.out : unfilteredDirCounts.in;
+                      if (activeDirTotal > 0) return 'Không có giao dịch nào khớp bộ lọc hiện tại.';
+                      if (otherDirCount > 0) {
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                            <span style={{ color: 'var(--text-muted, #64748B)' }}>
+                              {batchFilters.transferType === 'out'
+                                ? `Không có giao dịch Chi chờ ghi (còn ${otherDirCount} giao dịch Thu chờ ghi)`
+                                : `Không có giao dịch Thu chờ ghi (còn ${otherDirCount} giao dịch Chi chờ ghi)`}
+                            </span>
+                            <Button
+                              type="primary"
+                              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                              onClick={() => {
+                                setBatchFilters((prev) => ({
+                                  ...prev,
+                                  transferType: otherDir,
+                                  shopFilter: otherDir === 'out' ? '' : prev.shopFilter,
+                                }));
+                                setSelectedBatchKeys([]);
+                                setBatchPage(1);
+                              }}
+                            >
+                              {otherDir === 'out' ? `Xem ${otherDirCount} giao dịch Chi tiền` : `Xem ${otherDirCount} giao dịch Thu tiền`}
+                            </Button>
+                          </div>
+                        );
+                      }
+                      return 'Tất cả giao dịch của tài khoản ngân hàng này đã được ghi sang Sổ Thu chi.';
+                    })(),
                   }}
                   columns={previewColumns}
                   pagination={{

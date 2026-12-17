@@ -2563,6 +2563,8 @@ export interface TaxHubUnpostedBankPreviewResponse {
     totalInVnd: number;
     totalOutCount: number;
     totalOutVnd: number;
+    unfilteredInCount?: number;
+    unfilteredOutCount?: number;
     byCategory?: Array<{
       transferType: string;
       voucherType: string;

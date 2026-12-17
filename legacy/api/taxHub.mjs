@@ -6842,6 +6842,8 @@ export async function handleTaxHubRequest({
     const filteredUnposted = [];
     const categorySet = new Set();
     let totalUnfiltered = 0;
+    let unfilteredInCount = 0;
+    let unfilteredOutCount = 0;
 
     for (const row of allBankRows) {
       if (selectedBank && !bankTxBelongsToAccount(row, selectedBank)) continue;
@@ -6860,6 +6862,8 @@ export async function handleTaxHubRequest({
       };
 
       totalUnfiltered += 1;
+      if (row.transfer_type === 'in') unfilteredInCount += 1;
+      else unfilteredOutCount += 1;
       if (draft.category) categorySet.add(String(draft.category).trim());
 
       const delta = row.transfer_type === 'in' ? draft.amount : -draft.amount;
@@ -7016,6 +7020,8 @@ export async function handleTaxHubRequest({
         totalInVnd,
         totalOutCount,
         totalOutVnd,
+        unfilteredInCount,
+        unfilteredOutCount,
         byCategory: Array.from(byCatMap.values()).sort((a, b) => b.totalVnd - a.totalVnd),
       },
       items,
