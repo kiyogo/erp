@@ -637,11 +637,12 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             enableExport={false}
             locale={{ emptyText: 'Không có cảnh báo nào trong bộ lọc hiện tại.' }}
             pagination={{ pageSize: 15 }}
+            scroll={{ x: 860 }}
             columns={[
               {
                 title: 'Mức độ',
                 key: 'severity',
-                width: 112,
+                width: 108,
                 render: (_: any, item: { record: ContextualAlertRecord }) => {
                   const meta = SEVERITY_TAG[item.record.severity] || SEVERITY_TAG.warning;
                   return <Tag color={meta.color}>{meta.label}</Tag>;
@@ -650,7 +651,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {
                 title: 'Phân hệ',
                 key: 'moduleKey',
-                width: 130,
+                width: 120,
                 render: (_: any, item: { record: ContextualAlertRecord }) => MODULE_LABELS[item.record.moduleKey] || item.record.moduleKey,
               },
               {
@@ -682,7 +683,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {
                 title: 'Thao tác',
                 key: 'actions',
-                width: 265,
+                width: 242,
                 render: (_: any, item: { record: ContextualAlertRecord }) => {
                   const row = item.record;
                   return (

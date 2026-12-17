@@ -719,8 +719,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     if (prefill.dialogKind === 'create_sales_order') {
       const cashId = single.entityType === 'cash_transaction'
         ? single.entityId
-        : (String(v.sourceEntityType || '') === 'cash_transaction' ? String(v.sourceEntityId || '') : '');
+        : String(v.sourceCashId || (String(v.sourceEntityType || '') === 'cash_transaction' ? v.sourceEntityId : '') || '');
+      const einvoiceId = single.entityType === 'tax_hub_einvoice'
+        ? single.entityId
+        : String(v.sourceEinvoiceId || '');
+      const bankTxId = String(v.sourceBankTxId || '');
       const total = Math.max(0, Math.round(Number(v.amount || single.amount || 0)));
+      const vatRate = Number(v.vatRate || 0);
+      const subTotal = Number(v.subtotalAmount || 0) > 0
+        ? Math.round(Number(v.subtotalAmount))
+        : (vatRate > 0 ? Math.round(total / (1 + vatRate / 100)) : total);
       setViewingItem(null);
       setNativeModalQueue(remainingQueue);
       setNativeSalesModal({
@@ -729,10 +737,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         preset: {
           subtype: 'Đơn bán hàng',
           partnerName: String(v.partnerName || single.party || 'Bán cho người tiêu dùng'),
+          taxCode: String(v.taxCode || ''),
           description: String(v.description || single.summary || ''),
           documentDate: String(v.docDate || single.date || ''),
-          subTotal: total,
-          vatRate: 0,
+          subTotal,
+          vatRate,
           shopId: String(v.shopId || ''),
           productId: String(v.productId || ''),
           status: 'Đã duyệt',
@@ -741,6 +750,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           alertId: activeAlertId || prefill.alert.id,
           alertCode: prefill.alert.alertCode,
           sourceCashId: cashId || undefined,
+          sourceBankTxId: bankTxId || undefined,
+          sourceEinvoiceId: einvoiceId || undefined,
+          disableAutoEInvoiceDraft: Boolean(einvoiceId),
           sourceCashLabel: headline,
         },
       });
@@ -996,7 +1008,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         if (nextIdx < actionQueue.length) {
           resetEvidenceState();
           setQueueIndex(nextIdx);
-          loadFormValues(actionQueue[nextIdx]?.values || prefill.initialValues || {});
+          const nextRaw = { ...(actionQueue[nextIdx]?.values || prefill.initialValues || {}) };
+          if (prefill.dialogKind === 'classify_purchase_purpose' && !nextRaw.purpose && formVals.purpose) {
+            nextRaw.purpose = formVals.purpose;
+          }
+          loadFormValues(nextRaw);
           return;
         }
         // Finished the entire selected queue
@@ -1548,7 +1564,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     ...(showPartyColumn ? [{
       title: 'Đối tượng',
       key: 'party',
-      width: 145,
+      width: 130,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const badInter = isIntermediaryClient(row.party || '');
         const isUnset = !row.party || row.party === 'Chưa ghi tên người bán' || row.party === 'Chưa ghi' || row.party === 'Đối tác nhận tiền';
@@ -1567,7 +1583,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         const fix = String(row.fixPreview || '').trim();
         const isRed = row.severity === 'error' || row.severity === 'blocker';
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 160, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal', lineHeight: 1.4 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 150, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal', lineHeight: 1.4 }}>
             {row.summary && (
               <span style={{ fontSize: 13.5, color: '#0F172A' }}>{row.summary}</span>
             )}
@@ -1589,7 +1605,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       title: 'Số tiền',
       dataIndex: 'amount',
       key: 'amount',
-      width: 108,
+      width: 100,
       render: (v: number | undefined) => (
         <span style={{ fontSize: 13, color: '#0F172A', whiteSpace: 'nowrap' }}>
           {typeof v === 'number' && v > 0 ? `${v.toLocaleString('vi-VN')} đ` : '-'}
@@ -1599,7 +1615,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     ...(showInlineShopColumn ? [{
       title: 'Sản phẩm',
       key: 'inlineShopSource',
-      width: 265,
+      width: 220,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         if (row.values?.type === 'Chi' || row.values?.voucherType === 'Chi') {
           return <span style={{ color: '#94A3B8' }}>-</span>;
@@ -1610,7 +1626,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         };
         return (
           <div
-            style={{ minWidth: 230 }}
+            style={{ minWidth: 195 }}
             onClick={(e) => e.stopPropagation()}
           >
             <UnifiedShopProductSelect
@@ -1638,7 +1654,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 158,
+      width: 148,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const rowBusy = inlineSavingIds.includes(row.id);
         return (
@@ -1797,7 +1813,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   dataSource={pagedItems}
                   columns={tableColumns}
                   pagination={false}
-                  scroll={{ x: showInlineShopColumn ? 980 : 760 }}
+                  scroll={{ x: showInlineShopColumn ? 880 : 680 }}
                   enableFloatingActionBar={false}
                   enableExport={false}
                   rowSelection={{
@@ -1902,7 +1918,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               >
                 Hủy
               </Button>
-              {prefill?.dialogKind === 'fix_einvoice_amount_mismatch' && actionQueue.length > 1 && (
+              {['fix_einvoice_amount_mismatch', 'classify_purchase_purpose'].includes(prefill?.dialogKind || '') && actionQueue.length > 1 && (
                 <Button
                   disabled={saving || Boolean(buyerFieldWarning)}
                   loading={saving}

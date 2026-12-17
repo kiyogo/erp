@@ -1678,7 +1678,7 @@ textarea.ant-input {
 .custom-modal-close:hover svg,
 .ant-modal-close:hover svg,
 .ant-drawer-close:hover svg {
-  transform: rotate(90deg) !important;
+  transform: none !important;
 }
 
 /* ============================================================

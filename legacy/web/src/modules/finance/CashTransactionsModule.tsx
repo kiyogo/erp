@@ -1933,13 +1933,17 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
         setSelectedBatchKeys([]);
       }
 
+      const defaultInDebit = res.accountingContext?.regime === 'TT132' ? '1112' : '1121';
       const rawRows = Array.isArray(res.items) ? res.items : [];
       const mergedRows = rawRows.map((r) => {
-        if (!autoSyncInitialMapRef.current.has(r.bankTxId)) {
-          autoSyncInitialMapRef.current.set(r.bankTxId, { ...r });
+        const normalizedRow = (r.voucherType === 'Thu' && !String(r.debitAccount || '').trim())
+          ? { ...r, debitAccount: String(res.bankAccount?.ledgerAccountCode || defaultInDebit) }
+          : r;
+        if (!autoSyncInitialMapRef.current.has(normalizedRow.bankTxId)) {
+          autoSyncInitialMapRef.current.set(normalizedRow.bankTxId, { ...normalizedRow });
         }
-        const edited = autoSyncEditedMapRef.current.get(r.bankTxId);
-        return edited ? { ...edited } : r;
+        const edited = autoSyncEditedMapRef.current.get(normalizedRow.bankTxId);
+        return edited ? { ...edited } : normalizedRow;
       });
 
       setAutoSyncBankInfo(res.bankAccount || null);

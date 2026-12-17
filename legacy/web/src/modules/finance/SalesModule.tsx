@@ -1257,6 +1257,9 @@ export interface SalesVoucherAlertBridge {
   alertId: string;
   alertCode: string;
   sourceCashId?: string;
+  sourceBankTxId?: string;
+  sourceEinvoiceId?: string;
+  disableAutoEInvoiceDraft?: boolean;
   sourceCashLabel?: string;
 }
 
@@ -1316,7 +1319,7 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
     setVatRate(initVat);
     setDocumentDate(initDate);
     setLines([]);
-    setIncludeEInvoiceDraft(Boolean(p.shopId));
+    setIncludeEInvoiceDraft(Boolean(p.shopId) && !alertBridge?.disableAutoEInvoiceDraft && !alertBridge?.sourceEinvoiceId);
     setAutoPostLedger(false);
     setWatchedPartner(p.partnerName || 'Bán cho người tiêu dùng');
     form.resetFields();
@@ -1360,7 +1363,7 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
         partnerName: values.partnerName,
         description: values.description || '',
         amount,
-        paidAmount: alertBridge?.sourceCashId ? amount : 0,
+        paidAmount: 0,
         documentDate: docDate,
         dueDate: values.dueDate || docDate,
         status: values.status || 'Đã duyệt',
@@ -1375,22 +1378,40 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
       });
       const createdDoc = createdRes.data?.document;
       const followUpErrors: string[] = [];
-      if (createdDoc && alertBridge?.sourceCashId) {
+      if (createdDoc && (alertBridge?.sourceCashId || alertBridge?.sourceBankTxId)) {
         try {
           await documentLinksApi.confirm({
             direction: 'in',
-            sourceType: 'cash_transaction',
-            sourceId: alertBridge.sourceCashId,
+            sourceType: alertBridge.sourceCashId ? 'cash_transaction' : 'bank_transaction',
+            sourceId: alertBridge.sourceCashId || alertBridge.sourceBankTxId || '',
             targetType: 'finance_document',
             targetId: createdDoc.key,
-            linkType: 'sales_order_settlement',
+            linkType: 'payment_settlement',
             allocatedAmount: createdDoc.amount,
             certainty: 'confirmed',
             matchRule: 'manual_sales_modal',
-            note: `Bổ sung chứng từ bán hàng ${createdDoc.code} cho phiếu thu`,
+            note: `Đối trừ thanh toán chứng từ bán hàng ${createdDoc.code}`,
           });
         } catch (linkErr: any) {
-          followUpErrors.push(`Liên kết phiếu thu: ${linkErr?.response?.data?.message || 'chưa gắn được'}`);
+          followUpErrors.push(`Liên kết chứng từ thu tiền: ${linkErr?.response?.data?.message || 'chưa gắn được'}`);
+        }
+      }
+      if (createdDoc && alertBridge?.sourceEinvoiceId) {
+        try {
+          await documentLinksApi.confirm({
+            direction: 'in',
+            sourceType: 'finance_document',
+            sourceId: createdDoc.key,
+            targetType: 'tax_hub_einvoice',
+            targetId: alertBridge.sourceEinvoiceId,
+            linkType: 'order_to_invoice',
+            allocatedAmount: createdDoc.amount,
+            certainty: 'confirmed',
+            matchRule: 'manual_sales_modal',
+            note: `Gắn chứng từ bán hàng ${createdDoc.code} vào hóa đơn đã xuất`,
+          });
+        } catch (invLinkErr: any) {
+          followUpErrors.push(`Liên kết hóa đơn điện tử: ${invLinkErr?.response?.data?.message || 'chưa gắn được'}`);
         }
       }
       if (createdDoc && includeEInvoiceDraft && createdDoc.subtype !== 'Báo giá' && (createdDoc.shopId || values.shopId)) {
