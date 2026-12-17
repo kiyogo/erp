@@ -9077,6 +9077,32 @@ export async function handleTaxHubRequest({
     return { ok: true, link };
   }
 
+  const exactPreTaxLine = (lineTotalAmt, qtyVal = 1, vatRateVal = 0) => {
+    const total = Math.max(0, Math.round(Number(lineTotalAmt || 0)));
+    const safeQty = Math.max(0.0001, Number(qtyVal || 1));
+    const rate = Number(vatRateVal || 0);
+    if (rate <= 0 || total <= 0) {
+      const u = Math.round((total / safeQty) * 10000) / 10000;
+      return { subtotal: total, vatAmount: 0, unitPrice: u };
+    }
+    const subInt = Math.round(total / (1 + rate / 100));
+    const vatInt = total - subInt;
+    const unitInt = Math.round(subInt / safeQty);
+    if (safeQty === 1 && Math.round(unitInt * (rate / 100)) === vatInt) {
+      return { subtotal: subInt, vatAmount: vatInt, unitPrice: unitInt };
+    }
+    const exactUnit = total / (1 + rate / 100) / safeQty;
+    for (const scale of [100, 1000, 10000]) {
+      const cand = Math.round(exactUnit * scale) / scale;
+      const candSub = Math.round(cand * safeQty);
+      const candVat = Math.round((cand * safeQty * rate) / 100);
+      if (candSub + candVat === total) {
+        return { subtotal: candSub, vatAmount: candVat, unitPrice: cand };
+      }
+    }
+    return { subtotal: subInt, vatAmount: vatInt, unitPrice: Math.round(exactUnit * 10000) / 10000 };
+  };
+
   async function issueTaxHubEInvoiceRow({ row, client, providerAccountId, resolvedTemplateCode, resolvedInvoiceSeries, allowedTemplates = [], policy, cfg, isDraft = false, ts, skipCashGate = false, linkCtx = null }) {
     if (['issued', 'processing', 'adjusted', 'replaced'].includes(row.status)) {
       return { ok: false, status: 409, error: 'Hóa đơn đã được phát hành hoặc đang xử lý, không phát hành trùng.' };
@@ -9125,16 +9151,34 @@ export async function handleTaxHubRequest({
         email: buyer.email || undefined,
         phone: buyer.phone || undefined,
       },
-      items: items.map((item, idx) => ({
-        line_number: idx + 1,
-        line_type: 1,
-        item_code: String(item.item_code || item.code || `DV${idx + 1}`),
-        item_name: String(item.item_name || item.name || 'Dịch vụ số'),
-        unit: item.unit || 'Lần',
-        quantity: Number(item.quantity || 1),
-        unit_price: Math.round(Number(item.unit_price || 0)),
-        tax_rate: Number(item.tax_rate ?? row.vat_rate ?? 8),
-      })),
+      items: items.map((item, idx) => {
+        const qty = Math.max(0.0001, Number(item.quantity || 1));
+        const rate = Number(item.tax_rate ?? row.vat_rate ?? 8);
+        const lineTotal = items.length === 1 && Number(row.total_amount || 0) > 0
+          ? Math.round(Number(row.total_amount))
+          : Math.round(Number(item.total_amount ?? 0));
+        const rawUnit = Number(item.unit_price || 0);
+        const roundedUnit = Math.round(rawUnit);
+        let sendUnitPrice = roundedUnit;
+        if (rate > 0 && lineTotal > 0) {
+          const recomputed = Math.round(roundedUnit * qty) + Math.round((roundedUnit * qty * rate) / 100);
+          if (recomputed !== lineTotal) {
+            sendUnitPrice = exactPreTaxLine(lineTotal, qty, rate).unitPrice;
+          }
+        } else if (rawUnit > 0 && rawUnit !== roundedUnit) {
+          sendUnitPrice = Math.round(rawUnit * 10000) / 10000;
+        }
+        return {
+          line_number: idx + 1,
+          line_type: 1,
+          item_code: String(item.item_code || item.code || `DV${idx + 1}`),
+          item_name: String(item.item_name || item.name || 'Dịch vụ số'),
+          unit: item.unit || 'Lần',
+          quantity: Number(item.quantity || 1),
+          unit_price: sendUnitPrice,
+          tax_rate: rate,
+        };
+      }),
     };
     try {
       const res = await client.createInvoice(apiPayload);
@@ -9813,10 +9857,24 @@ export async function handleTaxHubRequest({
       policy,
     });
     const curItems = safeJsonParse(row.items_json, []);
-    const totalAmt = Math.round(Number(row.total_amount || 0));
+    let totalAmt = Math.round(Number(row.total_amount || 0));
+    if (totalAmt > 0 && (row.bank_tx_id || row.cash_transaction_id)) {
+      const bankSrc = row.bank_tx_id
+        ? await db.prepare('SELECT amount FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(row.bank_tx_id).catch(() => null)
+        : null;
+      const cashSrc = row.cash_transaction_id
+        ? await db.prepare("SELECT amount FROM finance_cash_transactions WHERE id = ? AND status <> 'Đã hủy' LIMIT 1").get(row.cash_transaction_id).catch(() => null)
+        : null;
+      const srcAmt = bankSrc ? Math.round(Math.abs(Number(bankSrc.amount || 0))) : (cashSrc ? Math.round(Math.abs(Number(cashSrc.amount || 0))) : 0);
+      if (srcAmt > 0 && Math.abs(totalAmt - srcAmt) > 0 && Math.abs(totalAmt - srcAmt) <= 10) {
+        totalAmt = srcAmt;
+      }
+    }
     const nextVatRate = Number.isFinite(Number(targetVatRate)) ? Number(targetVatRate) : Number(row.vat_rate || 10);
-    const nextSubtotal = totalAmt > 0 ? (nextVatRate > 0 ? Math.round(totalAmt / (1 + nextVatRate / 100)) : totalAmt) : Math.round(Number(row.subtotal_amount || 0));
-    const nextVatAmount = totalAmt > 0 ? (totalAmt - nextSubtotal) : Math.round(Number(row.vat_amount || 0));
+    const singleLineQty = Array.isArray(curItems) && curItems.length === 1 ? Math.max(0.0001, Number(curItems[0]?.quantity || 1)) : 1;
+    const headerCalc = exactPreTaxLine(totalAmt, singleLineQty, nextVatRate);
+    const nextSubtotal = totalAmt > 0 ? headerCalc.subtotal : Math.round(Number(row.subtotal_amount || 0));
+    const nextVatAmount = totalAmt > 0 ? headerCalc.vatAmount : Math.round(Number(row.vat_amount || 0));
     const overrideItemName = String(itemName || '').trim();
     const overrideItemCode = String(itemCode || '').trim();
     const overrideUnit = String(unit || '').trim();
@@ -9835,9 +9893,8 @@ export async function handleTaxHubRequest({
       const betterName = overrideItemName
         || (['Nạp số dư dịch vụ trả trước', 'Dịch vụ số', 'WALLET_TOPUP', ''].includes(curName) ? defaultItemName : curName);
       const lineTotal = arr.length === 1 ? totalAmt : Math.round(Number(it?.total_amount ?? (Number(it?.amount || 0) + Number(it?.tax_amount || 0))));
-      const lineSub = arr.length === 1 ? nextSubtotal : (nextVatRate > 0 ? Math.round(lineTotal / (1 + nextVatRate / 100)) : lineTotal);
-      const lineTax = lineTotal - lineSub;
-      const qty = Math.max(1, Number(it?.quantity || 1));
+      const qty = Math.max(0.0001, Number(it?.quantity || 1));
+      const lineCalc = exactPreTaxLine(lineTotal, qty, nextVatRate);
       return {
         line_number: idx + 1,
         line_type: 1,
@@ -9845,11 +9902,11 @@ export async function handleTaxHubRequest({
         item_name: betterName,
         name: betterName,
         unit: overrideUnit || String(it?.unit || defaultUnit),
-        quantity: qty,
-        unit_price: Math.round(lineSub / qty),
-        amount: lineSub,
+        quantity: Number(it?.quantity || 1),
+        unit_price: lineCalc.unitPrice,
+        amount: lineCalc.subtotal,
         tax_rate: nextVatRate,
-        tax_amount: lineTax,
+        tax_amount: lineCalc.vatAmount,
         total_amount: lineTotal,
       };
     });

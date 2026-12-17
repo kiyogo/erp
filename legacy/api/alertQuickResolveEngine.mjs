@@ -3031,6 +3031,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       const variance = invTotal - txAmt;
       if (Math.abs(variance) < 1) continue;
       const buyer = safeJsonParse(e.buyer_json, {});
+      const roundingHint = Math.abs(variance) === 1
+        ? ` (lệch ${variance > 0 ? `+${variance}` : variance} đ do làm tròn đơn giá thuế ${Number(e.vat_rate || 0)}%)`
+        : ` (lệch ${variance > 0 ? `+${variance}` : variance} đ)`;
       affectedItems.push({
         id: `tax_hub_einvoice:${e.id}`,
         entityType: 'tax_hub_einvoice',
@@ -3038,7 +3041,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         code: `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code}`,
         date: String(e.issued_date || '').slice(0, 10),
         party: buyer.name || 'Người mua',
-        summary: `Hóa đơn ${invTotal.toLocaleString('vi-VN')} đ / Chứng từ ${txAmt.toLocaleString('vi-VN')} đ (lệch ${variance > 0 ? `+${variance}` : variance} đ)`,
+        summary: `Hóa đơn ${invTotal.toLocaleString('vi-VN')} đ / Chứng từ ${txAmt.toLocaleString('vi-VN')} đ${roundingHint}`,
         warningTag: `Lệch ${Math.abs(variance).toLocaleString('vi-VN')} đ`,
         severity: 'error',
         amount: invTotal,
@@ -5777,8 +5780,19 @@ export async function executeAlertQuickResolve(dbConn = db, {
       } else {
         const draftId = randomUUID();
         const items = safeJsonParse(inv.items_json, []);
+        let draftUnitPrice = nextSub;
+        if (rate > 0 && targetAmt > 0 && Math.round(nextSub * (rate / 100)) !== nextVat) {
+          const exactU = targetAmt / (1 + rate / 100);
+          for (const scale of [100, 1000, 10000]) {
+            const cand = Math.round(exactU * scale) / scale;
+            if (Math.round(cand) + Math.round((cand * rate) / 100) === targetAmt) {
+              draftUnitPrice = cand;
+              break;
+            }
+          }
+        }
         const nextItems = Array.isArray(items) && items.length > 0
-          ? items.map((it, idx) => (idx === 0 ? { ...it, unit_price: nextSub, amount: targetAmt, tax_amount: nextVat } : it))
+          ? items.map((it, idx) => (idx === 0 ? { ...it, unit_price: draftUnitPrice, amount: nextSub, total_amount: targetAmt, tax_amount: nextVat } : it))
           : [];
         await dbConn.prepare(`
           INSERT INTO tax_hub_einvoices (
@@ -5792,7 +5806,7 @@ export async function executeAlertQuickResolve(dbConn = db, {
           randomUUID(),
           `${inv.reference_code || inv.id}-REPLACE-${shortToken()}`,
           `${inv.reference_code || inv.invoice_number || inv.id}-TT`,
-          inv.provider || 'viettel_sinvoice',
+          inv.provider || 'sepay',
           inv.environment || 'production',
           inv.provider_account_id || '',
           inv.template_code || '1/001',
