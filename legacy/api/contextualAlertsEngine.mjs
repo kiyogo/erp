@@ -126,7 +126,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   CASH_OUT_HAS_REVENUE_SOURCE: 'Gỡ Nguồn thu',
   REVENUE_SOURCE_INVALID_OR_MISMATCH: 'Sửa Nguồn thu',
   CASH_IN_WITHOUT_SALES_ORDER: 'Tạo Đơn bán hàng',
-  EINVOICE_WITHOUT_SALES_ORDER: 'Tạo Đơn bán hàng',
+  EINVOICE_WITHOUT_SALES_ORDER: 'Lập Đơn bán từ HĐĐT',
   BANK_IN_WITHOUT_CASH_OR_ORDER: 'Ghi Thu tiền',
   STOCK_MOVEMENT_WITHOUT_ORDER: 'Gắn Đơn hàng',
   CASH_OUT_WITHOUT_PURCHASE_DOC: 'Thêm Hóa đơn mua hàng',

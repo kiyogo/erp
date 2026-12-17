@@ -324,6 +324,15 @@ html.app-booting *,
   height: 5px !important;
 }
 
+.ant-modal-body {
+  scrollbar-width: none;
+}
+
+.ant-modal-body::-webkit-scrollbar {
+  width: 4px !important;
+  height: 4px !important;
+}
+
 ::-webkit-scrollbar-button {
   display: none !important;
   width: 0 !important;

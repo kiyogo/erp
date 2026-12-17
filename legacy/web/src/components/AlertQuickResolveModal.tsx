@@ -368,6 +368,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [prefill, setPrefill] = useState<AlertPrefillResponse | null>(null);
   const [checkedItemIds, setCheckedItemIds] = useState<string[]>([]);
+  const [mismatchFilter, setMismatchFilter] = useState<'all' | 'rounding_1d' | 'other'>('all');
   const [itemSearch, setItemSearch] = useState<string>('');
   const [tablePage, setTablePage] = useState<number>(1);
   const [tablePageSize, setTablePageSize] = useState<number>(20);
@@ -436,6 +437,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const hydratePrefill = (data: AlertPrefillResponse) => {
     setPrefill(data);
     setActiveAlertId(data.alert.id);
+    setMismatchFilter('all');
     setItemSearch('');
     setTablePage(1);
     setViewingItem(null);
@@ -542,14 +544,28 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     [affectedItems],
   );
 
+  const isTiny1VndMismatch = (it: AlertPrefillAffectedItem) => /^Lệch 1\s*đ$/i.test(String(it.warningTag || '').trim());
+  const mismatchCounts = useMemo(() => {
+    if (prefill?.dialogKind !== 'fix_einvoice_amount_mismatch') return { total: affectedItems.length, tiny: 0, other: 0 };
+    const tiny = affectedItems.filter(isTiny1VndMismatch).length;
+    return { total: affectedItems.length, tiny, other: Math.max(0, affectedItems.length - tiny) };
+  }, [affectedItems, prefill?.dialogKind]);
+
   const filteredItems = useMemo(() => {
+    const base = prefill?.dialogKind === 'fix_einvoice_amount_mismatch'
+      ? (mismatchFilter === 'rounding_1d'
+        ? affectedItems.filter(isTiny1VndMismatch)
+        : mismatchFilter === 'other'
+          ? affectedItems.filter((it) => !isTiny1VndMismatch(it))
+          : affectedItems)
+      : affectedItems;
     const q = foldVi(itemSearch.trim());
-    if (!q) return affectedItems;
-    return affectedItems.filter((it) => {
+    if (!q) return base;
+    return base.filter((it) => {
       const hay = foldVi(`${it.code || ''} ${it.date || ''} ${it.party || ''} ${it.summary || ''} ${it.warningTag || ''} ${it.evidenceSummary || ''} ${it.label || ''}`);
       return hay.includes(q);
     });
-  }, [affectedItems, itemSearch]);
+  }, [affectedItems, itemSearch, prefill?.dialogKind, mismatchFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / tablePageSize));
   const safePage = Math.min(tablePage, totalPages);
@@ -1017,6 +1033,57 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       onClose();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể lưu xử lý.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleBatchSubmitQueue = async () => {
+    const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
+    if (!resolvedId || !prefill || actionQueue.length === 0) return;
+    if (requiresEvidence && !hasValidEvidence) {
+      message.error('Cần tải tệp hóa đơn hoặc chọn hóa đơn đã lưu trước khi lưu.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const formVals = await form.validateFields();
+      const mergedValues = { ...metaValues, ...formVals };
+      const selectedIds = actionQueue.map((it) => it.id);
+      const { data } = await alertsApi.quickResolve(resolvedId, {
+        dialogKind: prefill.dialogKind,
+        values: mergedValues,
+        selectedItemIds: selectedIds,
+        evidenceAttachmentIds: uploadedAttachments.map((a) => a.id),
+        linkedEvidenceId: linkedEvidenceId || undefined,
+        evidenceDocumentNumber: evidenceDocumentNumber.trim() || undefined,
+        evidenceNote: evidenceNote.trim() || undefined,
+      });
+      message.success(data?.message || `Đã xử lý xong ${selectedIds.length} mục.`);
+      void dataService.refreshNotifications();
+      emitLocalDomainInvalidation(['alerts', 'contracts', 'hr', 'einvoices', 'cash', 'bank', 'sales', 'purchasing', 'overviews']);
+      onResolved();
+      const doneSet = new Set(selectedIds);
+      const remainingAffected = affectedItems.filter((it) => !doneSet.has(it.id));
+      setActionDialogOpen(false);
+      setActionQueue([]);
+      setQueueIndex(0);
+      resetEvidenceState();
+      if (remainingAffected.length > 0) {
+        setPrefill((prev) => prev ? {
+          ...prev,
+          affectedItems: remainingAffected,
+          totalAffectedCount: remainingAffected.length,
+        } : prev);
+        setCheckedItemIds([]);
+        setMismatchFilter('all');
+        setTablePage(1);
+        return;
+      }
+      onClose();
+    } catch (err: any) {
+      if (err?.errorFields) return;
+      message.error(err?.response?.data?.message || 'Không thể xử lý hàng loạt.');
     } finally {
       setSaving(false);
     }
@@ -1680,6 +1747,39 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                     summary={prefill.problemSummary || prefill.alert.message}
                     liveContext={dynamicHelpContext}
                   />
+                  {prefill.dialogKind === 'fix_einvoice_amount_mismatch' && mismatchCounts.tiny > 0 && mismatchCounts.other > 0 && (
+                    <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                      {[
+                        { key: 'all' as const, label: `Tất cả (${mismatchCounts.total})` },
+                        { key: 'rounding_1d' as const, label: `Lệch ±1 đ (${mismatchCounts.tiny})` },
+                        { key: 'other' as const, label: `Chênh lệch lớn (${mismatchCounts.other})` },
+                      ].map((tab) => {
+                        const active = mismatchFilter === tab.key;
+                        return (
+                          <Button
+                            key={tab.key}
+                            onClick={() => {
+                              setMismatchFilter(tab.key);
+                              setTablePage(1);
+                              const nextIds = tab.key === 'rounding_1d'
+                                ? affectedItems.filter(isTiny1VndMismatch).map((it) => it.id)
+                                : tab.key === 'other'
+                                  ? affectedItems.filter((it) => !isTiny1VndMismatch(it)).map((it) => it.id)
+                                  : affectedItems.map((it) => it.id);
+                              setCheckedItemIds(nextIds);
+                            }}
+                            style={{
+                              backgroundColor: active ? '#E0F2F1' : '#FFFFFF',
+                              borderColor: active ? '#009688' : '#CBD5E1',
+                              color: active ? '#00796B' : '#475569',
+                            }}
+                          >
+                            {tab.label}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
                 <Input
                   prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
@@ -1802,6 +1902,15 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               >
                 Hủy
               </Button>
+              {prefill?.dialogKind === 'fix_einvoice_amount_mismatch' && actionQueue.length > 1 && (
+                <Button
+                  disabled={saving || Boolean(buyerFieldWarning)}
+                  loading={saving}
+                  onClick={() => void handleBatchSubmitQueue()}
+                >
+                  Áp dụng cả nhóm ({actionQueue.length})
+                </Button>
+              )}
               <Button
                 type="primary"
                 icon={<SaveOutlined />}
