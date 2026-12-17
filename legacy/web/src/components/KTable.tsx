@@ -516,7 +516,7 @@ export function KTable<T extends object>({
       style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', position: 'relative' }}
     >
       {canAutoExport && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '0 12px 10px 12px' }}>
           <ExportMenuButton
             label={selectedCount > 0 ? `Xuất (${selectedCount} dòng)` : 'Xuất'}
             fileName={autoExportName}
@@ -549,8 +549,11 @@ export function KTable<T extends object>({
         <div
           style={{
             marginTop: -1,
-            border: '1px solid var(--antd-border, #E2E8F0)',
-            borderRadius: '0 0 8px 8px',
+            borderTop: '1px solid var(--antd-border, #E2E8F0)',
+            borderBottom: '1px solid var(--antd-border, #E2E8F0)',
+            borderLeft: 'none',
+            borderRight: 'none',
+            borderRadius: 0,
             overflowX: 'auto',
             background: 'var(--color-bg-sub, #F8FAFC)',
           }}

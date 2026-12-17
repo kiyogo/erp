@@ -618,6 +618,9 @@ html.theme-dark .ant-table-container,
 html.theme-dark .ant-table-content {
   background: #161B22 !important;
   border-color: #2B3442 !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-radius: 0 !important;
   color: #E6EDF3 !important;
 }
 
@@ -626,7 +629,8 @@ html.theme-dark .ant-table-header-cell-title {
   background: #1B222E !important;
   color: #9BA7B4 !important;
   border-bottom-color: #2B3442 !important;
-  border-right-color: #252E3C !important;
+  border-left: none !important;
+  border-right: none !important;
 }
 
 html.theme-dark .ant-table-tbody > tr > td {

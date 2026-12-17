@@ -1138,4 +1138,41 @@ test('assign_shop_source auto-matches rows by product payment code pattern (incl
     },
   });
   assert.equal(rejectOutBankShop.status, 422, 'Assigning Nguồn thu to an outgoing (Chi) bank transaction must be rejected with 422');
+
+  // Verify CASH_OUT_HAS_REVENUE_SOURCE detects & clears old Chi vouchers/bank txs erroneously holding a shop_id
+  const dirtyChiId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, source_document, shop_id, created_by, created_at, updated_at
+    ) VALUES (?, 'PCNH-DIRTY-SHOP-1', 'Chi', 'bank', 'Chi mua hàng', 1200000, '2026-12-17', 'NCC Test', 'MBBank (6666662018)', 'Đã hoàn thành', 'Chi nham nguon thu', '', ?, ?, ?, ?)
+  `).run(dirtyChiId, kmcShopId, adminId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const dirtyAlertsRes = await apiJson('/alerts?status=open', { token });
+  const dirtyChiAlert = (dirtyAlertsRes.data.alerts || []).find((a) => a.alertCode === 'CASH_OUT_HAS_REVENUE_SOURCE');
+  assert.ok(dirtyChiAlert, 'Phiếu Chi holding a shop_id must trigger CASH_OUT_HAS_REVENUE_SOURCE red alert');
+  assert.equal(dirtyChiAlert.severity, 'error');
+  const dirtyPf = await apiJson(`/alerts/${encodeURIComponent(dirtyChiAlert.id)}/prefill`, { token });
+  assert.equal(dirtyPf.data.dialogKind, 'clear_invalid_out_shop_source');
+  assert.ok((dirtyPf.data.affectedItems || []).some((it) => it.entityId === dirtyChiId));
+
+  // Verify GET /finance/cash-transactions?page=1&limit=500 works (> 100) and returns shopWarning on dirty Chi row
+  const cashPageRes = await apiJson('/finance/cash-transactions?page=1&limit=500', { token });
+  assert.equal(cashPageRes.status, 200, 'Pagination limit=500 must succeed without 422 1-100 cap');
+  const dirtyRow = (cashPageRes.data.data || []).find((r) => r.id === dirtyChiId);
+  assert.ok(dirtyRow && dirtyRow.shopWarningLevel === 'error', 'Dirty Chi row must expose error shopWarning in cash list API');
+
+  // Clear erroneous shop_id via quick-resolve
+  const clearRes = await apiJson(`/alerts/${encodeURIComponent(dirtyChiAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'clear_invalid_out_shop_source',
+      values: { confirmClear: 'yes' },
+      selectedItemIds: [`cash_transaction:${dirtyChiId}`],
+    },
+  });
+  assert.equal(clearRes.status, 200);
+  const cleanedChi = sqliteConn.prepare('SELECT shop_id FROM finance_cash_transactions WHERE id = ?').get(dirtyChiId);
+  assert.equal(cleanedChi.shop_id, '', 'clear_invalid_out_shop_source must wipe shop_id from Chi voucher');
 });

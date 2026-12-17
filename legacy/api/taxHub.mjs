@@ -6615,7 +6615,7 @@ export async function handleTaxHubRequest({
     if (url.searchParams.get('reconcileStatus')) { where.push('reconcile_status = ?'); params.push(url.searchParams.get('reconcileStatus')); }
     if (url.searchParams.get('from')) { where.push('SUBSTR(transaction_date, 1, 10) >= ?'); params.push(url.searchParams.get('from')); }
     if (url.searchParams.get('to')) { where.push('SUBSTR(transaction_date, 1, 10) <= ?'); params.push(url.searchParams.get('to')); }
-    const limit = Math.min(10000, Math.max(1, Number(url.searchParams.get('limit') || 150)));
+    const limit = Math.min(100000, Math.max(1, Number(url.searchParams.get('limit') || 150)));
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const fetchedRows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date DESC LIMIT ?`).all(...params, selectedBank ? 10000 : limit);
     const rows = selectedBank
@@ -6765,7 +6765,7 @@ export async function handleTaxHubRequest({
     const hasPageParam = url.searchParams.has('page');
     const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
     const defaultLimit = hasPageParam ? 20 : 2000;
-    const limit = Math.min(10000, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || defaultLimit)) || defaultLimit));
+    const limit = Math.min(100000, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || defaultLimit)) || defaultLimit));
 
     const bankAccounts = await getDecryptedBankAccounts();
     const activeBanks = bankAccounts.filter((b) => b.status === 'Đang hoạt động');
@@ -7179,7 +7179,7 @@ export async function handleTaxHubRequest({
 
     const accountNumber = String(selectedBank?.digits || body.accountNumber || '').replace(/\D/g, '');
     const defaultLimit = (accountNumber || bankAccountId) ? 5000 : 1000;
-    const limit = Math.min(10000, Math.max(1, Number(body.limit || defaultLimit)));
+    const limit = Math.min(100000, Math.max(1, Number(body.limit || defaultLimit)));
     let rows = [];
     if (ids.length > 0) {
       const ph = ids.map(() => '?').join(',');
@@ -8176,7 +8176,7 @@ export async function handleTaxHubRequest({
     const hasPaginationParams = url.searchParams.has('page') || url.searchParams.has('pageSize');
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
     const requestedPageSize = Number(url.searchParams.get('pageSize') || url.searchParams.get('limit') || (isUnifiedEndpoint ? 25 : 100));
-    const pageSize = Math.min(5000, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
+    const pageSize = Math.min(100000, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
 
     if (isUnifiedEndpoint) {
       await ensureAutoDraftsFromBankCashIfNeeded(policy);

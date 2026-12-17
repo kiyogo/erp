@@ -1739,6 +1739,117 @@ function publicCashTransaction(row) {
   };
 }
 
+async function enrichCashTransactionsWithShopMeta(rows) {
+  const list = Array.isArray(rows) ? rows.map(publicCashTransaction) : [];
+  if (!list.length) return list;
+  const [shops, bankLinksRows, einvRows, docLinksRows] = await Promise.all([
+    db.prepare('SELECT id, code, name, status FROM shop_sources').all().catch(() => []),
+    db.prepare('SELECT id, shop_id, transfer_type FROM tax_hub_bank_transactions').all().catch(() => []),
+    db.prepare("SELECT id, cash_transaction_id, bank_tx_id, shop_id, status FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided', 'voided_draft', 'replaced')").all().catch(() => []),
+    db.prepare("SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active'").all().catch(() => []),
+  ]);
+  const shopById = new Map((shops || []).map((s) => [String(s.id), s]));
+  const bankById = new Map((bankLinksRows || []).map((b) => [String(b.id), b]));
+  const einvByCashId = new Map();
+  const einvByBankId = new Map();
+  for (const e of (einvRows || [])) {
+    if (e.cash_transaction_id && e.shop_id) einvByCashId.set(String(e.cash_transaction_id), String(e.shop_id));
+    if (e.bank_tx_id && e.shop_id) einvByBankId.set(String(e.bank_tx_id), String(e.shop_id));
+  }
+  const cashLinkedDocIds = new Map();
+  for (const ln of (docLinksRows || [])) {
+    if (ln.source_type === 'cash_transaction' && ln.target_type === 'finance_document') {
+      cashLinkedDocIds.set(String(ln.source_id), String(ln.target_id));
+    } else if (ln.target_type === 'cash_transaction' && ln.source_type === 'finance_document') {
+      cashLinkedDocIds.set(String(ln.target_id), String(ln.source_id));
+    }
+  }
+  const linkedDocShopById = new Map();
+  if (cashLinkedDocIds.size > 0) {
+    const docRows = await db.prepare("SELECT id, shop_id, document_type, status FROM finance_documents WHERE status <> 'Đã hủy' AND COALESCE(shop_id, '') <> ''").all().catch(() => []);
+    for (const d of (docRows || [])) {
+      if (d.document_type === 'sale' || d.document_type === 'invoice') {
+        linkedDocShopById.set(String(d.id), String(d.shop_id));
+      }
+    }
+  }
+
+  return list.map((item) => {
+    const sid = String(item.shopId || '').trim();
+    const allocs = Array.isArray(item.allocations) ? item.allocations : [];
+    const shop = sid ? shopById.get(sid) : null;
+    const isCancelled = item.status === 'Đã hủy';
+    let shopCode = shop ? String(shop.code || '') : '';
+    let shopName = shop ? String(shop.name || '') : '';
+    let shopStatus = shop ? String(shop.status || 'active') : (sid ? 'missing' : '');
+    let shopWarning = '';
+    let shopWarningLevel = '';
+
+    if (!isCancelled) {
+      if (item.type === 'Chi') {
+        if (sid || allocs.length > 0) {
+          shopWarning = 'Lỗi: Phiếu Chi gắn nhầm Nguồn thu';
+          shopWarningLevel = 'error';
+        }
+      } else {
+        if (sid) {
+          if (!shop) {
+            shopWarning = 'Lỗi: Nguồn thu không tồn tại';
+            shopWarningLevel = 'error';
+          } else if (shop.status === 'inactive') {
+            shopWarning = 'Lỗi: Nguồn thu đã ngừng hoạt động';
+            shopWarningLevel = 'error';
+          } else {
+            const bankTxId = String(item.sourceDocument || '').startsWith('bank-tx:')
+              ? String(item.sourceDocument).slice('bank-tx:'.length).trim()
+              : '';
+            const linkedBankShop = bankTxId ? String(bankById.get(bankTxId)?.shop_id || '').trim() : '';
+            const linkedEinvShop = einvByCashId.get(item.id) || (bankTxId ? einvByBankId.get(bankTxId) : '') || '';
+            const linkedSaleDocId = cashLinkedDocIds.get(item.id) || '';
+            const linkedSaleShop = linkedSaleDocId ? (linkedDocShopById.get(linkedSaleDocId) || '') : '';
+            const mismatchedBank = linkedBankShop && linkedBankShop !== sid;
+            const mismatchedEinv = linkedEinvShop && linkedEinvShop !== sid;
+            const mismatchedSale = linkedSaleShop && linkedSaleShop !== sid;
+            if (mismatchedBank || mismatchedEinv || mismatchedSale) {
+              shopWarning = 'Lệch Nguồn thu với chứng từ liên kết';
+              shopWarningLevel = 'error';
+            }
+          }
+        } else if (allocs.length > 0) {
+          const badAlloc = allocs.some((a) => {
+            const asid = String(a?.shopId || '').trim();
+            const as = asid ? shopById.get(asid) : null;
+            return !as || as.status === 'inactive';
+          });
+          if (badAlloc) {
+            shopWarning = 'Lỗi: Phân bổ Nguồn thu không hợp lệ';
+            shopWarningLevel = 'error';
+          } else {
+            const firstAllocShop = shopById.get(String(allocs[0]?.shopId || ''));
+            shopCode = firstAllocShop ? String(firstAllocShop.code || '') : '';
+            shopName = allocs.length > 1
+              ? `${firstAllocShop?.name || allocs[0]?.shopName || 'Nhiều nguồn'} (+${allocs.length - 1})`
+              : (firstAllocShop?.name || allocs[0]?.shopName || '');
+            shopStatus = 'active';
+          }
+        } else {
+          shopWarning = 'Chưa chọn Nguồn thu';
+          shopWarningLevel = 'warning';
+        }
+      }
+    }
+
+    return {
+      ...item,
+      shopCode,
+      shopName,
+      shopStatus,
+      shopWarning,
+      shopWarningLevel,
+    };
+  });
+}
+
 function financeStoredInteger(value) {
   const result = typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)) ? Number(value) : NaN;
   if (!Number.isSafeInteger(result) || result < 0) throw new HttpError(500, 'Dữ liệu số tiền không hợp lệ');
@@ -7154,7 +7265,7 @@ async function createPostedCashVoucher({ id, actor, profile, timestamp, sourceAc
   const transaction = validateCashTransaction({
     type, source: account.source, category, amount, journalLines, date, voucherDate: date, currency: account.currency || 'VND',
     reference, sourceDocument, recipientOrPayer, account: account.name, status: 'Chờ duyệt', note: note || description,
-    sourceAccountId: account.key, counterpartyType, ...(employeeCode ? { employeeCode } : {}), ...(shopId ? { shopId } : {}),
+    sourceAccountId: account.key, counterpartyType, ...(employeeCode ? { employeeCode } : {}), ...(type === 'Thu' && shopId ? { shopId } : {}),
   });
   transaction.code = await nextUniqueCode(type === 'Thu' ? 'PT' : 'PC', 'finance_cash_transactions');
   await insertCashTransactionRow(transaction, id, actor, timestamp);
@@ -19627,7 +19738,7 @@ async function handleRequest(request, response) {
     const limitParam = url.searchParams.get('limit');
     if (pageParam !== null || limitParam !== null || ['q', 'searchBy', 'type', 'status', 'accountId', 'counterpartyId', 'employeeCode', 'department', 'dateFrom', 'dateTo', 'shopId'].some(key => url.searchParams.has(key))) {
       const page = pageParam === null ? 1 : Number(pageParam);
-      const limit = limitParam === null ? 20 : Number(limitParam);
+      const limit = limitParam === null ? 20 : (String(limitParam).toLowerCase() === 'all' ? 100_000 : Number(limitParam));
       const query = String(url.searchParams.get('q') || '').trim().slice(0, 120);
       const searchBy = url.searchParams.get('searchBy') || 'all';
       const type = url.searchParams.get('type') || 'all';
@@ -19639,7 +19750,7 @@ async function handleRequest(request, response) {
       const dateFromRaw = url.searchParams.get('dateFrom');
       const dateToRaw = url.searchParams.get('dateTo');
       if (!Number.isInteger(page) || page < 1 || page > 1_000_000) throw new HttpError(422, 'Trang danh sách không hợp lệ.');
-      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(422, 'Số dòng mỗi trang phải từ 1 đến 100.');
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100_000) throw new HttpError(422, 'Số dòng mỗi trang phải từ 1 đến 100.000.');
       if (!['all', 'Thu', 'Chi'].includes(type)) throw new HttpError(422, 'Loại chứng từ không hợp lệ.');
       if (!['all', 'Chờ duyệt', 'Đã hoàn thành', 'Đã hủy'].includes(status)) throw new HttpError(422, 'Trạng thái chứng từ không hợp lệ.');
       if (!['all', 'code', 'description', 'party'].includes(searchBy)) throw new HttpError(422, 'Trường tìm kiếm chứng từ không hợp lệ.');
@@ -19696,8 +19807,9 @@ async function handleRequest(request, response) {
         COALESCE(SUM(CASE WHEN transaction_type = 'Chi' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS total_expense,
         COALESCE(SUM(CASE WHEN status = 'Chờ duyệt' THEN 1 ELSE 0 END), 0) AS pending_count
         FROM finance_cash_transactions ${aggregateWhere}`).get(...(source ? [source] : []));
+      const enrichedData = await enrichCashTransactionsWithShopMeta(rows);
       sendJson(response, 200, {
-        data: rows.map(publicCashTransaction),
+        data: enrichedData,
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
         summary: {
           totalIncome: Number(summary?.total_income ?? summary?.totalIncome) || 0,
@@ -19710,7 +19822,8 @@ async function handleRequest(request, response) {
     const rows = source
       ? await db.prepare('SELECT * FROM finance_cash_transactions WHERE source = ? ORDER BY transaction_date DESC, created_at DESC').all(source)
       : await db.prepare('SELECT * FROM finance_cash_transactions ORDER BY transaction_date DESC, created_at DESC').all();
-    sendJson(response, 200, { data: rows.map(publicCashTransaction) });
+    const enrichedAll = await enrichCashTransactionsWithShopMeta(rows);
+    sendJson(response, 200, { data: enrichedAll });
     return;
   }
 
@@ -21133,14 +21246,15 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/document-references') {
     await requireAdmin(request);
     const page = Number(url.searchParams.get('page') || 1);
-    const limit = Number(url.searchParams.get('limit') || 20);
+    const rawRefLimit = url.searchParams.get('limit');
+    const limit = rawRefLimit === null ? 20 : (String(rawRefLimit).toLowerCase() === 'all' ? 100_000 : Number(rawRefLimit));
     const query = String(url.searchParams.get('q') || '').trim().slice(0, 120);
     const type = url.searchParams.get('type') || 'all';
     const dateFromRaw = url.searchParams.get('dateFrom');
     const dateToRaw = url.searchParams.get('dateTo');
     const excludeCashId = String(url.searchParams.get('excludeCashId') || '').trim().slice(0, 120);
     if (!Number.isInteger(page) || page < 1 || page > 1_000_000) throw new HttpError(422, 'Trang chứng từ tham chiếu không hợp lệ.');
-    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(422, 'Số dòng chứng từ tham chiếu phải từ 1 đến 100.');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100_000) throw new HttpError(422, 'Số dòng chứng từ tham chiếu phải từ 1 đến 100.000.');
     if (!['all', 'cash', 'sale', 'purchase', 'invoice'].includes(type)) throw new HttpError(422, 'Loại chứng từ tham chiếu không hợp lệ.');
     const dateFrom = dateFromRaw ? requiredIsoDate(dateFromRaw, 'Từ ngày') : '';
     const dateTo = dateToRaw ? requiredIsoDate(dateToRaw, 'Đến ngày') : '';
@@ -21392,11 +21506,11 @@ async function handleRequest(request, response) {
     if (supplierId && input.documentType !== 'purchase') throw new HttpError(422, 'Liên kết nhà cung cấp chỉ áp dụng cho chứng từ mua hàng.');
     const salespersonId = optionalText(input.salespersonId, 'Nhân viên bán hàng', 160);
     if (salespersonId && (input.documentType !== 'sale' || isAdjustment)) throw new HttpError(422, 'Nhân viên bán hàng chỉ ghi cho chứng từ bán (không phải chứng từ trả lại, giảm giá).');
-    const shopId = optionalText(input.shopId, 'Nguồn thu', 160);
+    const shopId = input.documentType === 'purchase' ? '' : optionalText(input.shopId, 'Nguồn thu', 160);
     let shopRecord = null;
     if (shopId) {
-      shopRecord = await db.prepare('SELECT id, code, name FROM shop_sources WHERE id = ? LIMIT 1').get(shopId).catch(() => null);
-      if (!shopRecord) throw new HttpError(422, 'Nguồn thu được chọn không tồn tại.');
+      shopRecord = await db.prepare("SELECT id, code, name, status FROM shop_sources WHERE id = ? AND status <> 'inactive' LIMIT 1").get(shopId).catch(() => null);
+      if (!shopRecord) throw new HttpError(422, 'Nguồn thu được chọn không tồn tại hoặc đã ngừng hoạt động.');
     }
     const salesperson = salespersonId ? await salespersonSnapshot(salespersonId) : null;
     let terms;
@@ -21594,12 +21708,12 @@ async function handleRequest(request, response) {
           nextLines = [];
         }
       }
-      let nextShopId = currentDoc.shopId || '';
-      if (input.shopId !== undefined) {
+      let nextShopId = currentDoc.documentType === 'purchase' ? '' : (currentDoc.shopId || '');
+      if (input.shopId !== undefined && currentDoc.documentType !== 'purchase') {
         nextShopId = optionalText(input.shopId, 'Nguồn thu', 160);
         if (nextShopId) {
-          const shopHit = await db.prepare('SELECT id FROM shop_sources WHERE id = ? LIMIT 1').get(nextShopId).catch(() => null);
-          if (!shopHit) throw new HttpError(422, 'Nguồn thu được chọn không tồn tại.');
+          const shopHit = await db.prepare("SELECT id FROM shop_sources WHERE id = ? AND status <> 'inactive' LIMIT 1").get(nextShopId).catch(() => null);
+          if (!shopHit) throw new HttpError(422, 'Nguồn thu được chọn không tồn tại hoặc đã ngừng hoạt động.');
         }
       }
       await db.prepare(`UPDATE finance_documents SET
@@ -24134,7 +24248,7 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/users') {
     await requireAdmin(request);
     const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
-    const limit = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '20', 10) || 20));
+    const limit = Math.min(100_000, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '20', 10) || 20));
     const total = (await db.prepare('SELECT COUNT(*) AS count FROM users').get())?.count;
     const rows = await db.prepare(`SELECT u.*, p.phone, p.department, p.position, p.employment_status,
       CASE WHEN u.is_active = 0 AND EXISTS(SELECT 1 FROM activation_tokens a WHERE a.user_id = u.id AND a.used_at IS NULL) THEN 1 ELSE 0 END AS activation_pending

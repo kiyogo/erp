@@ -137,6 +137,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [counterpartyFilter, setCounterpartyFilter] = useState('');
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
+  const [shopFilter, setShopFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -237,6 +238,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         counterpartyId: counterpartyFilter || undefined,
         employeeCode: selectedFilterEmployee?.employeeCode || selectedFilterEmployee?.code || undefined,
         department: departmentFilter || undefined,
+        shopId: shopFilter || undefined,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
       });
@@ -300,7 +302,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   useEffect(() => {
     const timeout = setTimeout(() => void loadData(), searchText ? 300 : 0);
     return () => clearTimeout(timeout);
-  }, [currentPage, pageSize, searchText, typeFilter, statusFilter, typeFilterDefault, listSourceFilter, accountFilter, counterpartyFilter, employeeFilter, departmentFilter, dateFrom, dateTo]);
+  }, [currentPage, pageSize, searchText, typeFilter, statusFilter, typeFilterDefault, listSourceFilter, accountFilter, counterpartyFilter, employeeFilter, departmentFilter, shopFilter, dateFrom, dateTo]);
 
   useDomainEventInvalidation(['cash', 'bank', 'einvoices', 'alerts'], () => {
     void loadData();
@@ -803,6 +805,36 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       ),
     },
     {
+      title: 'Nguồn thu',
+      key: 'shopId',
+      width: 210,
+      render: (_: any, record: EnterpriseCashTransaction) => {
+        const label = record.shopCode && record.shopName
+          ? `${record.shopCode} - ${record.shopName}`
+          : (record.shopName || record.shopCode || '');
+        if (record.type === 'Chi') {
+          if (record.shopWarning) {
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <Tag color="error">{record.shopWarning}</Tag>
+                {label && <span style={{ fontSize: 12, color: '#B91C1C' }}>{label}</span>}
+              </div>
+            );
+          }
+          return <span style={{ color: 'var(--text-muted, #94A3B8)' }}>-</span>;
+        }
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+            {label && <Tag color={record.shopWarningLevel === 'error' ? 'error' : 'cyan'}>{label}</Tag>}
+            {record.shopWarning && (
+              <Tag color={record.shopWarningLevel === 'error' ? 'error' : 'warning'}>{record.shopWarning}</Tag>
+            )}
+            {!label && !record.shopWarning && <span style={{ color: 'var(--text-muted, #94A3B8)' }}>-</span>}
+          </div>
+        );
+      },
+    },
+    {
       title: 'Ngày hạch toán',
       dataIndex: 'date',
       key: 'date',
@@ -1066,7 +1098,17 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
         <Select aria-label="Đối tượng giao dịch" value={counterpartyFilter || undefined} onChange={value => { setCounterpartyFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi đối tượng" showSearch style={{ width: 220 }} options={contacts.filter(contact => ['customer', 'supplier', 'partner'].includes(contact.type)).map(contact => ({ label: `${contact.name} (${contact.code})`, value: contact.key }))} />
         <Select aria-label="Nhân viên liên quan" value={employeeFilter || undefined} onChange={value => { setEmployeeFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi nhân viên" showSearch style={{ width: 220 }} options={employees.map(employee => ({ label: `${employee.name || employee.fullName} (${employee.employeeCode || employee.code})`, value: employee.id }))} />
         <Select aria-label="Phòng ban" value={departmentFilter || undefined} onChange={value => { setDepartmentFilter(String(value || '')); setCurrentPage(1); }} allowClear placeholder="Mọi phòng ban" showSearch style={{ width: 200 }} options={orgUnitOptions} />
-        <Button onClick={() => { setListSourceFilter('all'); setAccountFilter(''); setCounterpartyFilter(''); setEmployeeFilter(''); setDepartmentFilter(''); setDateFrom(''); setDateTo(''); setStatusFilter('all'); setCurrentPage(1); }}>Xóa bộ lọc</Button>
+        {pinnedType !== 'Chi' && (
+          <div style={{ width: 220 }}>
+            <ShopSourceSelect
+              value={shopFilter || undefined}
+              allowClear
+              placeholder="Mọi nguồn thu"
+              onChange={(sid) => { setShopFilter(String(sid || '')); setCurrentPage(1); }}
+            />
+          </div>
+        )}
+        <Button onClick={() => { setListSourceFilter('all'); setAccountFilter(''); setCounterpartyFilter(''); setEmployeeFilter(''); setDepartmentFilter(''); setShopFilter(''); setDateFrom(''); setDateTo(''); setStatusFilter('all'); setCurrentPage(1); }}>Xóa bộ lọc</Button>
       </div>
 
       {/* Main Table */}
@@ -1496,6 +1538,25 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     {(Number(selectedTransaction.amount) || 0).toLocaleString('vi-VN')} ₫
                   </span>
                 </div>
+                {(selectedTransaction.type === 'Thu' || selectedTransaction.shopWarning) && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ color: 'var(--text-muted, #64748B)' }}>Nguồn thu:</span>
+                    <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {(selectedTransaction.shopName || selectedTransaction.shopCode) && (
+                        <Tag color={selectedTransaction.shopWarningLevel === 'error' ? 'error' : 'cyan'}>
+                          {selectedTransaction.shopCode && selectedTransaction.shopName
+                            ? `${selectedTransaction.shopCode} - ${selectedTransaction.shopName}`
+                            : (selectedTransaction.shopName || selectedTransaction.shopCode)}
+                        </Tag>
+                      )}
+                      {selectedTransaction.shopWarning && (
+                        <Tag color={selectedTransaction.shopWarningLevel === 'error' ? 'error' : 'warning'}>
+                          {selectedTransaction.shopWarning}
+                        </Tag>
+                      )}
+                    </span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Ghi chú:</span>
                   <span>{selectedTransaction.note || 'Không có'}</span>

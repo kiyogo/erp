@@ -1281,7 +1281,8 @@ test('cash vouchers link active accounts and CRM contacts, allow pending edits a
   assert.equal(filteredCash.data[0].key, created.key);
   await request('/finance/cash-transactions?page=1&limit=5&dateFrom=2026-11-01&dateTo=2026-10-01', 'GET', undefined, 422);
   await request('/finance/cash-transactions?page=0&limit=1', 'GET', undefined, 422);
-  await request('/finance/cash-transactions?page=1&limit=101', 'GET', undefined, 422);
+  await request('/finance/cash-transactions?page=1&limit=500', 'GET', undefined, 200);
+  await request('/finance/cash-transactions?page=1&limit=100001', 'GET', undefined, 422);
   await request('/finance/cash-transactions', 'POST', { ...baseVoucher, staffEmployeeCode: 'NOT-FOUND' }, 422);
   await request('/finance/cash-transactions', 'POST', { ...baseVoucher, currency: 'EUR' }, 422);
   await request('/finance/cash-transactions', 'POST', { ...baseVoucher, attachmentCount: 1.5 }, 422);

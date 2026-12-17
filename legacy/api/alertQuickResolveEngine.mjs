@@ -369,6 +369,273 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
+  // 2A. Outgoing (Chi / Mua hàng) erroneously carrying a Nguồn thu — clear shop_id cleanly
+  if (code === 'CASH_OUT_HAS_REVENUE_SOURCE') {
+    const [shopsAll, chiCashRows, outBankRows, purchaseRows] = await Promise.all([
+      dbConn.prepare('SELECT id, code, name FROM shop_sources').all().catch(() => []),
+      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status <> 'Đã hủy' AND (COALESCE(shop_id, '') <> '' OR (COALESCE(allocations_json, '') <> '' AND allocations_json <> '[]')) ORDER BY transaction_date DESC").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'out' AND COALESCE(shop_id, '') <> '' ORDER BY transaction_date DESC").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy' AND COALESCE(shop_id, '') <> '' ORDER BY document_date DESC").all().catch(() => []),
+    ]);
+    const shopLabelById = new Map((shopsAll || []).map((s) => [s.id, `${s.code ? `${s.code} - ` : ''}${s.name}`]));
+    const affectedItems = [];
+    for (const c of chiCashRows.slice(0, 1000)) {
+      const sLabel = shopLabelById.get(c.shop_id) || c.shop_id || 'Phân bổ nguồn thu';
+      affectedItems.push({
+        id: `cash_transaction:${c.id}`,
+        code: c.code || c.id.slice(0, 10),
+        docLines: [c.code || c.id.slice(0, 10)],
+        date: String(c.transaction_date || '').slice(0, 10),
+        party: normalizeText(c.counterparty || ''),
+        summary: normalizeText(c.note || c.category || 'Phiếu Chi'),
+        issueText: `Đang gắn nhầm: ${sLabel}`,
+        fixPreview: 'Gỡ Nguồn thu khỏi Phiếu Chi',
+        severity: 'error',
+        amount: toVndInt(c.amount),
+        status: c.status || '',
+        entityType: 'cash_transaction',
+        entityId: c.id,
+        label: `${c.code} - ${toVndInt(c.amount).toLocaleString('vi-VN')} đ`,
+        details: [
+          { label: 'Chứng từ', value: `${c.code} (Phiếu Chi)` },
+          { label: 'Ngày', value: formatDateVn(c.transaction_date) },
+          { label: 'Số tiền', value: `${toVndInt(c.amount).toLocaleString('vi-VN')} đ` },
+          { label: 'Lỗi', value: `Phiếu Chi đang gắn nhầm Nguồn thu: ${sLabel}` },
+        ],
+        values: { targetType: 'cash_transaction' },
+      });
+    }
+    for (const b of outBankRows.slice(0, 1000)) {
+      const refCode = b.reference_code || b.provider_tx_id || b.id.slice(0, 10);
+      const sLabel = shopLabelById.get(b.shop_id) || b.shop_id;
+      affectedItems.push({
+        id: `bank_transaction:${b.id}`,
+        code: refCode,
+        docLines: [refCode],
+        date: String(b.transaction_date || '').slice(0, 10),
+        party: normalizeText(b.counterparty_name || ''),
+        summary: normalizeText(b.content || 'Sao kê Chi'),
+        issueText: `Đang gắn nhầm: ${sLabel}`,
+        fixPreview: 'Gỡ Nguồn thu khỏi Sao kê Chi',
+        severity: 'error',
+        amount: toVndInt(b.amount),
+        status: '',
+        entityType: 'bank_transaction',
+        entityId: b.id,
+        label: `${refCode} - ${toVndInt(b.amount).toLocaleString('vi-VN')} đ`,
+        details: [
+          { label: 'Sao kê Chi', value: refCode },
+          { label: 'Ngày', value: formatDateVn(b.transaction_date) },
+          { label: 'Số tiền', value: `${toVndInt(b.amount).toLocaleString('vi-VN')} đ` },
+          { label: 'Lỗi', value: `Sao kê tiền ra đang gắn nhầm Nguồn thu: ${sLabel}` },
+        ],
+        values: { targetType: 'bank_transaction' },
+      });
+    }
+    for (const d of purchaseRows.slice(0, 1000)) {
+      const sLabel = shopLabelById.get(d.shop_id) || d.shop_id;
+      affectedItems.push({
+        id: `finance_document:${d.id}`,
+        code: d.code || d.id.slice(0, 10),
+        docLines: [d.code || d.id.slice(0, 10)],
+        date: String(d.document_date || '').slice(0, 10),
+        party: normalizeText(d.partner_name || ''),
+        summary: normalizeText(d.description || 'Chứng từ mua hàng'),
+        issueText: `Đang gắn nhầm: ${sLabel}`,
+        fixPreview: 'Gỡ Nguồn thu khỏi Chứng từ mua',
+        severity: 'error',
+        amount: toVndInt(d.amount),
+        status: d.status || '',
+        entityType: 'finance_document',
+        entityId: d.id,
+        label: `${d.code} - ${toVndInt(d.amount).toLocaleString('vi-VN')} đ`,
+        details: [
+          { label: 'Chứng từ mua', value: d.code },
+          { label: 'Ngày', value: formatDateVn(d.document_date) },
+          { label: 'Số tiền', value: `${toVndInt(d.amount).toLocaleString('vi-VN')} đ` },
+          { label: 'Lỗi', value: `Chứng từ mua hàng đang gắn nhầm Nguồn thu: ${sLabel}` },
+        ],
+        values: { targetType: 'finance_document' },
+      });
+    }
+    return {
+      alert: baseAlert,
+      dialogKind: 'clear_invalid_out_shop_source',
+      dialogTitle: `Gỡ Nguồn thu gắn nhầm trên khoản Chi (${affectedItems.length})`,
+      submitLabel: 'Gỡ Nguồn thu khỏi khoản Chi',
+      problemSummary: 'Các khoản Chi tiền không thuộc Nguồn thu. Bấm lưu để gỡ sạch Nguồn thu gắn nhầm.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
+      route: '/admin/finance/cash/transactions',
+      affectedItems,
+      totalAffectedCount: affectedItems.length,
+      initialValues: { confirmClear: 'yes' },
+      fields: [],
+    };
+  }
+
+  // 2B. Invalid or mismatched Nguồn thu on revenue documents — fix directly per row via single Sản phẩm dropdown
+  if (code === 'REVENUE_SOURCE_INVALID_OR_MISMATCH') {
+    const [allShops, activeShopProducts, cashThuRows, bankInRows, saleDocs, einvRows] = await Promise.all([
+      dbConn.prepare('SELECT * FROM shop_sources ORDER BY created_at ASC').all().catch(() => []),
+      dbConn.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' AND COALESCE(shop_id, '') <> '' ORDER BY transaction_date DESC").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' AND COALESCE(shop_id, '') <> '' ORDER BY transaction_date DESC").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM finance_documents WHERE document_type = 'sale' AND status <> 'Đã hủy' AND COALESCE(shop_id, '') <> '' ORDER BY document_date DESC").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'draft') AND COALESCE(shop_id, '') <> '' ORDER BY issued_date DESC, created_at DESC").all().catch(() => []),
+    ]);
+    const activeShops = allShops.filter((s) => s.status !== 'inactive');
+    const shopById = new Map(allShops.map((s) => [s.id, s]));
+    const isInvalidShop = (sid) => {
+      const s = shopById.get(sid);
+      return !s || s.status === 'inactive';
+    };
+    const bankInShopMap = new Map(bankInRows.map((b) => [b.id, String(b.shop_id || '').trim()]));
+    const einvShopByCash = new Map();
+    const einvShopByBank = new Map();
+    for (const e of einvRows) {
+      if (e.cash_transaction_id) einvShopByCash.set(e.cash_transaction_id, String(e.shop_id || '').trim());
+      if (e.bank_tx_id) einvShopByBank.set(e.bank_tx_id, String(e.shop_id || '').trim());
+    }
+    const autoMatch = (payload) => {
+      const hit = extractShopPaymentCodeMatch(payload, activeShops, activeShopProducts);
+      return { shopId: hit?.shop?.id || '', productId: hit?.product?.id || '', autoMatchedCode: hit?.paymentCode || '' };
+    };
+    const affectedItems = [];
+    for (const c of cashThuRows) {
+      const csid = String(c.shop_id || '').trim();
+      const bId = String(c.source_document || '').startsWith('bank-tx:') ? String(c.source_document).slice('bank-tx:'.length).trim() : '';
+      const bShop = bId ? (bankInShopMap.get(bId) || '') : '';
+      const eShop = einvShopByCash.get(c.id) || (bId ? einvShopByBank.get(bId) : '') || '';
+      const badShop = isInvalidShop(csid);
+      const mismatch = !badShop && ((bShop && bShop !== csid) || (eShop && eShop !== csid));
+      if (!badShop && !mismatch) continue;
+      const m = autoMatch({ paymentCode: c.reference || '', content: c.note || '', referenceCode: c.code || '' });
+      const suggestedShop = m.shopId || (!isInvalidShop(eShop) ? eShop : (!isInvalidShop(bShop) ? bShop : ''));
+      affectedItems.push({
+        id: `cash_transaction:${c.id}`,
+        code: c.code || c.id.slice(0, 10),
+        docLines: [c.code || c.id.slice(0, 10)],
+        date: String(c.transaction_date || '').slice(0, 10),
+        party: normalizeText(c.counterparty || ''),
+        summary: normalizeText(c.note || c.category || 'Phiếu Thu'),
+        issueText: badShop ? 'Nguồn thu không tồn tại hoặc đã ngừng' : 'Lệch Nguồn thu với sao kê / hóa đơn',
+        fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
+        severity: 'error',
+        amount: toVndInt(c.amount),
+        status: c.status || '',
+        entityType: 'cash_transaction',
+        entityId: c.id,
+        label: `${c.code} - ${toVndInt(c.amount).toLocaleString('vi-VN')} đ`,
+        details: [
+          { label: 'Phiếu Thu', value: c.code },
+          { label: 'Ngày', value: formatDateVn(c.transaction_date) },
+          { label: 'Số tiền', value: `${toVndInt(c.amount).toLocaleString('vi-VN')} đ` },
+          { label: 'Lỗi Nguồn thu', value: badShop ? 'Nguồn thu đang gắn đã bị xóa hoặc ngừng hoạt động' : 'Nguồn thu trên Phiếu Thu khác với sao kê ngân hàng hoặc hóa đơn liên kết' },
+        ],
+        values: { shopId: suggestedShop, productId: m.productId, autoMatchedCode: m.autoMatchedCode, targetKind: 'cash' },
+      });
+    }
+    for (const b of bankInRows) {
+      if (!isInvalidShop(String(b.shop_id || '').trim())) continue;
+      const refCode = b.reference_code || b.provider_tx_id || b.id.slice(0, 10);
+      const m = autoMatch({ paymentCode: b.payment_code || '', content: b.content || '', referenceCode: refCode });
+      affectedItems.push({
+        id: `bank_transaction:${b.id}`,
+        code: refCode,
+        docLines: [refCode],
+        date: String(b.transaction_date || '').slice(0, 10),
+        party: normalizeText(b.counterparty_name || ''),
+        summary: normalizeText(b.content || 'Sao kê Thu'),
+        issueText: 'Nguồn thu không tồn tại hoặc đã ngừng',
+        fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
+        severity: 'error',
+        amount: toVndInt(b.amount),
+        status: '',
+        entityType: 'bank_transaction',
+        entityId: b.id,
+        label: `${refCode} - ${toVndInt(b.amount).toLocaleString('vi-VN')} đ`,
+        details: [
+          { label: 'Sao kê Thu', value: refCode },
+          { label: 'Ngày', value: formatDateVn(b.transaction_date) },
+          { label: 'Số tiền', value: `${toVndInt(b.amount).toLocaleString('vi-VN')} đ` },
+        ],
+        values: { shopId: m.shopId, productId: m.productId, autoMatchedCode: m.autoMatchedCode, targetKind: 'bank' },
+      });
+    }
+    for (const d of saleDocs) {
+      if (!isInvalidShop(String(d.shop_id || '').trim())) continue;
+      const m = autoMatch({ content: d.description || '', referenceCode: d.code || '' });
+      affectedItems.push({
+        id: `finance_document:${d.id}`,
+        code: d.code || d.id.slice(0, 10),
+        docLines: [d.code || d.id.slice(0, 10)],
+        date: String(d.document_date || '').slice(0, 10),
+        party: normalizeText(d.partner_name || ''),
+        summary: normalizeText(d.description || 'Chứng từ bán hàng'),
+        issueText: 'Nguồn thu không tồn tại hoặc đã ngừng',
+        fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
+        severity: 'error',
+        amount: toVndInt(d.amount),
+        status: d.status || '',
+        entityType: 'finance_document',
+        entityId: d.id,
+        label: `${d.code} - ${toVndInt(d.amount).toLocaleString('vi-VN')} đ`,
+        details: [
+          { label: 'Chứng từ bán hàng', value: d.code },
+          { label: 'Ngày', value: formatDateVn(d.document_date) },
+          { label: 'Số tiền', value: `${toVndInt(d.amount).toLocaleString('vi-VN')} đ` },
+        ],
+        values: { shopId: m.shopId, productId: m.productId, autoMatchedCode: m.autoMatchedCode, targetKind: 'sales' },
+      });
+    }
+    for (const e of einvRows) {
+      if (!isInvalidShop(String(e.shop_id || '').trim())) continue;
+      const invCode = e.invoice_number ? `HĐ ${e.invoice_series || ''}${e.invoice_number}` : e.reference_code;
+      const m = autoMatch({ paymentCode: e.external_id || '', content: e.reference_code || '', referenceCode: e.reference_code || '' });
+      affectedItems.push({
+        id: `tax_hub_einvoice:${e.id}`,
+        code: invCode,
+        docLines: [invCode],
+        date: String(e.issued_date || e.created_at || '').slice(0, 10),
+        party: normalizeText(safeJsonParse(e.buyer_json, {}).name || ''),
+        summary: invCode,
+        issueText: 'Nguồn thu không tồn tại hoặc đã ngừng',
+        fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
+        severity: 'error',
+        amount: toVndInt(e.total_amount),
+        status: e.status === 'draft' ? 'Bản nháp' : 'Đã xuất',
+        entityType: 'tax_hub_einvoice',
+        entityId: e.id,
+        label: `${invCode} - ${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ`,
+        details: [
+          { label: 'Hóa đơn', value: invCode },
+          { label: 'Ngày', value: formatDateVn(e.issued_date || e.created_at) },
+          { label: 'Số tiền', value: `${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ` },
+        ],
+        values: { shopId: m.shopId, productId: m.productId, autoMatchedCode: m.autoMatchedCode, targetKind: 'einvoices' },
+      });
+    }
+    return {
+      alert: baseAlert,
+      dialogKind: 'assign_shop_source',
+      dialogTitle: `Sửa Nguồn thu bị sai hoặc lệch (${affectedItems.length})`,
+      submitLabel: 'Lưu',
+      problemSummary: '',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
+      route: '/admin/finance/cash/transactions',
+      affectedItems: affectedItems.slice(0, 2000),
+      totalAffectedCount: affectedItems.length,
+      initialValues: { shopId: '', productId: '', targetKind: 'cash' },
+      fields: [
+        { name: 'shopId', label: 'Sản phẩm', type: 'shop_select', required: true },
+      ],
+    };
+  }
+
   // 2. Unassigned shop_id on einvoice / bank / cash / sales — auto-match per row by product Cấu trúc mã thanh toán (never blind fallback to shops[0])
   if (['EINVOICE_MISSING_REVENUE_SOURCE', 'BANK_TX_MISSING_REVENUE_SOURCE', 'CASH_TX_MISSING_REVENUE_SOURCE', 'SALES_DOC_MISSING_REVENUE_SOURCE'].includes(code)) {
     const [shops, activeShopProducts] = await Promise.all([
@@ -3799,15 +4066,24 @@ export async function executeAlertQuickResolve(dbConn = db, {
           ? String(cRow.source_document).slice('bank-tx:'.length)
           : '';
         if (bankTxId) {
-          await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND LOWER(COALESCE(transfer_type, '')) = 'in' AND COALESCE(shop_id, '') = ''")
-            .run(sid, now, bankTxId).catch(() => {});
+          if (alertRow.alert_code === 'REVENUE_SOURCE_INVALID_OR_MISMATCH') {
+            await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND LOWER(COALESCE(transfer_type, '')) = 'in'")
+              .run(sid, now, bankTxId).catch(() => {});
+          } else {
+            await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND LOWER(COALESCE(transfer_type, '')) = 'in' AND COALESCE(shop_id, '') = ''")
+              .run(sid, now, bankTxId).catch(() => {});
+          }
           syncedBankTxDrafts.set(bankTxId, prodId);
         }
-        const relEinvs = await dbConn.prepare(
-          "SELECT id FROM tax_hub_einvoices WHERE (cash_transaction_id = ? OR (? <> '' AND bank_tx_id = ?)) AND COALESCE(shop_id, '') = ''",
-        ).all(eId, bankTxId, bankTxId).catch(() => []);
+        const relEinvs = alertRow.alert_code === 'REVENUE_SOURCE_INVALID_OR_MISMATCH'
+          ? await dbConn.prepare(
+              "SELECT id FROM tax_hub_einvoices WHERE (cash_transaction_id = ? OR (? <> '' AND bank_tx_id = ?)) AND status IN ('draft', 'issued', 'adjusted')",
+            ).all(eId, bankTxId, bankTxId).catch(() => [])
+          : await dbConn.prepare(
+              "SELECT id FROM tax_hub_einvoices WHERE (cash_transaction_id = ? OR (? <> '' AND bank_tx_id = ?)) AND COALESCE(shop_id, '') = ''",
+            ).all(eId, bankTxId, bankTxId).catch(() => []);
         for (const re of (relEinvs || [])) {
-          await hydrateEInvoiceShopAndDraftDefaults(re.id, shopRow, defaultProd, prodId, { onlyIfEmptyShop: true });
+          await hydrateEInvoiceShopAndDraftDefaults(re.id, shopRow, defaultProd, prodId, { onlyIfEmptyShop: alertRow.alert_code !== 'REVENUE_SOURCE_INVALID_OR_MISMATCH' });
         }
         await syncLinkedSalesDocs('cash_transaction', eId, sid);
         updatedCount += 1;
@@ -5418,6 +5694,32 @@ export async function executeAlertQuickResolve(dbConn = db, {
     }
     affectedModules = ['alerts', 'cash', 'bank', 'ledger', 'shops', 'overviews'];
     resultMessage = `Đã xử lý ${processedCount} phiếu thu chi ngân hàng chưa có sao kê.`;
+  } else if (dialogKind === 'clear_invalid_out_shop_source') {
+    const keysToClear = batchIds.filter((k) => k.includes(':'));
+    if (keysToClear.length === 0) {
+      throw createLinkError(422, 'Vui lòng chọn ít nhất 1 khoản Chi cần gỡ Nguồn thu.');
+    }
+    let clearedCount = 0;
+    for (const key of keysToClear) {
+      const sep = key.indexOf(':');
+      const eType = key.slice(0, sep);
+      const eId = key.slice(sep + 1);
+      if (eType === 'cash_transaction') {
+        await dbConn.prepare("UPDATE finance_cash_transactions SET shop_id = '', allocations_json = '[]', updated_at = ? WHERE id = ? AND transaction_type = 'Chi'")
+          .run(now, eId).catch(() => {});
+        clearedCount += 1;
+      } else if (eType === 'bank_transaction') {
+        await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = '', updated_at = ? WHERE id = ? AND LOWER(COALESCE(transfer_type, '')) = 'out'")
+          .run(now, eId).catch(() => {});
+        clearedCount += 1;
+      } else if (eType === 'finance_document') {
+        await dbConn.prepare("UPDATE finance_documents SET shop_id = '', updated_at = ? WHERE id = ? AND document_type = 'purchase'")
+          .run(now, eId).catch(() => {});
+        clearedCount += 1;
+      }
+    }
+    affectedModules = ['alerts', 'cash', 'bank', 'purchasing', 'shops', 'overviews'];
+    resultMessage = `Đã gỡ Nguồn thu gắn nhầm trên ${clearedCount} khoản Chi.`;
   } else {
     await resolveOrDismissAlert(dbConn, {
       alertId: cleanId,
@@ -5495,6 +5797,8 @@ export async function executeAlertQuickResolve(dbConn = db, {
     'EINVOICE_MISSING_REVENUE_SOURCE',
     'BANK_TX_MISSING_REVENUE_SOURCE',
     'CASH_TX_MISSING_REVENUE_SOURCE',
+    'CASH_OUT_HAS_REVENUE_SOURCE',
+    'REVENUE_SOURCE_INVALID_OR_MISMATCH',
     'SALES_DOC_PAYMENT_INTERMEDIARY_BUYER',
     'CASH_PAYMENT_INTERMEDIARY_BUYER',
     'CROSS_DOC_BUYER_MISMATCH',

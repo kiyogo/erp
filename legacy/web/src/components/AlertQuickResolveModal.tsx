@@ -707,6 +707,36 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       return;
     }
 
+    // Direct 1-click cleanup for Chi vouchers/bank txs erroneously carrying Nguồn thu
+    if (prefill.dialogKind === 'clear_invalid_out_shop_source') {
+      void (async () => {
+        const resolvedId = activeAlertId || prefill.alert.id;
+        const itemIds = itemsToProcess.map((it) => it.id);
+        setSaving(true);
+        try {
+          const { data } = await alertsApi.quickResolve(resolvedId, {
+            dialogKind: 'clear_invalid_out_shop_source',
+            values: { confirmClear: 'yes' },
+            selectedItemIds: itemIds,
+          });
+          message.success(data?.message || `Đã gỡ Nguồn thu trên ${itemIds.length} khoản Chi.`);
+          void dataService.refreshNotifications();
+          emitLocalDomainInvalidation(['alerts', 'cash', 'bank', 'purchasing', 'shops', 'overviews']);
+          onResolved();
+          const doneSet = new Set(itemIds);
+          const remaining = affectedItems.filter((it) => !doneSet.has(it.id));
+          setPrefill((prev) => prev ? { ...prev, affectedItems: remaining, totalAffectedCount: remaining.length } : prev);
+          setCheckedItemIds((prev) => prev.filter((id) => !doneSet.has(id)));
+          if (remaining.length === 0) onClose();
+        } catch (err: any) {
+          message.error(err?.response?.data?.message || 'Không thể gỡ Nguồn thu gắn nhầm.');
+        } finally {
+          setSaving(false);
+        }
+      })();
+      return;
+    }
+
     // Reuse REAL original module dialogs (stepping 1-by-1 even when multiple items are selected)
     if (openNativeDialogForItem(itemsToProcess[0], itemsToProcess.slice(1))) {
       return;
@@ -1655,7 +1685,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                         setTablePageSize(next);
                         setTablePage(1);
                       }}
-                      options={[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((n) => ({ value: n, label: `${n} / trang` }))}
+                      options={[
+                        ...[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((n) => ({ value: n, label: `${n} / trang` })),
+                        { value: 100000, label: 'Tất cả' },
+                      ]}
                     />
                   </div>
                 </div>

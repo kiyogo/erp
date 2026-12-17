@@ -207,13 +207,45 @@ html.app-booting *,
   margin-inline: 0 !important;
 }
 
-.kiyovn-main-content .kiyovn-data-table-shell,
+/* Full-bleed edge-to-edge tables/lists across the web: zero left/right outer vertical lines */
+.kiyovn-main-content .transparent-table-card,
 .kiyovn-main-content .kiyovn-data-table-card,
-.kiyovn-main-content .transparent-table-card {
+.kiyovn-main-content .kiyovn-data-table-shell,
+.kiyovn-main-content .ant-card:has(.ant-table-wrapper),
+.kiyovn-main-content .ant-card:has(.kiyovn-data-table-shell) {
+  width: calc(100% + 24px) !important;
+  max-width: none !important;
+  margin-left: -12px !important;
+  margin-right: -12px !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-radius: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* Prevent double horizontal bleed when nested inside another full-bleed list wrapper, modal, drawer, or multi-column grid */
+.kiyovn-main-content .transparent-table-card .kiyovn-data-table-shell,
+.kiyovn-main-content .transparent-table-card .kiyovn-data-table-card,
+.kiyovn-main-content .transparent-table-card .ant-card:has(.ant-table-wrapper),
+.kiyovn-main-content .ant-card:has(.ant-table-wrapper) .kiyovn-data-table-shell,
+.kiyovn-main-content .ant-card:has(.ant-table-wrapper) .transparent-table-card,
+.kiyovn-main-content .ant-card:has(.kiyovn-data-table-shell) .kiyovn-data-table-shell,
+.kiyovn-main-content .kiyovn-data-table-shell .kiyovn-data-table-shell,
+.kiyovn-main-content .win11-frame .kiyovn-data-table-shell,
+.kiyovn-main-content .win11-frame .transparent-table-card,
+.kiyovn-main-content [style*="grid-template-columns"] .transparent-table-card,
+.kiyovn-main-content [style*="grid-template-columns"] .kiyovn-data-table-shell,
+.kiyovn-main-content [style*="grid-template-columns"] .ant-card:has(.ant-table-wrapper),
+.ant-modal .transparent-table-card,
+.ant-modal .kiyovn-data-table-shell,
+.ant-modal .ant-card:has(.ant-table-wrapper),
+.ant-drawer .transparent-table-card,
+.ant-drawer .kiyovn-data-table-shell,
+.ant-drawer .ant-card:has(.ant-table-wrapper) {
   width: 100% !important;
   max-width: 100% !important;
-  margin-inline: 0 !important;
-  box-sizing: border-box !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
 }
 
 .kiyovn-main-content *:not(.ant-switch):not(.ant-switch-handle),
@@ -547,17 +579,35 @@ button:hover,
   box-sizing: border-box !important;
 }
 
-/* Then make the table look like a Card */
+/* Flat edge-to-edge list table: remove left & right vertical frame lines web-wide */
 .transparent-table-card .ant-table-wrapper>.ant-spin-nested-loading>.ant-spin-container>.ant-table,
-.transparent-table-card .ant-table {
+.transparent-table-card .ant-table,
+.ant-table-wrapper > .ant-spin-nested-loading > .ant-spin-container > .ant-table,
+.ant-table {
   background: var(--color-bg-container);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
+  border-radius: 0 !important;
+  border-top: 1px solid var(--color-border) !important;
+  border-bottom: 1px solid var(--color-border) !important;
+  border-left: none !important;
+  border-right: none !important;
   box-shadow: none !important;
   overflow: hidden;
   width: 100% !important;
   max-width: 100% !important;
   box-sizing: border-box !important;
+}
+
+.ant-table-thead > tr > th,
+.ant-table-tbody > tr > td {
+  border-left: none !important;
+  border-right: none !important;
+}
+
+.ant-table-wrapper .ant-pagination-container {
+  border-left: none !important;
+  border-right: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 
 .transparent-table-card .ant-table-container,

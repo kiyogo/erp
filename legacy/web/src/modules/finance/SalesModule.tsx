@@ -575,12 +575,16 @@ const SalesDocumentsModule: React.FC = () => {
     {
       title: 'Nguồn thu',
       key: 'shopId',
-      width: 175,
-      render: (_: unknown, record: FinanceDocument) => (
-        record.shopCode || record.shopName
-          ? <Tag color="cyan">{record.shopCode ? `${record.shopCode}${record.shopName ? ` - ${record.shopName}` : ''}` : record.shopName}</Tag>
-          : <span style={{ color: 'var(--text-muted, #94A3B8)' }}>-</span>
-      ),
+      width: 185,
+      render: (_: unknown, record: FinanceDocument) => {
+        if (record.shopCode || record.shopName) {
+          return <Tag color="cyan">{record.shopCode ? `${record.shopCode}${record.shopName ? ` - ${record.shopName}` : ''}` : record.shopName}</Tag>;
+        }
+        if (record.status !== 'Đã hủy' && record.subtype !== 'Báo giá') {
+          return <Tag color="warning">Chưa chọn Nguồn thu</Tag>;
+        }
+        return <span style={{ color: 'var(--text-muted, #94A3B8)' }}>-</span>;
+      },
     },
     { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 120 },
     { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', width: 140, render: (value: number, record: FinanceDocument) => <span>{formatMoney(value)} ({record.vatRate}%)</span> },

@@ -3510,7 +3510,7 @@ export function Table<T = any>({
       <div className="ant-spin-nested-loading" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
         <div className="ant-spin-container" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
           <Spin spinning={!!loading}>
-            <div className="ant-table" style={{ background: '#FFFFFF', border: '1px solid var(--antd-border, #E2E8F0)', borderRadius: 8, overflow: 'hidden', width: '100%', maxWidth: '100%', minWidth: 0 }}>
+            <div className="ant-table" style={{ background: '#FFFFFF', borderTop: '1px solid var(--antd-border, #E2E8F0)', borderBottom: '1px solid var(--antd-border, #E2E8F0)', borderLeft: 'none', borderRight: 'none', borderRadius: 0, overflow: 'hidden', width: '100%', maxWidth: '100%', minWidth: 0 }}>
               <div className="ant-table-container" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
                 <div className="ant-table-content" style={{ overflowX: 'auto', overflowY: scroll?.y ? 'auto' : undefined, maxHeight: scroll?.y, width: '100%', maxWidth: '100%', minWidth: 0 }}>
                   <table style={{ width: '100%', minWidth: tableMinWidth, borderCollapse: 'separate', borderSpacing: 0 }}>
@@ -3669,15 +3669,18 @@ export function Table<T = any>({
               <div
                 className="ant-pagination-container"
                 style={{
-                  marginTop: 12,
+                  marginTop: 0,
                   background: '#FFFFFF',
-                  border: '1px solid var(--antd-border, #E2E8F0)',
-                  borderRadius: 8,
+                  borderTop: 'none',
+                  borderBottom: '1px solid var(--antd-border, #E2E8F0)',
+                  borderLeft: 'none',
+                  borderRight: 'none',
+                  borderRadius: 0,
                   padding: '10px 16px',
                   display: 'flex',
                   justifyContent: pagination?.showTotal ? 'space-between' : 'flex-end',
                   alignItems: 'center',
-                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+                  boxShadow: 'none',
                   width: '100%',
                   maxWidth: '100%',
                   boxSizing: 'border-box',
@@ -6954,16 +6957,20 @@ export const Pagination: React.FC<PaginationProps> = ({
       {showSizeChanger && (
         <Select
           className="ant-pagination-size-changer"
-          value={pageSize}
+          value={pageSize >= 100000 ? 100000 : pageSize}
           onChange={handlePageSizeChange}
           disabled={disabled}
           options={(() => {
             const defaultSizes = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
-            const allSizes = pageSize && !defaultSizes.includes(pageSize)
+            const isEn = typeof window !== 'undefined' && localStorage.getItem('minepanel_lang') === 'en';
+            const unit = isEn ? 'page' : 'trang';
+            const allSizes = pageSize && pageSize < 100000 && !defaultSizes.includes(pageSize)
               ? [pageSize, ...defaultSizes].sort((a, b) => a - b)
               : defaultSizes;
-            const unit = typeof window !== 'undefined' && localStorage.getItem('minepanel_lang') === 'en' ? 'page' : 'trang';
-            return allSizes.map(s => ({ label: `${s} / ${unit}`, value: s }));
+            return [
+              ...allSizes.map(s => ({ label: `${s} / ${unit}`, value: s })),
+              { label: isEn ? 'All' : 'Tất cả', value: 100000 },
+            ];
           })()}
           style={{ width: 144 }}
         />
