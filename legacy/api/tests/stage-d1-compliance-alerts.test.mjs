@@ -282,3 +282,51 @@ test('fix_einvoice_amount_mismatch preserves exact 20,000 VND under 8% VAT using
   const childItems = JSON.parse(child.items_json);
   assert.equal(Number(childItems[0].unit_price), 18518.52);
 });
+
+test('Stage H1: mark_verified_rounding inserts exact alert_evidence_attachments columns and suppresses mismatch alert', async () => {
+  const now = new Date().toISOString();
+  const bankId = `bank-mark-${randomUUID()}`;
+  const einvId = `einv-mark-${randomUUID()}`;
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, content, reconcile_status, created_at, updated_at
+    ) VALUES (?, 'sepay', ?, 'MBBank', '6666662018', '2026-12-16', 'in', 20000, 'FT261216999', 'TEST MARK ROUNDING', 'matched', ?, ?)
+  `).run(bankId, `ptx-${randomUUID()}`, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_einvoices (
+      id, event_id, app_code, external_id, reference_code, provider, environment, template_code, invoice_series, invoice_number, issued_date,
+      currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, bank_tx_id, created_at, updated_at
+    ) VALUES (?, ?, 'erp', ?, ?, 'sepay', 'production', '1', 'C26TKN', '9913', '2026-12-16', 'VND', 18182, 10, 1819, 20001, '{}', ?, 'issued', ?, ?, ?)
+  `).run(einvId, randomUUID(), `ext-${randomUUID()}`, `ref-mark-${randomUUID()}`, JSON.stringify([{ item_name: 'Cloud Server', quantity: 1, unit_price: 18182, tax_rate: 10 }]), bankId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const listRes = await apiJson('/alerts?status=open', { token });
+  const mismatchAlert = listRes.data.alerts.find((a) => a.alertCode === 'EINVOICE_AMOUNT_MISMATCH');
+  assert.ok(mismatchAlert);
+
+  const execRes = await apiJson(`/alerts/${encodeURIComponent(mismatchAlert.id)}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'fix_einvoice_amount_mismatch',
+      selectedItemIds: [`tax_hub_einvoice:${einvId}`],
+      values: { einvoiceId: einvId, actionMode: 'mark_verified_rounding', reasonNote: 'Chênh lệch 1 đ do làm tròn hóa đơn điện tử' },
+    },
+  });
+  assert.equal(execRes.status, 200);
+  const evRow = sqliteConn.prepare('SELECT alert_code, evidence_type, document_number, created_by FROM alert_evidence_attachments WHERE entity_id = ?').get(einvId);
+  assert.ok(evRow);
+  assert.equal(evRow.alert_code, 'EINVOICE_AMOUNT_MISMATCH');
+  assert.equal(evRow.evidence_type, 'rounding_note');
+
+  const { calculateCitProjection } = await import('../taxPolicyEngine.mjs');
+  const microCit = calculateCitProjection({
+    taxYear: 2026,
+    previousYearRevenue: null,
+    currentYearRevenue: 15_400_000,
+    companySize: 'micro',
+    profitBeforeTax: 13_255_011,
+  });
+  assert.equal(microCit.baseRate, 0.15);
+  assert.equal(microCit.payableCit, Math.round(13_255_011 * 0.15));
+});

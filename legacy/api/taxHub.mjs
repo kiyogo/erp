@@ -1125,6 +1125,9 @@ export async function getStoredPolicy() {
         base.cit.smeExemption.firstRegistrationDate = base.companyTaxProfile.registrationDate;
       }
     }
+    if (company.companySize) {
+      base.companyTaxProfile.companySize = String(company.companySize).trim().toLowerCase();
+    }
     if (['TT99', 'TT133', 'TT132', 'TT58', 'TT24', 'TT71', 'TT152'].includes(company.accountingRegime)) {
       base.companyTaxProfile.accountingRegime = company.accountingRegime;
     }
@@ -11944,6 +11947,9 @@ export async function handleTaxHubRequest({
     const citCalc = calculateCitProjection({
       taxYear: Number(yearStr),
       previousYearRevenue: prevRevInfo.amount,
+      currentYearRevenue: salesRevenue,
+      companySize: activePol?.companyTaxProfile?.companySize || '',
+      registrationDate: activePol?.companyTaxProfile?.registrationDate || '',
       profitBeforeTax: taxableBase,
     }, activePol);
     const citRatePercent = Number((Number(citCalc.baseRate || 0) * 100).toFixed(2));

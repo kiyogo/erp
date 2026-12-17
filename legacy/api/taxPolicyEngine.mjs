@@ -52,6 +52,7 @@ export function defaultTaxPolicy() {
       companyName: '',
       taxCode: '',
       registrationDate: '',
+      companySize: '',
       firstTimeSme: true,
       previousYearRevenue: null,
       vatMethod: 'deduction',
@@ -722,6 +723,8 @@ export function calculateCitProjection({
   taxYear = Number(todayVietnamIso().slice(0, 4)),
   previousYearRevenue = undefined,
   previousYearRevenueSource = '',
+  currentYearRevenue = undefined,
+  companySize = '',
   profitBeforeTax = 0,
   registrationDate = '',
 } = {}, policy = activePolicy) {
@@ -745,6 +748,9 @@ export function calculateCitProjection({
   }
 
   const regDate = String(registrationDate || effective.cit.smeExemption.firstRegistrationDate || effective.companyTaxProfile.registrationDate || '').trim();
+  const normalizedSize = String(companySize || effective.companyTaxProfile?.companySize || '').trim().toLowerCase();
+  const hasCurRev = currentYearRevenue !== undefined && currentYearRevenue !== null && currentYearRevenue !== '' && Number.isFinite(Number(currentYearRevenue));
+  const curRevVal = hasCurRev ? Math.max(0, Math.round(Number(currentYearRevenue))) : null;
 
   const sortedTiers = [...effective.cit.tiers].sort((a, b) => {
     if (a.maxRevenue === null || a.maxRevenue === undefined) return 1;
@@ -754,10 +760,30 @@ export function calculateCitProjection({
   const defaultStandardTier = sortedTiers.find((tier) => tier.maxRevenue === null || tier.maxRevenue === undefined)
     || sortedTiers[sortedTiers.length - 1]
     || { rate: 0.20, label: 'Pho thong 20%' };
-  const matchedTier = prevRev === null
-    ? defaultStandardTier
-    : (sortedTiers.find((tier) => tier.maxRevenue === null || tier.maxRevenue === undefined || prevRev <= Number(tier.maxRevenue))
-      || defaultStandardTier);
+  const tier15 = sortedTiers.find((tier) => tier.maxRevenue !== null && tier.maxRevenue !== undefined && Number(tier.maxRevenue) <= 3_000_000_000) || null;
+  const tier17 = sortedTiers.find((tier) => tier.maxRevenue !== null && tier.maxRevenue !== undefined && Number(tier.maxRevenue) > 3_000_000_000 && Number(tier.maxRevenue) <= 50_000_000_000) || null;
+  const isNewRegisteredInTaxYear = ISO_DATE_RE.test(regDate) && Number(regDate.slice(0, 4)) >= Number(taxYear);
+  const canInferMicroOrNewTier = prevRev === null
+    && (normalizedSize === 'micro' || isNewRegisteredInTaxYear);
+
+  let matchedTier = defaultStandardTier;
+  let inferredMicroReason = '';
+  if (prevRev !== null) {
+    matchedTier = sortedTiers.find((tier) => tier.maxRevenue === null || tier.maxRevenue === undefined || prevRev <= Number(tier.maxRevenue))
+      || defaultStandardTier;
+  } else if (canInferMicroOrNewTier) {
+    if (curRevVal !== null && curRevVal > 50_000_000_000) {
+      matchedTier = defaultStandardTier;
+    } else if (curRevVal !== null && curRevVal > 3_000_000_000 && tier17) {
+      matchedTier = tier17;
+      inferredMicroReason = 'Doanh thu năm hiện tại từ trên 3 tỷ đến 50 tỷ (áp dụng 17% theo Điều 10 Luật Thuế TNDN 67/2025/QH15)';
+    } else if (tier15 && (curRevVal === null || curRevVal <= 3_000_000_000)) {
+      matchedTier = tier15;
+      inferredMicroReason = normalizedSize === 'micro'
+        ? 'Doanh nghiệp siêu nhỏ (DT <= 3 tỷ theo Điều 10 Luật Thuế TNDN 67/2025/QH15)'
+        : 'Doanh nghiệp mới thành lập năm hiện tại (DT <= 3 tỷ theo Điều 10 Luật Thuế TNDN 67/2025/QH15)';
+    }
+  }
   const baseRate = Number(matchedTier.rate);
 
   let smeExempt = false;
@@ -793,7 +819,9 @@ export function calculateCitProjection({
   const exemptedCit = (smeExempt || revenueExempt) ? Math.round(grossCit * reductionPercent / 100) : 0;
   const payableCit = Math.max(0, grossCit - exemptedCit);
   const warning = prevRev === null
-    ? 'Chưa có dữ liệu doanh thu năm trước (cấu hình hoặc sổ năm trước); tạm áp dụng mức thuế suất phổ thông.'
+    ? (inferredMicroReason
+      ? `${inferredMicroReason} (lưu ý: cần đảm bảo không thuộc đối tượng loại trừ do quan hệ liên kết tại Khoản 4 Điều 10 Luật 67/2025/QH15).`
+      : 'Chưa có dữ liệu doanh thu năm trước (cấu hình hoặc sổ năm trước); tạm áp dụng mức thuế suất phổ thông.')
     : '';
 
   return {
@@ -803,7 +831,9 @@ export function calculateCitProjection({
     previousYearRevenueUnknown: prevRev === null,
     profitBeforeTax: profit,
     baseRate,
-    tierLabel: prevRev === null ? `${matchedTier.label || `${Math.round(baseRate * 100)}%`} (mặc định khi chưa rõ doanh thu năm trước)` : (matchedTier.label || `${Math.round(baseRate * 100)}%`),
+    tierLabel: prevRev === null
+      ? (inferredMicroReason ? `${matchedTier.label || `${Math.round(baseRate * 100)}%`} - ${normalizedSize === 'micro' ? 'DN siêu nhỏ' : 'DN mới thành lập'}` : `${matchedTier.label || `${Math.round(baseRate * 100)}%`} (mặc định khi chưa rõ doanh thu năm trước)`)
+      : (matchedTier.label || `${Math.round(baseRate * 100)}%`),
     smeExempt,
     reductionPercent,
     exemptUntilYear,

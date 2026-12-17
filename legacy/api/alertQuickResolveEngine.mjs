@@ -958,6 +958,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       }
     } else if (code === 'EINVOICE_WITHOUT_SALES_ORDER') {
       const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC").all().catch(() => []);
+      const cashBankRows = await dbConn.prepare("SELECT id, source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND source_document LIKE 'bank-tx:%'").all().catch(() => []);
+      const cashIdByBankTx = new Map();
+      for (const cb of cashBankRows) {
+        const bId = String(cb.source_document || '').slice('bank-tx:'.length).trim();
+        if (bId && !cashIdByBankTx.has(bId)) cashIdByBankTx.set(bId, cb.id);
+      }
       const unresolved = rows.filter((e) => {
         if (evidencedSet.has(`tax_hub_einvoice:${e.id}`)) return false;
         if (linkedSaleEntities.has(`tax_hub_einvoice:${e.id}`)) return false;
@@ -972,10 +978,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const items = safeJsonParse(e.items_json, []);
         const first = Array.isArray(items) && items[0] ? items[0] : {};
         const amt = toVndInt(e.total_amount);
+        const subAmt = toVndInt(e.subtotal_amount || 0);
+        const vatAmt = toVndInt(e.vat_amount || 0);
+        const vatRate = Number(e.vat_rate || 0);
         const rawBuyer = normalizeText(buyer.name || DEFAULT_CONSUMER_BUYER_NAME);
         const safeBuyer = sanitizeIntermediaryBuyerForPrefill(rawBuyer);
         const inter = detectPaymentIntermediaryBuyer(rawBuyer);
         const itemName = normalizeText(first.item_name || first.name || '');
+        const linkedCashId = String(e.cash_transaction_id || '').trim()
+          || (e.bank_tx_id ? String(cashIdByBankTx.get(String(e.bank_tx_id).trim()) || '') : '');
         affectedItems.push({
           id: `tax_hub_einvoice:${e.id}`,
           code: `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code}`,
@@ -994,16 +1005,23 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { label: 'Số hóa đơn', value: `${e.invoice_series || ''}${e.invoice_number || e.reference_code}` },
             { label: 'Ngày lập', value: String(e.issued_date || '').slice(0, 19) },
             { label: 'Người mua', value: `${rawBuyer}${buyer.taxCode ? ` (MST: ${buyer.taxCode})` : ''}` },
-            { label: 'Hàng hóa, dịch vụ', value: `${itemName} (Thuế ${Number(e.vat_rate || 0)}%)` },
+            { label: 'Hàng hóa, dịch vụ', value: `${itemName} (Thuế ${vatRate}%)` },
             { label: 'Tổng tiền', value: `${amt.toLocaleString('vi-VN')} đ` },
           ],
           values: {
             sourceEntityType: 'tax_hub_einvoice',
             sourceEntityId: e.id,
+            sourceEinvoiceId: e.id,
+            sourceBankTxId: String(e.bank_tx_id || ''),
+            sourceCashId: linkedCashId,
             code: `DBH-${String(e.issued_date || today).slice(0, 10).replace(/-/g, '')}-${String(e.invoice_number || shortToken())}`,
             docDate: String(e.issued_date || today).slice(0, 10),
             partnerName: safeBuyer,
+            taxCode: normalizeText(buyer.taxCode || ''),
             amount: amt,
+            subtotalAmount: subAmt > 0 ? subAmt : Math.max(0, amt - vatAmt),
+            vatRate,
+            vatAmount: vatAmt,
             shopId: e.shop_id || '',
             description: normalizeText(itemName || `Đơn bán hàng cho hóa đơn ${e.invoice_number || e.reference_code}`),
           },
@@ -3010,7 +3028,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const cashRows = await dbConn.prepare("SELECT id, code, amount, transaction_date, counterparty FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all().catch(() => []);
     const bankById = new Map(bankRows.map((b) => [b.id, b]));
     const cashById = new Map(cashRows.map((c) => [c.id, c]));
-    const evRows = await dbConn.prepare("SELECT entity_id FROM alert_evidence_attachments WHERE entity_type = 'tax_hub_einvoice' AND status = 'active'").all().catch(() => []);
+    const evRows = await dbConn.prepare("SELECT entity_id FROM alert_evidence_attachments WHERE entity_type = 'tax_hub_einvoice'").all().catch(() => []);
     const evIds = new Set(evRows.map((r) => r.entity_id));
 
     const hasReplacementMap = new Set(
@@ -5760,12 +5778,14 @@ export async function executeAlertQuickResolve(dbConn = db, {
       if (actionMode === 'mark_verified_rounding') {
         await dbConn.prepare(`
           INSERT INTO alert_evidence_attachments (
-            id, alert_id, entity_type, entity_id, evidence_kind, file_name, mime_type, file_size, storage_path, note, uploaded_by, status, created_at
-          ) VALUES (?, ?, 'tax_hub_einvoice', ?, 'rounding_note', ?, 'text/plain', 0, '', ?, ?, 'active', ?)
+            id, alert_id, alert_code, entity_type, entity_id, evidence_type, document_number, file_name, stored_path, mime_type, file_size, note, created_by, created_at
+          ) VALUES (?, ?, ?, 'tax_hub_einvoice', ?, 'rounding_note', ?, ?, '', 'text/plain', 0, ?, ?, ?)
         `).run(
           randomUUID(),
           cleanId,
+          'EINVOICE_AMOUNT_MISMATCH',
           inv.id,
+          String(inv.invoice_number || inv.reference_code || inv.id).slice(0, 64),
           `Xac nhan chenh lech HĐ ${inv.invoice_number || inv.reference_code}`,
           noteText || `Đối chiếu số tiền ${targetAmt.toLocaleString('vi-VN')} đ`,
           actorId,
