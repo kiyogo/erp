@@ -656,9 +656,12 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {
                 title: 'Nội dung',
                 key: 'content',
+                onCell: () => ({
+                  style: { whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal' },
+                }),
                 render: (_: any, item: { record: ContextualAlertRecord; displayTitle: string; displayMessage: string; count: number }) => (
                   <div
-                    style={{ display: 'flex', flexDirection: 'column', gap: 3, cursor: item.record.status === 'open' ? 'pointer' : 'default', textDecoration: 'none' }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, whiteSpace: 'normal', overflowWrap: 'break-word', wordBreak: 'normal', cursor: item.record.status === 'open' ? 'pointer' : 'default', textDecoration: 'none' }}
                     onClick={() => {
                       if (item.record.status === 'open') handlePrimaryAlertAction(item.record);
                     }}
