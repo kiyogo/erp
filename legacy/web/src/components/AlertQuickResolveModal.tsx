@@ -729,6 +729,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       const subTotal = Number(v.subtotalAmount || 0) > 0
         ? Math.round(Number(v.subtotalAmount))
         : (vatRate > 0 ? Math.round(total / (1 + vatRate / 100)) : total);
+      const exactVatAmt = v.vatAmount !== undefined && Number.isFinite(Number(v.vatAmount))
+        ? Math.round(Number(v.vatAmount))
+        : (total > 0 && subTotal > 0 ? Math.max(0, total - subTotal) : undefined);
       setViewingItem(null);
       setNativeModalQueue(remainingQueue);
       setNativeSalesModal({
@@ -742,6 +745,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           documentDate: String(v.docDate || single.date || ''),
           subTotal,
           vatRate,
+          vatAmount: exactVatAmt,
+          totalAmount: total,
           shopId: String(v.shopId || ''),
           productId: String(v.productId || ''),
           status: 'Đã duyệt',
@@ -1807,7 +1812,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 />
               </div>
 
-              <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
+              <div className="transparent-table-card modal-edge-to-edge" style={{ minWidth: 0 }}>
                 <KTable
                   rowKey="id"
                   dataSource={pagedItems}

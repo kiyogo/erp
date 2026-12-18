@@ -557,7 +557,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
       <Modal
         open={centerOpen}
         title="Việc cần xử lý"
-        width={1140}
+        width={1180}
         autoCloseAfterSubmit={false}
         onCancel={() => setCenterOpen(false)}
         footer={
@@ -628,7 +628,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             })()}
           </div>
 
-          <div className="transparent-table-card modal-edge-to-edge" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}>
+          <div className="transparent-table-card modal-edge-to-edge" style={{ minWidth: 0 }}>
           <KTable
             dataSource={centerDisplayRows}
             rowKey="rowId"
@@ -637,7 +637,6 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             enableExport={false}
             locale={{ emptyText: 'Không có cảnh báo nào trong bộ lọc hiện tại.' }}
             pagination={{ pageSize: 15 }}
-            scroll={{ x: 860 }}
             columns={[
               {
                 title: 'Mức độ',
@@ -683,11 +682,11 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {
                 title: 'Thao tác',
                 key: 'actions',
-                width: 242,
+                width: 245,
                 render: (_: any, item: { record: ContextualAlertRecord }) => {
                   const row = item.record;
                   return (
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
                       {row.status === 'open' && (
                         <Button
                           type="primary"
@@ -699,7 +698,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                         </Button>
                       )}
                       {row.status === 'open' && (
-                        <>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
                           <Button
                             icon={<SafetyCertificateOutlined />}
                             onClick={() => {
@@ -725,7 +724,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                           >
                             Đã xử lý
                           </Button>
-                        </>
+                        </div>
                       )}
                     </div>
                   );

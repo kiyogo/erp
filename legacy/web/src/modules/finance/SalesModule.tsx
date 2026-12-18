@@ -1274,6 +1274,8 @@ export interface SalesVoucherModalProps {
     dueDate?: string;
     subTotal?: number;
     vatRate?: number;
+    vatAmount?: number;
+    totalAmount?: number;
     shopId?: string;
     productId?: string;
     status?: string;
@@ -1337,13 +1339,23 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
     });
   }, [open, initialPreset, form]);
 
-  const vatAmount = vatOf(subTotal, vatRate);
+  const usePresetExactVat = (netVal: number, rateVal: number) => (
+    initialPreset?.vatAmount !== undefined
+    && Number.isFinite(Number(initialPreset.vatAmount))
+    && Number(netVal) === Number(initialPreset.subTotal || 0)
+    && Number(rateVal) === Number(initialPreset.vatRate || 0)
+  );
+  const vatAmount = usePresetExactVat(subTotal, vatRate)
+    ? Math.round(Number(initialPreset?.vatAmount || 0))
+    : vatOf(subTotal, vatRate);
 
   const handleSave = async (values: any) => {
     if (saving) return;
     const net = Number(values.subTotal) || 0;
     const rate = Number(values.vatRate) || 0;
-    const vat = vatOf(net, rate);
+    const vat = usePresetExactVat(net, rate)
+      ? Math.round(Number(initialPreset?.vatAmount || 0))
+      : vatOf(net, rate);
     const amount = net + vat;
     const linesProblem = linesDraftProblem(lines);
     if (linesProblem) {
