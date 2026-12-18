@@ -6017,7 +6017,7 @@ export async function handleTaxHubRequest({
     const targetApp = authCtx.mode === 'app' ? authCtx.appCode : String(url.searchParams.get('appCode') || '').trim();
     const externalIdsRaw = String(url.searchParams.get('externalIds') || '').trim();
     const username = String(url.searchParams.get('username') || '').trim().toLowerCase();
-    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 50)));
+    const limit = Math.min(2000, Math.max(1, Number(url.searchParams.get('limit') || 100)));
     const where = [];
     const params = [];
     if (targetApp) { where.push('LOWER(app_code) = LOWER(?)'); params.push(targetApp); }
@@ -6102,7 +6102,8 @@ export async function handleTaxHubRequest({
       where.push('(LOWER(external_id) LIKE ? OR LOWER(payment_code) LIKE ? OR LOWER(buyer_json) LIKE ?)');
       params.push(q, q, q);
     }
-    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 100)));
+    const rawEventsLimit = String(url.searchParams.get('limit') || '100').trim().toLowerCase();
+    const limit = rawEventsLimit === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Number(rawEventsLimit) || 100));
     const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = await db.prepare(`SELECT * FROM tax_hub_events ${whereSql} ORDER BY occurred_at DESC, created_at DESC LIMIT ? OFFSET ?`)
@@ -6618,9 +6619,10 @@ export async function handleTaxHubRequest({
     if (url.searchParams.get('reconcileStatus')) { where.push('reconcile_status = ?'); params.push(url.searchParams.get('reconcileStatus')); }
     if (url.searchParams.get('from')) { where.push('SUBSTR(transaction_date, 1, 10) >= ?'); params.push(url.searchParams.get('from')); }
     if (url.searchParams.get('to')) { where.push('SUBSTR(transaction_date, 1, 10) <= ?'); params.push(url.searchParams.get('to')); }
-    const limit = Math.min(100000, Math.max(1, Number(url.searchParams.get('limit') || 150)));
+    const rawLimit = String(url.searchParams.get('limit') || '150').trim().toLowerCase();
+    const limit = rawLimit === 'all' ? 1_000_000 : Math.min(1_000_000, Math.max(1, Number(rawLimit) || 150));
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const fetchedRows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date DESC LIMIT ?`).all(...params, selectedBank ? 10000 : limit);
+    const fetchedRows = await db.prepare(`SELECT * FROM tax_hub_bank_transactions ${whereSql} ORDER BY transaction_date DESC LIMIT ?`).all(...params, selectedBank ? Math.max(100_000, limit) : limit);
     const rows = selectedBank
       ? fetchedRows.filter((r) => bankTxBelongsToAccount(r, selectedBank)).slice(0, limit)
       : fetchedRows;
@@ -8184,8 +8186,9 @@ export async function handleTaxHubRequest({
     const draftsOnly = url.searchParams.get('draftsOnly') === '1' || url.searchParams.get('draftsOnly') === 'true';
     const hasPaginationParams = url.searchParams.has('page') || url.searchParams.has('pageSize');
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
-    const requestedPageSize = Number(url.searchParams.get('pageSize') || url.searchParams.get('limit') || (isUnifiedEndpoint ? 25 : 100));
-    const pageSize = Math.min(100000, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
+    const rawPageSize = String(url.searchParams.get('pageSize') || url.searchParams.get('limit') || (isUnifiedEndpoint ? 25 : 100)).trim().toLowerCase();
+    const requestedPageSize = rawPageSize === 'all' ? 1_000_000 : Number(rawPageSize);
+    const pageSize = Math.min(1_000_000, Math.max(1, Number.isFinite(requestedPageSize) ? requestedPageSize : 25));
 
     if (isUnifiedEndpoint) {
       await ensureAutoDraftsFromBankCashIfNeeded(policy);
@@ -10371,7 +10374,8 @@ export async function handleTaxHubRequest({
     const onlyUninvoiced = url.searchParams.get('onlyUninvoiced') !== '0' && url.searchParams.get('onlyUninvoiced') !== 'false';
     const search = String(url.searchParams.get('search') || url.searchParams.get('q') || '').trim().toLowerCase();
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
-    const pageSize = Math.min(1000, Math.max(1, Number(url.searchParams.get('pageSize') || 100)));
+    const rawCandSize = String(url.searchParams.get('pageSize') || '100').trim().toLowerCase();
+    const pageSize = rawCandSize === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Number(rawCandSize) || 100));
 
     const [ctx, einvoiceRows, eventRows] = await Promise.all([
       buildInvoiceBankCashContext(),

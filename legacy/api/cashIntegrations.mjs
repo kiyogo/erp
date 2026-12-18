@@ -458,7 +458,8 @@ export async function handleCashIntegrationsRequest({
         const reconcileStatus = String(url.searchParams.get('reconcileStatus') || '').trim();
         const status = String(url.searchParams.get('status') || '').trim();
         const q = normalizePlainVi(url.searchParams.get('q') || '');
-        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 100)));
+        const rawLimit = String(url.searchParams.get('limit') || '100').trim().toLowerCase();
+        const limit = rawLimit === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Number(rawLimit) || 100));
 
         const where = ['integration_id = ?'];
         const params = [integration.id];
@@ -474,7 +475,7 @@ export async function handleCashIntegrationsRequest({
           SELECT * FROM finance_cash_external_transactions
           WHERE ${where.join(' AND ')}
           ORDER BY occurred_at DESC, created_at DESC
-          LIMIT 2000
+          LIMIT 100000
         `).all(...params);
 
         const filtered = q
@@ -834,7 +835,8 @@ export async function handleCashIntegrationsRequest({
       const hasPageParam = url.searchParams.has('page');
       const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
       const defaultLimit = hasPageParam ? 20 : 200;
-      const limit = Math.min(500, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || defaultLimit)) || defaultLimit));
+      const rawExtLimit = String(url.searchParams.get('limit') || defaultLimit).trim().toLowerCase();
+      const limit = rawExtLimit === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Math.floor(Number(rawExtLimit) || defaultLimit)) || defaultLimit);
 
       const where = [];
       const params = [];
@@ -852,7 +854,7 @@ export async function handleCashIntegrationsRequest({
       }
       const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
       const [rows, integrations, bankRows, cashRows] = await Promise.all([
-        db.prepare(`SELECT * FROM finance_cash_external_transactions ${whereSql} ORDER BY occurred_at DESC, created_at DESC LIMIT 2000`).all(...params),
+        db.prepare(`SELECT * FROM finance_cash_external_transactions ${whereSql} ORDER BY occurred_at DESC, created_at DESC LIMIT 100000`).all(...params),
         db.prepare('SELECT id, code, name FROM finance_cash_web_integrations').all().catch(() => []),
         db.prepare('SELECT id, bank_brand, account_number, transaction_date, amount, content, reference_code FROM tax_hub_bank_transactions').all().catch(() => []),
         db.prepare('SELECT id, code, transaction_date, status, amount FROM finance_cash_transactions').all().catch(() => []),

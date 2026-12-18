@@ -17145,7 +17145,8 @@ async function handleRequest(request, response) {
     const actor = await requireCollectionActor(request, scope);
     if (['payroll', 'employee_payslips'].includes(scope)) await requireSecurityPin(request, actor);
     const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
-    const limit = Math.min(5000, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '100', 10) || 100));
+    const rawLimit = String(url.searchParams.get('limit') || '100').trim().toLowerCase();
+    const limit = rawLimit === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Number.parseInt(rawLimit, 10) || 100));
     const query = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 200);
     const sort = String(url.searchParams.get('sort') || '').trim();
     const order = url.searchParams.get('order') === 'asc' ? 'ASC' : 'DESC';
@@ -18771,7 +18772,8 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/admin/trash') {
     await requireAdmin(request);
     const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
-    const limit = Math.min(500, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+    const rawTrashLimit = String(url.searchParams.get('limit') || '50').trim().toLowerCase();
+    const limit = rawTrashLimit === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Number.parseInt(rawTrashLimit, 10) || 50));
     const search = String(url.searchParams.get('q') || '').trim().slice(0, 200).toLocaleLowerCase('vi');
     const requestedScope = String(url.searchParams.get('scope') || '').trim();
     const scope = requestedScope
@@ -18993,7 +18995,8 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/admin/audit-logs') {
     await requireAdmin(request);
     const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
-    const limit = Math.min(500, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+    const rawAuditLimit = String(url.searchParams.get('limit') || '50').trim().toLowerCase();
+    const limit = rawAuditLimit === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Number.parseInt(rawAuditLimit, 10) || 50));
     const search = String(url.searchParams.get('q') || '').trim().slice(0, 200).toLocaleLowerCase('vi');
     const category = String(url.searchParams.get('category') || 'all');
     const filters = [];
@@ -19069,7 +19072,8 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/payments') {
     const actor = await requireUser(request);
     const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
-    const limit = Math.min(200, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+    const rawPayLimit = String(url.searchParams.get('limit') || '50').trim().toLowerCase();
+    const limit = rawPayLimit === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Number.parseInt(rawPayLimit, 10) || 50));
     const query = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 200);
     const status = String(url.searchParams.get('status') || '').trim().slice(0, 80);
     const where = ["scope = 'finance_payments'"];
@@ -23555,7 +23559,8 @@ async function handleRequest(request, response) {
 
     const normText = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
     const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || 10)) || 10));
+    const rawEmpLimit = String(url.searchParams.get('limit') || '10').trim().toLowerCase();
+    const limit = rawEmpLimit === 'all' ? 100_000 : Math.min(100_000, Math.max(1, Math.floor(Number(rawEmpLimit)) || 10));
     const q = normText(url.searchParams.get('q') || '');
     const department = normText(url.searchParams.get('department') || '');
     const activeOnly = url.searchParams.get('activeOnly') === '1' || url.searchParams.get('activeOnly') === 'true';
