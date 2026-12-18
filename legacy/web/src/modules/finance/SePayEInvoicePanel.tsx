@@ -907,10 +907,14 @@ export const SyncedEInvoiceQueue: React.FC<{
         <span>Hiển thị {rows.length} / {pagination.total} hóa đơn (Trang {pagination.page} / {pagination.totalPages})</span>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Select
-            value={pageSize}
-            style={{ width: 120 }}
+            className="ant-pagination-size-changer"
+            value={pageSize >= 100000 ? 100000 : pageSize}
+            style={{ width: 154 }}
             onChange={(val: number) => { setPageSize(val); setPage(1); }}
-            options={[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((size) => ({ value: size, label: `${size} / trang` }))}
+            options={[
+              ...[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((size) => ({ value: size, label: `${size} / trang` })),
+              { value: 100000, label: 'Tất cả' },
+            ]}
           />
           <Button disabled={loading || pagination.page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Trang trước</Button>
           <Button disabled={loading || pagination.page >= pagination.totalPages} onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}>Trang sau</Button>

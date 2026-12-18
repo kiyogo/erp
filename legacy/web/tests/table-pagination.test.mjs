@@ -99,3 +99,20 @@ test('Client-side pagination slices full dataset accurately and clamps out-of-ra
   assert.equal(empty.sliceStart, 0);
   assert.equal(empty.sliceEnd, 20);
 });
+
+test('Selecting "Tất cả" (100000) renders all rows on page 1 for both client and server paginated lists', () => {
+  const fullServerAll = computeTablePaginationView({
+    isPaginationEnabled: true,
+    rawDataLength: 1829,
+    filteredDataLength: 1829,
+    current: 1,
+    pageSize: 100000,
+    explicitTotal: 1829,
+  });
+  assert.equal(fullServerAll.total, 1829);
+  assert.equal(fullServerAll.totalPages, 1);
+  assert.equal(fullServerAll.sliceStart, 0);
+  assert.equal(fullServerAll.sliceEnd, 100000);
+  assert.equal(fullServerAll.rangeStart, 1);
+  assert.equal(fullServerAll.rangeEnd, 1829);
+});

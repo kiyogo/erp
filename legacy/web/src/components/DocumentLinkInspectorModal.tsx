@@ -74,7 +74,7 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
   const loadManualSourceOptions = async (sourceType: 'bank_transaction' | 'cash_transaction' | 'finance_document') => {
     try {
       if (sourceType === 'bank_transaction') {
-        const res = await taxHubApi.listBankTransactions({ limit: 80 });
+        const res = await taxHubApi.listBankTransactions({ limit: 500 });
         const rows = Array.isArray(res.data?.data) ? res.data.data : [];
         setManualSourceOptions((prev) => ({
           ...prev,
@@ -84,7 +84,7 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
           })),
         }));
       } else if (sourceType === 'cash_transaction') {
-        const res = await financeCashApi.getPage({ page: 1, limit: 80 });
+        const res = await financeCashApi.getPage({ page: 1, limit: 500 });
         const rows = Array.isArray(res.data?.data) ? res.data.data : [];
         setManualSourceOptions((prev) => ({
           ...prev,
@@ -98,7 +98,7 @@ export const DocumentLinkInspectorModal: React.FC<DocumentLinkInspectorModalProp
         const rows = Array.isArray(res.data?.data) ? res.data.data : [];
         setManualSourceOptions((prev) => ({
           ...prev,
-          finance_document: rows.slice(0, 80).map((d: any) => ({
+          finance_document: rows.slice(0, 500).map((d: any) => ({
             value: d.key || d.id,
             label: `${d.code} - ${d.subtype || d.documentType} ${Number(d.amount || 0).toLocaleString('vi-VN')} đ - ${d.partnerName || ''}`,
           })),

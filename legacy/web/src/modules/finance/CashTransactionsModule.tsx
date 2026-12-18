@@ -2177,7 +2177,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
     } else {
       try {
         const { data: res } = await taxHubApi.getUnpostedBankPreview(
-          buildPreviewParamsFromFilters(selectedSyncBankId, batchFilters, 1, Math.min(10000, Math.max(batchTotalFiltered, 100))),
+          buildPreviewParamsFromFilters(selectedSyncBankId, batchFilters, 1, Math.min(100000, Math.max(batchTotalFiltered, 100))),
         );
         targetRows = (res.items || []).map((r) => autoSyncEditedMapRef.current.get(r.bankTxId) || r);
       } catch {
@@ -2453,7 +2453,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
             setAutoSyncLoading(true);
             try {
               const { data: res } = await taxHubApi.getUnpostedBankPreview(
-                buildPreviewParamsFromFilters(selectedSyncBankId, batchFilters, 1, Math.min(10000, Math.max(batchTotalFiltered, 100))),
+                buildPreviewParamsFromFilters(selectedSyncBankId, batchFilters, 1, Math.min(100000, Math.max(batchTotalFiltered, 100))),
               );
               const allRows = Array.isArray(res.items) ? res.items : [];
               for (const row of allRows) {

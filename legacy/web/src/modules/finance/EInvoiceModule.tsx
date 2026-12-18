@@ -2546,10 +2546,14 @@ export const EInvoiceModule: React.FC = () => {
               </span>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <Select
-                  value={unifiedPageSize}
-                  style={{ width: 138 }}
+                  className="ant-pagination-size-changer"
+                  value={unifiedPageSize >= 100000 ? 100000 : unifiedPageSize}
+                  style={{ width: 154 }}
                   onChange={(val: number) => { setUnifiedPageSize(val); setUnifiedPage(1); }}
-                  options={[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((size) => ({ value: size, label: `${size} / trang` }))}
+                  options={[
+                    ...[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((size) => ({ value: size, label: `${size} / trang` })),
+                    { value: 100000, label: 'Tất cả' },
+                  ]}
                 />
                 <Button disabled={unifiedLoading || unifiedPagination.page <= 1} onClick={() => setUnifiedPage((p) => Math.max(1, p - 1))}>Trang trước</Button>
                 <Button disabled={unifiedLoading || unifiedPagination.page >= unifiedPagination.totalPages} onClick={() => setUnifiedPage((p) => Math.min(unifiedPagination.totalPages, p + 1))}>Trang sau</Button>

@@ -3464,14 +3464,26 @@ export function Table<T = any>({
     ? processedEntries.slice(pageView.sliceStart, pageView.sliceEnd)
     : processedEntries;
 
-  // Progressive chunked rendering for large lists (e.g. "Tất cả" = 1,300+ rows) to prevent browser UI freezes.
-  const PROGRESSIVE_THRESHOLD = 50;
-  const PROGRESSIVE_STEP = 50;
+  // Smooth automatic progressive chunked rendering for large lists (e.g. "Tất cả" = 1,800+ rows)
+  // so every row loads automatically without blocking a single frame or forcing manual clicks.
+  const PROGRESSIVE_THRESHOLD = 200;
+  const PROGRESSIVE_STEP = 200;
   const [renderLimit, setRenderLimit] = useState<number>(PROGRESSIVE_STEP);
 
   useEffect(() => {
     setRenderLimit(PROGRESSIVE_STEP);
   }, [current, pageSize, dataSource.length, sortColumnKey, sortOrder, hasActiveColumnFilters]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (pageEntries.length <= PROGRESSIVE_THRESHOLD || renderLimit >= pageEntries.length) return;
+    const rafId = window.requestAnimationFrame(() => {
+      React.startTransition(() => {
+        setRenderLimit((prev) => Math.min(pageEntries.length, prev + PROGRESSIVE_STEP));
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [pageEntries.length, renderLimit]);
 
   const isProgressiveActive = pageEntries.length > PROGRESSIVE_THRESHOLD && renderLimit < pageEntries.length;
   const visiblePageEntries = isProgressiveActive ? pageEntries.slice(0, renderLimit) : pageEntries;
@@ -3667,23 +3679,14 @@ export function Table<T = any>({
                       {isProgressiveActive && (
                         <tr className="ant-table-progressive-sentinel">
                           <td colSpan={columns.length + (rowSelection ? 1 : 0)} style={{ textAlign: 'center', padding: '10px 12px', borderBottom: 'none', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
-                            <span>Đang hiển thị {visiblePageEntries.length.toLocaleString('vi-VN')} / {pageEntries.length.toLocaleString('vi-VN')} dòng. </span>
+                            <span>Đang tải hiển thị {visiblePageEntries.length.toLocaleString('vi-VN')} / {pageEntries.length.toLocaleString('vi-VN')} dòng... </span>
                             <button
                               type="button"
-                              onClick={() => React.startTransition(() => setRenderLimit((prev) => Math.min(pageEntries.length, prev + PROGRESSIVE_STEP)))}
+                              onClick={() => React.startTransition(() => setRenderLimit(pageEntries.length))}
                               style={{ background: 'none', border: 'none', color: '#009688', cursor: 'pointer', padding: '0 6px', fontSize: 13 }}
                             >
-                              Tải thêm {Math.min(PROGRESSIVE_STEP, pageEntries.length - visiblePageEntries.length)} dòng
+                              Hiển thị toàn bộ ngay
                             </button>
-                            {pageEntries.length - visiblePageEntries.length > PROGRESSIVE_STEP && (
-                              <button
-                                type="button"
-                                onClick={() => React.startTransition(() => setRenderLimit((prev) => Math.min(pageEntries.length, prev + 200)))}
-                                style={{ background: 'none', border: 'none', color: '#009688', cursor: 'pointer', padding: '0 6px', fontSize: 13 }}
-                              >
-                                Tải thêm 200 dòng
-                              </button>
-                            )}
                           </td>
                         </tr>
                       )}
@@ -3729,13 +3732,13 @@ export function Table<T = any>({
                   </div>
                 ) : isProgressiveActive ? (
                   <div className="ant-pagination-total-text" style={{ fontSize: 13, color: '#64748B', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span>Đang hiển thị {visiblePageEntries.length.toLocaleString('vi-VN')} / {pageEntries.length.toLocaleString('vi-VN')} dòng</span>
+                    <span>Đang tải hiển thị {visiblePageEntries.length.toLocaleString('vi-VN')} / {pageEntries.length.toLocaleString('vi-VN')} dòng...</span>
                     <button
                       type="button"
-                      onClick={() => React.startTransition(() => setRenderLimit((prev) => Math.min(pageEntries.length, prev + PROGRESSIVE_STEP)))}
+                      onClick={() => React.startTransition(() => setRenderLimit(pageEntries.length))}
                       style={{ background: 'none', border: 'none', color: '#009688', cursor: 'pointer', padding: '0 4px', fontSize: 13 }}
                     >
-                      Tải thêm {Math.min(PROGRESSIVE_STEP, pageEntries.length - visiblePageEntries.length)} dòng
+                      Hiển thị toàn bộ ngay
                     </button>
                   </div>
                 ) : null}
