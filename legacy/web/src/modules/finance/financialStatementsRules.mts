@@ -225,7 +225,16 @@ export function computePartnerDebtAging(
 // Statutory Financial Statements (B01-DN, B02-DN, B03-DN & Trial Balance)
 // =========================================================================
 
+export interface DepositTerm {
+  key: string;
+  dueDate?: string;
+  maturityDate?: string;
+  events?: { date: string; action: string; previousMaturityDate?: string }[];
+}
+
 export interface LedgerEntryInput {
+  sourceReference?: string;
+  sourceModule?: string;
   key?: string;
   voucherCode?: string;
   entryDate: string;
@@ -378,6 +387,7 @@ function computePriorPeriodDates(fromDate: string, toDate: string): { fromDate: 
 
 export function buildVietnameseFinancialStatements(input: {
   glEntries: LedgerEntryInput[];
+  depositTerms?: DepositTerm[];
   fromDate: string;
   toDate: string;
   _skipPrior?: boolean;
@@ -601,13 +611,34 @@ export function buildVietnameseFinancialStatements(input: {
     return total;
   };
 
+  const terms = new Map((input.depositTerms || []).map(term => [term.key, term]));
   const b01Calc = (which: 'opening' | 'closing') => {
+    const asOf = which === 'opening' && Number.isFinite(Date.parse(fromDate))
+      ? new Date(Date.parse(fromDate) - 86400000).toISOString().slice(0, 10) : toDate;
+    const cutoff = String(Number(asOf.slice(0, 4)) + 1) + asOf.slice(4);
+    let longInvestments = 0;
+    let shortDeposits = 0;
+    let longGuarantees = 0;
+    for (const entry of posted) {
+      if (!['term_deposit_1281', 'deposits_escrow'].includes(entry.sourceModule || '')
+        || !entry.entryDate || entry.entryDate > toDate || (which === 'opening' && !isOpeningVoucher(entry, fromDate))) continue;
+      const term = terms.get(String(entry.sourceReference || '').split(':')[0]);
+      if (!term) continue;
+      const renewal = term.events?.find(event => event.action === 'rollover' && event.date > asOf);
+      const due = renewal ? renewal.previousMaturityDate : term.maturityDate || term.dueDate;
+      if (!due) continue;
+      for (const line of extractLines(entry)) {
+        if (due > cutoff && line.account.startsWith('128')) longInvestments += line.debit - line.credit;
+        if (due <= cutoff && line.account.startsWith('244')) shortDeposits += line.debit - line.credit;
+        if (due > cutoff && line.account.startsWith('344')) longGuarantees += line.credit - line.debit;
+      }
+    }
     const c111 = netSide(['111', '112', '113'], which, 'debit');
     const c110 = c111;
-    const c120 = netSide(['121', '128', '2291'], which, 'debit');
+    const c120 = netSide(['121', '128', '2291'], which, 'debit') - longInvestments;
     const c131 = partnerSideSum('131', which, 'debit');
     const c132 = partnerSideSum('331', which, 'debit');
-    const c136 = netSide(['136', '138', '141'], which, 'debit');
+    const c136 = netSide(['136', '138', '141'], which, 'debit') + shortDeposits;
     const c137 = -netSide(['2293'], which, 'credit');
     const c130 = c131 + c132 + c136 + c137;
     const c141 = netSide(['151', '152', '153', '154', '155', '156', '157', '158'], which, 'debit');
@@ -623,9 +654,9 @@ export function buildVietnameseFinancialStatements(input: {
     const c223 = -netSide(['214'], which, 'credit') + netSide(['2147'], which, 'credit'); // negative contra-asset
     const c220 = c222 + c223;
     const c240 = netSide(['241'], which, 'debit');
-    const c210 = netSide(['244'], which, 'debit');
+    const c210 = netSide(['244'], which, 'debit') - shortDeposits;
     const c230 = netSide(['217', '2147'], which, 'debit');
-    const c250 = netSide(['221', '222', '228', '2292'], which, 'debit');
+    const c250 = netSide(['221', '222', '228', '2292'], which, 'debit') + longInvestments;
     const c260 = netSide(['243'], which, 'debit');
     const c200 = c210 + c220 + c230 + c240 + c250 + c260;
     const c270 = c100 + c200;
@@ -635,9 +666,9 @@ export function buildVietnameseFinancialStatements(input: {
     const c313 = netSide(['333'], which, 'credit');
     const c314 = netSide(['334'], which, 'credit');
     const c318 = netSide(['3387'], which, 'credit');
-    const c319 = netSide(['338'], which, 'credit') - c318 + netSide(['335'], which, 'credit');
+    const c319 = netSide(['338'], which, 'credit') - c318 + netSide(['335'], which, 'credit') + netSide(['344'], which, 'credit') - longGuarantees;
     const c320 = netSide(['341'], which, 'credit');
-    const c300 = c311 + c312 + c313 + c314 + c318 + c319 + c320;
+    const c300 = c311 + c312 + c313 + c314 + c318 + c319 + c320 + longGuarantees;
 
     const c411 = netSide(['411'], which, 'credit');
     const c421 = netSide(['421'], which, 'credit') + unclosedProfit(which);
@@ -647,7 +678,7 @@ export function buildVietnameseFinancialStatements(input: {
     return {
       c100, c110, c111, c120, c130, c131, c132, c136, c137, c140, c141, c149, c150, c151, c152, c158,
       c200, c210, c220, c222, c223, c230, c240, c250, c260, c270,
-      c300, c311, c312, c313, c314, c318, c319, c320,
+      c338: longGuarantees, c300, c311, c312, c313, c314, c318, c319, c320,
       c400, c411, c421, c440,
     };
   };
@@ -663,7 +694,7 @@ export function buildVietnameseFinancialStatements(input: {
     { code: '130', name: 'II. Các khoản phải thu ngắn hạn', accounts: '131, 136, 138, 141, 331 (Nợ), 2293', opening: openB01.c130, closing: closeB01.c130 },
     { code: '131', name: '1. Phải thu ngắn hạn của khách hàng', accounts: '131 (Dư Nợ không bù trừ)', opening: openB01.c131, closing: closeB01.c131 },
     { code: '132', name: '2. Trả trước cho người bán ngắn hạn', accounts: '331 (Dư Nợ không bù trừ)', opening: openB01.c132, closing: closeB01.c132 },
-    { code: '136', name: '3. Phải thu khác (gồm tạm ứng 141, trung gian 1388)', accounts: '136, 138, 141', opening: openB01.c136, closing: closeB01.c136 },
+    { code: '136', name: '3. Phải thu khác (gồm tạm ứng 141, trung gian 1388)', accounts: '136, 138, 141, 244 ngắn hạn', opening: openB01.c136, closing: closeB01.c136 },
     { code: '137', name: '4. Dự phòng phải thu ngắn hạn khó đòi (*)', accounts: '2293 (ghi âm)', opening: openB01.c137, closing: closeB01.c137 },
     { code: '140', name: 'III. Hàng tồn kho', accounts: '151..158, 2294', opening: openB01.c140, closing: closeB01.c140 },
     { code: '141', name: '1. Hàng tồn kho', accounts: '151..158', opening: openB01.c141, closing: closeB01.c141 },
@@ -678,17 +709,18 @@ export function buildVietnameseFinancialStatements(input: {
     { code: '223', name: '- Giá trị hao mòn lũy kế', accounts: '214 (ghi âm)', opening: openB01.c223, closing: closeB01.c223 },
     { code: '230', name: 'Bất động sản đầu tư', accounts: '217, 2147', opening: openB01.c230, closing: closeB01.c230 },
     { code: '240', name: 'II. Tài sản dở dang dài hạn', accounts: '241', opening: openB01.c240, closing: closeB01.c240 },
-    { code: '250', name: 'Đầu tư tài chính dài hạn', accounts: '221, 222, 228, 2292', opening: openB01.c250, closing: closeB01.c250 },
+    { code: '250', name: 'Đầu tư tài chính dài hạn', accounts: '128 dài hạn, 221, 222, 228, 2292', opening: openB01.c250, closing: closeB01.c250 },
     { code: '260', name: 'Tài sản thuế thu nhập hoãn lại', accounts: '243', opening: openB01.c260, closing: closeB01.c260 },
     { code: '270', name: 'TỔNG CỘNG TÀI SẢN (270 = 100 + 200)', accounts: '100 + 200', opening: openB01.c270, closing: closeB01.c270, isTotal: true },
-    { code: '300', name: 'C. NỢ PHẢI TRẢ', accounts: '311..320', opening: openB01.c300, closing: closeB01.c300, isSection: true },
+    { code: '300', name: 'C. NỢ PHẢI TRẢ', accounts: '311..320, 338', opening: openB01.c300, closing: closeB01.c300, isSection: true },
     { code: '311', name: '1. Phải trả người bán', accounts: '331 (Dư Có không bù trừ)', opening: openB01.c311, closing: closeB01.c311 },
     { code: '312', name: '2. Người mua trả tiền trước', accounts: '131 (Dư Có không bù trừ)', opening: openB01.c312, closing: closeB01.c312 },
     { code: '313', name: '3. Thuế và các khoản phải nộp Nhà nước', accounts: '333', opening: openB01.c313, closing: closeB01.c313 },
     { code: '314', name: '4. Phải trả người lao động', accounts: '334', opening: openB01.c314, closing: closeB01.c314 },
     { code: '318', name: '5. Doanh thu chưa thực hiện', accounts: '3387', opening: openB01.c318, closing: closeB01.c318 },
-    { code: '319', name: '6. Phải trả khác (thu hộ, BHXH, ký quỹ)', accounts: '335, 338 trừ 3387', opening: openB01.c319, closing: closeB01.c319 },
+    { code: '319', name: '6. Phải trả khác (thu hộ, BHXH, ký quỹ)', accounts: '335, 338 trừ 3387, 344 ngắn hạn', opening: openB01.c319, closing: closeB01.c319 },
     { code: '320', name: '7. Vay và nợ thuê tài chính', accounts: '341', opening: openB01.c320, closing: closeB01.c320 },
+    { code: '338', name: 'Phải trả dài hạn khác', accounts: '344 dài hạn', opening: openB01.c338, closing: closeB01.c338 },
     { code: '400', name: 'D. VỐN CHỦ SỞ HỮU', accounts: '411 + 421', opening: openB01.c400, closing: closeB01.c400, isSection: true },
     { code: '411', name: '1. Vốn góp của chủ sở hữu', accounts: '411', opening: openB01.c411, closing: closeB01.c411 },
     { code: '421', name: '2. Lợi nhuận sau thuế chưa phân phối (gồm KQ kỳ này)', accounts: '421 + KQ chưa kết chuyển', opening: openB01.c421, closing: closeB01.c421 },
@@ -784,7 +816,7 @@ export function buildVietnameseFinancialStatements(input: {
 
   const priorDates = !input._skipPrior ? computePriorPeriodDates(fromDate, toDate) : null;
   const priorBundle = priorDates
-    ? buildVietnameseFinancialStatements({ glEntries: input.glEntries, fromDate: priorDates.fromDate, toDate: priorDates.toDate, _skipPrior: true })
+    ? buildVietnameseFinancialStatements({ glEntries: input.glEntries, depositTerms: input.depositTerms, fromDate: priorDates.fromDate, toDate: priorDates.toDate, _skipPrior: true })
     : null;
   const b02WithPrior = priorBundle
     ? b02.map((line) => ({ ...line, priorAmount: priorBundle.b02.find((p) => p.code === line.code)?.amount ?? 0 }))

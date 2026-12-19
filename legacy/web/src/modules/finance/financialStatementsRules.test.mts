@@ -162,3 +162,26 @@ test('B01 retains invested assets and B03 separates investment from operating ca
     }
   }
 });
+
+test('B01 phân loại theo kỳ hạn còn lại đầu kỳ và cuối kỳ, gồm nhận ký quỹ và tái tục', () => {
+  const post = (key: string, debitAccount: string, creditAccount: string, amount: number) => ({
+    sourceReference: key, sourceModule: key === 'tg' ? 'term_deposit_1281' : 'deposits_escrow',
+    entryDate: '2025-10-01', debitAccount, creditAccount, amount, status: 'Đã ghi sổ cái',
+  });
+  const result = buildVietnameseFinancialStatements({
+    fromDate: '2026-01-01', toDate: '2026-12-31',
+    glEntries: [post('tg', '1281', '1121', 50), post('paid', '244', '1121', 30), post('received', '1121', '344', 100)],
+    depositTerms: [
+      { key: 'tg', maturityDate: '2028-01-01', events: [{ date: '2026-03-31', action: 'rollover', previousMaturityDate: '2026-03-31' }] },
+      { key: 'paid', dueDate: '2027-12-31' }, { key: 'received', dueDate: '2027-01-01' },
+    ],
+  });
+  const line = (code: string) => result.b01.find(row => row.code === code);
+  assert.equal(line('120')?.opening, 50);
+  assert.equal(line('250')?.closing, 50);
+  assert.equal(line('210')?.opening, 30);
+  assert.equal(line('136')?.closing, 30);
+  assert.equal(line('338')?.opening, 100);
+  assert.equal(line('319')?.closing, 100);
+  assert.equal(result.b01Summary.balanced, true);
+});

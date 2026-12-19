@@ -3,13 +3,14 @@ import { CheckCircleOutlined, DownloadOutlined, EyeOutlined, FilePdfOutlined, Sa
 import { Alert, Button, Input, Modal, Segmented, Tag, message } from '../../custom-ui';
 import { KTable } from '../../components/KTable';
 import { downloadFile, generateMultiSheetXlsxBlob, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
-import { generalLedgerApi } from '../../api/endpoints';
+import { accountingDepthApi, generalLedgerApi } from '../../api/endpoints';
 import {
   buildVietnameseFinancialStatements,
   type BalanceSheetLine,
   type CashFlowLine,
   type IncomeStatementLine,
   type LedgerEntryInput,
+  type DepositTerm,
   type TrialBalanceRow,
 } from './financialStatementsRules.mts';
 
@@ -52,7 +53,7 @@ function parseAccountPrefixes(spec: string): string[] {
 }
 
 /**
- * Bộ Báo cáo Tài chính chuẩn chỉ tiêu Thông tư (TT 133/2016, TT 99/2025, TT 200):
+ * Báo cáo tài chính đối chiếu Thông tư (TT 133/2016, TT 99/2025, TT 200):
  * - B01-DN: Bảng cân đối kế toán (tự kiểm tra Tài sản [270] = Nguồn vốn [440])
  * - B02-DN: Báo cáo kết quả hoạt động kinh doanh (loại trừ bút toán kết chuyển 911)
  * - B03-DN: Báo cáo lưu chuyển tiền tệ phương pháp trực tiếp (đối chiếu TK 111 và 112)
@@ -134,11 +135,36 @@ export const FinancialStatementsPanel: React.FC<{
     ? 'Thông tư 99/2025/TT-BTC'
     : accountingRegime === 'TT200'
       ? 'Thông tư 200/2014/TT-BTC'
-      : 'Thông tư 133/2016/TT-BTC';
+      : accountingRegime === 'TT133' ? 'Thông tư 133/2016/TT-BTC' : accountingRegime || 'Chưa cấu hình';
+
+  const [depositTerms, setDepositTerms] = useState<DepositTerm[] | null>(null);
+  const [termError, setTermError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setTermError(false);
+    setDepositTerms(null);
+    const modules = new Set(entries.map(entry => entry.sourceModule));
+    const requests = [];
+    if (modules.has('term_deposit_1281')) requests.push(accountingDepthApi.listTermDeposits());
+    if (modules.has('deposits_escrow')) requests.push(accountingDepthApi.listDepositsEscrow());
+    Promise.all(requests).then(results => {
+      if (active) setDepositTerms(results.flatMap(result => result.data.data));
+    }).catch(() => { if (active) setTermError(true); });
+    return () => { active = false; };
+  }, [entries]);
+
+  const missingTerms = useMemo(() => {
+    const known = new Set(depositTerms?.filter(term => term.dueDate || term.maturityDate).map(term => term.key));
+    return entries.some(entry => entry.entryDate <= toDate && !entry.reversed
+      && !known.has(String(entry.sourceReference || '').split(':')[0])
+      && [entry.debitAccount, entry.creditAccount, ...(entry.lines || []).map(line => line.account)]
+        .some(account => /^(128|244|344)/.test(String(account || '').replace(/^TK\s*/i, ''))))
+      || depositTerms?.some(term => term.events?.some(event => event.action === 'rollover' && event.date >= fromDate && !event.previousMaturityDate));
+  }, [entries, depositTerms, fromDate, toDate]);
 
   const bundle = useMemo(
-    () => buildVietnameseFinancialStatements({ glEntries: entries, fromDate, toDate }),
-    [entries, fromDate, toDate],
+    () => buildVietnameseFinancialStatements({ glEntries: entries, depositTerms: depositTerms ?? [], fromDate, toDate }),
+    [entries, depositTerms, fromDate, toDate],
   );
 
   // Build statutory B09-DN Footnotes from live ledger bundle
@@ -430,13 +456,16 @@ export const FinancialStatementsPanel: React.FC<{
     message.success('Đã xuất trọn bộ Báo cáo Tài chính (PDF gộp 5 báo cáo).');
   };
 
+  if (termError) return <div role="alert">Không tải được kỳ hạn tiền gửi và ký quỹ. Vui lòng tải lại báo cáo.</div>;
+  if (!depositTerms) return <div role="status">Đang đối chiếu kỳ hạn tiền gửi và ký quỹ...</div>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ fontSize: 15.5, color: 'var(--text-primary, #0F172A)' }}>Bộ Báo cáo Tài chính chuẩn chỉ tiêu ({regimeLabel})</div>
+            <div style={{ fontSize: 15.5, color: 'var(--text-primary, #0F172A)' }}>Báo cáo tài chính đối chiếu ({regimeLabel})</div>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
+              {missingTerms && <div role="alert">Thiếu kỳ hạn hoặc lịch sử tái tục. Kiểm tra lại các khoản tạm xếp TK 128, 344 ngắn hạn và TK 244 dài hạn.</div>}
               Tổng hợp trực tiếp từ {bundle.postedEntryCount} bút toán đã ghi Sổ Cái trong kỳ. Cần kế toán trưởng đối chiếu số dư và thuyết minh trước khi nộp HTKK.
             </div>
           </div>

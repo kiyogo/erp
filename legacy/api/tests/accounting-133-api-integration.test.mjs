@@ -155,6 +155,18 @@ test('End-to-end HTTP integration across TK 151, TK 2293, TK 1281, TK 244/344, T
   assert.equal(tdAcc.status, 200);
   const { item: tdAfter } = await tdAcc.json();
   assert.equal(tdAfter.accruedInterestVnd, 1_800_000);
+  for (const [nextMaturityDate, status] of [['2026-06-30', 422], ['2027-12-31', 200]]) {
+    const renewal = await fetch(`${base}/finance/treasury/term-deposits/${tdItem.key}/action`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ action: 'rollover', actionDate: '2026-07-01', nextMaturityDate }),
+    });
+    assert.equal(renewal.status, status);
+    if (status === 200) {
+      const { item } = await renewal.json();
+      assert.equal(item.maturityDate, nextMaturityDate);
+      assert.equal(item.events.at(-1).previousMaturityDate, '2026-07-01');
+    }
+  }
 
   // 5. #111 TK 241 CIP -> Cost -> Capitalize -> Auto-creates Fixed Asset Card in asset_items
   const cipRes = await fetch(`${base}/finance/assets/cip-241`, {

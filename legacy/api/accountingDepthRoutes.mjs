@@ -38,6 +38,9 @@ import {
 } from './vatClosingAndReconcile.mjs';
 import { allocateBigInt } from './tradeAndLoanDepthEngine.mjs';
 
+const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value))
+  && new Date(value).toISOString().slice(0, 10) === value;
+
 const parseJsonObject = (raw) => {
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -73,9 +76,8 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
   } = deps;
 
   const listScope = async (scope, limit = 300) => {
-    const rows = await db
-      .prepare('SELECT record_key, payload_json, created_at, updated_at FROM collection_records WHERE scope = ? ORDER BY created_at DESC LIMIT ?')
-      .all(scope, limit);
+    const sql = 'SELECT record_key, payload_json, created_at, updated_at FROM collection_records WHERE scope = ? ORDER BY created_at DESC';
+    const rows = limit === null ? await db.prepare(sql).all(scope) : await db.prepare(sql + ' LIMIT ?').all(scope, limit);
     return rows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key, createdAt: r.created_at, updatedAt: r.updated_at }));
   };
 
@@ -410,7 +412,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
   // =========================================================================
   if (request.method === 'GET' && resource === '/finance/treasury/term-deposits') {
     await requireUser(request);
-    const items = await listScope('finance_term_deposits');
+    const items = await listScope('finance_term_deposits', null);
     sendJson(response, 200, { data: items });
     return true;
   }
@@ -423,7 +425,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const startDate = String(body.startDate || todayInVietnam()).slice(0, 10);
     const maturityDate = String(body.maturityDate || '').slice(0, 10);
     const annualRatePct = Number(body.annualRatePct || 0);
-    if (!bankName || principalVnd <= 0 || !maturityDate) {
+    if (!bankName || !Number.isSafeInteger(principalVnd) || principalVnd <= 0 || !validDate(startDate) || !validDate(maturityDate) || maturityDate <= startDate) {
       throw new HttpError(422, 'Cần nhập ngân hàng, số tiền gốc > 0 và ngày đáo hạn.');
     }
     const key = randomUUID();
@@ -476,6 +478,9 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     if (!existing) throw new HttpError(404, 'Không tìm thấy hợp đồng tiền gửi kỳ hạn.');
     const body = await readJson(request, 16 * 1024);
     const actionDate = String(body.actionDate || todayInVietnam()).slice(0, 10);
+    if (body.action === 'rollover' && (!validDate(body.nextMaturityDate) || body.nextMaturityDate <= actionDate)) {
+      throw new HttpError(422, 'Ngày đáo hạn mới phải sau ngày tái tục.');
+    }
     const calc = computeTermDepositAction({
       principalVnd: existing.principalVnd,
       annualRatePct: existing.annualRatePct,
@@ -510,7 +515,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       status: calc.nextStatus,
       events: [
         ...(Array.isArray(existing.events) ? existing.events : []),
-        { date: actionDate, action: body.action, interestVnd: calc.totalInterestVnd, glVoucherCode: glRecord?.voucherCode || '' },
+        { date: actionDate, action: body.action, previousMaturityDate: existing.maturityDate, interestVnd: calc.totalInterestVnd, glVoucherCode: glRecord?.voucherCode || '' },
       ],
     };
     await updateScope('finance_term_deposits', key, updated, now());
@@ -862,7 +867,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
   // =========================================================================
   if (request.method === 'GET' && resource === '/finance/deposits-escrow') {
     await requireUser(request);
-    const items = await listScope('finance_deposits_escrow');
+    const items = await listScope('finance_deposits_escrow', null);
     sendJson(response, 200, { data: items });
     return true;
   }
@@ -875,6 +880,9 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const entryDate = String(body.depositDate || todayInVietnam()).slice(0, 10);
     if (!partnerName) throw new HttpError(422, 'Cần nhập tên đối tác đặt cọc hoặc ký quỹ.');
 
+    if (body.dueDate && (!validDate(body.dueDate) || body.dueDate < entryDate)) {
+      throw new HttpError(422, 'Ngày đến hạn ký quỹ không được trước ngày đặt cọc.');
+    }
     const calc = buildDepositEscrowEntry({
       direction,
       action: 'create',
