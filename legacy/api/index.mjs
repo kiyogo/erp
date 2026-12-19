@@ -22,7 +22,7 @@ import { chartAccountType, getChartOfAccountsTemplate } from './chartOfAccountsT
 import { buildTT132ToTT58BalancePreview } from './tt58BalanceTransition.mjs';
 import { WebAuthnError, toBase64Url, verifyAssertion, verifyRegistration } from './webauthn.mjs';
 import { vatRateProblem } from './vatRules.mjs';
-import { ASSET_CLASSES, ASSET_LIFE_GROUPS, assetClassProblem, assetLifeProblem, assetTaxWarnings, costBreakdownProblem, taxDeductibleCost } from './assetRules.mjs';
+import { ASSET_CLASSES, ASSET_LIFE_GROUPS, assetClassProblem, assetLifeProblem, assetOriginalCost, isFixedAsset, assetTaxWarnings, costBreakdownProblem, taxDeductibleCost } from './assetRules.mjs';
 import { contactTaxCodeProblem, dataConsentProblem, todayInVietnam, invoiceEmailsProblem, isValidPassportNumber, isValidPhone, isValidWebsite, pastDateProblem } from './contactRules.mjs';
 import { buyerTaxCodeProblem, invoiceContentIssues, isPersonalIdNumber, isValidTaxCode, vatBreakdown, vndInWords } from './invoiceRules.mjs';
 import { overviewDocuments } from './overviewDocuments.mjs';
@@ -4366,6 +4366,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       if (!asset || !['Đang sử dụng', 'Trong kho'].includes(asset.status)) {
         throw new HttpError(422, 'Chỉ tài sản đang sử dụng hoặc trong kho mới được lập hồ sơ khấu hao.');
       }
+      if (!isFixedAsset(asset)) throw new HttpError(422, 'Hãy kiểm tra phân loại và nguyên giá trước khi lập hồ sơ khấu hao tài sản cố định.');
       const code = requiredText(asset.code || asset.assetCode, 'Mã tài sản', 80);
       const duplicateAsset = await db.prepare(`SELECT record_key FROM collection_records
         WHERE scope = 'asset_depreciations'
@@ -9364,6 +9365,7 @@ async function runAssetDepreciationBatch(request) {
       if (!asset || !['Đang sử dụng', 'Trong kho', 'Đang sửa chữa'].includes(asset.status)) {
         throw new HttpError(422, `Tài sản ${depreciation.assetCode} đã thanh lý hoặc đang chờ thanh lý.`);
       }
+      if (!isFixedAsset(asset)) throw new HttpError(422, 'Hồ sơ không đủ điều kiện trích khấu hao tài sản cố định. Hãy kiểm tra lại danh mục.');
       const originalCost = optionalAmount(depreciation.originalCost, 'Nguyên giá khấu hao');
       const residualValue = optionalAmount(depreciation.residualValue, 'Giá trị thu hồi');
       const lifeMonths = Number(depreciation.lifeMonths);
@@ -24976,8 +24978,8 @@ async function readCenterReport(reportId, from, to) {
       title = 'Sổ Tài sản cố định và Hao mòn lũy kế (S09-DN)';
       headers = ['Mã tài sản', 'Tên tài sản', 'Bộ phận', 'Nguyên giá', 'Hao mòn lũy kế', 'Giá trị còn lại', 'Trạng thái'];
       const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'asset_items'").all();
-      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => {
-        const cost = Number(p.originalPrice || p.originalCost || p.purchasePrice || p.value || 0);
+      rows = list.map((r) => parseJsonObject(r.payload_json)).filter(isFixedAsset).map((p) => {
+        const cost = assetOriginalCost(p);
         const depr = Number(p.accumulatedDepreciation || 0);
         return [p.code || '', p.name || '', p.department || '', cost, depr, Math.max(0, cost - depr), p.status || ''];
       });

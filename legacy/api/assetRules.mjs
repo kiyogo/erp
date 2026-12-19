@@ -10,6 +10,18 @@ export const CAR_MAX_SEATS = 9;
 
 export const ASSET_CLASSES = ['Tài sản cố định hữu hình', 'Tài sản cố định vô hình', 'Công cụ dụng cụ'];
 
+export function assetOriginalCost(asset) {
+  return Number(asset.originalPrice ?? asset.originalValue ?? asset.originalCost ?? asset.purchasePrice ?? asset.value ?? 0);
+}
+
+// Dữ liệu cũ có thể chưa có phân loại. Không đổi phân loại trên thẻ tài sản.
+export function isFixedAsset(asset) {
+  const kind = String(asset.assetClass || '').trim();
+  if (kind === 'Tài sản cố định thuê tài chính') return assetOriginalCost(asset) > 0;
+  return (!kind || kind === 'Tài sản cố định hữu hình' || kind === 'Tài sản cố định vô hình')
+    && assetOriginalCost(asset) >= TSCD_MIN_COST;
+}
+
 // Khung thời gian trích khấu hao tối thiểu và tối đa (năm) theo Phụ lục I Thông tư 45/2013/TT-BTC.
 export const ASSET_LIFE_GROUPS = {
   building_solid: { label: 'Nhà cửa, vật kiến trúc kiên cố', minYears: 25, maxYears: 50 },

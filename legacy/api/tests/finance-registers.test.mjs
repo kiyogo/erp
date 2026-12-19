@@ -94,6 +94,22 @@ test('sổ tài sản cố định của Tài chính đã gộp vào danh mục 
   assert.equal((await create('finance_prepaid', { code: 'CPTT-2', name: 'x', category: 'x', department: 'x', totalAmount: 1000, allocationMonths: 0, startDate: '2026-02-01' })).status, 422);
 });
 
+test('S09-DN và sổ khấu hao loại công cụ, kể cả thẻ cũ chưa phân loại dưới ngưỡng', async () => {
+  for (const [code, assetClass, originalPrice] of [['CC01', 'Công cụ dụng cụ', 35000000], ['CC02', '', 1500000]]) {
+    const asset = await create('asset_items', {
+      key: code, code, name: code, barcode: 'B' + code, category: 'Thiết bị IT', department: 'Kỹ thuật',
+      assetClass, originalPrice, depreciationMonths: 36, accumulatedDepreciation: 0, status: 'Trong kho',
+    });
+    assert.equal(asset.status, 201, JSON.stringify(asset.body));
+    const result = await create('asset_depreciations', { key: 'dep-' + code, assetKey: asset.body.record.key });
+    assert.equal(result.status, 422);
+    assert.match(result.body.message, /phân loại và nguyên giá/);
+  }
+  const res = await call('/finance/reports/center-data?reportId=fixed_assets');
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.rows.map(r => r[0]), ['TSCD-OLD']);
+});
+
 test('chứng thư số: không lưu trạng thái, không trùng serial, lịch sử gia hạn chỉ thêm', async () => {
   const cert = { certNumber: '5401ABCD', provider: 'Nhà cung cấp thử', subjectName: 'Công ty thử nghiệm', signType: 'Cloud CA', authorizedSigner: 'Giám đốc', validFrom: '2026-01-01', validTo: '2027-01-01', renewals: [], status: 'Còn hiệu lực' };
   const created = await create('finance_digital_signatures', cert);

@@ -1,4 +1,5 @@
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
+import { isFixedAsset } from './assetRules.mjs';
 import crypto from 'node:crypto';
 import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 
@@ -665,7 +666,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     const lines = extractLinesFromGlEntry(e);
     return lines.some((l) => l.account.startsWith('214') && l.credit > 0);
   });
-  const activeAssets = assetsAll.filter((a) => !['Đã thanh lý', 'Hỏng', 'Ngừng sử dụng'].includes(String(a.status || '')) && Number(a.originalPrice ?? a.originalValue ?? a.originalCost ?? a.purchasePrice ?? 0) > 0 && String(a.assetClass || '') !== 'Công cụ dụng cụ');
+  const activeAssets = assetsAll.filter((a) => isFixedAsset(a) && !['Đã thanh lý', 'Hỏng', 'Ngừng sử dụng'].includes(String(a.status || '')));
   pushRule({
     code: 'R24_ASSET_DEPRECIATION_DUE',
     title: 'Tài sản cố định đang sử dụng chưa trích khấu hao kỳ này',

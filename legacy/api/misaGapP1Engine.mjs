@@ -1,4 +1,5 @@
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
+import { assetOriginalCost, isFixedAsset } from './assetRules.mjs';
 // KIYOVN ERP P1 pure accounting engine:
 // 1. Invoice-by-invoice payment clearing (ClearingDebtByInvoice / multi-object) in exact BigInt.
 // 2. Deferred revenue allocation schedule (TK 3387 -> TK 511) in exact BigInt.
@@ -351,8 +352,10 @@ export function computeElevenPointAuditReport({
   );
 
   // Group 5: Tài sản cố định (211 / 214)
-  const invalidAssets = (Array.isArray(assets) ? assets : []).filter((a) => {
-    const cost = Number(a.originalPrice || a.originalCost || a.purchasePrice || a.value || 0);
+  const assetList = Array.isArray(assets) ? assets : [];
+  const fixedAssets = assetList.filter(isFixedAsset);
+  const invalidAssets = assetList.filter((a) => {
+    const cost = assetOriginalCost(a);
     const depr = Number(a.accumulatedDepreciation || 0);
     return cost > 0 && depr > cost;
   });
@@ -460,7 +463,7 @@ export function computeElevenPointAuditReport({
       title: '5. Tài sản cố định (TK 211 và 214)',
       status: invalidAssets.length > 0 ? 'error' : 'passed',
       issueCount: invalidAssets.length,
-      summary: invalidAssets.length > 0 ? `${invalidAssets.length} TSCĐ có hao mòn lũy kế vượt nguyên giá.` : `Toàn bộ ${assets.length} TSCĐ có hao mòn nằm trong nguyên giá.`,
+      summary: invalidAssets.length > 0 ? `${invalidAssets.length} thẻ tài sản có hao mòn lũy kế vượt nguyên giá.` : `Có ${fixedAssets.length} TSCĐ trong ${assetList.length} thẻ tài sản. Không có hao mòn vượt nguyên giá.`,
       samples: invalidAssets.slice(0, 5).map((a) => ({ ref: a.code || a.key, detail: `${a.name}: hao mòn > nguyên giá` })),
     },
     {
