@@ -425,6 +425,10 @@ export function buildVietnameseFinancialStatements(input: {
   let cf07_otherOperatingOut = 0;
   let cf21_assetPurchases = 0;
   let cf22_assetDisposals = 0;
+  let cf23_debtPurchases = 0;
+  let cf24_debtRecoveries = 0;
+  let cf25_equityPurchases = 0;
+  let cf26_equityRecoveries = 0;
   let cf31_equityContributions = 0;
   let cf33_borrowings = 0;
   let cf34_repayments = 0;
@@ -477,7 +481,9 @@ export function buildVietnameseFinancialStatements(input: {
       const nonCash = lines.filter((l) => !isCashAcct(l.account));
       const classifyIn = (amt: number, acct: string) => {
         if (/^(131|511|3387|1388)/.test(acct)) cf01_salesReceipts += amt;
-        else if (/^(211|213|711)/.test(acct)) cf22_assetDisposals += amt;
+        else if (/^(211|212|213|217|711)/.test(acct)) cf22_assetDisposals += amt;
+        else if (/^128/.test(acct)) cf24_debtRecoveries += amt;
+        else if (/^(221|222|228)/.test(acct)) cf26_equityRecoveries += amt;
         else if (/^(411)/.test(acct)) cf31_equityContributions += amt;
         else if (/^(341)/.test(acct)) cf33_borrowings += amt;
         else cf06_otherOperatingIn += amt;
@@ -487,7 +493,9 @@ export function buildVietnameseFinancialStatements(input: {
         else if (/^(334|3383|3384|3385|3386|3382)/.test(acct)) cf03_employeePayments += amt;
         else if (/^(635)/.test(acct)) cf04_interestPaid += amt;
         else if (/^(3334)/.test(acct)) cf05_citPaid += amt;
-        else if (/^(211|213|241)/.test(acct)) cf21_assetPurchases += amt;
+        else if (/^(211|212|213|217|241)/.test(acct)) cf21_assetPurchases += amt;
+        else if (/^128/.test(acct)) cf23_debtPurchases += amt;
+        else if (/^(221|222|228)/.test(acct)) cf25_equityPurchases += amt;
         else if (/^(341)/.test(acct)) cf34_repayments += amt;
         else cf07_otherOperatingOut += amt;
       };
@@ -502,9 +510,7 @@ export function buildVietnameseFinancialStatements(input: {
             classifyIn(share, l.account);
           });
         } else {
-          const accts = nonCash.map((l) => l.account);
-          const pick = accts.find((a) => /^(131|511|3387|1388|211|213|711|411|341)/.test(a)) || accts[0] || '';
-          classifyIn(netCashMove, pick);
+          classifyIn(netCashMove, creditCounter[0]?.account || '');
         }
       } else {
         const outAbs = Math.abs(netCashMove);
@@ -518,9 +524,7 @@ export function buildVietnameseFinancialStatements(input: {
             classifyOut(share, l.account);
           });
         } else {
-          const accts = nonCash.map((l) => l.account);
-          const pick = accts.find((a) => /^(331|156|152|153|641|642|627|242|334|3383|3384|3385|3386|3382|635|3334|211|213|241|341)/.test(a)) || accts[0] || '';
-          classifyOut(outAbs, pick);
+          classifyOut(outAbs, debitCounter[0]?.account || '');
         }
       }
     }
@@ -599,27 +603,31 @@ export function buildVietnameseFinancialStatements(input: {
 
   const b01Calc = (which: 'opening' | 'closing') => {
     const c111 = netSide(['111', '112', '113'], which, 'debit');
-    const c112 = netSide(['1281'], which, 'debit');
-    const c110 = c111 + c112;
+    const c110 = c111;
+    const c120 = netSide(['121', '128', '2291'], which, 'debit');
     const c131 = partnerSideSum('131', which, 'debit');
     const c132 = partnerSideSum('331', which, 'debit');
-    const c136 = netSide(['138', '141'], which, 'debit');
+    const c136 = netSide(['136', '138', '141'], which, 'debit');
     const c137 = -netSide(['2293'], which, 'credit');
     const c130 = c131 + c132 + c136 + c137;
-    const c141 = netSide(['151', '152', '153', '154', '155', '156', '157'], which, 'debit');
+    const c141 = netSide(['151', '152', '153', '154', '155', '156', '157', '158'], which, 'debit');
     const c149 = -netSide(['2294'], which, 'credit');
     const c140 = c141 + c149;
     const c151 = netSide(['242'], which, 'debit');
     const c152 = netSide(['133'], which, 'debit');
-    const c158 = -netSide(['2291', '2292', '2298'], which, 'credit');
+    const c158 = -netSide(['2298'], which, 'credit');
     const c150 = c151 + c152 + c158;
-    const c100 = c110 + c130 + c140 + c150;
+    const c100 = c110 + c120 + c130 + c140 + c150;
 
-    const c222 = netSide(['211', '213'], which, 'debit');
-    const c223 = -netSide(['214'], which, 'credit'); // negative contra-asset
+    const c222 = netSide(['211', '212', '213'], which, 'debit');
+    const c223 = -netSide(['214'], which, 'credit') + netSide(['2147'], which, 'credit'); // negative contra-asset
     const c220 = c222 + c223;
     const c240 = netSide(['241'], which, 'debit');
-    const c200 = c220 + c240;
+    const c210 = netSide(['244'], which, 'debit');
+    const c230 = netSide(['217', '2147'], which, 'debit');
+    const c250 = netSide(['221', '222', '228', '2292'], which, 'debit');
+    const c260 = netSide(['243'], which, 'debit');
+    const c200 = c210 + c220 + c230 + c240 + c250 + c260;
     const c270 = c100 + c200;
 
     const c311 = partnerSideSum('331', which, 'credit');
@@ -637,8 +645,8 @@ export function buildVietnameseFinancialStatements(input: {
     const c440 = c300 + c400;
 
     return {
-      c100, c110, c111, c112, c130, c131, c132, c136, c137, c140, c141, c149, c150, c151, c152, c158,
-      c200, c220, c222, c223, c240, c270,
+      c100, c110, c111, c120, c130, c131, c132, c136, c137, c140, c141, c149, c150, c151, c152, c158,
+      c200, c210, c220, c222, c223, c230, c240, c250, c260, c270,
       c300, c311, c312, c313, c314, c318, c319, c320,
       c400, c411, c421, c440,
     };
@@ -648,25 +656,30 @@ export function buildVietnameseFinancialStatements(input: {
   const closeB01 = b01Calc('closing');
 
   const b01: BalanceSheetLine[] = [
-    { code: '100', name: 'A. TÀI SẢN NGẮN HẠN', accounts: '110 + 130 + 140 + 150', opening: openB01.c100, closing: closeB01.c100, isSection: true },
-    { code: '110', name: 'I. Tiền và các khoản tương đương tiền', accounts: '111, 112, 113, 1281', opening: openB01.c110, closing: closeB01.c110 },
+    { code: '100', name: 'A. TÀI SẢN NGẮN HẠN', accounts: '110 + 120 + 130 + 140 + 150', opening: openB01.c100, closing: closeB01.c100, isSection: true },
+    { code: '110', name: 'I. Tiền và các khoản tương đương tiền', accounts: '111, 112, 113', opening: openB01.c110, closing: closeB01.c110 },
     { code: '111', name: '1. Tiền mặt và tiền gửi ngân hàng', accounts: '111, 112, 113', opening: openB01.c111, closing: closeB01.c111 },
-    { code: '130', name: 'II. Các khoản phải thu ngắn hạn', accounts: '131, 138, 141, 331 (Nợ), 2293', opening: openB01.c130, closing: closeB01.c130 },
+    { code: '120', name: 'Đầu tư tài chính ngắn hạn', accounts: '121, 128, 2291', opening: openB01.c120, closing: closeB01.c120 },
+    { code: '130', name: 'II. Các khoản phải thu ngắn hạn', accounts: '131, 136, 138, 141, 331 (Nợ), 2293', opening: openB01.c130, closing: closeB01.c130 },
     { code: '131', name: '1. Phải thu ngắn hạn của khách hàng', accounts: '131 (Dư Nợ không bù trừ)', opening: openB01.c131, closing: closeB01.c131 },
     { code: '132', name: '2. Trả trước cho người bán ngắn hạn', accounts: '331 (Dư Nợ không bù trừ)', opening: openB01.c132, closing: closeB01.c132 },
-    { code: '136', name: '3. Phải thu khác (gồm tạm ứng 141, trung gian 1388)', accounts: '138, 141', opening: openB01.c136, closing: closeB01.c136 },
+    { code: '136', name: '3. Phải thu khác (gồm tạm ứng 141, trung gian 1388)', accounts: '136, 138, 141', opening: openB01.c136, closing: closeB01.c136 },
     { code: '137', name: '4. Dự phòng phải thu ngắn hạn khó đòi (*)', accounts: '2293 (ghi âm)', opening: openB01.c137, closing: closeB01.c137 },
-    { code: '140', name: 'III. Hàng tồn kho', accounts: '151..157, 2294', opening: openB01.c140, closing: closeB01.c140 },
-    { code: '141', name: '1. Hàng tồn kho', accounts: '151..157', opening: openB01.c141, closing: closeB01.c141 },
+    { code: '140', name: 'III. Hàng tồn kho', accounts: '151..158, 2294', opening: openB01.c140, closing: closeB01.c140 },
+    { code: '141', name: '1. Hàng tồn kho', accounts: '151..158', opening: openB01.c141, closing: closeB01.c141 },
     { code: '149', name: '2. Dự phòng giảm giá hàng tồn kho (*)', accounts: '2294 (ghi âm)', opening: openB01.c149, closing: closeB01.c149 },
-    { code: '150', name: 'IV. Tài sản ngắn hạn khác', accounts: '133, 242, 2291..2298', opening: openB01.c150, closing: closeB01.c150 },
+    { code: '150', name: 'IV. Tài sản ngắn hạn khác', accounts: '133, 242, 2298', opening: openB01.c150, closing: closeB01.c150 },
     { code: '151', name: '1. Chi phí trả trước ngắn hạn / chờ phân bổ', accounts: '242', opening: openB01.c151, closing: closeB01.c151 },
     { code: '152', name: '2. Thuế GTGT được khấu trừ', accounts: '133', opening: openB01.c152, closing: closeB01.c152 },
-    { code: '200', name: 'B. TÀI SẢN DÀI HẠN', accounts: '220 + 240', opening: openB01.c200, closing: closeB01.c200, isSection: true },
-    { code: '220', name: 'I. Tài sản cố định (giá trị còn lại)', accounts: '211, 213 trừ 214', opening: openB01.c220, closing: closeB01.c220 },
-    { code: '222', name: '- Nguyên giá tài sản cố định', accounts: '211, 213', opening: openB01.c222, closing: closeB01.c222 },
+    { code: '200', name: 'B. TÀI SẢN DÀI HẠN', accounts: '210 + 220 + 230 + 240 + 250 + 260', opening: openB01.c200, closing: closeB01.c200, isSection: true },
+    { code: '210', name: 'Ký quỹ, ký cược dài hạn', accounts: '244', opening: openB01.c210, closing: closeB01.c210 },
+    { code: '220', name: 'I. Tài sản cố định (giá trị còn lại)', accounts: '211, 212, 213 trừ 214', opening: openB01.c220, closing: closeB01.c220 },
+    { code: '222', name: '- Nguyên giá tài sản cố định', accounts: '211, 212, 213', opening: openB01.c222, closing: closeB01.c222 },
     { code: '223', name: '- Giá trị hao mòn lũy kế', accounts: '214 (ghi âm)', opening: openB01.c223, closing: closeB01.c223 },
+    { code: '230', name: 'Bất động sản đầu tư', accounts: '217, 2147', opening: openB01.c230, closing: closeB01.c230 },
     { code: '240', name: 'II. Tài sản dở dang dài hạn', accounts: '241', opening: openB01.c240, closing: closeB01.c240 },
+    { code: '250', name: 'Đầu tư tài chính dài hạn', accounts: '221, 222, 228, 2292', opening: openB01.c250, closing: closeB01.c250 },
+    { code: '260', name: 'Tài sản thuế thu nhập hoãn lại', accounts: '243', opening: openB01.c260, closing: closeB01.c260 },
     { code: '270', name: 'TỔNG CỘNG TÀI SẢN (270 = 100 + 200)', accounts: '100 + 200', opening: openB01.c270, closing: closeB01.c270, isTotal: true },
     { code: '300', name: 'C. NỢ PHẢI TRẢ', accounts: '311..320', opening: openB01.c300, closing: closeB01.c300, isSection: true },
     { code: '311', name: '1. Phải trả người bán', accounts: '331 (Dư Có không bù trừ)', opening: openB01.c311, closing: closeB01.c311 },
@@ -734,7 +747,8 @@ export function buildVietnameseFinancialStatements(input: {
 
   // B03-DN Direct Cash Flow Statement
   const cf20 = cf01_salesReceipts - cf02_supplierPayments - cf03_employeePayments - cf04_interestPaid - cf05_citPaid + cf06_otherOperatingIn - cf07_otherOperatingOut;
-  const cf30 = cf22_assetDisposals - cf21_assetPurchases;
+  const cf30 = cf22_assetDisposals - cf21_assetPurchases
+    + cf24_debtRecoveries - cf23_debtPurchases + cf26_equityRecoveries - cf25_equityPurchases;
   const cf40 = cf31_equityContributions + cf33_borrowings - cf34_repayments;
   const cf50 = cf20 + cf30 + cf40;
   const cf60 = openB01.c111;
@@ -753,6 +767,10 @@ export function buildVietnameseFinancialStatements(input: {
     { code: 'II', name: 'II. Lưu chuyển tiền từ hoạt động đầu tư', amount: cf30, isSection: true },
     { code: '21', name: '1. Tiền chi để mua sắm, xây dựng TSCĐ', amount: -cf21_assetPurchases },
     { code: '22', name: '2. Tiền thu từ thanh lý, nhượng bán TSCĐ', amount: cf22_assetDisposals },
+    { code: '23', name: 'Tiền chi cho vay, mua công cụ nợ', amount: -cf23_debtPurchases },
+    { code: '24', name: 'Tiền thu hồi cho vay, bán lại công cụ nợ', amount: cf24_debtRecoveries },
+    { code: '25', name: 'Tiền chi đầu tư góp vốn vào đơn vị khác', amount: -cf25_equityPurchases },
+    { code: '26', name: 'Tiền thu hồi đầu tư góp vốn vào đơn vị khác', amount: cf26_equityRecoveries },
     { code: '30', name: 'Lưu chuyển tiền thuần từ hoạt động đầu tư', amount: cf30, isTotal: true },
     { code: 'III', name: 'III. Lưu chuyển tiền từ hoạt động tài chính', amount: cf40, isSection: true },
     { code: '31', name: '1. Tiền thu từ nhận vốn góp của chủ sở hữu', amount: cf31_equityContributions },

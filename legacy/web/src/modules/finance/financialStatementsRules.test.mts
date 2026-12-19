@@ -142,3 +142,23 @@ test('B01-DN keeps partner 131 non-netted, subtracts TK 229 allowances, reconcil
   assert.equal(b02Rev?.amount, 10_000_000);
   assert.equal(b02Rev?.priorAmount, 20_000_000);
 });
+
+test('B01 retains invested assets and B03 separates investment from operating cash flow', () => {
+  const post = (debit: string, credit: string, amount: number) => ({
+    entryDate: '2026-05-01', voucherCode: debit + credit, status: 'Đã ghi sổ cái',
+    lines: [{ account: debit, debit: amount, credit: 0 }, { account: credit, debit: 0, credit: amount }],
+  });
+  for (const account of ['121', '1288', '212', '221', '222', '228', '244', '217']) {
+    const result = buildVietnameseFinancialStatements({
+      fromDate: '2026-01-01', toDate: '2026-12-31',
+      glEntries: [post('1121', '4111', 100_000_000), post(account, '1121', 30_000_000), post('1121', account, 5_000_000)],
+    });
+    assert.equal(result.b01Summary.totalAssetsClosing, 100_000_000, account);
+    assert.equal(result.b01Summary.balanced, true, account);
+    assert.equal(result.b03Summary.cashReconciled, true);
+    if (!['121', '244'].includes(account)) {
+      assert.equal(result.b03Summary.investingCashFlow, -25_000_000, account);
+      assert.equal(result.b03Summary.operatingCashFlow, 0);
+    }
+  }
+});
