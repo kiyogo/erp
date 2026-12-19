@@ -102,7 +102,7 @@ export function suggestSaleVoucherAccounts(input: {
     lines.push({ account: revenueAcct.account, label: revenueAcct.label, debit: 0, credit: net });
   }
   if (vat > 0) {
-    lines.push({ account: '33311', label: 'Thuế GTGT đầu ra phải nộp', debit: 0, credit: vat });
+    lines.push({ account: '33311', label: 'Thuế GTGT đầu ra theo hóa đơn', debit: 0, credit: vat });
   }
 
   const cogs = Math.max(0, Math.round(Number(input.estimatedCogs) || 0));
@@ -276,26 +276,38 @@ export interface ReconciliationItem {
   note: string;
 }
 
+type ReconciliationEntry = {
+  status?: string;
+  sourceModule?: string;
+  debitAccount?: string;
+  creditAccount?: string;
+  amount?: number;
+  lines?: Array<{ account: string; debit: number; credit: number }>;
+};
+
 function glNetByPrefix(
-  glEntries: Array<{ status?: string; debitAccount?: string; creditAccount?: string; amount?: number; lines?: Array<{ account: string; debit: number; credit: number }> }>,
+  glEntries: ReconciliationEntry[],
   prefixes: string[],
-  nature: 'debit' | 'credit',
+  nature: 'debit' | 'credit' | 'outputVat',
 ): number {
   let debit = 0;
   let credit = 0;
   const matches = (acct: string) => prefixes.some((p) => String(acct || '').trim().startsWith(p));
   for (const entry of glEntries) {
     if (entry.status && entry.status !== 'Đã ghi sổ cái') continue;
+    // Nộp và khấu trừ thuế làm giảm dư Có nhưng không làm giảm thuế bán ra.
+    const includeDebit = nature !== 'outputVat' || entry.sourceModule === 'einvoice_output_vat';
+    if (nature === 'outputVat' && ['vat_netting_close', 'general_ledger_close'].includes(entry.sourceModule || '')) continue;
     if (Array.isArray(entry.lines) && entry.lines.length > 0) {
       for (const line of entry.lines) {
         if (matches(line.account)) {
-          debit += Number(line.debit) || 0;
+          if (includeDebit) debit += Number(line.debit) || 0;
           credit += Number(line.credit) || 0;
         }
       }
     } else {
       const amt = Number(entry.amount) || 0;
-      if (entry.debitAccount && matches(entry.debitAccount)) debit += amt;
+      if (includeDebit && entry.debitAccount && matches(entry.debitAccount)) debit += amt;
       if (entry.creditAccount && matches(entry.creditAccount)) credit += amt;
     }
   }
@@ -304,7 +316,7 @@ function glNetByPrefix(
 
 /** Đối chiếu Sổ cái với 6 phân hệ chi tiết (chuẩn Báo cáo đối chiếu chứng từ & sổ sách). */
 export function computeSubLedgerReconciliation(input: {
-  glEntries: Array<{ status?: string; debitAccount?: string; creditAccount?: string; amount?: number; lines?: Array<{ account: string; debit: number; credit: number }> }>;
+  glEntries: ReconciliationEntry[];
   cashAndBankBookBalance: number;
   receivableSubLedger: number;
   payableSubLedger: number;
@@ -351,12 +363,12 @@ export function computeSubLedgerReconciliation(input: {
     },
     {
       key: 'vat-33311',
-      label: 'Thuế GTGT đầu ra phải nộp',
+      label: 'Thuế GTGT đầu ra theo hóa đơn',
       accounts: 'TK 33311',
-      glBalance: glNetByPrefix(input.glEntries, ['33311'], 'credit'),
+      glBalance: glNetByPrefix(input.glEntries, ['33311'], 'outputVat'),
       subLedgerBalance: Math.round(Number(input.vatOutputSubLedger) || 0),
       route: '/admin/finance/tax/declaration',
-      note: 'So sánh số dư Có TK 33311 trên Sổ cái với tổng thuế GTGT đầu ra từ hóa đơn/chứng từ.',
+      note: 'Đối chiếu phát sinh Có sau điều chỉnh giảm với hóa đơn có hiệu lực, chưa trừ số đã nộp hoặc khấu trừ.',
     },
     {
       key: 'fa-211',

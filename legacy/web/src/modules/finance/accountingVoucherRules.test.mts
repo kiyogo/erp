@@ -144,3 +144,19 @@ test('computeSubLedgerReconciliation detects exact matches and mismatches agains
   assert.equal(items.find((i) => i.key === 'ap-331')?.status, 'matched');
   assert.equal(items.find((i) => i.key === 'vat-33311')?.status, 'matched');
 });
+
+test('output VAT follows issued amounts and reductions, independently of payments and netting', () => {
+  const rows = computeSubLedgerReconciliation({
+    glEntries: [
+      { creditAccount: '33311', amount: 1000 },
+      { lines: [{ account: '33311', debit: 0, credit: 600 }] },
+      { debitAccount: '33311', creditAccount: '131', amount: 100, sourceModule: 'einvoice_output_vat' },
+      { debitAccount: '33311', creditAccount: '112', amount: 1000 },
+      { debitAccount: '33311', creditAccount: '1331', amount: 500, sourceModule: 'vat_netting_close' },
+      { creditAccount: '33311', amount: 750, status: 'Nháp' },
+    ],
+    cashAndBankBookBalance: 0, receivableSubLedger: 0, payableSubLedger: 0,
+    inventorySubLedger: 0, vatOutputSubLedger: 1500, fixedAssetNetBookValue: 0,
+  });
+  assert.equal(rows.find((row) => row.key === 'vat-33311')?.diff, 0);
+});

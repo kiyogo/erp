@@ -452,27 +452,32 @@ export const SubLedgerReconciliationTab: React.FC<{
   const [purchaseDocs, setPurchaseDocs] = useState<FinanceDocument[]>([]);
   const [inventoryItems, setInventoryItems] = useState<Array<{ stockQty?: number; unitPrice?: number }>>([]);
   const [depreciationItems, setDepreciationItems] = useState<Array<{ netBookValue?: number }>>([]);
-  const [issuedEInvoiceVatTotal, setIssuedEInvoiceVatTotal] = useState(0);
+  const [issuedEInvoiceVatTotal, setIssuedEInvoiceVatTotal] = useState<number | null>(null);
 
   const loadSubLedgers = async (forceRefreshGl = false) => {
     setLoading(true);
+    setIssuedEInvoiceVatTotal(null);
     try {
       const [accRes, salesRes, purchRes, einvRes] = await Promise.all([
         financePaymentAccountsApi.getAccounts(),
         financeDocumentsApi.getAll({ documentType: 'sale' }),
         financeDocumentsApi.getAll({ documentType: 'purchase' }),
-        taxHubApi.listEInvoices({ status: 'issued', limit: 10000 }).catch(() => null),
+        taxHubApi.getVatThreeWayReconcile(),
       ]);
-      setAccounts(accRes.data?.accounts || []);
-      setSalesDocs(salesRes.data?.data || []);
-      setPurchaseDocs(purchRes.data?.data || []);
-      const issuedList = Array.isArray(einvRes?.data?.invoices) ? einvRes.data.invoices : [];
-      setIssuedEInvoiceVatTotal(issuedList.reduce((sum: number, inv: any) => sum + (Number(inv?.vatAmount || inv?.vat_amount) || 0), 0));
-      await Promise.allSettled([
+      const vat = einvRes.data?.output?.portal?.vatAmount;
+      if (!Number.isFinite(vat) || !Array.isArray(accRes.data?.accounts)
+        || !Array.isArray(salesRes.data?.data) || !Array.isArray(purchRes.data?.data)) {
+        throw new Error('Thiếu dữ liệu đối chiếu.');
+      }
+      await Promise.all([
         ...(forceRefreshGl ? [dataService.refreshGenericData('finance_general_ledger')] : []),
         dataService.refreshGenericData('finance_inventory'),
         dataService.refreshGenericData('asset_depreciations'),
       ]);
+      setAccounts(accRes.data.accounts);
+      setSalesDocs(salesRes.data.data);
+      setPurchaseDocs(purchRes.data.data);
+      setIssuedEInvoiceVatTotal(vat);
       setInventoryItems((dataService.getGenericData('finance_inventory') as Array<{ stockQty?: number; unitPrice?: number }>) || []);
       setDepreciationItems((dataService.getGenericData('asset_depreciations') as Array<{ netBookValue?: number }>) || []);
     } catch (err: any) {
@@ -487,13 +492,12 @@ export const SubLedgerReconciliationTab: React.FC<{
   }, []);
 
   const reconciliationRows = useMemo(() => {
+    if (issuedEInvoiceVatTotal === null) return [];
     const cashAndBankBookBalance = accounts.reduce((sum, a) => sum + (Number((a as any).balance) || 0), 0);
     const activeSales = salesDocs.filter((d) => d.status !== 'Đã hủy');
     const activePurchases = purchaseDocs.filter((d) => d.status !== 'Đã hủy');
     const receivableSubLedger = activeSales.reduce((sum, d) => sum + (Number(d.remainingAmount) || 0), 0);
     const payableSubLedger = activePurchases.reduce((sum, d) => sum + (Number(d.remainingAmount) || 0), 0);
-    const salesVat = activeSales.reduce((sum, d) => sum + (Number(d.vatAmount) || 0), 0);
-    const vatOutputSubLedger = Math.max(salesVat, issuedEInvoiceVatTotal);
     const inventorySubLedger = inventoryItems.reduce((sum, i) => sum + (Number(i.stockQty) || 0) * (Number(i.unitPrice) || 0), 0);
     const fixedAssetNetBookValue = depreciationItems.reduce((sum, d) => sum + (Number(d.netBookValue) || 0), 0);
 
@@ -503,7 +507,7 @@ export const SubLedgerReconciliationTab: React.FC<{
       receivableSubLedger,
       payableSubLedger,
       inventorySubLedger,
-      vatOutputSubLedger,
+      vatOutputSubLedger: issuedEInvoiceVatTotal,
       fixedAssetNetBookValue,
     });
   }, [glEntries, accounts, salesDocs, purchaseDocs, inventoryItems, depreciationItems, issuedEInvoiceVatTotal]);
@@ -519,9 +523,11 @@ export const SubLedgerReconciliationTab: React.FC<{
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
             {isBusy
               ? 'Đang tải dữ liệu Sổ Cái và các phân hệ để đối chiếu...'
-              : mismatchCount === 0
-                ? 'Toàn bộ 6 chỉ tiêu sổ cái và phân hệ đang khớp.'
-                : `Phát hiện ${mismatchCount} chỉ tiêu đang chênh lệch giữa Sổ Cái và sổ chi tiết (thường do chứng từ chưa ghi sổ cái hoặc chưa nhập số dư đầu kỳ).`}
+              : issuedEInvoiceVatTotal === null
+                ? 'Chưa đủ dữ liệu để kết luận. Vui lòng chạy đối chiếu lại.'
+                : mismatchCount === 0
+                ? 'Cả 6 chỉ tiêu đối chiếu đều khớp.'
+                : `Phát hiện ${mismatchCount} chỉ tiêu đang chênh lệch giữa Sổ Cái và sổ chi tiết.`}
           </div>
         </div>
         <Button icon={<ReloadOutlined />} loading={isBusy} onClick={() => void loadSubLedgers(true)}>Chạy đối chiếu lại</Button>
@@ -544,8 +550,8 @@ export const SubLedgerReconciliationTab: React.FC<{
                 </div>
               ),
             },
-            { title: 'Số dư Sổ Cái', dataIndex: 'glBalance', key: 'glBalance', width: 160, render: (v: number) => formatMoney(v) },
-            { title: 'Số dư phân hệ', dataIndex: 'subLedgerBalance', key: 'subLedgerBalance', width: 160, render: (v: number) => formatMoney(v) },
+            { title: 'Sổ Cái', dataIndex: 'glBalance', key: 'glBalance', width: 160, render: (v: number) => formatMoney(v) },
+            { title: 'Phân hệ', dataIndex: 'subLedgerBalance', key: 'subLedgerBalance', width: 160, render: (v: number) => formatMoney(v) },
             {
               title: 'Chênh lệch',
               dataIndex: 'diff',
