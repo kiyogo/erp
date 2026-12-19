@@ -1,3 +1,4 @@
+import { withCardChannel } from './helpers/intermediary.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -87,7 +88,7 @@ test('calculateCitProjection applies NQ 198 3-year SME exemption and tiered CIT 
 });
 
 test('calculateTaxQuote computes VAT-inclusive hosting quote, TheSieuRe fee, and marketplace withholding', () => {
-  const policy = defaultTaxPolicy();
+  const policy = withCardChannel(defaultTaxPolicy());
   const quote = calculateTaxQuote({
     serviceCode: 'WALLET_TOPUP',
     grossAmount: 108_000,
@@ -103,7 +104,7 @@ test('calculateTaxQuote computes VAT-inclusive hosting quote, TheSieuRe fee, and
 });
 
 test('classifyBankTransaction matches payment prefixes, non-cash threshold, and foreign contractors', () => {
-  const policy = defaultTaxPolicy();
+  const policy = withCardChannel(defaultTaxPolicy());
   const topup = classifyBankTransaction({ content: 'MBVCB ORD8X9A12 chuyen khoan', transferType: 'in', amount: 50_000, transactionDate: '2026-12-08' }, policy);
   assert.equal(topup.matchedCode, 'ORD8X9A12');
   assert.equal(topup.matchedPrefix, 'ORD');
@@ -118,6 +119,8 @@ test('classifyBankTransaction matches payment prefixes, non-cash threshold, and 
   assert.equal(tsrWithdraw.isIntermediarySettlement, true);
   assert.equal(tsrWithdraw.settlementChannel, 'thesieure');
   assert.ok(tsrWithdraw.flags.includes('INTERMEDIARY_SETTLEMENT'));
+  policy.paymentChannels.find(channel => channel.code === 'thesieure').active = false;
+  assert.equal(classifyBankTransaction({ content: 'THESIEURE RUT TIEN', transferType: 'in', amount: 198_000 }, policy).isIntermediarySettlement, false);
 });
 
 test('buildHtkkXml builds valid XML for 01_GTGT, 01_CNKD_TMDT, 01_NTNN, and 05_KK_TNCN', () => {
@@ -138,8 +141,14 @@ test('buildHtkkXml builds valid XML for 01_GTGT, 01_CNKD_TMDT, 01_NTNN, and 05_K
 });
 
 test('evaluateAccountingTreatment separates gross, intermediary fee, net receivable, revenue, VAT and balances double-entry journals', () => {
-  const policy = defaultTaxPolicy();
-  assert.equal(BUSINESS_NATURES.length, 11);
+  const policy = withCardChannel(defaultTaxPolicy());
+  const codes = BUSINESS_NATURES.map(item => item.code);
+  assert.equal(new Set(codes).size, codes.length);
+  assert.deepEqual(codes.sort(), [
+    'goods_sale', 'finished_goods_sale', 'service_sale', 'construction_revenue', 'service_prepayment',
+    'customer_advance', 'service_consumption', 'admin_real_payment', 'promotion_bonus', 'compensation',
+    'internal_test', 'escrow_collection', 'marketplace_settlement', 'refund', 'intermediary_settlement', 'other_income',
+  ].sort());
 
   // User benchmark example: customer pays 200k, intermediary charges 2k, KIYOVN receives 198k
   const t = evaluateAccountingTreatment({

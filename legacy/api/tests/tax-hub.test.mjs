@@ -1,3 +1,4 @@
+import { withCardChannel } from './helpers/intermediary.mjs';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
@@ -308,6 +309,8 @@ test('App Connectors, Scoped Open API, Idempotency, SePay & Pay2S Webhooks, Reco
 });
 
 test('End-to-end business-nature accounting: 200k gross / 2k fee / 198k net, intermediary CSV dryRun+apply, bank settlement (no double revenue), fee input invoice, reclassification, escrow, consumption, ledger sync & HTKK', async () => {
+  const { policy } = await req('/tax-hub/policy');
+  await req('/tax-hub/policy', 'PUT', { policy: withCardChannel(policy), note: 'Cấu hình kênh đối soát thẻ' });
   // 1. Ingest a 200,000 card topup initially with wrong net amount (160,000, fee=0) simulating historical KiyoMC bug
   const cardEv = await req('/tax-hub/events', 'POST', {
     sourceApp: 'kiyomc',
@@ -1404,6 +1407,16 @@ test('Smart bank classification (515/4111/3388/242/642/153), eInvoice revenue GL
     Authorization: 'Apikey law-smart-secret',
   });
 
+  for (const [transferType, keywords, counterAccountCode, category] of [
+    ['in', 'dev test', '3388', 'Thu thử nghiệm chờ hoàn'],
+    ['out', 'thanh toan mang fpt', '6422', 'Chi dịch vụ viễn thông'],
+  ]) {
+    await req('/finance/cash/auto-rules', 'POST', {
+      name: category, category, transferType, keywords, counterAccountCode,
+      matchField: 'content', matchMode: 'contains', skipEinvoiceDraft: true,
+      autoPostToCash: false, priority: 5, isActive: true,
+    }, 201);
+  }
   await sendWh({ id: 992001, gateway: 'MBBank', transactionDate: '2026-10-18 00:12:00', accountNumber: '6666662018', content: '', transferType: 'in', transferAmount: 200, referenceCode: '6666662018-20261017' });
   await sendWh({ id: 992002, gateway: 'MBBank', transactionDate: '2026-12-02 06:45:00', accountNumber: '6666662018', content: 'O5CH7L8NPOU2-gop von cho cty', transferType: 'in', transferAmount: 100000, referenceCode: 'FT26336681540204' });
   await sendWh({ id: 992003, gateway: 'MBBank', transactionDate: '2026-09-25 16:54:00', accountNumber: '6666662018', content: 'NGUYEN DUC DAI SON DEV TEST', transferType: 'in', transferAmount: 2000, referenceCode: 'FT26268197653739' });

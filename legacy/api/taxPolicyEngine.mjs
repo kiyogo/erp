@@ -2091,8 +2091,8 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
   let matchedCode = '';
   let matchedPrefix = '';
   const orderedChannels = [
-    ...effective.paymentChannels.filter((c) => c.channelType === 'bank'),
-    ...effective.paymentChannels.filter((c) => c.channelType !== 'bank'),
+    ...effective.paymentChannels.filter((c) => c.active && c.channelType === 'bank'),
+    ...effective.paymentChannels.filter((c) => c.active && c.channelType !== 'bank'),
   ];
   for (const channel of orderedChannels) {
     for (const prefix of channel.memoPrefixes || []) {
@@ -2131,7 +2131,7 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
   let settlementChannel = null;
   if (transferType === 'in' && !effectivePaymentCode) {
     settlementChannel = effective.paymentChannels.find((ch) =>
-      ch.channelType === 'intermediary' &&
+      ch.active && ch.channelType === 'intermediary' &&
       (ch.settlementKeywords || []).some((kw) => hasWholeWordToken(content, kw))
     ) || null;
   }
