@@ -55,6 +55,7 @@ const ACTION_LABELS = {
   merge_duplicate_catalog: 'Gộp danh mục trùng',
   send_debt_reminder: 'Gửi nhắc nợ',
   create_report_schedule: 'Tạo lịch gửi báo cáo',
+  update_report_schedule: 'Cập nhật lịch gửi báo cáo',
   delete_report_schedule: 'Xóa lịch gửi báo cáo',
   create_sales_price_policy: 'Tạo chính sách giá',
   delete_sales_price_policy: 'Xóa chính sách giá',
