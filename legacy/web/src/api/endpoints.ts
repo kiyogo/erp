@@ -2215,6 +2215,7 @@ export interface TaxHubPolicy {
     taxCode: string;
     registrationDate: string;
     revenueExemptionReviewedYear?: number | null;
+    reviewedCitRevenue?: Record<number, number | null>;
     firstTimeSme: boolean;
     vatMethod: 'deduction' | 'direct';
     filingCycle: 'quarterly' | 'monthly';

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateCasualIncomeTax } from '../casualIncomeRules.mjs';
-import { calculateCitProjection } from '../taxPolicyEngine.mjs';
+import { annualCitReduction, citRate } from '../taxRules.mjs';
+import { calculateCitProjection, validateTaxPolicy } from '../taxPolicyEngine.mjs';
 import { computeFourMethodInventoryValuation } from '../misaGapP2Engine.mjs';
 
 test('Điều 50: giữ kỳ cũ, ngưỡng mới và lựa chọn khấu trừ', () => {
@@ -30,4 +31,21 @@ test('Không cho phép giá vốn thiếu hàng hoặc sai lô', () => {
   }
   assert.throws(() => computeFourMethodInventoryValuation({ method: 'specific',
     movements: [{ type: 'in', quantity: 2, lotCode: 'A' }, { type: 'out', quantity: 1, lotCode: 'B' }] }), /lô/);
+});
+
+test('NĐ 398: giảm 30% số thuế còn lại, phân biệt dự kiến và thực tế từng năm', () => {
+  const profile = { reviewedCitRevenue: { 2026: 10_000_000_000, 2027: 8_000_000_000 } };
+  const calc = (taxYear, currentYearRevenue, provisional = false) => calculateCitProjection({
+    taxYear, previousYearRevenue: 8_000_000_000, profitBeforeTax: 1_000_000_000,
+    registrationDate: '2018-01-01', currentYearRevenue, provisional,
+  }, { companyTaxProfile: profile });
+  assert.equal(calc(2026, 10_000_000_000).payableCit, 119_000_000);
+  assert.equal(calc(2026, 10_000_000_001).payableCit, 170_000_000);
+  assert.equal(calc(2026, 8_000_000_000).annualReduction, 0);
+  assert.equal(calc(2026, 8_000_000_000, true).annualReduction, 51_000_000);
+  assert.equal(calc(2027, 8_000_000_000).annualReduction, 51_000_000);
+  for (const year of [2025, 2028]) assert.equal(calc(year, 8_000_000_000).annualReduction, 0);
+  assert.equal(annualCitReduction(2026, profile, 10_000_000_000, 170_000_000 - 20_000_000), 45_000_000);
+  assert.equal(citRate({ taxYear: 2025, previousYearRevenue: 900_000_000, smeExemptionEligible: true }).exemptionApplied, false);
+  assert.throws(() => validateTaxPolicy({ companyTaxProfile: { reviewedCitRevenue: { 2026: -1 } } }), /10 tỷ/);
 });

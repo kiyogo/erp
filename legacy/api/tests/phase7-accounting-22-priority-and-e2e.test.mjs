@@ -623,8 +623,8 @@ test(`Phase 7: All 22 Priority Deep Cases + 6 Cross-Module E2E Scenarios + 5-Fie
   // =========================================================================
   // 077: CIT ND 141/2026 (900M=0, 1B=0, 1B+1=15M) + 080 PIT ND 253/2026 (3M before/after, voluntary, 5M, non-resident)
   // =========================================================================
-  const { data: cit900 } = await apiReq('/finance/tax/cit-provisionals', { method: 'POST', token: adminToken, body: { taxYear: 2026, quarter: 'Q1', previousYearRevenue: 900_000_000, profitBeforeTax: 100_000_000, postToLedger: false }, expected: 201 });
-  const { data: cit1B } = await apiReq('/finance/tax/cit-provisionals', { method: 'POST', token: adminToken, body: { taxYear: 2026, quarter: 'Q1', previousYearRevenue: 1_000_000_000, profitBeforeTax: 100_000_000, postToLedger: false }, expected: 201 });
+  const { data: cit900 } = await apiReq('/finance/tax/cit-provisionals', { method: 'POST', token: adminToken, body: { taxYear: 2026, quarter: 'Q1', previousYearRevenue: 900_000_000, profitBeforeTax: 100_000_000, companyTaxProfile: { previousYearRevenue: 900_000_000, revenueExemptionReviewedYear: 2026, registrationDate: '2018-01-01' }, postToLedger: false }, expected: 201 });
+  const { data: cit1B } = await apiReq('/finance/tax/cit-provisionals', { method: 'POST', token: adminToken, body: { taxYear: 2026, quarter: 'Q1', previousYearRevenue: 1_000_000_000, profitBeforeTax: 100_000_000, companyTaxProfile: { previousYearRevenue: 1_000_000_000, revenueExemptionReviewedYear: 2026, registrationDate: '2018-01-01' }, postToLedger: false }, expected: 201 });
   const { data: cit1B1 } = await apiReq('/finance/tax/cit-provisionals', { method: 'POST', token: adminToken, body: { taxYear: 2026, quarter: 'Q2', previousYearRevenue: 1_000_000_001, profitBeforeTax: 100_000_000, entryDate: '2026-06-30', postToLedger: true }, expected: 201 });
   assert.equal(cit900.item.payableCit, 0);
   assert.equal(cit1B.item.payableCit, 0);

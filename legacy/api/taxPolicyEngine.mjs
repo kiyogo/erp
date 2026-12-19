@@ -1,3 +1,4 @@
+import { annualCitReduction } from './taxRules.mjs';
 // Bo quy tac thue dong cho he sinh thai KIYOVN: tat ca tham so luat thue 2025-2026 deu co the chinh sua qua UI va luu phien ban.
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -480,6 +481,12 @@ export function mergeTaxPolicy(raw) {
 
 export function validateTaxPolicy(input) {
   const policy = mergeTaxPolicy(input);
+  const reviewed = policy.companyTaxProfile.reviewedCitRevenue;
+  if (reviewed != null && (typeof reviewed !== 'object' || Array.isArray(reviewed)
+    || Object.entries(reviewed).some(([year, amount]) => !['2026', '2027'].includes(year)
+      || (amount !== null && (!Number.isSafeInteger(amount) || amount < 0 || amount > 10_000_000_000))))) {
+    throw new Error('Doanh thu xác nhận giảm TNDN năm 2026 hoặc 2027 phải là số nguyên từ 0 đến 10 tỷ đồng.');
+  }
   const prevRevCfg = policy.companyTaxProfile?.previousYearRevenue;
   if (prevRevCfg !== null && prevRevCfg !== undefined && prevRevCfg !== '') {
     const parsedPrevRev = Number(prevRevCfg);
@@ -724,6 +731,7 @@ export function calculateCitProjection({
   previousYearRevenue = undefined,
   previousYearRevenueSource = '',
   currentYearRevenue = undefined,
+  provisional = false,
   companySize = '',
   profitBeforeTax = 0,
   registrationDate = '',
@@ -816,7 +824,9 @@ export function calculateCitProjection({
   if (revenueExempt) reductionPercent = 100;
   const taxableProfit = Math.max(0, profit);
   const grossCit = Math.round(taxableProfit * baseRate);
-  const exemptedCit = (smeExempt || revenueExempt) ? Math.round(grossCit * reductionPercent / 100) : 0;
+  const otherRelief = (smeExempt || revenueExempt) ? Math.round(grossCit * reductionPercent / 100) : 0;
+  const annualReduction = annualCitReduction(taxYear, profile, hasCurRev ? Number(currentYearRevenue) : null, grossCit - otherRelief, provisional);
+  const exemptedCit = otherRelief + annualReduction;
   const payableCit = Math.max(0, grossCit - exemptedCit);
   const warning = prevRev === null
     ? (inferredMicroReason
@@ -838,13 +848,14 @@ export function calculateCitProjection({
     reductionPercent,
     exemptUntilYear,
     grossCit,
+    annualReduction,
     exemptedCit,
     payableCit,
     revenueExempt,
     warning: smallCandidate && !revenueExempt && !smeExempt
       ? 'Kiểm tra miễn thuế theo NĐ 141/2026: xác nhận doanh thu quy đổi, thời gian hoạt động và quan hệ liên kết trước khi sử dụng số dự tính.'
       : warning,
-    basis: revenueExempt ? 'NĐ 141/2026/NĐ-CP, khoản 15 Điều 4 NĐ 320/2025/NĐ-CP' : smeExempt ? effective.cit.smeExemption.basis : 'Luật Thuế TNDN 67/2025/QH15 Điều 10',
+    basis: annualReduction ? 'Giảm 30% sau ưu đãi theo NĐ 398/2026/NĐ-CP' : revenueExempt ? 'NĐ 141/2026/NĐ-CP, khoản 15 Điều 4 NĐ 320/2025/NĐ-CP' : smeExempt ? effective.cit.smeExemption.basis : 'Luật Thuế TNDN 67/2025/QH15 Điều 10',
   };
 }
 
@@ -1351,6 +1362,8 @@ export function calculateGlBackedCit({
     taxYear,
     previousYearRevenue,
     previousYearRevenueSource,
+    currentYearRevenue: hasCoreGlData && periodFrom === `${taxYear}-01-01` && periodTo.startsWith(`${taxYear}-`) ? totalAccountingIncome : undefined,
+    provisional: periodTo !== `${taxYear}-12-31`,
     profitBeforeTax: taxableIncome,
     registrationDate,
   }, policy);

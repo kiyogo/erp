@@ -125,7 +125,7 @@ export function citRate({
   let exemptionApplied = false;
   let exemptionBasis = '';
   let exemptionBlockedReason = '';
-  if (smeExemptionEligible) {
+  if (smeExemptionEligible && taxYear >= 2026) {
     if (hasRelatedPartyException) {
       exemptionBlockedReason = 'Không áp dụng miễn TNDN do thuộc ngoại lệ có giao dịch liên kết hoặc công ty liên kết theo NĐ 141/2026.';
     } else if (annualizedRevenue <= 1_000_000_000) {
@@ -449,4 +449,14 @@ export function vatSummary(documents, startDate, endDate) {
 export function lateInterest(amount, daysLate) {
   if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isInteger(daysLate) || daysLate < 0) throw new Error('Số tiền hoặc số ngày chậm nộp không hợp lệ.');
   return Math.round(amount * 0.0003 * daysLate);
+}
+
+
+// Điều 3, 4 NĐ 398/2026. Chỉ dùng dự kiến đã rà soát cho tạm tính.
+export function annualCitReduction(taxYear, profile, revenue, remainingTax, provisional = false) {
+  const reviewed = profile?.reviewedCitRevenue?.[taxYear];
+  if (![2026, 2027].includes(Number(taxYear)) || !Number.isSafeInteger(reviewed)
+    || reviewed < 0 || reviewed > 10_000_000_000 || !Number.isFinite(revenue)
+    || revenue < 0 || (provisional ? revenue > reviewed : revenue !== reviewed)) return 0;
+  return Math.round(Math.max(0, remainingTax) * 0.30);
 }

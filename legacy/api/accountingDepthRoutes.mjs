@@ -27,6 +27,7 @@ import {
 import {
   buildHtkkXml,
   calculateCitProjection,
+  getActiveTaxPolicy,
   defaultTaxPolicy,
   evaluateInputVatEligibility,
   validateHtkkXml,
@@ -1790,13 +1791,18 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const body = await readJson(request, 64 * 1024);
     const taxYear = Number(body.taxYear || todayInVietnam().slice(0, 4));
     const quarter = String(body.quarter || 'Q1').trim();
-    const previousYearRevenue = Math.max(0, Math.round(Number(body.previousYearRevenue || 0)));
-    const profitBeforeTax = Math.round(Number(body.profitBeforeTax || 0));
-    const registrationDate = String(body.registrationDate || '2018-01-01').slice(0, 10);
-    const projection = calculateCitProjection(
-      { taxYear, previousYearRevenue, profitBeforeTax, registrationDate },
-      { companyTaxProfile: body.companyTaxProfile || { revenueExemptionReviewedYear: taxYear, previousYearRevenue, firstTimeSme: Boolean(body.firstTimeSme) } },
-    );
+    const policy = getActiveTaxPolicy();
+    const profile = body.companyTaxProfile || policy.companyTaxProfile;
+    const previousYearRevenue = body.previousYearRevenue ?? profile.previousYearRevenue;
+    const profitBeforeTax = Number(body.profitBeforeTax);
+    if (!Number.isSafeInteger(previousYearRevenue) || previousYearRevenue < 0 || !Number.isSafeInteger(profitBeforeTax)
+      || !Number.isInteger(taxYear) || !/^Q[1-4]$/.test(quarter)) {
+      throw new HttpError(422, 'Cần có kỳ tính thuế, doanh thu năm trước và lợi nhuận hợp lệ.');
+    }
+    const projection = calculateCitProjection({
+      taxYear, previousYearRevenue, profitBeforeTax, registrationDate: body.registrationDate,
+      currentYearRevenue: body.currentYearRevenue, provisional: true,
+    }, { ...policy, companyTaxProfile: profile });
     let glRecord = null;
     const payableCit = Math.max(0, Math.round(Number(projection.payableCit || 0)));
     if (body.postToLedger !== false && payableCit > 0) {
@@ -1824,7 +1830,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       projection,
       payableCit,
       glVoucherCode: glRecord?.voucherCode || '',
-      status: payableCit > 0 ? 'Đã hạch toán 8211/3334' : 'Miễn hoặc không phát sinh',
+      status: glRecord ? 'Đã hạch toán 8211/3334' : payableCit > 0 ? 'Chưa hạch toán' : 'Miễn hoặc không phát sinh',
     };
     await insertScope('finance_cit_provisionals', key, actor.id, record, now());
     await writeAudit(actor, 'finance.cit_provisional.create', record.code, `payable=${payableCit}`);

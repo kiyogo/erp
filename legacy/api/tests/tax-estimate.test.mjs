@@ -10,6 +10,15 @@ const { admin, call } = server;
 const dbPath = path.join(server.directory, 'test.sqlite');
 
 test('ước tính thuế GTGT và TNDN theo kỳ từ chứng từ và sổ cái, chỉ quản trị viên', async () => {
+  const vatUrl = '/finance/tax/estimate?taxType=' + encodeURIComponent('Thuế GTGT') + '&filingMethod=' + encodeURIComponent('Tháng') + '&periodStart=2026-10-01&periodEnd=2026-10-31';
+  assert.equal((await call(admin, vatUrl)).status, 409);
+  const initial = (await call(admin, '/system/company-profile')).body.profile;
+  const saved = await call(admin, '/system/company-profile', 'PUT', {
+    ...initial, companyName: 'Công ty kiểm thử', taxCode: '0100109106', address: 'Hà Nội',
+    legalForm: 'llc_single', companySize: 'small', industry: 'Công nghệ', accountingRegime: 'TT133',
+    accountingEffectiveDate: '2026-01-01', fiscalYearStartMonth: 1, fiscalYearStartDay: 1, vatMethod: 'deduction',
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const db = new DatabaseSync(dbPath);
   const creator = db.prepare('SELECT id FROM users LIMIT 1').get().id;
   const stamp = new Date().toISOString();
@@ -26,7 +35,7 @@ test('ước tính thuế GTGT và TNDN theo kỳ từ chứng từ và sổ cá
   entry('exp', { debitAccount: 'TK 642', creditAccount: 'TK 112', amount: 500_000_000 });
   db.close();
 
-  const vat = await call(admin, '/finance/tax/estimate?taxType=' + encodeURIComponent('Thuế GTGT') + '&filingMethod=' + encodeURIComponent('Tháng') + '&periodStart=2026-10-01&periodEnd=2026-10-31');
+  const vat = await call(admin, vatUrl);
   assert.equal(vat.status, 200, JSON.stringify(vat.body));
   assert.equal(vat.body.data.deadline, '2026-11-20');
   assert.equal(vat.body.data.amountPayable, 1_900_000);

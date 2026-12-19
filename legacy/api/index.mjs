@@ -154,7 +154,7 @@ import { computeThreeWayVatReconciliation } from './vatClosingAndReconcile.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
-import { TAX_FILING_TYPES, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
+import { TAX_FILING_TYPES, annualCitReduction, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
 import { OVERTIME_HOUR_FIELDS, REGIONS, calculatePayslip, countActiveDependents, normalizePeriod, payrollParameters, workdayPay } from './payrollRules.mjs';
 import { getStoredPolicy, handleTaxHubRequest, loadTaxHubPolicyOnBoot } from './taxHub.mjs';
 import { handleAiAgentRequest } from './aiAgent.mjs';
@@ -11464,7 +11464,7 @@ async function handleRequest(request, response) {
           taxYear,
           previousYearRevenue: previousRevenue,
           activeMonths: previousActiveMonths,
-          smeExemptionEligible,
+          smeExemptionEligible: smeExemptionEligible && previousRevenueSource !== 'missing',
           hasRelatedPartyException,
         });
       } catch (error) {
@@ -11476,7 +11476,11 @@ async function handleRequest(request, response) {
       const lossCarryForward = Math.max(0, Math.round(Number(query.get('lossCarryForward') || 0) || 0));
       const taxIncentive = Math.max(0, Math.round(Number(query.get('taxIncentive') || 0) || 0));
       const taxableIncome = Math.max(0, current.profit + nonDeductibleExpenses - exemptIncome - lossCarryForward);
-      const rawTaxDue = Math.max(0, Math.round(taxableIncome * rate.effectiveRate) - taxIncentive);
+      const afterIncentives = Math.max(0, Math.round(taxableIncome * rate.effectiveRate) - taxIncentive);
+      const taxProfile = companyId ? null : (await getStoredPolicy()).companyTaxProfile;
+      const annualReduction = annualCitReduction(taxYear, taxProfile, current.revenue, afterIncentives, taxType === TAX_FILING_TYPES.citProvisional);
+      const rawTaxDue = afterIncentives - annualReduction;
+      if (annualReduction) result.notes.push('Đã giảm 30% TNDN sau các ưu đãi khác theo NĐ 398/2026. Đối chiếu lại doanh thu cả năm khi quyết toán.');
 
       const allTaxFilings = (await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_tax'").all()).map(row => parseJsonObject(row.payload_json));
       const activeProvisional = allTaxFilings.filter((item) => {
@@ -11524,6 +11528,7 @@ async function handleRequest(request, response) {
         exemptionBasis: rate.exemptionBasis,
         exemptionBlockedReason: rate.exemptionBlockedReason,
         rateBasis: rate.basis,
+        annualReduction,
         taxDueToDate: rawTaxDue,
         alreadyDeclared,
         provisionalPaid,
@@ -23432,9 +23437,8 @@ async function handleRequest(request, response) {
       profile.updatedAt = now(); profile.updatedBy = actor.name; profile.revision = Number(current.revision || 0) + 1;
       await db.prepare('INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at').run(settingKey, JSON.stringify(profile), profile.updatedAt);
       await recordAuditEvent(actor.id, 'update', 'company_profile', settingKey);
+      profile = await getCompanyProfile(targetCompanyId);
     });
-    profile.accountingProfileMissing = accountingProfileMissing(profile);
-    profile.accountingProfileComplete = profile.accountingProfileMissing.length === 0;
     sendJson(response, 200, { profile }); return;
   }
 

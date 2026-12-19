@@ -239,6 +239,23 @@ export const TaxPolicyEditorPanel: React.FC = () => {
                 })}
               />
             </div>
+            {[2026, 2027].map(year => (
+              <label key={year}>
+                Xác nhận đủ điều kiện giảm 30% TNDN năm {year}
+                <Input type="number" min={0} step={1} max={10000000000}
+                  placeholder="Doanh thu cả năm (đồng)"
+                  value={policy.companyTaxProfile.reviewedCitRevenue?.[year] ?? ''}
+                  onChange={(e: any) => patchPolicy((d) => {
+                    d.companyTaxProfile.reviewedCitRevenue = {
+                      ...d.companyTaxProfile.reviewedCitRevenue,
+                      [year]: e.target.value === '' ? null : Number(e.target.value),
+                    };
+                    return d;
+                  })}
+                />
+                <span style={{ fontSize: 12 }}>Để trống nếu chưa kiểm tra điều kiện theo NĐ 398/2026. Tạm tính dùng dự kiến cả năm, quyết toán phải khớp số thực tế gồm thu nhập tài chính, thu nhập khác và đơn vị phụ thuộc.</span>
+              </label>
+            ))}
             <div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Ngày ĐKKD lần đầu hưởng ưu đãi</div>
               <Input
@@ -999,7 +1016,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             </Tag>
           </div>
           <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
-            {summary.citProjection?.smeExempt ? '0 ₫ - Miễn NQ 198' : `${money(summary.citProjection?.payableCit || 0)} - ${pct(summary.citProjection?.baseRate || 0.2)}`}
+            {`${money(summary.citProjection?.payableCit || 0)} - ${pct(summary.citProjection?.baseRate || 0.2)}`}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             LNTT: {money(summary.citProjection?.preTaxAccountingProfit ?? summary.citProjection?.profitBeforeTax ?? 0)}

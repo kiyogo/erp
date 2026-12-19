@@ -11956,7 +11956,7 @@ export async function handleTaxHubRequest({
     const citCalc = calculateCitProjection({
       taxYear: Number(yearStr),
       previousYearRevenue: prevRevInfo.amount,
-      currentYearRevenue: salesRevenue,
+      currentYearRevenue: salesRevenue + financialRevenue + otherIncome,
       companySize: activePol?.companyTaxProfile?.companySize || '',
       registrationDate: activePol?.companyTaxProfile?.registrationDate || '',
       profitBeforeTax: taxableBase,
@@ -11997,6 +11997,7 @@ export async function handleTaxHubRequest({
         C6_citRatePercent: citRatePercent,
         C7_citBeforeExemption: citBeforeExemption,
         C8_citExemptAmount: citExemptAmount,
+        annualReduction: citCalc.annualReduction,
         C9_citPayable: citPayable,
         E1_provisionalTaxPaid: provisionalTaxPaid,
         G1_remainingTaxDue: remainingTaxDue,

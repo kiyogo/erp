@@ -987,7 +987,7 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
   const { data: cit900Http } = await apiReq('/finance/tax/cit-provisionals', {
     method: 'POST',
     token: adminToken,
-    body: { taxYear: 2026, quarter: 'Q1', previousYearRevenue: 900_000_000, profitBeforeTax: 100_000_000, registrationDate: '2018-01-01', entryDate: '2026-03-31' },
+    body: { taxYear: 2026, quarter: 'Q1', previousYearRevenue: 900_000_000, profitBeforeTax: 100_000_000, companyTaxProfile: { previousYearRevenue: 900_000_000, revenueExemptionReviewedYear: 2026, registrationDate: '2018-01-01' }, registrationDate: '2018-01-01', entryDate: '2026-03-31' },
     expected: 201,
   });
   assert.equal(cit900Http.item.payableCit, 0, '#77 Verified eligible small enterprise with 900M revenue must project 0 CIT under ND 141/2026');
