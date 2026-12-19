@@ -1,3 +1,4 @@
+import { reconcileBooks } from './bookReconciliation.mjs';
 import { loadBooksAuditData } from './booksAuditData.mjs';
 import { prepaidPeriodRecorded, prepaidRemaining, loadPrepaids } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
@@ -14515,6 +14516,9 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/reports/center-data') {
     const actor = await requireUser(request);
     const reportId = requiredText(url.searchParams.get('reportId'), 'Mã báo cáo', 80);
+    if ((reportId === 'eleven_point_audit' || reportId.startsWith('reconcile_')) && actor.role !== 'ADMIN') {
+      throw new HttpError(403, 'Chỉ quản trị viên được đối chiếu sổ kế toán toàn doanh nghiệp.');
+    }
     if (reportId === 'payroll_summary') {
       if (actor.role !== 'ADMIN') throw new HttpError(403, 'Chỉ quản trị viên được xem bảng lương toàn doanh nghiệp.');
       await requireSecurityPin(request, actor);
@@ -25159,27 +25163,24 @@ async function readCenterReport(reportId, from, to) {
       const effFrom = from || `${todayInVietnam().slice(0, 4)}-01-01`;
       const effTo = to || `${todayInVietnam().slice(0, 4)}-12-31`;
       const auditData = await loadBooksAuditData(db, effFrom, effTo);
-      const auditReport = computeElevenPointAuditReport(auditData);
-      const filterMap = {
-        reconcile_cash_gl: [1],
-        reconcile_bank_gl: [2],
-        reconcile_ar_gl: [3],
-        reconcile_ap_gl: [4],
-        reconcile_inv_gl: [5],
-        reconcile_fa_gl: [6],
-        reconcile_242_gl: [7],
-        reconcile_vat_einvoice: [8, 9],
-      };
-      const wantedGroups = filterMap[reportId];
-      const matched = wantedGroups
-        ? (auditReport.groups || []).filter((g) => wantedGroups.includes(Number(g.groupNo)))
-        : (auditReport.groups || []);
-      title = wantedGroups ? `Báo cáo Đối chiếu chi tiết (${reportId})` : 'Báo cáo Tổng hợp Kiểm tra Đối chiếu 11 nhóm nghiệp vụ';
-      headers = ['Nhóm', 'Tên nhóm kiểm tra', 'Trạng thái', 'Số cảnh báo', 'Chi tiết kiểm tra'];
-      rows = matched.map((g) => [
-        g.groupNo, g.title, (g.status === 'passed' || g.status === 'pass') ? 'Khớp đúng' : g.status === 'warn' ? 'Cảnh báo' : 'Lệch cần xử lý',
-        Number(g.issueCount || 0), g.summary || (g.details || []).slice(0, 3).join('; '),
-      ]);
+      if (reportId === 'eleven_point_audit') {
+        const auditReport = computeElevenPointAuditReport(auditData);
+        title = 'Báo cáo Tổng hợp Kiểm tra Đối chiếu 11 nhóm nghiệp vụ';
+        headers = ['Nhóm', 'Tên nhóm kiểm tra', 'Trạng thái', 'Số cảnh báo', 'Chi tiết kiểm tra'];
+        rows = auditReport.groups.map(g => [
+          g.groupNo, g.title, g.status === 'passed' ? 'Không có cảnh báo' : g.status === 'warn' ? 'Cảnh báo' : 'Lệch cần xử lý',
+          g.issueCount, g.summary,
+        ]);
+      } else {
+        const definition = REPORT_CENTER_THEMES.flatMap(theme => theme.reports).find(report => report.id === reportId);
+        if (!definition) throw new HttpError(404, 'Không tìm thấy báo cáo đối chiếu.');
+        title = definition.title;
+        if (reportId === 'reconcile_bank_gl') {
+          const statements = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_bank_statements'").all();
+          auditData.statements = statements.map(row => parseJsonObject(row.payload_json));
+        }
+        ({ headers, rows } = reconcileBooks(reportId, auditData, todayInVietnam()));
+      }
     } else if (reportId === 'branch_consolidation') {
       title = 'Báo cáo Kết quả kinh doanh Hợp nhất đa chi nhánh';
       headers = ['Đơn vị / Chi nhánh', 'Doanh thu (VND)', 'Chi phí (VND)', 'Lợi nhuận trước loại trừ', 'Số bút toán GL'];

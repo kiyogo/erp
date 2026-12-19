@@ -2,7 +2,8 @@ import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
 import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 import { vietnamNowIso } from './accountingPeriodLockAndAudit.mjs';
 import { prepaidAuditIssues } from './prepaidRules.mjs';
-import { replacedInvoiceIds, replacesOriginal } from './invoiceLifecycle.mjs';
+import { computeThreeWayVatReconciliation } from './vatClosingAndReconcile.mjs';
+import { replacesOriginal } from './invoiceLifecycle.mjs';
 import { assetOriginalCost, isFixedAsset } from './assetRules.mjs';
 // KIYOVN ERP P1 pure accounting engine:
 // 1. Invoice-by-invoice payment clearing (ClearingDebtByInvoice / multi-object) in exact BigInt.
@@ -315,7 +316,6 @@ export function computeElevenPointAuditReport({
   let totalGlDebit = 0n;
   let totalGlCredit = 0n;
   const accountTotals = new Map();
-  let outputReductions = 0n;
   for (const e of postedGl) {
     let eDr = 0n;
     let eCr = 0n;
@@ -325,7 +325,6 @@ export function computeElevenPointAuditReport({
       eDr += dr;
       eCr += cr;
       const acc = String(l.account || '').trim();
-      if (acc.startsWith('33311') && e.sourceModule === 'einvoice_output_vat') outputReductions += dr;
       if (acc) {
         const cur = accountTotals.get(acc) || { dr: 0n, cr: 0n };
         cur.dr += dr;
@@ -397,16 +396,9 @@ export function computeElevenPointAuditReport({
 
   // Group 7: Thuế GTGT (1331 / 33311 vs HĐĐT đầu ra/vào)
   const allOutList = Array.isArray(outputEInvoices) ? outputEInvoices : [];
-  const replacedParentIds = replacedInvoiceIds(allOutList);
-  const periodOutInv = allOutList.filter(
-    (i) => (i.status === 'issued' || i.status === 'adjusted')
-      && !replacedParentIds.has(String(i.id || ''))
-      && inRange(i.issued_date || i.issuedDate),
-  );
-  const outInvVat = periodOutInv.reduce((s, i) => s + toBigIntVnd(i.vat_amount ?? i.vatAmount), 0n);
-  const gl33311Cr = Array.from(accountTotals.entries())
-    .filter(([acc]) => acc.startsWith('33311'))
-    .reduce((s, [, v]) => s + v.cr, 0n) - outputReductions;
+  const { output } = computeThreeWayVatReconciliation({ from, to, glEntries: postedGl, outputInvoices: allOutList });
+  const outInvVat = output.portal.vatAmount;
+  const gl33311Cr = output.ledger.vatAmount;
   const vatOutDiff = outInvVat - gl33311Cr;
   const ineligibleInput5M = (Array.isArray(inputEInvoices) ? inputEInvoices : []).filter(
     (inv) => inRange(inv.invoiceDate) && inv.status !== 'cancelled' && Number(inv.totalAmount || 0) >= resolveNonCashThreshold(inv.invoiceDate).amount && /^(tm|tiền mặt|cash)$/i.test(String(inv.paymentMethod || '').trim()),
@@ -533,8 +525,8 @@ export function computeElevenPointAuditReport({
       groupNo: 7,
       code: 'G07_VAT_TAX',
       title: '7. Thuế GTGT (Đối chiếu HĐĐT với Sổ Cái 33311 và ngưỡng thanh toán)',
-      status: ineligibleInput5M.length > 0 ? 'error' : vatOutDiff !== 0n ? 'warn' : 'passed',
-      issueCount: ineligibleInput5M.length + (vatOutDiff !== 0n ? 1 : 0),
+      status: ineligibleInput5M.length > 0 ? 'error' : vatOutDiff !== 0 ? 'warn' : 'passed',
+      issueCount: ineligibleInput5M.length + (vatOutDiff !== 0 ? 1 : 0),
       summary: `Thuế GTGT HĐĐT bán ra: ${Number(outInvVat).toLocaleString('vi-VN')} đ so với Có TK 33311: ${Number(gl33311Cr).toLocaleString('vi-VN')} đ (lệch ${Number(vatOutDiff).toLocaleString('vi-VN')} đ); ${ineligibleInput5M.length} HĐ đầu vào thanh toán tiền mặt từ ngưỡng đối chiếu.`,
       samples: ineligibleInput5M.slice(0, 5).map((i) => ({ ref: `${i.invoiceSeries || ''}-${i.invoiceNumber || ''}`, detail: `${i.sellerName}: ${Number(i.totalAmount).toLocaleString('vi-VN')} đ thanh toán tiền mặt` })),
     },
@@ -544,7 +536,7 @@ export function computeElevenPointAuditReport({
       title: '8. Kho, Bán hàng và Đối chiếu Hóa đơn bán ra',
       status: salesWithoutInvoice.length > 0 ? 'warn' : 'passed',
       issueCount: salesWithoutInvoice.length,
-      summary: `${periodSales.length} chứng từ bán hàng, ${periodInvIssues.length} phiếu xuất kho, ${periodOutInv.length} HĐĐT đã phát hành (${salesWithoutInvoice.length} chứng từ bán hàng chưa xác minh liên kết HĐ đã phát hành).`,
+      summary: `${periodSales.length} chứng từ bán hàng, ${periodInvIssues.length} phiếu xuất kho, ${output.portal.count} HĐĐT đã phát hành (${salesWithoutInvoice.length} chứng từ bán hàng chưa xác minh liên kết HĐ đã phát hành).`,
       samples: salesWithoutInvoice.slice(0, 5).map((d) => ({ ref: d.code, detail: `${d.partnerName} - ${Number(d.amount || 0).toLocaleString('vi-VN')} đ chưa xác minh liên kết HĐ` })),
     },
     {

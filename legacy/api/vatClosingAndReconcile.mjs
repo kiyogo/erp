@@ -1,3 +1,4 @@
+import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 // VAT period-end netting (No 33311 / Co 1331), 3-way VAT reconciliation (Portal <-> Register <-> GL)
 // and structured HTKK pre-export validation with deep-link fixes.
@@ -198,12 +199,20 @@ export function computeThreeWayVatReconciliation({
   const glOnlyInItems = [];
 
   for (const e of scopedGl) {
-    const debit = String(e.debitAccount || '').trim();
-    const credit = String(e.creditAccount || '').trim();
-    const amt = toBigIntVnd(e.amount || 0);
-    const reduction = debit.startsWith('33311') && e.sourceModule === 'einvoice_output_vat';
-    if (credit.startsWith('33311') || reduction) {
-      glOutVat += reduction ? -amt : amt;
+    let output = 0n;
+    let input = 0n;
+    for (const line of extractLinesFromGlEntry(e)) {
+      if (line.account.startsWith('33311')) {
+        output += toBigIntVnd(line.credit);
+        if (['einvoice_output_vat', 'finance_document'].includes(e.sourceModule)) output -= toBigIntVnd(line.debit);
+      }
+      if (line.account.startsWith('1331')) {
+        input += toBigIntVnd(line.debit);
+        if (['input_einvoice', 'finance_document'].includes(e.sourceModule)) input -= toBigIntVnd(line.credit);
+      }
+    }
+    if (output !== 0n) {
+      glOutVat += output;
       glOutCount += 1;
       const vref = String(e.voucherCode || '').trim();
       const sref = String(e.sourceReference || '').trim();
@@ -214,19 +223,19 @@ export function computeThreeWayVatReconciliation({
           voucherCode: vref,
           entryDate: cleanDate(e.entryDate),
           description: String(e.description || ''),
-          amount: toNum(amt),
+          amount: toNum(output),
         });
       }
     }
-    if (debit.startsWith('1331')) {
-      glInVat += amt;
+    if (input !== 0n) {
+      glInVat += input;
       glInCount += 1;
       if (!e.sourceReference && e.sourceModule !== 'input_einvoice') {
         glOnlyInItems.push({
           voucherCode: String(e.voucherCode || ''),
           entryDate: cleanDate(e.entryDate),
           description: String(e.description || ''),
-          amount: toNum(amt),
+          amount: toNum(input),
         });
       }
     }

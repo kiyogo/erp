@@ -25,9 +25,9 @@ export async function loadBooksAuditData(db, from, to) {
     db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_equity'").all(),
     db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile'").get(),
   ]);
+  const { legalForm, accountingRegime } = parseJsonObject(profile?.setting_value);
   return {
-    links,
-    legalForm: parseJsonObject(profile?.setting_value).legalForm,
+    links, legalForm, accountingRegime,
     shareholders: equityRows.map(r => parseJsonObject(r.payload_json)),
     from,
     to,
