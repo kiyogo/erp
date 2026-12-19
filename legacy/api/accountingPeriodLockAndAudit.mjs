@@ -1,3 +1,4 @@
+import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
 import { loadPrepaids, prepaidAuditIssues } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { isFixedAsset } from './assetRules.mjs';
@@ -196,25 +197,6 @@ export function serializePeriodLocksForYear(year, locksMap, nowDate = new Date()
 
 function makeFingerprint(items) {
   return crypto.createHash('sha1').update(JSON.stringify(items || [])).digest('hex').slice(0, 16);
-}
-
-function extractLinesFromGlEntry(entry) {
-  if (Array.isArray(entry.lines) && entry.lines.length > 0) {
-    return entry.lines.map((l) => ({
-      account: String(l.account || '').replace(/^TK\s*/i, '').trim(),
-      debit: Number(l.debit || 0),
-      credit: Number(l.credit || 0),
-    }));
-  }
-  const amt = Number(entry.amount || 0);
-  const out = [];
-  if (entry.debitAccount) {
-    out.push({ account: String(entry.debitAccount).replace(/^TK\s*/i, '').trim(), debit: amt, credit: 0 });
-  }
-  if (entry.creditAccount) {
-    out.push({ account: String(entry.creditAccount).replace(/^TK\s*/i, '').trim(), debit: 0, credit: amt });
-  }
-  return out;
 }
 
 function isNonCashPaymentMethod(method) {

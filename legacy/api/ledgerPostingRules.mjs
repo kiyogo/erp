@@ -136,3 +136,22 @@ export function provisionLedgerLines(record) {
   if (adjustment < 0) return [{ account: '2294', debit: -adjustment, credit: 0, note: 'Dự phòng giảm giá hàng tồn kho' }, { account: '632', debit: 0, credit: -adjustment, note: 'Hoàn nhập dự phòng giảm giá hàng tồn kho' }];
   return [];
 }
+
+export function extractLinesFromGlEntry(entry) {
+  if (Array.isArray(entry.lines) && entry.lines.length > 0) {
+    return entry.lines.map((l) => ({
+      account: String(l.account || '').replace(/^TK\s*/i, '').trim(),
+      debit: Number(l.debit || 0),
+      credit: Number(l.credit || 0),
+    }));
+  }
+  const amt = Number(entry.amount || 0);
+  const out = [];
+  if (entry.debitAccount) {
+    out.push({ account: String(entry.debitAccount).replace(/^TK\s*/i, '').trim(), debit: amt, credit: 0 });
+  }
+  if (entry.creditAccount) {
+    out.push({ account: String(entry.creditAccount).replace(/^TK\s*/i, '').trim(), debit: 0, credit: amt });
+  }
+  return out;
+}

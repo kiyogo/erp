@@ -1,3 +1,4 @@
+import { loadBooksAuditData } from './booksAuditData.mjs';
 import { prepaidPeriodRecorded, prepaidRemaining, loadPrepaids } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { runSchedules, validateSchedule } from './reportSchedules.mjs';
@@ -15440,60 +15441,7 @@ async function handleRequest(request, response) {
     await requireAdmin(request);
     const from = String(url.searchParams.get('from') || `${todayInVietnam().slice(0, 4)}-01-01`).slice(0, 10);
     const to = String(url.searchParams.get('to') || `${todayInVietnam().slice(0, 4)}-12-31`).slice(0, 10);
-    const [glRows, cashRows, bankRows, docRows, invRows, invTxRows, assetRows, prepRows, defRows, outInvRows, inInvRows, costRows] = await Promise.all([
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
-      db.prepare('SELECT id, code, transaction_type AS type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
-      db.prepare('SELECT id, bank_name FROM finance_bank_accounts').all(),
-      db.prepare('SELECT id, code, document_type, subtype, partner_name, tax_code, document_date, due_date, amount, vat_amount, paid_amount, status FROM finance_documents').all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
-      loadPrepaids(db),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
-      db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
-      db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status FROM finance_input_einvoices').all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
-    ]);
-    const report = computeElevenPointAuditReport({
-      from,
-      to,
-      glEntries: glRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-      cashVouchers: cashRows,
-      bankAccounts: bankRows,
-      documents: docRows.map((d) => ({
-        key: d.id,
-        code: d.code,
-        documentType: d.document_type,
-        subtype: d.subtype,
-        partnerName: d.partner_name,
-        taxCode: d.tax_code,
-        documentDate: d.document_date,
-        dueDate: d.due_date,
-        amount: Number(d.amount || 0),
-        vatAmount: Number(d.vat_amount || 0),
-        paidAmount: Number(d.paid_amount || 0),
-        status: d.status,
-      })),
-      inventoryItems: invRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-      inventoryVouchers: invTxRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-      assets: assetRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-      prepaids: prepRows,
-      deferredRevenues: defRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-      outputEInvoices: outInvRows,
-      inputEInvoices: inInvRows.map((inv) => ({
-        key: inv.id,
-        invoiceSeries: inv.invoice_series,
-        invoiceNumber: inv.invoice_number,
-        invoiceDate: inv.invoice_date,
-        sellerName: inv.seller_name,
-        sellerTaxCode: inv.seller_tax_code,
-        subtotalAmount: Number(inv.subtotal_amount || 0),
-        vatAmount: Number(inv.vat_amount || 0),
-        totalAmount: Number(inv.total_amount || 0),
-        status: inv.status,
-      })),
-      costingRecords: costRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-    });
+    const report = computeElevenPointAuditReport(await loadBooksAuditData(db, from, to));
     sendJson(response, 200, report);
     return;
   }
@@ -25210,61 +25158,8 @@ async function readCenterReport(reportId, from, to) {
     ) {
       const effFrom = from || `${todayInVietnam().slice(0, 4)}-01-01`;
       const effTo = to || `${todayInVietnam().slice(0, 4)}-12-31`;
-      const [glRows, cashRows, bankRows, docRows, invRows, invTxRows, assetRows, prepRows, defRows, outInvRows, inInvRows, costRows] = await Promise.all([
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
-        db.prepare('SELECT id, code, transaction_type AS type, source, amount, status, transaction_date FROM finance_cash_transactions').all(),
-        db.prepare('SELECT id, bank_name FROM finance_bank_accounts').all(),
-        db.prepare('SELECT id, code, document_type, subtype, partner_name, tax_code, document_date, due_date, amount, vat_amount, paid_amount, status FROM finance_documents').all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
-        loadPrepaids(db),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
-        db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
-        db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status, payment_method FROM finance_input_einvoices').all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
-      ]);
-      const auditReport = computeElevenPointAuditReport({
-        from: effFrom,
-        to: effTo,
-        glEntries: glRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-        cashVouchers: cashRows,
-        bankAccounts: bankRows,
-        documents: docRows.map((d) => ({
-          key: d.id,
-          code: d.code,
-          documentType: d.document_type,
-          subtype: d.subtype,
-          partnerName: d.partner_name,
-          taxCode: d.tax_code,
-          documentDate: d.document_date,
-          dueDate: d.due_date,
-          amount: Number(d.amount || 0),
-          vatAmount: Number(d.vat_amount || 0),
-          paidAmount: Number(d.paid_amount || 0),
-          status: d.status,
-        })),
-        inventoryItems: invRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-        inventoryVouchers: invTxRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-        assets: assetRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-        prepaids: prepRows,
-        deferredRevenues: defRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-        outputEInvoices: outInvRows,
-        inputEInvoices: inInvRows.map((inv) => ({
-          key: inv.id,
-          invoiceSeries: inv.invoice_series,
-          invoiceNumber: inv.invoice_number,
-          invoiceDate: inv.invoice_date,
-          sellerName: inv.seller_name,
-          sellerTaxCode: inv.seller_tax_code,
-          subtotalAmount: Number(inv.subtotal_amount || 0),
-          vatAmount: Number(inv.vat_amount || 0),
-          totalAmount: Number(inv.total_amount || 0),
-          paymentMethod: inv.payment_method || '',
-          status: inv.status,
-        })),
-        costingRecords: costRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-      });
+      const auditData = await loadBooksAuditData(db, effFrom, effTo);
+      const auditReport = computeElevenPointAuditReport(auditData);
       const filterMap = {
         reconcile_cash_gl: [1],
         reconcile_bank_gl: [2],

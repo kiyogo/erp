@@ -1,6 +1,8 @@
+import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
+import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 import { vietnamNowIso } from './accountingPeriodLockAndAudit.mjs';
 import { prepaidAuditIssues } from './prepaidRules.mjs';
-import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
+import { replacedInvoiceIds, replacesOriginal } from './invoiceLifecycle.mjs';
 import { assetOriginalCost, isFixedAsset } from './assetRules.mjs';
 // KIYOVN ERP P1 pure accounting engine:
 // 1. Invoice-by-invoice payment clearing (ClearingDebtByInvoice / multi-object) in exact BigInt.
@@ -263,6 +265,17 @@ export function scanRiskySupplierExposure({ riskyList = [], documents = [], inpu
   };
 }
 
+// Số dư Nợ trừ Có lũy kế, gồm bút toán đầu kỳ và các tài khoản chi tiết.
+export function ledgerBalances(posted) {
+  const net = new Map();
+  for (const e of posted) {
+    for (const line of extractLinesFromGlEntry(e)) {
+      net.set(line.account, (net.get(line.account) || 0n) + toBigIntVnd(line.debit) - toBigIntVnd(line.credit));
+    }
+  }
+  return prefix => [...net].reduce((sum, [account, value]) => account.startsWith(prefix) ? sum + value : sum, 0n);
+}
+
 /**
  * 11-Group Comprehensive Automated Audit Check (KIYOVN ERP 1..11).
  */
@@ -281,6 +294,9 @@ export function computeElevenPointAuditReport({
   outputEInvoices = [],
   inputEInvoices = [],
   costingRecords = [],
+  links = [],
+  shareholders = [],
+  legalForm = '',
 }) {
   const inRange = (d) => {
     const s = String(d || '').slice(0, 10);
@@ -299,24 +315,17 @@ export function computeElevenPointAuditReport({
   let totalGlDebit = 0n;
   let totalGlCredit = 0n;
   const accountTotals = new Map();
+  let outputReductions = 0n;
   for (const e of postedGl) {
     let eDr = 0n;
     let eCr = 0n;
-    const entryLines =
-      Array.isArray(e.lines) && e.lines.length > 0
-        ? e.lines
-        : (e.debitAccount || e.creditAccount) && toBigIntVnd(e.amount) > 0n
-          ? [
-              ...(e.debitAccount ? [{ account: e.debitAccount, debit: e.amount, credit: 0 }] : []),
-              ...(e.creditAccount ? [{ account: e.creditAccount, debit: 0, credit: e.amount }] : []),
-            ]
-          : [];
-    for (const l of entryLines) {
+    for (const l of extractLinesFromGlEntry(e)) {
       const dr = toBigIntVnd(l.debit);
       const cr = toBigIntVnd(l.credit);
       eDr += dr;
       eCr += cr;
       const acc = String(l.account || '').trim();
+      if (acc.startsWith('33311') && e.sourceModule === 'einvoice_output_vat') outputReductions += dr;
       if (acc) {
         const cur = accountTotals.get(acc) || { dr: 0n, cr: 0n };
         cur.dr += dr;
@@ -338,7 +347,7 @@ export function computeElevenPointAuditReport({
   );
   let pettyNet = 0n;
   for (const c of periodCash) {
-    if (c.source === 'petty' || c.source === 'cash') {
+    if (['petty', 'cash'].includes(c.source) && (!c.status || ['Đã hoàn thành', 'Hoàn thành', 'Đã ghi sổ'].includes(c.status))) {
       pettyNet += c.type === 'Thu' ? toBigIntVnd(c.amount) : -toBigIntVnd(c.amount);
     }
   }
@@ -350,8 +359,27 @@ export function computeElevenPointAuditReport({
 
   // Group 4: Công nợ 131 / 331 (chứng từ quá hạn chưa thu/trả hoặc số đã thu > tổng tiền)
   const overpaidDocs = (Array.isArray(documents) ? documents : []).filter(
-    (d) => d.status !== 'Đã hủy' && Number(d.paidAmount || 0) > Number(d.amount || 0),
+    (d) => inRange(d.documentDate) && d.status !== 'Đã hủy' && Number(d.paidAmount || 0) > Number(d.amount || 0),
   );
+
+  const throughEnd = glEntries.filter(e => (!e.status || e.status === 'Đã ghi sổ cái') && (!to || e.entryDate <= to));
+  const balances = ledgerBalances(throughEnd);
+  const debtWarnings = [];
+  const receivable = balances('131');
+  const payable = -balances('331');
+  if (receivable < 0n) debtWarnings.push({ ref: '131', detail: `Dư Có thuần ${(-receivable).toLocaleString('vi-VN')} đ. Đối chiếu khách ứng trước theo từng đối tượng.` });
+  if (payable < 0n) debtWarnings.push({ ref: '331', detail: `Dư Nợ thuần ${(-payable).toLocaleString('vi-VN')} đ. Đối chiếu trả trước cho từng nhà cung cấp.` });
+  const capitalIssues = [];
+  if (['joint_stock', 'public_company'].includes(legalForm)) {
+    const holders = shareholders.filter(h => !to || !h.joinDate || h.joinDate <= to);
+    const missing = holders.filter(h => h.paidValue == null || h.paidValue === '').length;
+    const paid = holders.reduce((sum, h) => sum + toBigIntVnd(h.paidValue), 0n);
+    const capital = -balances('4111');
+    const premium = -balances('4112');
+    if (missing || capital !== paid || (!holders.length && premium !== 0n)) {
+      capitalIssues.push({ ref: '4111', detail: `TK 4111 có ${capital.toLocaleString('vi-VN')} đ, sổ cổ đông có ${holders.length} hồ sơ, ${missing} hồ sơ thiếu số thực góp. Đã khai thực góp ${paid.toLocaleString('vi-VN')} đ. Đối chiếu riêng thặng dư 4112 là ${premium.toLocaleString('vi-VN')} đ.` });
+    }
+  }
 
   // Group 5: Tài sản cố định (211 / 214)
   const assetList = Array.isArray(assets) ? assets : [];
@@ -363,7 +391,7 @@ export function computeElevenPointAuditReport({
   });
 
   // Group 6: CCDC, Chi phí trả trước (242) và Doanh thu nhận trước (3387)
-  const prepaidIssues = prepaidAuditIssues(prepaids, glEntries.filter(e => !e.status || e.status === 'Đã ghi sổ cái'), from, to, vietnamNowIso().slice(0, 10));
+  const prepaidIssues = prepaidAuditIssues(prepaids, throughEnd, from, to, vietnamNowIso().slice(0, 10));
   const overAllocated242 = (Array.isArray(prepaids) ? prepaids : []).filter((p) => Number(p.allocatedAmount || 0) > Number(p.totalAmount || 0));
   const overRecognized3387 = (Array.isArray(deferredRevenues) ? deferredRevenues : []).filter((d) => Number(d.recognizedAmount || 0) > Number(d.totalAmount || 0));
 
@@ -376,20 +404,39 @@ export function computeElevenPointAuditReport({
       && inRange(i.issued_date || i.issuedDate),
   );
   const outInvVat = periodOutInv.reduce((s, i) => s + toBigIntVnd(i.vat_amount ?? i.vatAmount), 0n);
-  const reductions = postedGl.filter((e) => e.sourceModule === 'einvoice_output_vat'
-    && String(e.debitAccount || '').startsWith('33311'));
   const gl33311Cr = Array.from(accountTotals.entries())
     .filter(([acc]) => acc.startsWith('33311'))
-    .reduce((s, [, v]) => s + v.cr, 0n) - reductions.reduce((s, e) => s + toBigIntVnd(e.amount), 0n);
+    .reduce((s, [, v]) => s + v.cr, 0n) - outputReductions;
   const vatOutDiff = outInvVat - gl33311Cr;
   const ineligibleInput5M = (Array.isArray(inputEInvoices) ? inputEInvoices : []).filter(
-    (inv) => inRange(inv.invoiceDate) && Number(inv.totalAmount || 0) >= 5_000_000 && String(inv.paymentMethod || '').toLowerCase().includes('tiền mặt'),
+    (inv) => inRange(inv.invoiceDate) && inv.status !== 'cancelled' && Number(inv.totalAmount || 0) >= resolveNonCashThreshold(inv.invoiceDate).amount && /^(tm|tiền mặt|cash)$/i.test(String(inv.paymentMethod || '').trim()),
   );
 
   // Group 8: Kho và Bán hàng (HĐĐT vs Chứng từ bán hàng & Xuất kho)
   const periodSales = (Array.isArray(documents) ? documents : []).filter((d) => d.documentType === 'sale' && d.status !== 'Đã hủy' && d.subtype !== 'Báo giá' && inRange(d.documentDate));
   const periodInvIssues = (Array.isArray(inventoryVouchers) ? inventoryVouchers : []).filter((v) => v.type === 'Xuất kho' && inRange(v.transactionDate));
-  const salesWithoutInvoice = periodSales.filter((d) => Number(d.amount || 0) > 0 && !d.invoiceNumber && !d.einvoiceId);
+  const issuedIds = new Set();
+  const byInvoiceId = new Map(allOutList.filter(i => i.id).map(i => [i.id, i]));
+  for (const invoice of byInvoiceId.values()) {
+    if (!['issued', 'adjusted'].includes(invoice.status) || (to && (invoice.issued_date || invoice.issuedDate) > to)) continue;
+    // Liên kết đơn bán có thể vẫn trỏ đến bản gốc sau một chuỗi thay thế.
+    let current = invoice;
+    while (current && !issuedIds.has(current.id)) {
+      issuedIds.add(current.id);
+      if (!replacesOriginal(current)) break;
+      current = byInvoiceId.get(current.parent_einvoice_id || current.parentEinvoiceId);
+    }
+  }
+  const linkedSales = new Set();
+  for (const link of links) {
+    if (link.status && link.status !== 'active') continue;
+    const forward = link.source_type === 'finance_document' && link.target_type === 'tax_hub_einvoice';
+    const reverse = link.target_type === 'finance_document' && link.source_type === 'tax_hub_einvoice';
+    if ((forward || reverse) && issuedIds.has(forward ? link.target_id : link.source_id)) {
+      linkedSales.add(forward ? link.source_id : link.target_id);
+    }
+  }
+  const salesWithoutInvoice = periodSales.filter(d => Number(d.amount || 0) > 0 && !d.invoiceNumber && !d.einvoiceId && !linkedSales.has(d.key || d.id));
 
   // Group 9: Giá thành và Chi phí dở dang (154)
   const gl154 = Array.from(accountTotals.entries())
@@ -455,10 +502,10 @@ export function computeElevenPointAuditReport({
       groupNo: 4,
       code: 'G04_DEBT_131_331',
       title: '4. Công nợ Phải thu (131) và Phải trả (331)',
-      status: overpaidDocs.length > 0 ? 'error' : 'passed',
-      issueCount: overpaidDocs.length,
-      summary: overpaidDocs.length > 0 ? `${overpaidDocs.length} chứng từ có số tiền thanh toán vượt tổng giá trị chứng từ.` : 'Số dư thanh toán các chứng từ công nợ 131 và 331 hợp lệ.',
-      samples: overpaidDocs.slice(0, 5).map((d) => ({ ref: d.code, detail: `Đã thanh toán ${Number(d.paidAmount).toLocaleString('vi-VN')} > Tổng ${Number(d.amount).toLocaleString('vi-VN')}` })),
+      status: overpaidDocs.length ? 'error' : debtWarnings.length ? 'warn' : 'passed',
+      issueCount: overpaidDocs.length + debtWarnings.length,
+      summary: [`${overpaidDocs.length} chứng từ thanh toán vượt giá trị.`, ...debtWarnings.map(w => `TK ${w.ref} ${w.detail}`)].join(' '),
+      samples: [...debtWarnings, ...overpaidDocs.slice(0, 5).map(d => ({ ref: d.code, detail: `Đã thanh toán ${Number(d.paidAmount).toLocaleString('vi-VN')} > Tổng ${Number(d.amount).toLocaleString('vi-VN')}` }))],
     },
     {
       groupNo: 5,
@@ -485,10 +532,10 @@ export function computeElevenPointAuditReport({
     {
       groupNo: 7,
       code: 'G07_VAT_TAX',
-      title: '7. Thuế GTGT (Đối chiếu HĐĐT với Sổ Cái 33311 và Ngưỡng 5 triệu)',
+      title: '7. Thuế GTGT (Đối chiếu HĐĐT với Sổ Cái 33311 và ngưỡng thanh toán)',
       status: ineligibleInput5M.length > 0 ? 'error' : vatOutDiff !== 0n ? 'warn' : 'passed',
       issueCount: ineligibleInput5M.length + (vatOutDiff !== 0n ? 1 : 0),
-      summary: `Thuế GTGT HĐĐT bán ra: ${Number(outInvVat).toLocaleString('vi-VN')} đ vs Có TK 3331x: ${Number(gl33311Cr).toLocaleString('vi-VN')} đ (lệch ${Number(vatOutDiff).toLocaleString('vi-VN')} đ); ${ineligibleInput5M.length} HĐ đầu vào >= 5 triệu thanh toán tiền mặt.`,
+      summary: `Thuế GTGT HĐĐT bán ra: ${Number(outInvVat).toLocaleString('vi-VN')} đ so với Có TK 33311: ${Number(gl33311Cr).toLocaleString('vi-VN')} đ (lệch ${Number(vatOutDiff).toLocaleString('vi-VN')} đ); ${ineligibleInput5M.length} HĐ đầu vào thanh toán tiền mặt từ ngưỡng đối chiếu.`,
       samples: ineligibleInput5M.slice(0, 5).map((i) => ({ ref: `${i.invoiceSeries || ''}-${i.invoiceNumber || ''}`, detail: `${i.sellerName}: ${Number(i.totalAmount).toLocaleString('vi-VN')} đ thanh toán tiền mặt` })),
     },
     {
@@ -497,8 +544,8 @@ export function computeElevenPointAuditReport({
       title: '8. Kho, Bán hàng và Đối chiếu Hóa đơn bán ra',
       status: salesWithoutInvoice.length > 0 ? 'warn' : 'passed',
       issueCount: salesWithoutInvoice.length,
-      summary: `${periodSales.length} chứng từ bán hàng, ${periodInvIssues.length} phiếu xuất kho, ${periodOutInv.length} HĐĐT đã phát hành (${salesWithoutInvoice.length} chứng từ bán hàng chưa gắn số hóa đơn).`,
-      samples: salesWithoutInvoice.slice(0, 5).map((d) => ({ ref: d.code, detail: `${d.partnerName} - ${Number(d.amount || 0).toLocaleString('vi-VN')} đ chưa gắn số HĐ` })),
+      summary: `${periodSales.length} chứng từ bán hàng, ${periodInvIssues.length} phiếu xuất kho, ${periodOutInv.length} HĐĐT đã phát hành (${salesWithoutInvoice.length} chứng từ bán hàng chưa xác minh liên kết HĐ đã phát hành).`,
+      samples: salesWithoutInvoice.slice(0, 5).map((d) => ({ ref: d.code, detail: `${d.partnerName} - ${Number(d.amount || 0).toLocaleString('vi-VN')} đ chưa xác minh liên kết HĐ` })),
     },
     {
       groupNo: 9,
@@ -513,10 +560,10 @@ export function computeElevenPointAuditReport({
       groupNo: 10,
       code: 'G10_TRIAL_BALANCE',
       title: '10. Kiểm tra Bảng cân đối phát sinh (Tổng Nợ = Tổng Có)',
-      status: trialBalanceDiff !== 0n ? 'error' : 'passed',
-      issueCount: trialBalanceDiff !== 0n ? 1 : 0,
-      summary: `Tổng phát sinh Nợ: ${Number(totalGlDebit).toLocaleString('vi-VN')} đ - Tổng phát sinh Có: ${Number(totalGlCredit).toLocaleString('vi-VN')} đ - Chênh lệch: ${Number(trialBalanceDiff).toLocaleString('vi-VN')} đ.`,
-      samples: trialBalanceDiff !== 0n ? [{ ref: 'F01-CDPS', detail: `Lệch cân đối phát sinh ${Number(trialBalanceDiff).toLocaleString('vi-VN')} đ` }] : [],
+      status: trialBalanceDiff !== 0n ? 'error' : capitalIssues.length ? 'warn' : 'passed',
+      issueCount: (trialBalanceDiff !== 0n ? 1 : 0) + capitalIssues.length,
+      summary: `Tổng phát sinh Nợ: ${Number(totalGlDebit).toLocaleString('vi-VN')} đ - Tổng phát sinh Có: ${Number(totalGlCredit).toLocaleString('vi-VN')} đ - Chênh lệch: ${Number(trialBalanceDiff).toLocaleString('vi-VN')} đ.` + (capitalIssues.length ? ' ' + capitalIssues[0].detail : ''),
+      samples: trialBalanceDiff !== 0n ? [{ ref: 'F01-CDPS', detail: `Lệch cân đối phát sinh ${Number(trialBalanceDiff).toLocaleString('vi-VN')} đ` }, ...capitalIssues] : capitalIssues,
     },
     {
       groupNo: 11,

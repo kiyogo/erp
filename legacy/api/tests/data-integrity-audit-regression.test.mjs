@@ -151,3 +151,47 @@ test('G06 kiểm tra dư Nợ 242 không có lịch, bỏ qua thẻ tương lai 
   assert.equal(check([a, { ...a, key: 'b', startDate: '2026-03-01' }], [credit]).status, 'passed');
   assert.deepEqual(check([a, { ...a, key: 'b' }], [credit]).samples.map(s => s.ref), ['b']);
 });
+
+test('KT-11N tách ứng trước, vốn thực góp và thặng dư, chỉ cộng phát sinh đã ghi sổ đến cuối kỳ', () => {
+  const data = {
+    from: '2026-02-01', to: '2026-02-28', legalForm: 'joint_stock',
+    glEntries: [
+      { entryDate: '2026-01-15', debitAccount: '112', creditAccount: '41111', amount: 2000000 },
+      { entryDate: '2026-02-05', debitAccount: '112', creditAccount: '4112', amount: 500000 },
+      { entryDate: '2026-02-06', debitAccount: '112', creditAccount: '1311', amount: 100000 },
+      { entryDate: '2026-02-07', debitAccount: '331', creditAccount: '112', amount: 450000 },
+      { entryDate: '2026-03-05', debitAccount: '112', creditAccount: '41111', amount: 100000 },
+      { entryDate: '2026-02-08', debitAccount: '112', creditAccount: '41111', amount: 100000, status: 'Nháp' },
+    ],
+  };
+  const check = extra => computeElevenPointAuditReport({ ...data, ...extra }).groups;
+  assert.deepEqual(check()[3].samples.map(s => s.ref), ['131', '331']);
+  assert.equal(check()[9].status, 'warn');
+  assert.match(check()[9].summary, /2\.000\.000.*500\.000/);
+  assert.equal(check({ shareholders: [{ capitalValue: 3000000, paidValue: 2000000 }] })[9].status, 'passed');
+  assert.equal(check({ shareholders: [{ capitalValue: 2000000 }] })[9].status, 'warn');
+  assert.equal(check({ legalForm: 'llc_single' })[9].status, 'passed');
+});
+
+test('KT-11N nhận liên kết hai chiều và hóa đơn thay thế, loại nháp và liên kết đã gỡ', () => {
+  const report = computeElevenPointAuditReport({
+    from: '2026-01-01', to: '2026-12-31',
+    documents: ['a', 'b', 'c', 'd'].map(key => ({ key, code: key, documentType: 'sale', documentDate: '2026-09-01', amount: 100 })),
+    outputEInvoices: [
+      { id: 'orig', status: 'replaced' },
+      { id: 'new', status: 'issued', issued_date: '2026-09-02', adjustment_type: 'replace', parent_einvoice_id: 'orig', vat_amount: 10 },
+      { id: 'draft', status: 'draft' },
+    ],
+    links: [
+      { source_type: 'finance_document', source_id: 'a', target_type: 'tax_hub_einvoice', target_id: 'orig' },
+      { source_type: 'tax_hub_einvoice', source_id: 'new', target_type: 'finance_document', target_id: 'b' },
+      { source_type: 'finance_document', source_id: 'c', target_type: 'tax_hub_einvoice', target_id: 'draft' },
+      { source_type: 'finance_document', source_id: 'd', target_type: 'tax_hub_einvoice', target_id: 'new', status: 'inactive' },
+    ],
+    glEntries: [{ entryDate: '2026-09-02', lines: [{ account: '131', debit: 100 }, { account: '511', credit: 90 }, { account: '33311', credit: 10 }] }],
+    inputEInvoices: [{ invoiceDate: '2026-09-02', totalAmount: 5100000, paymentMethod: 'TM' }],
+  });
+  assert.deepEqual(report.groups[7].samples.map(s => s.ref), ['c', 'd']);
+  assert.equal(report.groups[6].issueCount, 1);
+  assert.equal(report.groups[6].status, 'error');
+});

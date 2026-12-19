@@ -1,3 +1,5 @@
+import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
+
 // Hồ sơ đang sử dụng được ưu tiên nếu cùng khóa với bản nhập chuyển đổi.
 export async function loadPrepaids(db) {
   const rows = await db.prepare(`SELECT scope, record_key, payload_json FROM collection_records
@@ -38,11 +40,8 @@ export function prepaidAuditIssues(items, posted, from, to, today) {
   for (const entry of posted) {
     const date = String(entry.entryDate || '').slice(0, 10);
     if (!date || date > to) continue;
-    const lines = entry.lines?.length ? entry.lines : [
-      { account: entry.debitAccount, debit: entry.amount }, { account: entry.creditAccount, credit: entry.amount },
-    ];
-    for (const line of lines) {
-      if (!/^242/.test(String(line.account || '').replace(/^TK\s*/i, '').trim())) continue;
+    for (const line of extractLinesFromGlEntry(entry)) {
+      if (!line.account.startsWith('242')) continue;
       balance += Number(line.debit || 0) - Number(line.credit || 0);
       const ref = entry.sourceReference || entry.key || entry._key;
       if (line.credit > 0 && typeof ref === 'string' && ref.endsWith(':' + date.slice(0, 7))) recorded.add(ref);
