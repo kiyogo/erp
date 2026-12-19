@@ -8,6 +8,33 @@ const item = { reportId: 'cash_book', recipients: 'a@example.org, A@example.org'
 const at = new Date('2027-01-01T01:00:00Z');
 const report = { reportId: 'cash_book', title: 'Sổ quỹ', headers: ['Mã', 'Tiền'], rows: [['=SUM(1)', 20]], to: '2026-12-31' };
 
+test('BL-01 uses the payslip month, gross components and withholding, with payroll access checks', async t => {
+  const server = await startServer('bl01');
+  t.after(server.stop);
+  const { admin, call, env } = server;
+  const db = new DatabaseSync(env.KIYOVN_DB_PATH);
+  t.after(() => db.close());
+  const insert = db.prepare(`INSERT INTO collection_records (id,scope,record_key,owner_id,payload_json,created_at,updated_at)
+    VALUES (?, 'payroll', ?, (SELECT id FROM users WHERE role = 'ADMIN' LIMIT 1), ?, '2026-12-01', '2026-12-01')`);
+  const slip = { employeeCode: 'NV', employeeName: 'Kiểm thử', status: 'Chưa chi trả', baseSalary: 9000000,
+    allowance: 200000, overtimePay: 100000, bonus: 300000, taxDeduction: 20000, insuranceDeduction: 900000, netSalary: 8680000 };
+  insert.run('nov', 'nov', JSON.stringify({ ...slip, month: '11/2026' }));
+  insert.run('dec', 'dec', JSON.stringify({ ...slip, month: '2026-12' }));
+  insert.run('jan', 'jan', JSON.stringify({ ...slip, period: '01/2027', taxDeduction: 0, pitTax: 50000, grossSalary: 9100000 }));
+  const url = '/finance/reports/center-data?reportId=payroll_summary';
+  assert.equal((await call(await server.makeUser('staff'), url)).status, 403);
+  assert.equal((await call(admin, '/auth/security-pin', 'POST', { pin: '246810', confirmPin: '246810', currentPassword: env.SEED_ADMIN_PASSWORD })).status, 200);
+  assert.equal((await call(admin, url)).status, 428);
+  const read = async range => (await call(admin, url + range, 'GET', undefined, { 'X-Security-Pin': '246810' })).body.rows;
+  assert.deepEqual(await read('&from=2026-12-03&to=2026-12-19'), [
+    ['12/2026', 'NV', 'Kiểm thử', 9600000, 900000, 20000, 8680000, 'Chưa chi trả'],
+  ]);
+  const jan = await read('&from=2027-01-01');
+  assert.equal(jan.length, 1);
+  assert.equal(jan[0][3], 9100000);
+  assert.equal(jan[0][5], 0);
+});
+
 test('Kỳ đã kết thúc theo giờ Việt Nam và lịch cũ chưa bật lại', () => {
   assert.deepEqual(duePeriod(item, at), { date: '2027-01-01', from: '2026-10-01', to: '2026-12-31' });
   assert.equal(duePeriod({ ...item, enabledAt: '' }, at), null);

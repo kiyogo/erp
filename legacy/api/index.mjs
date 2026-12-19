@@ -6792,6 +6792,13 @@ function payrollMonth(value) {
 
 const PAYSLIP_VISIBLE_STATUSES = ['Chưa chi trả', 'Đã chi trả'];
 
+function payslipGross(record) {
+  const total = record.gross ?? record.grossSalary ?? record.totalIncome;
+  if (total != null && total !== '') return Number(total);
+  return ['baseSalary', 'allowance', 'bonus', 'overtimePay']
+    .reduce((sum, key) => sum + (Number(record[key]) || 0), 0);
+}
+
 // Tài sản nhân viên đang giữ: biên bản cấp phát đã được xác nhận bàn giao, chưa có biên bản thu hồi sau đó và tài sản gốc vẫn đang sử dụng.
 async function ownAssets(actor) {
   const allocations = (await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_allocations'").all()).map(publicCollectionRecord)
@@ -6833,7 +6840,7 @@ async function closedPayslipsByCode(year) {
     const month = local ? `${local.slice(3)}-${local.slice(0, 2)}` : '';
     if (!month.startsWith(`${year}-`)) continue;
     const code = String(record.employeeCode || '').toLocaleLowerCase('vi-VN');
-    const gross = Number(record.gross) || (Number(record.baseSalary) || 0) + (Number(record.allowance) || 0) + (Number(record.bonus) || 0) + (Number(record.overtimePay) || 0);
+    const gross = payslipGross(record);
     const exemptIncome = record.exemptIncome ?? (year >= 2026 ? Number(record.overtimePay) || 0 : 0);
     payslipsByCode.set(code, [...(payslipsByCode.get(code) || []), { month, gross, exemptIncome, insuranceDeduction: record.insuranceDeduction, taxDeduction: record.taxDeduction }]);
   }
@@ -14497,8 +14504,12 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === 'GET' && resource === '/finance/reports/center-data') {
-    await requireUser(request);
+    const actor = await requireUser(request);
     const reportId = requiredText(url.searchParams.get('reportId'), 'Mã báo cáo', 80);
+    if (reportId === 'payroll_summary') {
+      if (actor.role !== 'ADMIN') throw new HttpError(403, 'Chỉ quản trị viên được xem bảng lương toàn doanh nghiệp.');
+      await requireSecurityPin(request, actor);
+    }
     const from = String(url.searchParams.get('from') || '').slice(0, 10);
     const to = String(url.searchParams.get('to') || '').slice(0, 10);
     sendJson(response, 200, await readCenterReport(reportId, from, to));
@@ -24880,10 +24891,17 @@ async function readCenterReport(reportId, from, to) {
       title = 'Bảng tổng hợp Thanh toán Tiền lương và Bảo hiểm';
       headers = ['Kỳ lương', 'Mã NV', 'Họ tên', 'Tổng thu nhập', 'BHXH/YT/TN', 'Thuế TNCN', 'Thực lĩnh', 'Trạng thái'];
       const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'payroll'").all();
-      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => [
-        p.month || p.period || '', p.employeeCode || '', p.employeeName || '', Number(p.grossSalary || p.totalIncome || 0),
-        Number(p.insuranceDeduction || p.insurance || 0), Number(p.pitTax || p.tax || 0), Number(p.netSalary || 0), p.status || '',
-      ]);
+      for (const record of list) {
+        const p = parseJsonObject(record.payload_json);
+        const month = payrollMonth(p.month || p.period);
+        const period = month && `${month.slice(3)}-${month.slice(0, 2)}`;
+        if ((from || to) && (!period || (from && period < from.slice(0, 7)) || (to && period > to.slice(0, 7)))) continue;
+        rows.push([
+          month || p.month || p.period || '', p.employeeCode || '', p.employeeName || '', payslipGross(p),
+          Number(p.insuranceDeduction ?? p.insurance ?? 0), Number(p.taxDeduction ?? p.pitTax ?? p.tax ?? 0),
+          Number(p.netSalary || 0), p.status || '',
+        ]);
+      }
     } else if (reportId === 'employees_roster') {
       title = 'Danh sách Nhân sự toàn doanh nghiệp';
       headers = ['Mã NV', 'Họ và tên', 'Email', 'Phòng ban', 'Chức vụ', 'Trạng thái'];
