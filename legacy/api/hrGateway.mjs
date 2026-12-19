@@ -89,7 +89,12 @@ export function gateway({erp,company,partners,file,allowTest=false,mediaFetch}) 
       const auth=req.headers.authorization;
       if(!auth?.startsWith('Bearer ')||(await local('/auth/account-overview',auth)).role!=='ADMIN')fail(403,'admin_required');
       if(op==='status')return {company,providers:Object.entries(partners).map(([id,p])=>({id,type:p.type,format:p.format||"cms",protocol:p.protocol||'kiyovn',enabled:p.type==='cv'||(p.enabled===true&&configured(p)),canVerify:p.type==='insurance'&&configured(p)})),
-        events:db.prepare("SELECT partner,event,state,ref,scope,code,receipt,at FROM hr_events WHERE company=? AND scope IN ('D02','HSB','cv') ORDER BY at DESC LIMIT 1000").all(company)};
+        events:id==='insurance'
+          ? db.prepare(`SELECT partner,event,state,ref,scope,code,receipt,at FROM (
+              SELECT *, ROW_NUMBER() OVER (PARTITION BY scope,ref,code ORDER BY at DESC,rowid DESC) AS position
+              FROM hr_events WHERE company=? AND scope IN ('D02','HSB')
+            ) WHERE position=1 ORDER BY at DESC`).all(company)
+          : db.prepare("SELECT partner,event,state,ref,scope,code,receipt,at FROM hr_events WHERE company=? AND scope IN ('D02','HSB','cv') ORDER BY at DESC LIMIT 1000").all(company)};
     }
     if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) fail(415,'content_type');
     const raw=await read(req);

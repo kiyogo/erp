@@ -129,6 +129,14 @@ test('D02: admin, file hash, one outbound, receipt correlation, monotonic status
   await notify({...receipt,event:'callback-2',state:'approved'});
   await notify({...receipt,event:'callback-3'},409);
   assert.equal((await submit(doc)).state,'approved');
+  const endpoint = origin + '/api/v1/hr-bridge/status/insurance';
+  assert.equal((await fetch(endpoint)).status, 403);
+  const { events } = await (await fetch(endpoint, { headers })).json();
+  assert.ok(events.every(event => ['D02', 'HSB'].includes(event.scope)));
+  const matches = events.filter(event => event.ref === doc.ref && event.code === doc.code);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].state, 'approved');
+  assert.equal(matches[0].receipt, 'R-1');
 });
 test('HSB: isolate receipt numbers across filings, no automatic benefit disbursement',async()=>{
   const staff=(await request('/users','POST',{email:'benefit@example.test',name:'Benefit Staff',password:'Benefit-26!Secure',employeeCode:'TEST-HSB',role:'USER'},201)).user;

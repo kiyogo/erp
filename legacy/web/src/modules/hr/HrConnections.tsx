@@ -8,7 +8,7 @@ type Result = {company:string,providers:{id:string,type:string,enabled:boolean,c
   partner:string,event:string,scope:string,ref:string,code:string,state:string,receipt:string,at:string
 }[]};
 const labels:Record<string,string>={rate_limited:'ERP đang giới hạn lượt nhập, chờ gửi lại',pending:'Chờ đối chiếu, chưa xác nhận',received:'Đối tác đã tiếp nhận',approved:'Đối tác báo duyệt',needs_info:'Yêu cầu bổ sung',rejected:'Từ chối',imported:'Đã nhập CV'};
-export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:(mapping:Map<string,string>)=>void}) {
+export function HrConnections({filings,onSources,onReceipts}:{filings?:Filing[],onReceipts?:(values:Map<string,string>)=>void,onSources?:(mapping:Map<string,string>)=>void}) {
   const [expanded,setExpanded]=useState(false);
   const [data,setData]=useState<Result>();
   const [partner,setPartner]=useState('');
@@ -19,18 +19,22 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
   const [file,setFile]=useState<File>();
   const providers=data?.providers.filter(p=>p.type===(filings?'insurance':'cv'))||[];
   const events=data?.events.filter(e=>filings?e.scope!=='cv':e.scope==='cv')||[];
+  const eligible = filings?.filter(f => !events.some(e => e.scope === f.scope && e.ref === f.ref && e.state !== 'rejected'));
   async function refresh(){
     setBusy(true);setVerified(false);
     try{
-      const {data:result}=await api.get<Result>('/hr-bridge/status');
+      const {data:result}=await api.get<Result>(filings ? '/hr-bridge/status/insurance' : '/hr-bridge/status');
       if(!Array.isArray(result.events)||!Array.isArray(result.providers))throw Error();
       setData(result);
+      onReceipts?.(new Map(result.events.filter(e => e.scope !== 'cv').map(e => [
+        JSON.stringify([e.scope, e.ref, e.code]), [labels[e.state] || e.state, e.partner, e.receipt].filter(Boolean).join(' - '),
+      ])));
       onSources?.(new Map(result.events.filter(e=>e.scope==='cv'&&e.state==='imported').map(e=>[e.ref,e.partner])));
       setNotice('Đã đọc sổ giao dịch nội bộ. Trạng thái đối tác cần đối chiếu với biên nhận gốc.');
-    }catch{setData(undefined);setNotice('Chưa đọc được đầu nối. Kiểm tra quyền quản trị và cấu hình máy chủ.');}
+    }catch{setData(undefined);onReceipts?.(new Map());setNotice('Chưa đọc được đầu nối. Kiểm tra quyền quản trị và cấu hình máy chủ.');}
     finally{setBusy(false);}
   }
-  const selected=filings?.find(f=>f.scope+':'+f.ref===record);
+  const selected=eligible?.find(f=>f.scope+':'+f.ref===record);
   const xml=providers.find(p=>p.id===partner)?.format==='xml';
   async function prepare(){
     if(!selected||!data||!partner||busy)return;
@@ -70,7 +74,10 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
       const reason=error?.response?.data?.error||'';
       if(reason==='signed_content_mismatch'||reason==='record_changed')setNotice('Nội dung không khớp hồ sơ hiện tại. Tải lại bản để ký.');
       else if(checkOnly||/sign|trust|attachment/.test(reason))setNotice('Chưa xác minh được chữ ký. Kiểm tra tệp, chứng thư và danh sách thu hồi.');
-      else setNotice('Chưa xác định được kết quả. Kiểm tra biên nhận và làm mới sổ giao dịch trước khi gửi lại.');}
+      else {
+        await refresh();
+        setNotice('Chưa xác định được kết quả gửi. Đối chiếu sổ giao dịch với biên nhận trước khi thử lại.');
+      }}
     finally{setBusy(false);}
   }
   return <div style={{padding:'10px 0'}}>
@@ -114,14 +121,14 @@ export function HrConnections({filings,onSources}:{filings?:Filing[],onSources?:
         disabled={busy}
         value={record || undefined}
         onChange={(val)=>{setRecord(String(val||''));setFile(undefined);setVerified(false);setNotice('');}}
-        options={filings.map((f)=>({ value: `${f.scope}:${f.ref}`, label: `${f.scope} - ${f.code}` }))}
+        options={(eligible || []).map((f)=>({ value: `${f.scope}:${f.ref}`, label: `${f.scope} - ${f.code}` }))}
       />
       <Button disabled={busy||!selected||!partner} onClick={()=>void prepare()}>Tải bản để ký</Button>
       <label>Tệp {xml?'XML':'CMS'} đã ký <input accept={xml?'.xml':'.p7m,.cms,.der'} key={record+partner} disabled={busy||!record||!partner} type="file" onChange={e=>{setFile(e.target.files?.[0]);setVerified(false);setNotice('');}}/></label>
       <Button disabled={busy||!selected||!partner||!file} onClick={()=>void submit(true)}>Xác thực chữ ký</Button>
       <Button disabled={busy||!verified||!selected||!file||!providers.some(p=>p.id===partner&&p.enabled)} onClick={()=>void submit(false)}>Gửi qua đối tác</Button>
     </div>}
-    <p style={{margin:0}}>Giao dịch gần nhất (tối đa 1.000 giao dịch cho cả hai nhóm)</p>
+    <p style={{margin:0}}>{filings ? 'Kết quả gần nhất theo hồ sơ' : 'Giao dịch tuyển dụng gần nhất'}</p>
     <div style={{maxHeight:240,overflow:'auto'}}>{events.map(e=><div key={e.partner+'/'+e.event}>
       {new Date(e.at).toLocaleString('vi-VN')} - {e.partner} - {e.code} - {labels[e.state]||e.state} - {e.receipt||e.event}
     </div>)}</div></>}

@@ -102,6 +102,7 @@ const isInsurancePageId = (value: string): value is InsurancePageId =>
   INSURANCE_PAGE_IDS.includes(value as InsurancePageId);
 
 export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({embeddedPage}) => {
+  const [receipts, setReceipts] = useState<Map<string, string>>(new Map());
   const [revision, setRevision] = useState(0);
   const [loadState, setLoadState] = useState<'loading'|'ready'|'failed'>('loading');
   const [cashIssue,setCashIssue] = useState('');
@@ -134,6 +135,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
     let active = true;
     const loadInsuranceData = async () => {
       void reloadTick;
+      setReceipts(new Map());
       setLoadState('loading');
       try {
         const [employeeRes, contractRes, payrollRows, cash, adjustmentRows, regimeRows] = await Promise.all([
@@ -214,7 +216,6 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
   const handleOpenAddAdjust = () => {
     setModalType('adjust');
     form.resetFields();
-    form.setFieldsValue({ filingDate: new Date().toISOString().substring(0, 10) });
     setModalOpen(true);
   };
 
@@ -266,7 +267,8 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
       {loadState==='loading' && <p role="status">Đang đối chiếu hồ sơ…</p>}
       {loadState==='failed' && <p role="alert">Chưa tải đủ hồ sơ nhân sự, lương hoặc bảo hiểm. Hãy thử lại.</p>}
       {loadState==='ready' && <>
-      {['overview','adjustments','regimes'].includes(activePage) && <HrConnections filings={[
+      {['adjustments','regimes'].includes(activePage) && <div>Chọn Kết nối BHXH và biên nhận, sau đó Kiểm tra đầu nối để đối chiếu với đối tác. Kết quả này không tự xác nhận giải ngân.</div>}
+      {['overview','adjustments','regimes'].includes(activePage) && <HrConnections onReceipts={setReceipts} filings={[
         ...adjustments.filter(a=>a.vssSubmissionStatus==='Chờ nộp').map(a=>({scope:'D02' as const,code:a.d02Code,ref:a.key})),
         ...regimes.filter(r=>r.approvalStatus==='Đang thẩm định').map(r=>({scope:'HSB' as const,code:r.claimCode,ref:r.key}))
       ]}/>}
@@ -562,16 +564,18 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 render: (_: any, r: InsuranceAdjustmentItem) => (
                   <div style={{ fontSize: 12 }}>
                     <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{r.effectiveMonth}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Ngày nộp: {r.filingDate}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Ngày nộp: {r.filingDate || 'Chưa ghi nhận'}</div>
                   </div>
                 ),
               },
               {
-                title: 'Trạng thái Cổng eBH',
+                title: 'Trạng thái hồ sơ và biên nhận',
                 dataIndex: 'vssSubmissionStatus',
                 key: 'vssSubmissionStatus',
                 width: 170,
-                render: (st: string) => {
+                render: (st: string, row: InsuranceAdjustmentItem) => {
+                  const receipt = receipts.get(JSON.stringify(['D02', row.key, row.d02Code]));
+                  if (receipt) return <span>{receipt}</span>;
                   let color = 'processing';
                   if (st === 'BHXH đã duyệt') color = 'success';
                   if (st === 'Yêu cầu giải trình') color = 'error';
@@ -645,10 +649,10 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 dataIndex: 'approvalStatus',
                 key: 'approvalStatus',
                 width: 160,
-                render: (st: string) => {
-                  let col = 'processing';
-                  if (st === 'Đã giải ngân' || st === 'BHXH duyệt chi') col = 'success';
-                  return <Tag color={col}>{st}</Tag>;
+                render: (st: string, row: InsuranceRegimeItem) => {
+                  const receipt = receipts.get(JSON.stringify(['HSB', row.key, row.claimCode]));
+                  const color = st === 'Đã giải ngân' || st === 'BHXH duyệt chi' ? 'success' : 'processing';
+                  return <div><Tag color={color}>{st}</Tag>{receipt && <div>{receipt}</div>}</div>;
                 },
               },
             ]}
