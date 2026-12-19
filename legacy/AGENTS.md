@@ -6,8 +6,7 @@ Tài liệu này định nghĩa các quy tắc bắt buộc mà mọi AI Coding 
 
 ## 1. QUY TẮC ĐẨY MÃ NGUỒN LÊN GITHUB (BẮT BUỘC)
 
-- **Đẩy ngay sau mỗi lần code xong:** Mỗi khi hoàn thành viết mã, chỉnh sửa mã nguồn hoặc cấu hình trong bất kỳ lượt tương tác (prompt) nào, AI Agent **bắt buộc phải commit và đẩy (push) ngay lập tức** lên GitHub.
-- **Áp dụng theo từng prompt:** Mỗi một prompt có thay đổi mã nguồn, tài liệu hoặc cấu hình đều phải kết thúc bằng việc đẩy lên GitHub; **code xong là đẩy ngay**, tuyệt đối không được trì hoãn hay chờ đợi sang prompt tiếp theo.
+- **Commit và push ngay khi từng phần hoàn thành:** Khi làm việc trên web cũ (`legacy/web`), sau khi một phần thay đổi mã nguồn, cấu hình hoặc tài liệu đạt các kiểm tra áp dụng, AI Agent phải commit và push ngay lên GitHub trước khi bắt đầu triển khai phần tiếp theo. Một prompt có nhiều phần hoàn chỉnh thì phải commit và push nhiều lần, ngay sau từng phần.
 - **Remote đích chính thức:**
   - Remote: `origin` (hoặc `kiyogo`)
   - URL: `https://github.com/kiyogo/erp.git`
@@ -27,7 +26,7 @@ Tài liệu này định nghĩa các quy tắc bắt buộc mà mọi AI Coding 
 ## 2. NGHIÊN CỨU DỰ ÁN MÃ NGUỒN MỞ TRƯỚC KHI LÀM (KHÔNG VIẾT TỪ CON SỐ 0)
 
 - **Không viết từ con số 0 với chức năng mới/chưa quen thuộc:** Đối với bất kỳ chức năng, phân hệ, giải thuật hoặc bài toán nào chưa quen thuộc, AI Agent **tuyệt đối không được tự ý viết mã từ con số 0** theo suy đoán cá nhân.
-- **Tìm kiếm và so sánh trên GitHub:** Bắt buộc phải chủ động tìm kiếm các dự án mã nguồn mở (open-source repositories) tương tự trên GitHub để:
+- **Tìm kiếm và so sánh trên GitHub trước khi viết mã:** Bắt buộc phải chủ động tìm kiếm các dự án mã nguồn mở tương tự trên GitHub để:
   1. Khảo sát cách các dự án lớn/uy tín đã giải quyết bài toán đó.
   2. Đối chiếu, so sánh các luồng ý tưởng, mô hình dữ liệu (data models) và cấu trúc kiến trúc khác nhau.
   3. Đánh giá tính khả thi, tính mở rộng và độ ổn định trước khi quyết định hướng tiếp cận.
