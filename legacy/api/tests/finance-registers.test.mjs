@@ -179,10 +179,10 @@ test('01/GTGT dùng đúng hồ sơ, kỳ, chỉ tiêu XML và không ghi trùng
   const declaration = '/finance/tax/vat-declarations';
   const closing = '/tax-hub/vat-closing-post';
   const period = { period: '2026-Q2', from: '2026-04-01', to: '2026-06-30' };
-  const body = { ...period, outputVat: 120000, deductibleInputVat: 30000, priorCarriedVat: 5000 };
+  const body = { ...period, outputVat: 120000, deductibleInputVat: 30000, priorCarriedVat: 5000, totalInputVat: 40000, totalPurchaseBase: 400000, totalSalesBase: 1200000 };
   const report = () => call('/finance/reports/center-data?reportId=vat_three_way&from=2026-04-01&to=2026-06-30');
   assert.deepEqual((await report()).body.rows[1].slice(1, 3), [null, null]);
-  for (const extra of [{ to: '2026-06-29' }, { entryDate: '2026-07-01' }, { taxCode: '9999999999' }, { outputVat: -5 }, { priorCarriedVat: 'sai' }]) {
+  for (const extra of [{ to: '2026-06-29' }, { entryDate: '2026-07-01' }, { taxCode: '9999999999' }, { outputVat: -5 }, { priorCarriedVat: 'sai' }, { totalInputVat: 0 }, { totalInputVat: undefined }, { totalSalesBase: 0 }]) {
     assert.equal((await call(declaration, 'POST', { ...body, ...extra })).status, 422);
   }
   const results = await Promise.all([call(declaration, 'POST', body), call(declaration, 'POST', body)]);
@@ -192,6 +192,8 @@ test('01/GTGT dùng đúng hồ sơ, kỳ, chỉ tiêu XML và không ghi trùng
   assert.equal(glRecord.amount, 35000);
   assert.match(item.xml, /<kyKKhai>Q2\/2026<\/kyKKhai>/);
   assert.match(item.xml, /<kyKKhaiTuNgay>2026-04-01</);
+  assert.match(item.xml, /<ct24>40000</);
+  assert.match(item.xml, /<ct25>30000</);
   assert.match(item.xml, /<ct35>120000</);
   assert.match(item.xml, /<ct40>85000</);
   assert.deepEqual((await report()).body.rows[1].slice(1, 3), [120000, 30000]);

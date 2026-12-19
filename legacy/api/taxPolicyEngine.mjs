@@ -2698,6 +2698,12 @@ export function validateHtkkXml(formCode, xml) {
       if (indicators.ct28 !== indicators.ct31 + indicators.ct33) {
         errors.push('Sai công thức 01/GTGT: ct28 phải bằng ct31 + ct33.');
       }
+      if (indicators.ct34 !== indicators.ct26 + indicators.ct27) {
+        errors.push('Sai công thức 01/GTGT: ct34 phải bằng ct26 + ct27.');
+      }
+      if (indicators.ct35 !== indicators.ct28) {
+        errors.push('Sai công thức 01/GTGT: ct35 phải bằng ct28.');
+      }
       if (indicators.ct36 !== indicators.ct35 - indicators.ct25) {
         errors.push('Sai công thức 01/GTGT: ct36 phải bằng ct35 - ct25.');
       }
@@ -2711,7 +2717,10 @@ export function validateHtkkXml(formCode, xml) {
       if (indicators.ct43 !== Math.max(0, indicators.ct41 - indicators.ct42)) {
         errors.push('Sai công thức 01/GTGT: ct43 phải bằng max(0, ct41 - ct42).');
       }
-      if (indicators.ct25 > indicators.ct24 && indicators.ct24 > 0) {
+      if (indicators.ct42 > indicators.ct41) {
+        errors.push('Số đề nghị hoàn ct42 không được vượt số thuế chưa khấu trừ hết ct41.');
+      }
+      if (indicators.ct25 > indicators.ct24) {
         errors.push('Sai ràng buộc 01/GTGT: ct25 (thuế được khấu trừ) không được lớn hơn ct24 (tổng thuế đầu vào).');
       }
     }

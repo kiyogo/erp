@@ -973,6 +973,7 @@ test(`All 133 accounting operations (001..133), lifecycle, period lock, duplicat
       entryDate: '2026-03-31',
       outputVat: 10_000_000,
       deductibleInputVat: 6_000_000,
+      totalInputVat: 6_000_000, totalPurchaseBase: 60_000_000, totalSalesBase: 100_000_000,
       priorCarriedVat: 1_000_000,
       taxCode: '0012345672',
       companyName: 'KIYOVN',

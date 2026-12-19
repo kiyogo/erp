@@ -1741,6 +1741,16 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
       glEntries: await listScope('finance_general_ledger', null),
       summaryTotals: { outputVat, deductibleInputVat },
     });
+    const totalInputVat = body.totalInputVat ?? reconciliation.input.portal.totalVatAmount;
+    const totalPurchaseBase = body.totalPurchaseBase ?? reconciliation.input.portal.baseAmount;
+    const totalSalesBase = body.totalSalesBase ?? reconciliation.output.portal.baseAmount;
+    if (![totalInputVat, totalPurchaseBase, totalSalesBase].every(n => Number.isSafeInteger(n) && n >= 0)) {
+      throw new HttpError(422, 'Tổng thuế đầu vào, giá trị mua vào và doanh thu phải là số nguyên không âm.');
+    }
+    if (deductibleInputVat > totalInputVat) throw new HttpError(422, 'Thuế đề nghị khấu trừ vượt tổng thuế đầu vào. Kiểm tra chỉ tiêu 24 và 25.');
+    if ((outputVat > 0 && !totalSalesBase) || (totalInputVat > 0 && !totalPurchaseBase)) {
+      throw new HttpError(422, 'Cần có giá trị mua vào và bán ra tương ứng với thuế GTGT kê khai.');
+    }
     const xml = buildHtkkXml(
       '01_GTGT',
       {
@@ -1748,9 +1758,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
         taxCode,
         companyName,
         from, to, priorPeriodCarriedVat: priorCarriedVat, deductibleInputVat,
-        totalOutputVat: outputVat, totalSalesBase: reconciliation.output.portal.baseAmount,
-        totalPurchaseBase: reconciliation.input.portal.baseAmount,
-        totalInputVat: reconciliation.input.portal.totalVatAmount,
+        totalOutputVat: outputVat, totalSalesBase, totalPurchaseBase, totalInputVat,
       },
       policy,
     );
@@ -1792,6 +1800,7 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
         outputVat,
         deductibleInputVat,
         priorCarriedVat,
+        totalSalesBase, totalPurchaseBase, totalInputVat,
         indicators: netting.indicators,
         reconciliation,
         xmlValidation,

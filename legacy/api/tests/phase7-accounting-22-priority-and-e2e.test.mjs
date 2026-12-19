@@ -589,7 +589,7 @@ test(`Phase 7: All 22 Priority Deep Cases + 6 Cross-Module E2E Scenarios + 5-Fie
   const { data: vat073 } = await apiReq('/finance/tax/vat-declarations', {
     method: 'POST',
     token: adminToken,
-    body: { period: '2026-Q1', from: '2026-01-01', to: '2026-03-31', entryDate: '2026-03-31', outputVat: 70_000_000, deductibleInputVat: 40_000_000, priorCarriedVat: 0, taxCode: '0012345672', companyName: 'KIYOVN' },
+    body: { period: '2026-Q1', from: '2026-01-01', to: '2026-03-31', entryDate: '2026-03-31', outputVat: 70_000_000, deductibleInputVat: 40_000_000, totalInputVat: 40_000_000, totalPurchaseBase: 400_000_000, totalSalesBase: 700_000_000, priorCarriedVat: 0, taxCode: '0012345672', companyName: 'KIYOVN' },
     expected: 201,
   });
   assert.equal(vat073.item.indicators.ct40_vatPayable, 30_000_000, '073 Output 70M - Input 40M = 30M payable');
@@ -597,7 +597,7 @@ test(`Phase 7: All 22 Priority Deep Cases + 6 Cross-Module E2E Scenarios + 5-Fie
   const { data: vatCarry } = await apiReq('/finance/tax/vat-declarations', {
     method: 'POST',
     token: adminToken,
-    body: { period: '2026-Q2', from: '2026-04-01', to: '2026-06-30', entryDate: '2026-06-30', outputVat: 20_000_000, deductibleInputVat: 35_000_000, priorCarriedVat: 0, taxCode: '0012345672', companyName: 'KIYOVN' },
+    body: { period: '2026-Q2', from: '2026-04-01', to: '2026-06-30', entryDate: '2026-06-30', outputVat: 20_000_000, deductibleInputVat: 35_000_000, totalInputVat: 35_000_000, totalPurchaseBase: 350_000_000, totalSalesBase: 200_000_000, priorCarriedVat: 0, taxCode: '0012345672', companyName: 'KIYOVN' },
     expected: 201,
   });
   assert.equal(vatCarry.item.indicators.ct43_vatCarryForward, 15_000_000, '073 Input > Output carries 15M to CT43');

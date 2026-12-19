@@ -321,6 +321,13 @@ test('buildHtkkXml & validateHtkkXml enforce official indicators, cross-formulas
   assert.equal(validRes.indicators.ct43, 0);
   assert.equal(validRes.windowsHtkkValidationStatus, 'pending_windows_validation');
 
+  for (const [tag, value] of [['ct24', 0], ['ct34', 0], ['ct35', 0], ['ct42', 1]]) {
+    const bad = gtgtXml.replace(new RegExp(`<${tag}>[0-9]+</${tag}>`), `<${tag}>${value}</${tag}>`);
+    const check = validateHtkkXml('01_GTGT', bad);
+    assert.equal(check.valid, false);
+    assert.ok(check.errors.some(e => e.includes(tag)), JSON.stringify(check.errors));
+  }
+
   // Negative self-test: corrupt ct40 and prove validator catches cross-formula mismatch
   const brokenXml = gtgtXml.replace('<ct40>300000</ct40>', '<ct40>999999</ct40>');
   const invalidRes = validateHtkkXml('01_GTGT', brokenXml);
