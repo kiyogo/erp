@@ -1,3 +1,4 @@
+import { activePrepaid, prepaidPeriodRecorded, prepaidRemaining } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { budgetActuals } from './budgetActuals.mjs';
 import { randomUUID } from 'node:crypto';
@@ -1942,15 +1943,12 @@ export async function evaluateContextualAlerts(dbConn = db, {
   const currentMonth = today.slice(0, 7);
   const pendingPrepaid = (prepaidRows || []).filter((r) => {
     const p = safeJsonParse(r.payload_json, {});
-    const st = String(p.status || '').toLowerCase();
-    if (st.includes('hết') || st.includes('hủy') || st.includes('ngừng')) return false;
-    const rem = toVndInt(p.remainingAmount ?? p.amount ?? p.totalAmount ?? 0);
-    return rem > 0 && String(p.lastAllocatedPeriod || '') !== currentMonth;
+    return activePrepaid(p, today) && !prepaidPeriodRecorded(p, currentMonth);
   });
   if (pendingPrepaid.length > 0) {
     const totalRem = pendingPrepaid.reduce((s, r) => {
       const p = safeJsonParse(r.payload_json, {});
-      return s + toVndInt(p.remainingAmount ?? p.amount ?? p.totalAmount ?? 0);
+      return s + toVndInt(prepaidRemaining(p));
     }, 0);
     addDetected({
       ruleKey: 'PREPAID_PENDING_ALLOCATION:prepaid',
@@ -1963,8 +1961,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
       severity: 'info',
       surfaceLevel: 'banner',
       title: `${pendingPrepaid.length} khoản chi phí trả trước chưa chia vào tháng ${currentMonth}`,
-      message: `Còn ${totalRem.toLocaleString('vi-VN')} đ chi phí trả nhiều tháng (như thuê phần mềm, chữ ký số...) chưa tính phần chi phí của tháng này. Bấm để chia tự động.`,
-      actionType: 'open_module',
+      message: `Tổng giá trị còn lại là ${totalRem.toLocaleString('vi-VN')} đ. Mở Chi phí trả trước để kiểm tra và ghi sổ từng khoản theo kỳ.`,
+      actionType: 'open_native_dialog',
       actionPayload: { route: '/admin/finance/prepaid-expenses' },
       expectedAmount: totalRem,
       actualAmount: 0,

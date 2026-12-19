@@ -1,3 +1,5 @@
+import { vietnamNowIso } from './accountingPeriodLockAndAudit.mjs';
+import { prepaidAuditIssues } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { assetOriginalCost, isFixedAsset } from './assetRules.mjs';
 // KIYOVN ERP P1 pure accounting engine:
@@ -361,6 +363,7 @@ export function computeElevenPointAuditReport({
   });
 
   // Group 6: CCDC, Chi phí trả trước (242) và Doanh thu nhận trước (3387)
+  const prepaidIssues = prepaidAuditIssues(prepaids, glEntries.filter(e => !e.status || e.status === 'Đã ghi sổ cái'), from, to, vietnamNowIso().slice(0, 10));
   const overAllocated242 = (Array.isArray(prepaids) ? prepaids : []).filter((p) => Number(p.allocatedAmount || 0) > Number(p.totalAmount || 0));
   const overRecognized3387 = (Array.isArray(deferredRevenues) ? deferredRevenues : []).filter((d) => Number(d.recognizedAmount || 0) > Number(d.totalAmount || 0));
 
@@ -470,13 +473,11 @@ export function computeElevenPointAuditReport({
       groupNo: 6,
       code: 'G06_CCDC_242_3387',
       title: '6. CCDC, Chi phí trả trước (242) và Doanh thu nhận trước (3387)',
-      status: overAllocated242.length + overRecognized3387.length > 0 ? 'error' : 'passed',
-      issueCount: overAllocated242.length + overRecognized3387.length,
-      summary:
-        overAllocated242.length + overRecognized3387.length > 0
-          ? `${overAllocated242.length} khoản 242 và ${overRecognized3387.length} khoản 3387 phân bổ vượt tổng giá trị.`
-          : `Đã rà soát ${prepaids.length} khoản TK 242 và ${deferredRevenues.length} khoản TK 3387 hợp lệ.`,
+      status: overAllocated242.length + overRecognized3387.length > 0 ? 'error' : prepaidIssues.length ? 'warn' : 'passed',
+      issueCount: overAllocated242.length + overRecognized3387.length + prepaidIssues.length,
+      summary: `Đã rà soát ${prepaids.length} khoản TK 242 và ${deferredRevenues.length} khoản TK 3387. Có ${overAllocated242.length + overRecognized3387.length} khoản vượt giá trị và ${prepaidIssues.length} cảnh báo đối chiếu 242.`,
       samples: [
+        ...prepaidIssues.slice(0, 3),
         ...overAllocated242.slice(0, 3).map((p) => ({ ref: p.code, detail: 'Phân bổ 242 vượt tổng giá trị' })),
         ...overRecognized3387.slice(0, 3).map((d) => ({ ref: d.code, detail: 'Kết chuyển 3387 vượt tổng doanh thu' })),
       ],

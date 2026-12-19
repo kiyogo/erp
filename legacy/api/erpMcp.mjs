@@ -1,3 +1,4 @@
+import { loadPrepaids } from './prepaidRules.mjs';
 import crypto from 'node:crypto';
 import db from './db.mjs';
 import { decryptSecretStrict } from './crypto.mjs';
@@ -3613,7 +3614,7 @@ export const ERP_MCP_TOOLS = [
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
+        loadPrepaids(db),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
         db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
         db.prepare("SELECT id AS key, invoice_series, invoice_number, invoice_date, seller_name, total_amount, vat_amount, payment_method, non_cash_required, non_cash_compliant, status FROM finance_input_einvoices WHERE status <> 'cancelled'").all(),
@@ -3629,7 +3630,7 @@ export const ERP_MCP_TOOLS = [
         inventoryItems: invRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         inventoryVouchers: invTxRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         assets: assetRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
-        prepaids: prepRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
+        prepaids: prepRows,
         deferredRevenues: defRows.map((r) => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key })),
         outputEInvoices: outInvRows,
         inputEInvoices: inInvSqlRows,

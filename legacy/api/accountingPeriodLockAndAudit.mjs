@@ -1,3 +1,4 @@
+import { loadPrepaids, prepaidAuditIssues } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { isFixedAsset } from './assetRules.mjs';
 import crypto from 'node:crypto';
@@ -290,7 +291,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     loadScope('finance_general_ledger'),
     loadTable('SELECT * FROM finance_documents'),
     loadScope('finance_inventory'),
-    loadScope('finance_prepaid_expenses'),
+    loadPrepaids(db),
     loadScope('asset_items'),
     loadTable('SELECT * FROM tax_hub_bank_transactions'),
     loadTable('SELECT * FROM tax_hub_einvoices'),
@@ -644,21 +645,14 @@ export async function runAccountingBooksAudit(db, opts = {}) {
   pushRule({ code: 'R22_UNPAID_OVERDUE_AP', title: 'Công nợ phải trả quá hạn thanh toán', category: 'Công nợ', severity: 'warn', issues: r22, linkPath: '/admin/finance/purchasing/orders', guidance: 'Rà soát lịch thanh toán nhà cung cấp hoặc thực hiện bù trừ công nợ.' });
 
   // R23: Prepaid expenses (242) pending allocation in period
-  const hasPrepaidAllocInPeriod = periodGl.some((e) => {
-    const lines = extractLinesFromGlEntry(e);
-    return lines.some((l) => l.account.startsWith('242') && l.credit > 0);
-  });
-  const activePrepaids = prepaidAll.filter((p) => p.status !== 'Đã phân bổ hết' && Number(p.remainingAmount ?? p.remainingValue ?? 0) > 0);
   pushRule({
     code: 'R23_PREPAID_ALLOCATION_DUE',
     title: 'Chi phí trả trước (TK 242) chưa phân bổ trong kỳ',
     category: 'Tài sản và Chi phí',
     severity: 'warn',
-    issues: activePrepaids.length > 0 && !hasPrepaidAllocInPeriod
-      ? activePrepaids.map((p) => ({ ref: p.code || p.name || p._key, detail: `Còn lại ${Number(p.remainingAmount ?? p.remainingValue ?? 0).toLocaleString('vi-VN')} ₫ chưa có bút toán phân bổ kỳ ${periodLabel}` }))
-      : [],
+    issues: prepaidAuditIssues(prepaidAll, cumulativeGl, from, to, vietnamNowIso().slice(0, 10)),
     linkPath: '/admin/finance/prepaid-expenses',
-    guidance: 'Chạy phân bổ chi phí trả trước định kỳ (Nợ 642/641/627 / Có 242).',
+    guidance: 'Đối chiếu thẻ chi phí và chứng từ Có 242 trước khi phân bổ từng khoản còn thiếu.',
   });
 
   // R24: Fixed asset depreciation (214) pending in period

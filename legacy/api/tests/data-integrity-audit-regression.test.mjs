@@ -137,3 +137,17 @@ test('source invariants: taxHub, alertQuickResolveEngine, shopSourcesEngine, and
   assert.match(indexSrc, /allowedCashPrefixes\.push\('1388'\)/);
   assert.match(indexSrc, /rec\.output\?\.portal\?\.vatAmount/);
 });
+
+test('G06 kiểm tra dư Nợ 242 không có lịch, bỏ qua thẻ tương lai và chứng từ nháp', () => {
+  const debit = { entryDate: '2026-01-03', debitAccount: '242', creditAccount: '112', amount: 1200000 };
+  const credit = { entryDate: '2026-02-28', debitAccount: '6427', creditAccount: '242', amount: 100000, sourceReference: 'prepaid:a:2026-02' };
+  const check = (prepaids, entries) => computeElevenPointAuditReport({
+    from: '2026-02-01', to: '2026-02-28', glEntries: [debit, ...entries], prepaids,
+  }).groups.find(g => g.code === 'G06_CCDC_242_3387');
+  assert.equal(check([], []).status, 'warn');
+  assert.match(check([], []).samples[0].detail, /1.200.000/);
+  const a = { key: 'a', totalAmount: 1200000, startDate: '2026-02-01' };
+  assert.equal(check([a], [{ ...credit, status: 'Nháp' }]).issueCount, 1);
+  assert.equal(check([a, { ...a, key: 'b', startDate: '2026-03-01' }], [credit]).status, 'passed');
+  assert.deepEqual(check([a, { ...a, key: 'b' }], [credit]).samples.map(s => s.ref), ['b']);
+});

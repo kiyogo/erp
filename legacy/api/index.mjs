@@ -1,3 +1,4 @@
+import { prepaidPeriodRecorded, prepaidRemaining, loadPrepaids } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { runSchedules, validateSchedule } from './reportSchedules.mjs';
 import { accountingFiscalYearStartDate, budgetActuals } from './budgetActuals.mjs';
@@ -80,6 +81,7 @@ import {
   getAuditIgnoresMap,
   getPeriodLocksMap,
   isValidYearMonth,
+  monthDateRange,
   listYearMonthsUpTo,
   runAccountingBooksAudit,
   saveAuditIgnoresMap,
@@ -11778,9 +11780,9 @@ async function handleRequest(request, response) {
     const key = requiredText(decodeURIComponent(prepaidAmortizeMatch[1]), 'Khoản chi phí trả trước', 160);
     const payload = await readJson(request, 16 * 1024);
     const period = requiredText(payload.period || todayInVietnam().slice(0, 7), 'Kỳ phân bổ (YYYY-MM)', 20);
-    if (!/^\d{4}-\d{2}$/.test(period)) throw new HttpError(422, 'Kỳ phân bổ phải đúng định dạng YYYY-MM.');
-    const targetAccount = requiredText(String(payload.targetAccount || (profile.accountingRegime === 'TT133' ? '6422' : '6427')).replace(/^TK\s+/i, '').trim(), 'Tài khoản chi phí nhận phân bổ', 20);
-    const entryDate = payload.entryDate ? requiredIsoDate(payload.entryDate, 'Ngày hạch toán') : `${period}-28`;
+    if (!isValidYearMonth(period)) throw new HttpError(422, 'Kỳ phân bổ phải đúng định dạng YYYY-MM.');
+    const entryDate = payload.entryDate ? requiredIsoDate(payload.entryDate, 'Ngày hạch toán') : monthDateRange(period).to;
+    if (entryDate.slice(0, 7) !== period) throw new HttpError(422, 'Ngày hạch toán phải thuộc kỳ phân bổ.');
     let glRecord;
     let updatedPrepaid;
     await db.transaction(async () => {
@@ -11788,11 +11790,15 @@ async function handleRequest(request, response) {
       const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_prepaid' AND record_key = ? LIMIT 1").get(key);
       if (!row) throw new HttpError(404, 'Không tìm thấy khoản chi phí trả trước.');
       const item = parseJsonObject(row.payload_json);
-      const remaining = Math.max(0, Math.round(Number(item.remainingAmount ?? ((Number(item.totalAmount) || 0) - (Number(item.allocatedAmount) || 0)))));
-      if (item.status === 'Đã phân bổ hết' || remaining <= 0) throw new HttpError(409, 'Khoản chi phí này đã phân bổ hết giá trị còn lại.');
+      if (entryDate < item.startDate) throw new HttpError(422, 'Ngày hạch toán trước ngày bắt đầu phân bổ.');
+      const remaining = prepaidRemaining(item);
+      if (item.status !== 'Đang phân bổ' || item.disposedAt || remaining <= 0) throw new HttpError(409, 'Khoản chi phí không còn được phân bổ.');
       const amortizedPeriods = Array.isArray(item.amortizedPeriods) ? item.amortizedPeriods : [];
-      if (amortizedPeriods.includes(period)) throw new HttpError(409, `Kỳ ${period} đã được phân bổ trước đó.`);
-      const amortizeAmount = Math.min(remaining, Math.max(1, Math.round(Number(item.monthlyAmount || remaining))));
+      if (prepaidPeriodRecorded(item, period)) throw new HttpError(409, `Kỳ ${period} đã được phân bổ trước đó.`);
+      const targetAccount = requiredText(String(payload.targetAccount || item.expenseAccount || (profile.accountingRegime === 'TT133' ? '6422' : '6427')).replace(/^TK\s+/i, '').trim(), 'Tài khoản chi phí nhận phân bổ', 20);
+      if (targetAccount.startsWith('242')) throw new HttpError(422, 'Tài khoản nhận phân bổ không được là TK 242.');
+      const last = amortizedPeriods.length + 1 >= Number(item.allocationMonths);
+      const amortizeAmount = last ? remaining : Math.min(remaining, Math.max(1, Math.round(Number(item.monthlyAmount))));
       const lines = await resolveLedgerLeafAccounts(profile, [
         { account: targetAccount, debit: amortizeAmount, credit: 0 },
         { account: String(item.accountCode || '242').replace(/^TK\s+/i, '').trim(), debit: 0, credit: amortizeAmount },
@@ -15442,7 +15448,7 @@ async function handleRequest(request, response) {
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
+      loadPrepaids(db),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
       db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
       db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status FROM finance_input_einvoices').all(),
@@ -15471,7 +15477,7 @@ async function handleRequest(request, response) {
       inventoryItems: invRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       inventoryVouchers: invTxRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       assets: assetRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-      prepaids: prepRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+      prepaids: prepRows,
       deferredRevenues: defRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       outputEInvoices: outInvRows,
       inputEInvoices: inInvRows.map((inv) => ({
@@ -24986,10 +24992,9 @@ async function readCenterReport(reportId, from, to) {
     } else if (reportId === 'prepaid_242') {
       title = 'Bảng phân bổ CCDC và Chi phí trả trước (TK 242)';
       headers = ['Mã CPTT', 'Tên khoản mục', 'Bộ phận', 'Tổng giá trị', 'Số kỳ (tháng)', 'Phân bổ tháng', 'Đã phân bổ', 'Còn lại', 'Trạng thái'];
-      const list = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('finance_prepaid', 'finance_prepaid_expenses')").all();
-      rows = list.map((r) => parseJsonObject(r.payload_json)).map((p) => [
+      rows = (await loadPrepaids(db)).map((p) => [
         p.code || '', p.name || '', p.department || '', Number(p.totalAmount || 0), Number(p.allocationMonths || 0),
-        Number(p.monthlyAmount || 0), Number(p.allocatedAmount || 0), Number(p.remainingAmount || 0), p.status || '',
+        Number(p.monthlyAmount || 0), Number(p.allocatedAmount || 0), prepaidRemaining(p), p.status || '',
       ]);
     } else if (reportId === 'loans_maturity') {
       title = 'Báo cáo Tiền vay ngắn hạn 3411 và dài hạn 3412 (S11-DN)';
@@ -25213,7 +25218,7 @@ async function readCenterReport(reportId, from, to) {
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory_transactions'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
-        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
+        loadPrepaids(db),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
         db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
         db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status, payment_method FROM finance_input_einvoices').all(),
@@ -25242,7 +25247,7 @@ async function readCenterReport(reportId, from, to) {
         inventoryItems: invRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         inventoryVouchers: invTxRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         assets: assetRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
-        prepaids: prepRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
+        prepaids: prepRows,
         deferredRevenues: defRows.map((r) => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
         outputEInvoices: outInvRows,
         inputEInvoices: inInvRows.map((inv) => ({

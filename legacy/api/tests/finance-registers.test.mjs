@@ -145,3 +145,32 @@ test('sổ cổ đông theo Luật Doanh nghiệp 2020: loại cổ phần, gi�
   assert.equal(unpaid.status, 201, JSON.stringify(unpaid.body));
   assert.ok(unpaid.body.record.legalWarnings.some((warning) => /90 ngày/.test(warning)));
 });
+
+test('Phân bổ 242 đúng kỳ, đối chiếu riêng từng thẻ và xử lý phần làm tròn kỳ cuối', async () => {
+  assert.equal((await call('/finance/chart-of-accounts/templates/import', 'POST', {})).status, 201);
+  const result = await create('finance_prepaid', {
+    code: 'PB-ROUND', name: 'Thuê thiết bị', category: 'Thuê', department: 'Kỹ thuật',
+    totalAmount: 1000000, allocationMonths: 3, allocatedAmount: 0, startDate: '2026-03-30',
+  });
+  assert.equal(result.status, 201);
+  const url = `/finance/prepaid-expenses/${result.body.record.key}/amortize`;
+  const post = (period, extra) => call(url, 'POST', { period, ...extra });
+  for (const [period, extra] of [['2026-13'], ['2026-02'], ['2026-03', { entryDate: '2026-03-29' }],
+    ['2026-03', { entryDate: '2026-04-01' }], ['2026-03', { targetAccount: 'TK 242' }]]) {
+    assert.equal((await post(period, extra)).status, 422);
+  }
+  const due = async () => (await call('/finance/books/audit-check?period=2026-03')).body.rules
+    .find(r => r.code === 'R23_PREPAID_ALLOCATION_DUE').samples.map(s => s.ref).sort();
+  assert.deepEqual(await due(), ['CPTT-1', 'PB-ROUND']);
+  const first = await post('2026-03');
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  assert.equal(first.body.record.entryDate, '2026-03-31');
+  assert.equal(first.body.record.amount, 333333);
+  assert.deepEqual(await due(), ['CPTT-1']);
+  assert.equal((await post('2026-03')).status, 409);
+  assert.equal((await post('2026-04')).body.record.amount, 333333);
+  const last = await post('2026-05');
+  assert.equal(last.body.record.amount, 333334);
+  assert.equal(last.body.item.remainingAmount, 0);
+  assert.equal((await post('2026-06')).status, 409);
+});

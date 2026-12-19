@@ -2445,12 +2445,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
-  // 16. Loans, Advances, Prepaid, Budget
-  if (['LOAN_OVERDUE_OR_DUE_SOON', 'ADVANCE_OVERDUE_UNSETTLED', 'PREPAID_PENDING_ALLOCATION', 'BUDGET_OVERRUN'].includes(code)) {
+  // 16. Loans, Advances, Budget
+  if (['LOAN_OVERDUE_OR_DUE_SOON', 'ADVANCE_OVERDUE_UNSETTLED', 'BUDGET_OVERRUN'].includes(code)) {
     const scopeMap = {
       LOAN_OVERDUE_OR_DUE_SOON: { scope: 'finance_loans', title: 'Ghi nhận trả nợ / gia hạn Khoản vay', btn: 'Lưu giao dịch khoản vay', route: '/admin/finance/cash/loans' },
       ADVANCE_OVERDUE_UNSETTLED: { scope: 'finance_advances', title: 'Hoàn ứng / Thanh toán Tạm ứng', btn: 'Ghi nhận hoàn ứng', route: '/admin/finance/advances' },
-      PREPAID_PENDING_ALLOCATION: { scope: 'finance_prepaid', title: 'Phân bổ Chi phí trả trước TK 242', btn: 'Thực hiện phân bổ kỳ này', route: '/admin/finance/prepaid-expenses' },
       BUDGET_OVERRUN: { scope: 'finance_budgets', title: 'Điều chỉnh hạn mức Ngân sách', btn: 'Cập nhật ngân sách', route: '/admin/finance/budget' },
     };
     const meta = scopeMap[code];
@@ -4150,6 +4149,9 @@ export async function executeAlertQuickResolve(dbConn = db, {
   const alertRow = await dbConn.prepare('SELECT * FROM contextual_alerts WHERE id = ? LIMIT 1').get(cleanId);
   if (!alertRow) throw createLinkError(404, 'Không tìm thấy cảnh báo.');
 
+  if (alertRow.alert_code === 'PREPAID_PENDING_ALLOCATION' || normalizeText(values.scope) === 'finance_prepaid') {
+    throw createLinkError(409, 'Mở Chi phí trả trước để phân bổ theo kỳ và ghi Sổ Cái.');
+  }
   const now = new Date().toISOString();
   const actorId = await resolveValidUserId(dbConn, actor?.id);
   const batchIds = Array.isArray(selectedItemIds)
@@ -5525,11 +5527,6 @@ export async function executeAlertQuickResolve(dbConn = db, {
           p.settledAmount = toVndInt(p.settledAmount) + amt;
           p.remainingAmount = Math.max(0, toVndInt(p.amount) - p.settledAmount);
           if (p.remainingAmount === 0) p.status = 'Đã hoàn ứng';
-        } else if (scope === 'finance_prepaid') {
-          p.allocatedAmount = toVndInt(p.allocatedAmount) + amt;
-          p.remainingAmount = Math.max(0, toVndInt(p.amount || p.totalAmount) - p.allocatedAmount);
-          p.lastAllocatedPeriod = todayIsoVn().slice(0, 7);
-          if (p.remainingAmount === 0) p.status = 'Đã phân bổ hết';
         } else if (scope === 'finance_loans') {
           p.paidPrincipal = toVndInt(p.paidPrincipal) + amt;
           p.remainingAmount = Math.max(0, toVndInt(p.principal || p.amount) - p.paidPrincipal);
