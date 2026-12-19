@@ -9921,6 +9921,9 @@ async function handleRequest(request, response) {
     url,
     sendJson,
     requireAdmin,
+    requireAccountingProfile,
+    requireOpenLedgerPeriod,
+    HttpError,
     recordAuditEvent,
   });
   if (taxHubHandled) return;
@@ -24898,39 +24901,25 @@ async function readCenterReport(reportId, from, to) {
       headers = ['Lớp đối chiếu', 'Thuế đầu ra (33311)', 'Thuế đầu vào (1331)', 'Ghi chú'];
       const effFrom = from || `${todayInVietnam().slice(0, 4)}-01-01`;
       const effTo = to || `${todayInVietnam().slice(0, 4)}-12-31`;
-      const [outRows, inRows, glRows] = await Promise.all([
+      const [outRows, inRows, glRows, declarationRows] = await Promise.all([
         db.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
         db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all(),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_vat_declarations' ORDER BY created_at DESC, id DESC").all(),
       ]);
-      const replacedParentIds = replacedInvoiceIds(outRows);
-      const activeOut = outRows.filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')));
-      const periodOut = activeOut.filter((r) => {
-        const d = String(r.issued_date || r.created_at || '').slice(0, 10);
-        return (!effFrom || d >= effFrom) && (!effTo || d <= effTo);
-      });
-      const periodIn = inRows.filter((r) => {
-        const d = String(r.invoice_date || r.created_at || '').slice(0, 10);
-        return (!effFrom || d >= effFrom) && (!effTo || d <= effTo);
-      });
-      const summaryTotals = {
-        taxableRevenue: periodOut.reduce((s, r) => s + Number(r.subtotal_amount || 0), 0),
-        outputVat: periodOut.reduce((s, r) => s + Number(r.vat_amount || 0), 0),
-        totalPurchaseBase: periodIn.reduce((s, r) => s + Number(r.subtotal_amount || 0), 0),
-        eligibleDeductibleInputVat: periodIn.filter((r) => r.deductible_vat).reduce((s, r) => s + Number(r.vat_amount || 0), 0),
-      };
+      const declaration = declarationRows.map(r => parseJsonObject(r.payload_json))
+        .find(d => d.from === effFrom && d.to === effTo && d.status !== 'Đã hủy');
       const rec = computeThreeWayVatReconciliation({
-        from: effFrom,
-        to: effTo,
-        outputInvoices: activeOut,
-        inputInvoices: inRows,
-        summaryTotals,
-        glEntries: glRows.map((r) => parseJsonObject(r.payload_json)),
+        from: effFrom, to: effTo, outputInvoices: outRows, inputInvoices: inRows,
+        summaryTotals: declaration || {}, glEntries: glRows.map(r => parseJsonObject(r.payload_json)),
       });
       rows = [
-        ['Cổng HĐĐT / XML', Number(rec.output?.portal?.vatAmount || 0), Number(rec.input?.portal?.vatAmount || 0), `${rec.output?.portal?.count || 0} HĐ ra - ${rec.input?.portal?.count || 0} HĐ vào`],
-        ['Bảng kê Tờ khai 01/GTGT', Number(rec.output?.register?.vatAmount || 0), Number(rec.input?.register?.vatAmount || 0), 'Tổng hợp tờ khai kỳ'],
-        ['Sổ Cái TK 33311 và TK 1331', Number(rec.output?.ledger?.vatAmount || 0), Number(rec.input?.ledger?.vatAmount || 0), `${rec.output?.ledger?.count || 0} bút toán Có 33311 - Lệch đầu ra ${Number(rec.output?.diffs?.portalVsLedger || 0).toLocaleString('vi-VN')} đ`],
+        ['Hóa đơn hiệu lực và XML', rec.output?.portal?.vatAmount ?? null, rec.input?.portal?.eligibleVatAmount ?? null,
+          `${rec.output.portal.count} HĐ ra, ${rec.input.portal.count} HĐ vào. Thuế đầu vào chỉ tính phần đủ điều kiện.`],
+        ['Tờ khai 01/GTGT đã lưu', declaration ? rec.output.register.vatAmount : null, declaration ? rec.input.register.vatAmount : null,
+          declaration ? `${declaration.code} - ${declaration.status}. Cần xác minh biên nhận.` : 'Chưa có tờ khai lưu đúng khoảng ngày đã chọn.'],
+        ['Sổ Cái TK 33311 và TK 1331', rec.output.ledger.vatAmount, rec.input.ledger.vatAmount,
+          `Chênh hóa đơn với Sổ Cái đầu ra ${rec.output.diffs.portalVsLedger.toLocaleString('vi-VN')} đ, đầu vào ${rec.input.diffs.portalVsLedger.toLocaleString('vi-VN')} đ.`],
       ];
     } else if (reportId === 'fixed_assets') {
       title = 'Sổ Tài sản cố định và Hao mòn lũy kế (S09-DN)';

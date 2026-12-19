@@ -111,3 +111,17 @@ test('validateTaxReturnBeforeExport flags invalid MST and structural errors with
   assert.equal(res.errorCount, 3);
   assert.ok(res.problems.some((p) => p.code === 'COMPANY_MST_INVALID' && p.route === '/admin/finance/tax/policy'));
 });
+
+test('VAT input uses stored deduction, non-cash evidence and posting keys', () => {
+  const result = computeThreeWayVatReconciliation({
+    inputInvoices: [
+      { id: 'a', deductible_vat: 0, vat_amount: 110 },
+      { id: 'b', deductible_vat: 1, vat_amount: 220, non_cash_required: 1, non_cash_compliant: 0 },
+      { id: 'c', deductible_vat: 1, vat_amount: 330, gl_entry_key: 'gl-3' },
+    ],
+  });
+  assert.equal(result.input.portal.totalVatAmount, 660);
+  assert.equal(result.input.portal.eligibleVatAmount, 330);
+  assert.equal(result.input.ineligibleCount, 2);
+  assert.equal(result.input.unpostedCount, 2);
+});

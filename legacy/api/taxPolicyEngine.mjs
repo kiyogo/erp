@@ -2176,6 +2176,8 @@ function normalizeHtkkPeriod(rawPeriod, fromDate = '') {
   if (/^(0[1-9]|1[0-2])\/\d{4}$/.test(clean) || /^Q[1-4]\/\d{4}$/.test(clean) || /^\d{4}$/.test(clean)) {
     return clean;
   }
+  const isoQuarter = /^(\d{4})-Q([1-4])$/.exec(clean);
+  if (isoQuarter) return `Q${isoQuarter[2]}/${isoQuarter[1]}`;
   const isoYm = /^(\d{4})-(\d{2})$/.exec(clean);
   if (isoYm) return `${isoYm[2]}/${isoYm[1]}`;
   if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) {

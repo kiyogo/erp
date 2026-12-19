@@ -174,3 +174,42 @@ test('Phân bổ 242 đúng kỳ, đối chiếu riêng từng thẻ và xử l�
   assert.equal(last.body.item.remainingAmount, 0);
   assert.equal((await post('2026-06')).status, 409);
 });
+
+test('01/GTGT dùng đúng hồ sơ, kỳ, chỉ tiêu XML và không ghi trùng với kết chuyển của Thuế', async () => {
+  const declaration = '/finance/tax/vat-declarations';
+  const closing = '/tax-hub/vat-closing-post';
+  const period = { period: '2026-Q2', from: '2026-04-01', to: '2026-06-30' };
+  const body = { ...period, outputVat: 120000, deductibleInputVat: 30000, priorCarriedVat: 5000 };
+  const report = () => call('/finance/reports/center-data?reportId=vat_three_way&from=2026-04-01&to=2026-06-30');
+  assert.deepEqual((await report()).body.rows[1].slice(1, 3), [null, null]);
+  for (const extra of [{ to: '2026-06-29' }, { entryDate: '2026-07-01' }, { taxCode: '9999999999' }, { outputVat: -5 }, { priorCarriedVat: 'sai' }]) {
+    assert.equal((await call(declaration, 'POST', { ...body, ...extra })).status, 422);
+  }
+  const results = await Promise.all([call(declaration, 'POST', body), call(declaration, 'POST', body)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [201, 409], JSON.stringify(results.map(r => r.body.message)));
+  const { item, glRecord } = results.find(r => r.status === 201).body;
+  assert.equal(item.companyName, 'Công ty thử nghiệm');
+  assert.equal(glRecord.amount, 35000);
+  assert.match(item.xml, /<kyKKhai>Q2\/2026<\/kyKKhai>/);
+  assert.match(item.xml, /<kyKKhaiTuNgay>2026-04-01</);
+  assert.match(item.xml, /<ct35>120000</);
+  assert.match(item.xml, /<ct40>85000</);
+  assert.deepEqual((await report()).body.rows[1].slice(1, 3), [120000, 30000]);
+  const preview = await call('/tax-hub/vat-closing-preview?from=2026-04-01&to=2026-06-30');
+  assert.equal(preview.body.period, '2026-Q2');
+  assert.equal(preview.body.alreadyPosted, true);
+  assert.equal((await call(closing, 'POST', { ...period, forceRecreate: true })).status, 409);
+  assert.equal((await call(closing, 'POST', { from: '2026-04-01', to: '2026-04-30' })).status, 409);
+  assert.equal((await call(closing, 'POST', { ...period, entryDate: '2026-05-32' })).status, 422);
+  assert.equal((await call(closing, 'POST', { ...period, appCode: 'single' })).status, 422);
+  const db = new DatabaseSync(env.KIYOVN_DB_PATH);
+  try {
+    db.prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES ('finance_period_locks_v1', ?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value")
+      .run(JSON.stringify({ '2026-08': { level: 'hard', month: '2026-08' } }), '2026-08-31');
+  } finally {
+    db.close();
+  }
+  const blocked = await call(closing, 'POST', { from: '2026-08-01', to: '2026-08-31' });
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.body.message, /khóa cứng/);
+});

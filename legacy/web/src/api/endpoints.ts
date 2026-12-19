@@ -2944,7 +2944,7 @@ export const taxHubApi = {
     api.get<any>('/tax-hub/vat-three-way-reconcile', { params }),
   getVatClosingPreview: (params?: { from?: string; to?: string; period?: string; appCode?: string }) =>
     api.get<any>('/tax-hub/vat-closing-preview', { params }),
-  postVatClosingEntry: (payload: { from?: string; to?: string; period?: string; entryDate?: string; description?: string; appCode?: string; forceRecreate?: boolean }) =>
+  postVatClosingEntry: (payload: { from?: string; to?: string; period?: string; entryDate?: string; description?: string; appCode?: string }) =>
     api.post<any>('/tax-hub/vat-closing-post', payload),
   listTaxReturnLocks: () => api.get<{ locks: any[] }>('/tax-hub/return-locks'),
   lockTaxReturn: (payload: { formCode: string; period: string; from?: string; to?: string; note?: string; snapshot?: unknown }) =>

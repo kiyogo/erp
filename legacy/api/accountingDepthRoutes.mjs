@@ -35,6 +35,7 @@ import {
 import {
   computeThreeWayVatReconciliation,
   computeVatClosingNetting,
+  vatPeriodRange,
 } from './vatClosingAndReconcile.mjs';
 import { allocateBigInt } from './tradeAndLoanDepthEngine.mjs';
 
@@ -1711,21 +1712,34 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     const actor = await requireAdmin(request);
     const body = await readJson(request, 128 * 1024);
     const period = String(body.period || todayInVietnam().slice(0, 7)).trim();
-    const from = String(body.from || `${period.slice(0, 4)}-01-01`).slice(0, 10);
-    const to = String(body.to || `${period.slice(0, 4)}-12-31`).slice(0, 10);
-    const outputVat = Math.max(0, Math.round(Number(body.outputVat || 0)));
-    const deductibleInputVat = Math.max(0, Math.round(Number(body.deductibleInputVat || 0)));
-    const priorCarriedVat = Math.max(0, Math.round(Number(body.priorCarriedVat || 0)));
-    const taxCode = String(body.taxCode || '0012345672').trim();
-    const companyName = String(body.companyName || 'KIYOVN').trim();
-    const policy = defaultTaxPolicy();
+    const range = vatPeriodRange(period);
+    if (!range || (body.from && body.from !== range.from) || (body.to && body.to !== range.to)) {
+      throw new HttpError(422, 'Ngày bắt đầu và kết thúc phải đúng tháng hoặc quý kê khai GTGT.');
+    }
+    const { from, to } = range;
+    const entryDate = String(body.entryDate || to);
+    if (!validDate(entryDate) || entryDate < from || entryDate > to) throw new HttpError(422, 'Ngày hạch toán phải thuộc kỳ kê khai.');
+    const profile = await requireAccountingProfile();
+    const taxCode = String(profile.taxCode || '').trim();
+    const companyName = String(profile.companyName || profile.fullName || '').trim();
+    if (!taxCode || !companyName || (body.taxCode && String(body.taxCode).trim() !== taxCode)) {
+      throw new HttpError(422, 'Kiểm tra tên và mã số thuế trong hồ sơ doanh nghiệp.');
+    }
+    const outputVat = Number(body.outputVat);
+    const deductibleInputVat = Number(body.deductibleInputVat);
+    const priorCarriedVat = Number(body.priorCarriedVat ?? 0);
+    if ([body.outputVat, body.deductibleInputVat, body.priorCarriedVat ?? 0].some(v => !['string', 'number'].includes(typeof v) || !/^\d+$/.test(String(v).trim()))
+      || ![outputVat, deductibleInputVat, priorCarriedVat, deductibleInputVat + priorCarriedVat].every(n => Number.isSafeInteger(n) && n >= 0)) {
+      throw new HttpError(422, 'Thuế GTGT phải là số nguyên không âm theo đồng Việt Nam.');
+    }
+    const policy = getActiveTaxPolicy();
     const netting = computeVatClosingNetting({ period, from, to, outputVat, deductibleInputVat, priorCarriedVat });
     const reconciliation = computeThreeWayVatReconciliation({
-      from,
-      to,
-      outputInvoices: Array.isArray(body.outputInvoices) ? body.outputInvoices : [],
-      inputInvoices: Array.isArray(body.inputInvoices) ? body.inputInvoices : [],
-      summaryTotals: body.summaryTotals || {},
+      from, to,
+      outputInvoices: await db.prepare('SELECT * FROM tax_hub_einvoices').all(),
+      inputInvoices: await db.prepare('SELECT * FROM finance_input_einvoices').all(),
+      glEntries: await listScope('finance_general_ledger', null),
+      summaryTotals: { outputVat, deductibleInputVat },
     });
     const xml = buildHtkkXml(
       '01_GTGT',
@@ -1733,9 +1747,10 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
         period,
         taxCode,
         companyName,
-        ct22: priorCarriedVat,
-        ct25: deductibleInputVat,
-        ct35: outputVat,
+        from, to, priorPeriodCarriedVat: priorCarriedVat, deductibleInputVat,
+        totalOutputVat: outputVat, totalSalesBase: reconciliation.output.portal.baseAmount,
+        totalPurchaseBase: reconciliation.input.portal.baseAmount,
+        totalInputVat: reconciliation.input.portal.totalVatAmount,
       },
       policy,
     );
@@ -1743,43 +1758,51 @@ export async function handleAccountingDepthRoutes(request, response, resource, u
     if (!xmlValidation.valid) {
       throw new HttpError(422, `XML HTKK 01/GTGT không hợp lệ: ${(xmlValidation.errors || []).join('; ')}`);
     }
-    const offsetVat = Math.min(outputVat, deductibleInputVat + priorCarriedVat);
-    let glRecord = null;
-    if (body.postToLedger !== false && offsetVat > 0) {
-      glRecord = await postGlEntry({
-        actor,
-        entryDate: String(body.entryDate || to).slice(0, 10),
-        voucherCode: `KTGTGT-${period.replace(/[^A-Za-z0-9]/g, '')}-${randomUUID().slice(0, 4).toUpperCase()}`,
-        description: `Khấu trừ thuế GTGT đầu vào kỳ ${period} (01/GTGT)`,
-        glLines: [
-          { account: '33311', debit: offsetVat, credit: 0, note: `Khấu trừ thuế GTGT đầu ra kỳ ${period}` },
-          { account: '1331', debit: 0, credit: offsetVat, note: `Kết chuyển thuế GTGT đầu vào được khấu trừ kỳ ${period}` },
-        ],
-        sourceModule: 'vat_declaration_01_gtgt',
-        sourceReference: period,
-      });
-    }
-    const key = randomUUID();
-    const record = {
-      key,
-      code: `01GTGT-${period}`,
-      period,
-      from,
-      to,
-      taxCode,
-      companyName,
-      outputVat,
-      deductibleInputVat,
-      priorCarriedVat,
-      indicators: netting.indicators,
-      reconciliation,
-      xmlValidation,
-      xml,
-      glVoucherCode: glRecord?.voucherCode || '',
-      status: 'Đã lập tờ khai',
-    };
-    await insertScope('finance_vat_declarations', key, actor.id, record, now());
-    await writeAudit(actor, 'finance.vat_declaration.create', record.code, `CT40=${netting.indicators.ct40_vatPayable}`);
+    const { record, glRecord } = await db.transaction(async () => {
+      const offsetVat = netting.indicators.nettingAmount;
+      let glRecord = null;
+      if (body.postToLedger !== false && offsetVat > 0) {
+        if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+        const posted = await listScope('finance_general_ledger', null);
+        if (computeVatClosingNetting({ period, from, to, glEntries: posted }).alreadyPosted) {
+          throw new HttpError(409, 'Kỳ kê khai đã có bút toán kết chuyển GTGT. Kiểm tra chứng từ đã ghi sổ.');
+        }
+        glRecord = await postGlEntry({
+          actor,
+          entryDate,
+          voucherCode: `KTGTGT-${period.replace(/[^A-Za-z0-9]/g, '')}-${randomUUID().slice(0, 4).toUpperCase()}`,
+          description: `Khấu trừ thuế GTGT đầu vào kỳ ${period} (01/GTGT)`,
+          glLines: [
+            { account: '33311', debit: offsetVat, credit: 0, note: `Khấu trừ thuế GTGT đầu ra kỳ ${period}` },
+            { account: '1331', debit: 0, credit: offsetVat, note: `Kết chuyển thuế GTGT đầu vào được khấu trừ kỳ ${period}` },
+          ],
+          sourceModule: 'vat_declaration_01_gtgt',
+          sourceReference: period,
+        });
+      }
+      const key = randomUUID();
+      const record = {
+        key,
+        code: `01GTGT-${period}`,
+        period,
+        from,
+        to,
+        taxCode,
+        companyName,
+        outputVat,
+        deductibleInputVat,
+        priorCarriedVat,
+        indicators: netting.indicators,
+        reconciliation,
+        xmlValidation,
+        xml,
+        glVoucherCode: glRecord?.voucherCode || '',
+        status: reconciliation.overallStatus === 'matched' ? 'Đã lập tờ khai' : 'Cần đối chiếu',
+      };
+      await insertScope('finance_vat_declarations', key, actor.id, record, now());
+      await writeAudit(actor, 'finance.vat_declaration.create', record.code, `CT40=${netting.indicators.ct40_vatPayable}`);
+      return { record, glRecord };
+    });
     sendJson(response, 201, { item: record, glRecord });
     return true;
   }

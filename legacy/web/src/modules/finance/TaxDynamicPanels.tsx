@@ -748,11 +748,12 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   };
 
   const openVatClosingModal = async () => {
+    setVatClosingData(null);
     setVatClosingOpen(true);
     setVatClosingLoading(true);
     setVatClosingDate(toDate || todayIso());
     try {
-      const { data } = await taxHubApi.getVatClosingPreview({ from: fromDate, to: toDate, period: fromDate.slice(0, 7), appCode: activeAppParam });
+      const { data } = await taxHubApi.getVatClosingPreview({ from: fromDate, to: toDate, appCode: activeAppParam });
       setVatClosingData(data);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không tính được bút toán kết chuyển GTGT.');
@@ -761,16 +762,15 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
     }
   };
 
-  const postVatClosing = async (forceRecreate = false) => {
+  const postVatClosing = async () => {
     setVatClosingPosting(true);
     try {
       const { data } = await taxHubApi.postVatClosingEntry({
         from: fromDate,
         to: toDate,
-        period: fromDate.slice(0, 7),
+        period: vatClosingData.period,
         entryDate: vatClosingDate,
         appCode: activeAppParam,
-        forceRecreate,
       });
       message.success(`Đã ghi bút toán kết chuyển GTGT ${data?.entry?.voucherCode || ''} vào Sổ Cái.`);
       setVatClosingOpen(false);
@@ -1355,7 +1355,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                     register: vatReconcileData.input?.register?.vatAmount || 0,
                     ledger: vatReconcileData.input?.ledger?.vatAmount || 0,
                     diffRegGl: vatReconcileData.input?.diffs?.registerVsLedger || 0,
-                    note: `HĐ chưa đủ ĐK 5 triệu: ${vatReconcileData.input?.ineligibleCount || 0} - HĐ XML chưa ghi sổ: ${vatReconcileData.input?.unpostedCount || 0}`,
+                    note: `HĐ cần kiểm tra khấu trừ: ${vatReconcileData.input?.ineligibleCount || 0} - HĐ XML chưa ghi sổ: ${vatReconcileData.input?.unpostedCount || 0}`,
                   },
                 ]}
                 columns={[
@@ -1395,7 +1395,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
 
               {(vatReconcileData.input?.ineligibleSample?.length || 0) > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ fontSize: 13.5, color: '#DC2626' }}>Hóa đơn mua vào chưa đủ điều kiện khấu trừ (thiếu thanh toán không dùng tiền mặt)</div>
+                  <div style={{ fontSize: 13.5, color: '#DC2626' }}>Hóa đơn mua vào cần kiểm tra điều kiện khấu trừ</div>
                   <KTable
                     rowKey="id"
                     pagination={{ pageSize: 5 }}
@@ -1423,14 +1423,14 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setVatClosingOpen(false)}>Đóng</Button>
-            {vatClosingData?.proposedEntry && (
+            {vatClosingData?.proposedEntry && !vatClosingData.alreadyPosted && !vatClosingData.postingProblem && !vatClosingLoading && (
               <Button
                 type="primary"
                 style={PRIMARY_BTN}
                 loading={vatClosingPosting}
-                onClick={() => void postVatClosing(Boolean(vatClosingData?.alreadyPosted))}
+                onClick={() => void postVatClosing()}
               >
-                {vatClosingData?.alreadyPosted ? 'Cập nhật lại bút toán kết chuyển' : 'Ghi bút toán vào Sổ Cái'}
+                Ghi bút toán vào Sổ Cái
               </Button>
             )}
           </div>
@@ -1468,6 +1468,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                 </div>
               </div>
 
+              {vatClosingData.postingProblem && <span>{vatClosingData.postingProblem}</span>}
               {vatClosingData.alreadyPosted && (
                 <Tag color="success">
                   Kỳ này đã ghi bút toán {vatClosingData.existingVoucher?.voucherCode} ngày {vatClosingData.existingVoucher?.entryDate} ({money(vatClosingData.existingVoucher?.amount || 0)}).

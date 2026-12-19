@@ -1,3 +1,5 @@
+import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
+import { monthDateRange } from './accountingPeriodLockAndAudit.mjs';
 import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 // VAT period-end netting (No 33311 / Co 1331), 3-way VAT reconciliation (Portal <-> Register <-> GL)
@@ -16,6 +18,20 @@ function toNum(big) {
 function cleanDate(raw) {
   const s = String(raw || '').trim().slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+}
+
+export function vatPeriodRange(period) {
+  const quarter = getFiscalQuarterDates(period);
+  return quarter ? { from: quarter.startDate, to: quarter.endDate } : monthDateRange(period);
+}
+
+export function vatPeriodForDates(from, to) {
+  const month = from.slice(0, 7);
+  const quarter = `${from.slice(0, 4)}-Q${Math.ceil(Number(from.slice(5, 7)) / 3)}`;
+  return [month, quarter].find(key => {
+    const range = vatPeriodRange(key);
+    return range && range.from === from && range.to === to;
+  }) || '';
 }
 
 export function computeVatClosingNetting({
@@ -37,13 +53,13 @@ export function computeVatClosingNetting({
 
   const periodKey = String(period || (from ? from.slice(0, 7) : '')).trim();
   const existingClosing = (Array.isArray(glEntries) ? glEntries : []).find((e) => {
-    if (!e || e.status === 'Đã hủy') return false;
-    if (e.sourceModule === 'vat_netting_close') {
-      if (e.sourceReference === `vat_netting:${periodKey}`) return true;
-      const d = cleanDate(e.entryDate);
-      if (from && to && d >= from && d <= to) return true;
-    }
-    return false;
+    if (!e || (e.status && e.status !== 'Đã ghi sổ cái')) return false;
+    if (!['vat_netting_close', 'vat_declaration_01_gtgt'].includes(e.sourceModule)) return false;
+    const reference = String(e.sourceReference || '').replace(/^vat_netting:/, '');
+    if (reference && reference === periodKey) return true;
+    const prior = vatPeriodRange(reference);
+    const d = cleanDate(e.entryDate);
+    return Boolean(from && to && ((prior && prior.from <= to && prior.to >= from) || (d >= from && d <= to)));
   }) || null;
 
   const entryDate = cleanDate(to) || cleanDate(from) || '';
@@ -152,7 +168,9 @@ export function computeThreeWayVatReconciliation({
     const vat = toBigIntVnd(inv.vat_amount ?? inv.vatAmount ?? 0);
     portalInBase += sub;
     portalInVat += vat;
-    const nonCashOk = inv.non_cash_eligible !== undefined ? Boolean(inv.non_cash_eligible) : (inv.nonCashEligible !== false);
+    const nonCashOk = Boolean(inv.non_cash_eligible ?? inv.nonCashEligible ?? true)
+      && (!Number(inv.non_cash_required) || Boolean(Number(inv.non_cash_compliant)))
+      && Boolean(Number(inv.deductible_vat ?? inv.deductibleVat ?? 1));
     if (nonCashOk) {
       portalInEligibleVat += vat;
     } else {
@@ -163,10 +181,10 @@ export function computeThreeWayVatReconciliation({
         sellerName: String(inv.seller_name || inv.sellerName || ''),
         sellerTaxCode: String(inv.seller_tax_code || inv.sellerTaxCode || ''),
         vatAmount: toNum(vat),
-        reason: 'Hóa đơn từ 5 triệu đồng chưa có chứng từ thanh toán không dùng tiền mặt',
+        reason: inv.compliance_note || 'Kiểm tra điều kiện khấu trừ và chứng từ thanh toán.',
       });
     }
-    if (!inv.gl_posted && !inv.glPosted && !inv.gl_voucher_code && !inv.glVoucherCode) {
+    if (!inv.gl_entry_key && !inv.gl_posted && !inv.glPosted && !inv.gl_voucher_code && !inv.glVoucherCode) {
       inputUnpostedItems.push({
         id: String(inv.id || ''),
         invoiceNumber: String(inv.invoice_number || inv.invoiceNumber || ''),

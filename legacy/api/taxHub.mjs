@@ -68,12 +68,9 @@ import { normalizeSePayImportPayload } from './taxHubSePayImport.mjs';
 import {
   computeThreeWayVatReconciliation,
   computeVatClosingNetting,
+  vatPeriodForDates,
   validateTaxReturnBeforeExport,
 } from './vatClosingAndReconcile.mjs';
-import {
-  evaluatePeriodLockStatus,
-  getPeriodLocksMap,
-} from './accountingPeriodLockAndAudit.mjs';
 import {
   loadCashAutomationContext,
   applyCashAutomationToDraft,
@@ -5768,6 +5765,9 @@ export async function handleTaxHubRequest({
   url,
   sendJson,
   requireAdmin,
+  requireAccountingProfile,
+  requireOpenLedgerPeriod,
+  HttpError,
   recordAuditEvent,
 }) {
   if (
@@ -12084,12 +12084,7 @@ export async function handleTaxHubRequest({
     const appCode = String(url.searchParams.get('appCode') || '').trim();
     const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
     const outputInvoices = await db.prepare('SELECT * FROM tax_hub_einvoices').all();
-    let inputInvoices = [];
-    try {
-      inputInvoices = await db.prepare('SELECT * FROM finance_input_einvoices').all();
-    } catch {
-      inputInvoices = [];
-    }
+    const inputInvoices = await db.prepare('SELECT * FROM finance_input_einvoices').all();
     const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
     const glEntries = glRows.map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
     const result = computeThreeWayVatReconciliation({
@@ -12108,7 +12103,7 @@ export async function handleTaxHubRequest({
   if (method === 'GET' && resource === '/tax-hub/vat-closing-preview') {
     const from = String(url.searchParams.get('from') || '').trim();
     const to = String(url.searchParams.get('to') || '').trim();
-    const period = String(url.searchParams.get('period') || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
+    const period = vatPeriodForDates(from, to);
     const appCode = String(url.searchParams.get('appCode') || '').trim();
     const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
     const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
@@ -12122,7 +12117,9 @@ export async function handleTaxHubRequest({
       outputVat: summary.totals?.outputVat || 0,
       glEntries,
     });
-    sendJson(response, 200, preview);
+    const postingProblem = !period ? 'Chọn đủ một tháng hoặc một quý để ghi sổ kết chuyển GTGT.'
+      : appCode && appCode !== 'all' ? 'Chọn tất cả ứng dụng để kết chuyển GTGT toàn doanh nghiệp.' : '';
+    sendJson(response, 200, { ...preview, postingProblem });
     return true;
   }
 
@@ -12131,77 +12128,59 @@ export async function handleTaxHubRequest({
     const body = parseJsonOrThrow(await readRawBody(request));
     const from = String(body.from || '').trim();
     const to = String(body.to || '').trim();
-    const period = String(body.period || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
-    const entryDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.entryDate || ''))
-      ? String(body.entryDate)
-      : (/^\d{4}-\d{2}-\d{2}$/.test(to) ? to : todayVietnamIso());
-
-    const locksMap = await getPeriodLocksMap(db);
-    const lockEval = evaluatePeriodLockStatus(entryDate, locksMap, actor);
-    if (lockEval.blocked) {
-      sendJson(response, 423, { message: lockEval.message || `Kỳ ${entryDate.slice(0, 7)} đang khóa sổ, không thể ghi bút toán kết chuyển GTGT.` });
-      return true;
-    }
-
-    const summary = await computeSummaryReport({ from, to, appCode: body.appCode && body.appCode !== 'all' ? String(body.appCode) : '' }, policy);
-    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
-    const glEntries = glRows.map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
-    const preview = computeVatClosingNetting({
-      period,
-      from,
-      to,
-      priorCarriedVat: summary.totals?.priorPeriodCarriedVat || 0,
-      deductibleInputVat: summary.totals?.eligibleDeductibleInputVat ?? summary.totals?.deductibleInputVat ?? 0,
-      outputVat: summary.totals?.outputVat || 0,
-      glEntries,
-    });
-
-    if (preview.alreadyPosted && !body.forceRecreate) {
-      sendJson(response, 409, {
-        message: `Kỳ ${period} đã ghi bút toán kết chuyển khấu trừ GTGT (${preview.existingVoucher?.voucherCode || ''}).`,
-        existingVoucher: preview.existingVoucher,
+    const period = vatPeriodForDates(from, to);
+    if (!period || (body.period && body.period !== period)) throw new HttpError(422, 'Chọn đủ một tháng hoặc một quý và đúng kỳ kết chuyển GTGT.');
+    if (body.appCode && body.appCode !== 'all') throw new HttpError(422, 'Cần kết chuyển GTGT toàn doanh nghiệp.');
+    const entryDate = String(body.entryDate || to);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate) || entryDate < from || entryDate > to || !Number.isFinite(Date.parse(entryDate))
+      || new Date(entryDate).toISOString().slice(0, 10) !== entryDate) throw new HttpError(422, 'Ngày hạch toán không thuộc kỳ kết chuyển.');
+    const profile = await requireAccountingProfile();
+    const result = await db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+      await requireOpenLedgerPeriod(entryDate, profile, actor);
+      const summary = await computeSummaryReport({ from, to }, policy);
+      const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+      const preview = computeVatClosingNetting({
+        period, from, to,
+        priorCarriedVat: summary.totals.priorPeriodCarriedVat,
+        deductibleInputVat: summary.totals.eligibleDeductibleInputVat ?? summary.totals.deductibleInputVat,
+        outputVat: summary.totals.outputVat,
+        glEntries: glRows.map(r => safeJsonParse(r.payload_json, {})),
       });
-      return true;
-    }
-    if (!preview.proposedEntry || preview.proposedEntry.amount <= 0) {
-      sendJson(response, 422, { message: 'Số thuế GTGT cần kết chuyển khấu trừ bằng 0, không phát sinh bút toán Nợ 33311 / Có 1331.' });
-      return true;
-    }
+      if (preview.alreadyPosted) throw new HttpError(409, `Kỳ này đã kết chuyển GTGT bằng chứng từ ${preview.existingVoucher.voucherCode}. Không ghi đè bút toán đã ghi sổ.`);
+      if (!preview.proposedEntry) throw new HttpError(422, 'Không phát sinh số thuế GTGT cần kết chuyển.');
+      const ts = nowIso();
+      const recordKey = `vat_netting:${period}`;
+      const entry = {
+        key: recordKey,
+        voucherCode: preview.proposedEntry.voucherCode,
+        entryDate,
+        description: String(body.description || preview.proposedEntry.description).trim(),
+        business: 'Kết chuyển khấu trừ thuế GTGT cuối kỳ',
+        debitAccount: '33311',
+        creditAccount: '1331',
+        amount: preview.proposedEntry.amount,
+        author: actor.name,
+        authorId: actor.id,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'vat_netting_close',
+        sourceReference: recordKey,
+        createdAt: ts,
+      };
 
-    const ts = nowIso();
-    const recordKey = `vat_netting:${period}`;
-    const entry = {
-      key: recordKey,
-      voucherCode: preview.proposedEntry.voucherCode,
-      entryDate,
-      description: String(body.description || preview.proposedEntry.description).trim(),
-      business: 'Kết chuyển khấu trừ thuế GTGT cuối kỳ',
-      debitAccount: '33311',
-      creditAccount: '1331',
-      amount: preview.proposedEntry.amount,
-      author: actor.name,
-      authorId: actor.id,
-      status: 'Đã ghi sổ cái',
-      sourceModule: 'vat_netting_close',
-      sourceReference: recordKey,
-      createdAt: ts,
-    };
-
-    const existingRow = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ?").get(recordKey);
-    if (existingRow) {
-      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
-        .run(JSON.stringify(entry), ts, existingRow.id);
-    } else {
+      const existingRow = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ?").get(recordKey);
+      if (existingRow) throw new HttpError(409, 'Mã kết chuyển đã tồn tại. Kiểm tra lịch sử chứng từ trước khi xử lý.');
       await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)")
         .run(randomUUID(), recordKey, actor.id, JSON.stringify(entry), ts, ts);
-    }
-    await recordAuditEvent(actor.id, 'tax_hub.vat_closing.post', 'finance_general_ledger', recordKey, {
-      period,
-      entryDate,
-      amount: entry.amount,
-      voucherCode: entry.voucherCode,
+      await recordAuditEvent(actor.id, 'tax_hub.vat_closing.post', 'finance_general_ledger', recordKey, {
+        period,
+        entryDate,
+        amount: entry.amount,
+        voucherCode: entry.voucherCode,
+      });
+      return { ok: true, entry, indicators: preview.indicators };
     });
-    sendJson(response, 200, { ok: true, entry, indicators: preview.indicators });
+    sendJson(response, 200, result);
     return true;
   }
 
