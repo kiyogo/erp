@@ -538,6 +538,7 @@ export const PayrollModule: React.FC<{embeddedPage?: 'calculate'|'disburse'|'ins
           timesheetUpdatedAt: (row as any).timesheetUpdatedAt || undefined,
           timesheetSnapshotVersionId: (row as any).timesheetSnapshotVersionId || verifiedSnapshotVersionId || undefined,
           baseSalary: row.baseSalary, allowance: row.allowance, bonus: row.bonus, overtimePay: row.overtimePay || 0,
+          exemptIncome: row.exemptIncome,
           insuranceSalary: row.insuranceSalary,
           insuranceDeduction: row.insuranceDeduction, taxDeduction: row.taxDeduction, netSalary: row.netSalary,
           employeeSocial: row.employeeInsurance.social, employeeHealth: row.employeeInsurance.health, employeeUnemployment: row.employeeInsurance.unemployment,

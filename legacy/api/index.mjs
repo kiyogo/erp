@@ -6836,7 +6836,8 @@ async function closedPayslipsByCode(year) {
     if (!month.startsWith(`${year}-`)) continue;
     const code = String(record.employeeCode || '').toLocaleLowerCase('vi-VN');
     const gross = Number(record.gross) || (Number(record.baseSalary) || 0) + (Number(record.allowance) || 0) + (Number(record.bonus) || 0) + (Number(record.overtimePay) || 0);
-    payslipsByCode.set(code, [...(payslipsByCode.get(code) || []), { month, gross, exemptIncome: record.exemptIncome, insuranceDeduction: record.insuranceDeduction, taxDeduction: record.taxDeduction }]);
+    const exemptIncome = record.exemptIncome ?? (year >= 2026 ? Number(record.overtimePay) || 0 : 0);
+    payslipsByCode.set(code, [...(payslipsByCode.get(code) || []), { month, gross, exemptIncome, insuranceDeduction: record.insuranceDeduction, taxDeduction: record.taxDeduction }]);
   }
   return payslipsByCode;
 }
@@ -21987,6 +21988,7 @@ async function handleRequest(request, response) {
             continue;
           }
           attendance = workdayPay({
+            period, residency: residencyCheck.resident ? 'resident' : 'non_resident',
             baseSalary, standardDays: timesheet.standardDays, payDays: timesheet.totalPayDays ?? (Number(timesheet.actualDays) || 0) + (Number(timesheet.paidLeaveDays) || 0),
             ...Object.fromEntries(OVERTIME_HOUR_FIELDS.map((field) => [field, timesheet[field]])),
           });

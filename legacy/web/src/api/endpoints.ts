@@ -1554,6 +1554,7 @@ export type PayrollCalculationRow = {
   employerInsurance: { social: number; health: number; unemployment: number; total: number };
   warnings: string[];
   overtimePay: number;
+  exemptIncome: number;
   basis: 'fixed' | 'attendance';
   contractBaseSalary: number;
   timesheetRecordId?: string | null;

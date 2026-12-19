@@ -174,7 +174,7 @@ function readAmount(value, label) {
 // - Làm việc ban đêm (22 giờ đến 6 giờ sáng) trong giờ làm việc bình thường: trả thêm ít nhất 30% lương giờ.
 // - Làm thêm giờ ban đêm: mức làm thêm + 30% + 20% lương giờ của công việc làm ban ngày hôm đó. Ngày thường không làm thêm ban ngày thì
 //   20% tính trên 100% (tổng 200%), có làm thêm ban ngày thì tính trên 150% (tổng 210%); ngày nghỉ hằng tuần 270%; ngày lễ, tết 390%.
-// Phần trả cao hơn lương giờ bình thường được miễn thuế TNCN. Làm thêm không quá 40 giờ một tháng (Điều 107).
+// Làm thêm không quá 40 giờ một tháng (Điều 107).
 // Các tỷ lệ lấy từ các bài đăng trích dẫn văn bản; chưa đối chiếu được văn bản gốc, cần kiểm tra trước khi quyết toán thật.
 export const STANDARD_DAILY_HOURS = 8;
 export const OVERTIME_RATES = { weekday: 1.5, weekend: 2, holiday: 3 };
@@ -205,9 +205,9 @@ function readQuantity(value, label, { positive = false, max = Infinity } = {}) {
  *   làm tăng lương cơ bản (phần làm thêm phải ghi vào giờ làm thêm).
  * - Tiền làm thêm và làm đêm = lương giờ x số giờ x tỷ lệ của từng loại giờ (xem HOUR_KINDS); lương giờ = lương cơ bản của hợp đồng /
  *   ngày công chuẩn / 8 giờ. Các giờ này nhập theo từng trường của OVERTIME_HOUR_FIELDS, thiếu thì coi là 0.
- * - Miễn thuế TNCN phần trả cao hơn lương giờ bình thường: với giờ làm đêm trong giờ chuẩn là toàn bộ phần cộng thêm.
+ * - Điều 4 và Điều 29 Luật Thuế TNCN 109/2025/QH15 áp dụng theo kỳ và tình trạng cư trú.
  */
-export function workdayPay({ baseSalary, standardDays, payDays, ...hoursByField }) {
+export function workdayPay({ baseSalary, standardDays, payDays, period, residency, ...hoursByField }) {
   const base = readAmount(baseSalary, 'Lương cơ bản');
   const standard = readQuantity(standardDays, 'Ngày công chuẩn', { positive: true, max: 31 });
   const paid = readQuantity(payDays, 'Ngày công hưởng lương', { max: 31 });
@@ -225,6 +225,12 @@ export function workdayPay({ baseSalary, standardDays, payDays, ...hoursByField 
     pay += amount;
     exempt += amount - (kind.premiumOnly ? 0 : Math.round(hourly * hours));
     if (!kind.premiumOnly) overtimeHours += hours;
+  }
+  const fullExemptionFrom = residency === 'non_resident' ? '2026-07' : '2026-01';
+  if (period && normalizePeriod(period) >= fullExemptionFrom) {
+    // Giờ đêm trong ca đã có phần lương giờ chuẩn trong lương theo ngày công.
+    const nightBase = Math.min(proratedBase, Math.round(hourly * lines.nightHours.hours));
+    exempt = pay + nightBase;
   }
   if (overtimeHours > MONTHLY_OVERTIME_LIMIT_HOURS) warnings.push(`Giờ làm thêm trong tháng ${overtimeHours} vượt giới hạn ${MONTHLY_OVERTIME_LIMIT_HOURS} giờ (Bộ luật Lao động 2019 Điều 107).`);
   const sum = (fields, key) => fields.reduce((total, field) => total + lines[field][key], 0);

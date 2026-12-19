@@ -138,3 +138,15 @@ test('lương theo ngày công từ chối số liệu không hợp lệ', () =>
   assert.throws(() => workdayPay({ baseSalary: 1_000_000, standardDays: 26, payDays: 1, otHoursWeekday: -2 }), /Giờ làm thêm/);
   assert.throws(() => workdayPay({ baseSalary: -1, standardDays: 26, payDays: 1 }), /Lương cơ bản/);
 });
+
+test('Miễn thuế tiền làm thêm theo kỳ và tình trạng cư trú', () => {
+  const input = { baseSalary: 32_000_000, standardDays: 20, payDays: 20, otHoursWeekday: 10 };
+  assert.equal(workdayPay({ ...input, period: '2025-12' }).overtime.exempt, 1_000_000);
+  assert.equal(workdayPay({ ...input, period: '2026-06', residency: 'non_resident' }).overtime.exempt, 1_000_000);
+  assert.equal(workdayPay({ ...input, period: '2026-07', residency: 'non_resident' }).overtime.exempt, 3_000_000);
+  const { overtime } = workdayPay({ ...input, period: '2026-01' });
+  const slip = calculatePayslip({ period: '2026-01', region: 'I', baseSalary: input.baseSalary,
+    overtimePay: overtime.pay, exemptIncome: overtime.exempt });
+  assert.equal(slip.taxDeduction, 814_000);
+  assert.equal(slip.netSalary, 30_826_000);
+});

@@ -164,6 +164,7 @@ test('lương theo ngày công dùng bảng công đã khóa, tính làm thêm g
   assert.equal(first.overtime.nightOvertimePay, Math.round(hourly * 2 * 2.7), 'làm thêm ban đêm ngày nghỉ hằng tuần 270%');
   assert.equal(first.overtime.pay, first.overtime.weekdayPay + first.overtime.weekendPay + first.overtime.holidayPay + first.overtime.nightPay + first.overtime.nightOvertimePay);
   assert.equal(first.overtimePay, first.overtime.pay);
+  assert.equal(first.exemptIncome, first.overtime.pay + Math.round(hourly * 16));
   assert.equal(first.gross, 15_000_000 + first.overtime.pay);
   assert.equal(first.insuranceSalary, 30_000_000, 'bảo hiểm tính theo lương hợp đồng');
   assert.equal(first.insuranceDeduction, 3_150_000);
