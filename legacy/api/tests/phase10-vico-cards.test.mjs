@@ -306,6 +306,7 @@ test(`Wave 4 Vico Interactive Cards, Offline Fallback, Session Continuity & MCP 
   const msgShop = evsShop.find((e) => e.event === 'assistant_message')?.data;
   const shopCard = (msgShop.uiCards || []).find((c) => c.cardType === 'shop_comparison');
   assert.ok(shopCard, 'Expected shop_comparison card');
+  assert.deepEqual(shopCard.shops.map(s => s.code).sort(), ['KISHOP', 'KIYOMC']);
   assert.equal(shopCard.shops.find((s) => s.shopId === kishopId)?.cashInVnd, 900000);
 
   // 6. Test "Mua RAM rồi còn thiếu gì" (offline LLM fallback STILL returns cards!)

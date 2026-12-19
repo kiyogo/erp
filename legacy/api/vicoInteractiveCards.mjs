@@ -116,8 +116,19 @@ export async function buildVicoInteractiveTurn(dbConn = db, {
   }
 
   // 2. Shop Comparison / Per-shop P&L
-  if (/(so sanh nguon thu|so sanh shop|doanh thu.*nguon thu|doanh thu.*shop|nguon thu|bao cao shop)/.test(norm) && rights.finance) {
-    const shopRows = await computeShopReport(dbConn, { allowedShopIds });
+  const shopRequest = /(so sanh shop|doanh thu.*shop|nguon thu|bao cao shop)/.test(norm);
+  let shopRows = [];
+  if (rights.finance && (shopRequest || norm.includes('so sanh'))) {
+    const available = await computeShopReport(dbConn, { allowedShopIds });
+    const words = value => normalizeText(value).replace(/[^a-z0-9]+/g, ' ').trim();
+    const query = ' ' + words(norm) + ' ';
+    const named = available.filter(shop => [shop.code, shop.name].some(value => {
+      const term = words(value);
+      return term && query.includes(' ' + term + ' ');
+    }));
+    shopRows = named.length ? named : shopRequest ? available : [];
+  }
+  if (shopRows.length || (rights.finance && shopRequest)) {
     cards.push({
       id: 'card-shop-cmp',
       cardType: 'shop_comparison',

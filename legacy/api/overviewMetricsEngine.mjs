@@ -59,7 +59,7 @@ function buildMetric({
   const numPrior = priorValue === null || priorValue === undefined || Number.isNaN(Number(priorValue)) ? null : Number(priorValue);
   let delta = null;
   let deltaPercent = null;
-  let deltaLabel = '';
+  let deltaLabel = 'chưa tính được';
   let trend = 'unavailable';
 
   if (numVal !== null && numPrior !== null) {
@@ -69,10 +69,6 @@ function buildMetric({
       const sign = deltaPercent > 0 ? '+' : '';
       deltaLabel = `${sign}${deltaPercent}% so với kỳ trước`;
       trend = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
-    } else {
-      deltaPercent = null;
-      deltaLabel = '';
-      trend = 'unavailable';
     }
   }
 
