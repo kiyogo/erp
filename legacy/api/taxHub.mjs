@@ -4590,18 +4590,23 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   try {
     const inputEinvRows = await db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all();
     const existingInvKeys = new Set(
-      enrichedPurchaseDocs.map((d) => `${String(d.partnerTaxCode || '').trim()}|${String(d.invoiceNumber || d.documentNumber || '').trim()}`.toLowerCase()),
+      enrichedPurchaseDocs.map((d) => `${String(d.tax_code || '').trim()}|${String(d.code || '').trim()}`.toLowerCase()),
     );
     for (const inv of inputEinvRows) {
       const k = `${String(inv.seller_tax_code || '').trim()}|${String(inv.invoice_number || '').trim()}`.toLowerCase();
-      if (inv.invoice_number && existingInvKeys.has(k)) continue;
+      const seriesKey = `${inv.seller_tax_code || ''}|${inv.invoice_series}-${inv.invoice_number}`.toLowerCase();
+      if (inv.invoice_number && (existingInvKeys.has(k) || existingInvKeys.has(seriesKey))) continue;
+      if ((from && inv.invoice_date < from) || (to && inv.invoice_date > to)) continue;
       const pmLower = String(inv.payment_method || '').toLowerCase();
-      const hasBankProof = Boolean(inv.bank_tx_id || inv.cash_transaction_id || inv.non_cash_compliant);
+      const hasBankProof = Boolean(inv.bank_tx_id || inv.cash_transaction_id);
       const pm = inv.bank_tx_id || /ck|chuyển khoản|ngân hàng|unc/.test(pmLower)
         ? 'bank_transfer'
         : (/^tm$|^tiền mặt$/.test(pmLower.trim()) ? 'cash' : (hasBankProof ? 'bank_transfer' : 'unknown'));
       enrichedPurchaseDocs.push({
         id: `input_einv:${inv.id}`,
+        code: inv.invoice_number || '',
+        taxCode: inv.seller_tax_code || '',
+        amount: Math.round(Number(inv.total_amount || 0)),
         documentNumber: `${inv.invoice_series ? `${inv.invoice_series}-` : ''}${inv.invoice_number || inv.id.slice(0, 8)}`,
         invoiceNumber: inv.invoice_number || '',
         invoiceSeries: inv.invoice_series || '',

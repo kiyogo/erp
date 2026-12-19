@@ -499,3 +499,12 @@ test('Unified E-Invoice API paginates >200 rows without truncation, deduplicates
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Mixed payments use total supplier purchases but require proof per invoice', () => {
+  const cash = { code: 'A', taxCode: '0101234567', documentDate: '2026-11-08',
+    amount: 3_300_000, vatAmount: 300_000, paymentMethod: 'cash' };
+  const bank = { ...cash, code: 'B', paymentMethod: 'bank_transfer', bankProofVerified: true };
+  assert.equal(evaluateInputVatBatch([cash, bank]).eligibleDeductibleInputVat, 300_000);
+  assert.equal(evaluateInputVatBatch([cash, { ...bank, status: 'cancelled' }]).eligibleDeductibleInputVat, 300_000);
+  assert.equal(evaluateInputVatBatch([cash, { ...bank, bankProofVerified: false, paidAmount: bank.amount }]).eligibleDeductibleInputVat, 0);
+});

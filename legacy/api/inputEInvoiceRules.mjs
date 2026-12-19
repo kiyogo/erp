@@ -178,11 +178,10 @@ export function evaluateInputEInvoiceCompliance(inv, { hasBankPayment = false } 
   const total = Math.round(Number(inv.totalAmount ?? inv.total_amount ?? 0));
   const vat = Math.round(Number(inv.vatAmount ?? inv.vat_amount ?? 0));
   const pm = String(inv.paymentMethod ?? inv.payment_method ?? '').trim().toLowerCase();
-  const methodIsExplicitBank = /^(ck|chuyển khoản|ngân hàng|unc|ủy nhiệm chi|thẻ|bù trừ)$/.test(pm);
   const methodIsCashOnly = /^(tm|tiền mặt)$/.test(pm);
 
   const nonCashRequired = total >= threshold;
-  const nonCashCompliant = !nonCashRequired || Boolean(hasBankPayment) || (methodIsExplicitBank && !methodIsCashOnly);
+  const nonCashCompliant = !nonCashRequired || (Boolean(hasBankPayment) && !methodIsCashOnly);
   const warnings = [];
   if (nonCashRequired && !hasBankPayment) {
     if (methodIsCashOnly) {
@@ -194,7 +193,7 @@ export function evaluateInputEInvoiceCompliance(inv, { hasBankPayment = false } 
   if (!String(inv.sellerTaxCode ?? inv.seller_tax_code ?? '').trim()) {
     warnings.push('Thiếu mã số thuế người bán.');
   }
-  const deductibleVat = vat > 0 && (!nonCashRequired || (!methodIsCashOnly && (Boolean(hasBankPayment) || methodIsExplicitBank)));
+  const deductibleVat = vat > 0 && nonCashCompliant;
   return {
     threshold,
     basis: thresholdInfo.basis,

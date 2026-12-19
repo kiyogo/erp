@@ -938,7 +938,7 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
     || doc.hasNonCashEvidence
     || doc.nonCashProofRef
     || (isOffsetPayment && (doc.hasOffsetAgreement || doc.nonCashProofRef))
-    || (paymentMethod === 'bank_transfer' && (doc.bankProofVerified === true || paidAmount > 0))
+    || (paymentMethod === 'bank_transfer' && (doc.bankProofVerified === true))
   );
 
   const thresholdInfo = resolveNonCashThreshold(ISO_DATE_RE.test(docDate) ? docDate : asOfDate, effective);
@@ -1017,7 +1017,8 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
     });
   }
 
-  if (sameDaySameSupplierTotal >= threshold) {
+  const batchThresholdReached = amount < threshold && options.sameDayCashGroupTotal >= threshold;
+  if (sameDaySameSupplierTotal >= threshold || batchThresholdReached) {
     if (paymentMethod === 'cash_deposit_to_bank') {
       reasons.push({
         code: 'CASH_DEPOSIT_NOT_NON_CASH',
@@ -1050,12 +1051,14 @@ export function evaluateInputVatEligibility(doc = {}, options = {}, policy = act
         });
       }
     }
-  } else if (!hasNonCashProof && options.sameDayCashGroupTotal && options.sameDayCashGroupTotal >= threshold) {
-    reasons.push({
-      code: 'SAME_DAY_AGGREGATE_OVER_THRESHOLD',
-      message: `Tổng các hóa đơn mua cùng ngày ${docDate} của MST ${taxCode} đạt ${Number(options.sameDayCashGroupTotal).toLocaleString('vi-VN')} ₫ (>= ${threshold.toLocaleString('vi-VN')} ₫) nhưng thanh toán tiền mặt/chưa có chứng từ không dùng tiền mặt.`,
-      legalBasis: `${thresholdInfo.basis}; NĐ 181/2025/NĐ-CP Khoản 2 Điều 26`,
-    });
+  }
+  if (batchThresholdReached) {
+    for (const reason of reasons) {
+      if (!['CASH_PAYMENT_OVER_THRESHOLD', 'MISSING_NON_CASH_PROOF'].includes(reason.code)) continue;
+      reason.code = 'SAME_DAY_AGGREGATE_OVER_THRESHOLD';
+      reason.message = `Tổng mua trong ngày từ cùng nhà cung cấp đạt ${options.sameDayCashGroupTotal.toLocaleString('vi-VN')} đồng. Hóa đơn thiếu chứng từ thanh toán không dùng tiền mặt.`;
+      reason.legalBasis = `${thresholdInfo.basis}, khoản 3 Điều 26 NĐ 181/2025/NĐ-CP`;
+    }
   }
 
   const eligible = reasons.length === 0 && vatAmount > 0;
@@ -1112,25 +1115,22 @@ export function evaluateInputVatBatch(docs = [], options = {}, policy = activePo
   const pendingProofItems = [];
   const reasonMap = new Map();
 
-  const sameDayCashGroupTotals = new Map();
-  for (const doc of docs) {
-    const status = String(doc.status || '').trim();
-    if (status === 'Đã hủy' || status.toLowerCase() === 'cancelled' || status.toLowerCase() === 'void') continue;
+  const supplierTotals = new Map();
+  const groupKey = (doc) => {
     const taxCode = String(doc.taxCode ?? doc.tax_code ?? '').replace(/\s+/g, '');
-    const docDate = String(doc.documentDate || doc.document_date || '').slice(0, 10);
-    if (!taxCode || !ISO_DATE_RE.test(docDate)) continue;
-    const paymentMethod = normalizePaymentMethod(doc.paymentMethod || doc.payment_method);
-    const paidAmount = Math.max(0, Math.round(Number(doc.paidAmount ?? doc.paid_amount ?? 0)));
-    const hasProof = Boolean(doc.hasNonCashProof || doc.nonCashProofRef || (paymentMethod === 'bank_transfer' && (doc.bankProofVerified === true || paidAmount > 0)));
-    if (hasProof) continue;
-    const groupKey = `${taxCode}|${docDate}`;
-    sameDayCashGroupTotals.set(groupKey, (sameDayCashGroupTotals.get(groupKey) || 0) + Math.max(0, Math.round(Number(doc.amount || 0))));
+    const date = String(doc.documentDate || doc.document_date || '').slice(0, 10);
+    return taxCode && ISO_DATE_RE.test(date) ? `${taxCode}|${date}` : '';
+  };
+  // Khoản 3 Điều 26: xét toàn bộ lần mua, sau đó kiểm tra chứng từ từng lần.
+  for (const doc of docs) {
+    const key = groupKey(doc);
+    if (!key || ['đã hủy', 'cancelled', 'void'].includes(String(doc.status || '').trim().toLowerCase())) continue;
+    const amount = Math.max(0, Math.round(Number(doc.amount ?? doc.totalAmount ?? 0)));
+    supplierTotals.set(key, (supplierTotals.get(key) || 0) + amount);
   }
 
   for (const doc of docs) {
-    const taxCode = String(doc.taxCode ?? doc.tax_code ?? '').replace(/\s+/g, '');
-    const docDate = String(doc.documentDate || doc.document_date || '').slice(0, 10);
-    const sameDayCashGroupTotal = taxCode && ISO_DATE_RE.test(docDate) ? (sameDayCashGroupTotals.get(`${taxCode}|${docDate}`) || 0) : 0;
+    const sameDayCashGroupTotal = supplierTotals.get(groupKey(doc)) || 0;
     const res = evaluateInputVatEligibility(doc, { ...options, vatMethod, taxableAllocationRatio, sameDayCashGroupTotal }, effective);
     items.push(res);
 
