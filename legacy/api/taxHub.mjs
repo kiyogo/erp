@@ -1,3 +1,4 @@
+import { replacedInvoiceIds, hasIssuedInvoiceStatus, replacesOriginal } from './invoiceLifecycle.mjs';
 // Trung tam Thue, Doi soat Ngan hang (SePay, Pay2S), Hoa don dien tu va Chuan API Mo Kiyo Tax Hub v1.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -3422,9 +3423,9 @@ export async function syncEInvoicesToGeneralLedger({
 } = {}) {
   const ctx = accountingCtx || await loadCashPostingAccountingContext(policy, await getDecryptedBankAccounts());
   const allInvRows = await db.prepare(
-    'SELECT id, reference_code, invoice_series, invoice_number, issued_date, created_at, subtotal_amount, vat_rate, vat_amount, total_amount, app_code, status, parent_einvoice_id FROM tax_hub_einvoices ORDER BY issued_date ASC'
+    'SELECT id, reference_code, invoice_series, invoice_number, issued_date, created_at, subtotal_amount, vat_rate, vat_amount, total_amount, app_code, status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices ORDER BY issued_date ASC'
   ).all();
-  const replacedParentIds = new Set(allInvRows.map((r) => String(r.parent_einvoice_id || '').trim()).filter(Boolean));
+  const replacedParentIds = replacedInvoiceIds(allInvRows);
   const invRows = allInvRows.filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')));
   const obsoleteInvIds = new Set(
     allInvRows
@@ -3483,7 +3484,8 @@ export async function syncEInvoicesToGeneralLedger({
     const vatAmt = Math.round(Number(inv.vat_amount || 0));
     const sourceReference = `einvoice:${inv.id}`;
 
-    if (subAmt > 0) {
+    const adjustment = inv.adjustment_type === 'adjust' && inv.parent_einvoice_id;
+    if (subAmt > 0 || (adjustment && subAmt < 0)) {
       const revKey = `${sourceReference}:rev`;
       if (!existingKeys.has(revKey)) {
         const entry = {
@@ -3492,9 +3494,9 @@ export async function syncEInvoicesToGeneralLedger({
           entryDate,
           description: `Doanh thu hóa đơn điện tử ${voucherCode}`,
           business: `Ghi nhận doanh thu hóa đơn (${inv.app_code || 'sepay'})`,
-          debitAccount: receivableCode,
-          creditAccount: revCode,
-          amount: subAmt,
+          debitAccount: subAmt < 0 ? revCode : receivableCode,
+          creditAccount: subAmt < 0 ? receivableCode : revCode,
+          amount: Math.abs(subAmt),
           author: actorName,
           authorId: ownerId,
           status: 'Đã ghi sổ cái',
@@ -3512,7 +3514,7 @@ export async function syncEInvoicesToGeneralLedger({
       }
     }
 
-    if (vatAmt > 0) {
+    if (vatAmt > 0 || (adjustment && vatAmt < 0)) {
       const vatKey = `${sourceReference}:vat`;
       if (!existingKeys.has(vatKey)) {
         const entry = {
@@ -3521,9 +3523,9 @@ export async function syncEInvoicesToGeneralLedger({
           entryDate,
           description: `Thuế GTGT đầu ra hóa đơn ${voucherCode} (${Number(inv.vat_rate || 0)}%)`,
           business: `Thuế GTGT đầu ra hóa đơn (${inv.app_code || 'sepay'})`,
-          debitAccount: receivableCode,
-          creditAccount: vatOutCode,
-          amount: vatAmt,
+          debitAccount: vatAmt < 0 ? vatOutCode : receivableCode,
+          creditAccount: vatAmt < 0 ? receivableCode : vatOutCode,
+          amount: Math.abs(vatAmt),
           author: actorName,
           authorId: ownerId,
           status: 'Đã ghi sổ cái',
@@ -4454,14 +4456,14 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   }
 
   const countedEventIds = new Set(events.map((e) => e.id).filter(Boolean));
-  const replacedParentIds = new Set(einvoices.map((e) => String(e.parent_einvoice_id || '').trim()).filter(Boolean));
+  const replacedParentIds = replacedInvoiceIds(einvoices);
   for (const inv of einvoices) {
     if (!['issued', 'adjusted'].includes(String(inv.status || ''))) continue;
     if (replacedParentIds.has(String(inv.id || ''))) continue;
     if (inv.event_id && countedEventIds.has(inv.event_id)) continue;
-    const sub = Math.max(0, Number(inv.subtotal_amount || 0));
-    const vat = Math.max(0, Number(inv.vat_amount || 0));
-    const tot = Math.max(0, Number(inv.total_amount || (sub + vat)));
+    const sub = Number(inv.subtotal_amount || 0);
+    const vat = Number(inv.vat_amount || 0);
+    const tot = Number(inv.total_amount || (sub + vat));
     if (sub === 0 && vat === 0) continue;
 
     grossRevenue += tot;
@@ -8248,7 +8250,7 @@ export async function handleTaxHubRequest({
     const thById = new Map(thRows.map((r) => [r.id, r]));
     const replacedChildrenByParentId = new Map();
     for (const r of thRows) {
-      if (r.parent_einvoice_id) {
+      if (r.parent_einvoice_id && replacesOriginal(r)) {
         const list = replacedChildrenByParentId.get(r.parent_einvoice_id) || [];
         list.push(r.id);
         replacedChildrenByParentId.set(r.parent_einvoice_id, list);
@@ -10327,7 +10329,7 @@ export async function handleTaxHubRequest({
         if (seriesNumKey) existingBySeriesNum.set(seriesNumKey, insertedRow);
         createdCount += 1;
       }
-      upsertedEntries.push({ rowId, item, series });
+      upsertedEntries.push({ rowId, item, series, nextStatus });
     }
 
     // Liên kết Hóa đơn gốc (thay thế / điều chỉnh)
@@ -10348,7 +10350,7 @@ export async function handleTaxHubRequest({
         WHERE id = ?`)
         .run(parentRow.id, relType, parentRow.id, parentRow.id, parentRow.id, ts, entry.rowId);
       const targetParentStatus = relType === 'adjust' ? 'adjusted' : 'replaced';
-      if (parentRow.status !== 'cancelled' && parentRow.status !== targetParentStatus) {
+      if (hasIssuedInvoiceStatus(entry.nextStatus) && parentRow.status !== 'cancelled' && parentRow.status !== targetParentStatus) {
         await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
           .run(targetParentStatus, relType, ts, parentRow.id);
       }

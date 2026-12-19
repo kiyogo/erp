@@ -1,3 +1,4 @@
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
 import {
@@ -601,7 +602,7 @@ export async function computeShopReport(dbConn = db, {
   const [shops, cashRows, einvRows, bankRows, orgUnitRows] = await Promise.all([
     dbConn.prepare('SELECT * FROM shop_sources ORDER BY name ASC').all(),
     dbConn.prepare("SELECT id, transaction_type, category, amount, transaction_date, status, company_id, shop_id, allocations_json FROM finance_cash_transactions WHERE status = 'Đã hoàn thành'").all(),
-    dbConn.prepare("SELECT id, status, parent_einvoice_id, subtotal_amount, vat_amount, total_amount, issued_date, company_id, shop_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced')").all(),
+    dbConn.prepare("SELECT id, status, adjustment_type, parent_einvoice_id, subtotal_amount, vat_amount, total_amount, issued_date, company_id, shop_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced')").all(),
     dbConn.prepare('SELECT id, transfer_type, amount, transaction_date, company_id, shop_id FROM tax_hub_bank_transactions').all(),
     dbConn.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
   ]);
@@ -613,7 +614,7 @@ export async function computeShopReport(dbConn = db, {
     if (ou.record_key) orgUnitNameMap.set(String(ou.record_key), nm);
     if (ou.id) orgUnitNameMap.set(String(ou.id), nm);
   }
-  const replacedParentIds = new Set(einvRows.map((r) => String(r.parent_einvoice_id || '').trim()).filter(Boolean));
+  const replacedParentIds = replacedInvoiceIds(einvRows);
   const activeEinvRows = einvRows.filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')));
 
   const bucketMap = new Map();

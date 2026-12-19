@@ -1,3 +1,4 @@
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
 import { tryDecryptSecret } from './crypto.mjs';
@@ -700,8 +701,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       }
     } else if (targetKind === 'einvoices') {
       const allEinvs = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'draft') AND COALESCE(shop_id, '') = '' ORDER BY issued_date DESC, created_at DESC").all().catch(() => []);
-      const parentRows = await dbConn.prepare("SELECT parent_einvoice_id FROM tax_hub_einvoices WHERE COALESCE(parent_einvoice_id, '') <> ''").all().catch(() => []);
-      const replacedParents = new Set(parentRows.map((p) => normalizeText(p.parent_einvoice_id)).filter(Boolean));
+      const parentRows = await dbConn.prepare("SELECT status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices WHERE COALESCE(parent_einvoice_id, '') <> ''").all().catch(() => []);
+      const replacedParents = replacedInvoiceIds(parentRows);
       const filtered = allEinvs.filter((e) => !replacedParents.has(normalizeText(e.id)));
       totalAffectedCount = filtered.length;
       for (const e of filtered.slice(0, 2000)) {
@@ -3416,7 +3417,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
 
   if (code === 'EINVOICE_PAYMENT_INTERMEDIARY_BUYER' || code === 'EINVOICE_CUSTOM_BUYER_NO_TAX') {
     const allEinvs = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC").all().catch(() => []);
-    const replacedParentIds = new Set(allEinvs.map((e) => normalizeText(e.parent_einvoice_id)).filter(Boolean));
+    const replacedParentIds = replacedInvoiceIds(allEinvs);
     const matched = allEinvs.filter((e) => {
       if (replacedParentIds.has(normalizeText(e.id))) return false;
       const b = safeJsonParse(e.buyer_json, {});
@@ -3643,7 +3644,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced')").all().catch(() => []),
       dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all().catch(() => []),
     ]);
-    const replacedParents = new Set(einvsAll.map((e) => normalizeText(e.parent_einvoice_id)).filter(Boolean));
+    const replacedParents = replacedInvoiceIds(einvsAll);
     const docMap = new Map(docsAll.map((d) => [d.id, d]));
     const einvMap = new Map(einvsAll.filter((e) => !replacedParents.has(normalizeText(e.id))).map((e) => [e.id, e]));
     const cashMap = new Map(cashAll.map((c) => [c.id, c]));

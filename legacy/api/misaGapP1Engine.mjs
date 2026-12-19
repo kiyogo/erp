@@ -1,3 +1,4 @@
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 // KIYOVN ERP P1 pure accounting engine:
 // 1. Invoice-by-invoice payment clearing (ClearingDebtByInvoice / multi-object) in exact BigInt.
 // 2. Deferred revenue allocation schedule (TK 3387 -> TK 511) in exact BigInt.
@@ -362,16 +363,18 @@ export function computeElevenPointAuditReport({
 
   // Group 7: Thuế GTGT (1331 / 33311 vs HĐĐT đầu ra/vào)
   const allOutList = Array.isArray(outputEInvoices) ? outputEInvoices : [];
-  const replacedParentIds = new Set(allOutList.map((i) => String(i.parent_einvoice_id || i.parentEinvoiceId || '').trim()).filter(Boolean));
+  const replacedParentIds = replacedInvoiceIds(allOutList);
   const periodOutInv = allOutList.filter(
     (i) => (i.status === 'issued' || i.status === 'adjusted')
       && !replacedParentIds.has(String(i.id || ''))
       && inRange(i.issued_date || i.issuedDate),
   );
   const outInvVat = periodOutInv.reduce((s, i) => s + toBigIntVnd(i.vat_amount ?? i.vatAmount), 0n);
+  const reductions = postedGl.filter((e) => e.sourceModule === 'einvoice_output_vat'
+    && String(e.debitAccount || '').startsWith('33311'));
   const gl33311Cr = Array.from(accountTotals.entries())
-    .filter(([acc]) => acc.startsWith('3331'))
-    .reduce((s, [, v]) => s + v.cr, 0n);
+    .filter(([acc]) => acc.startsWith('33311'))
+    .reduce((s, [, v]) => s + v.cr, 0n) - reductions.reduce((s, e) => s + toBigIntVnd(e.amount), 0n);
   const vatOutDiff = outInvVat - gl33311Cr;
   const ineligibleInput5M = (Array.isArray(inputEInvoices) ? inputEInvoices : []).filter(
     (inv) => inRange(inv.invoiceDate) && Number(inv.totalAmount || 0) >= 5_000_000 && String(inv.paymentMethod || '').toLowerCase().includes('tiền mặt'),

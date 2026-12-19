@@ -7,6 +7,26 @@ import {
 } from '../vatClosingAndReconcile.mjs';
 import { defaultTaxPolicy } from '../taxPolicyEngine.mjs';
 
+test('VAT keeps the original until a replacement is issued and includes separate adjustments', () => {
+  const original = { id: 'a', status: 'issued', vat_amount: 5000 };
+  const child = { id: 'b', parent_einvoice_id: 'a', adjustment_type: 'replace', vat_amount: 7000 };
+  const portal = (...rows) => computeThreeWayVatReconciliation({ outputInvoices: [original, ...rows] }).output.portal;
+  for (const status of ['draft', 'failed', 'cancelled', 'voided_draft', 'processing', 'queued']) {
+    assert.equal(portal({ ...child, status }).vatAmount, 5000, status);
+  }
+  assert.equal(portal({ ...child, status: 'issued' }).vatAmount, 7000);
+  assert.equal(portal({ ...child, status: 'issued', adjustment_type: 'adjust', vat_amount: -200 }).vatAmount, 4800);
+  assert.equal(portal({ ...child, status: 'replaced' }, { id: 'c', parentEinvoiceId: 'b', status: 'issued', vatAmount: 8000 }).vatAmount, 8000);
+  const result = computeThreeWayVatReconciliation({
+    glEntries: [
+      { creditAccount: '33311', amount: 5000 },
+      { debitAccount: '33311', creditAccount: '131', amount: 200, sourceModule: 'einvoice_output_vat' },
+      { debitAccount: '33311', creditAccount: '112', amount: 4800 },
+    ],
+  });
+  assert.equal(result.output.ledger.vatAmount, 4800);
+});
+
 test('computeVatClosingNetting calculates exact BigInt netting when VAT payable > 0', () => {
   const res = computeVatClosingNetting({
     period: '2026-12',

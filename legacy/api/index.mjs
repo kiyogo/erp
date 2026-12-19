@@ -1,3 +1,4 @@
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { runSchedules, validateSchedule } from './reportSchedules.mjs';
 import { accountingFiscalYearStartDate, budgetActuals } from './budgetActuals.mjs';
 import { createServer } from 'node:http';
@@ -15430,7 +15431,7 @@ async function handleRequest(request, response) {
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
-      db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+      db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
       db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status FROM finance_input_einvoices').all(),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
     ]);
@@ -24894,7 +24895,7 @@ async function readCenterReport(reportId, from, to) {
       title = 'Bảng kê Hóa đơn điện tử bán ra (01-1/GTGT)';
       headers = ['Ký hiệu', 'Số HĐ', 'Ngày phát hành', 'Người mua', 'MST', 'Tiền hàng chưa thuế', 'Thuế GTGT', 'Tổng thanh toán', 'Mã CQT', 'Trạng thái'];
       const list = await db.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced') ORDER BY issued_date DESC").all();
-      const replacedParentIds = new Set(list.map((r) => String(r.parent_einvoice_id || '').trim()).filter(Boolean));
+      const replacedParentIds = replacedInvoiceIds(list);
       rows = list
         .filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')) && inDate(r.issued_date))
         .map((r) => {
@@ -24924,7 +24925,7 @@ async function readCenterReport(reportId, from, to) {
         db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all(),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
       ]);
-      const replacedParentIds = new Set(outRows.map((r) => String(r.parent_einvoice_id || '').trim()).filter(Boolean));
+      const replacedParentIds = replacedInvoiceIds(outRows);
       const activeOut = outRows.filter((r) => (r.status === 'issued' || r.status === 'adjusted') && !replacedParentIds.has(String(r.id || '')));
       const periodOut = activeOut.filter((r) => {
         const d = String(r.issued_date || r.created_at || '').slice(0, 10);
@@ -25194,7 +25195,7 @@ async function readCenterReport(reportId, from, to) {
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_deferred_revenue'").all(),
-        db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
+        db.prepare("SELECT id, invoice_series, invoice_number, issued_date, vat_amount, total_amount, status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
         db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_amount, total_amount, status, payment_method FROM finance_input_einvoices').all(),
         db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_costing'").all(),
       ]);

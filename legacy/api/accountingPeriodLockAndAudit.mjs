@@ -1,3 +1,4 @@
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import crypto from 'node:crypto';
 import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 
@@ -511,7 +512,7 @@ export async function runAccountingBooksAudit(db, opts = {}) {
   });
 
   // R11, R12, R13, R14: Outbound E-Invoices
-  const replacedParentIds = new Set(einvoicesAll.map((inv) => String(inv.parent_einvoice_id || '').trim()).filter(Boolean));
+  const replacedParentIds = replacedInvoiceIds(einvoicesAll);
   const periodEinv = einvoicesAll.filter((inv) => inRange(inv.issued_date || inv.created_at) && !replacedParentIds.has(String(inv.id || '')));
   const r11 = periodEinv
     .filter((inv) => inv.status === 'issued' && !inv.cash_transaction_id && !inv.bank_tx_id)

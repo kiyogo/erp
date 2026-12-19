@@ -1,3 +1,4 @@
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import { computeShopReport } from './shopSourcesEngine.mjs';
 import { listContextualAlerts } from './contextualAlertsEngine.mjs';
@@ -171,9 +172,9 @@ export async function computeOverviewMetrics(db, {
   )).length;
 
   const allEinvRows = (isAdmin || actor?.delegatedPermissions?.finance?.view)
-    ? await db.prepare("SELECT id, issued_date, status, parent_einvoice_id, total_amount, vat_amount, subtotal_amount, shop_id, cash_transaction_id, bank_tx_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced')").all()
+    ? await db.prepare("SELECT id, issued_date, status, adjustment_type, parent_einvoice_id, total_amount, vat_amount, subtotal_amount, shop_id, cash_transaction_id, bank_tx_id FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'replaced')").all()
     : [];
-  const replacedParentIds = new Set(allEinvRows.map((e) => String(e.parent_einvoice_id || '').trim()).filter(Boolean));
+  const replacedParentIds = replacedInvoiceIds(allEinvRows);
   const einvRows = allEinvRows.filter((e) => (e.status === 'issued' || e.status === 'adjusted') && !replacedParentIds.has(String(e.id || '')));
   const curEinv = einvRows.filter((e) => inPeriod(e.issued_date, curPeriod));
   const prevEinv = einvRows.filter((e) => inPeriod(e.issued_date, prevPeriod));

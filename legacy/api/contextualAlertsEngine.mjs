@@ -1,3 +1,4 @@
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { budgetActuals } from './budgetActuals.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
@@ -1354,7 +1355,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
 
   // G8. Issued E-Invoices carrying generic default item names (exclude already replaced/cancelled)
-  const replacedParentIds = new Set(einvoices.map((e) => String(e.parent_einvoice_id || '').trim()).filter(Boolean));
+  const replacedParentIds = replacedInvoiceIds(einvoices);
   const issuedGenericEinvs = einvoices.filter((inv) => {
     if (!['issued', 'adjusted'].includes(inv.status)) return false;
     if (replacedParentIds.has(String(inv.id || '').trim())) return false;

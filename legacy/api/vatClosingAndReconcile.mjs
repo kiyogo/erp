@@ -1,3 +1,4 @@
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 // VAT period-end netting (No 33311 / Co 1331), 3-way VAT reconciliation (Portal <-> Register <-> GL)
 // and structured HTKK pre-export validation with deep-link fixes.
 
@@ -104,10 +105,11 @@ export function computeThreeWayVatReconciliation({
   };
 
   // Layer 1A: Output E-Invoices (issued)
-  const scopedOutput = (Array.isArray(outputInvoices) ? outputInvoices : []).filter((inv) => {
+  const invoices = Array.isArray(outputInvoices) ? outputInvoices : [];
+  const replaced = replacedInvoiceIds(invoices);
+  const scopedOutput = invoices.filter((inv) => {
     const st = String(inv.status || '').toLowerCase();
-    if (st !== 'issued' && st !== 'adjusted' && st !== 'replaced') return false;
-    if (st === 'replaced') return false;
+    if (!['issued', 'adjusted'].includes(st) || replaced.has(String(inv.id || '').trim())) return false;
     return inRange(inv.issued_date || inv.issuedDate || inv.created_at || inv.createdAt);
   });
 
@@ -199,8 +201,9 @@ export function computeThreeWayVatReconciliation({
     const debit = String(e.debitAccount || '').trim();
     const credit = String(e.creditAccount || '').trim();
     const amt = toBigIntVnd(e.amount || 0);
-    if (credit.startsWith('33311')) {
-      glOutVat += amt;
+    const reduction = debit.startsWith('33311') && e.sourceModule === 'einvoice_output_vat';
+    if (credit.startsWith('33311') || reduction) {
+      glOutVat += reduction ? -amt : amt;
       glOutCount += 1;
       const vref = String(e.voucherCode || '').trim();
       const sref = String(e.sourceReference || '').trim();
@@ -234,7 +237,7 @@ export function computeThreeWayVatReconciliation({
     const matched = glOutVoucherRefs.has(ref)
       || (item.invoiceNumber && glOutVoucherRefs.has(item.invoiceNumber))
       || glOutVoucherRefs.has(`einvoice:${item.id}`);
-    if (!matched && item.vatAmount > 0) {
+    if (!matched && item.vatAmount !== 0) {
       outputUnpostedItems.push(item);
     }
   }
