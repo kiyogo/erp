@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "pg": "^8.23.0",
-    "puppeteer": "^25.4.0"
+    "puppeteer": "^25.4.0",
+    "write-excel-file": "^4.1.20"
   }
 }

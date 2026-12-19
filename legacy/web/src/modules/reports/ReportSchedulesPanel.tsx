@@ -36,7 +36,7 @@ export const ReportSchedulesPanel: React.FC = () => {
       setSchedules(Array.isArray(sRes.data?.items) ? sRes.data.items : []);
       const flat: Array<{ id: string; code: string; title: string }> = [];
       for (const theme of cRes.data?.themes || []) {
-        for (const r of theme.reports || []) flat.push({ id: r.id, code: r.code, title: r.title });
+        for (const r of theme.reports || []) if (r.id !== 'payroll_summary') flat.push({ id: r.id, code: r.code, title: r.title });
       }
       setReportsCatalog(flat);
     } catch (err: any) {
@@ -55,7 +55,7 @@ export const ReportSchedulesPanel: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>
           <ClockCircleOutlined style={{ color: '#009688' }} />
-          <span>Lịch gửi báo cáo định kỳ tự động cho Ban Giám đốc và Kế toán trưởng</span>
+          <span>Lịch gửi báo cáo định kỳ</span>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>
@@ -81,6 +81,7 @@ export const ReportSchedulesPanel: React.FC = () => {
         </div>
       </div>
 
+      <div>Giờ Việt Nam. Bật lịch để gửi kỳ vừa kết thúc vào ngày đầu kỳ mới, tuần bắt đầu từ thứ Hai. Báo cáo hiện trạng lấy dữ liệu tại lúc chạy. Lịch cũ cần bật lại sau khi kiểm tra người nhận.</div>
       <div className="transparent-table-card">
         <KTable
           rowKey="key"
@@ -95,6 +96,8 @@ export const ReportSchedulesPanel: React.FC = () => {
             { title: 'Giờ gửi', dataIndex: 'sendTime', key: 'sendTime', width: 95 },
             { title: 'Định dạng', dataIndex: 'format', key: 'format', width: 100, render: (f: string) => String(f || 'xlsx').toUpperCase() },
             { title: 'Người nhận (Email)', dataIndex: 'recipients', key: 'recipients' },
+            { title: 'Lần gửi gần nhất', key: 'delivery', render: (_: unknown, row: any) =>
+              [row.lastRunAt && new Date(row.lastRunAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }), row.deliveryStatus || 'Chưa gửi'].filter(Boolean).join(' - ') },
             {
               title: 'Kích hoạt',
               key: 'active',
@@ -104,10 +107,10 @@ export const ReportSchedulesPanel: React.FC = () => {
                   checked={Boolean(row.active)}
                   onChange={async (checked: boolean) => {
                     try {
-                      await generalLedgerApi.toggleReportSchedule(row.key, checked);
-                      setSchedules((prev) => prev.map((it) => (it.key === row.key ? { ...it, active: checked } : it)));
-                    } catch {
-                      message.error('Không cập nhật được trạng thái lịch gửi.');
+                      const result = await generalLedgerApi.toggleReportSchedule(row.key, checked);
+                      setSchedules((prev) => prev.map((it) => (it.key === row.key ? result.data.item : it)));
+                    } catch (error: any) {
+                      message.error(error?.response?.data?.message || 'Không cập nhật được trạng thái lịch gửi.');
                     }
                   }}
                 />
@@ -149,7 +152,7 @@ export const ReportSchedulesPanel: React.FC = () => {
               options={reportsCatalog.map((r) => ({ value: r.id, label: `${r.code} - ${r.title}` }))}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Tần suất gửi</div>
               <Select
@@ -166,7 +169,7 @@ export const ReportSchedulesPanel: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Giờ gửi</div>
-              <Input value={draft.sendTime} placeholder="08:00" onChange={(e: any) => setDraft((p) => ({ ...p, sendTime: e.target.value }))} />
+              <Input type="time" required value={draft.sendTime} placeholder="08:00" onChange={(e: any) => setDraft((p) => ({ ...p, sendTime: e.target.value }))} />
             </div>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Định dạng tệp</div>
@@ -183,7 +186,8 @@ export const ReportSchedulesPanel: React.FC = () => {
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 13, marginBottom: 4 }}>Danh sách Email người nhận (ngăn cách bằng dấu phẩy)</div>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>Email người nhận</div>
+            <div>Lịch mới tạm dừng cho đến khi quản trị viên bật gửi tự động.</div>
             <Input value={draft.recipients} placeholder="ceo@congty.vn, ketoantruong@congty.vn" onChange={(e: any) => setDraft((p) => ({ ...p, recipients: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -201,10 +205,11 @@ export const ReportSchedulesPanel: React.FC = () => {
                 setSaving(true);
                 try {
                   await generalLedgerApi.createReportSchedule({
+                    active: false,
                     ...draft,
                     reportTitle: rep ? `${rep.code} - ${rep.title}` : draft.reportId,
                   });
-                  message.success('Đã tạo lịch gửi báo cáo định kỳ.');
+                  message.success('Đã lưu lịch tạm dừng. Kiểm tra người nhận rồi bật lịch để gửi.');
                   setModalOpen(false);
                   setDraft((p) => ({ ...p, recipients: '' }));
                   await loadData();
