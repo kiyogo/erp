@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ReloadOutlined } from '@ant-design/icons';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { Button, Select, message } from '../../custom-ui';
-import { financeCashApi, financeDocumentsApi, systemApi, type FinanceCashTransaction, type FinanceDocument } from '../../api/endpoints';
+import { getBudgetActuals, financeCashApi, financeDocumentsApi, systemApi, type FinanceCashTransaction, type FinanceDocument } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { getFiscalQuarterDates, getFiscalQuarterPeriod } from './ledgerCalculations';
 import { quarterOptionsForFiscalYear, summarizeAnalysisPeriod, summarizeBudgetComparison, summarizeOutstandingDocuments, type AnalysisBudget, type AnalysisLedgerEntry } from './financeAnalysisRules';
@@ -14,7 +14,7 @@ export const FinanceAnalysisModule: React.FC = () => {
   const [ledger, setLedger] = useState<AnalysisLedgerEntry[]>([]);
   const [cash, setCash] = useState<FinanceCashTransaction[]>([]);
   const [documents, setDocuments] = useState<FinanceDocument[]>([]);
-  const [budgets, setBudgets] = useState<AnalysisBudget[]>([]);
+  const [budgets, setBudgets] = useState<AnalysisBudget[] | null>(null);
   const [fiscalStart, setFiscalStart] = useState({ month: 1, day: 1 });
   const [fiscalStartConfigured, setFiscalStartConfigured] = useState(false);
   const [accountingProfileComplete, setAccountingProfileComplete] = useState(false);
@@ -29,13 +29,13 @@ export const FinanceAnalysisModule: React.FC = () => {
         dataService.refreshGenericData('finance_general_ledger'),
         financeCashApi.getAll(),
         financeDocumentsApi.getAll(),
-        dataService.refreshGenericData('finance_budgets'),
+        getBudgetActuals<AnalysisBudget>(),
         systemApi.getCompanyProfile(),
       ]);
       const ledgerRows = ledgerRes.status === 'fulfilled' && Array.isArray(ledgerRes.value) ? ledgerRes.value : [];
       const cashRows = cashRes.status === 'fulfilled' && Array.isArray(cashRes.value?.data?.data) ? cashRes.value.data.data : [];
       const docRows = docRes.status === 'fulfilled' && Array.isArray(docRes.value?.data?.data) ? docRes.value.data.data : [];
-      const budgetRows = budgetRes.status === 'fulfilled' && Array.isArray(budgetRes.value) ? budgetRes.value : [];
+      const budgetRows = budgetRes.status === 'fulfilled' && Array.isArray(budgetRes.value) ? budgetRes.value : null;
       const anySuccess = ledgerRes.status === 'fulfilled' || cashRes.status === 'fulfilled' || docRes.status === 'fulfilled';
       if (!anySuccess) {
         throw new Error('Không tải được dữ liệu phân tích tài chính.');
@@ -81,7 +81,7 @@ export const FinanceAnalysisModule: React.FC = () => {
   const prior = useMemo(() => priorRange ? summarizeAnalysisPeriod(ledger, cash, priorRange) : null, [ledger, cash, priorRange]);
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
   const outstanding = useMemo(() => dataAvailable ? summarizeOutstandingDocuments(documents, today) : null, [documents, today, dataAvailable]);
-  const budget = useMemo(() => dataAvailable ? summarizeBudgetComparison(budgets, selectedQuarter.slice(0, 4)) : null, [budgets, selectedQuarter, dataAvailable]);
+  const budget = useMemo(() => dataAvailable && budgets ? summarizeBudgetComparison(budgets, selectedQuarter.slice(0, 4)) : null, [budgets, selectedQuarter, dataAvailable]);
 
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
@@ -105,8 +105,8 @@ export const FinanceAnalysisModule: React.FC = () => {
                 ['Dòng tiền', 'Thực thu', current?.cashIn ?? 0, prior?.cashIn ?? 0],
                 ['Dòng tiền', 'Thực chi', current?.cashOut ?? 0, prior?.cashOut ?? 0],
                 ['Dòng tiền', 'Dòng tiền thuần', current?.netCash ?? 0, prior?.netCash ?? 0],
-                ['Ngân sách', 'Ngân sách phân bổ', budget?.allocated ?? 0, ''],
-                ['Ngân sách', 'Thực chi ghi nhận', budget?.actualSpent ?? 0, ''],
+                ['Ngân sách', 'Ngân sách phân bổ', budget?.allocated ?? 'Chưa có dữ liệu', ''],
+                ['Ngân sách', 'Thực chi ghi nhận', budget?.actualSpent ?? 'Chưa có dữ liệu', ''],
                 ['Công nợ', 'Phải thu còn lại (TK 131)', outstanding?.receivable ?? 0, `Quá hạn: ${outstanding?.overdueReceivable ?? 0}`],
                 ['Công nợ', 'Phải trả còn lại (TK 331)', outstanding?.payable ?? 0, `Quá hạn: ${outstanding?.overduePayable ?? 0}`],
               ],
@@ -145,7 +145,7 @@ export const FinanceAnalysisModule: React.FC = () => {
           : <>
             <div style={metricGrid}>
               <Metric title="Ngân sách đã phân bổ" value={money(budget.allocated)} compare={`${budget.recordCount} bản ghi ngân sách`} />
-              <Metric title="Thực chi đã ghi nhận" value={money(budget.actualSpent)} compare="Số đã lưu trên bản ghi ngân sách" />
+              <Metric title="Thực chi đã ghi nhận" value={money(budget.actualSpent)} compare="Gồm số ban đầu, phiếu chi và chi phí ghi sổ chưa tính trong phiếu" />
               <Metric title="Chênh lệch còn lại" value={money(budget.variance)} compare={budget.variance < 0 ? 'Số thực chi đã ghi nhận vượt hạn mức' : 'Ngân sách trừ số thực chi đã ghi nhận'} />
             </div>
             <div style={{ marginTop: 12 }}>

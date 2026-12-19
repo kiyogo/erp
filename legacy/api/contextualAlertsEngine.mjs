@@ -1,3 +1,4 @@
+import { budgetActuals } from './budgetActuals.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
 import {
@@ -1971,17 +1972,12 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
 
   // I4. Budget overrun
-  const overrunBudgets = (budgetRows || []).filter((r) => {
-    const p = safeJsonParse(r.payload_json, {});
-    const planned = toVndInt(p.plannedAmount ?? p.amount ?? 0);
-    const actual = toVndInt(p.actualAmount ?? p.spent ?? 0);
-    return planned > 0 && actual > planned;
-  });
+  const overrunBudgets = budgetActuals(
+    budgetRows.map(row => safeJsonParse(row.payload_json, {})), cashRows,
+    glRows.map(row => safeJsonParse(row.payload_json, {})), safeJsonParse(companyProfileRow?.value_json, {}) || {},
+  ).filter(item => item.allocatedBudget > 0 && item.remainingBudget < 0);
   if (overrunBudgets.length > 0) {
-    const overAmt = overrunBudgets.reduce((s, r) => {
-      const p = safeJsonParse(r.payload_json, {});
-      return s + Math.max(0, toVndInt(p.actualAmount ?? p.spent ?? 0) - toVndInt(p.plannedAmount ?? p.amount ?? 0));
-    }, 0);
+    const overAmt = overrunBudgets.reduce((sum, item) => sum - item.remainingBudget, 0);
     addDetected({
       ruleKey: 'BUDGET_OVERRUN:budget',
       alertCode: 'BUDGET_OVERRUN',

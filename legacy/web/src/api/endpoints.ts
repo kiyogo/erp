@@ -579,6 +579,9 @@ export const financeLoanEventsApi = {
   adjustSchedule: (loanKey: string, data: { effectiveDate: string; reason: string; loanSchedules: FinanceLoanScheduleAdjustment['newSchedules'] }) => api.post<{ loan: Record<string, unknown> & { key: string; loanSchedules: FinanceLoanScheduleAdjustment['newSchedules']; loanScheduleAdjustments: FinanceLoanScheduleAdjustment[] }; adjustment: FinanceLoanScheduleAdjustment }>(`/finance/loans/${encodeURIComponent(loanKey)}/schedule-adjustments`, data),
 };
 
+export const getBudgetActuals = async <T>() =>
+  (await api.get<{ data: T[] }>('/finance/budgets/actuals', { timeout: 60000 })).data.data;
+
 export const financeCashApi = {
   getAll: (source?: FinanceCashTransaction['source']) => api.get<{ data: FinanceCashTransaction[] }>('/finance/cash-transactions', { params: source ? { source } : undefined }),
   getPage: (params: { page: number; limit: number; q?: string; searchBy?: 'all' | 'code' | 'description' | 'party'; type?: FinanceCashTransaction['type']; status?: FinanceCashTransaction['status']; source?: FinanceCashTransaction['source']; accountId?: string; counterpartyId?: string; employeeCode?: string; department?: string; shopId?: string; dateFrom?: string; dateTo?: string }) => api.get<{

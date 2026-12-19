@@ -1,3 +1,4 @@
+import { accountingFiscalYearStartDate, budgetActuals } from './budgetActuals.mjs';
 import { createServer } from 'node:http';
 import { createCipheriv, createDecipheriv, createHash, createHmac, createPublicKey, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, verify as verifySignature } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises';
@@ -979,21 +980,6 @@ function allowedAccountingRegimes(profile) {
   if (profile.companySize === 'micro') return ['TT99', 'TT133', ...microRegimes, ...specialRegime];
   if (['small', 'medium'].includes(profile.companySize)) return ['TT99', 'TT133', ...specialRegime];
   return ['TT99', ...specialRegime];
-}
-
-function accountingFiscalYearStartDate(profile, businessDate = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
-}).format(new Date())) {
-  const month = Number(profile.fiscalYearStartMonth);
-  const day = Number(profile.fiscalYearStartDay);
-  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) return null;
-  const makeDate = (year) => {
-    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    return `${year}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
-  };
-  const year = Number(businessDate.slice(0, 4));
-  const startThisYear = makeDate(year);
-  return businessDate >= startThisYear ? startThisYear : makeDate(year - 1);
 }
 
 function normalizeVatMethodCode(raw) {
@@ -19767,6 +19753,19 @@ async function handleRequest(request, response) {
         purchases: Number(documentTotals?.purchases) || 0,
       },
     });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/budgets/actuals') {
+    await requireAdmin(request);
+    const [budgets, cash, ledger, profile] = await Promise.all([
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_budgets' ORDER BY updated_at DESC, record_key").all(),
+      db.prepare("SELECT id, code, transaction_type, status, department, transaction_date, amount FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành'").all(),
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+      getCompanyProfile(),
+    ]);
+    const parse = row => JSON.parse(row.payload_json);
+    sendJson(response, 200, { data: budgetActuals(budgets.map(parse), cash, ledger.map(parse), profile) });
     return;
   }
 

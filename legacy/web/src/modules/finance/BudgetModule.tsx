@@ -18,7 +18,7 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Progress } from '../../custom-ui';
 
 import { useEffect } from 'react';
-import { collectionsApi, financeCashApi } from '../../api/endpoints';
+import { collectionsApi, getBudgetActuals } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
 import { DepartmentSelect } from './FinanceMasterSelects';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -48,52 +48,19 @@ export const BudgetModule: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const loadData = async () => {
+    setLoadState('loading');
     try {
-      const [res, orgUnits, cashRes, glRes] = await Promise.all([
-        collectionsApi.get<BudgetRecord>('finance_budgets', { limit: 500 }),
+      const [list, orgUnits] = await Promise.all([
+        getBudgetActuals<BudgetRecord>(),
         dataService.fetchOrgUnitsList(),
-        financeCashApi.getAll().catch(() => ({ data: { data: [] } })),
-        collectionsApi.get<any>('finance_general_ledger', { limit: 500 }).catch(() => ({ data: { data: [] } })),
       ]);
-      const cashList = Array.isArray(cashRes.data?.data) ? cashRes.data.data : [];
-      const glList = Array.isArray(glRes.data?.data) ? glRes.data.data : [];
-      const list = res.data?.data || [];
-      setData(list.map((item: any) => {
-        const deptNorm = String(item.department || '').trim().toLowerCase();
-        const yearMatch = String(item.fiscalYear || '').match(/\d{4}/)?.[0] || '';
-        const cashSpent = cashList
-          .filter((tx: any) => tx.type === 'Chi' && tx.status === 'Đã hoàn thành'
-            && String(tx.department || '').trim().toLowerCase() === deptNorm
-            && (!yearMatch || String(tx.date || '').startsWith(yearMatch)))
-          .reduce((sum: number, tx: any) => sum + Math.max(0, Math.round(Number(tx.amount) || 0)), 0);
-        const glSpent = glList
-          .filter((entry: any) => entry.status === 'Đã ghi sổ cái' && !entry.reversed
-            && String(entry.department || '').trim().toLowerCase() === deptNorm
-            && (!yearMatch || String(entry.entryDate || '').startsWith(yearMatch)))
-          .reduce((sum: number, entry: any) => {
-            const lines = Array.isArray(entry.lines) ? entry.lines : [];
-            const lineExp = lines
-              .filter((l: any) => /^(6|242|211)/.test(String(l.account || '').replace(/^TK\s*/i, '')))
-              .reduce((s: number, l: any) => s + Math.max(0, Math.round(Number(l.debit) || 0)), 0);
-            return sum + lineExp;
-          }, 0);
-        const liveSpent = Math.max(0, Math.round(Number(item.actualSpent || 0)) + cashSpent + glSpent);
-        const alloc = Math.max(1, Number(item.allocatedBudget) || 1);
-        const rem = (Number(item.allocatedBudget) || 0) - liveSpent;
-        const rate = Math.round((liveSpent / alloc) * 1000) / 10;
-        return {
-          ...item,
-          key: item.key || item.id,
-          actualSpent: liveSpent,
-          remainingBudget: rem,
-          utilizationRate: rate,
-          status: rate > 100 ? 'Vượt ngân sách' : rate > 80 ? 'Cảnh báo hạn mức' : 'Trong hạn mức',
-        };
-      }));
+      setData(list);
+      setLoadState('ready');
       setDeptOptions(orgUnits.map((u) => ({ label: u, value: u })));
     } catch {
-      message.error('Không thể tải ngân sách. Vui lòng thử lại.');
+      setLoadState('error');
     }
   };
 
@@ -112,20 +79,10 @@ export const BudgetModule: React.FC = () => {
       message.error('Ngân sách phải lớn hơn 0; số tiền đã giải ngân không được âm.');
       return;
     }
-    const rem = alloc - spent;
-    const rate = Math.round((spent / alloc) * 1000) / 10;
-    const id = `budget-${crypto.randomUUID()}`;
-    const newBud: BudgetRecord = {
-      ...values,
-      key: id,
-      allocatedBudget: alloc,
-      actualSpent: spent,
-      remainingBudget: rem,
-      utilizationRate: rate,
-      status: rate > 100 ? 'Vượt ngân sách' : rate > 80 ? 'Cảnh báo hạn mức' : 'Trong hạn mức',
-    };
     try {
-      await collectionsApi.create('finance_budgets', newBud, id);
+      await collectionsApi.create('finance_budgets', {
+        ...values, allocatedBudget: alloc, actualSpent: spent,
+      });
       message.success(`Đã khởi tạo hạn mức ngân sách mới cho ${values.department}`);
       setModalOpen(false);
       form.resetFields();
@@ -134,6 +91,11 @@ export const BudgetModule: React.FC = () => {
       message.error(error?.response?.data?.message || 'Không thể tạo ngân sách.');
     }
   };
+
+  if (loadState === 'loading') return <div role="status">Đang đối chiếu ngân sách với phiếu chi và sổ cái...</div>;
+  if (loadState === 'error') return (
+    <div role="alert">Chưa tải được số liệu ngân sách. <Button onClick={loadData}>Thử lại</Button></div>
+  );
 
   const filteredData = data.filter(
     (item) =>
@@ -356,7 +318,7 @@ export const BudgetModule: React.FC = () => {
             <Form.Item name="allocatedBudget" label="Ngân sách phê duyệt" rules={[{ required: true, message: 'Nhập ngân sách phê duyệt' }]}>
               <Input type="number" min={1} step={1000000} placeholder="VNĐ" />
             </Form.Item>
-            <Form.Item name="actualSpent" label="Đã giải ngân ban đầu" initialValue={0}>
+            <Form.Item name="actualSpent" label="Đã giải ngân ngoài phiếu chi và sổ cái" initialValue={0}>
               <Input type="number" min={0} step={1000000} placeholder="VNĐ" />
             </Form.Item>
           </div>
