@@ -111,3 +111,7 @@ Sổ cũ không tự thay đổi. Cần đối chiếu các đơn đã duyệt q
 Hộp thoại Hồ sơ kế toán, Thiết lập hệ thống và API dùng cùng quy tắc chọn chế độ theo loại hình, quy mô, kỳ tại Việt Nam. Quản trị viên xác định quy mô theo ngành và điều kiện thực tế. Không tự áp cùng ngưỡng doanh thu thương mại cho mọi ngành. Chọn lại chế độ nếu đổi kỳ khiến lựa chọn cũ không hợp lệ.
 
 Hộ và cá nhân kinh doanh được chọn TT58 theo khoản 2 Điều 2, khoản 4 Điều 4 và Điều 12 [Thông tư 58/2026/TT-BTC](https://congbao.chinhphu.vn/van-ban/thong-tu-so-58-2026-tt-btc-469663.htm). Với năm trùng năm dương lịch, kỳ đầu tiên bắt đầu từ 01/01/2027. Việc chọn chế độ chỉ xác định hồ sơ. Chưa kiểm chứng đủ bộ sổ, tờ khai hoặc quyết toán của từng loại hình. Không tự chuyển số dư, kê khai hay thay đổi hồ sơ có sẵn.
+
+## Đóng gói và chọn cơ sở dữ liệu ngày 20/12/2026
+
+Hai Dockerfile nhận thư mục dùng chung từ ngữ cảnh `legacy`. PostgreSQL phải báo sẵn sàng trước khi Compose chạy API. API dừng khi không kết nối được trong production hoặc với cấu hình PostgreSQL rõ ràng. Chỉ khi chủ động đặt `USE_SQLITE=true` mới dùng SQLite trong production. Đối chiếu dữ liệu cũ và volume theo [README](README.md) trước khi thay container. Chưa chạy container thật hoặc kiểm tra dữ liệu máy chủ.

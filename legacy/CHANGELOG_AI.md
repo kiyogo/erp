@@ -533,3 +533,9 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Dùng lại phép tính đầu năm tài chính của API trong hai biểu mẫu và báo cáo ngân sách. Bỏ gợi ý TT133 sai kỳ cho hợp tác xã quy mô lớn và bỏ tự chọn phương pháp TNDN khi chưa khai.
 - Bổ sung quyền lựa chọn TT58 của hộ kinh doanh đúng kỳ, phân biệt với chuyển số dư TT132 của doanh nghiệp. Kiểm thử 15 loại hình, các mốc chuyển kỳ của TT71 và TT58, từ chối đổi giữa kỳ và kiểm tra hồ sơ thuế của doanh nghiệp siêu nhỏ.
+
+## [2026-12-20] - Tránh mở nhầm sổ khi khởi động
+
+- Sửa ngữ cảnh dựng hai dịch vụ để lấy được `shared/finance-periods.mjs`. Giới hạn tệp đi vào quá trình dựng, dùng gói theo lockfile và gắn thư mục dữ liệu API vào volume.
+- Compose đợi PostgreSQL, yêu cầu khai báo mật khẩu và chuyển tham số kết nối riêng. Thử mất kết nối bằng tiến trình cô lập, kiểm tra không sinh SQLite và kiểm tra chế độ SQLite được chọn rõ ràng.
+- So sánh cách kiểm tra sẵn sàng trong [Docker Awesome Compose](https://github.com/docker/awesome-compose/tree/master/nginx-golang-postgres) và [Immich](https://github.com/immich-app/immich/blob/main/docker/docker-compose.yml). Giữ kiểm tra phía API để bảo vệ cả khi chạy ngoài Compose.

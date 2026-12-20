@@ -58,8 +58,11 @@ if (testPool) {
     isPg = true;
     console.log('[Database] Connected successfully to PostgreSQL.');
   } catch (err) {
-    console.warn(`[Database] PostgreSQL not available (${err.message}). Falling back to SQLite at ${DB_PATH}`);
-    await testPool.end().catch(() => {});
+    await testPool.end();
+    if (process.env.NODE_ENV === 'production' || process.env.DATABASE_URL || process.env.PGHOST || process.env.USE_SQLITE === 'false') {
+      throw new Error(`PostgreSQL không sẵn sàng (${err.code || 'CONNECTION_FAILED'}). Dừng khởi động để tránh ghi nhầm sổ vào SQLite.`);
+    }
+    console.warn(`[Database] PostgreSQL not available (${err.code || 'CONNECTION_FAILED'}). Falling back to SQLite at ${DB_PATH}`);
     pool = null;
     isPg = false;
   }

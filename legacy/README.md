@@ -62,10 +62,16 @@ npm run dev
 
 ### 2. Khởi chạy toàn bộ hệ thống bằng Docker Compose (Production / Staging)
 
-Tại thư mục gốc:
+Chạy từ thư mục `legacy`. Cấu hình `JWT_SECRET` và `PGPASSWORD` trong môi trường của Compose. Với volume cũ, dùng đúng mật khẩu của vai trò PostgreSQL hiện có. Đặt biến mới không đổi mật khẩu của cơ sở dữ liệu đã tạo. Compose dùng các biến PG riêng để hỗ trợ mật khẩu có ký tự đặc biệt.
+
+Trước khi cập nhật bản cũ, sao lưu PostgreSQL, volume `kiyovn-data` và kiểm tra thư mục `/app/data` trong container cũ. Đối chiếu tệp tải lên, khóa đang sử dụng và mọi sổ SQLite cũ trước khi thay container. Bản mới dùng `/data` trên volume. Không tự gộp hai sổ. Nếu cần khôi phục, giữ nguyên bản sao và dùng lại đúng phiên bản ứng dụng, cơ sở dữ liệu, tệp và khóa tương ứng.
+
 ```bash
+docker compose config --quiet
 docker compose up -d --build
+docker compose ps
 ```
-- **PostgreSQL**: `localhost:5432`
-- **Backend API**: `localhost:3001`
-- **Frontend Web**: `localhost:8080` (truy cập trình duyệt tại `http://localhost:8080`)
+
+Hai Dockerfile cần ngữ cảnh `legacy` để có `shared`. Kiểm tra nhật ký kết nối PostgreSQL, sức khỏe API qua `http://localhost:8080/api/v1/health` và đối chiếu sổ trước khi cho ghi. API ở `backend:3001` trong mạng Compose. Web ở `http://localhost:8080`. PostgreSQL được ánh xạ cổng 5432.
+
+Khi chọn PostgreSQL hoặc chạy production, lỗi kết nối làm API dừng để tránh mở sổ khác. Muốn vận hành độc lập bằng SQLite phải chọn rõ `USE_SQLITE=true` trong môi trường tiến trình API và xác minh đường dẫn dữ liệu. Compose này dùng PostgreSQL.

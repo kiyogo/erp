@@ -5,7 +5,12 @@ services:
     environment:
       POSTGRES_DB: ${PGDATABASE:-appdnt}
       POSTGRES_USER: ${PGUSER:-postgres}
-      POSTGRES_PASSWORD: ${PGPASSWORD:-postgres123}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?Set PGPASSWORD in .env before starting PostgreSQL}
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
     ports:
       - "5432:5432"
     volumes:
@@ -13,24 +18,29 @@ services:
 
   backend:
     build:
-      context: ./api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: api/Dockerfile
     restart: unless-stopped
     environment:
       NODE_ENV: production
       PORT: 3001
       HOST: 0.0.0.0
-      DATABASE_URL: postgres://${PGUSER:-postgres}:${PGPASSWORD:-postgres123}@postgres:5432/${PGDATABASE:-appdnt}
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: ${PGUSER:-postgres}
+      PGDATABASE: ${PGDATABASE:-appdnt}
+      PGPASSWORD: ${PGPASSWORD:?Set PGPASSWORD in .env before starting PostgreSQL}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env before starting production}
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     volumes:
       - kiyovn-data:/data
 
   frontend:
     build:
-      context: ./web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: web/Dockerfile
     restart: unless-stopped
     depends_on:
       - backend
