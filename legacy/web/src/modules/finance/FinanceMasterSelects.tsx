@@ -831,6 +831,7 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
 };
 
 type CoaSelectProps = {
+  accountPrefix?: string;
   value?: string | string[];
   onChange?: (value: any) => void;
   leafOnly?: boolean;
@@ -843,6 +844,7 @@ type CoaSelectProps = {
 
 /** Chọn tài khoản kế toán chuẩn từ Hệ thống tài khoản hiện hành, kèm nút + thêm nhanh tài khoản chi tiết theo quyền quản trị. */
 export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
+  accountPrefix,
   value,
   onChange,
   leafOnly = true,
@@ -921,6 +923,7 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
 
   const options = useMemo(() => {
     const base = accounts
+      .filter((a) => !accountPrefix || a.code.startsWith(accountPrefix))
       .filter((a) => !/ngừng|khóa/i.test(String(a.status || '')) || selectedValues.includes(a.code))
       .filter((a) => !leafOnly || (!a.isGroup && !parentCodes.has(a.code)) || selectedValues.includes(a.code))
       .sort((a, b) => String(a.code).localeCompare(String(b.code)))
@@ -932,7 +935,7 @@ export const CoaAccountSelect: React.FC<CoaSelectProps> = ({
       if (!base.some((o) => o.value === v)) base.unshift({ value: v, label: v });
     }
     return base;
-  }, [accounts, leafOnly, parentCodes, selectedValues]);
+  }, [accounts, accountPrefix, leafOnly, parentCodes, selectedValues]);
 
   const handleQuickCreate = async (vals: Record<string, any>) => {
     setSaving(true);

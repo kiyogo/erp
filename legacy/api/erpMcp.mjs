@@ -3446,9 +3446,9 @@ export const ERP_MCP_TOOLS = [
   },
   {
     name: 'finance_loans_maturity_split',
-    label: 'Phân tách nợ vay ngắn hạn 3411 và dài hạn 3412',
+    label: 'Phân tách nợ vay theo kỳ hạn còn lại',
     category: 'Tài chính',
-    description: 'Tự động tách dư nợ vay theo kỳ hạn <=12 tháng (TK 3411) và >12 tháng (TK 3412), dự báo trả nợ 30 ngày / 6 tháng và đối chiếu Sổ cái TK 341.',
+    description: 'Tự động tách dư nợ vay theo kỳ hạn đến 12 tháng và trên 12 tháng, dự báo trả nợ 30 ngày / 6 tháng và đối chiếu Sổ Cái TK 3411.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3456,7 +3456,11 @@ export const ERP_MCP_TOOLS = [
       },
     },
     handler: async (args) => {
-      const asOfDate = String(args.asOfDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+      const asOfDate = args.asOfDate;
+      if (asOfDate !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)
+        || !Number.isFinite(Date.parse(asOfDate)) || new Date(asOfDate).toISOString().slice(0, 10) !== asOfDate)) {
+        throw new Error('Ngày đối chiếu khoản vay không hợp lệ.');
+      }
       const [loanRows, eventRows, glRows] = await Promise.all([
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events'").all(),

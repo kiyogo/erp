@@ -396,3 +396,8 @@ Hộ đã cấu hình cơ sở kế toán đổi sang hoặc rời TT58 phải d
 | `multipleSurgery` | Sinh từ hai con, phải phẫu thuật | 14 cộng 3 mỗi con từ con thứ ba |
 
 Máy chủ kiểm tra lại khi duyệt. Mỗi đợt bắt đầu từ ngày sinh đến hết ngày thứ 60, có thể kết thúc sau đó. Đơn cùng nhân viên và ngày sinh cần thống nhất số con và trường hợp, không trùng khoảng nghỉ, không vượt tổng số ngày đã duyệt và đang chờ cộng với đợt này. Trả 422 khi sai. Bỏ qua đơn bị từ chối và chính đơn đang sửa. Không trừ quỹ phép năm. Xóa ba trường riêng khỏi loại đơn khác khi chuẩn hóa. Đơn cũ thiếu căn cứ có thể từ chối để lập lại, không tự sửa đơn đã duyệt.
+
+## 2026-12-21 - Đối chiếu khế ước
+
+- Ghi khế ước và POST /finance/loans/:key/events kiểm tra nhóm tài khoản gốc theo TT99, TT133. Sai nhóm trả 422 kể cả khi dùng tài khoản đang hoạt động.
+- GET /finance/loans/maturity-split nhận asOfDate dạng YYYY-MM-DD, mặc định ngày Việt Nam. Bỏ qua sự kiện và phát sinh sổ sau ngày này. Trường gl341BalanceVnd giữ tên cũ, chỉ tính dư Có thuần 3411 và chi tiết, loại 3412. Mã báo cáo quản trị QT-VAY giữ nguyên định danh loans_maturity.

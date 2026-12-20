@@ -356,6 +356,11 @@ test('company profile stores all legal fields, validates dates and settings, rej
   } }, 201)).record;
   assert.equal(loanDraft.accountingRegime, 'TT99');
   assert.equal(loanDraft.principalAccount, '3411');
+  for (const [direction, principalAccount, interestAccount] of [['borrow', '3412', '635'], ['borrow', '331', '635'], ['lend', '1288', '515']]) {
+    await request('/collections/finance_loans', 'POST', { record: {
+      ...loanDraft, key: 'wrong-root-' + principalAccount, contractCode: 'WRONG-' + principalAccount, direction, principalAccount, interestAccount,
+    } }, 422);
+  }
   await request('/collections/finance_loans', 'POST', { record: { ...loanDraft, key: 'loan-duplicate', contractCode: 'loan-test-1' } }, 409);
   await request('/collections/finance_loans', 'POST', { record: { ...loanDraft, key: 'loan-group-account', contractCode: 'LOAN-GROUP', principalAccount: '341' } }, 422);
   await request('/collections/finance_loans', 'POST', { record: { ...loanDraft, key: 'loan-invalid-rate', contractCode: 'LOAN-RATE', rates: [{ rate: 7.25, overdueRate: null, effectiveFrom: '2026-10-01' }, { rate: 8, overdueRate: null, effectiveFrom: '2026-10-01' }] } }, 422);
@@ -402,6 +407,11 @@ test('company profile stores all legal fields, validates dates and settings, rej
   assert.equal(loanRepayment.event.scheduleKey, 'loan-schedule-1');
   assert.deepEqual(loanRepayment.balance, { principalDrawn: 100000, principalRepaid: 15000, outstandingPrincipal: 85000 });
   assert.equal(loanRepayment.transaction.amount, 16250);
+  await request('/finance/loans/maturity-split?asOfDate=2026-02-30', 'GET', undefined, 422);
+  const beforePayment = await request('/finance/loans/maturity-split?asOfDate=2026-10-10');
+  assert.equal(beforePayment.summary.totalBorrowOutstandingVnd, 100000);
+  assert.equal(beforePayment.summary.gl341BalanceVnd, 100000);
+  assert.equal(beforePayment.summary.reconciled, true);
   assert.deepEqual(loanRepayment.transaction.journalLines.map((line) => [line.debitAccount, line.creditAccount, line.amount]), [['3411', '112', 15000], ['635', '112', 1250]]);
   const loanScheduleAdjustment = await request('/finance/loans/loan-draft-1/schedule-adjustments', 'POST', {
     effectiveDate: '2026-10-12', reason: 'Điều chỉnh ngày theo phụ lục hợp đồng',

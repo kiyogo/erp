@@ -19,6 +19,7 @@ import { Alert, Button, Drawer, Form, Input, message, Modal, Select, Tabs } from
 import { COUNTERPARTY_TYPE_OPTIONS } from './loanEquityOptions';
 import { BankAccountSelect, CoaAccountSelect, PartnerNameField, ProjectSelect } from './FinanceMasterSelects';
 import { buildLoanDebtReport, buildLoanDueReport, hasUniqueLoanContractCode, isValidLoanDateRange, loanAccountsFor, loanDirectionOf, type LoanDirection } from './loanRules';
+import { loanPrincipalRoot } from '../../../../shared/loan-rules.mjs';
 import { LoanMaturityAndAccrualBar } from './TradeAndLoanDepthModals';
 
 type InterestRateRow = { rate: string; overdueRate: string; effectiveFrom: string; note: string };
@@ -440,6 +441,11 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
     }
     const principalType = direction === 'borrow' ? 'Nợ phải trả' : 'Tài sản';
     const interestType = direction === 'borrow' ? 'Chi phí' : 'Doanh thu';
+    const principalRoot = loanPrincipalRoot(accountingRegime, direction);
+    if (principalRoot && !String(values.principalAccount || '').startsWith(principalRoot)) {
+      message.error(`Chọn tài khoản gốc thuộc TK ${principalRoot} theo ${accountingRegime}.`);
+      return;
+    }
     if (!loanAccountsFor(chartAccounts, accountingRegime, principalType).some(account => account.code === values.principalAccount)) {
       message.error(`Chọn tài khoản chi tiết đang sử dụng thuộc nhóm ${principalType} trong danh mục doanh nghiệp.`);
       return;
@@ -664,7 +670,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
             <Form.Item name="counterpartyType" label={isLend ? 'Bên vay là' : 'Bên cho vay là'} rules={[{ required: true }]}><Select options={COUNTERPARTY_TYPE_OPTIONS} /></Form.Item>
             <Form.Item name="creditContract" label="Hợp đồng tín dụng"><Input /></Form.Item>
             <Form.Item name="purpose" label="Mục đích vay"><Input /></Form.Item>
-            <Form.Item name="principalAccount" label="Tài khoản hạch toán nợ gốc" rules={[{ required: true, whitespace: true }]}><CoaAccountSelect disabled={hasPostedLoanEvents} placeholder="Chọn tài khoản chi tiết" /></Form.Item>
+            <Form.Item name="principalAccount" label="Tài khoản hạch toán nợ gốc" rules={[{ required: true, whitespace: true }]}><CoaAccountSelect accountPrefix={loanPrincipalRoot(accountingRegime, draftDirection)} disabled={hasPostedLoanEvents} placeholder="Chọn tài khoản chi tiết" /></Form.Item>
             <Form.Item name="interestAccount" label="Tài khoản hạch toán lãi" rules={[{ required: true, whitespace: true }]}><CoaAccountSelect disabled={hasPostedLoanEvents} placeholder="Chọn tài khoản chi tiết" /></Form.Item>
             <Form.Item name="currency" label="Loại tiền" rules={[{ required: true }]}><Select disabled={hasPostedLoanEvents} options={[{ label: 'VND', value: 'VND' }]} /></Form.Item>
             <Form.Item name="principalAmount" label="Giá trị khoản vay" rules={[{ required: true }]}><Input disabled={hasPostedLoanEvents} type="number" min={1} step={1} /></Form.Item>

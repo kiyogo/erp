@@ -121,3 +121,7 @@ Hai Dockerfile nhận thư mục dùng chung từ ngữ cảnh `legacy`. Postgre
 Trên `/employee/leaves` hoặc `/admin/attendance/requests/list`, chọn Nghỉ chăm vợ sinh con, khai ngày sinh, số con sinh lần này, trường hợp sinh và số ngày làm việc đăng ký cho đợt này cùng thông tin bắt buộc của đơn nghỉ. Quản trị viên xem chi tiết, duyệt hoặc từ chối. Sửa đơn chờ qua API sẽ kiểm tra lại. Không thay đổi quyền sửa, xóa và không tự tạo hồ sơ chi BHXH.
 
 Hỗ trợ lần sinh từ 01/07/2025. Cần đối chiếu lịch làm việc, chứng từ, tình trạng tham gia BHXH bắt buộc, điều kiện về con đẻ còn sống, đơn lịch sử thiếu ngày sinh và trường hợp người cha chăm con thay mẹ. Không dùng kiểm tra này để xác nhận tiền hưởng.
+
+## 2026-12-21 - Phạm vi đối chiếu khoản vay
+
+Báo cáo khoản đi vay tách kỳ hạn theo thời gian còn lại và đối chiếu TK 3411. Nợ thuê tài chính TK 3412 theo dõi riêng. Khế ước lịch sử sai tài khoản cần đối chiếu chứng từ trước khi điều chỉnh. Chưa tự xác định điều khoản buộc phải trả trong 12 tháng dù ngày đáo hạn muộn hơn, hệ thống tài khoản tùy biến hoặc các chế độ ngoài TT99 và TT133.

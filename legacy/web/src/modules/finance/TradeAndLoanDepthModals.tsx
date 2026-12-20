@@ -23,7 +23,7 @@ const fmtVnd = (n: number | undefined | null) => `${Math.round(Number(n || 0)).t
 const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 // =========================================================================
-// 1. LOANS: Short-Term (<=12m, 3411) vs Long-Term (>12m, 3412) + Forecast + Accrue Interest
+// 1. LOANS: Remaining maturity + Forecast + Accrue Interest
 // =========================================================================
 export const LoanMaturityAndAccrualBar: React.FC<{
   loans: Array<{ key: string; contractCode: string; counterpartyName?: string; bankName?: string; interestAccount?: string }>;
@@ -92,11 +92,11 @@ export const LoanMaturityAndAccrualBar: React.FC<{
     <div style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: 10 }}>
         <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ vay ngắn hạn đến 12 tháng (TK 3411)</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ vay ngắn hạn đến 12 tháng</div>
           <div style={{ fontSize: 17, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{fmtVnd(s?.totalBorrowShortTermVnd)}</div>
         </Card>
         <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ vay dài hạn trên 12 tháng (TK 3412)</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ vay dài hạn trên 12 tháng</div>
           <div style={{ fontSize: 17, color: '#009688', marginTop: 4 }}>{fmtVnd(s?.totalBorrowLongTermVnd)}</div>
         </Card>
         <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
@@ -105,11 +105,11 @@ export const LoanMaturityAndAccrualBar: React.FC<{
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>6 tháng: {fmtVnd(s?.forecast6m?.totalVnd)}</div>
         </Card>
         <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đối chiếu Sổ Cái TK 341</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Đối chiếu khoản đi vay với TK 3411</div>
           <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {s ? (
               <Tag color={s.reconciled ? 'success' : 'warning'}>
-                {s.reconciled ? 'Khớp Sổ Cái 341' : `Lệch ${fmtVnd(s.glVarianceVnd)}`}
+                {s.reconciled ? 'Khớp Sổ Cái 3411' : `Lệch ${fmtVnd(s.glVarianceVnd)}`}
               </Tag>
             ) : (
               <Tag>{loading ? 'Đang tải...' : 'Chưa đối chiếu'}</Tag>
@@ -122,11 +122,11 @@ export const LoanMaturityAndAccrualBar: React.FC<{
             </Button>
             <ExportMenuButton
               label="Xuất"
-              fileName={`Tach_ky_han_vay_3411_3412_${todayIso()}`}
-              title="Báo cáo tách kỳ hạn vay ngắn hạn 3411 và dài hạn 3412"
+              fileName={`Du_no_theo_ky_han_${todayIso()}`}
+              title="Báo cáo quản trị dư nợ theo kỳ hạn"
               disabled={!splitData?.items?.length}
               getMatrix={() => ({
-                headers: ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Ngắn hạn 3411', 'Dài hạn 3412'],
+                headers: ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Đến 12 tháng', 'Trên 12 tháng'],
                 rows: (splitData?.items || []).map((it: any) => [
                   it.contractCode,
                   it.direction === 'borrow' ? 'Đi vay' : 'Cho vay',

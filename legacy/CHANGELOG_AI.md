@@ -548,3 +548,9 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Thay trần 14 ngày cố định trong danh mục đơn nghỉ bằng kiểm tra theo trường hợp sinh và số con. Hai biểu mẫu cũ dùng chung ba trường và thông tin xem lại trong chi tiết đơn.
 - Kiểm tra mốc ngày sinh, ngày bắt đầu từng đợt, số ngày đã duyệt và đang chờ, khoảng nghỉ trùng, thay đổi thông tin và trả lại phần giữ chỗ khi từ chối. Không trừ phép năm.
+
+## 2026-12-21 - Tài khoản khế ước và đối chiếu sổ vay
+
+- Đối chiếu Danh mục, Hệ thống tài khoản trên AMIS Kế toán với [TT99, hướng dẫn TK 341](https://congbao.chinhphu.vn/van-ban/thong-tu-so-99-2025-tt-btc-46529/59643.htm) và [TT133, hướng dẫn TK 128 và 341](https://vanban.chinhphu.vn/?docid=186679&pageid=27160). Tham khảo [Odoo Việt Nam](https://github.com/odoo/odoo/blob/master/addons/l10n_vn/data/template/account.account-vn.csv) về tài khoản chi tiết và [Frappe Lending](https://github.com/frappe/lending/blob/develop/lending/loan_management/doctype/loan_repayment/loan_repayment.py) về ngày ghi nhận trả nợ.
+- Tài chính, Khoản vay dùng bộ chọn cũ và kiểm tra phía máy chủ cho tài khoản gốc. Chọn tài khoản chi tiết còn hoạt động thuộc 3411 khi đi vay, 1283 khi cho vay theo TT99 hoặc 1288 khi cho vay theo TT133. Giữ nguyên quyền, kiểm tra mã PIN, khóa điều khoản sau ghi sổ và lịch sử chứng từ.
+- [Phụ lục III TT99](https://congbao.chinhphu.vn/van-ban/thong-tu-so-99-2025-tt-btc-46529/59649.htm) dùng S11-DN cho bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa. Báo cáo kỳ hạn là báo cáo quản trị.

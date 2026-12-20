@@ -20,6 +20,7 @@ import { decryptProfileDetails, encryptProfileDetails } from './profileCrypto.mj
 import logger from './logger.mjs';
 import { createBackupManager } from './backups.mjs';
 import { createDocxFromText } from './document-files.mjs';
+import { loanPrincipalRoot } from '../shared/loan-rules.mjs';
 import { allowedAccountingRegimes, getFiscalQuarterDates } from '../shared/finance-periods.mjs';
 import { chartAccountType, getChartOfAccountsTemplate } from './chartOfAccountsTemplates.mjs';
 import { buildTT132ToTT58BalancePreview } from './tt58BalanceTransition.mjs';
@@ -2493,6 +2494,13 @@ function normalizeWorkflowFormData(schema, values, attachments) {
   return result;
 }
 
+function requireLoanPrincipalAccount(regime, direction, code) {
+  const root = loanPrincipalRoot(regime, direction);
+  if (root && !code.startsWith(root)) {
+    throw new HttpError(422, `Tài khoản gốc khế ước ${direction === 'borrow' ? 'đi vay' : 'cho vay'} phải thuộc TK ${root} theo ${regime}. Hãy đối chiếu khế ước trước khi ghi sổ.`);
+  }
+}
+
 function requiredIsoDate(value, field) {
   const date = requiredText(value, field, 10);
   const timestamp = Date.parse(`${date}T00:00:00.000Z`);
@@ -3317,6 +3325,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
       return account.code;
     };
     record.principalAccount = requireLeafAccount(record.principalAccount, accountType, 'Tài khoản nợ gốc');
+    requireLoanPrincipalAccount(profile.accountingRegime, record.direction, record.principalAccount);
     record.interestAccount = requireLeafAccount(record.interestAccount, interestType, 'Tài khoản lãi');
     if (!Array.isArray(record.rates) || record.rates.length > 100) throw new HttpError(422, 'Danh sách lãi suất không hợp lệ.');
     const effectiveRateDates = new Set();
@@ -13919,7 +13928,7 @@ async function handleRequest(request, response) {
   // Phase 11: Loans maturity split & interest accrual, Credit limits & Multi-option quotes, GRNI/Landed Cost 156/632, Migration Bundle + Batch Rollback
   if (request.method === 'GET' && resource === '/finance/loans/maturity-split') {
     await requireUser(request);
-    const asOfDate = String(url.searchParams.get('asOfDate') || todayInVietnam()).slice(0, 10);
+    const asOfDate = requiredIsoDate(url.searchParams.get('asOfDate') ?? todayInVietnam(), 'Ngày đối chiếu khoản vay');
     const [loanRows, eventRows, glRows] = await Promise.all([
       db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
       db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events'").all(),
@@ -19108,6 +19117,7 @@ async function handleRequest(request, response) {
     const interestAccount = String(loan.interestAccount || '').replace(/^TK\s*/i, '').replace(/\s+/g, '');
     const chartRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_chart_of_accounts'").all();
     const chart = chartRows.map(row => parseJsonObject(row.payload_json)).filter(account => account.accountingRegime === profile.accountingRegime);
+    requireLoanPrincipalAccount(profile.accountingRegime, loan.direction, principalAccount);
     const expectedPrincipalType = isBorrow ? 'Nợ phải trả' : 'Tài sản';
     const expectedInterestType = isBorrow ? 'Chi phí' : 'Doanh thu';
     for (const [code, expectedType, label] of [[principalAccount, expectedPrincipalType, 'Tài khoản nợ gốc'], [interestAccount, expectedInterestType, 'Tài khoản lãi']]) {
@@ -25094,8 +25104,8 @@ async function readCenterReport(reportId, from, to) {
         Number(p.monthlyAmount || 0), Number(p.allocatedAmount || 0), prepaidRemaining(p), p.status || '',
       ]);
     } else if (reportId === 'loans_maturity') {
-      title = 'Báo cáo Tiền vay ngắn hạn 3411 và dài hạn 3412 (S11-DN)';
-      headers = ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Ngắn hạn <=12T (3411)', 'Dài hạn >12T (3412)'];
+      title = 'Báo cáo quản trị dư nợ theo kỳ hạn';
+      headers = ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Đến 12 tháng', 'Trên 12 tháng'];
       const [loanRows, eventRows, glRows] = await Promise.all([
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events'").all(),

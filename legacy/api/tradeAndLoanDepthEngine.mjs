@@ -1,5 +1,8 @@
+import { loanPrincipalRoot } from '../shared/loan-rules.mjs';
+import { todayInVietnam } from './contactRules.mjs';
+
 // Phase 11 pure domain engine:
-// 1. Loan Short-Term (<=12m, 3411) vs Long-Term (>12m, 3412) split, 30d/6m forecast, GL 341 reconciliation & 341x guard.
+// 1. Loan maturities, forecasts and GL 3411 reconciliation, excluding lease liabilities.
 // 2. GRNI price variance & Landed Cost allocation (value / quantity / manual) split across TK 156 (stock) and TK 632 (COGS) in exact BigInt.
 // 3. Customer Credit Limit evaluation.
 // 4. Multi-option Quote (Phương án) BigInt pricing.
@@ -46,14 +49,14 @@ export function allocateBigInt(total, weights) {
   return base.map((v) => v * sign);
 }
 
-export function computeLoanMaturitySplit(loans = [], events = [], glEntries = [], asOfDate = '2026-12-13') {
+export function computeLoanMaturitySplit(loans = [], events = [], glEntries = [], asOfDate = todayInVietnam()) {
   const cutoff12m = addMonthsIso(asOfDate, 12);
   const cutoff30d = addDaysIso(asOfDate, 30);
   const cutoff6m = addMonthsIso(asOfDate, 6);
 
   const evByLoan = new Map();
   for (const ev of Array.isArray(events) ? events : []) {
-    if (!ev || ev.status === 'Đã hủy') continue;
+    if (!ev || ev.status === 'Đã hủy' || ev.eventDate > asOfDate) continue;
     const lk = String(ev.loanKey || '');
     if (!lk) continue;
     if (!evByLoan.has(lk)) evByLoan.set(lk, []);
@@ -70,7 +73,7 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
 
   const items = [];
   for (const loan of Array.isArray(loans) ? loans : []) {
-    if (!loan || loan.status === 'Đã hủy') continue;
+    if (!loan || loan.status === 'Đã hủy' || loan.disbursedDate > asOfDate) continue;
     const direction = loan.direction === 'lend' || loan.loanType === 'Khế ước cho vay' ? 'lend' : 'borrow';
     const loanEvs = evByLoan.get(String(loan.key || '')) || [];
     let drawn = 0n;
@@ -158,14 +161,14 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
       shortTermPrincipal: Number(shortTerm),
       longTermPrincipal: Number(longTerm),
       interestPaid: Number(interestPaid),
-      suggestedAccount: direction === 'borrow' ? (longTerm > 0n ? '3411 / 3412' : '3411') : '1283',
+      suggestedAccount: loanPrincipalRoot(loan.accountingRegime, direction) || loan.principalAccount || '',
     });
   }
 
-  // Reconcile GL 341x Credit - Debit balance
+  // TK 3412 is reconciled separately with finance leases.
   let gl341NetCredit = 0n;
   for (const e of Array.isArray(glEntries) ? glEntries : []) {
-    if (!e || (e.status && e.status !== 'Đã ghi sổ cái')) continue;
+    if (!e || e.entryDate > asOfDate || (e.status && e.status !== 'Đã ghi sổ cái')) continue;
     const lines = Array.isArray(e.lines) && e.lines.length
       ? e.lines
       : [
@@ -174,7 +177,7 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
         ];
     for (const l of lines) {
       const acc = String(l.account || '').replace(/^TK\s*/i, '').trim();
-      if (acc.startsWith('341')) {
+      if (acc.startsWith('3411')) {
         gl341NetCredit += BigInt(Math.round(Number(l.credit || 0))) - BigInt(Math.round(Number(l.debit || 0)));
       }
     }
@@ -212,13 +215,13 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
 export function evaluateLoanVoucher341Guard(voucher = {}, loans = [], events = []) {
   const debit = String(voucher.debitAccount || '').replace(/^TK\s*/i, '').trim();
   const credit = String(voucher.creditAccount || '').replace(/^TK\s*/i, '').trim();
-  const touches341 = debit.startsWith('341') || credit.startsWith('341');
+  const touches341 = debit.startsWith('3411') || credit.startsWith('3411');
   if (!touches341) return { touches341: false, warnings: [], blocked: false };
 
   const warnings = [];
   const loanKey = String(voucher.loanKey || voucher.contractKey || '').trim();
   if (!loanKey) {
-    warnings.push('Chứng từ hạch toán tài khoản vay 341 nhưng chưa gắn số khế ước vay cụ thể.');
+    warnings.push('Chứng từ hạch toán tài khoản vay 3411 nhưng chưa gắn số khế ước vay cụ thể.');
     return { touches341: true, warnings, blocked: false };
   }
 
@@ -229,7 +232,7 @@ export function evaluateLoanVoucher341Guard(voucher = {}, loans = [], events = [
   }
 
   const amount = BigInt(Math.round(Number(voucher.amount || 0)));
-  if (debit.startsWith('341')) {
+  if (debit.startsWith('3411')) {
     // Repaying loan principal: check remaining drawn balance
     let drawn = 0n;
     let repaid = 0n;

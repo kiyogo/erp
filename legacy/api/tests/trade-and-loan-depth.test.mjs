@@ -95,3 +95,24 @@ test('evaluateCustomerCreditLimit, computeMultiOptionQuoteSummary, and validateM
   });
   assert.equal(okBundle.valid, true);
 });
+
+test('loan GL excludes leases and future events, and uses the regime for lending', () => {
+  const result = computeLoanMaturitySplit([
+    { key: 'a', accountingRegime: 'TT99', direction: 'borrow', dueDate: '2029-01-01' },
+    { key: 'b', accountingRegime: 'TT133', direction: 'lend' },
+    { key: 'c', accountingRegime: 'TT99', direction: 'lend' },
+    { key: 'd', disbursedDate: '2027-01-01' },
+  ], [
+    { loanKey: 'a', eventType: 'disbursement', eventDate: '2026-12-31', principalAmount: 1200 },
+    { loanKey: 'a', eventType: 'repayment', eventDate: '2027-01-01', principalAmount: 200 },
+  ], [
+    { entryDate: '2026-12-31', creditAccount: '34111', amount: 1200 },
+    { entryDate: '2026-12-31', lines: [{ account: '34121', credit: 900 }] },
+    { entryDate: '2027-01-01', debitAccount: '34111', amount: 200 },
+  ], '2026-12-31');
+  assert.deepEqual(result.items.map(item => item.suggestedAccount), ['3411', '1288', '1283']);
+  assert.equal(result.summary.totalBorrowLongTermVnd, 1200);
+  assert.equal(result.summary.gl341BalanceVnd, 1200);
+  assert.equal(result.summary.reconciled, true);
+  assert.equal(evaluateLoanVoucher341Guard({ debitAccount: '3412', creditAccount: '112' }).touches341, false);
+});

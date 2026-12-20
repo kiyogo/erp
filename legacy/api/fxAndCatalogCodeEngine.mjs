@@ -93,7 +93,7 @@ export const REPORT_CENTER_THEMES = [
       { id: 'fixed_assets', code: 'S09-DN', title: 'Sổ Tài sản cố định và Hao mòn lũy kế', description: 'Nguyên giá, khấu hao lũy kế và giá trị còn lại TSCĐ.' },
       { id: 'asset_stocktakes', code: 'KK-TSCD', title: 'Bảng tổng hợp Biên bản kiểm kê Tài sản cố định', description: 'Đối chiếu số lượng, hiện trạng sổ sách với thực tế kiểm kê tại phòng ban.' },
       { id: 'prepaid_242', code: 'PB-242', title: 'Bảng phân bổ CCDC và Chi phí trả trước (TK 242)', description: 'Theo dõi tổng giá trị, mức phân bổ tháng và giá trị còn lại.' },
-      { id: 'loans_maturity', code: 'S11-DN', title: 'Báo cáo Tiền vay ngắn hạn 3411 và dài hạn 3412', description: 'Tách kỳ hạn <=12 tháng / >12 tháng và dự báo trả nợ 30 ngày / 6 tháng.' },
+      { id: 'loans_maturity', code: 'QT-VAY', title: 'Báo cáo quản trị dư nợ theo kỳ hạn', description: 'Tách kỳ hạn <=12 tháng / >12 tháng và dự báo trả nợ 30 ngày / 6 tháng.' },
     ],
   },
   {
