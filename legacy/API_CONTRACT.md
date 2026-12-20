@@ -356,3 +356,16 @@
 ## Trạng thái hồ sơ BHXH
 
 Khi tạo hoặc sửa từng hồ sơ trên `/collections/insurance_adjustments` và `/collections/insurance_regimes`, API chỉ nhận trạng thái nội bộ ban đầu (Chờ nộp đối với D02, Đang thẩm định đối với HSB) và ngày giải ngân trống. Gửi kèm kết quả sẽ nhận 422. Không cho thay cả danh sách bằng PUT hoặc sửa, xóa hồ sơ đã ghi kết quả (409). Khôi phục từ thùng rác dùng bản lưu của máy chủ. Cổng ký và biên nhận điện tử có trạng thái riêng.
+
+## Căn cứ thời gian hưởng BHXH của lao động doanh nghiệp
+
+Triển khai web, API và cổng HR cùng phiên bản. Khi tạo hoặc sửa hồ sơ trong `insurance_regimes`, ngoài các trường chung, bổ sung thông tin theo loại. Dữ liệu loại khác bị loại bỏ. Không tự suy ra số tháng đóng, điều kiện lao động hoặc số con. Các trường mới có giá trị được đưa vào nội dung ký JSON và XML. Hồ sơ cũ chưa có các trường này vẫn đọc được. Khi cập nhật cần khai bổ sung.
+
+| Loại | Bắt buộc |
+| --- | --- |
+| Ốm đau ngắn ngày | `contributionMonths` nguyên không âm và `workCondition` là `normal` hoặc `special`. Tách số ngày làm việc theo năm dương lịch. |
+| Thai sản khi sinh con | `birthDate` dạng YYYY-MM-DD, `previousLivingChildren` nguyên không âm và `childrenCount` nguyên dương. Chấp nhận tên cũ Thai sản (6 tháng) ở đầu vào với cùng căn cứ. |
+| Dưỡng sức sau sinh | `recoveryCase` là `multiple`, `surgery` hoặc `other`. |
+| Khám thai định kỳ | `visitNumber` từ 1 đến 5, do đơn vị đối chiếu trong từng thai kỳ. |
+
+Báo tăng mới tại `insurance_adjustments` có ngày thuộc diện tham gia `participationDate` tùy chọn, cùng tháng áp dụng. Nếu đã khai ngày nộp mà thiếu ngày này, hệ thống cảnh báo không đủ căn cứ kiểm tra thời hạn.

@@ -518,3 +518,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Từ chối trạng thái kết quả, ngày giải ngân do biểu mẫu tự truyền và thay thế hàng loạt. Bảo vệ hồ sơ đã ghi kết quả khi chỉnh sửa hoặc xóa. Kiểm tra lại số ngày ốm khi đổi nhân viên.
 - Kiểm thử tạo, sửa, thay thế danh sách, đọc lại sau khi từ chối và luồng cổng kết nối riêng. Không gọi dịch vụ BHXH thật.
+
+## [2026-12-20] - Khôi phục lập hồ sơ BHXH và kiểm tra thời gian hưởng
+
+- Phân loại ngày ốm theo nhóm công việc và tháng đóng. Tính nghỉ sinh theo lịch, ngày sinh, số con đẻ còn sống và số con trong lần sinh. Kiểm tra nhóm dưỡng sức, lần khám thai và thời điểm đăng ký tham gia. Đưa căn cứ có giá trị vào nội dung ký, giữ định dạng hồ sơ cũ khi không có trường mới.
+- Nối lại nút lập hồ sơ D02 và HSB. Phân biệt lưu nội bộ với ký nộp, khoản đề nghị với tiền đã chi. Thử mở, hủy, chuyển chế độ và kiểm tra lỗi thiếu dữ liệu ở bản cục bộ. Kiểm thử API và cổng HR dùng dữ liệu thử riêng.

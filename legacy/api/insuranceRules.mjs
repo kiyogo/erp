@@ -1,24 +1,20 @@
-// Quy tắc hồ sơ bảo hiểm xã hội: báo tăng, giảm, điều chỉnh mức lương đóng (mẫu D02-LT) và hồ sơ hưởng chế độ.
-// Căn cứ: Luật Bảo hiểm xã hội 41/2024/QH15 Điều 28 (đăng ký tham gia trong 30 ngày kể từ ngày hợp đồng lao động có hiệu lực), Điều 31
-// (tiền lương đóng của người làm theo hợp đồng lao động là tiền lương tháng, tối đa 20 lần mức tham chiếu), Bộ luật Lao động 2019 Điều 90
-// (tiền lương không thấp hơn lương tối thiểu vùng), Luật Việc làm (bảo hiểm thất nghiệp tối đa 20 lần lương tối thiểu vùng). Thời gian hưởng
-// chế độ: thai sản 6 tháng, sinh đôi trở lên mỗi con thêm 1 tháng; dưỡng sức sau sinh tối đa 10 ngày; khám thai mỗi lần tối đa 2 ngày; ốm đau
-// tối đa 60 ngày một năm (30, 40 hoặc 60 ngày tùy số năm đóng; hệ thống chỉ chặn mức cao nhất vì chưa có số năm đóng). Xác minh qua trí nhớ văn
-// bản và bài tổng hợp, chưa đối chiếu bản gốc; mức tham chiếu lấy bằng lương cơ sở trong payrollRules.mjs.
-
+// Hồ sơ lao động doanh nghiệp. Luật BHXH 41/2024/QH15, Điều 28, 31, 43, 45, 51, 53, 60.
+// Điều 139 Bộ luật Lao động, Điều 29 Luật Dân số 113/2025/QH15 và Điều 2 Nghị định 168/2026/NĐ-CP.
+// Giới hạn thời gian trên hồ sơ không thay thế xác nhận đủ điều kiện hưởng của cơ quan BHXH.
+import { addMonthsIso } from './disciplineRules.mjs';
 import { normalizePeriod, payrollParameters } from './payrollRules.mjs';
 
 export const ADJUST_TYPES = ['Báo tăng mới', 'Báo giảm hẳn', 'Điều chỉnh tăng lương', 'Nghỉ thai sản', 'Nghỉ ốm dài ngày'];
-export const REGIME_TYPES = ['Ốm đau ngắn ngày', 'Thai sản (6 tháng)', 'Dưỡng sức sau sinh', 'Khám thai định kỳ'];
+export const REGIME_TYPES = ['Ốm đau ngắn ngày', 'Thai sản khi sinh con', 'Thai sản (6 tháng)', 'Dưỡng sức sau sinh', 'Khám thai định kỳ'];
 export const REGISTRATION_DEADLINE_DAYS = 30;
-export const SICK_DAYS_YEARLY_CEILING = 60;
+
 
 export function normalizeInsuranceMonth(value) {
   return normalizePeriod(String(value || '').replace(/^\s*tháng\s*/i, ''));
 }
 
 // Mức lương đóng mới của hồ sơ D02: không thấp hơn lương tối thiểu vùng (trừ báo giảm hẳn), vượt trần thì chỉ đóng bằng trần.
-export function adjustmentSalaryCheck({ adjustType, newSalary, region, month, filingDate }) {
+export function adjustmentSalaryCheck({ adjustType, newSalary, region, month, filingDate, participationDate }) {
   const warnings = [];
   let params;
   try { params = payrollParameters(month, region); } catch (error) { return { error: error.message, warnings }; }
@@ -28,27 +24,59 @@ export function adjustmentSalaryCheck({ adjustType, newSalary, region, month, fi
   if (newSalary > params.socialHealthCap) warnings.push(`Mức lương vượt trần: bảo hiểm xã hội, y tế chỉ tính trên mức trần ${params.socialHealthCap.toLocaleString('vi-VN')} đồng (20 lần mức tham chiếu).`);
   if (newSalary > params.unemploymentCap) warnings.push(`Bảo hiểm thất nghiệp chỉ tính trên mức trần ${params.unemploymentCap.toLocaleString('vi-VN')} đồng (20 lần lương tối thiểu vùng ${region}).`);
   if (adjustType === 'Báo tăng mới' && filingDate) {
-    const deadline = new Date(`${month}-01T00:00:00Z`);
-    deadline.setUTCDate(deadline.getUTCDate() + REGISTRATION_DEADLINE_DAYS);
-    const iso = deadline.toISOString().slice(0, 10);
-    if (filingDate > iso) warnings.push(`Báo tăng nộp sau ${REGISTRATION_DEADLINE_DAYS} ngày kể từ đầu tháng tham gia (hạn ${iso}); đăng ký chậm có thể bị truy thu, phạt (Luật Bảo hiểm xã hội 2024 Điều 28).`);
+    if (!participationDate) {
+      warnings.push('Thiếu ngày bắt đầu thuộc diện tham gia BHXH bắt buộc. Chưa thể kiểm tra thời hạn đăng ký 30 ngày.');
+    } else {
+      const deadline = new Date(participationDate + 'T00:00:00Z');
+      deadline.setUTCDate(deadline.getUTCDate() + REGISTRATION_DEADLINE_DAYS);
+      if (filingDate > deadline.toISOString().slice(0, 10)) {
+        warnings.push('Đã quá 30 ngày từ ngày thuộc diện tham gia BHXH bắt buộc. Kiểm tra hạn nộp, ngày nghỉ và biên nhận theo Điều 28 Luật BHXH.');
+      }
+    }
   }
   return { error: '', warnings };
 }
 
-// Số ngày tối đa của một hồ sơ hưởng chế độ; ốm đau còn bị cộng dồn theo năm.
-export function regimeDaysProblem({ regimeType, leaveDays, childrenCount = 1, sickDaysThisYear = 0 }) {
+// Tính trọn tháng theo lịch. Nếu tháng đích thiếu ngày tương ứng, tính hết ngày cuối tháng đó.
+function calendarDays(start, months) {
+  const next = addMonthsIso(start, months);
+  return (Date.parse(next) - Date.parse(start)) / 86400000 + Number(next.slice(8) < start.slice(8));
+}
+
+export function regimeDaysProblem(record, sickDaysThisYear = 0) {
+  const { regimeType, leaveDays, startDate, childrenCount, birthDate, previousLivingChildren,
+    contributionMonths, workCondition, recoveryCase, visitNumber } = record;
   if (!REGIME_TYPES.includes(regimeType)) return 'Loại chế độ hưởng không hợp lệ.';
-  if (!Number.isInteger(leaveDays * 2) || leaveDays <= 0) return 'Số ngày nghỉ hưởng chế độ phải lớn hơn 0 và theo nửa ngày.';
-  if (regimeType === 'Thai sản (6 tháng)') {
-    const children = Number.isInteger(childrenCount) && childrenCount > 0 ? childrenCount : 1;
-    const max = 180 + 30 * (children - 1);
-    if (leaveDays > max) return `Nghỉ thai sản khi sinh ${children} con tối đa ${max} ngày (6 tháng, mỗi con thứ hai trở đi thêm 1 tháng).`;
+  if (!Number.isSafeInteger(leaveDays * 2) || leaveDays <= 0) return 'Số ngày nghỉ phải dương và theo nửa ngày.';
+  if (regimeType === 'Ốm đau ngắn ngày') {
+    if (!Number.isSafeInteger(contributionMonths) || contributionMonths < 0 || !['normal', 'special'].includes(workCondition)) {
+      return 'Khai đủ số tháng đóng BHXH bắt buộc và điều kiện làm việc.';
+    }
+    const limit = (contributionMonths < 180 ? 30 : contributionMonths < 360 ? 40 : 60) + (workCondition === 'special' ? 10 : 0);
+    if (sickDaysThisYear + leaveDays > limit) return `Tổng ngày ốm đau ngắn ngày vượt ${limit} ngày làm việc trong năm. Các hồ sơ khác đã kê ${sickDaysThisYear} ngày.`;
+    const yearEnd = startDate.slice(0, 4) + '-12-31';
+    if (leaveDays > (Date.parse(yearEnd) - Date.parse(startDate)) / 86400000 + 1) return 'Tách số ngày ốm đau theo từng năm dương lịch.';
+    return '';
   }
-  if (regimeType === 'Dưỡng sức sau sinh' && leaveDays > 10) return 'Nghỉ dưỡng sức, phục hồi sức khỏe sau thai sản tối đa 10 ngày.';
-  if (regimeType === 'Khám thai định kỳ' && leaveDays > 2) return 'Mỗi lần khám thai được nghỉ tối đa 2 ngày.';
-  if (regimeType === 'Ốm đau ngắn ngày' && sickDaysThisYear + leaveDays > SICK_DAYS_YEARLY_CEILING) return `Tổng ngày hưởng ốm đau trong năm vượt ${SICK_DAYS_YEARLY_CEILING} ngày (mức cao nhất khi đã đóng từ 30 năm).`;
-  return '';
+  if (regimeType === 'Khám thai định kỳ') {
+    if (!Number.isInteger(visitNumber) || visitNumber < 1 || visitNumber > 5) return 'Khai lần khám thai từ 1 đến 5 trong thai kỳ.';
+    return leaveDays > 2 ? 'Mỗi lần khám thai được nghỉ tối đa 2 ngày làm việc.' : '';
+  }
+  if (!Number.isInteger(leaveDays)) return 'Nghỉ sinh và dưỡng sức sau sinh tính theo ngày trọn.';
+  if (regimeType === 'Dưỡng sức sau sinh') {
+    const max = recoveryCase === 'multiple' ? 10 : recoveryCase === 'surgery' ? 7 : recoveryCase === 'other' ? 5 : 0;
+    if (!max) return 'Chọn trường hợp dưỡng sức sau sinh.';
+    return leaveDays > max ? `Trường hợp dưỡng sức này được nghỉ tối đa ${max} ngày liên tục, kể cả ngày nghỉ.` : '';
+  }
+  if (!Number.isSafeInteger(childrenCount) || childrenCount < 1 || !Number.isSafeInteger(previousLivingChildren) || previousLivingChildren < 0) {
+    return 'Khai số con sinh lần này và số con đẻ còn sống trước lần sinh này.';
+  }
+  if (!birthDate || birthDate < startDate || birthDate > addMonthsIso(startDate, 2)) return 'Ngày sinh phải nằm trong khoảng từ ngày bắt đầu nghỉ đến hết 2 tháng sau đó.';
+  const secondChild = birthDate >= '2026-07-01' && previousLivingChildren === 1;
+  const months = (secondChild ? 7 : 6) + childrenCount - 1;
+  if (months > (9999 - Number(startDate.slice(0, 4))) * 12) return 'Số con hoặc ngày bắt đầu nghỉ không hợp lệ.';
+  const max = calendarDays(startDate, months);
+  return leaveDays > max ? `Thời gian nghỉ sinh tối đa ${months} tháng theo lịch, tương ứng ${max} ngày từ ngày bắt đầu nghỉ.` : '';
 }
 
 /**

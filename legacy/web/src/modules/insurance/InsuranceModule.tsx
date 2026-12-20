@@ -67,7 +67,7 @@ export interface InsuranceRegimeItem {
   key: string;
   claimCode: string;
   empName: string;
-  regimeType: 'Ốm đau ngắn ngày' | 'Thai sản (6 tháng)' | 'Dưỡng sức sau sinh' | 'Khám thai định kỳ' | 'Tai nạn lao động';
+  regimeType: 'Ốm đau ngắn ngày' | 'Thai sản khi sinh con' | 'Thai sản (6 tháng)' | 'Dưỡng sức sau sinh' | 'Khám thai định kỳ' | 'Tai nạn lao động';
   leaveDays: number;
   calculatedAmount: number;
   bankAccount: string;
@@ -77,6 +77,8 @@ export interface InsuranceRegimeItem {
 
 export type ContributionSummary = ReturnType<typeof contributionReview>['summaries'][number];
 const moneyLabel = (n?:number|null) => n == null ? 'Chưa đủ dữ liệu' : n.toLocaleString('vi-VN') + ' ₫';
+
+const insuranceFormRow: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 270px), 1fr))', gap: 14 };
 
 const INITIAL_LABOR: InsuranceLaborItem[] = [];
 
@@ -122,6 +124,8 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<'adjust' | 'regime'>('adjust');
   const [form] = Form.useForm();
+  const [regimeType, setRegimeType] = useState('');
+  const [adjustType, setAdjustType] = useState('');
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedLabor, setSelectedLabor] = useState<InsuranceLaborItem | null>(null);
@@ -214,12 +218,14 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
   );
 
   const handleOpenAddAdjust = () => {
+    setAdjustType('');
     setModalType('adjust');
     form.resetFields();
     setModalOpen(true);
   };
 
   const handleOpenAddRegime = () => {
+    setRegimeType('');
     setModalType('regime');
     form.resetFields();
     setModalOpen(true);
@@ -234,9 +240,9 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
       if (modalType === 'adjust') {
         const newSalary = Number(values.newSalary);
         if (!Number.isFinite(newSalary) || newSalary < 0 || (newSalary === 0 && values.adjustType !== 'Báo giảm hẳn')) throw new Error('Nhập mức lương đóng mới lớn hơn 0.');
-        // Hồ sơ mới ở trạng thái chờ nộp: hệ thống chưa kết nối cổng của cơ quan BHXH nên không tự nộp.
+        // Biên nhận của đối tác được theo dõi riêng qua HrConnections.
         const saved = await dataService.createGenericRecord('insurance_adjustments', {
-          ...values, oldSalary: Number(values.oldSalary) || 0, newSalary, vssSubmissionStatus: 'Chờ nộp',
+          ...values, oldSalary: Number(values.oldSalary) || 0, newSalary,
         });
         ((saved.legalWarnings || []) as string[]).forEach((warning) => message.warning(warning, 8));
         setAdjustments((current) => [saved, ...current.filter((item) => item.key !== saved.key)]);
@@ -247,10 +253,10 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
         if (!Number.isFinite(leaveDays) || leaveDays <= 0) throw new Error('Nhập số ngày nghỉ hưởng trợ cấp lớn hơn 0.');
         if (!Number.isFinite(calculatedAmount) || calculatedAmount < 0) throw new Error('Nhập số tiền đề nghị chi trả hợp lệ.');
         const saved = await dataService.createGenericRecord('insurance_regimes', {
-          ...values, leaveDays, calculatedAmount, approvalStatus: 'Đang thẩm định', settlementDate: '',
+          ...values, leaveDays, calculatedAmount,
         });
         setRegimes((current) => [saved, ...current.filter((item) => item.key !== saved.key)]);
-        message.success(`Đã lập hồ sơ giải quyết chế độ ${values.claimCode}.`);
+        message.success(`Đã lưu hồ sơ nội bộ ${values.claimCode}. Chưa ký nộp BHXH.`);
       }
       setModalOpen(false);
     } catch (error: any) {
@@ -263,7 +269,11 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="insurance" /></div>
-      <Button disabled={loadState==='loading'} onClick={()=>setRevision(n=>n+1)}>Làm mới dữ liệu</Button>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
+        <Button disabled={loadState === 'loading'} onClick={() => setRevision(n => n + 1)}>Làm mới dữ liệu</Button>
+        {activePage === 'adjustments' && <Button type="primary" disabled={loadState !== 'ready'} onClick={handleOpenAddAdjust}>Lập hồ sơ tăng giảm</Button>}
+        {activePage === 'regimes' && <Button type="primary" disabled={loadState !== 'ready'} onClick={handleOpenAddRegime}>Lập hồ sơ chế độ</Button>}
+      </div>
       {loadState==='loading' && <p role="status">Đang đối chiếu hồ sơ…</p>}
       {loadState==='failed' && <p role="alert">Chưa tải đủ hồ sơ nhân sự, lương hoặc bảo hiểm. Hãy thử lại.</p>}
       {loadState==='ready' && <>
@@ -621,14 +631,17 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 },
               },
               {
-                title: 'Thời gian hưởng',
+                title: 'Ngày bắt đầu', dataIndex: 'startDate', key: 'startDate', width: 125,
+              },
+              {
+                title: 'Số ngày đề nghị',
                 dataIndex: 'leaveDays',
                 key: 'leaveDays',
                 width: 140,
                 render: (days: number) => <span>{days} ngày</span>,
               },
               {
-                title: 'Số tiền trợ cấp BHXH',
+                title: 'Số tiền đề nghị',
                 dataIndex: 'calculatedAmount',
                 key: 'calculatedAmount',
                 width: 170,
@@ -652,7 +665,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 render: (st: string, row: InsuranceRegimeItem) => {
                   const receipt = receipts.get(JSON.stringify(['HSB', row.key, row.claimCode]));
                   const color = st === 'Đã giải ngân' || st === 'BHXH duyệt chi' ? 'success' : 'processing';
-                  return <div><Tag color={color}>{st}</Tag>{receipt && <div>{receipt}</div>}</div>;
+                  return <div><Tag color={color}>{st === 'Đang thẩm định' ? 'Đang xử lý nội bộ' : st}</Tag>{receipt && <div>{receipt}</div>}</div>;
                 },
               },
             ]}
@@ -771,14 +784,14 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
               { title: 'Mã hồ sơ', dataIndex: 'claimCode', key: 'claimCode', width: 150, render: (value: string) => <span style={{ color: '#009688' }}>{value}</span> },
               { title: 'Người hưởng', dataIndex: 'empName', key: 'empName', width: 190, render: (value: string) => <span>{value}</span> },
               { title: 'Chế độ', dataIndex: 'regimeType', key: 'regimeType', width: 200, render: (value: string) => <Tag color="blue">{value}</Tag> },
-              { title: 'Số tiền chi trả', dataIndex: 'calculatedAmount', key: 'calculatedAmount', width: 180, render: (value: number) => <span style={{ color: '#16A34A' }}>{(Number(value) || 0).toLocaleString('vi-VN')} ₫</span> },
+              { title: 'Số tiền đề nghị', dataIndex: 'calculatedAmount', key: 'calculatedAmount', width: 180, render: (value: number) => <span style={{ color: '#16A34A' }}>{(Number(value) || 0).toLocaleString('vi-VN')} ₫</span> },
               { title: 'Ngày giải quyết', dataIndex: 'settlementDate', key: 'settlementDate', width: 150 },
               {
                 title: 'Tình trạng',
                 dataIndex: 'approvalStatus',
                 key: 'approvalStatus',
                 width: 150,
-                render: (value: string) => <Tag color={value === 'Đã giải ngân' ? 'success' : 'processing'}>{value}</Tag>,
+                render: (value: string) => <Tag color={value === 'Đã giải ngân' ? 'success' : 'processing'}>{value === 'Đang thẩm định' ? 'Đang xử lý nội bộ' : value}</Tag>,
               },
             ]}
             pagination={{ pageSize: 8 }}
@@ -788,21 +801,21 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
 
       {/* MODAL: Thêm Tăng Giảm (D02-LT) / Chế Độ (01B-HSB) */}
       <Modal
-        title={modalType === 'adjust' ? 'Lập Hồ Sơ Tăng/Giảm Lao Động' : 'Lập Hồ Sơ Đề Nghị Hưởng Chế Độ BHXH'}
+        title={modalType === 'adjust' ? 'Lập hồ sơ tăng giảm lao động' : 'Lập hồ sơ đề nghị hưởng chế độ BHXH'}
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
-        width={650}
+        width={780} style={{ maxWidth: '95vw' }}
       >
-        <Form form={form} layout="vertical" onFinish={handleSaveModal} style={{ marginTop: 14 }}>
+        <Form form={form} layout="vertical" onFinish={handleSaveModal} style={{ display: 'grid', gap: 14, marginTop: 14 }}>
           {modalType === 'adjust' ? (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={insuranceFormRow}>
                 <Form.Item name="d02Code" label="Mã hồ sơ D02" rules={[{ required: true }]}>
                   <Input />
                 </Form.Item>
                 <Form.Item name="adjustType" label="Loại nghiệp vụ điều chỉnh" rules={[{ required: true }]}>
-                  <Select
+                  <Select onChange={setAdjustType}
                     options={[
                       { label: 'Báo tăng mới lao động', value: 'Báo tăng mới' },
                       { label: 'Báo giảm hẳn', value: 'Báo giảm hẳn' },
@@ -814,7 +827,7 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 </Form.Item>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={insuranceFormRow}>
                 <Form.Item name="employeeId" label="Nhân viên" rules={[{ required: true }]}>
                   <EmployeeSelect valueKey="id" />
                 </Form.Item>
@@ -823,16 +836,16 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 </Form.Item>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={insuranceFormRow}>
                 <Form.Item name="oldSalary" label="Mức lương đóng cũ (VNĐ)">
-                  <Input type="number" step={1000000} />
+                  <Input type="number" step={1} min={0} />
                 </Form.Item>
                 <Form.Item name="newSalary" label="Mức lương đóng mới (VNĐ)" rules={[{ required: true }]}>
-                  <Input type="number" step={1000000} />
+                  <Input type="number" step={1} min={0} />
                 </Form.Item>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={insuranceFormRow}>
                 <Form.Item name="effectiveMonth" label="Tháng áp dụng" rules={[{ required: true }]}>
                   <Input type="month" />
                 </Form.Item>
@@ -840,18 +853,23 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                   <Input type="date" />
                 </Form.Item>
               </div>
+              {adjustType === 'Báo tăng mới' && (
+                <Form.Item name="participationDate" label="Ngày bắt đầu thuộc diện BHXH bắt buộc">
+                  <Input type="date" />
+                </Form.Item>
+              )}
             </>
           ) : (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={insuranceFormRow}>
                 <Form.Item name="claimCode" label="Mã hồ sơ chế độ" rules={[{ required: true }]}>
                   <Input />
                 </Form.Item>
                 <Form.Item name="regimeType" label="Loại chế độ hưởng" rules={[{ required: true }]}>
-                  <Select
+                  <Select onChange={setRegimeType}
                     options={[
                       { label: 'Ốm đau ngắn ngày', value: 'Ốm đau ngắn ngày' },
-                      { label: 'Thai sản (6 tháng)', value: 'Thai sản (6 tháng)' },
+                      { label: 'Thai sản khi sinh con', value: 'Thai sản khi sinh con' },
                       { label: 'Dưỡng sức sau sinh', value: 'Dưỡng sức sau sinh' },
                       { label: 'Khám thai định kỳ', value: 'Khám thai định kỳ' },
                     ]}
@@ -859,27 +877,70 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
                 </Form.Item>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={insuranceFormRow}>
                 <Form.Item name="employeeId" label="Người hưởng" rules={[{ required: true }]}>
                   <EmployeeSelect valueKey="id" />
                 </Form.Item>
                 <Form.Item name="leaveDays" label="Số ngày nghỉ hưởng trợ cấp" rules={[{ required: true }]}>
-                  <Input type="number" min={0.5} step={0.5} />
+                  <Input type="number" min={0.5} step={regimeType === 'Thai sản khi sinh con' || regimeType === 'Dưỡng sức sau sinh' ? 1 : 0.5} />
                 </Form.Item>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={insuranceFormRow}>
                 <Form.Item name="startDate" label="Ngày bắt đầu nghỉ" rules={[{ required: true }]}>
                   <Input type="date" />
                 </Form.Item>
-                <Form.Item name="childrenCount" label="Số con sinh một lần (khi thai sản)">
-                  <Input type="number" min={1} step={1} />
-                </Form.Item>
+                {regimeType === 'Thai sản khi sinh con' && (
+                  <Form.Item name="birthDate" label="Ngày sinh con" rules={[{ required: true }]}>
+                    <Input type="date" />
+                  </Form.Item>
+                )}
+                {regimeType === 'Khám thai định kỳ' && (
+                  <Form.Item name="visitNumber" label="Lần khám trong thai kỳ" rules={[{ required: true }]}>
+                    <Input type="number" min={1} max={5} step={1} />
+                  </Form.Item>
+                )}
+                {regimeType === 'Dưỡng sức sau sinh' && (
+                  <Form.Item name="recoveryCase" label="Trường hợp dưỡng sức" rules={[{ required: true }]}>
+                    <Select options={[
+                      { value: 'multiple', label: 'Sinh một lần từ hai con' },
+                      { value: 'surgery', label: 'Sinh một con phải phẫu thuật' },
+                      { value: 'other', label: 'Trường hợp khác' },
+                    ]} />
+                  </Form.Item>
+                )}
               </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              {regimeType === 'Thai sản khi sinh con' && (
+                <div style={insuranceFormRow}>
+                  <Form.Item name="childrenCount" label="Số con sinh lần này" rules={[{ required: true }]}>
+                    <Input type="number" min={1} step={1} />
+                  </Form.Item>
+                  <Form.Item name="previousLivingChildren" label="Số con đẻ còn sống trước lần sinh này" rules={[{ required: true }]}>
+                    <Input type="number" min={0} step={1} />
+                  </Form.Item>
+                </div>
+              )}
+              {regimeType === 'Ốm đau ngắn ngày' && (
+                <>
+                  <div style={insuranceFormRow}>
+                    <Form.Item name="contributionMonths" label="Số tháng đã đóng BHXH bắt buộc" rules={[{ required: true }]}>
+                      <Input type="number" min={0} step={1} />
+                    </Form.Item>
+                    <Form.Item name="workCondition" label="Điều kiện làm việc" rules={[{ required: true }]}>
+                      <Select options={[
+                        { value: 'normal', label: 'Bình thường' },
+                        { value: 'special', label: 'Nghề hoặc địa bàn theo điểm b khoản 1 Điều 43' },
+                      ]} />
+                    </Form.Item>
+                  </div>
+                  <div>Kê ngày làm việc trong từng năm, trừ ngày nghỉ hằng tuần, lễ và Tết. Nhóm đặc thù gồm nghề nặng nhọc, độc hại, nguy hiểm theo danh mục hoặc vùng đặc biệt khó khăn.</div>
+                </>
+              )}
+              {regimeType === 'Khám thai định kỳ' && <div>Đối chiếu các lần khám cùng thai kỳ. Mỗi lần không quá hai ngày làm việc.</div>}
+              {regimeType === 'Dưỡng sức sau sinh' && <div>Kiểm tra thời hạn 30 ngày sau khi nghỉ thai sản. Tính ngày nghỉ liên tục, kể cả lễ, Tết và ngày nghỉ hằng tuần.</div>}
+              <div style={insuranceFormRow}>
                 <Form.Item name="calculatedAmount" label="Số tiền đề nghị BHXH chi trả (VNĐ)" rules={[{ required: true }]}>
-                  <Input type="number" step={500000} />
+                  <Input type="number" step={1} min={0} />
                 </Form.Item>
                 <Form.Item name="bankAccount" label="Số tài khoản ngân hàng nhận tiền" rules={[{ required: true }]}>
                   <Input placeholder="Số TK - Tên Ngân hàng" />
@@ -888,10 +949,11 @@ export const InsuranceModule: React.FC<{ embeddedPage?: InsurancePageId }> = ({e
             </>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+          <div>Lưu nội bộ chưa gửi tới cơ quan BHXH. Ký nộp và theo dõi kết quả tại Kết nối BHXH và biên nhận.</div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14 }}>
             <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Nộp hồ sơ điện tử eBH
+            <Button type="primary" htmlType="submit" loading={savingModal} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+              Lưu hồ sơ nội bộ
             </Button>
           </div>
         </Form>

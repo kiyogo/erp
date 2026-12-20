@@ -148,7 +148,7 @@ test('HSB: isolate receipt numbers across filings, no automatic benefit disburse
   const status=await fetch(origin+'/api/v1/hr-bridge/status',{headers:{authorization:'Bearer '+staffToken}});
   assert.equal(status.status,403);
   const key='HSB-TEST';
-  await request('/collections/insurance_regimes','POST',{record:{key,claimCode:key,regimeType:'Ốm đau ngắn ngày',employeeId:staff.id,leaveDays:2,startDate:'2026-03-02',calculatedAmount:1000000,bankAccount:'0123456789 - Ngân hàng thử'}},201);
+  await request('/collections/insurance_regimes','POST',{record:{key,claimCode:key,regimeType:'Ốm đau ngắn ngày',contributionMonths:25,workCondition:'normal',employeeId:staff.id,leaveDays:2,startDate:'2026-03-02',calculatedAmount:1000000,bankAccount:'0123456789 - Ngân hàng thử'}},201);
   const raw=await signFiling('HSB',key);
   const doc={event:'claim1',scope:'HSB',code:key,ref:key,confirm:true,signedBase64:raw.toString('base64'),sha256:createHash('sha256').update(raw).digest('hex')};
   assert.equal((await send('submit/mock',doc,200,true)).state,'pending');
@@ -156,7 +156,7 @@ test('HSB: isolate receipt numbers across filings, no automatic benefit disburse
   await send('receipt/mock',{...receipt,receipt:'R-1'},409);
   await send('receipt/mock',receipt);
   const key2='HSB-TEST-2';
-  await request('/collections/insurance_regimes','POST',{record:{key:key2,claimCode:key2,regimeType:'Ốm đau ngắn ngày',employeeId:staff.id,leaveDays:2,startDate:'2026-04-02',calculatedAmount:1000000,bankAccount:'0123456789 - Ngân hàng thử'}},201);
+  await request('/collections/insurance_regimes','POST',{record:{key:key2,claimCode:key2,regimeType:'Ốm đau ngắn ngày',contributionMonths:25,workCondition:'normal',employeeId:staff.id,leaveDays:2,startDate:'2026-04-02',calculatedAmount:1000000,bankAccount:'0123456789 - Ngân hàng thử'}},201);
   await send('submit/mock',{...doc,event:'claim3',code:key2,ref:key2},422,true);
   const second=await signFiling('HSB',key2);
   await send('submit/mock',{...doc,event:'claim3',code:key2,ref:key2,signedBase64:second.toString('base64'),sha256:createHash('sha256').update(second).digest('hex')},200,true);

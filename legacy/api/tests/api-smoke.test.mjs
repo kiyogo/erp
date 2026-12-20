@@ -3503,7 +3503,7 @@ test('insurance records link real employees, respect the regional minimum and be
   assert.equal(saved.empName, 'Insured Staff');
   assert.ok(saved.legalWarnings.some(item => /mức trần/.test(item)));
   await request('/collections/insurance_adjustments', 'POST', { record: adjustment('d02-ok') }, 409);
-  const regime = (key, extra = {}) => ({ key, claimCode: key, regimeType: 'Ốm đau ngắn ngày', employeeId: staff.id, leaveDays: 30, startDate: '2026-03-02', calculatedAmount: 1_000_000, bankAccount: '0123456789 - Ngân hàng thử', ...extra });
+  const regime = (key, extra = {}) => ({ key, claimCode: key, regimeType: 'Ốm đau ngắn ngày', contributionMonths: 360, workCondition: 'normal', employeeId: staff.id, leaveDays: 30, startDate: '2026-03-02', calculatedAmount: 1_000_000, bankAccount: '0123456789 - Ngân hàng thử', ...extra });
   await request('/collections/insurance_regimes', 'POST', { record: regime('CD-FALSE', { approvalStatus: 'BHXH duyệt chi' }) }, 422);
   const firstClaim = (await request('/collections/insurance_regimes', 'POST', { record: regime('CD-1') }, 201)).record;
   assert.equal(firstClaim.approvalStatus, 'Đang thẩm định');
@@ -3518,6 +3518,20 @@ test('insurance records link real employees, respect the regional minimum and be
   await request('/collections/insurance_regimes', 'POST', { record: regime('CD-3', { startDate: '2026-09-01', leaveDays: 1 }) }, 422);
   await request('/collections/insurance_regimes', 'POST', { record: regime('CD-4', { startDate: '2027-01-04', leaveDays: 1 }) }, 201);
   await request('/collections/insurance_regimes', 'POST', { record: regime('CD-5', { regimeType: 'Dưỡng sức sau sinh', leaveDays: 12 }) }, 422);
+  const birth = regime('CD-BIRTH', { regimeType: 'Thai sản khi sinh con', startDate: '2026-06-01', birthDate: '2026-07-25',
+    childrenCount: '1', previousLivingChildren: '1', leaveDays: 214 });
+  const result = (await request('/collections/insurance_regimes', 'POST', { record: birth }, 201)).record;
+  assert.equal(result.previousLivingChildren, 1);
+  assert.equal(result.workCondition, undefined);
+  await request('/collections/insurance_regimes/CD-BIRTH', 'PATCH', { patch: { previousLivingChildren: 0 } }, 422);
+  await request('/collections/insurance_regimes/CD-BIRTH', 'PATCH', { patch: { birthDate: '2026-02-29' } }, 422);
+  await request('/collections/insurance_regimes/CD-BIRTH', 'PATCH', { patch: { childrenCount: '1.5' } }, 422);
+  await request('/collections/insurance_regimes/CD-BIRTH', 'PATCH', { patch: { previousLivingChildren: '' } }, 422);
+  await request('/collections/insurance_regimes/CD-1', 'PATCH', { patch: { contributionMonths: 179 } }, 422);
+  await request('/collections/insurance_regimes', 'POST', { record: regime('CD-NO', { workCondition: undefined }) }, 422);
+  await request('/collections/insurance_regimes', 'POST', { record: regime('CD-DS', { regimeType: 'Dưỡng sức sau sinh', recoveryCase: 'surgery', leaveDays: 7 }) }, 201);
+  await request('/collections/insurance_regimes', 'POST', { record: regime('CD-KT', { regimeType: 'Khám thai định kỳ', visitNumber: 6, leaveDays: 1 }) }, 422);
+  await request('/collections/insurance_adjustments', 'POST', { record: adjustment('D02-DATE', { participationDate: '2026-08-31' }) }, 422);
 });
 
 test('advances go to real employees, settle before the next advance and keep server computed balances', async () => {

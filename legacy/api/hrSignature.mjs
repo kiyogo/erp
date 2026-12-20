@@ -16,6 +16,10 @@ export function signingBytes(company,partner,scope,record){
   const fields=scope==='D02'
     ? ['d02Code','adjustType','oldSalary','newSalary','workRegion','effectiveMonth','filingDate']
     : ['claimCode','regimeType','startDate','leaveDays','calculatedAmount','bankAccount','childrenCount','settlementDate'];
+  // Giữ nguyên nội dung ký của hồ sơ cũ, đưa căn cứ mới vào cả bản JSON và XML nếu có.
+  const extra = scope === 'D02' ? ['participationDate']
+    : ['contributionMonths', 'workCondition', 'birthDate', 'previousLivingChildren', 'recoveryCase', 'visitNumber'];
+  fields.push(...extra.filter(field => record[field] != null));
   const values=Object.fromEntries(['employeeId','empCode','empName',...fields].map(k=>[k,record[k]??null]));
   return Buffer.from(JSON.stringify({format:'KIYOVN-HR-1',company,partner,scope,ref:record.key,values}));
 }

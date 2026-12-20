@@ -3016,7 +3016,7 @@ function checkInsuranceWrite(scope, input, current = null) {
   }
 }
 
-async function normalizeCollectionRecord(value, scope, actor, current = null) {
+async function normalizeCollectionRecord(value, scope, actor, current = null, { restoring = false } = {}) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new HttpError(422, 'Bản ghi phải là một đối tượng JSON.');
   }
@@ -6244,11 +6244,17 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     record.newSalary = optionalAmount(record.newSalary, 'Mức lương đóng mới');
     record.oldSalary = optionalAmount(record.oldSalary, 'Mức lương đóng cũ');
     record.filingDate = record.filingDate ? requiredIsoDate(record.filingDate, 'Ngày nộp hồ sơ') : '';
-    const fields = ['adjustType', 'newSalary', 'workRegion', 'effectiveMonth', 'filingDate'];
+    if (record.adjustType === 'Báo tăng mới' && record.participationDate) {
+      record.participationDate = requiredIsoDate(record.participationDate, 'Ngày thuộc diện BHXH bắt buộc');
+    } else delete record.participationDate;
+    const fields = ['adjustType', 'newSalary', 'workRegion', 'effectiveMonth', 'filingDate', 'participationDate', 'employeeId'];
     if (!current || fields.some((field) => String(current[field] ?? '') !== String(record[field] ?? ''))) {
       try { record.effectiveMonth = normalizeInsuranceMonth(record.effectiveMonth); } catch (error) { throw new HttpError(422, error.message); }
       record.workRegion = oneOf(record.workRegion, 'Vùng lương tối thiểu', ['I', 'II', 'III', 'IV']);
       if (record.adjustType !== 'Báo giảm hẳn' && !record.newSalary) throw new HttpError(422, 'Nhập mức lương đóng mới lớn hơn 0.');
+      if (record.participationDate && record.participationDate.slice(0, 7) !== record.effectiveMonth) {
+        throw new HttpError(422, 'Ngày thuộc diện BHXH bắt buộc phải thuộc tháng báo tăng.');
+      }
       const check = adjustmentSalaryCheck({ ...record, month: record.effectiveMonth, region: record.workRegion });
       if (check.error) throw new HttpError(422, check.error);
       record.legalWarnings = check.warnings;
@@ -6258,20 +6264,52 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     record.approvalStatus = oneOf(record.approvalStatus || 'Đang thẩm định', 'Trạng thái hồ sơ chế độ', ['Đang thẩm định', 'BHXH duyệt chi', 'Đã giải ngân']);
     record.settlementDate = record.settlementDate || '';
     record.regimeType = oneOf(record.regimeType, 'Loại chế độ hưởng', REGIME_TYPES);
-    record.leaveDays = Number(record.leaveDays);
     record.calculatedAmount = optionalAmount(record.calculatedAmount, 'Số tiền đề nghị chi trả');
     record.bankAccount = requiredText(record.bankAccount, 'Tài khoản nhận tiền', 200);
-    const fields = ['employeeId', 'regimeType', 'leaveDays', 'startDate', 'childrenCount'];
-    if (!current || fields.some((field) => String(current[field] ?? '') !== String(record[field] ?? ''))) {
-      record.startDate = requiredIsoDate(record.startDate, 'Ngày bắt đầu nghỉ');
-      record.childrenCount = record.childrenCount === undefined || record.childrenCount === '' ? 1 : Number(record.childrenCount);
-      const sickDaysThisYear = (await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'insurance_regimes'").all())
-        .map((row) => ({ key: row.record_key, ...parseJsonObject(row.payload_json) }))
-        .filter((item) => item.key !== String(current?.key ?? record.key) && item.employeeId === record.employeeId && item.regimeType === 'Ốm đau ngắn ngày' && String(item.startDate || '').slice(0, 4) === record.startDate.slice(0, 4))
+    record.startDate = requiredIsoDate(record.startDate, 'Ngày bắt đầu nghỉ');
+    if (!['number', 'string'].includes(typeof record.leaveDays)) throw new HttpError(422, 'Số ngày nghỉ không hợp lệ.');
+    record.leaveDays = Number(record.leaveDays);
+    const sick = record.regimeType === 'Ốm đau ngắn ngày';
+    const birth = record.regimeType === 'Thai sản khi sinh con' || record.regimeType === 'Thai sản (6 tháng)';
+    // Hồ sơ lưu trước khi bổ sung căn cứ không được suy diễn thành dữ liệu mới khi khôi phục.
+    const historical = restoring && (sick ? record.contributionMonths == null && record.workCondition == null
+      : birth ? !record.birthDate && record.previousLivingChildren == null
+      : record.regimeType === 'Dưỡng sức sau sinh' ? !record.recoveryCase : !record.visitNumber);
+    const readCount = (field, label) => {
+      const value = record[field];
+      if (!['string', 'number'].includes(typeof value) || !/^\d+$/.test(String(value).trim())) throw new HttpError(422, `${label} phải là số nguyên không âm.`);
+      record[field] = Number(value);
+    };
+    let sickDaysThisYear = 0;
+    if (sick) {
+      if (!historical) readCount('contributionMonths', 'Số tháng đóng BHXH bắt buộc');
+      sickDaysThisYear = (await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'insurance_regimes'").all())
+        .filter(row => row.record_key !== String(current?.key ?? record.key))
+        .map(row => parseJsonObject(row.payload_json))
+        .filter(item => item.employeeId === record.employeeId && item.regimeType === record.regimeType && item.startDate?.slice(0, 4) === record.startDate.slice(0, 4))
         .reduce((sum, item) => sum + (Number(item.leaveDays) || 0), 0);
-      const problem = regimeDaysProblem({ ...record, sickDaysThisYear });
-      if (problem) throw new HttpError(422, problem);
+    } else {
+      delete record.contributionMonths;
+      delete record.workCondition;
     }
+    if (birth && !historical) {
+      record.regimeType = 'Thai sản khi sinh con';
+      record.birthDate = requiredIsoDate(record.birthDate, 'Ngày sinh con');
+      readCount('childrenCount', 'Số con sinh lần này');
+      readCount('previousLivingChildren', 'Số con đẻ còn sống trước lần sinh');
+    } else {
+      delete record.birthDate;
+      delete record.childrenCount;
+      delete record.previousLivingChildren;
+    }
+    if (record.regimeType !== 'Dưỡng sức sau sinh') delete record.recoveryCase;
+    if (!historical && record.regimeType === 'Khám thai định kỳ') readCount('visitNumber', 'Lần khám thai');
+    else delete record.visitNumber;
+    if (historical && sick && sickDaysThisYear + record.leaveDays > 60) {
+      throw new HttpError(409, 'Số ngày ốm đã kê thay đổi. Cần đối chiếu hồ sơ cũ trước khi khôi phục.');
+    }
+    const problem = historical ? '' : regimeDaysProblem(record, sickDaysThisYear);
+    if (problem) throw new HttpError(422, problem);
   }
   if (scope === 'hr_job_openings') {
     record.jobCode = requiredText(record.jobCode, 'Mã tuyển dụng', 160);
@@ -18294,7 +18332,7 @@ async function handleRequest(request, response) {
       throw new HttpError(409, 'Khóa hồ sơ văn thư đã tồn tại.');
     }
     const restoreCurrent = ['hr_recruitment_candidates', 'doc_archives'].includes(entry.scope) ? payload : null;
-    const normalized = await normalizeCollectionRecord(payload, entry.scope, actor, restoreCurrent);
+    const normalized = await normalizeCollectionRecord(payload, entry.scope, actor, restoreCurrent, { restoring: true });
     if (normalized.recordKey !== entry.record_key) throw new HttpError(409, 'Khóa bản ghi đã thay đổi; không thể khôi phục an toàn.');
     const idConflict = await db.prepare('SELECT id FROM collection_records WHERE id = ?').get(entry.original_id);
     const restoredId = idConflict ? randomUUID() : entry.original_id;

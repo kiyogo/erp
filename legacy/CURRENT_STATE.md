@@ -93,3 +93,9 @@ Modal đọc ngữ cảnh vùng hiển thị trước khi quyết định ẩn n
 ## Kiểm soát hồ sơ BHXH ngày 20/12/2026
 
 Lưu hồ sơ qua API quản trị không tạo biên nhận và không xác nhận đã nộp, được duyệt hay đã chi tiền. Không tự thay đổi dữ liệu lịch sử. Hồ sơ cũ có trạng thái kết quả cần đối chiếu nguồn chứng minh riêng. Lịch sử do đối tác báo về nằm ở cổng kết nối, chưa khóa liên hệ theo mọi sự kiện ngoài hệ thống.
+
+## Hồ sơ BHXH của lao động doanh nghiệp ngày 20/12/2026
+
+Quản trị viên vào Tăng giảm điều chỉnh hoặc Chế độ BHXH. Hai nút lập hồ sơ mở lại biểu mẫu đã có. Lưu nội bộ không ký, gửi, duyệt hoặc chi tiền. Thông tin đối tác cần kiểm tra ở Kết nối BHXH và biên nhận. Số đề nghị chưa phải số tiền đã chi. Danh sách không thêm nút sửa, xóa. API quản trị vẫn áp dụng quy tắc trạng thái và chống trùng mã.
+
+Giới hạn thời gian được kiểm tra theo dữ liệu khai. Chưa xác minh quá trình đóng, lịch làm việc từng người, danh mục nghề, giấy chứng sinh, số lần khám trùng trong cùng thai kỳ, số ngày nghỉ trùng giữa nhiều hồ sơ hoặc đủ điều kiện nhận trợ cấp. Không dùng để tự phê duyệt. Chưa áp dụng trọn bộ chế độ lịch sử trước 01/07/2025, đối tượng đặc thù hoặc đơn vị khác loại.
