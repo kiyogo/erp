@@ -528,3 +528,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Kiểm tra cả đơn khác đang chờ khi đổi năm, đổi nhân viên và duyệt. Chặn trừ sai năm, ghi đè số chuyển tiếp, sửa sai sổ và xóa lịch sử phép. Khi chuyển phép, tính và ghi nhận hai sổ cùng nhật ký trong giao dịch.
 - Hai biểu mẫu hiện có nhắc tách đơn phép năm. Trang nhân viên ưu tiên dữ liệu chuẩn của API cho bảng, chi tiết và bản in, hiển thị số ngày còn đăng ký được sau khi trừ đơn chờ. Không tính một ngày mặc định khi thiếu số liệu.
+
+## [2026-12-20] - Đồng bộ lựa chọn chế độ kế toán theo năm tài chính
+
+- Dùng lại phép tính đầu năm tài chính của API trong hai biểu mẫu và báo cáo ngân sách. Bỏ gợi ý TT133 sai kỳ cho hợp tác xã quy mô lớn và bỏ tự chọn phương pháp TNDN khi chưa khai.
+- Bổ sung quyền lựa chọn TT58 của hộ kinh doanh đúng kỳ, phân biệt với chuyển số dư TT132 của doanh nghiệp. Kiểm thử 15 loại hình, các mốc chuyển kỳ của TT71 và TT58, từ chối đổi giữa kỳ và kiểm tra hồ sơ thuế của doanh nghiệp siêu nhỏ.

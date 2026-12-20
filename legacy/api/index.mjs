@@ -20,7 +20,7 @@ import { decryptProfileDetails, encryptProfileDetails } from './profileCrypto.mj
 import logger from './logger.mjs';
 import { createBackupManager } from './backups.mjs';
 import { createDocxFromText } from './document-files.mjs';
-import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
+import { allowedAccountingRegimes, getFiscalQuarterDates } from '../shared/finance-periods.mjs';
 import { chartAccountType, getChartOfAccountsTemplate } from './chartOfAccountsTemplates.mjs';
 import { buildTT132ToTT58BalancePreview } from './tt58BalanceTransition.mjs';
 import { WebAuthnError, toBase64Url, verifyAssertion, verifyRegistration } from './webauthn.mjs';
@@ -955,7 +955,8 @@ function accountingProfileMissing(profile) {
   if (profile.accountingRegime === 'other' && !profile.accountingRegimeOther) missing.push('Mô tả chế độ kế toán');
   if (profile.legalForm === 'cooperative' && profile.accountingRegime === 'TT133' && profile.cooperativeUsesTT133 !== true) missing.push('Xác nhận điều kiện HTX quy mô lớn áp dụng TT133');
   if (profile.vatMethod === 'other' && !profile.vatMethodOther) missing.push('Mô tả phương pháp thuế GTGT');
-  if (profile.accountingRegime === 'TT58') {
+  if (profile.accountingRegime === 'TT58' && profile.accountingEffectiveDate && profile.accountingEffectiveDate < '2026-07-01') missing.push('Ngày áp dụng TT58 từ 01/07/2026');
+  if (profile.accountingRegime === 'TT58' && profile.legalForm !== 'household_business') {
     if (!['direct_revenue', 'deduction'].includes(profile.vatMethod)) missing.push('Phương pháp thuế GTGT phù hợp với sổ TT58');
     if (!['revenue_percentage', 'taxable_income'].includes(profile.citMethod)) missing.push('Phương pháp thuế TNDN');
   }
@@ -966,26 +967,6 @@ function accountingProfileMissing(profile) {
     missing.push('Ngày bắt đầu năm tài chính');
   }
   return missing;
-}
-
-function allowedAccountingRegimes(profile) {
-  const specialRegime = ['other'];
-  const fiscalYearStart = accountingFiscalYearStartDate(profile);
-  const microRegimes = fiscalYearStart ? [fiscalYearStart >= '2026-07-01' ? 'TT58' : 'TT132'] : ['TT132', 'TT58'];
-  if (profile.legalForm === 'household_business') return ['TT152', ...specialRegime];
-  if (profile.legalForm === 'cooperative') {
-    const cooperativeRegimes = fiscalYearStart
-      ? (fiscalYearStart >= '2025-01-01' ? ['TT71'] : ['TT24', ...(profile.companySize === 'large' ? ['TT133'] : [])])
-      : ['TT24', 'TT71', ...(profile.companySize === 'large' ? ['TT133'] : [])];
-    return [...cooperativeRegimes, ...specialRegime];
-  }
-  if (['state_owned_enterprise', 'public_company'].includes(profile.legalForm)) return ['TT99', ...specialRegime];
-  if (['nonprofit_organization', 'public_unit', 'foreign_representative_office'].includes(profile.legalForm)) return specialRegime;
-  if (profile.legalForm === 'branch') return ['TT99', 'TT133', ...microRegimes, ...specialRegime];
-  if (profile.legalForm === 'other') return ['TT99', 'TT133', ...microRegimes, 'TT24', 'TT152', ...specialRegime];
-  if (profile.companySize === 'micro') return ['TT99', 'TT133', ...microRegimes, ...specialRegime];
-  if (['small', 'medium'].includes(profile.companySize)) return ['TT99', 'TT133', ...specialRegime];
-  return ['TT99', ...specialRegime];
 }
 
 function normalizeVatMethodCode(raw) {
@@ -11691,6 +11672,7 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/accounting-transitions/tt132-to-tt58') {
     await requireAdmin(request);
     const profile = await requireAccountingProfile();
+    if (profile.legalForm === 'household_business') throw new HttpError(409, 'Chuyển số dư từ TT132 chỉ áp dụng cho doanh nghiệp siêu nhỏ.');
     if (profile.accountingRegime !== 'TT58') throw new HttpError(409, 'Hồ sơ hiện tại chưa áp dụng TT58.');
     const openingDate = String(profile.accountingEffectiveDate || '');
     if (openingDate < '2026-07-01' || accountingFiscalYearStartDate(profile, openingDate) !== openingDate) {
@@ -23014,6 +22996,10 @@ async function handleRequest(request, response) {
       if (profile.accountingRegime && profile.legalForm && profile.companySize && !allowedAccountingRegimes(profile).includes(profile.accountingRegime)) {
         throw new HttpError(422, 'Chế độ kế toán không phù hợp với loại hình, quy mô hoặc kỳ tài chính đã chọn. Hãy xác nhận lại chế độ áp dụng.');
       }
+      if (profile.legalForm === 'household_business' && profile.accountingRegime === 'TT58') profile.citMethod = '';
+      if (profile.accountingRegime === 'TT58' && profile.accountingEffectiveDate && profile.accountingEffectiveDate < '2026-07-01') {
+        throw new HttpError(422, 'TT58 chỉ áp dụng cho năm tài chính bắt đầu từ ngày 01/07/2026.');
+      }
       profile.companyName = requiredText(profile.companyName, 'Tên công ty', 300);
       // Mã số thuế và số điện thoại của doanh nghiệp in lên hóa đơn: chỉ kiểm khi giá trị đổi (hồ sơ đã lưu không bị chặn lại).
       const companyTaxCode = String(profile.taxCode || '').trim();
@@ -23043,6 +23029,15 @@ async function handleRequest(request, response) {
       const accountingFields = ['legalForm', 'legalFormOther', 'companySize', 'industry', 'accountingRegime', 'accountingRegimeOther', 'cooperativeUsesTT133', 'accountingEffectiveDate', 'fiscalYearStartMonth', 'fiscalYearStartDay', 'vatMethod', 'vatMethodOther', 'citMethod'];
       const changedAccountingFields = accountingFields.filter(field => JSON.stringify(profile[field] ?? null) !== JSON.stringify(current[field] ?? null));
       const currentAccountingBasisConfigured = Boolean(current.legalForm && current.companySize && current.industry && current.accountingRegime && current.fiscalYearStartMonth && current.fiscalYearStartDay);
+      if (currentAccountingBasisConfigured && current.legalForm === 'household_business' && profile.legalForm === current.legalForm
+        && current.accountingRegime !== profile.accountingRegime && [current.accountingRegime, profile.accountingRegime].includes('TT58')) {
+        // Khoản 4 Điều 4 TT58. Dùng kỳ đã lưu để không đổi ngày đầu kỳ ngay trong lần chuyển chế độ.
+        const start = accountingFiscalYearStartDate(current);
+        if (!start || !current.accountingEffectiveDate || current.accountingEffectiveDate >= start || profile.accountingEffectiveDate !== start
+          || accountingFiscalYearStartDate(profile) !== start) {
+          throw new HttpError(422, 'Hộ kinh doanh chỉ được chuyển sang hoặc rời TT58 từ đầu năm tài chính tiếp theo.');
+        }
+      }
       if (changedAccountingFields.length && currentAccountingBasisConfigured) {
         const rawLedgerRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
         const existingLedgerEntries = targetCompanyId

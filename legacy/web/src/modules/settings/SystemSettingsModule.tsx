@@ -1,3 +1,4 @@
+import { accountingRegimeOptions, COMPANY_SIZE_OPTIONS } from '../../components/accountingProfileOptions';
 import React, { useEffect, useState } from 'react';
 import {
   SettingOutlined,
@@ -31,49 +32,15 @@ export const SystemSettingsModule: React.FC = () => {
   const changeProfile = <K extends keyof CompanyProfile>(field: K, value: CompanyProfile[K]) => setProfile(previous => ({ ...previous, [field]: value }));
   const changeAccountingBasis = <K extends 'legalForm' | 'companySize'>(field: K, value: CompanyProfile[K]) => setProfile(previous => ({ ...previous, [field]: value, accountingRegime: '', accountingRegimeOther: '', cooperativeUsesTT133: false }));
   const changeAccountingRegime = (value: CompanyProfile['accountingRegime']) => setProfile(previous => ({ ...previous, accountingRegime: value, accountingRegimeOther: '', cooperativeUsesTT133: false }));
-  const regimeChoices = (() => {
-    const all = ['TT99', 'TT133', 'TT132', 'TT58', 'TT24', 'TT71', 'TT152', 'other'] as const;
-    const labels = {
-      TT99: 'Thông tư 99/2025/TT-BTC',
-      TT133: 'Thông tư 133/2016/TT-BTC',
-      TT132: 'Thông tư 132/2018/TT-BTC (kỳ bắt đầu trước 01/07/2026)',
-      TT58: 'Thông tư 58/2026/TT-BTC (kỳ bắt đầu từ 01/07/2026)',
-      TT24: 'Thông tư 24/2017/TT-BTC (kỳ bắt đầu trước 01/01/2025)',
-      TT71: 'Thông tư 71/2024/TT-BTC (kỳ bắt đầu từ 01/01/2025)',
-      TT152: 'Thông tư 152/2025/TT-BTC (hộ kinh doanh, cá nhân kinh doanh)',
-      other: 'Chế độ khác / đặc thù',
-    };
-    const fiscalYearStart = (() => {
-      const month = Number(profile.fiscalYearStartMonth);
-      const day = Number(profile.fiscalYearStartDay);
-      if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) return null;
-      const today = new Date();
-      const makeDate = (year: number) => {
-        const lastDay = new Date(year, month, 0).getDate();
-        return `${year}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
-      };
-      const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      const startThisYear = makeDate(today.getFullYear());
-      return todayString >= startThisYear ? startThisYear : makeDate(today.getFullYear() - 1);
-    })();
-    const microRegimes = fiscalYearStart ? (fiscalYearStart >= '2026-07-01' ? ['TT58' as const] : ['TT132' as const]) : ['TT132' as const, 'TT58' as const];
-    let values: readonly (typeof all[number])[];
-    if (profile.legalForm === 'household_business') values = ['TT152', 'other'];
-    else if (profile.legalForm === 'cooperative') {
-      const cooperativeRegimes = fiscalYearStart
-        ? (fiscalYearStart >= '2025-01-01' ? ['TT71' as const] : ['TT24' as const, ...(profile.companySize === 'large' ? ['TT133' as const] : [])])
-        : ['TT24' as const, 'TT71' as const, ...(profile.companySize === 'large' ? ['TT133' as const] : [])];
-      values = [...cooperativeRegimes, 'other'];
+  const regimeChoices = accountingRegimeOptions(profile);
+  const changeFiscalStart = (field: 'fiscalYearStartMonth' | 'fiscalYearStartDay', value: number) => setProfile(previous => {
+    const next = { ...previous, [field]: value };
+    if (next.accountingRegime && !accountingRegimeOptions(next).some(option => option.value === next.accountingRegime)) {
+      next.accountingRegime = '';
+      next.cooperativeUsesTT133 = false;
     }
-    else if (['state_owned_enterprise', 'public_company'].includes(profile.legalForm)) values = ['TT99', 'other'];
-    else if (['nonprofit_organization', 'public_unit', 'foreign_representative_office'].includes(profile.legalForm)) values = ['other'];
-    else if (profile.legalForm === 'branch') values = ['TT99', 'TT133', ...microRegimes, 'other'];
-    else if (profile.legalForm === 'other') values = ['TT99', 'TT133', ...microRegimes, 'TT24', 'TT152', 'other'];
-    else if (profile.companySize === 'micro') values = ['TT99', 'TT133', ...microRegimes, 'other'];
-    else if (['small', 'medium'].includes(profile.companySize)) values = ['TT99', 'TT133', 'other'];
-    else values = ['TT99', 'other'];
-    return values.map(value => ({ value, label: labels[value] }));
-  })();
+    return next;
+  });
   const load = async () => {
     setLoading(true);
     const started = performance.now();
@@ -247,13 +214,7 @@ export const SystemSettingsModule: React.FC = () => {
               </label>
               {profile.legalForm === 'other' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Mô tả loại hình<Input aria-label="Mô tả loại hình pháp nhân khác" value={profile.legalFormOther} onChange={event => changeProfile('legalFormOther', event.target.value)} /></label>}
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Quy mô doanh nghiệp
-                <Select aria-label="Quy mô doanh nghiệp" value={profile.companySize || undefined} onChange={value => changeAccountingBasis('companySize', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={[
-                  { value: 'micro', label: 'Siêu nhỏ (≤ 10 người, vốn ≤ 3 tỷ hoặc DT ≤ 10 tỷ)' },
-                  { value: 'small', label: 'Nhỏ (≤ 50 người TM-DV, vốn ≤ 50 tỷ / DT ≤ 100 tỷ)' },
-                  { value: 'medium', label: 'Vừa (≤ 100 người TM-DV, vốn ≤ 100 tỷ / DT ≤ 300 tỷ)' },
-                  { value: 'large', label: 'Lớn (vượt ngưỡng doanh nghiệp vừa NĐ 80/2021)' },
-                  { value: 'not_applicable', label: 'Không áp dụng quy mô doanh nghiệp nhỏ và vừa' },
-                ]} />
+                <Select aria-label="Quy mô doanh nghiệp" value={profile.companySize || undefined} onChange={value => changeAccountingBasis('companySize', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={COMPANY_SIZE_OPTIONS} />
               </label>
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ngành nghề chính<Input aria-label="Ngành nghề chính" value={profile.industry} onChange={event => changeProfile('industry', event.target.value)} placeholder="Khai báo theo hoạt động thực tế" /></label>
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Chế độ kế toán
@@ -265,10 +226,10 @@ export const SystemSettingsModule: React.FC = () => {
               {profile.legalForm === 'cooperative' && profile.companySize === 'large' && profile.accountingRegime === 'TT133' && <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}><input aria-label="Xác nhận điều kiện hợp tác xã áp dụng TT133" type="checkbox" checked={profile.cooperativeUsesTT133} onChange={event => changeProfile('cooperativeUsesTT133', event.target.checked)} />Hợp tác xã quy mô lớn áp dụng Thông tư 133.</label>}
               {profile.accountingRegime === 'other' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Mô tả chế độ kế toán<Input aria-label="Mô tả chế độ kế toán khác" value={profile.accountingRegimeOther} onChange={event => changeProfile('accountingRegimeOther', event.target.value)} /></label>}
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Tháng bắt đầu năm tài chính
-                <Select aria-label="Tháng bắt đầu năm tài chính" value={profile.fiscalYearStartMonth ?? undefined} onChange={value => changeProfile('fiscalYearStartMonth', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={Array.from({ length: 12 }, (_, index) => ({ value: index + 1, label: `Tháng ${index + 1}` }))} />
+                <Select aria-label="Tháng bắt đầu năm tài chính" value={profile.fiscalYearStartMonth ?? undefined} onChange={value => changeFiscalStart('fiscalYearStartMonth', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={Array.from({ length: 12 }, (_, index) => ({ value: index + 1, label: `Tháng ${index + 1}` }))} />
               </label>
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Ngày bắt đầu năm tài chính
-                <Select aria-label="Ngày bắt đầu năm tài chính" value={profile.fiscalYearStartDay ?? undefined} onChange={value => changeProfile('fiscalYearStartDay', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={Array.from({ length: 31 }, (_, index) => ({ value: index + 1, label: `Ngày ${index + 1}` }))} />
+                <Select aria-label="Ngày bắt đầu năm tài chính" value={profile.fiscalYearStartDay ?? undefined} onChange={value => changeFiscalStart('fiscalYearStartDay', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={Array.from({ length: 31 }, (_, index) => ({ value: index + 1, label: `Ngày ${index + 1}` }))} />
               </label>
               <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Phương pháp thuế GTGT
                 <Select aria-label="Phương pháp thuế GTGT" value={profile.vatMethod || undefined} onChange={value => changeProfile('vatMethod', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={[
@@ -277,7 +238,7 @@ export const SystemSettingsModule: React.FC = () => {
                 ]} />
               </label>
               {profile.vatMethod === 'other' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Mô tả phương pháp GTGT<Input aria-label="Mô tả phương pháp GTGT khác" value={profile.vatMethodOther} onChange={event => changeProfile('vatMethodOther', event.target.value)} /></label>}
-              {profile.accountingRegime === 'TT58' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Phương pháp thuế TNDN
+              {profile.accountingRegime === 'TT58' && profile.legalForm !== 'household_business' && <label style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>Phương pháp thuế TNDN
                 <Select aria-label="Phương pháp thuế TNDN" value={profile.citMethod || undefined} onChange={value => changeProfile('citMethod', value)} style={{ display: 'block', width: '100%', marginTop: 6 }} options={[
                   { value: 'revenue_percentage', label: 'Theo tỷ lệ phần trăm trên doanh thu' },
                   { value: 'taxable_income', label: 'Theo thu nhập tính thuế' },

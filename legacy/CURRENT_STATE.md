@@ -105,3 +105,9 @@ Giới hạn thời gian được kiểm tra theo dữ liệu khai. Chưa xác m
 Nhân viên vào `/employee/leaves` để xem quỹ, số ngày chờ và số còn đăng ký được trong năm. Quản trị viên vào Chấm công, Quản lý đơn, mục Đơn và Bảng tổng hợp ngày nghỉ. Chọn loại nghỉ, khoảng ngày, số ngày là bội của nửa ngày và lý do. Khi lập thay cần chọn nhân viên. Chỉ quản trị viên được duyệt hay từ chối. Phép năm qua giao thừa cần tách thành hai đơn vì hệ thống chỉ lưu một tổng ngày cho mỗi đơn. Đây là giới hạn nhập liệu, không phải điều kiện hưởng phép theo luật.
 
 Sổ cũ không tự thay đổi. Cần đối chiếu các đơn đã duyệt qua năm và số chuyển tiếp tự nhập từ trước. Công thức tạm tính tháng vào làm chưa xét đầy đủ lịch công thực tế. Chưa xác minh toàn bộ điều kiện đặc thù, lịch sử thâm niên và điều kiện nghỉ theo từng loại hợp đồng.
+
+## Hồ sơ kế toán ngày 20/12/2026
+
+Hộp thoại Hồ sơ kế toán, Thiết lập hệ thống và API dùng cùng quy tắc chọn chế độ theo loại hình, quy mô, kỳ tại Việt Nam. Quản trị viên xác định quy mô theo ngành và điều kiện thực tế. Không tự áp cùng ngưỡng doanh thu thương mại cho mọi ngành. Chọn lại chế độ nếu đổi kỳ khiến lựa chọn cũ không hợp lệ.
+
+Hộ và cá nhân kinh doanh được chọn TT58 theo khoản 2 Điều 2, khoản 4 Điều 4 và Điều 12 [Thông tư 58/2026/TT-BTC](https://congbao.chinhphu.vn/van-ban/thong-tu-so-58-2026-tt-btc-469663.htm). Với năm trùng năm dương lịch, kỳ đầu tiên bắt đầu từ 01/01/2027. Việc chọn chế độ chỉ xác định hồ sơ. Chưa kiểm chứng đủ bộ sổ, tờ khai hoặc quyết toán của từng loại hình. Không tự chuyển số dư, kê khai hay thay đổi hồ sơ có sẵn.

@@ -241,6 +241,7 @@ test('company profile stores all legal fields, validates dates and settings, rej
     { currency: 'Invented' }, { bankAccountId: 'missing' }, { legalForm: 'invented' }, { citMethod: 'invented' },
     { accountingRegime: 'TT58' }, { legalForm: 'household_business', accountingRegime: 'TT99' },
     { companySize: 'medium', accountingRegime: 'TT132' },
+    { companySize: 'micro', accountingRegime: 'TT58', fiscalYearStartMonth: 7, accountingEffectiveDate: '2026-06-30' },
     { companySize: 'micro', accountingRegime: 'TT58', fiscalYearStartMonth: 1, fiscalYearStartDay: 1 },
     { legalForm: 'cooperative', companySize: 'small', accountingRegime: 'TT133' },
     { legalForm: 'cooperative', companySize: 'large', accountingRegime: 'TT24' },
@@ -248,7 +249,16 @@ test('company profile stores all legal fields, validates dates and settings, rej
   ]) await request('/system/company-profile', 'PUT', { ...profile, ...invalid }, 422);
   const household = (await request('/system/company-profile', 'PUT', { ...profile, legalForm: 'household_business', companySize: 'micro', accountingRegime: 'TT152' })).profile;
   assert.equal(household.accountingProfileComplete, true);
-  const tt58WithoutCitMethod = (await request('/system/company-profile', 'PUT', { ...household, legalForm: 'llc_single', companySize: 'micro', accountingRegime: 'TT58', accountingEffectiveDate: '2026-07-01', fiscalYearStartMonth: 7, fiscalYearStartDay: 1, citMethod: '' })).profile;
+  const change = { accountingRegime: 'TT58', accountingEffectiveDate: '2026-07-01', fiscalYearStartMonth: 7 };
+  await request('/system/company-profile', 'PUT', { ...household, ...change }, 422);
+  const priorHousehold = (await request('/system/company-profile', 'PUT', { ...household, accountingEffectiveDate: '2025-07-01', fiscalYearStartMonth: 7 })).profile;
+  await request('/system/company-profile', 'PUT', { ...priorHousehold, ...change, accountingEffectiveDate: '2026-07-02' }, 422);
+  const household58 = (await request('/system/company-profile', 'PUT', { ...priorHousehold, ...change, vatMethod: 'direct_revenue', citMethod: 'taxable_income' })).profile;
+  assert.equal(household58.accountingProfileComplete, true);
+  assert.equal(household58.citMethod, '');
+  await request('/finance/accounting-transitions/tt132-to-tt58', 'GET', undefined, 409);
+  await request('/system/company-profile', 'PUT', { ...household58, accountingRegime: 'TT152' }, 422);
+  const tt58WithoutCitMethod = (await request('/system/company-profile', 'PUT', { ...household58, legalForm: 'llc_single', companySize: 'micro', accountingRegime: 'TT58', accountingEffectiveDate: '2026-07-01', fiscalYearStartMonth: 7, fiscalYearStartDay: 1, citMethod: '' })).profile;
   assert.equal(tt58WithoutCitMethod.accountingProfileComplete, false);
   assert.ok(tt58WithoutCitMethod.accountingProfileMissing.includes('Phương pháp thuế TNDN'));
   await request('/collections/finance_tax', 'POST', { record: { key: 'tax-tt58-incomplete', code: 'TAX-TT58-INCOMPLETE' } }, 409);
@@ -262,13 +272,13 @@ test('company profile stores all legal fields, validates dates and settings, rej
   await request('/system/company-profile', 'PUT', { ...cooperative, accountingRegime: 'TT24' }, 422);
   await request('/system/company-profile', 'PUT', { ...cooperative, accountingRegime: 'TT133', cooperativeUsesTT133: true }, 422);
   const saved = (await request('/system/company-profile', 'PUT', { ...profile, updatedAt: cooperative.updatedAt, revision: cooperative.revision })).profile;
-  assert.equal(saved.taxCode, '0012345672'); assert.equal(saved.updatedBy, session.user.name); assert.equal(saved.revision, 6);
+  assert.equal(saved.taxCode, '0012345672'); assert.equal(saved.updatedBy, session.user.name); assert.equal(saved.revision, 8);
   assert.equal(saved.accountingProfileComplete, true);
   for (const key of ['fullName', 'shortName', 'companyCode', 'businessType', 'establishedDate', 'registrationDate', 'registrationNo', 'registrationIssuer', 'representative', 'representativeTitle', 'phone', 'fax', 'email', 'website', 'domain', 'timezone', 'currency', 'bankAccountId', 'legalForm', 'companySize', 'industry', 'accountingRegime', 'cooperativeUsesTT133', 'fiscalYearStartMonth', 'fiscalYearStartDay', 'vatMethod', 'citMethod']) assert.equal(saved[key], profile[key], key);
   assert.deepEqual((await request('/system/company-profile')).profile, saved);
   await request('/system/company-profile', 'PUT', { ...profile, companyName: 'Stale' }, 409);
   const second = (await request('/system/company-profile', 'PUT', { ...saved, shortName: 'NEW' })).profile;
-  assert.equal(second.revision, 7);
+  assert.equal(second.revision, saved.revision + 1);
   await request('/system/company-profile', 'PUT', { ...saved, companyName: 'Stale again' }, 409);
   assert.equal((await request('/system/company-profile')).profile.shortName, 'NEW');
   const taxDraft = (await request('/collections/finance_tax', 'POST', { record: { key: 'tax-draft-profile', code: 'TAX-TEST', taxType: 'Thuế GTGT', period: 'Quý IV/2026', deadline: '2027-01-30', amountPayable: 1200, amountPaid: 1200, status: 'Đã nộp đủ' } }, 201)).record;

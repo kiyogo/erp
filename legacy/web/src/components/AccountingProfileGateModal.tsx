@@ -1,3 +1,4 @@
+import { accountingRegimeOptions, COMPANY_SIZE_OPTIONS } from './accountingProfileOptions';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { WarningOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import { Button, DatePicker, Form, Input, Modal, Select, Spin, message } from '../custom-ui';
@@ -50,51 +51,12 @@ const LEGAL_FORM_OPTIONS = [
   { value: 'other', label: 'Loại hình khác' },
 ];
 
-const COMPANY_SIZE_OPTIONS = [
-  { value: 'micro', label: 'Siêu nhỏ (tối đa 10 lao động, vốn ≤ 3 tỷ hoặc doanh thu ≤ 10 tỷ)' },
-  { value: 'small', label: 'Nhỏ (tối đa 50 lao động TM-DV, DT ≤ 100 tỷ / Vốn ≤ 50 tỷ)' },
-  { value: 'medium', label: 'Vừa (tối đa 100 lao động TM-DV, DT ≤ 300 tỷ / Vốn ≤ 100 tỷ)' },
-  { value: 'large', label: 'Lớn (trên 100 lao động hoặc vượt ngưỡng vừa)' },
-  { value: 'not_applicable', label: 'Không áp dụng quy mô doanh nghiệp nhỏ và vừa' },
-];
-
 const VAT_METHOD_OPTIONS = [
   { value: 'deduction', label: 'Khấu trừ GTGT' },
   { value: 'direct_revenue', label: 'Trực tiếp trên doanh thu' },
   { value: 'direct_added_value', label: 'Trực tiếp trên giá trị gia tăng' },
   { value: 'other', label: 'Phương pháp khác' },
 ];
-
-function computeAllowedRegimes(legalForm: string, companySize: string, fiscalMonth: number | null, fiscalDay: number | null) {
-  const labels: Record<string, string> = {
-    TT99: 'Thông tư 99/2025/TT-BTC',
-    TT133: 'Thông tư 133/2016/TT-BTC',
-    TT132: 'Thông tư 132/2018/TT-BTC (DN siêu nhỏ trước 01/07/2026)',
-    TT58: 'Thông tư 58/2026/TT-BTC (DN siêu nhỏ từ 01/07/2026)',
-    TT24: 'Thông tư 24 (HTX trước 2025)',
-    TT71: 'Thông tư 71 (Hợp tác xã từ 2025)',
-    TT152: 'Thông tư 152 (Hộ kinh doanh)',
-    other: 'Chế độ kế toán đặc thù khác',
-  };
-  const nowYear = new Date().getFullYear();
-  const m = Number(fiscalMonth);
-  const d = Number(fiscalDay);
-  const startDate = Number.isInteger(m) && m >= 1 && m <= 12 && Number.isInteger(d) && d >= 1 && d <= 31
-    ? `${nowYear}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    : `${nowYear}-01-01`;
-  const micro = startDate >= '2026-07-01' ? ['TT58'] : ['TT132'];
-  let codes: string[] = ['TT99', 'TT133', 'other'];
-  if (legalForm === 'household_business') codes = ['TT152', 'other'];
-  else if (legalForm === 'cooperative') codes = [startDate >= '2025-01-01' ? 'TT71' : 'TT24', ...(companySize === 'large' ? ['TT133'] : []), 'other'];
-  else if (legalForm === 'state_owned_enterprise' || legalForm === 'public_company') codes = ['TT99', 'other'];
-  else if (['nonprofit_organization', 'public_unit', 'foreign_representative_office'].includes(legalForm)) codes = ['other'];
-  else if (legalForm === 'branch') codes = ['TT99', 'TT133', ...micro, 'other'];
-  else if (legalForm === 'other') codes = ['TT99', 'TT133', ...micro, 'TT24', 'TT152', 'other'];
-  else if (companySize === 'micro') codes = ['TT99', 'TT133', ...micro, 'other'];
-  else if (companySize === 'small' || companySize === 'medium') codes = ['TT99', 'TT133', 'other'];
-  else if (companySize === 'large') codes = ['TT99', 'other'];
-  return codes.map((c) => ({ value: c, label: labels[c] || c }));
-}
 
 interface AccountingProfileFormProps {
   initialProfile: CompanyProfile | null;
@@ -115,7 +77,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
   const [saving, setSaving] = useState(false);
   const [legalForm, setLegalForm] = useState<string>(initialProfile?.legalForm || '');
   const [companySize, setCompanySize] = useState<string>(initialProfile?.companySize || '');
-  const [accountingRegime, setAccountingRegime] = useState<string>(initialProfile?.accountingRegime || 'TT99');
+  const [accountingRegime, setAccountingRegime] = useState<string>(initialProfile?.accountingRegime || '');
   const [fiscalMonth, setFiscalMonth] = useState<number>(Number(initialProfile?.fiscalYearStartMonth || 1));
   const [fiscalDay, setFiscalDay] = useState<number>(Number(initialProfile?.fiscalYearStartDay || 1));
   const [vatMethod, setVatMethod] = useState<string>(normalizeVatMethodValue(initialProfile?.vatMethod) || 'deduction');
@@ -127,7 +89,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
     const fm = Number(initialProfile.fiscalYearStartMonth || 1);
     const fd = Number(initialProfile.fiscalYearStartDay || 1);
     const vm = normalizeVatMethodValue(initialProfile.vatMethod) || 'deduction';
-    const ar = initialProfile.accountingRegime || 'TT99';
+    const ar = initialProfile.accountingRegime || '';
     setLegalForm(lf);
     setCompanySize(cs);
     setFiscalMonth(fm);
@@ -149,14 +111,21 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
       legalFormOther: initialProfile.legalFormOther || '',
       accountingRegimeOther: initialProfile.accountingRegimeOther || '',
       vatMethodOther: initialProfile.vatMethodOther || '',
-      citMethod: normalizeCitMethodValue(initialProfile.citMethod) || 'taxable_income',
+      citMethod: normalizeCitMethodValue(initialProfile.citMethod) || undefined,
     });
   }, [initialProfile, form]);
 
   const regimeChoices = useMemo(
-    () => computeAllowedRegimes(legalForm, companySize, fiscalMonth, fiscalDay),
+    () => accountingRegimeOptions({ legalForm, companySize, fiscalYearStartMonth: fiscalMonth, fiscalYearStartDay: fiscalDay }),
     [legalForm, companySize, fiscalMonth, fiscalDay],
   );
+
+  useEffect(() => {
+    if (accountingRegime && !regimeChoices.some(option => option.value === accountingRegime)) {
+      setAccountingRegime('');
+      form.setFieldsValue({ accountingRegime: undefined });
+    }
+  }, [regimeChoices, accountingRegime, form]);
 
   const handleFinish = async (vals: any) => {
     if (saving || !initialProfile) return;
@@ -178,7 +147,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
         fiscalYearStartDay: Number(vals.fiscalYearStartDay || 1),
         vatMethod: normalizeVatMethodValue(vals.vatMethod) as CompanyProfile['vatMethod'],
         vatMethodOther: String(vals.vatMethodOther || '').trim(),
-        citMethod: (normalizeCitMethodValue(vals.citMethod || initialProfile.citMethod) || 'taxable_income') as CompanyProfile['citMethod'],
+        citMethod: normalizeCitMethodValue(vals.citMethod || initialProfile.citMethod) as CompanyProfile['citMethod'],
       };
       const res = await systemApi.saveCompanyProfile(payload);
       const saved = res.data.profile;
@@ -235,14 +204,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
           <Select
             placeholder="Chọn loại hình pháp nhân"
             options={LEGAL_FORM_OPTIONS}
-            onChange={(val: string) => {
-              setLegalForm(val);
-              const nextChoices = computeAllowedRegimes(val, companySize, fiscalMonth, fiscalDay);
-              if (!nextChoices.some((c) => c.value === accountingRegime) && nextChoices[0]) {
-                setAccountingRegime(nextChoices[0].value);
-                form.setFieldsValue({ accountingRegime: nextChoices[0].value });
-              }
-            }}
+            onChange={(val: string) => setLegalForm(val)}
           />
         </Form.Item>
         {legalForm === 'other' && (
@@ -254,14 +216,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
           <Select
             placeholder="Chọn quy mô"
             options={COMPANY_SIZE_OPTIONS}
-            onChange={(val: string) => {
-              setCompanySize(val);
-              const nextChoices = computeAllowedRegimes(legalForm, val, fiscalMonth, fiscalDay);
-              if (!nextChoices.some((c) => c.value === accountingRegime) && nextChoices[0]) {
-                setAccountingRegime(nextChoices[0].value);
-                form.setFieldsValue({ accountingRegime: nextChoices[0].value });
-              }
-            }}
+            onChange={(val: string) => setCompanySize(val)}
           />
         </Form.Item>
         <Form.Item name="industry" label="Ngành nghề chính" rules={[{ required: true, message: 'Nhập ngành nghề kinh doanh' }]} style={{ margin: 0 }}>
@@ -291,7 +246,7 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
             <Input placeholder="Ghi rõ phương pháp thuế" />
           </Form.Item>
         )}
-        {accountingRegime === 'TT58' && (
+        {accountingRegime === 'TT58' && legalForm !== 'household_business' && (
           <Form.Item name="citMethod" label="Phương pháp thuế TNDN" rules={[{ required: true, message: 'Chọn phương pháp TNDN' }]} style={{ margin: 0 }}>
             <Select options={[{ value: 'revenue_percentage', label: 'Tỷ lệ phần trăm trên doanh thu' }, { value: 'taxable_income', label: 'Thu nhập tính thuế' }]} />
           </Form.Item>
@@ -322,7 +277,8 @@ const AccountingProfileFormBody: React.FC<AccountingProfileFormProps> = ({
         </Button>
       </div>
       <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-        Căn cứ phân loại quy mô theo Điều 5 Nghị định 80/2021/NĐ-CP và chế độ kế toán theo Thông tư 99/2025/TT-BTC, Thông tư 133/2016/TT-BTC.
+        Phân loại quy mô theo lĩnh vực, lao động, doanh thu và nguồn vốn tại Điều 5 Nghị định 80/2021/NĐ-CP.
+        {legalForm === 'household_business' && ' Hộ kinh doanh được lựa chọn TT58 khi đủ điều kiện về kỳ áp dụng. Chỉ đổi chế độ từ đầu năm tài chính tiếp theo.'}
       </div>
     </Form>
   );

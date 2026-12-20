@@ -1,17 +1,6 @@
-export function accountingFiscalYearStartDate(profile, businessDate = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
-}).format(new Date())) {
-  const month = Number(profile.fiscalYearStartMonth);
-  const day = Number(profile.fiscalYearStartDay);
-  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) return null;
-  const makeDate = (year) => {
-    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    return `${year}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
-  };
-  const year = Number(businessDate.slice(0, 4));
-  const startThisYear = makeDate(year);
-  return businessDate >= startThisYear ? startThisYear : makeDate(year - 1);
-}
+import { accountingFiscalYearStartDate } from '../shared/finance-periods.mjs';
+
+export { accountingFiscalYearStartDate };
 
 const money = value => Math.round(Number(value) || 0);
 const department = value => String(value || '').trim().toLowerCase();

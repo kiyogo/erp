@@ -376,3 +376,9 @@ Báo tăng mới tại `insurance_adjustments` có ngày thuộc diện tham gia
 - `GET /employees/me/leave-balance?year=YYYY` trả `remaining` sau khi trừ đã dùng và đã chuyển đi, `pendingDays` là phần chờ duyệt trong số còn lại. Chưa có sổ thì số tính từ hợp đồng chỉ là tạm tính.
 - `attendance_leave_summary` chỉ quản trị viên được điều chỉnh từng sổ. Trả 405 khi thay toàn bộ hoặc xóa, 422 nếu đổi người hoặc năm, giảm đã dùng dưới số ngày đã duyệt, giảm số còn lại dưới số ngày chờ hoặc sửa số chuyển từ sổ năm trước.
 - `POST /attendance/leave-carryover` cho xem trước bằng `preview`. Khi ghi cần `basis`, tính lại trong cùng giao dịch với hai sổ và nhật ký. Dòng có số chuyển tiếp ở năm đích trả `status=error` để đối chiếu, bỏ qua khi ghi. Nếu không còn dòng có thể chuyển thì trả 422.
+
+## Chọn chế độ kế toán ngày 20/12/2026
+
+`PUT /system/company-profile` dùng ngày hiện tại ở Việt Nam và tháng, ngày bắt đầu năm tài chính để xác định kỳ đang áp dụng. Hồ sơ `household_business` có thể chọn `TT58` từ kỳ bắt đầu ngày 01/07/2026 trở đi, ngoài lựa chọn TT152. Không áp đặt phương pháp thuế TNDN lên hộ chọn TT58. API lưu `citMethod` rỗng trong trường hợp này. Với doanh nghiệp siêu nhỏ chọn TT58 vẫn phải khai phương pháp thuế GTGT và TNDN phù hợp để hoàn thành hồ sơ.
+
+Hộ đã cấu hình cơ sở kế toán đổi sang hoặc rời TT58 phải dùng ngày đầu kỳ mới, sau ngày hiệu lực cũ và khớp kỳ đã lưu. Sai kỳ trả 422. Giữ kiểm tra phiên bản và sổ cái hiện có. Hộ gọi `GET /finance/accounting-transitions/tt132-to-tt58` bị từ chối với 409 vì đây là chuyển số dư doanh nghiệp.

@@ -1,3 +1,4 @@
+import * as profileOptions from '../src/components/accountingProfileOptions.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -5,7 +6,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/modules/settings/SystemSettingsModule.tsx', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, jsx: ts.JsxEmit.React } });
-const imports = { react: 'react', '@ant-design/icons': 'icons', '../../custom-ui': 'ui', '../../components/common/HelpGuideButton': 'help', '../../api/endpoints': 'api', '../../api/axios': 'http', '../../utils/fileExporter': 'exporter' };
+const imports = { '../../components/accountingProfileOptions': 'profileOptions', react: 'react', '@ant-design/icons': 'icons', '../../custom-ui': 'ui', '../../components/common/HelpGuideButton': 'help', '../../api/endpoints': 'api', '../../api/axios': 'http', '../../utils/fileExporter': 'exporter' };
 const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['"];?/g, (_, names, path) => {
   assert.ok(imports[path], `Unexpected import ${path}`);
   const target = `globalThis.__settingsTest.${imports[path]}`;
@@ -27,7 +28,7 @@ async function fixture(failLoad = false) {
   ui.Input = Object.assign(function Input() {}, { Password: 'Password' });
   ui.message = Object.fromEntries(['success', 'error', 'warning'].map(level => [level, text => messages.push({ level, text })]));
   globalThis.__settingsTest = {
-    react, ui, help: { HelpGuideButton: 'HelpGuideButton' }, icons: new Proxy({}, { get: (_, key) => String(key) }), http: { get: async route => { assert.equal(route, '/health'); return { data: { database: 'connected' } }; } },
+    profileOptions, react, ui, help: { HelpGuideButton: 'HelpGuideButton' }, icons: new Proxy({}, { get: (_, key) => String(key) }), http: { get: async route => { assert.equal(route, '/health'); return { data: { database: 'connected' } }; } },
     api: {
       systemApi: {
         getCompanyProfile: async () => { if (failLoad) throw new Error('offline'); return { data: { profile: structuredClone(stored) } }; },
@@ -93,5 +94,26 @@ test('SMTP tab saves through the real email endpoint and failed company reads ca
     assert.equal(failed.button('Lưu cấu hình hệ thống').props.disabled, true);
     await failed.button('Lưu cấu hình hệ thống').props.onClick();
     assert.equal(failed.writes.length, 0);
+  } finally { delete globalThis.__settingsTest; }
+});
+
+test('accounting settings use the shared choices and never request corporate tax for a household using TT58', async () => {
+  const f = await fixture();
+  try {
+    f.button('Hồ sơ kế toán và Thuế').props.onClick();
+    f.render();
+    const control = label => f.nodes().find(node => node.props?.['aria-label'] === label);
+    const change = (label, value) => { control(label).props.onChange(value); f.render(); };
+    change('Loại hình pháp nhân', 'household_business');
+    change('Tháng bắt đầu năm tài chính', 7);
+    change('Ngày bắt đầu năm tài chính', 1);
+    assert.deepEqual(control('Chế độ kế toán').props.options.map(option => option.value), ['TT152', 'TT58', 'other']);
+    change('Chế độ kế toán', 'TT58');
+    assert.equal(control('Phương pháp thuế TNDN'), undefined);
+    change('Loại hình pháp nhân', 'llc_single');
+    assert.equal(control('Chế độ kế toán').props.value, undefined);
+    change('Quy mô doanh nghiệp', 'micro');
+    change('Chế độ kế toán', 'TT58');
+    assert.ok(control('Phương pháp thuế TNDN'));
   } finally { delete globalThis.__settingsTest; }
 });
