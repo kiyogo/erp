@@ -369,3 +369,10 @@ Triển khai web, API và cổng HR cùng phiên bản. Khi tạo hoặc sửa h
 | Khám thai định kỳ | `visitNumber` từ 1 đến 5, do đơn vị đối chiếu trong từng thai kỳ. |
 
 Báo tăng mới tại `insurance_adjustments` có ngày thuộc diện tham gia `participationDate` tùy chọn, cùng tháng áp dụng. Nếu đã khai ngày nộp mà thiếu ngày này, hệ thống cảnh báo không đủ căn cứ kiểm tra thời hạn.
+
+## Sổ phép và đơn nghỉ ngày 20/12/2026
+
+- `POST /collections/leave_requests` và `PATCH /collections/leave_requests/:key` kiểm tra nhân viên, loại nghỉ, ngày đầu và cuối, tổng ngày, lý do và trạng thái. Đơn phép năm phải thuộc một năm theo cấu trúc sổ. Khi tạo, sửa hoặc duyệt, số khả dụng bằng số còn lại trừ các đơn phép năm khác đang chờ của đúng nhân viên và năm. Từ chối không trừ phép. Không tự phân bổ lại đơn lịch sử.
+- `GET /employees/me/leave-balance?year=YYYY` trả `remaining` sau khi trừ đã dùng và đã chuyển đi, `pendingDays` là phần chờ duyệt trong số còn lại. Chưa có sổ thì số tính từ hợp đồng chỉ là tạm tính.
+- `attendance_leave_summary` chỉ quản trị viên được điều chỉnh từng sổ. Trả 405 khi thay toàn bộ hoặc xóa, 422 nếu đổi người hoặc năm, giảm đã dùng dưới số ngày đã duyệt, giảm số còn lại dưới số ngày chờ hoặc sửa số chuyển từ sổ năm trước.
+- `POST /attendance/leave-carryover` cho xem trước bằng `preview`. Khi ghi cần `basis`, tính lại trong cùng giao dịch với hai sổ và nhật ký. Dòng có số chuyển tiếp ở năm đích trả `status=error` để đối chiếu, bỏ qua khi ghi. Nếu không còn dòng có thể chuyển thì trả 422.

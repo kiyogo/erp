@@ -22,8 +22,11 @@ export function attendanceNumber(value: unknown, label: string, min: number, max
   return result;
 }
 
-export function leaveDays(value: unknown, from: string, to: string): number {
+export function leaveDays(value: unknown, from: string, to: string, leaveType?: string): number {
   const days = attendanceNumber(value, 'Số ngày nghỉ', 0.5, dateRangeDays(from, to));
+  if (leaveType === 'Nghỉ phép năm' && from.slice(0, 4) !== to.slice(0, 4)) {
+    throw new Error('Vui lòng tách đơn nghỉ phép năm theo từng năm để trừ đúng sổ phép.');
+  }
   if (!Number.isInteger(days * 2)) throw new Error('Số ngày nghỉ phải là bội số của nửa ngày.');
   return days;
 }

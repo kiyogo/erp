@@ -85,7 +85,7 @@ export const LeaveRequestsModule: React.FC = () => {
         ...values,
         ...employeeAttendanceFields(employees, values.employeeName),
         key: crypto.randomUUID(),
-        daysCount: leaveDays(values.daysCount, values.startDate, values.endDate),
+        daysCount: leaveDays(values.daysCount, values.startDate, values.endDate, values.leaveType),
         status: 'Chờ duyệt' as const,
       };
       await collectionsApi.create('leave_requests', formattedValues);

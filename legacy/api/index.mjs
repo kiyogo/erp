@@ -2893,6 +2893,7 @@ async function requireCollectionActor(request, scope) {
     throw new HttpError(403, 'Chỉ quản trị viên được quản lý tuyển dụng.');
   }
   if (actor.role !== 'ADMIN' && scope === 'attendance_leave_summary' && request.method !== 'GET') throw new HttpError(403, 'Chỉ quản trị viên được điều chỉnh số dư phép.');
+  if (scope === 'attendance_leave_summary' && ['PUT', 'DELETE'].includes(request.method)) throw new HttpError(405, 'Vui lòng điều chỉnh từng sổ phép để giữ lịch sử duyệt và chuyển phép.');
   if (scope === 'employee_timesheets' && request.method !== 'GET') throw new HttpError(405, 'Vui lòng chấm công qua chức năng ghi nhận giờ vào/ra.');
   if (scope === 'asset_todos' && actor.role !== 'ADMIN' && ['POST', 'DELETE'].includes(request.method)) throw new HttpError(403, 'Nhân viên chỉ được cập nhật nhiệm vụ tài sản được giao.');
   if (scope === 'attendance_explanations' && request.method === 'PUT') throw new HttpError(405, 'Giải trình phải được gửi và xử lý theo từng bản ghi để giữ lịch sử duyệt.');
@@ -2933,20 +2934,34 @@ async function annualLeaveRemaining(employeeId, year) {
   return { row: null, summary: null, entitlement, remaining: entitlement.entitled, entitled: entitlement.entitled };
 }
 
-// Số ngày của các đơn nghỉ phép năm đang chờ duyệt bắt đầu trong năm (trừ đơn excludeKey), để không gửi nhiều đơn chờ cộng lại vượt số phép còn lại.
-async function pendingAnnualLeaveDays(employeeId, year, excludeKey = null) {
+// Tính trên cùng tập đơn của nhân viên và năm. Khi sửa hoặc duyệt, không giữ chỗ hai lần cho cùng một đơn.
+async function annualLeaveRequests(employeeId, year, excludeKey = null) {
   const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'leave_requests' AND json_extract(payload_json, '$.employeeId') = ?").all(employeeId);
-  return rows.filter((row) => row.record_key !== excludeKey).map((row) => parseJsonObject(row.payload_json))
-    .filter((leave) => leave.status === 'Chờ duyệt' && leave.leaveType === annualLeaveLabel && String(leave.startDate || '').startsWith(`${year}-`))
-    .reduce((sum, leave) => sum + (Number(leave.daysCount) || 0), 0);
+  let pending = 0;
+  let approved = 0;
+  for (const row of rows) {
+    if (row.record_key === excludeKey) continue;
+    const leave = parseJsonObject(row.payload_json);
+    if (leave.leaveType !== annualLeaveLabel || !String(leave.startDate).startsWith(`${year}-`)) continue;
+    if (leave.status === 'Chờ duyệt') pending += Number(leave.daysCount) || 0;
+    if (leave.status === 'Đã duyệt') approved += Number(leave.daysCount) || 0;
+  }
+  return { pending, approved };
 }
 
-// Duyệt đơn nghỉ phép năm: trừ vào sổ phép của năm bắt đầu nghỉ, tạo sổ theo luật nếu chưa có; không cho vượt số phép còn lại.
-async function consumeAnnualLeave(leave) {
-  const year = Number(String(leave.startDate).slice(0, 4));
+// Một đơn chỉ lưu tổng số ngày, không có phân bổ theo từng ngày công.
+async function checkAnnualLeaveBalance(leave, current) {
+  const year = Number(leave.startDate.slice(0, 4));
+  if (year !== Number(leave.endDate.slice(0, 4))) throw new HttpError(422, 'Vui lòng tách đơn nghỉ phép năm theo từng năm để trừ đúng sổ phép.');
+  if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('attendance_leave_summary'))");
   const balance = await annualLeaveRemaining(leave.employeeId, year);
-  if (leave.daysCount > balance.remaining + 0.001) throw new HttpError(422, `Nhân viên chỉ còn ${balance.remaining} ngày phép năm ${year}, không đủ cho đơn ${leave.daysCount} ngày.`);
-  await upsertLeaveSummary(leave.employeeId, year, (summary) => { summary.usedLeaves = (Number(summary.usedLeaves) || 0) + leave.daysCount; });
+  const { pending } = await annualLeaveRequests(leave.employeeId, year, current?.key);
+  const available = balance.remaining - pending;
+  if (leave.daysCount > available + 0.001) {
+    throw new HttpError(422, pending
+      ? `Nhân viên còn ${balance.remaining} ngày phép năm ${year}, trong đó ${pending} ngày đang chờ duyệt ở đơn khác, chỉ gửi thêm được ${Math.max(0, available)} ngày.`
+      : `Nhân viên chỉ còn ${balance.remaining} ngày phép năm ${year}, không đủ cho đơn ${leave.daysCount} ngày.`);
+  }
 }
 
 // Sửa sổ phép của một nhân viên và năm; chưa có thì lập theo hạn mức luật rồi sửa (dùng khi duyệt đơn và khi chuyển phép).
@@ -2982,7 +2997,12 @@ async function leaveCarryOverPlan({ fromYear, maxDays, employeeIds }) {
     let balance;
     try { balance = await annualLeaveRemaining(employee.id, fromYear); } catch (error) { rows.push({ ...base, status: 'error', note: error.message, days: 0 }); continue; }
     if (Number(balance.summary?.carriedForward) > 0) { rows.push({ ...base, status: 'done', days: Number(balance.summary.carriedForward), note: `Đã chuyển sang năm ${fromYear + 1}.` }); continue; }
-    const pending = await pendingAnnualLeaveDays(employee.id, fromYear);
+    const target = await leaveSummaryRow(employee.id, fromYear + 1);
+    if (Number(parseJsonObject(target?.payload_json).carriedOver) > 0) {
+      rows.push({ ...base, status: 'error', days: 0, note: 'Sổ năm sau đã có phép chuyển tiếp. Vui lòng đối chiếu trước khi chuyển.' });
+      continue;
+    }
+    const { pending } = await annualLeaveRequests(employee.id, fromYear);
     const source = balance.summary || balance.entitlement;
     const quota = (Number(source.standardQuota) || 0) + (Number(source.seniorityQuota) || 0);
     const previousRow = await leaveSummaryRow(employee.id, fromYear - 1);
@@ -6540,11 +6560,16 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
       record[field] = Number(record[field] ?? 0);
       if (!Number.isFinite(record[field]) || record[field] < 0) throw new HttpError(422, 'Số ngày phép không hợp lệ.');
     }
+    if (current && (current.employeeId !== record.employeeId || Number(current.year) !== record.year)) throw new HttpError(422, 'Không thể chuyển sổ phép sang nhân viên hoặc năm khác.');
+    if (current?.carryOverFrom && Number(current.carriedOver) !== record.carriedOver) throw new HttpError(422, 'Không thể sửa số ngày đã nhận từ sổ phép năm trước.');
     // Thông tin chuyển phép chỉ do route chuyển phép ghi; sửa sổ phép bằng tay giữ nguyên.
     for (const field of ['carriedForward', 'carryOverTo', 'carryOverFrom', 'carryOverBasis', 'carryOverAt']) {
       if (current?.[field] !== undefined) record[field] = current[field]; else delete record[field];
     }
     deriveLeaveSummary(record);
+    const { pending, approved } = await annualLeaveRequests(record.employeeId, record.year);
+    if (record.usedLeaves + 0.001 < approved) throw new HttpError(422, 'Số ngày đã sử dụng không được thấp hơn tổng số ngày phép năm đã duyệt.');
+    if (record.remainingLeaves + 0.001 < pending) throw new HttpError(422, 'Quỹ phép không đủ cho số ngày đã sử dụng, đã chuyển và đang chờ duyệt.');
     const summaries = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'attendance_leave_summary'").all();
     if (summaries.some(row => { const item = parseJsonObject(row.payload_json); return row.record_key !== recordKey && item.employeeId === record.employeeId && Number(item.year) === record.year; })) throw new HttpError(409, 'Nhân viên đã có số dư phép cho năm này.');
   }
@@ -6564,17 +6589,9 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
       record.leaveType = leaveType;
       const problem = leaveDaysProblem(leaveType, record.daysCount);
       if (problem) throw new HttpError(422, problem);
-      if (leaveType === annualLeaveLabel && (!current || record.status === 'Chờ duyệt')) {
-        const year = Number(record.startDate.slice(0, 4));
-        const balance = await annualLeaveRemaining(record.employeeId, year);
-        const pending = await pendingAnnualLeaveDays(record.employeeId, year, current?.key ?? record.key ?? null);
-        const available = balance.remaining - pending;
-        if (record.daysCount > available + 0.001) {
-          throw new HttpError(422, pending
-            ? `Nhân viên còn ${balance.remaining} ngày phép năm ${year}, trong đó ${pending} ngày đang chờ duyệt ở đơn khác, chỉ gửi thêm được ${Math.max(0, available)} ngày.`
-            : `Nhân viên chỉ còn ${balance.remaining} ngày phép năm ${year}, không đủ cho đơn ${record.daysCount} ngày.`);
-        }
-      }
+    }
+    if (record.leaveType === annualLeaveLabel && record.status !== 'Từ chối' && current?.status !== 'Đã duyệt') {
+      await checkAnnualLeaveBalance(record, current);
     }
   }
   if (scope === 'attendance_overtime') {
@@ -17348,7 +17365,12 @@ async function handleRequest(request, response) {
           await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
             .run(JSON.stringify(updatedAsset), timestamp, assetRow.id);
         }
-        if (scope === 'leave_requests' && item.record.status === 'Đã duyệt' && current.status !== 'Đã duyệt' && item.record.leaveType === annualLeaveLabel) await consumeAnnualLeave(item.record);
+        if (scope === 'leave_requests' && item.record.status === 'Đã duyệt' && current.status !== 'Đã duyệt' && item.record.leaveType === annualLeaveLabel) {
+          const leave = item.record;
+          await upsertLeaveSummary(leave.employeeId, Number(leave.startDate.slice(0, 4)), (summary) => {
+            summary.usedLeaves = (Number(summary.usedLeaves) || 0) + leave.daysCount;
+          });
+        }
         if (scope === 'attendance_shift_assignments' && current.status === 'Chờ duyệt đổi ca' && patch.swapDecision) {
           if (actor.role !== 'ADMIN') throw new HttpError(403, 'Chỉ quản trị viên được duyệt đổi ca.');
           if (!['Đã duyệt', 'Từ chối'].includes(patch.swapDecision)) throw new HttpError(422, 'Quyết định đổi ca không hợp lệ.');
@@ -22468,20 +22490,27 @@ async function handleRequest(request, response) {
     const maxDays = body.maxDays === undefined || body.maxDays === null || body.maxDays === '' ? null : Number(body.maxDays);
     if (maxDays !== null && (!Number.isFinite(maxDays) || maxDays < 0 || maxDays > 366)) throw new HttpError(422, 'Số ngày chuyển tối đa không hợp lệ.');
     const employeeIds = Array.isArray(body.employeeIds) && body.employeeIds.length ? body.employeeIds.map(String) : null;
-    const plan = await leaveCarryOverPlan({ fromYear, maxDays, employeeIds });
-    if (body.preview) { sendJson(response, 200, { fromYear, toYear: fromYear + 1, rows: plan }); return; }
+    const options = { fromYear, maxDays, employeeIds };
+    if (body.preview) { sendJson(response, 200, { fromYear, toYear: fromYear + 1, rows: await leaveCarryOverPlan(options) }); return; }
     const basis = requiredText(body.basis, 'Căn cứ chuyển phép (thỏa thuận hoặc quy chế)', 500);
-    const ready = plan.filter((row) => row.status === 'ready');
-    if (!ready.length) throw new HttpError(422, 'Không có nhân viên nào còn phép để chuyển.');
-    const carryOverAt = now();
-    await db.transaction(async () => {
+    const { plan, carried } = await db.transaction(async () => {
+      // Cùng thứ tự khóa với khi duyệt đơn. Tính lại ngay trong giao dịch, kể cả sau khi xem trước.
+      if (db.pool) {
+        await db.query("SELECT pg_advisory_xact_lock(hashtext('leave_requests'))");
+        await db.query("SELECT pg_advisory_xact_lock(hashtext('attendance_leave_summary'))");
+      }
+      const plan = await leaveCarryOverPlan(options);
+      const ready = plan.filter((row) => row.status === 'ready');
+      if (!ready.length) throw new HttpError(422, 'Không có nhân viên nào còn phép để chuyển.');
+      const carryOverAt = now();
       for (const row of ready) {
         await upsertLeaveSummary(row.employeeId, fromYear, (summary) => { summary.carriedForward = row.days; summary.carryOverTo = fromYear + 1; summary.carryOverAt = carryOverAt; });
         await upsertLeaveSummary(row.employeeId, fromYear + 1, (summary) => { summary.carriedOver = row.days; summary.carryOverFrom = fromYear; summary.carryOverBasis = basis; summary.carryOverAt = carryOverAt; });
       }
+      await recordAuditEvent(actor.id, 'leave_carryover', 'attendance_leave_summary', String(fromYear), { fromYear, maxDays, basis, employees: ready.map((row) => ({ employeeId: row.employeeId, days: row.days })) });
+      return { plan, carried: ready.length };
     });
-    await recordAuditEvent(actor.id, 'leave_carryover', 'attendance_leave_summary', String(fromYear), { fromYear, maxDays, basis, employees: ready.map((row) => ({ employeeId: row.employeeId, days: row.days })) });
-    sendJson(response, 200, { fromYear, toYear: fromYear + 1, rows: plan, carried: ready.length });
+    sendJson(response, 200, { fromYear, toYear: fromYear + 1, rows: plan, carried });
     return;
   }
 
@@ -22491,7 +22520,7 @@ async function handleRequest(request, response) {
     const year = Number(new URL(request.url, 'http://localhost').searchParams.get('year') || todayInVietnam().slice(0, 4));
     if (!Number.isInteger(year) || year < 2000 || year > 2200) throw new HttpError(422, 'Năm phép không hợp lệ.');
     const balance = await annualLeaveRemaining(actor.id, year);
-    const pendingDays = await pendingAnnualLeaveDays(actor.id, year);
+    const { pending: pendingDays } = await annualLeaveRequests(actor.id, year);
     const source = balance.summary || balance.entitlement;
     sendJson(response, 200, {
       year,

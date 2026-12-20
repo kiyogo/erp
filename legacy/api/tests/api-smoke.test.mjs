@@ -3335,6 +3335,41 @@ test('leave requests follow legal types, caps and the annual leave balance', asy
   assert.equal((await request('/collections/attendance_leave_summary')).data.find(item => item.employeeId === employee.id && item.year === 2027).remainingLeaves, 0);
 });
 
+test('annual reservations follow employee and year through edits and approval, without overwriting the ledger', async () => {
+  const employee = async (code) => (await request('/users', 'POST', { email: `leave-${code}@example.test`, name: code, password: 'Leave-Test-26!Secure', employeeCode: `TEST-${code}`, role: 'USER' }, 201)).user.id;
+  const first = await employee('PERIOD1');
+  const second = await employee('PERIOD2');
+  const dates = (year) => ({ startDate: `${year}-12-01`, endDate: `${year}-12-31` });
+  const create = (key, employeeId, year, daysCount, extra = {}, status = 201) => request('/collections/leave_requests', 'POST', {
+    record: { key, code: key, employeeId, ...dates(year), daysCount, reason: 'Test', leaveType: 'Nghỉ phép năm', ...extra },
+  }, status);
+  await create('period-cross', first, 2027, 1, { endDate: '2028-01-02' }, 422);
+  await create('period-unpaid', first, 2027, 1, { endDate: '2028-01-02', leaveType: 'Nghỉ không lương' });
+  await create('period-first', first, 2027, 12);
+  await create('period-second', second, 2028, 12);
+  await create('period-moving', first, 2028, 0.5);
+  const change = (patch, expected = 422) => request('/collections/leave_requests/period-moving', 'PATCH', { patch }, expected);
+  await change({ endDate: '2029-01-01' });
+  await change(dates(2027));
+  await change({ employeeId: second });
+  await change({ employeeId: second, status: 'Đã duyệt' });
+  await change({ ...dates(2029), employeeId: second }, 200);
+  await change({ status: 'Đã duyệt' }, 200);
+  const ledgers = '/collections/attendance_leave_summary';
+  const ledger = (await request(ledgers)).data.find(item => item.employeeId === second && item.year === 2029);
+  assert.equal(ledger.usedLeaves, 0.5);
+  const route = ledgers + '/' + ledger.key;
+  for (const patch of [{ usedLeaves: 0 }, { employeeId: first }, { year: 2030 }]) await request(route, 'PATCH', { patch }, 422);
+  await create('period-held', second, 2029, 1);
+  await request(route, 'PATCH', { patch: { standardQuota: 1 } }, 422);
+  await request(route, 'DELETE', undefined, 405);
+  await request(ledgers, 'PUT', { data: [] }, 405);
+  const opening = (await request(ledgers, 'POST', { record: { employeeId: second, year: 2027, standardQuota: 12, carriedOver: 2 } }, 201)).record;
+  const preview = await request('/attendance/leave-carryover', 'POST', { preview: true, fromYear: 2026, employeeIds: [second] });
+  assert.equal(preview.rows[0].status, 'error');
+  assert.equal((await request(ledgers)).data.find(item => item.key === opening.key).carriedOver, 2);
+});
+
 test('unused annual leave carries over to the next year by agreement within the legal limit', async () => {
   const employee = (await request('/users', 'POST', { email: 'leave-carry@example.test', name: 'Leave Carry', password: 'Leave-Carry-26!Secure', employeeCode: 'TEST-LEAVE-CARRY', role: 'USER' }, 201)).user;
   const leave = (key, startDate, endDate, daysCount, expected = 201) => request('/collections/leave_requests', 'POST', { record: { key, code: key, employeeId: employee.id, startDate, endDate, daysCount, reason: 'Test', leaveType: 'Nghỉ phép năm', status: 'Chờ duyệt' } }, expected);
@@ -3353,6 +3388,8 @@ test('unused annual leave carries over to the next year by agreement within the 
   assert.deepEqual([from.carriedForward, from.remainingLeaves], [5, 3]);
   assert.deepEqual([to.carriedOver, to.totalEntitled, to.carryOverFrom, to.carryOverBasis], [5, 17, 2026, 'Thỏa thuận nghỉ gộp ngày 20/11/2026']);
   assert.equal((await request('/attendance/leave-carryover', 'POST', { ...body, preview: true })).rows[0].status, 'done');
+  await request(`/collections/attendance_leave_summary/${to.key}`, 'PATCH', { patch: { carriedOver: 0 } }, 422);
+  await request('/attendance/leave-carryover', 'POST', { ...body, basis: 'Thỏa thuận' }, 422);
   // Còn 3 ngày, 1 ngày đang chờ duyệt: không gửi thêm được 3 ngày phép năm 2026.
   await leave('carry-over-limit', '2026-12-07', '2026-12-09', 3, 422);
   // Sửa sổ phép bằng tay không ghi đè được thông tin chuyển phép.

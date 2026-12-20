@@ -523,3 +523,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Phân loại ngày ốm theo nhóm công việc và tháng đóng. Tính nghỉ sinh theo lịch, ngày sinh, số con đẻ còn sống và số con trong lần sinh. Kiểm tra nhóm dưỡng sức, lần khám thai và thời điểm đăng ký tham gia. Đưa căn cứ có giá trị vào nội dung ký, giữ định dạng hồ sơ cũ khi không có trường mới.
 - Nối lại nút lập hồ sơ D02 và HSB. Phân biệt lưu nội bộ với ký nộp, khoản đề nghị với tiền đã chi. Thử mở, hủy, chuyển chế độ và kiểm tra lỗi thiếu dữ liệu ở bản cục bộ. Kiểm thử API và cổng HR dùng dữ liệu thử riêng.
+
+## [2026-12-20] - Kiểm tra quỹ phép theo người và năm khi gửi, sửa và duyệt
+
+- Kiểm tra cả đơn khác đang chờ khi đổi năm, đổi nhân viên và duyệt. Chặn trừ sai năm, ghi đè số chuyển tiếp, sửa sai sổ và xóa lịch sử phép. Khi chuyển phép, tính và ghi nhận hai sổ cùng nhật ký trong giao dịch.
+- Hai biểu mẫu hiện có nhắc tách đơn phép năm. Trang nhân viên ưu tiên dữ liệu chuẩn của API cho bảng, chi tiết và bản in, hiển thị số ngày còn đăng ký được sau khi trừ đơn chờ. Không tính một ngày mặc định khi thiếu số liệu.

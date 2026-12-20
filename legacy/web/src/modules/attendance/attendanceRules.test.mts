@@ -6,6 +6,9 @@ test('leave requests reject impossible dates, backwards dates and excess/invalid
   assert.equal(attendanceDate(new Date(2026, 9, 25, 0, 15)), '2026-10-25');
   assert.equal(dateRangeDays('2028-02-28', '2028-03-01'), 3);
   assert.equal(leaveDays('0.5', '2026-10-25', '2026-10-25'), 0.5);
+  assert.throws(() => leaveDays(1, '2026-12-31', '2027-01-02', 'Nghỉ phép năm'), /tách đơn/);
+  assert.equal(leaveDays(1, '2026-12-31', '2027-01-02', 'Nghỉ không lương'), 1);
+  assert.equal(leaveDays(0.5, '2026-12-31', '2026-12-31', 'Nghỉ phép năm'), 0.5);
   for (const dates of [['2026-02-29', '2026-03-01'], ['2026-10-26', '2026-10-25'], ['', '2026-10-25']]) {
     assert.throws(() => dateRangeDays(dates[0], dates[1]));
   }

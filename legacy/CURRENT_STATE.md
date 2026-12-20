@@ -99,3 +99,9 @@ Lưu hồ sơ qua API quản trị không tạo biên nhận và không xác nh�
 Quản trị viên vào Tăng giảm điều chỉnh hoặc Chế độ BHXH. Hai nút lập hồ sơ mở lại biểu mẫu đã có. Lưu nội bộ không ký, gửi, duyệt hoặc chi tiền. Thông tin đối tác cần kiểm tra ở Kết nối BHXH và biên nhận. Số đề nghị chưa phải số tiền đã chi. Danh sách không thêm nút sửa, xóa. API quản trị vẫn áp dụng quy tắc trạng thái và chống trùng mã.
 
 Giới hạn thời gian được kiểm tra theo dữ liệu khai. Chưa xác minh quá trình đóng, lịch làm việc từng người, danh mục nghề, giấy chứng sinh, số lần khám trùng trong cùng thai kỳ, số ngày nghỉ trùng giữa nhiều hồ sơ hoặc đủ điều kiện nhận trợ cấp. Không dùng để tự phê duyệt. Chưa áp dụng trọn bộ chế độ lịch sử trước 01/07/2025, đối tượng đặc thù hoặc đơn vị khác loại.
+
+## Đơn nghỉ và sổ phép ngày 20/12/2026
+
+Nhân viên vào `/employee/leaves` để xem quỹ, số ngày chờ và số còn đăng ký được trong năm. Quản trị viên vào Chấm công, Quản lý đơn, mục Đơn và Bảng tổng hợp ngày nghỉ. Chọn loại nghỉ, khoảng ngày, số ngày là bội của nửa ngày và lý do. Khi lập thay cần chọn nhân viên. Chỉ quản trị viên được duyệt hay từ chối. Phép năm qua giao thừa cần tách thành hai đơn vì hệ thống chỉ lưu một tổng ngày cho mỗi đơn. Đây là giới hạn nhập liệu, không phải điều kiện hưởng phép theo luật.
+
+Sổ cũ không tự thay đổi. Cần đối chiếu các đơn đã duyệt qua năm và số chuyển tiếp tự nhập từ trước. Công thức tạm tính tháng vào làm chưa xét đầy đủ lịch công thực tế. Chưa xác minh toàn bộ điều kiện đặc thù, lịch sử thâm niên và điều kiện nghỉ theo từng loại hợp đồng.

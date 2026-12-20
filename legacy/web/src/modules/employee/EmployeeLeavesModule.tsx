@@ -40,12 +40,20 @@ export const EmployeeLeavesModule: React.FC = () => {
   const [form] = Form.useForm();
 
   const loadData = () => {
-    setData(dataService.getEmployeeLeaves().filter((item) => item.employeeId === user?.id || (!!user?.employeeCode && (item.empCode === user.employeeCode || item.employeeCode === user.employeeCode))));
+    setData(dataService.getEmployeeLeaves()
+      .filter((item) => item.employeeId ? item.employeeId === user?.id : !!user?.employeeCode && (item.empCode === user.employeeCode || item.employeeCode === user.employeeCode))
+      .map((item) => ({
+        ...item,
+        type: item.leaveType || item.type,
+        fromDate: item.startDate || item.fromDate,
+        toDate: item.endDate || item.toDate,
+        days: item.daysCount ?? item.days,
+      })));
   };
 
   const loadBalance = () => leaveBalanceApi.mine(year)
     .then(({ data: result }) => { setBalance(result); setBalanceError(false); })
-    .catch(() => setBalanceError(true));
+    .catch(() => { setBalance(null); setBalanceError(true); });
 
   useEffect(() => {
     void dataService.refreshGenericData('leave_requests').catch(() => message.error('Không thể tải dữ liệu nghỉ phép từ máy chủ.'));
@@ -55,13 +63,13 @@ export const EmployeeLeavesModule: React.FC = () => {
       loadData();
     });
     return unsub;
-  }, [user?.id]);
+  }, [user?.id, user?.employeeCode, year]);
 
   const handleCreate = async (values: any) => {
     if (saving) return;
     setSaving(true);
     try {
-      await dataService.addEmployeeLeave({ ...values, employeeId: user?.id, days: leaveDays(values.days, values.fromDate, values.toDate) });
+      await dataService.addEmployeeLeave({ ...values, employeeId: user?.id, days: leaveDays(values.days, values.fromDate, values.toDate, values.type) });
       message.success('Đã gửi đơn xin nghỉ phép thành công! Vui lòng chờ phê duyệt.');
       setModalOpen(false); form.resetFields();
       void loadBalance();
@@ -71,7 +79,7 @@ export const EmployeeLeavesModule: React.FC = () => {
 
   const balanceText = (value: number | undefined) => (balance ? `${value} Ngày` : balanceError ? 'Chưa tải được' : 'Đang tải');
   const quotaNote = !balance ? 'Phép năm hưởng nguyên lương' : [
-    balance.source === 'ledger' ? 'Theo sổ phép' : 'Theo luật, chưa có sổ phép',
+    balance.source === 'ledger' ? 'Theo sổ phép' : 'Tạm tính khi chưa có sổ phép',
     `tiêu chuẩn ${balance.standardQuota}`,
     balance.seniorityQuota ? `thâm niên ${balance.seniorityQuota}` : '',
     balance.carriedOver ? `chuyển sang ${balance.carriedOver}` : '',
@@ -134,7 +142,7 @@ export const EmployeeLeavesModule: React.FC = () => {
       width: 110,
       render: (_: any, record: any) => (
         <span style={{ fontWeight: 400, color: '#009688', fontSize: 13.5 }}>
-          {record.days || record.daysCount || 1} ngày
+          {record.days ?? 'Chưa xác định'} ngày
         </span>
       ),
     },
@@ -190,6 +198,7 @@ export const EmployeeLeavesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>
             {balanceText(balance?.entitled)}
           </div>
+          {balance && <div style={{ fontSize: 13 }}>{quotaNote}</div>}
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -204,6 +213,9 @@ export const EmployeeLeavesModule: React.FC = () => {
           <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>
             {balanceText(balance?.remaining)}
           </div>
+          {balance && <div style={{ fontSize: 13 }}>
+            Đang chờ duyệt {balance.pendingDays} ngày, có thể đăng ký thêm {Math.max(0, balance.remaining - balance.pendingDays)} ngày
+          </div>}
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
@@ -285,7 +297,7 @@ export const EmployeeLeavesModule: React.FC = () => {
 
       {/* Create Leave Modal */}
       <Modal
-        title="Tạo Đơn Xin Nghỉ Phép Mới"
+        title="Tạo đơn xin nghỉ phép"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
@@ -295,7 +307,7 @@ export const EmployeeLeavesModule: React.FC = () => {
           <Form.Item name="type" label="Loại nghỉ phép" rules={[{ required: true, message: 'Vui lòng chọn loại nghỉ phép' }]}>
             <Select options={LEAVE_TYPE_OPTIONS} />
           </Form.Item>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="fromDate" label="Từ ngày" rules={[{ required: true }]}>
               <Input type="date" />
             </Form.Item>
@@ -309,7 +321,7 @@ export const EmployeeLeavesModule: React.FC = () => {
           <Form.Item name="reason" label="Lý do xin nghỉ" rules={[{ required: true }]}>
             <Input.TextArea rows={3} placeholder="Mô tả ngắn gọn lý do xin nghỉ..." />
           </Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
             <Button onClick={() => setModalOpen(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Gửi đơn phê duyệt
