@@ -23,6 +23,7 @@ import { dataService, LeaveRequest } from '../../services/dataService';
 import { collectionsApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { attendanceDate, employeeAttendanceFields, leaveDays } from './attendanceRules';
+import { PaternityLeaveFields, PaternityLeaveDetails } from './PaternityLeaveFields';
 import { LEAVE_TYPE_OPTIONS } from './leaveTypes';
 
 export interface EnterpriseLeaveRequest extends LeaveRequest {
@@ -31,6 +32,9 @@ export interface EnterpriseLeaveRequest extends LeaveRequest {
   handoverPerson?: string;
   contactPhone?: string;
   remainingAnnualLeave?: number;
+  birthDate?: string;
+  birthCase?: string;
+  childrenCount?: number;
   approver?: string;
   attachmentUrl?: string;
 }
@@ -42,6 +46,7 @@ export const LeaveRequestsModule: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
+  const [paternity, setPaternity] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
@@ -302,6 +307,7 @@ export const LeaveRequestsModule: React.FC = () => {
                 daysCount: 1,
                 contactPhone: '',
               });
+              setPaternity(false);
               setModalOpen(true);
             }}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -318,23 +324,23 @@ export const LeaveRequestsModule: React.FC = () => {
 
       {/* MODAL: Tạo Đơn Xin Nghỉ Mới */}
       <Modal
-        title="Tạo Đơn Xin Nghỉ Phép / Đăng Ký Vắng Mặt"
+        title="Tạo đơn xin nghỉ phép hoặc đăng ký vắng mặt"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
         width={640}
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="code" label="Mã đơn" rules={[{ required: true }]}>
               <Input />
             </Form.Item>
             <Form.Item name="leaveType" label="Loại hình nghỉ phép" rules={[{ required: true }]}>
-              <Select options={LEAVE_TYPE_OPTIONS} />
+              <Select options={LEAVE_TYPE_OPTIONS} onChange={value => setPaternity(value === 'Nghỉ chăm vợ sinh con')} />
             </Form.Item>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="employeeName" label="Người làm đơn" rules={[{ required: true }]}>
               <EmployeeSelect valueKey="id" onCreated={() => setEmployees(dataService.getEmployees())} onSelectEmployee={(employee) => { if (employee) form.setFieldsValue({ department: employee.department }); }} />
             </Form.Item>
@@ -343,7 +349,7 @@ export const LeaveRequestsModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <Form.Item name="startDate" label="Từ ngày" rules={[{ required: true }]}>
               <Input type="date" />
             </Form.Item>
@@ -355,7 +361,9 @@ export const LeaveRequestsModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          {paternity && <PaternityLeaveFields />}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="handoverPersonId" label="Người nhận bàn giao công việc">
               <EmployeeSelect
                 valueKey="id"
@@ -423,6 +431,7 @@ export const LeaveRequestsModule: React.FC = () => {
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Thời gian nghỉ:</span>
                   <span>{selectedRequest.startDate} - {selectedRequest.endDate} ({selectedRequest.daysCount} ngày)</span>
                 </div>
+                {selectedRequest.leaveType === 'Nghỉ chăm vợ sinh con' && <PaternityLeaveDetails leave={selectedRequest} />}
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted, #64748B)' }}>Người nhận bàn giao công việc:</span>
                   <span>{selectedRequest.handoverPerson}</span>

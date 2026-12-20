@@ -5,9 +5,8 @@
 // Điều 98 (làm đêm trả thêm ít nhất 30%; làm thêm 150% ngày thường, 200% ngày nghỉ hằng tuần, 300% ngày lễ, tết), Điều 113 và 114 (nghỉ hằng
 // năm 12, 14, 16 ngày, cứ đủ 5 năm làm việc thêm 1 ngày), Điều 115 (nghỉ việc riêng: kết hôn 3 ngày, con kết hôn 1 ngày, cha mẹ, vợ chồng,
 // con chết 3 ngày hưởng nguyên lương; 1 ngày không lương khi ông bà, anh chị em ruột chết hoặc cha mẹ kết hôn), Điều 146 (không dùng người
-// chưa đủ 18 tuổi làm thêm giờ, làm đêm), Luật Bảo hiểm xã hội 41/2024/QH15 Điều 53 (lao động nam nghỉ 5 ngày làm việc khi vợ sinh, tối đa 14
-// ngày khi sinh đôi phải phẫu thuật). Xác minh qua bài tổng hợp, chưa đối chiếu văn bản gốc: số ngày nghỉ khi sinh nhiều con (Điều 53) và
-// Luật Dân số 2025 chưa kiểm tra; cách tính phép năm cho người làm chưa đủ 12 tháng (Nghị định 145/2020/NĐ-CP Điều 66) là gần đúng:
+// chưa đủ 18 tuổi làm thêm giờ, làm đêm), Luật BHXH 41/2024/QH15 Điều 53 và Luật Dân số 113/2025/QH15 Điều 29.
+// Cách tính phép năm cho người làm chưa đủ 12 tháng (Nghị định 145/2020/NĐ-CP Điều 66) là gần đúng:
 // một tháng tính khi làm từ 14 ngày làm việc trở lên, làm tròn đến nửa ngày.
 
 import { isHoliday, isWeeklyRestDay, personalHolidays } from './holidayRules.mjs';
@@ -20,7 +19,7 @@ export const LEAVE_TYPES = [
   { label: 'Nghỉ tang cha mẹ, vợ chồng, con', maxDays: 3 },
   { label: 'Nghỉ việc riêng 1 ngày không lương', maxDays: 1 },
   { label: 'Nghỉ thai sản' },
-  { label: 'Nghỉ chăm vợ sinh con', maxDays: 14 },
+  { label: 'Nghỉ chăm vợ sinh con' },
   { label: 'Nghỉ không lương', aliases: ['Nghỉ việc riêng không lương'] },
   { label: 'Nghỉ việc riêng có lương', maxDays: 3 },
 ];
@@ -36,7 +35,36 @@ export function normalizeLeaveType(value) {
 
 export function leaveDaysProblem(label, days) {
   const type = LEAVE_TYPES.find((item) => item.label === label);
-  if (type?.maxDays && days > type.maxDays) return `${label} tối đa ${type.maxDays} ngày theo luật (Điều 115 Bộ luật Lao động 2019, Điều 53 Luật Bảo hiểm xã hội 2024).`;
+  if (type?.maxDays && days > type.maxDays) return `${label} tối đa ${type.maxDays} ngày theo luật (Điều 115 Bộ luật Lao động 2019).`;
+  return '';
+}
+
+// Khoản 2, 3 Điều 53. Ngày sinh là ngày thứ nhất, chỉ ngày bắt đầu từng đợt phải trong 60 ngày.
+export function paternityLeaveProblem(leave, otherLeaves) {
+  const { birthDate, startDate, childrenCount, birthCase, daysCount } = leave;
+  if (birthDate < '2025-07-01') return 'Lần sinh trước ngày 01/07/2025 cần đối chiếu quy định của thời kỳ trước.';
+  const elapsed = (Date.parse(startDate) - Date.parse(birthDate)) / 86400000;
+  if (elapsed < 0 || elapsed >= 60) return 'Mỗi đợt nghỉ phải bắt đầu trong 60 ngày kể từ ngày vợ sinh con.';
+  if (!Number.isSafeInteger(childrenCount) || childrenCount < 1) return 'Số con sinh lần này phải là số nguyên dương.';
+  let limit;
+  if (childrenCount > 1) {
+    if (!['multiple', 'multipleSurgery'].includes(birthCase)) return 'Chọn trường hợp sinh từ hai con trở lên.';
+    limit = (birthCase === 'multipleSurgery' ? 14 : 10) + (childrenCount - 2) * 3;
+    if (!Number.isSafeInteger(limit)) return 'Số con sinh lần này không hợp lệ.';
+  } else if (birthCase === 'second') {
+    if (birthDate < '2026-07-01') return 'Chế độ sinh con thứ hai áp dụng từ ngày 01/07/2026.';
+    limit = 10;
+  } else if (birthCase === 'standard') limit = 5;
+  else if (birthCase === 'special') limit = 7;
+  else return 'Chọn trường hợp sinh một con.';
+  let reserved = 0;
+  for (const other of otherLeaves) {
+    if (other.status === 'Từ chối' || other.birthDate !== birthDate) continue;
+    if (other.birthCase !== birthCase || Number(other.childrenCount) !== childrenCount) return 'Các đợt nghỉ cùng lần sinh phải thống nhất trường hợp và số con.';
+    if (other.startDate <= leave.endDate && other.endDate >= startDate) return 'Khoảng nghỉ trùng với đợt khác của cùng lần sinh.';
+    reserved += Number(other.daysCount);
+  }
+  if (!Number.isFinite(reserved) || reserved + daysCount > limit) return `Tổng các đợt nghỉ tối đa ${limit} ngày làm việc. Đợt khác đã đăng ký ${reserved} ngày.`;
   return '';
 }
 

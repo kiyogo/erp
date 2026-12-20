@@ -543,3 +543,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 ## [2026-12-20] - Bổ sung kiểm chứng MISA AMIS
 
 - Cập nhật bảng 50 ứng dụng, bảy mẫu đơn nhân viên, vòng đời ghi chép chưa phát hành, BHXH và phạm vi chế độ kế toán. Bổ sung 85 liên kết thuộc 30 nhóm hướng dẫn, ghi rõ tình huống còn cần kiểm tra.
+
+## [2026-12-20] - Nghỉ khi vợ sinh con theo từng lần sinh
+
+- Thay trần 14 ngày cố định trong danh mục đơn nghỉ bằng kiểm tra theo trường hợp sinh và số con. Hai biểu mẫu cũ dùng chung ba trường và thông tin xem lại trong chi tiết đơn.
+- Kiểm tra mốc ngày sinh, ngày bắt đầu từng đợt, số ngày đã duyệt và đang chờ, khoảng nghỉ trùng, thay đổi thông tin và trả lại phần giữ chỗ khi từ chối. Không trừ phép năm.

@@ -21,6 +21,7 @@ import { leaveBalanceApi, type LeaveBalance } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, generateValidPdfBlob } from '../../utils/fileExporter';
 import { leaveDays } from '../attendance/attendanceRules';
+import { PaternityLeaveFields, PaternityLeaveDetails } from '../attendance/PaternityLeaveFields';
 import { LEAVE_TYPE_OPTIONS } from '../attendance/leaveTypes';
 
 export const EmployeeLeavesModule: React.FC = () => {
@@ -34,6 +35,7 @@ export const EmployeeLeavesModule: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [filterTab, setFilterTab] = useState<'all' | 'annual' | 'sick' | 'pending'>('all');
 
+  const [paternity, setPaternity] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedLeave, setSelectedLeave] = useState<any | null>(null);
@@ -276,6 +278,7 @@ export const EmployeeLeavesModule: React.FC = () => {
             icon={<PlusOutlined />}
             onClick={() => {
               form.resetFields();
+              setPaternity(false);
               setModalOpen(true);
             }}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -305,7 +308,7 @@ export const EmployeeLeavesModule: React.FC = () => {
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
           <Form.Item name="type" label="Loại nghỉ phép" rules={[{ required: true, message: 'Vui lòng chọn loại nghỉ phép' }]}>
-            <Select options={LEAVE_TYPE_OPTIONS} />
+            <Select options={LEAVE_TYPE_OPTIONS} onChange={value => setPaternity(value === 'Nghỉ chăm vợ sinh con')} />
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="fromDate" label="Từ ngày" rules={[{ required: true }]}>
@@ -318,6 +321,7 @@ export const EmployeeLeavesModule: React.FC = () => {
           <Form.Item name="days" label="Số ngày nghỉ" rules={[{ required: true }]}>
             <Input type="number" min="0.5" step="0.5" placeholder="Ví dụ: 1 hoặc 2" />
           </Form.Item>
+          {paternity && <PaternityLeaveFields />}
           <Form.Item name="reason" label="Lý do xin nghỉ" rules={[{ required: true }]}>
             <Input.TextArea rows={3} placeholder="Mô tả ngắn gọn lý do xin nghỉ..." />
           </Form.Item>
@@ -343,6 +347,7 @@ export const EmployeeLeavesModule: React.FC = () => {
               <div style={{ fontSize: 13, color: '#009688', fontWeight: 400 }}>MÃ ĐƠN: {selectedLeave.code}</div>
               <div style={{ fontSize: 17, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>
                 {selectedLeave.type}
+                {selectedLeave.type === 'Nghỉ chăm vợ sinh con' && <PaternityLeaveDetails leave={selectedLeave} />}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
                 Thời gian: <span>{selectedLeave.fromDate} ➔ {selectedLeave.toDate}</span> ({selectedLeave.days} ngày)

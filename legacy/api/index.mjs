@@ -158,7 +158,7 @@ import {
   reconcileEcommerceSettlement,
 } from './misaGapP3Engine.mjs';
 import { computeThreeWayVatReconciliation } from './vatClosingAndReconcile.mjs';
-import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
+import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, paternityLeaveProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentDebtHistories, documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
 import { TAX_FILING_TYPES, annualCitReduction, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
@@ -6569,6 +6569,21 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
       if (!leaveType) throw new HttpError(422, `Loại nghỉ không hợp lệ; chọn một trong: ${LEAVE_TYPES.map((type) => type.label).join(', ')}.`);
       record.leaveType = leaveType;
       const problem = leaveDaysProblem(leaveType, record.daysCount);
+      if (problem) throw new HttpError(422, problem);
+    }
+    if (record.leaveType !== 'Nghỉ chăm vợ sinh con') {
+      delete record.birthDate;
+      delete record.birthCase;
+      delete record.childrenCount;
+    } else if (record.status !== 'Từ chối' && current?.status !== 'Đã duyệt') {
+      record.birthDate = requiredIsoDate(record.birthDate, 'Ngày sinh con');
+      if (!['number', 'string'].includes(typeof record.childrenCount) || !/^\d+$/.test(String(record.childrenCount))) throw new HttpError(422, 'Khai số con sinh lần này.');
+      record.childrenCount = Number(record.childrenCount);
+      const otherLeaves = (await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'leave_requests' AND json_extract(payload_json, '$.employeeId') = ?").all(record.employeeId))
+        .filter(row => row.record_key !== current?.key)
+        .map(row => parseJsonObject(row.payload_json))
+        .filter(leave => leave.leaveType === record.leaveType);
+      const problem = paternityLeaveProblem(record, otherLeaves);
       if (problem) throw new HttpError(422, problem);
     }
     if (record.leaveType === annualLeaveLabel && record.status !== 'Từ chối' && current?.status !== 'Đã duyệt') {

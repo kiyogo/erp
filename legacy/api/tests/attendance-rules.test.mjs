@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { annualLeaveEntitlement, carryOverDays, isMinor, leaveDaysProblem, nightHoursOfShift, normalizeLeaveType, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from '../attendanceRules.mjs';
+import { annualLeaveEntitlement, carryOverDays, isMinor, leaveDaysProblem, paternityLeaveProblem, nightHoursOfShift, normalizeLeaveType, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from '../attendanceRules.mjs';
 
 test('loại nghỉ nhận tên cũ và chặn số ngày vượt luật', () => {
   assert.equal(normalizeLeaveType('Nghỉ ốm'), 'Nghỉ ốm BHXH');
@@ -63,4 +63,22 @@ test('unused annual leave carries over within the three-year consolidation limit
   assert.deepEqual(carryOverDays({ remaining: 7.5, quota: 12, maxDays: 5 }), { days: 5, legalCap: 12, limitedBy: 'policy' });
   assert.equal(carryOverDays({ remaining: 2.7, quota: 12 }).days, 2.5);
   assert.equal(carryOverDays({ remaining: -1, quota: 12 }).days, 0);
+});
+
+test('paternity leave counts working days per birth and permits the final period to start on day 60', () => {
+  const record = { startDate: '2026-08-29', endDate: '2026-09-20', birthDate: '2026-07-01', childrenCount: 1, birthCase: 'standard', daysCount: 5 };
+  const problem = fields => paternityLeaveProblem({ ...record, ...fields }, []);
+  for (const [birthCase, childrenCount, limit] of [
+    ['standard', 1, 5], ['special', 1, 7], ['second', 1, 10], ['multiple', 2, 10],
+    ['multipleSurgery', 2, 14], ['multiple', 3, 13], ['multipleSurgery', 3, 17], ['multiple', 4, 16],
+  ]) {
+    assert.equal(problem({ birthCase, childrenCount, daysCount: limit }), '');
+    assert.ok(problem({ birthCase, childrenCount, daysCount: limit + 0.5 }).includes(limit + ' ngày'));
+  }
+  assert.match(problem({ birthCase: 'second', birthDate: '2026-06-30', startDate: '2026-07-02' }), /01.07.2026/);
+  assert.match(problem({ startDate: '2026-08-30' }), /60 ngày/);
+  assert.match(problem({ startDate: '2026-06-30' }), /60 ngày/);
+  assert.match(problem({ birthCase: 'multipleSurgery' }), /một con/);
+  assert.match(problem({ childrenCount: 3 }), /hai con/);
+  assert.match(problem({ childrenCount: 1.5 }), /số nguyên/);
 });

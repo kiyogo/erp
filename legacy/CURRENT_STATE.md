@@ -115,3 +115,9 @@ Hộ và cá nhân kinh doanh được chọn TT58 theo khoản 2 Điều 2, kho
 ## Đóng gói và chọn cơ sở dữ liệu ngày 20/12/2026
 
 Hai Dockerfile nhận thư mục dùng chung từ ngữ cảnh `legacy`. PostgreSQL phải báo sẵn sàng trước khi Compose chạy API. API dừng khi không kết nối được trong production hoặc với cấu hình PostgreSQL rõ ràng. Chỉ khi chủ động đặt `USE_SQLITE=true` mới dùng SQLite trong production. Đối chiếu dữ liệu cũ và volume theo [README](README.md) trước khi thay container. Chưa chạy container thật hoặc kiểm tra dữ liệu máy chủ.
+
+## Nghỉ chăm vợ sinh con ngày 20/12/2026
+
+Trên `/employee/leaves` hoặc `/admin/attendance/requests/list`, chọn Nghỉ chăm vợ sinh con, khai ngày sinh, số con sinh lần này, trường hợp sinh và số ngày làm việc đăng ký cho đợt này cùng thông tin bắt buộc của đơn nghỉ. Quản trị viên xem chi tiết, duyệt hoặc từ chối. Sửa đơn chờ qua API sẽ kiểm tra lại. Không thay đổi quyền sửa, xóa và không tự tạo hồ sơ chi BHXH.
+
+Hỗ trợ lần sinh từ 01/07/2025. Cần đối chiếu lịch làm việc, chứng từ, tình trạng tham gia BHXH bắt buộc, điều kiện về con đẻ còn sống, đơn lịch sử thiếu ngày sinh và trường hợp người cha chăm con thay mẹ. Không dùng kiểm tra này để xác nhận tiền hưởng.

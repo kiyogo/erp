@@ -3370,6 +3370,29 @@ test('annual reservations follow employee and year through edits and approval, w
   assert.equal((await request(ledgers)).data.find(item => item.key === opening.key).carriedOver, 2);
 });
 
+test('paternity leave reserves approved and pending days across years without using annual leave', async () => {
+  const employee = (await request('/users', 'POST', { email: 'father@example.test', name: 'Paternity', password: 'Leave-Test-26!Secure', employeeCode: 'TEST-PATER', role: 'USER' }, 201)).user;
+  const route = '/collections/leave_requests';
+  const base = { employeeId: employee.id, leaveType: 'Nghỉ chăm vợ sinh con', reason: 'Test', birthDate: '2026-12-21', birthCase: 'multipleSurgery', childrenCount: '3', startDate: '2026-12-21', endDate: '2027-01-15', daysCount: 15 };
+  const create = (key, extra, status = 201) => request(route, 'POST', { record: { ...base, code: key, key, ...extra } }, status);
+  await create('father-no-date', { birthDate: '' }, 422);
+  await create('father-bad-count', { childrenCount: true }, 422);
+  await create('father-first', {});
+  const next = { startDate: '2027-01-16', endDate: '2027-01-22', daysCount: 2 };
+  await create('father-overlap', { ...next, startDate: '2027-01-15' }, 422);
+  await create('father-other-basis', { ...next, childrenCount: 4 }, 422);
+  await create('father-excess', { ...next, daysCount: 3 }, 422);
+  await create('father-second', next);
+  await request(route + '/father-first', 'PATCH', { patch: { status: 'Đã duyệt' } });
+  await request(route + '/father-second', 'PATCH', { patch: { daysCount: 3 } }, 422);
+  await request(route + '/father-second', 'PATCH', { patch: { status: 'Từ chối' } });
+  await create('father-new', next);
+  await request(route + '/father-new', 'PATCH', { patch: { status: 'Đã duyệt' } });
+  assert.ok(!(await request('/collections/attendance_leave_summary')).data.some(row => row.employeeId === employee.id));
+  const unrelated = (await create('father-unpaid', { ...next, leaveType: 'Nghỉ không lương' })).record;
+  for (const field of ['birthDate', 'birthCase', 'childrenCount']) assert.equal(unrelated[field], undefined);
+});
+
 test('unused annual leave carries over to the next year by agreement within the legal limit', async () => {
   const employee = (await request('/users', 'POST', { email: 'leave-carry@example.test', name: 'Leave Carry', password: 'Leave-Carry-26!Secure', employeeCode: 'TEST-LEAVE-CARRY', role: 'USER' }, 201)).user;
   const leave = (key, startDate, endDate, daysCount, expected = 201) => request('/collections/leave_requests', 'POST', { record: { key, code: key, employeeId: employee.id, startDate, endDate, daysCount, reason: 'Test', leaveType: 'Nghỉ phép năm', status: 'Chờ duyệt' } }, expected);

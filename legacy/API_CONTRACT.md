@@ -382,3 +382,17 @@ Báo tăng mới tại `insurance_adjustments` có ngày thuộc diện tham gia
 `PUT /system/company-profile` dùng ngày hiện tại ở Việt Nam và tháng, ngày bắt đầu năm tài chính để xác định kỳ đang áp dụng. Hồ sơ `household_business` có thể chọn `TT58` từ kỳ bắt đầu ngày 01/07/2026 trở đi, ngoài lựa chọn TT152. Không áp đặt phương pháp thuế TNDN lên hộ chọn TT58. API lưu `citMethod` rỗng trong trường hợp này. Với doanh nghiệp siêu nhỏ chọn TT58 vẫn phải khai phương pháp thuế GTGT và TNDN phù hợp để hoàn thành hồ sơ.
 
 Hộ đã cấu hình cơ sở kế toán đổi sang hoặc rời TT58 phải dùng ngày đầu kỳ mới, sau ngày hiệu lực cũ và khớp kỳ đã lưu. Sai kỳ trả 422. Giữ kiểm tra phiên bản và sổ cái hiện có. Hộ gọi `GET /finance/accounting-transitions/tt132-to-tt58` bị từ chối với 409 vì đây là chuyển số dư doanh nghiệp.
+
+## Nghỉ khi vợ sinh con ngày 20/12/2026
+
+`POST /collections/leave_requests` và `PATCH /collections/leave_requests/:key` với `leaveType` là `Nghỉ chăm vợ sinh con` yêu cầu `birthDate` theo ngày ISO, `childrenCount` nguyên dương và `birthCase` thuộc các trường hợp sau.
+
+| Giá trị | Căn cứ người lập đơn khai | Ngày làm việc |
+| --- | --- | --- |
+| `standard` | Sinh một con thông thường | 5 |
+| `special` | Sinh một con phải phẫu thuật hoặc dưới 32 tuần | 7 |
+| `second` | Sinh một con từ 01/07/2026 khi vợ đã có một con đẻ còn sống | 10 |
+| `multiple` | Sinh từ hai con, không phẫu thuật | 10 cộng 3 mỗi con từ con thứ ba |
+| `multipleSurgery` | Sinh từ hai con, phải phẫu thuật | 14 cộng 3 mỗi con từ con thứ ba |
+
+Máy chủ kiểm tra lại khi duyệt. Mỗi đợt bắt đầu từ ngày sinh đến hết ngày thứ 60, có thể kết thúc sau đó. Đơn cùng nhân viên và ngày sinh cần thống nhất số con và trường hợp, không trùng khoảng nghỉ, không vượt tổng số ngày đã duyệt và đang chờ cộng với đợt này. Trả 422 khi sai. Bỏ qua đơn bị từ chối và chính đơn đang sửa. Không trừ quỹ phép năm. Xóa ba trường riêng khỏi loại đơn khác khi chuẩn hóa. Đơn cũ thiếu căn cứ có thể từ chối để lập lại, không tự sửa đơn đã duyệt.
