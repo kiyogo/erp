@@ -192,6 +192,9 @@ test('KT-11N nhận liên kết hai chiều và hóa đơn thay thế, loại nh
     inputEInvoices: [{ invoiceDate: '2026-09-02', totalAmount: 5100000, paymentMethod: 'TM' }],
   });
   assert.deepEqual(report.groups[7].samples.map(s => s.ref), ['c', 'd']);
-  assert.equal(report.groups[6].issueCount, 1);
+  // Tổng thuế khớp nhưng dòng sổ không có mã hóa đơn hoặc số chứng từ để ghép.
+  assert.equal(report.groups[6].issueCount, 2);
+  assert.equal(report.groups[6].samples[0].ref, 'new');
+  assert.match(report.groups[6].samples[1].detail, /thanh toán tiền mặt/);
   assert.equal(report.groups[6].status, 'error');
 });

@@ -25191,14 +25191,14 @@ async function readCenterReport(reportId, from, to) {
       const [outRows, inRows, glRows, declarationRows] = await Promise.all([
         db.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft')").all(),
         db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all(),
-        db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
+        db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_vat_declarations' ORDER BY created_at DESC, id DESC").all(),
       ]);
       const declaration = declarationRows.map(r => parseJsonObject(r.payload_json))
         .find(d => d.from === effFrom && d.to === effTo && d.status !== 'Đã hủy');
       const rec = computeThreeWayVatReconciliation({
         from: effFrom, to: effTo, outputInvoices: outRows, inputInvoices: inRows,
-        summaryTotals: declaration || {}, glEntries: glRows.map(r => parseJsonObject(r.payload_json)),
+        summaryTotals: declaration || {}, glEntries: glRows.map(r => ({ ...parseJsonObject(r.payload_json), key: r.record_key })),
       });
       rows = [
         ['Hóa đơn hiệu lực và XML', rec.output?.portal?.vatAmount ?? null, rec.input?.portal?.eligibleVatAmount ?? null,

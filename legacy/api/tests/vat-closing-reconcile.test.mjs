@@ -125,3 +125,41 @@ test('VAT input uses stored deduction, non-cash evidence and posting keys', () =
   assert.equal(result.input.ineligibleCount, 2);
   assert.equal(result.input.unpostedCount, 2);
 });
+
+test('GTGT giữ từng ký hiệu, không ghép trùng số và phát hiện chênh lệch bù trừ nhau', () => {
+  const outputInvoices = ['A', 'B'].map(id => ({ id, invoice_series: id, invoice_number: '001', status: 'issued', vat_amount: 100 }));
+  const ledger = (voucherCode, amount, sourceReference) => ({ voucherCode, amount, sourceReference, debitAccount: '131', creditAccount: '33311' });
+  const compare = (...glEntries) => computeThreeWayVatReconciliation({ outputInvoices, summaryTotals: { outputVat: 200 }, glEntries }).output;
+  assert.equal(compare(ledger('001', 200)).unpostedCount, 2);
+  const exact = compare(ledger('001', 100, 'einvoice:A'), ledger('B001', 100));
+  assert.equal(exact.status, 'matched');
+  const offset = compare(ledger('001', 130, 'einvoice:A'), ledger('B001', 70));
+  assert.equal(offset.status, 'mismatch');
+  assert.equal(offset.diffs.portalVsLedger, 0);
+  assert.deepEqual(offset.discrepancySample.map(i => [i.invoiceSeries, i.difference]), [['A', -30], ['B', 30]]);
+  assert.equal(compare(ledger('A001', 100, 'einvoice:old'), ledger('B001', 100)).unpostedCount, 1);
+});
+
+test('GTGT ghi đảo đúng kỳ, không đưa đảo kết chuyển hoặc nộp thuế vào doanh số', () => {
+  const from = '2026-01-31';
+  const to = '2026-02-01';
+  const rows = [
+    ['sale', 'einvoice_output_vat', '131', '33311', 120],
+    ['adjustment', 'finance_document', '33311', '131', 20],
+    ['purchase', 'input_einvoice', '1331', '331', 50],
+    ['payment', 'cash_voucher', '33311', '112', 35],
+    ['netting', 'vat_declaration_01_gtgt', '33311', '1331', 40],
+    ['opening', 'opening_balance', '131', '33311', 10],
+  ].flatMap(([key, sourceModule, debitAccount, creditAccount, amount]) => [
+    { key, sourceModule, debitAccount, creditAccount, amount, entryDate: from, reversed: true, sourceReference: 'einvoice:' + key },
+    { key: 'rev-' + key, sourceModule: 'journal_reversal', reversesEntryKey: key, amount, entryDate: to,
+      lines: [{ account: creditAccount, debit: amount }, { account: debitAccount, credit: amount }] },
+  ]);
+  const compare = (start, end) => {
+    const { output, input } = computeThreeWayVatReconciliation({ from: start, to: end, glEntries: rows });
+    return [output.ledger.vatAmount, input.ledger.vatAmount];
+  };
+  assert.deepEqual(compare(from, from), [100, 50]);
+  assert.deepEqual(compare(to, to), [-100, -50]);
+  assert.deepEqual(compare(from, to), [0, 0]);
+});

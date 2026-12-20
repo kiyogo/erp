@@ -416,3 +416,7 @@ GET /finance/loans/maturity-split bổ sung items[].unallocatedPrincipal và sum
 
 - POST /finance/loans/:key/accrue-interest yêu cầu ADMIN và PIN. amount là số nguyên dương, entryDate mặc định ngày Việt Nam, period dạng YYYY-MM mặc định theo entryDate, description tùy chọn. Nợ TK 635 hoặc chi tiết theo khế ước, Có TK 335. Chỉ một lần trích còn hiệu lực mỗi tháng. Trả 201 kèm record, 422 nếu sai kỳ, số tiền, tài khoản hoặc thiếu dư gốc, 409 nếu trùng hay cần đối chiếu.
 - POST /finance/loans/:key/events trả event.interestAllocations gồm entryKey và amount của từng khoản trích được thanh toán. Phiếu chi, bút toán và phân bổ ghi cùng giao dịch. Chặn đảo riêng phiếu tiền gắn khế ước và khoản trích đã chi. Lịch mới không được thấp hơn tổng lãi đã trả và còn trích.
+
+## 2026-12-21 - Đối chiếu thuế theo từng hóa đơn
+
+GET /tax-hub/vat-three-way-reconcile dùng from, to và toàn bộ ứng dụng. appCode riêng trả 422 do không cùng phạm vi với sổ. output.discrepancyCount và discrepancySample gồm tối đa 25 mẫu có invoiceSeries, invoiceNumber, vatAmount, ledgerVat, difference. Ưu tiên mã hóa đơn, chỉ dùng số chứng từ khi nhận diện duy nhất. Giữ unpostedCount và unpostedSample cho trường hợp chưa ghép được số thuế khác không. Mỗi bút toán đảo lấy loại nghiệp vụ của bút toán gốc và ngày của bản đảo.

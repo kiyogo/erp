@@ -569,3 +569,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Đối chiếu [Thông tư 99/2025/TT-BTC, hướng dẫn TK 335 và 341](https://congbao.chinhphu.vn/van-ban/thong-tu-so-99-2025-tt-btc-46529/59643.htm). Tham khảo cách [Frappe Lending](https://github.com/frappe/lending/tree/develop/lending/loan_management/doctype) liên kết trích lãi và thanh toán. ERP lưu từng phần phân bổ trong giao dịch trả nợ hiện có.
 - Chỉ trích cho khoản đi vay có dư gốc, kiểm tra kỳ, tài khoản và tổng lãi theo lịch. Khi trả, giảm khoản phải trả đã trích trước khi ghi thêm chi phí. Kiểm thử trích trùng, đảo và ghi lại khi chưa chi, trả hai đợt, chặn đảo rời và hạ lịch dưới số đã ghi nhận.
+
+## 2026-12-21 - Chênh lệch thuế theo hóa đơn
+
+- Đối chiếu cách [Odoo liên kết bút toán đảo với bản gốc](https://github.com/odoo/odoo/blob/master/addons/account/models/account_move.py) và [ERPNext đảo Nợ và Có](https://github.com/frappe/erpnext/blob/develop/erpnext/accounts/general_ledger.py). Dùng khóa sổ gốc của ERP để phân loại, ghi tác động của dòng đảo vào ngày đảo. Loại số dư đầu kỳ, kết chuyển và đảo khoản nộp thuế khỏi doanh số thuế.
+- Phân biệt hóa đơn trùng số khác ký hiệu, cảnh báo chênh lệch bù trừ nhau, chưa ghép và giới hạn phạm vi đối chiếu toàn doanh nghiệp. Kiểm tra nhóm 7 dùng cùng dữ liệu chi tiết. Không sửa số đã hạch toán.

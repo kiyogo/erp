@@ -396,7 +396,7 @@ export function computeElevenPointAuditReport({
 
   // Group 7: Thuế GTGT (1331 / 33311 vs HĐĐT đầu ra/vào)
   const allOutList = Array.isArray(outputEInvoices) ? outputEInvoices : [];
-  const { output } = computeThreeWayVatReconciliation({ from, to, glEntries: postedGl, outputInvoices: allOutList });
+  const { output } = computeThreeWayVatReconciliation({ from, to, glEntries, outputInvoices: allOutList });
   const outInvVat = output.portal.vatAmount;
   const gl33311Cr = output.ledger.vatAmount;
   const vatOutDiff = outInvVat - gl33311Cr;
@@ -525,10 +525,14 @@ export function computeElevenPointAuditReport({
       groupNo: 7,
       code: 'G07_VAT_TAX',
       title: '7. Thuế GTGT (Đối chiếu HĐĐT với Sổ Cái 33311 và ngưỡng thanh toán)',
-      status: ineligibleInput5M.length > 0 ? 'error' : vatOutDiff !== 0 ? 'warn' : 'passed',
-      issueCount: ineligibleInput5M.length + (vatOutDiff !== 0 ? 1 : 0),
-      summary: `Thuế GTGT HĐĐT bán ra: ${Number(outInvVat).toLocaleString('vi-VN')} đ so với Có TK 33311: ${Number(gl33311Cr).toLocaleString('vi-VN')} đ (lệch ${Number(vatOutDiff).toLocaleString('vi-VN')} đ); ${ineligibleInput5M.length} HĐ đầu vào thanh toán tiền mặt từ ngưỡng đối chiếu.`,
-      samples: ineligibleInput5M.slice(0, 5).map((i) => ({ ref: `${i.invoiceSeries || ''}-${i.invoiceNumber || ''}`, detail: `${i.sellerName}: ${Number(i.totalAmount).toLocaleString('vi-VN')} đ thanh toán tiền mặt` })),
+      status: ineligibleInput5M.length > 0 ? 'error' : vatOutDiff || output.discrepancyCount ? 'warn' : 'passed',
+      issueCount: ineligibleInput5M.length + (output.discrepancyCount || (vatOutDiff ? 1 : 0)),
+      summary: `GTGT bán ra trên hóa đơn ${outInvVat.toLocaleString('vi-VN')} đ, phát sinh thuần TK 33311 ${gl33311Cr.toLocaleString('vi-VN')} đ, lệch ${vatOutDiff.toLocaleString('vi-VN')} đ. Có ${output.discrepancyCount} hóa đơn cần đối chiếu và ${ineligibleInput5M.length} hóa đơn đầu vào trả tiền mặt từ ngưỡng kiểm tra.`,
+      samples: [
+        ...output.discrepancySample.slice(0, 5).map(i => ({ ref: i.invoiceSeries + i.invoiceNumber || i.id, detail: `GTGT trên hóa đơn trừ số đã ghép trên sổ là ${i.difference.toLocaleString('vi-VN')} đ` })),
+        ...(vatOutDiff ? output.glOnlySample.slice(0, 5).map(e => ({ ref: e.voucherCode, detail: `Chưa ghép được hóa đơn trong kỳ cho ${e.amount.toLocaleString('vi-VN')} đ trên sổ` })) : []),
+        ...ineligibleInput5M.slice(0, 5).map(i => ({ ref: `${i.invoiceSeries || ''}-${i.invoiceNumber || ''}`, detail: `${i.sellerName}: ${Number(i.totalAmount).toLocaleString('vi-VN')} đ thanh toán tiền mặt` })),
+      ],
     },
     {
       groupNo: 8,

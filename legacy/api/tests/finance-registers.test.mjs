@@ -178,6 +178,7 @@ test('Phân bổ 242 đúng kỳ, đối chiếu riêng từng thẻ và xử l�
 test('01/GTGT dùng đúng hồ sơ, kỳ, chỉ tiêu XML và không ghi trùng với kết chuyển của Thuế', async () => {
   const declaration = '/finance/tax/vat-declarations';
   const closing = '/tax-hub/vat-closing-post';
+  assert.equal((await call('/tax-hub/vat-three-way-reconcile?from=2026-04-01&to=2026-06-30&appCode=one')).status, 422);
   const period = { period: '2026-Q2', from: '2026-04-01', to: '2026-06-30' };
   const body = { ...period, outputVat: 120000, deductibleInputVat: 30000, priorCarriedVat: 5000, totalInputVat: 40000, totalPurchaseBase: 400000, totalSalesBase: 1200000 };
   const report = () => call('/finance/reports/center-data?reportId=vat_three_way&from=2026-04-01&to=2026-06-30');

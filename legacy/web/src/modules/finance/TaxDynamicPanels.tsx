@@ -735,6 +735,11 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const activeReturnLock = returnLocks.find((l) => l.formCode === htkkForm && l.period === currentPeriodKey && l.locked) || null;
 
   const openVatThreeWayReconcile = async () => {
+    if (activeAppParam) {
+      message.warning('Chọn tất cả ứng dụng để đối chiếu với Sổ Cái toàn doanh nghiệp.');
+      return;
+    }
+    setVatReconcileData(null);
     setVatReconcileOpen(true);
     setVatReconcileLoading(true);
     try {
@@ -1327,7 +1332,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Tag color={vatReconcileData.overallStatus === 'matched' ? 'success' : 'warning'}>
-                  {vatReconcileData.overallStatus === 'matched' ? 'Khớp hoàn toàn 3 lớp' : 'Phát hiện chênh lệch cần rà soát'}
+                  {vatReconcileData.overallStatus === 'matched' ? 'Khớp số thuế đã đối chiếu' : 'Phát hiện chênh lệch cần rà soát'}
                 </Tag>
                 <span style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
                   So sánh lớp Cổng HĐĐT hoặc XML gốc, Bảng kê tờ khai 01/GTGT và Sổ Cái TK 1331, 33311
@@ -1346,7 +1351,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                     register: vatReconcileData.output?.register?.vatAmount || 0,
                     ledger: vatReconcileData.output?.ledger?.vatAmount || 0,
                     diffRegGl: vatReconcileData.output?.diffs?.registerVsLedger || 0,
-                    note: `HĐ chưa ghi Sổ cái: ${vatReconcileData.output?.unpostedCount || 0} - Bút toán chỉ có ở Sổ cái: ${vatReconcileData.output?.glOnlyCount || 0}`,
+                    note: `Hóa đơn cần rà soát ${vatReconcileData.output?.discrepancyCount || 0}, bút toán chưa ghép ${vatReconcileData.output?.glOnlyCount || 0}`,
                   },
                   {
                     rowKey: 'in',
@@ -1374,20 +1379,23 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                 ]}
               />
 
-              {(vatReconcileData.output?.unpostedSample?.length || 0) > 0 && (
+              {(vatReconcileData.output?.discrepancySample?.length || 0) > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Hóa đơn bán ra đã phát hành chưa ghi nhận TK 33311 trên Sổ Cái</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Hóa đơn bán ra có số thuế lệch hoặc chưa ghép được với TK 33311, tối đa 25 dòng</div>
                   <KTable
                     rowKey="id"
                     pagination={{ pageSize: 5 }}
                     disableCache
-                    dataSource={vatReconcileData.output.unpostedSample}
+                    dataSource={vatReconcileData.output.discrepancySample}
                     columns={[
-                      { title: 'Số HĐ', dataIndex: 'invoiceNumber', key: 'invoiceNumber', width: 100 },
-                      { title: 'Ngày phát hành', dataIndex: 'issuedDate', key: 'issuedDate', width: 120 },
+                      { title: 'Ký hiệu', dataIndex: 'invoiceSeries', key: 'invoiceSeries' },
+                      { title: 'Số hóa đơn', dataIndex: 'invoiceNumber', key: 'invoiceNumber' },
+                      { title: 'Ngày phát hành', dataIndex: 'issuedDate', key: 'issuedDate' },
                       { title: 'Người mua', dataIndex: 'buyerName', key: 'buyerName' },
                       { title: 'Tiền hàng', dataIndex: 'subtotal', key: 'subtotal', align: 'right', render: (v: number) => money(v) },
                       { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', align: 'right', render: (v: number) => money(v) },
+                      { title: 'Thuế đã ghép', dataIndex: 'ledgerVat', key: 'ledgerVat', align: 'right', render: (v: number) => money(v) },
+                      { title: 'Chênh lệch', dataIndex: 'difference', key: 'difference', align: 'right', render: (v: number) => money(v) },
                     ]}
                   />
                 </div>

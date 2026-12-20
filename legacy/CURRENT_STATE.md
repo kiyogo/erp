@@ -139,3 +139,7 @@ Tại Tài chính, Thuế, Quyết toán và Chứng từ TNCN, chọn tháng, q
 Trong Khế ước vay, quản trị viên dùng Trích trước lãi, chọn khế ước đi vay đã giải ngân, kỳ, ngày và số tiền nguyên dương theo chứng từ. Diễn giải tùy chọn. Xác nhận bằng PIN. Khi trả lãi qua giao dịch khế ước, phần đã trích được ghi giảm TK 335. Có thể đảo khoản trích chưa thanh toán trong Sổ Cái và ghi lại nếu kỳ cho phép. Không sửa, xóa trực tiếp chứng từ đã liên kết.
 
 Phạm vi là lãi tính vào chi phí, phân bổ theo thứ tự ngày trích trong từng khế ước. Chưa tự động tính lãi vốn hóa, khấu trừ thuế đối với người cho vay cá nhân hay sửa số liệu cũ. Phiếu cũ không đủ dấu vết thanh toán cần kế toán đối chiếu.
+
+## 2026-12-21 - Rà soát thuế GTGT theo hóa đơn
+
+Ở Thuế, chọn tất cả ứng dụng và khoảng ngày rồi mở Đối chiếu 3 chiều thuế GTGT. Hộp thoại hiện có trình bày tối đa 25 hóa đơn bán ra cần rà soát theo ký hiệu, số hóa đơn, ngày, tiền hàng và số thuế. Chênh lệch bằng thuế hóa đơn trừ số đã ghép với TK 33311. Nhóm 7 của Kiểm tra sổ sách có các ví dụ cần đối chiếu. Đây là báo cáo đọc dữ liệu với quyền xem hiện có. Chưa ghép được không có nghĩa chắc chắn chưa ghi sổ. Cần xem chứng từ thủ công, phân bổ nhiều hóa đơn hoặc hóa đơn khác kỳ trước khi điều chỉnh.

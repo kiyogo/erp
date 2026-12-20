@@ -132,22 +132,28 @@ export function computeThreeWayVatReconciliation({
 
   let portalOutBase = 0n;
   let portalOutVat = 0n;
-  const portalOutByRef = new Map();
+  const portalItems = [];
+  const byInvoiceId = new Map();
+  const byVoucher = new Map();
   for (const inv of scopedOutput) {
     const sub = toBigIntVnd(inv.subtotal_amount ?? inv.subtotalAmount ?? 0);
     const vat = toBigIntVnd(inv.vat_amount ?? inv.vatAmount ?? 0);
     portalOutBase += sub;
     portalOutVat += vat;
-    const ref = String(inv.invoice_number || inv.invoiceNumber || inv.reference_code || inv.id || '').trim();
-    if (ref) {
-      portalOutByRef.set(ref, {
-        id: String(inv.id || ref),
-        invoiceNumber: String(inv.invoice_number || inv.invoiceNumber || ''),
-        issuedDate: cleanDate(inv.issued_date || inv.issuedDate || inv.created_at),
-        buyerName: String(inv.buyer_name || inv.buyerName || ''),
-        subtotal: toNum(sub),
-        vatAmount: toNum(vat),
-      });
+    const invoiceNumber = String(inv.invoice_number || inv.invoiceNumber || '').trim();
+    const invoiceSeries = String(inv.invoice_series || inv.invoiceSeries || '').trim();
+    const item = {
+      id: String(inv.id || inv.reference_code || invoiceSeries + invoiceNumber),
+      invoiceNumber, invoiceSeries,
+      issuedDate: cleanDate(inv.issued_date || inv.issuedDate || inv.created_at || inv.createdAt),
+      buyerName: String(inv.buyer_name || inv.buyerName || ''),
+      subtotal: toNum(sub), vatAmount: toNum(vat),
+    };
+    portalItems.push(item);
+    if (inv.id) byInvoiceId.set(String(inv.id), item);
+    // Legacy vouchers may omit the series. A non-unique number cannot identify an invoice.
+    for (const ref of new Set([invoiceNumber, invoiceNumber && invoiceSeries + invoiceNumber, inv.reference_code])) {
+      if (ref) byVoucher.set(ref, byVoucher.has(ref) ? null : item);
     }
   }
 
@@ -202,43 +208,49 @@ export function computeThreeWayVatReconciliation({
   const regInVat = toBigIntVnd(summaryTotals.eligibleDeductibleInputVat ?? summaryTotals.deductibleInputVat ?? 0);
 
   // Layer 3: General Ledger (TK 33311 credit for output VAT, TK 1331 debit for input VAT)
-  const scopedGl = (Array.isArray(glEntries) ? glEntries : []).filter((e) => {
-    if (!e || (e.status && e.status !== 'Đã ghi sổ cái')) return false;
-    if (e.sourceModule === 'vat_netting_close' || e.sourceModule === 'general_ledger_close') return false;
-    return inRange(e.entryDate);
-  });
-
+  // Keep originals outside the period for classifying reversals, never for their amounts.
+  const posted = (Array.isArray(glEntries) ? glEntries : []).filter(e => e && (!e.status || e.status === 'Đã ghi sổ cái'));
+  const byKey = new Map(posted.filter(e => e.key).map(e => [e.key, e]));
+  const excluded = new Set(['opening_balance', 'vat_netting_close', 'vat_declaration_01_gtgt', 'general_ledger_close']);
   let glOutVat = 0n;
   let glInVat = 0n;
   let glOutCount = 0;
   let glInCount = 0;
-  const glOutVoucherRefs = new Set();
+  const ledgerByInvoice = new Map();
   const glOnlyOutItems = [];
   const glOnlyInItems = [];
 
-  for (const e of scopedGl) {
+  for (const e of posted) {
+    if (!inRange(e.entryDate)) continue;
+    const reversal = e.sourceModule === 'journal_reversal';
+    const origin = reversal ? byKey.get(e.reversesEntryKey) : e;
+    if (!origin || excluded.has(origin.sourceModule)) continue;
+    const outAdjustment = ['einvoice_output_vat', 'finance_document'].includes(origin.sourceModule);
+    const inAdjustment = ['input_einvoice', 'finance_document'].includes(origin.sourceModule);
     let output = 0n;
     let input = 0n;
     for (const line of extractLinesFromGlEntry(e)) {
+      const debit = toBigIntVnd(line.debit);
+      const credit = toBigIntVnd(line.credit);
       if (line.account.startsWith('33311')) {
-        output += toBigIntVnd(line.credit);
-        if (['einvoice_output_vat', 'finance_document'].includes(e.sourceModule)) output -= toBigIntVnd(line.debit);
+        output += outAdjustment ? credit - debit : reversal ? -debit : credit;
       }
       if (line.account.startsWith('1331')) {
-        input += toBigIntVnd(line.debit);
-        if (['input_einvoice', 'finance_document'].includes(e.sourceModule)) input -= toBigIntVnd(line.credit);
+        input += inAdjustment ? debit - credit : reversal ? -credit : debit;
       }
     }
     if (output !== 0n) {
       glOutVat += output;
       glOutCount += 1;
-      const vref = String(e.voucherCode || '').trim();
-      const sref = String(e.sourceReference || '').trim();
-      if (vref) glOutVoucherRefs.add(vref);
-      if (sref) glOutVoucherRefs.add(sref);
-      if (!e.sourceReference && e.sourceModule !== 'einvoice_output_vat') {
+      const vref = String(origin.voucherCode || '').trim();
+      const sref = String(origin.sourceReference || '').trim();
+      const invoiceId = sref.startsWith('einvoice:') ? sref.slice(9) : /^einvoice:(.+):vat$/.exec(origin.key || '')?.[1];
+      const item = invoiceId ? byInvoiceId.get(invoiceId) : byVoucher.get(vref) || byVoucher.get(sref);
+      if (item) {
+        ledgerByInvoice.set(item, (ledgerByInvoice.get(item) || 0n) + output);
+      } else if (invoiceId || !sref) {
         glOnlyOutItems.push({
-          voucherCode: vref,
+          voucherCode: e.voucherCode || vref,
           entryDate: cleanDate(e.entryDate),
           description: String(e.description || ''),
           amount: toNum(output),
@@ -259,15 +271,12 @@ export function computeThreeWayVatReconciliation({
     }
   }
 
-  const outputUnpostedItems = [];
-  for (const [ref, item] of portalOutByRef.entries()) {
-    const matched = glOutVoucherRefs.has(ref)
-      || (item.invoiceNumber && glOutVoucherRefs.has(item.invoiceNumber))
-      || glOutVoucherRefs.has(`einvoice:${item.id}`);
-    if (!matched && item.vatAmount !== 0) {
-      outputUnpostedItems.push(item);
-    }
+  const differences = [];
+  for (const item of portalItems) {
+    const ledgerVat = toNum(ledgerByInvoice.get(item) || 0n);
+    if (ledgerVat !== item.vatAmount) differences.push({ ...item, ledgerVat, difference: item.vatAmount - ledgerVat });
   }
+  const outputUnpostedItems = differences.filter(item => item.ledgerVat === 0);
 
   const diffOutPortalVsReg = portalOutVat - regOutVat;
   const diffOutRegVsGl = regOutVat - glOutVat;
@@ -277,7 +286,7 @@ export function computeThreeWayVatReconciliation({
   const diffInRegVsGl = regInVat - glInVat;
   const diffInPortalVsGl = portalInEligibleVat - glInVat;
 
-  const outputStatus = diffOutPortalVsReg === 0n && diffOutRegVsGl === 0n ? 'matched' : 'mismatch';
+  const outputStatus = diffOutPortalVsReg === 0n && diffOutRegVsGl === 0n && !differences.length ? 'matched' : 'mismatch';
   const inputStatus = diffInPortalVsReg === 0n && diffInRegVsGl === 0n && inputIneligibleItems.length === 0 ? 'matched' : 'mismatch';
 
   return {
@@ -294,6 +303,8 @@ export function computeThreeWayVatReconciliation({
         registerVsLedger: toNum(diffOutRegVsGl),
         portalVsLedger: toNum(diffOutPortalVsGl),
       },
+      discrepancyCount: differences.length,
+      discrepancySample: differences.slice(0, 25),
       unpostedCount: outputUnpostedItems.length,
       unpostedSample: outputUnpostedItems.slice(0, 25),
       glOnlyCount: glOnlyOutItems.length,

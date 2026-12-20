@@ -12038,11 +12038,12 @@ export async function handleTaxHubRequest({
     const from = String(url.searchParams.get('from') || '').trim();
     const to = String(url.searchParams.get('to') || '').trim();
     const appCode = String(url.searchParams.get('appCode') || '').trim();
-    const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
+    if (appCode && appCode !== 'all') throw new HttpError(422, 'Chọn tất cả ứng dụng để đối chiếu với Sổ Cái toàn doanh nghiệp.');
+    const summary = await computeSummaryReport({ from, to, appCode: '' }, policy);
     const outputInvoices = await db.prepare('SELECT * FROM tax_hub_einvoices').all();
     const inputInvoices = await db.prepare('SELECT * FROM finance_input_einvoices').all();
-    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
-    const glEntries = glRows.map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
+    const glRows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+    const glEntries = glRows.map(r => ({ ...safeJsonParse(r.payload_json, {}), key: r.record_key }));
     const result = computeThreeWayVatReconciliation({
       from,
       to,
