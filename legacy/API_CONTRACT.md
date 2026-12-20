@@ -411,3 +411,8 @@ GET /finance/loans/maturity-split bổ sung items[].unallocatedPrincipal và sum
 - 05/KK-TNCN, quyết toán năm, chứng từ khấu trừ và XML 05_KK_TNCN, 05_QTT_TNCN lấy ngày trả từ các đợt chi hoặc ngày chi của phiếu đã thanh toán. Không suy từ tháng công hay thời điểm cập nhật. Số lần trả tính theo đợt, số tháng nhận lương tính theo tháng riêng biệt.
 - Phiếu trả một phần hoặc các đợt nằm cả trong lẫn ngoài khoảng được hỏi trả 422 nếu chưa đủ dữ liệu phân bổ. Phiếu đã trả thiếu ngày hợp lệ cần đối chiếu trước khi lập hồ sơ. Phiếu chưa chi và bản nháp không cộng vào thu nhập.
 - API chung không nhận trạng thái thanh toán, ngày chi, số đã trả, số còn lại hay danh sách đợt chi do máy khách tự khai. Khóa sửa trực tiếp cả phiếu đã chi một phần.
+
+## 2026-12-21 - Trích và trả lãi khế ước
+
+- POST /finance/loans/:key/accrue-interest yêu cầu ADMIN và PIN. amount là số nguyên dương, entryDate mặc định ngày Việt Nam, period dạng YYYY-MM mặc định theo entryDate, description tùy chọn. Nợ TK 635 hoặc chi tiết theo khế ước, Có TK 335. Chỉ một lần trích còn hiệu lực mỗi tháng. Trả 201 kèm record, 422 nếu sai kỳ, số tiền, tài khoản hoặc thiếu dư gốc, 409 nếu trùng hay cần đối chiếu.
+- POST /finance/loans/:key/events trả event.interestAllocations gồm entryKey và amount của từng khoản trích được thanh toán. Phiếu chi, bút toán và phân bổ ghi cùng giao dịch. Chặn đảo riêng phiếu tiền gắn khế ước và khoản trích đã chi. Lịch mới không được thấp hơn tổng lãi đã trả và còn trích.

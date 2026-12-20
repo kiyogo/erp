@@ -133,3 +133,9 @@ Tại Tài chính, Khoản vay, số gốc chưa phân kỳ hiển thị để �
 ## 2026-12-21 - Thuế TNCN theo ngày chi trả
 
 Tại Tài chính, Thuế, Quyết toán và Chứng từ TNCN, chọn tháng, quý hoặc năm trả lương. Người có quyền lập chứng từ chọn người nhận, năm, khoảng tháng và ký hiệu. Phiếu chưa trả vẫn xem được ở phân hệ lương. Khi cần tách số liệu của một phiếu qua nhiều kỳ, phải đối chiếu thu nhập, bảo hiểm và thuế từng đợt vì hệ thống mới lưu tiền thực nhận. XML đang chờ kiểm tra trên HTKK chính thức, chưa ký hay nộp hồ sơ.
+
+## 2026-12-21 - Lãi vay trả sau
+
+Trong Khế ước vay, quản trị viên dùng Trích trước lãi, chọn khế ước đi vay đã giải ngân, kỳ, ngày và số tiền nguyên dương theo chứng từ. Diễn giải tùy chọn. Xác nhận bằng PIN. Khi trả lãi qua giao dịch khế ước, phần đã trích được ghi giảm TK 335. Có thể đảo khoản trích chưa thanh toán trong Sổ Cái và ghi lại nếu kỳ cho phép. Không sửa, xóa trực tiếp chứng từ đã liên kết.
+
+Phạm vi là lãi tính vào chi phí, phân bổ theo thứ tự ngày trích trong từng khế ước. Chưa tự động tính lãi vốn hóa, khấu trừ thuế đối với người cho vay cá nhân hay sửa số liệu cũ. Phiếu cũ không đủ dấu vết thanh toán cần kế toán đối chiếu.

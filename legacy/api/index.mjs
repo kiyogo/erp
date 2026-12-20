@@ -21,7 +21,7 @@ import { decryptProfileDetails, encryptProfileDetails } from './profileCrypto.mj
 import logger from './logger.mjs';
 import { createBackupManager } from './backups.mjs';
 import { createDocxFromText } from './document-files.mjs';
-import { loanPrincipalRoot } from '../shared/loan-rules.mjs';
+import { loanPositionAt, loanPrincipalRoot } from '../shared/loan-rules.mjs';
 import { allowedAccountingRegimes, getFiscalQuarterDates } from '../shared/finance-periods.mjs';
 import { chartAccountType, getChartOfAccountsTemplate } from './chartOfAccountsTemplates.mjs';
 import { buildTT132ToTT58BalancePreview } from './tt58BalanceTransition.mjs';
@@ -2495,9 +2495,45 @@ function normalizeWorkflowFormData(schema, values, attachments) {
   return result;
 }
 
+async function loanEventsForPosting(loanKey) {
+  const rows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events' AND json_extract(payload_json, '$.loanKey') = ?").all(loanKey);
+  return rows.map(row => parseJsonObject(row.payload_json)).filter(event => event.status !== 'Đã hủy');
+}
+
+async function activeLoanAccruals(loanKey) {
+  const rows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.loanKey') = ? AND json_extract(payload_json, '$.sourceModule') = 'loan_interest_accrual'").all(loanKey);
+  return rows.map(publicCollectionRecord).filter(entry => entry.status === 'Đã ghi sổ cái' && !entry.reversed && !entry.reversedByEntryKey)
+    .sort((left, right) => left.entryDate.localeCompare(right.entryDate));
+}
+
+function settledAccrual(entry, events) {
+  if (events.some(event => event.interestAmount > 0 && event.eventDate >= entry.entryDate && !Array.isArray(event.interestAllocations))) {
+    throw new HttpError(409, 'Cần đối chiếu phiếu trả lãi cũ chưa có thông tin phân bổ với TK 335.');
+  }
+  return events.flatMap(event => event.interestAllocations || [])
+    .filter(item => item.entryKey === entry.key).reduce((sum, item) => sum + item.amount, 0);
+}
+
+function outstandingAccrual(entry, events) {
+  const settled = settledAccrual(entry, events);
+  const payable = entry.lines?.find(line => line.account === '335' && line.credit > 0);
+  if (!payable || payable.credit !== entry.amount || settled > entry.amount) {
+    throw new HttpError(409, 'Cần đối chiếu bút toán trích lãi và số đã thanh toán trên TK 335.');
+  }
+  return entry.amount - settled;
+}
+
+function checkContractInterest(schedules, events, entries, additional = 0) {
+  if (!schedules?.length) return;
+  const contracted = schedules.reduce((sum, row) => sum + Number(row.interestAmount || 0), 0);
+  const paid = events.reduce((sum, item) => sum + Number(item.interestAmount || 0), 0);
+  const unpaid = entries.reduce((sum, entry) => sum + outstandingAccrual(entry, events), 0);
+  if (additional + unpaid + paid > contracted) throw new HttpError(422, 'Tổng lãi đã trả và còn trích trước vượt lãi theo lịch hợp đồng.');
+}
+
 function requireLoanPrincipalAccount(regime, direction, code) {
   const root = loanPrincipalRoot(regime, direction);
-  if (root && !code.startsWith(root)) {
+  if (root && !String(code || '').startsWith(root)) {
     throw new HttpError(422, `Tài khoản gốc khế ước ${direction === 'borrow' ? 'đi vay' : 'cho vay'} phải thuộc TK ${root} theo ${regime}. Hãy đối chiếu khế ước trước khi ghi sổ.`);
   }
 }
@@ -13968,14 +14004,23 @@ async function handleRequest(request, response) {
     const profile = await requireAccountingProfile();
     const loanKey = decodeURIComponent(loanAccrueMatch[1]);
     const payload = await readJson(request, 16 * 1024);
-    const period = requiredText(payload.period || todayInVietnam().slice(0, 7), 'Kỳ trích trước lãi vay', 10);
     const entryDate = requiredIsoDate(payload.entryDate || todayInVietnam(), 'Ngày hạch toán trích trước');
+    const period = requiredText(payload.period ?? entryDate.slice(0, 7), 'Kỳ trích trước lãi vay', 7);
+    if (period !== entryDate.slice(0, 7)) throw new HttpError(422, 'Ngày hạch toán phải thuộc kỳ trích trước.');
     const amount = requiredAmount(payload.amount, 'Số tiền lãi vay trích trước');
-    const loanRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans' AND record_key = ? LIMIT 1").get(loanKey);
+    await requireSecurityPin(request, actor);
+    const loanRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_loans' AND record_key = ?").get(loanKey);
     if (!loanRow) throw new HttpError(404, 'Không tìm thấy khế ước vay.');
-    const loan = parseJsonObject(loanRow.payload_json);
-    const debitAcc = String(payload.debitAccount || loan.interestAccount || '635').trim();
-    const creditAcc = String(payload.creditAccount || '335').trim();
+    const loan = publicCollectionRecord(loanRow);
+    if (loan.direction !== 'borrow' || loan.status === 'Đã hủy') throw new HttpError(422, 'Chỉ trích trước chi phí cho khế ước đi vay còn hiệu lực.');
+    if (loan.accountingRegime !== profile.accountingRegime) throw new HttpError(409, 'Chế độ kế toán của khế ước không khớp hồ sơ doanh nghiệp.');
+    requireLoanPrincipalAccount(profile.accountingRegime, loan.direction, loan.principalAccount);
+    const debitAcc = String(loan.interestAccount || '').trim();
+    const creditAcc = '335';
+    if (!debitAcc.startsWith('635') || (payload.debitAccount && payload.debitAccount !== debitAcc)
+      || (payload.creditAccount && payload.creditAccount !== creditAcc)) {
+      throw new HttpError(422, 'Trích trước chi phí lãi vay dùng tài khoản 635 của khế ước và Có TK 335.');
+    }
     const sourceRef = `loan-accrue:${loanKey}:${period}`;
     const voucherCode = `TL-${String(loan.contractCode || loanKey).slice(0, 20)}-${period.replace('-', '')}`;
     const glKey = randomUUID();
@@ -14000,9 +14045,26 @@ async function handleRequest(request, response) {
     };
     const ts = now();
     await db.transaction(async () => {
+      if (db.pool) {
+        await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+        await db.query('SELECT pg_advisory_xact_lock(hashtext(?))', [`finance_loan:${loanKey}`]);
+      }
+      const current = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans' AND record_key = ?").get(loanKey);
+      if (!current || current.payload_json !== loanRow.payload_json) throw new HttpError(409, 'Khế ước vừa thay đổi. Hãy tải lại trước khi trích lãi.');
       await requireOpenLedgerPeriod(entryDate, profile, actor);
-      const dup = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceReference') = ? LIMIT 1").get(sourceRef);
-      if (dup) throw new HttpError(409, `Đã hạch toán trích trước lãi vay kỳ ${period} cho khế ước ${loan.contractCode || loanKey}.`);
+      await validateLedgerAccountLines(profile, record.lines);
+      const events = await loanEventsForPosting(loanKey);
+      const position = loanPositionAt(loan, events, entryDate);
+      if (!position.outstanding) throw new HttpError(422, 'Khế ước chưa có dư gốc đã giải ngân tại ngày trích lãi.');
+      const entries = await activeLoanAccruals(loanKey);
+      if (entries.some(entry => entry.sourceReference === sourceRef)) throw new HttpError(409, `Đã hạch toán trích trước lãi vay kỳ ${period} cho khế ước ${loan.contractCode || loanKey}.`);
+      if (events.some(item => item.interestAmount > 0 && item.eventDate > entryDate)) {
+        throw new HttpError(409, 'Đã trả lãi sau ngày trích trước. Cần đối chiếu khoản đã trả trước khi điều chỉnh.');
+      }
+      if (loan.loanScheduleAdjustments?.some(item => item.effectiveDate > entryDate)) {
+        throw new HttpError(409, 'Không thể trích lãi trước ngày hiệu lực của lịch điều chỉnh hiện tại.');
+      }
+      checkContractInterest(loan.loanSchedules, events, entries, amount);
       await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
         VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(record), ts, ts);
       await recordAuditEvent(actor.id, 'accrue_loan_interest', 'finance_loans', loanKey, { period, amount, voucherCode, debitAcc, creditAcc });
@@ -16596,6 +16658,17 @@ async function handleRequest(request, response) {
       const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ? LIMIT 1").get(key);
       if (!row) throw new HttpError(404, 'Không tìm thấy bút toán trong Sổ Cái.');
       const original = publicCollectionRecord(row);
+      if (original.sourceModule === 'loan_interest_accrual') {
+        const events = await loanEventsForPosting(original.loanKey);
+        if (settledAccrual(original, events) > 0) {
+          throw new HttpError(409, 'Không thể đảo riêng khoản trích lãi đã được thanh toán.');
+        }
+      }
+      if (original.sourceModule === 'cash_voucher' && original.sourceReference?.startsWith('cash-voucher:')) {
+        const linked = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_loan_events' AND json_extract(payload_json, '$.cashTransactionId') = ? LIMIT 1")
+          .get(original.sourceReference.slice('cash-voucher:'.length));
+        if (linked) throw new HttpError(409, 'Không thể đảo riêng bút toán của phiếu tiền đã liên kết khế ước.');
+      }
       if (original.sourceModule === 'general_ledger_close') {
         throw new HttpError(409, 'Bút toán kết chuyển cuối kỳ phải mở khóa qua chức năng Mở khóa kỳ kế toán.');
       }
@@ -19037,8 +19110,12 @@ async function handleRequest(request, response) {
         || (freshLoan.loanScheduleAdjustments || []).length !== (loan.loanScheduleAdjustments || []).length) {
         throw new HttpError(409, 'Lịch khoản vay vừa được thay đổi; hãy tải lại trước khi điều chỉnh.');
       }
-      const priorRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events' AND json_extract(payload_json, '$.loanKey') = ?").all(loanKey);
-      const priorEvents = priorRows.map(row => parseJsonObject(row.payload_json));
+      const priorEvents = await loanEventsForPosting(loanKey);
+      const accruals = await activeLoanAccruals(loanKey);
+      if (accruals.some(entry => entry.entryDate >= effectiveDate)) {
+        throw new HttpError(409, 'Ngày hiệu lực phải sau các khoản trích lãi đang ghi sổ.');
+      }
+      checkContractInterest(loanSchedules, priorEvents, accruals);
       if (priorEvents.some(event => event.eventType === 'repayment' && event.eventDate >= effectiveDate)) {
         throw new HttpError(409, 'Ngày hiệu lực phải sau các khoản trả nợ đã ghi nhận để không thay đổi cách đối chiếu lịch sử.');
       }
@@ -19139,31 +19216,11 @@ async function handleRequest(request, response) {
       addLine('Giải ngân gốc khế ước ' + loan.contractCode, isBorrow ? cashAccount : principalAccount, isBorrow ? principalAccount : cashAccount, principalAmount);
     } else if (isBorrow) {
       addLine('Thanh toán gốc khế ước ' + loan.contractCode, principalAccount, cashAccount, principalAmount);
-      addLine('Thanh toán lãi khế ước ' + loan.contractCode, interestAccount, cashAccount, interestAmount);
     } else {
       addLine('Thu hồi gốc khế ước ' + loan.contractCode, cashAccount, principalAccount, principalAmount);
       addLine('Thu lãi khế ước ' + loan.contractCode, cashAccount, interestAccount, interestAmount);
     }
-    const transaction = await resolveCashTransactionLinks(validateCashTransaction({
-      type: transactionType,
-      source: sourceAccount.source,
-      category: eventType === 'disbursement' ? 'Giải ngân khoản vay' : 'Thu hoặc trả nợ vay',
-      amount: principalAmount + interestAmount,
-      date: eventDate,
-      voucherDate: input.voucherDate || eventDate,
-      reference,
-      recipientOrPayer: loan.counterpartyName,
-      account: sourceAccount.name,
-      status: 'Đã hoàn thành',
-      note: optionalText(input.note, 'Ghi chú', 2_000),
-      sourceAccountId,
-      counterpartyType: 'other',
-      sourceDocument: `Khế ước ${loan.contractCode}`,
-      journalLines: lines,
-    }));
-    await validateLedgerAccountLines(profile, transaction.journalLines);
     await requireSecurityPin(request, actor);
-    transaction.code = await nextUniqueCode(transaction.type === 'Thu' ? 'PT' : 'PC', 'finance_cash_transactions');
     const cashTransactionId = randomUUID();
     const eventKey = randomUUID();
     const timestamp = now();
@@ -19191,8 +19248,7 @@ async function handleRequest(request, response) {
         WHERE scope = 'finance_loan_events' AND json_extract(payload_json, '$.loanKey') = ?
         AND lower(json_extract(payload_json, '$.reference')) = lower(?) LIMIT 1`).get(loanKey, reference);
       if (duplicate) throw new HttpError(409, 'Số chứng từ này đã được dùng cho khế ước.');
-      const priorRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events' AND json_extract(payload_json, '$.loanKey') = ?").all(loanKey);
-      const priorEvents = priorRows.map(row => parseJsonObject(row.payload_json));
+      const priorEvents = await loanEventsForPosting(loanKey);
       const principalDrawn = priorEvents.filter(item => item.eventType === 'disbursement').reduce((sum, item) => sum + Number(item.principalAmount || 0), 0);
       const principalRepaid = priorEvents.filter(item => item.eventType === 'repayment').reduce((sum, item) => sum + Number(item.principalAmount || 0), 0);
       if (eventType === 'repayment') {
@@ -19232,6 +19288,42 @@ async function handleRequest(request, response) {
           throw new HttpError(422, 'Tiền trả vượt số gốc hoặc lãi còn lại của kỳ theo hợp đồng.');
         }
       }
+      const interestAllocations = [];
+      if (isBorrow && interestAmount > 0) {
+        const accruals = await activeLoanAccruals(loanKey);
+        if (accruals.some(entry => entry.entryDate > eventDate)
+          || (accruals.length && priorEvents.some(event => event.interestAmount > 0 && event.eventDate > eventDate))) {
+          throw new HttpError(409, 'Cần đối chiếu các khoản trích và trả lãi đã ghi sổ sau ngày thanh toán.');
+        }
+        let remainder = interestAmount;
+        for (const entry of accruals) {
+          if (!remainder) break;
+          const applied = Math.min(remainder, outstandingAccrual(entry, priorEvents));
+          if (applied > 0) interestAllocations.push({ entryKey: entry.key, amount: applied });
+          remainder -= applied;
+        }
+        addLine('Thanh toán lãi đã trích khế ước ' + loan.contractCode, '335', cashAccount, interestAmount - remainder);
+        addLine('Thanh toán lãi khế ước ' + loan.contractCode, interestAccount, cashAccount, remainder);
+      }
+      const transaction = await resolveCashTransactionLinks(validateCashTransaction({
+        type: transactionType,
+        source: sourceAccount.source,
+        category: eventType === 'disbursement' ? 'Giải ngân khoản vay' : 'Thu hoặc trả nợ vay',
+        amount: principalAmount + interestAmount,
+        date: eventDate,
+        voucherDate: input.voucherDate || eventDate,
+        reference,
+        recipientOrPayer: loan.counterpartyName,
+        account: sourceAccount.name,
+        status: 'Đã hoàn thành',
+        note: optionalText(input.note, 'Ghi chú', 2_000),
+        sourceAccountId,
+        counterpartyType: 'other',
+        sourceDocument: `Khế ước ${loan.contractCode}`,
+        journalLines: lines,
+      }));
+      await validateLedgerAccountLines(profile, transaction.journalLines);
+      transaction.code = await nextUniqueCode(transaction.type === 'Thu' ? 'PT' : 'PC', 'finance_cash_transactions');
       await db.prepare(`INSERT INTO finance_cash_transactions (
         id, code, transaction_type, source, category, amount, transaction_date, counterparty,
         account_name, status, note, journal_lines_json, attachments_json, voucher_date, currency, reference, staff_employee_code, payer_name, counterparty_address, attachment_count, source_document, department, employee_code, source_account_id, counterparty_type,
@@ -19253,6 +19345,7 @@ async function handleRequest(request, response) {
         scheduleKey: scheduleKey || null,
         principalAmount,
         interestAmount,
+        interestAllocations,
         reference,
         sourceAccountId: sourceAccount.key,
         sourceAccountName: sourceAccount.name,

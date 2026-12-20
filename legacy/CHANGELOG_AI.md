@@ -564,3 +564,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Kiểm tra trực tiếp biểu thuế hai giai đoạn của AMIS Kế toán. Đối chiếu [VBHN 112/VBHN-VPQH, khoản 3 Điều 8, Điều 9 và 10, trang 8](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/5/112-vbhn-vpqh.pdf#page=8). Tham khảo [Frappe HRMS](https://github.com/frappe/hrms/blob/develop/hrms/payroll/doctype/payroll_entry/payroll_entry.py) về tách phiếu lương và chi ngân hàng, [Odoo](https://github.com/odoo/odoo/blob/master/addons/account/models/account_payment.py) về trạng thái và ngày thanh toán.
 - Dùng chung cách xác định khoản lương trong kỳ. XML quyết toán sử dụng cùng hàm tính năm, thông tin phụ thuộc và nguồn ủy quyền với màn hình. Không thay đổi chứng từ lịch sử. Có kiểm thử không cộng lương chưa chi, chuyển năm, trả nhiều đợt, miễn thuế và chặn số liệu chưa phân bổ.
+
+## 2026-12-21 - Thanh toán lãi vay đã trích
+
+- Đối chiếu [Thông tư 99/2025/TT-BTC, hướng dẫn TK 335 và 341](https://congbao.chinhphu.vn/van-ban/thong-tu-so-99-2025-tt-btc-46529/59643.htm). Tham khảo cách [Frappe Lending](https://github.com/frappe/lending/tree/develop/lending/loan_management/doctype) liên kết trích lãi và thanh toán. ERP lưu từng phần phân bổ trong giao dịch trả nợ hiện có.
+- Chỉ trích cho khoản đi vay có dư gốc, kiểm tra kỳ, tài khoản và tổng lãi theo lịch. Khi trả, giảm khoản phải trả đã trích trước khi ghi thêm chi phí. Kiểm thử trích trùng, đảo và ghi lại khi chưa chi, trả hai đợt, chặn đảo rời và hạ lịch dưới số đã ghi nhận.

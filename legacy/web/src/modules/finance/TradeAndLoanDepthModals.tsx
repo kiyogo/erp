@@ -1,3 +1,4 @@
+import { loanDirectionOf } from './loanRules';
 import React, { useEffect, useState } from 'react';
 import { read, utils } from 'xlsx';
 import {
@@ -26,7 +27,7 @@ const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi
 // 1. LOANS: Remaining maturity + Forecast + Accrue Interest
 // =========================================================================
 export const LoanMaturityAndAccrualBar: React.FC<{
-  loans: Array<{ key: string; contractCode: string; counterpartyName?: string; bankName?: string; interestAccount?: string; loanScheduleAdjustments?: unknown[] }>;
+  loans: Array<{ key: string; contractCode: string; counterpartyName?: string; bankName?: string; interestAccount?: string; direction?: string; loanType?: string; loanScheduleAdjustments?: unknown[] }>;
   eventCount: number;
   onAccrued?: () => void;
 }> = ({ loans, eventCount, onAccrued }) => {
@@ -57,13 +58,18 @@ export const LoanMaturityAndAccrualBar: React.FC<{
     void loadSplit();
   }, [scheduleVersions, eventCount]);
 
+  const borrowings = loans.filter(loan => loanDirectionOf(loan) === 'borrow');
   const handleAccrue = async () => {
-    if (!accrueLoanKey) {
+    if (!borrowings.some(loan => loan.key === accrueLoanKey)) {
       message.warning('Hãy chọn khế ước vay cần trích trước lãi.');
       return;
     }
-    const amt = Math.round(Number(accrueAmount || 0));
-    if (!Number.isFinite(amt) || amt <= 0) {
+    if (!accrueDate || accruePeriod !== accrueDate.slice(0, 7)) {
+      message.warning('Ngày hạch toán phải thuộc kỳ trích trước.');
+      return;
+    }
+    const amt = Number(accrueAmount);
+    if (!Number.isSafeInteger(amt) || amt <= 0) {
       message.warning('Nhập số tiền lãi vay trích trước lớn hơn 0.');
       return;
     }
@@ -75,7 +81,7 @@ export const LoanMaturityAndAccrualBar: React.FC<{
         amount: amt,
         description: accrueDesc.trim() || undefined,
       });
-      message.success(`Đã hạch toán trích trước lãi vay Nợ 635 / Có 335 (${data.record.voucherCode}).`);
+      message.success(`Đã hạch toán trích trước lãi vay Nợ ${data.record.lines[0].account} / Có 335 (${data.record.voucherCode}).`);
       setAccrueOpen(false);
       setAccrueAmount('');
       setAccrueDesc('');
@@ -122,7 +128,7 @@ export const LoanMaturityAndAccrualBar: React.FC<{
           </div>
           <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <Button icon={<ReloadOutlined />} onClick={() => void loadSplit()}>Đối chiếu</Button>
-            <Button type="primary" icon={<CalculatorOutlined />} onClick={() => setAccrueOpen(true)} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+            <Button type="primary" icon={<CalculatorOutlined />} disabled={!borrowings.length} onClick={() => setAccrueOpen(true)} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Trích trước lãi
             </Button>
             <ExportMenuButton
@@ -157,9 +163,9 @@ export const LoanMaturityAndAccrualBar: React.FC<{
         footer={null}
         width={560}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
-            Ghi nhận tự động bút toán Nợ TK 635 (hoặc TK lãi vay của khế ước) / Có TK 335 vào Sổ Cái với cơ chế chống trùng kỳ.
+            Chỉ trích lãi trả sau cho khế ước đã giải ngân. Khi thanh toán, hệ thống giảm TK 335 trước và chỉ ghi chi phí đối với phần chưa trích.
           </div>
           <div>
             <div style={{ fontSize: 13, marginBottom: 4 }}>Khế ước đi vay</div>
@@ -167,11 +173,11 @@ export const LoanMaturityAndAccrualBar: React.FC<{
               value={accrueLoanKey || undefined}
               onChange={(v) => setAccrueLoanKey(String(v || ''))}
               placeholder="Chọn khế ước vay"
-              options={loans.map((l) => ({ value: l.key, label: `${l.contractCode} - ${l.counterpartyName || l.bankName || ''}` }))}
+              options={borrowings.map((l) => ({ value: l.key, label: `${l.contractCode} - ${l.counterpartyName || l.bankName || ''}` }))}
               style={{ width: '100%' }}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div>
               <div style={{ fontSize: 13, marginBottom: 4 }}>Kỳ trích trước</div>
               <Input value={accruePeriod} onChange={(e) => setAccruePeriod(e.target.value)} placeholder="2026-12" />
@@ -192,7 +198,7 @@ export const LoanMaturityAndAccrualBar: React.FC<{
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setAccrueOpen(false)}>Hủy</Button>
             <Button type="primary" loading={accrueSaving} onClick={() => void handleAccrue()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Ghi sổ Nợ 635 / Có 335
+              Ghi sổ trích trước
             </Button>
           </div>
         </div>

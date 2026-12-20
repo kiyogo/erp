@@ -462,6 +462,45 @@ test('company profile stores all legal fields, validates dates and settings, rej
   await request('/collections/finance_loans/loan-draft-1', 'DELETE', undefined, 409);
   await request('/collections/finance_loans', 'PUT', { records: [] }, 405);
   await request('/collections/finance_loan_events', 'POST', { record: { key: 'bypass-loan-event' } }, 409);
+  const accruePath = '/finance/loans/loan-draft-1/accrue-interest';
+  const accrual = { period: '2026-10', entryDate: '2026-10-13', amount: 500 };
+  await request('/finance/loans/loan-personal/accrue-interest', 'POST', accrual, 422);
+  for (const overrides of [{ period: '2026-11' }, { amount: 3751 }, { amount: 1.5 }, { creditAccount: '331' }, { debitAccount: '642' }]) {
+    await request(accruePath, 'POST', { ...accrual, ...overrides }, 422);
+  }
+  const mistaken = (await request(accruePath, 'POST', { ...accrual, amount: 400 }, 201)).record;
+  const reversal = await request('/finance/general-ledger/entries/' + mistaken.key + '/reverse', 'POST', {
+    reversalDate: accrual.entryDate, reason: 'Điều chỉnh số lãi chưa trả',
+  }, 201);
+  assert.equal(reversal.record.reversesEntryKey, mistaken.key);
+  const accrued = (await request(accruePath, 'POST', accrual, 201)).record;
+  assert.deepEqual(accrued.lines, [{ account: '635', debit: 500, credit: 0 }, { account: '335', debit: 0, credit: 500 }]);
+  await request(accruePath, 'POST', accrual, 409);
+  await request('/finance/loans/loan-draft-1/schedule-adjustments', 'POST', {
+    effectiveDate: '2026-10-14', reason: 'Không giảm dưới tổng lãi đã chi và đang trích',
+    loanSchedules: loanScheduleAdjustment.loan.loanSchedules.map((row, i) => ({ ...row, interestAmount: i ? 0 : 1500 })),
+  }, 422);
+  const repayInterest = (eventDate, interestAmount, status = 201) => request('/finance/loans/loan-draft-1/events', 'POST', {
+    eventType: 'repayment', eventDate, principalAmount: 0, interestAmount, scheduleKey: 'loan-schedule-1',
+    reference: 'UNC-INTEREST-' + eventDate, sourceAccountId: bank.key,
+  }, status);
+  await repayInterest('2026-10-12', 100, 409);
+  const firstInterest = await repayInterest('2026-10-14', 200);
+  const secondInterest = await repayInterest('2026-10-15', 450);
+  const interestLines = result => result.transaction.journalLines.map(line => [line.debitAccount, line.creditAccount, line.amount]);
+  assert.deepEqual(interestLines(firstInterest), [['335', '112', 200]]);
+  assert.deepEqual(interestLines(secondInterest), [['335', '112', 300], ['635', '112', 150]]);
+  assert.deepEqual(firstInterest.event.interestAllocations, [{ entryKey: accrued.key, amount: 200 }]);
+  assert.deepEqual(secondInterest.event.interestAllocations, [{ entryKey: accrued.key, amount: 300 }]);
+  const paidLines = (await request('/collections/finance_general_ledger')).data.filter(entry =>
+    entry.sourceReference === 'cash-voucher:' + secondInterest.event.cashTransactionId);
+  assert.equal(paidLines.length, 2);
+  for (const entry of [accrued, ...paidLines]) {
+    await request('/finance/general-ledger/entries/' + entry.key + '/reverse', 'POST', {
+      reversalDate: '2026-10-16', reason: 'Không đảo rời chứng từ khế ước',
+    }, 409);
+  }
+
   await request('/collections/payroll', 'POST', { record: {
     key: 'tt99-payroll-ledger', employeeCode: 'TT99-PAY-1', employeeName: 'Nhân viên kiểm thử', month: '2032-09', status: 'Chưa chi trả',
     baseSalary: 1000, allowance: 0, bonus: 0, insuranceDeduction: 100, taxDeduction: 0, netSalary: 900,
