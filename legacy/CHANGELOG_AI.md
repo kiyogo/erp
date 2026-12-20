@@ -574,3 +574,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Đối chiếu cách [Odoo liên kết bút toán đảo với bản gốc](https://github.com/odoo/odoo/blob/master/addons/account/models/account_move.py) và [ERPNext đảo Nợ và Có](https://github.com/frappe/erpnext/blob/develop/erpnext/accounts/general_ledger.py). Dùng khóa sổ gốc của ERP để phân loại, ghi tác động của dòng đảo vào ngày đảo. Loại số dư đầu kỳ, kết chuyển và đảo khoản nộp thuế khỏi doanh số thuế.
 - Phân biệt hóa đơn trùng số khác ký hiệu, cảnh báo chênh lệch bù trừ nhau, chưa ghép và giới hạn phạm vi đối chiếu toàn doanh nghiệp. Kiểm tra nhóm 7 dùng cùng dữ liệu chi tiết. Không sửa số đã hạch toán.
+
+## 2026-12-21 - Bảo toàn sổ khi đồng bộ hóa đơn thay thế
+
+- Dùng chung thao tác đảo sổ giữa Sổ Cái và đồng bộ hóa đơn, theo cách liên kết chứng từ gốc của Odoo và đảo bên Nợ, Có của ERPNext đã đối chiếu. Giữ bản gốc, ghi lý do, người xử lý, thời gian và khóa đối ứng. Không xóa dòng sổ khi hóa đơn bị thay thế hoặc hủy.
+- Kiểm thử đồng bộ đồng thời, thay thế đang xử lý, khóa tháng, thiếu tài khoản thuế, đảo doanh thu và GTGT, điều chỉnh giảm, hủy không có ngày và thay thế khác tháng. Các dòng đã đảo hết cùng kỳ không còn bị liệt kê là bút toán chưa ghép.

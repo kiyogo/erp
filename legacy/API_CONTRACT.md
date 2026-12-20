@@ -420,3 +420,7 @@ GET /finance/loans/maturity-split bổ sung items[].unallocatedPrincipal và sum
 ## 2026-12-21 - Đối chiếu thuế theo từng hóa đơn
 
 GET /tax-hub/vat-three-way-reconcile dùng from, to và toàn bộ ứng dụng. appCode riêng trả 422 do không cùng phạm vi với sổ. output.discrepancyCount và discrepancySample gồm tối đa 25 mẫu có invoiceSeries, invoiceNumber, vatAmount, ledgerVat, difference. Ưu tiên mã hóa đơn, chỉ dùng số chứng từ khi nhận diện duy nhất. Giữ unpostedCount và unpostedSample cho trường hợp chưa ghép được số thuế khác không. Mỗi bút toán đảo lấy loại nghiệp vụ của bút toán gốc và ngày của bản đảo.
+
+## 2026-12-21 - Bảo toàn lịch sử đồng bộ hóa đơn
+
+POST /tax-hub/einvoices/sync-to-ledger giữ quyền hiện hành. Trả postedCount, skippedCount, totalInvoices, reversedCount theo số dòng đảo, reviewCount theo số mã hóa đơn cần đối chiếu và reviewInvoiceIds tối đa 50 mã. removedReplacedCount giữ tương thích và bằng 0. Thao tác ghi sổ, đảo và đánh dấu bản gốc cùng giao dịch. Không suy ngày hạch toán từ ngày tạo bản ghi khi thiếu ngày phát hành.

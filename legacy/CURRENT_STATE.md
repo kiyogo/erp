@@ -143,3 +143,7 @@ Phạm vi là lãi tính vào chi phí, phân bổ theo thứ tự ngày trích 
 ## 2026-12-21 - Rà soát thuế GTGT theo hóa đơn
 
 Ở Thuế, chọn tất cả ứng dụng và khoảng ngày rồi mở Đối chiếu 3 chiều thuế GTGT. Hộp thoại hiện có trình bày tối đa 25 hóa đơn bán ra cần rà soát theo ký hiệu, số hóa đơn, ngày, tiền hàng và số thuế. Chênh lệch bằng thuế hóa đơn trừ số đã ghép với TK 33311. Nhóm 7 của Kiểm tra sổ sách có các ví dụ cần đối chiếu. Đây là báo cáo đọc dữ liệu với quyền xem hiện có. Chưa ghép được không có nghĩa chắc chắn chưa ghi sổ. Cần xem chứng từ thủ công, phân bổ nhiều hóa đơn hoặc hóa đơn khác kỳ trước khi điều chỉnh.
+
+## 2026-12-21 - Đồng bộ hóa đơn vào Sổ Cái
+
+Đồng bộ chỉ tự đảo bút toán do luồng hóa đơn tạo khi xác định được hóa đơn thay thế đã phát hành cùng tháng mở, ngày hợp lệ từ ngày gốc trở đi và có đủ tài khoản. Kỳ bị khóa, thay thế khác tháng, nhiều hóa đơn thay thế mâu thuẫn hoặc hủy thiếu ngày được giữ lại để đối chiếu. Không tự phục hồi bút toán đã bị phần mềm cũ xóa. Chưa chạy đồng bộ trên sổ thật.

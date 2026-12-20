@@ -1,3 +1,4 @@
+import { postLedgerReversal } from './ledgerReversal.mjs';
 import { payrollIncomeInPeriod, payslipGross } from './pitPayroll.mjs';
 import { reconcileBooks } from './bookReconciliation.mjs';
 import { loadBooksAuditData } from './booksAuditData.mjs';
@@ -16678,55 +16679,11 @@ async function handleRequest(request, response) {
       if (reversalDate < original.entryDate) throw new HttpError(422, 'Ngày đảo bút toán không được trước ngày ghi sổ của bút toán gốc.');
       await requireOpenLedgerPeriod(reversalDate, profile);
 
-      const originalLines = Array.isArray(original.lines) && original.lines.length
-        ? original.lines.map((line) => ({
-            account: line.account,
-            debit: Number(line.credit || 0),
-            credit: Number(line.debit || 0),
-          }))
-        : [
-            { account: original.creditAccount, debit: Number(original.amount || 0), credit: 0 },
-            { account: original.debitAccount, debit: 0, credit: Number(original.amount || 0) },
-          ];
-      await validateLedgerAccountLines(profile, originalLines);
-      const contraKey = `reverse:${original.key}:${randomUUID().slice(0, 8)}`;
-      const baseVoucher = String(original.voucherCode || original.key).slice(0, 48);
-      const voucherCode = `DAO-${baseVoucher}`;
-      const timestamp = now();
-      contraRecord = {
-        key: contraKey,
-        voucherCode,
-        entryDate: reversalDate,
-        description: `Đảo bút toán ${original.voucherCode || original.key}: ${reason}`.slice(0, 500),
-        ...(originalLines.length === 2 && original.debitAccount && original.creditAccount
-          ? { debitAccount: original.creditAccount, creditAccount: original.debitAccount }
-          : {}),
-        amount: original.amount,
-        lines: originalLines,
-        author: actor.name,
-        authorId: actor.id,
-        status: 'Đã ghi sổ cái',
-        sourceModule: 'journal_reversal',
-        sourceReference: `reversal:${original.key}`,
-        reversesEntryKey: original.key,
-        reverseReason: reason,
-        accountingRegime: profile.accountingRegime,
-        createdAt: timestamp,
-      };
-      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
-        VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`)
-        .run(randomUUID(), contraKey, actor.id, JSON.stringify(contraRecord), timestamp, timestamp);
-      const updatedOriginal = {
-        ...original,
-        reversed: true,
-        reversedAt: timestamp,
-        reversedBy: actor.name,
-        reversedById: actor.id,
-        reversedByEntryKey: contraKey,
-        reverseReason: reason,
-      };
-      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
-        .run(JSON.stringify(updatedOriginal), timestamp, row.id);
+      contraRecord = await postLedgerReversal(db, {
+        rowId: row.id, original, actor, reversalDate, reason, accountingRegime: profile.accountingRegime,
+        validateLines: lines => validateLedgerAccountLines(profile, lines),
+      });
+      const { key: contraKey, voucherCode } = contraRecord;
       await recordAuditEvent(actor.id, 'reverse_ledger_entry', 'finance_general_ledger', original.key, {
         contraKey, voucherCode, reversalDate, amount: original.amount, reason,
       });

@@ -1,3 +1,5 @@
+import { postLedgerReversal } from './ledgerReversal.mjs';
+import { getPeriodLocksMap, evaluatePeriodLockStatus } from './accountingPeriodLockAndAudit.mjs';
 import { annualPitFinalization } from './pitFinalizationRules.mjs';
 import { payrollIncomeInPeriod } from './pitPayroll.mjs';
 import { declarationPeriod } from './pitDeclarationRules.mjs';
@@ -1061,7 +1063,7 @@ export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
       }));
     }
     if (updated > 0) {
-      await syncEInvoicesToGeneralLedger({ policy: defaultTaxPolicy() }).catch(() => {});
+      await syncEInvoicesToGeneralLedger({ policy: defaultTaxPolicy() }).catch(error => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
     }
     // Quietly backfill local PDF & XML copies on server disk for issued invoices
     const issuedRows = await db.prepare(
@@ -3415,7 +3417,14 @@ export async function postBankTransactionToCashLedger(bankRow, actorId = '', opt
   };
 }
 
-export async function syncEInvoicesToGeneralLedger({
+export async function syncEInvoicesToGeneralLedger(options = {}) {
+  return db.transaction(async () => {
+    if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+    return syncInvoiceLedgerInTransaction(options);
+  });
+}
+
+async function syncInvoiceLedgerInTransaction({
   actorId = '',
   actorName = 'Hệ thống Hóa đơn điện tử',
   policy = defaultTaxPolicy(),
@@ -3441,40 +3450,86 @@ export async function syncEInvoicesToGeneralLedger({
   }
 
   const existingGlRows = await db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE 'einvoice:%'").all();
-  const existingKeys = new Set();
-  let removedReplacedCount = 0;
-
-  // Loai bo but toan cu cua hoa don da bi thay the / huy (neu ky ke toan chua khoa so) de So Cai khop 100% HDDT con hieu luc.
-  for (const glRow of existingGlRows) {
-    const rk = String(glRow.record_key || '');
-    const m = /^einvoice:([^:]+):(rev|vat)$/.exec(rk);
-    if (m && obsoleteInvIds.has(m[1])) {
-      const payload = safeJsonParse(glRow.payload_json, {});
-      const glDate = String(payload.entryDate || '').slice(0, 10);
-      if (!findClosedPeriodForDate(glDate, ctx.closedRanges || [])) {
-        await db.prepare('DELETE FROM collection_records WHERE id = ?').run(glRow.id);
-        removedReplacedCount += 1;
-        continue;
-      }
+  const existingKeys = new Set(existingGlRows.map(row => row.record_key));
+  const locks = await getPeriodLocksMap(db);
+  const closedRanges = accountingCtx ? [...(ctx.closedRanges || []), ...await loadClosedLedgerRanges()] : ctx.closedRanges;
+  const today = todayVietnamIso();
+  const canPost = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))
+    && new Date(date).toISOString().slice(0, 10) === date && date <= today
+    && evaluatePeriodLockStatus(date, locks).allowed && !findClosedPeriodForDate(date, closedRanges);
+  const leaf = (codes) => !ctx.validCodeSet ? codes[0] : codes.find(code => ctx.validCodeSet.has(code));
+  const receivableCode = leaf(['131', '1311']);
+  const revCode = leaf(['5113', '511', '91111']);
+  const vatOutCode = leaf(['33311', '3331', '33131']);
+  const byId = new Map(allInvRows.map(row => [row.id, row]));
+  const replacements = new Map();
+  const review = new Set();
+  const held = new Set();
+  for (const inv of invRows) {
+    const base = Number(inv.subtotal_amount);
+    const vat = Number(inv.vat_amount);
+    const reduction = inv.adjustment_type === 'adjust' && inv.parent_einvoice_id;
+    if (!receivableCode || (base && !revCode) || (vat && !vatOutCode)
+      || !Number.isSafeInteger(base) || !Number.isSafeInteger(vat) || (!reduction && (base < 0 || vat < 0))) {
+      held.add(inv.id);
+      review.add(inv.id);
     }
-    existingKeys.add(rk);
+    const seen = new Set();
+    let child = inv;
+    while (child && replacesOriginal(child) && child.parent_einvoice_id && !seen.has(child.id)) {
+      seen.add(child.id);
+      const parentId = child.parent_einvoice_id;
+      const previous = replacements.get(parentId);
+      if (previous && previous.id !== inv.id) {
+        held.add(previous.id);
+        held.add(inv.id);
+        review.add(parentId);
+      }
+      replacements.set(parentId, inv);
+      child = byId.get(parentId);
+    }
   }
 
-  if (!invRows.length) return { postedCount: 0, removedReplacedCount, skippedCount: 0, totalInvoices: 0 };
+  // Preflight both revenue and VAT before reversing either. Cancellation alone supplies no posting date.
+  const reversals = [];
+  for (const row of existingGlRows) {
+    const match = /^einvoice:(.+):(rev|vat)$/.exec(row.record_key);
+    if (!match || !obsoleteInvIds.has(match[1])) continue;
+    const original = { ...safeJsonParse(row.payload_json, {}), key: row.record_key };
+    if (original.reversed || original.reversedByEntryKey) continue;
+    const replacement = replacements.get(match[1]);
+    const date = String(replacement?.issued_date || '').slice(0, 10);
+    const accounts = [original.debitAccount, original.creditAccount];
+    if (!replacement || !canPost(date) || !canPost(original.entryDate) || date < original.entryDate
+      || date.slice(0, 7) !== original.entryDate.slice(0, 7)
+      || original.status !== 'Đã ghi sổ cái' || original.reversesEntryKey || original.lines?.length
+      || original.sourceModule !== (match[2] === 'vat' ? 'einvoice_output_vat' : 'einvoice_revenue')
+      || !Number.isSafeInteger(original.amount) || original.amount <= 0
+      || accounts.some(code => !code || (ctx.validCodeSet && !ctx.validCodeSet.has(code)))) {
+      review.add(match[1]);
+      if (replacement) held.add(replacement.id);
+      continue;
+    }
+    reversals.push({ row, original, replacement, date });
+  }
 
-  const receivableCode = pickValidLedgerCode(ctx.validCodeSet, ['131', '1311'], '131');
-  const revCode = pickValidLedgerCode(ctx.validCodeSet, ['5113', '511', '91111'], '511');
-  const vatOutCode = pickValidLedgerCode(ctx.validCodeSet, ['33311', '3331', '33131'], '33311');
+  let reversedCount = 0;
+  for (const { row, original, replacement, date } of reversals) {
+    if (held.has(replacement.id)) continue;
+    await postLedgerReversal(db, {
+      rowId: row.id, original, actor: { id: ownerId, name: actorName }, reversalDate: date,
+      reason: 'Hóa đơn thay thế ' + replacement.reference_code, accountingRegime: original.accountingRegime || ctx.regime,
+    });
+    reversedCount += 1;
+  }
+
   const ts = nowIso();
-  const today = todayVietnamIso();
-
   let postedCount = 0;
   let skippedCount = 0;
 
   for (const inv of invRows) {
-    const rawDate = String(inv.issued_date || inv.created_at || today).slice(0, 10);
-    const entryDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= today ? rawDate : today;
-    if (findClosedPeriodForDate(entryDate, ctx.closedRanges || [])) {
+    const entryDate = String(inv.issued_date || '').slice(0, 10);
+    if (!canPost(entryDate) || held.has(inv.id)) {
       skippedCount += 1;
       continue;
     }
@@ -3544,7 +3599,9 @@ export async function syncEInvoicesToGeneralLedger({
     }
   }
 
-  return { postedCount, removedReplacedCount, skippedCount, totalInvoices: invRows.length };
+  if (review.size) logger.warn('einvoice_ledger_review_required', { count: review.size });
+  return { postedCount, reversedCount, removedReplacedCount: 0, skippedCount, totalInvoices: invRows.length,
+    reviewCount: review.size, reviewInvoiceIds: [...review].slice(0, 50) };
 }
 
 async function runReconciliation() {
@@ -9271,7 +9328,7 @@ export async function handleTaxHubRequest({
     }
     if (nextStatus === 'issued' && (row.status !== 'issued' || (cqtCode && !row.cqt_code))) {
       await notifyOwningApp(row.app_code, 'invoice.issued', serializeEInvoiceRow(updated));
-      await syncEInvoicesToGeneralLedger({ policy }).catch(() => {});
+      await syncEInvoicesToGeneralLedger({ policy }).catch(error => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
     }
     return serializeEInvoiceRow(updated);
   }
@@ -9986,7 +10043,7 @@ export async function handleTaxHubRequest({
           JSON.stringify(buyer), JSON.stringify(nextItems),
           trackingCode, row.id, JSON.stringify(res || {}), ts, ts,
         );
-      await syncEInvoicesToGeneralLedger({ policy }).catch(() => {});
+      await syncEInvoicesToGeneralLedger({ policy }).catch(error => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
       const updatedParent = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
       const childRow = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(childId);
       await notifyOwningApp(row.app_code, 'invoice.adjusted', {
@@ -10360,7 +10417,7 @@ export async function handleTaxHubRequest({
       linkedParentCount += 1;
     }
 
-    await syncEInvoicesToGeneralLedger({ actorId: actor.id, actorName: actor.name || actor.email || 'Hệ thống Hóa đơn điện tử', policy }).catch(() => {});
+    await syncEInvoicesToGeneralLedger({ actorId: actor.id, actorName: actor.name || actor.email || 'Hệ thống Hóa đơn điện tử', policy }).catch(error => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
 
     const resultSummary = {
       totalInvoices: normalized.length,

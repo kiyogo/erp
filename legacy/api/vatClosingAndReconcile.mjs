@@ -217,7 +217,7 @@ export function computeThreeWayVatReconciliation({
   let glOutCount = 0;
   let glInCount = 0;
   const ledgerByInvoice = new Map();
-  const glOnlyOutItems = [];
+  const glOnlyByEntry = new Map();
   const glOnlyInItems = [];
 
   for (const e of posted) {
@@ -249,11 +249,13 @@ export function computeThreeWayVatReconciliation({
       if (item) {
         ledgerByInvoice.set(item, (ledgerByInvoice.get(item) || 0n) + output);
       } else if (invoiceId || !sref) {
-        glOnlyOutItems.push({
+        const net = (glOnlyByEntry.get(origin)?.amount || 0) + toNum(output);
+        if (!net) glOnlyByEntry.delete(origin);
+        else glOnlyByEntry.set(origin, {
           voucherCode: e.voucherCode || vref,
           entryDate: cleanDate(e.entryDate),
           description: String(e.description || ''),
-          amount: toNum(output),
+          amount: net,
         });
       }
     }
@@ -271,6 +273,7 @@ export function computeThreeWayVatReconciliation({
     }
   }
 
+  const glOnlyOutItems = [...glOnlyByEntry.values()];
   const differences = [];
   for (const item of portalItems) {
     const ledgerVat = toNum(ledgerByInvoice.get(item) || 0n);
