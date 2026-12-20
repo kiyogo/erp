@@ -85,3 +85,7 @@ API danh sách chứng từ mua và bán hỗ trợ tùy chọn `debtHistory=1` 
 Quản trị viên mở Bán hàng hoặc Mua hàng, chọn Công nợ, rồi Tuổi nợ và Đối chiếu. Ngày bắt đầu mặc định là đầu tháng Việt Nam, có thể xóa để lấy từ đầu dữ liệu. Ngày chốt bắt buộc, bao gồm giao dịch trong ngày và không được trước ngày bắt đầu. Bỏ chọn Chỉ hiện còn số dư để xem cả khoản đã tất toán trong kỳ. Tìm theo tên hoặc mã số thuế, chọn Chi tiết để xem ngày và mã từng phiếu trong kỳ. Tổng và xuất dữ liệu theo danh sách đã lọc. Báo cáo chỉ đọc, không tạo, sửa, hủy chứng từ hay tự động ghi sổ.
 
 Cuối kỳ bằng đầu kỳ cộng mua hoặc bán và hoàn tiền, trừ thu hoặc chi, đối trừ theo hóa đơn, trả hàng và giảm giá. Tuổi nợ tính riêng trên số còn nợ dương của từng chứng từ, dùng ngày chứng từ khi thiếu hạn thanh toán. Dư ngược chiều trình bày riêng. Chứng từ thiếu căn cứ được liệt kê và loại khỏi phép tính, khóa xuất báo cáo. Đây là báo cáo nghiệp vụ theo chứng từ hiện có, chưa đối chiếu được tiền ứng trước chưa phân bổ, số dư sổ cái nhập riêng, bù trừ khác nguồn hay trạng thái từng thời điểm.
+
+## Hộp thoại dùng chung ngày 20/12/2026
+
+Modal đọc ngữ cảnh vùng hiển thị trước khi quyết định ẩn nội dung. Thứ tự gọi hook ổn định khi đóng, mở hoặc mở lại chi tiết chứng từ trong cửa sổ ứng dụng.

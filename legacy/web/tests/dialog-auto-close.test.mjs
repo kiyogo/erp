@@ -204,3 +204,12 @@ test('OverviewMetricDeck and InventoryModule keep cards concise and use custom D
   assert.doesNotMatch(invSrc, /<input[^>]*type="date"/);
   assert.match(themeSrc, /\.ant-table-wrapper \.ant-table-content[\s\S]*overflow-x:\s*auto/);
 });
+
+test('Modal đọc ngữ cảnh hiển thị ở cả trạng thái đóng và mở', () => {
+  const source = readFileSync(path.join(webRoot, 'src/custom-ui/index.tsx'), 'utf8');
+  const modal = source.slice(source.indexOf('export const Modal: ModalComponent'));
+  const earlyReturn = modal.indexOf('if (!shouldRender) return null');
+  assert.ok(earlyReturn > 0);
+  assert.match(modal.slice(0, earlyReturn), /\busePortalContainer\(\)/);
+  assert.doesNotMatch(modal.slice(earlyReturn, modal.indexOf('return createPortal(')), /\buse[A-Z]\w*\(/);
+});

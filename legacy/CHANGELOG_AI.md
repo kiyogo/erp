@@ -509,3 +509,7 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Dùng chung truy vấn chứng từ cho bán và mua, chỉ yêu cầu lịch sử khi mở công nợ. Tải lại khi quay về tuổi nợ. Tách số dư đầu kỳ, thu chi, đối trừ, điều chỉnh, hoàn tiền và dư ngược chiều. Cùng một nguồn cho chỉ tiêu theo bộ lọc, bảng, Excel và biên bản.
 - Bổ sung kiểm thử theo ngày, phân tách nhà cung cấp, thiếu dữ liệu và năm không nhuận. Kiểm tra cục bộ thao tác chọn ngày, tìm kiếm, mở chi tiết và khóa xuất khi thiếu phiếu.
+
+## [2026-12-20] - Sửa thứ tự hook của Modal
+
+- Chuyển usePortalContainer lên trước nhánh trả về khi đóng. Bổ sung kiểm thử hồi quy cho nhánh đóng và mở. Giữ nguyên vị trí hiển thị, quản lý tiêu điểm và thao tác đóng.

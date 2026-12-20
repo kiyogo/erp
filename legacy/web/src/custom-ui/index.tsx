@@ -3821,6 +3821,7 @@ export const Modal: ModalComponent = ({
 }) => {
   const isOpen = open !== undefined ? open : visible;
   const { isBusy, isSaving, busyTip, setModalLoading, registerBusySource } = useDialogBusyState(Boolean(isOpen), confirmLoading, loading);
+  const portalContainer = usePortalContainer();
   const stackEntry = useModalStackEntry(Boolean(isOpen));
   const {
     effectiveOpen,
@@ -3915,7 +3916,6 @@ export const Modal: ModalComponent = ({
     }
   };
 
-  const portalContainer = usePortalContainer();
   const isScopedModal = Boolean(portalContainer);
   const resolvedWidth = typeof width === 'number' && width >= 480 && width < 880 ? 880 : width;
 
