@@ -73,3 +73,5 @@ Tại `/admin/finance/purchasing/requests`, quản trị viên có thể nhập 
 ## Biểu mẫu CRM ngày 20/12/2026
 
 `CRMContactsModule` dùng 34 tên trường hai phần trong `details`. Form dùng chuỗi cho trường phẳng hoặc cặp tên nhóm và tên con cho chi tiết. Cập nhật một trường con giữ nguyên các trường khác. Gán cả nhóm thay thế nhóm cũ để không lẫn dữ liệu giữa hai khách hàng. API `/crm/contacts` tiếp tục xác thực và lưu chi tiết. Không thể tự khôi phục các giá trị trước đây chưa được gửi tới máy chủ.
+
+Bảng [đối chiếu AMIS ngày 20/12/2026](docs/amis-2026-12-20.md) ghi mức đã kiểm tra của từng ứng dụng. Ba nhóm thay đổi đã triển khai trong mã nguồn là Văn thư, Đề nghị mua sắm và biểu mẫu chi tiết CRM. Chưa xác nhận triển khai máy chủ hoặc vận hành trọn chu trình với dữ liệu thật.

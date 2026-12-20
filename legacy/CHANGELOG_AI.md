@@ -495,3 +495,7 @@ Cập nhật `api/index.mjs`, `web/src/api/endpoints.ts`, `web/src/modules/finan
 ## 2026-12-20 - Lưu chi tiết khách hàng, nhà cung cấp và đối tác
 
 Sửa `web/src/custom-ui/index.tsx`, bổ sung kiểm thử `web/tests/form-validation.test.mjs` và `api/tests/api-smoke.test.mjs`. Trước đây tên trường gồm nhóm và tên con bị ép thành một chuỗi có dấu phẩy, phần chi tiết gửi đi thiếu thay đổi. FormStore và Form.Item nay cùng đọc, ghi, kiểm tra và đặt lại dữ liệu theo đường dẫn hai phần. Đối chiếu cách rc-field-form và React Hook Form quản lý tên trường. Không thêm thư viện. Kiểm thử CRM tạo dữ liệu nhà cung cấp độc lập, kiểm tra trùng và đọc lại đồng ý tiếp thị sau khi bỏ chọn.
+
+## 2026-12-20 - Đối chiếu danh mục AMIS
+
+Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, mức khảo sát, thay đổi đã kiểm thử và các phần chưa thể xác minh. Đối chiếu 50 mục riêng biệt, 38 đường dẫn trong menu ERP và 8 thông báo chưa cài. Không lưu dữ liệu riêng của đơn vị trên AMIS.
