@@ -483,3 +483,7 @@ Tài liệu này ghi lại toàn bộ lịch sử các tác vụ chỉnh sửa, 
 ## 2026-12-20 - Liên kết và phản hồi văn thư
 
 Trong `api/index.mjs` và `api/tests/document-archives.test.mjs`, bổ sung kiểm tra đích liên kết, chiều phản hồi, kết quả xử lý và lịch sử vào API sổ hiện tại. Trước đây sổ chỉ lưu từng văn bản riêng lẻ, hồ sơ đã hoàn tất có thể bị từ chối khi khôi phục như bản ghi mới. Nay kiểm tra cả lúc ghi, xóa và khôi phục trong giao dịch của bộ sưu tập. Không thêm bảng hoặc thư viện. Đối chiếu cách Paperless-ngx kiểm tra đích liên kết và Frappe truy ngược tham chiếu.
+
+## 2026-12-20 - Tra cứu liên kết trên sổ văn thư
+
+Mở rộng `web/src/modules/documents/DocumentArchivesModule.tsx` và `web/tests/document-archives.test.mjs`. Trước đây trích lục chỉ hiển thị một hồ sơ. Nay biểu mẫu dùng bộ chọn nhiều văn bản thật, trích lục mở được liên kết hai chiều, tìm kiếm và xuất theo bộ lọc đơn vị, tình trạng và thể loại. Ngày quá hạn tính theo Việt Nam. Khóa hồ sơ mới do API cấp. Dùng lại Form, Select, Drawer, KTable và bộ xuất hiện có.

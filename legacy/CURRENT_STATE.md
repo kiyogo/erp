@@ -63,3 +63,5 @@ Tài liệu này đóng vai trò là **Bộ nhớ sống (Living Memory)** của
 ## Văn thư ngày 20/12/2026
 
 API `/collections/doc_archives` dùng khóa logic của hồ sơ trong `collection_records`. Hai mảng tùy chọn `relatedKeys` và `replyToKeys` lưu liên kết chung và phản hồi từ văn bản đi tới văn bản đến. Mỗi đích phải còn trong sổ, khác chính hồ sơ và không bị xóa khi đang được tham chiếu. Gỡ liên kết bằng mảng rỗng. Khi khôi phục cần khôi phục đích trước. Các trường `documentName`, `storageLocation` và `processingResult` không bắt buộc, kết quả chỉ dành cho văn bản đến. Nhật ký ghi lại liên kết, nội dung chuyển và kết quả xử lý. Chức năng thuộc quyền quản trị sổ hiện có, không gửi văn bản ra ngoài.
+
+Trang `/admin/documents/archives` cho chọn liên kết khi vào sổ hoặc chỉnh sửa. Mở Trích lục để đi từ công văn đến tới phản hồi và ngược lại. Danh sách liên kết ngược tính từ dữ liệu sổ đã tải trước khi lọc. Không ghi đè hồ sơ ở đầu kia. Tên văn bản, nơi lưu, kết quả và liên kết đi theo phiếu PDF và bảng xuất. Chưa phân quyền riêng theo từng sổ.

@@ -35,6 +35,11 @@ export interface EnterpriseArchiveRecord {
   docType: 'Công văn' | 'Quyết định' | 'Thông báo' | 'Tờ trình' | 'Hợp đồng' | 'Giấy mời';
   partner: string;
   subject: string;
+  documentName?: string;
+  storageLocation?: string;
+  processingResult?: string;
+  relatedKeys?: string[];
+  replyToKeys?: string[];
   signer: string;
   signerPosition: string;
   receiverOrAuthor: string;
@@ -52,8 +57,11 @@ export interface EnterpriseArchiveRecord {
   slaDeadline: string;
   status: 'Đã giải quyết xong' | 'Đang xử lý đúng hạn' | 'Cảnh báo quá hạn' | 'Đã chuyển phát bưu điện';
   forwardNote?: string;
-  history?: Array<{ status: string; receiverOrAuthor?: string; at: string; actor: string }>;
+  history?: Array<{ status: string; receiverOrAuthor?: string; at: string; actor: string; forwardNote?: string; processingResult?: string; relatedKeys?: string[]; replyToKeys?: string[] }>;
 }
+
+const archiveLabel = (item: EnterpriseArchiveRecord) =>
+  [item.dispatchType, item.bookNumber, item.originalCode, item.documentName || item.subject].filter(Boolean).join(' - ');
 
 const INITIAL_ARCHIVES: EnterpriseArchiveRecord[] = [];
 
@@ -82,6 +90,9 @@ export const DocumentArchivesModule: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [docTypeFilter, setDocTypeFilter] = useState('all');
 
+  const [direction, setDirection] = useState<EnterpriseArchiveRecord['dispatchType']>('Văn bản đến');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [unitFilter, setUnitFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
@@ -94,7 +105,32 @@ export const DocumentArchivesModule: React.FC = () => {
   const urgentCount = data.filter((d) => d.urgency === 'Hỏa tốc' || d.urgency === 'Thượng khẩn' || d.urgency === 'Khẩn').length;
 
   const refreshRecords = () => dataService.refreshGenericData('doc_archives').catch(() => message.warning('Hồ sơ đã lưu nhưng chưa tải lại được danh sách.'));
-  const displayStatus = (record: EnterpriseArchiveRecord) => ['Đang xử lý đúng hạn', 'Cảnh báo quá hạn'].includes(record.status) && record.slaDeadline && record.slaDeadline < new Date().toLocaleDateString('en-CA') ? 'Cảnh báo quá hạn' : record.status;
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const displayStatus = (record: EnterpriseArchiveRecord) => {
+    if (!['Đang xử lý đúng hạn', 'Cảnh báo quá hạn'].includes(record.status)) return record.status;
+    return record.slaDeadline && record.slaDeadline < today ? 'Cảnh báo quá hạn' : 'Đang xử lý đúng hạn';
+  };
+  const byKey = new Map(data.map(item => [item.key, item]));
+  const linkOptions = (incomingOnly: boolean) => data
+    .filter(item => item.key !== editingRecord?.key && (!incomingOnly || item.dispatchType === 'Văn bản đến'))
+    .map(item => ({ value: item.key, label: archiveLabel(item) }));
+  const linkText = (keys: string[] = []) => keys.map(key => {
+    const item = byKey.get(key);
+    return item ? archiveLabel(item) : 'Hồ sơ không còn trong sổ';
+  }).join(' | ');
+  const references = selectedRecord ? data.filter(item => item.replyToKeys?.includes(selectedRecord.key) || item.relatedKeys?.includes(selectedRecord.key)) : [];
+  const renderLinks = (label: string, keys: string[] = []) => keys.length > 0 && (
+    <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
+      <div>{label}</div>
+      {keys.map(key => {
+        const target = byKey.get(key);
+        return target ? <Button key={key} title={archiveLabel(target)} onClick={() => setSelectedRecord(target)}
+          style={{ maxWidth: '100%', justifyContent: 'flex-start', overflow: 'hidden' }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{archiveLabel(target)}</span>
+        </Button> : <span key={key}>Hồ sơ không còn trong sổ</span>;
+      })}
+    </div>
+  );
 
   const handleCreate = async (values: any) => {
     if (saving) return;
@@ -118,7 +154,11 @@ export const DocumentArchivesModule: React.FC = () => {
         setUploadedScan(file);
       }
       const record = {
-        ...values, key: editingRecord?.key || crypto.randomUUID(),
+        ...values,
+        key: editingRecord?.key,
+        relatedKeys: values.relatedKeys || [],
+        replyToKeys: values.dispatchType === 'Văn bản đi' ? values.replyToKeys || [] : [],
+        processingResult: values.dispatchType === 'Văn bản đến' ? values.processingResult || '' : '',
         bookNumber: editingRecord?.bookNumber || values.bookNumber,
         pageCount,
         fileNodeId: file?.id || editingRecord?.fileNodeId || '',
@@ -144,7 +184,7 @@ export const DocumentArchivesModule: React.FC = () => {
     catch (error: any) { message.error(error?.response?.data?.message || 'Không thể tải tệp gốc. Tệp có thể đã bị xóa hoặc quyền truy cập đã thay đổi.'); }
   };
 
-  const handlePrint = (record: EnterpriseArchiveRecord) => downloadFile(`Trich_luc_${record.bookNumber.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`, generateValidPdfBlob('PHIẾU TRÍCH LỤC SỔ VĂN THƯ', `${record.bookNumber} - ${record.originalCode}`, [`Loại sổ: ${record.dispatchType}`, `Thể loại: ${record.docType}`, `Trích yếu: ${record.subject}`, `Đối tác: ${record.partner}`, `Người ký: ${record.signer} - ${record.signerPosition}`, `Người xử lý: ${record.receiverOrAuthor}`, `Ngày văn bản: ${record.docDate}`, `Ngày vào sổ: ${record.dateReceivedOrIssued}`, `Hạn xử lý: ${record.slaDeadline || 'Chưa đặt'}`, `Số trang: ${record.pageCount ?? 'Chưa ghi nhận'}`, `Mức độ: ${record.urgency} / ${record.securityLevel}`, `Trạng thái: ${displayStatus(record)}`, `Tệp gốc: ${record.fileNodeId ? record.fileScan : 'Chưa đính kèm'}`, 'Phiếu này được tạo từ dữ liệu hồ sơ; không thay thế bản scan gốc hoặc xác thực chữ ký số.']));
+  const handlePrint = (record: EnterpriseArchiveRecord) => downloadFile(`Trich_luc_${record.bookNumber.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`, generateValidPdfBlob('PHIẾU TRÍCH LỤC SỔ VĂN THƯ', `${record.bookNumber} - ${record.originalCode}`, [`Loại sổ: ${record.dispatchType}`, `Thể loại: ${record.docType}`, `Tên văn bản: ${record.documentName || ''}`, `Trích yếu: ${record.subject}`, `Vị trí lưu trữ: ${record.storageLocation || ''}`, `Kết quả xử lý: ${record.processingResult || ''}`, `Văn bản liên quan: ${linkText(record.relatedKeys)}`, `Phản hồi cho: ${linkText(record.replyToKeys)}`, `Đối tác: ${record.partner}`, `Người ký: ${record.signer} - ${record.signerPosition}`, `Người xử lý: ${record.receiverOrAuthor}`, `Ngày văn bản: ${record.docDate}`, `Ngày vào sổ: ${record.dateReceivedOrIssued}`, `Hạn xử lý: ${record.slaDeadline || 'Chưa đặt'}`, `Số trang: ${record.pageCount ?? 'Chưa ghi nhận'}`, `Mức độ: ${record.urgency} / ${record.securityLevel}`, `Trạng thái: ${displayStatus(record)}`, `Tệp gốc: ${record.fileNodeId ? record.fileScan : 'Chưa đính kèm'}`, 'Phiếu này được tạo từ dữ liệu hồ sơ; không thay thế bản scan gốc hoặc xác thực chữ ký số.']));
 
   const handleUpdate = async (record: EnterpriseArchiveRecord, patch: Partial<EnterpriseArchiveRecord>) => {
     if (saving) return;
@@ -169,15 +209,12 @@ export const DocumentArchivesModule: React.FC = () => {
 
     const matchDocType = docTypeFilter === 'all' || item.docType === docTypeFilter;
 
-    const matchSearch =
-      (item.bookNumber || '').toLowerCase().includes(searchText.toLowerCase()) ||
-      (item.originalCode || '').toLowerCase().includes(searchText.toLowerCase()) ||
-      (item.partner || '').toLowerCase().includes(searchText.toLowerCase()) ||
-      (item.subject || '').toLowerCase().includes(searchText.toLowerCase()) ||
-      (item.signer || '').toLowerCase().includes(searchText.toLowerCase()) ||
-      (item.receiverOrAuthor || '').toLowerCase().includes(searchText.toLowerCase());
-
-    return matchTab && matchDocType && matchSearch;
+    const query = searchText.trim().toLowerCase();
+    const matchSearch = [item.bookNumber, item.originalCode, item.partner, item.subject, item.signer,
+      item.receiverOrAuthor, item.documentName, item.storageLocation, item.processingResult]
+      .some(value => (value || '').toLowerCase().includes(query));
+    return matchTab && matchDocType && matchSearch && (!unitFilter || item.receiverOrAuthor === unitFilter)
+      && (statusFilter === 'all' || displayStatus(item) === statusFilter);
   });
 
   const columns = [
@@ -219,6 +256,7 @@ export const DocumentArchivesModule: React.FC = () => {
       key: 'subject',
       render: (_: any, record: EnterpriseArchiveRecord) => (
         <div>
+          {record.documentName && <div style={{ color: '#00796B' }}>{record.documentName}</div>}
           <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', fontSize: 13.5 }}>{record.subject}</div>
           <div style={{ fontSize: 12, color: '#009688', marginTop: 2 }}>
             Đối tác / Cơ quan: <span>{record.partner}</span>
@@ -349,7 +387,12 @@ export const DocumentArchivesModule: React.FC = () => {
           ))}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <Select aria-label="Tình trạng xử lý" value={statusFilter} onChange={setStatusFilter} style={{ width: 200 }}
+            options={[{ value: 'all', label: 'Tất cả tình trạng' }, ...['Đang xử lý đúng hạn', 'Cảnh báo quá hạn', 'Đã giải quyết xong', 'Đã chuyển phát bưu điện'].map(value => ({ value, label: value }))]} />
+          <Select aria-label="Đơn vị xử lý" value={unitFilter} onChange={setUnitFilter} showSearch allowClear
+            placeholder="Tất cả đơn vị xử lý" style={{ width: 190 }}
+            options={Array.from(new Set(data.map(item => item.receiverOrAuthor).filter(Boolean))).map(value => ({ value, label: value }))} />
           <Select
             value={docTypeFilter}
             onChange={(val) => setDocTypeFilter(val)}
@@ -358,6 +401,7 @@ export const DocumentArchivesModule: React.FC = () => {
               { label: 'Tất cả thể loại', value: 'all' },
               { label: 'Công văn', value: 'Công văn' },
               { label: 'Quyết định', value: 'Quyết định' },
+              { label: 'Tờ trình', value: 'Tờ trình' },
               { label: 'Thông báo', value: 'Thông báo' },
               { label: 'Hợp đồng', value: 'Hợp đồng' },
               { label: 'Giấy mời', value: 'Giấy mời' },
@@ -366,7 +410,7 @@ export const DocumentArchivesModule: React.FC = () => {
 
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-            placeholder="Tìm số vào sổ, số gốc, đối tác, trích yếu, người ký..."
+            placeholder="Tìm tên, số, trích yếu, vị trí lưu, kết quả..."
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             style={{ width: 280 }}
@@ -379,7 +423,9 @@ export const DocumentArchivesModule: React.FC = () => {
             onClick={() => {
               setEditingRecord(null); setScanFile(null); setUploadedScan(null); setFileInputKey((value) => value + 1);
               form.resetFields();
-              form.setFieldsValue({ bookNumber: '', dateReceivedOrIssued: new Date().toLocaleDateString('en-CA'), docDate: new Date().toLocaleDateString('en-CA'), pageCount: undefined });
+              const dispatchType = activeTab === 'Văn bản đi' ? 'Văn bản đi' : 'Văn bản đến';
+              setDirection(dispatchType);
+              form.setFieldsValue({ dispatchType, bookNumber: '', dateReceivedOrIssued: today, docDate: today, pageCount: undefined });
               setModalOpen(true);
             }}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -387,7 +433,7 @@ export const DocumentArchivesModule: React.FC = () => {
             Vào sổ văn thư
           </Button>
 
-          <Button icon={<DownloadOutlined />} onClick={() => downloadFile('So_van_thu.xlsx', generateValidXlsxBlob([['Số vào sổ', 'Loại sổ', 'Số ký hiệu gốc', 'Thể loại', 'Đối tác', 'Trích yếu', 'Người ký', 'Chức danh', 'Người xử lý', 'Ngày văn bản', 'Ngày vào sổ', 'Hạn xử lý', 'Độ khẩn', 'Mức bảo mật', 'Số trang', 'Tệp scan gốc', 'Dung lượng', 'Trạng thái'], ...filteredData.map((record) => [record.bookNumber, record.dispatchType, record.originalCode, record.docType, record.partner, record.subject, record.signer, record.signerPosition, record.receiverOrAuthor, record.docDate, record.dateReceivedOrIssued, record.slaDeadline || '', record.urgency, record.securityLevel, record.pageCount ?? null, record.fileNodeId ? record.fileScan : '', record.fileSizeBytes ?? 0, displayStatus(record)])]))}>
+          <Button icon={<DownloadOutlined />} onClick={() => downloadFile('So_van_thu.xlsx', generateValidXlsxBlob([['Số vào sổ', 'Loại sổ', 'Số ký hiệu gốc', 'Thể loại', 'Đối tác', 'Trích yếu', 'Người ký', 'Chức danh', 'Người xử lý', 'Ngày văn bản', 'Ngày vào sổ', 'Hạn xử lý', 'Độ khẩn', 'Mức bảo mật', 'Số trang', 'Tệp scan gốc', 'Dung lượng', 'Trạng thái', 'Tên văn bản', 'Vị trí lưu trữ', 'Kết quả xử lý', 'Văn bản liên quan', 'Phản hồi cho văn bản đến'], ...filteredData.map((record) => [record.bookNumber, record.dispatchType, record.originalCode, record.docType, record.partner, record.subject, record.signer, record.signerPosition, record.receiverOrAuthor, record.docDate, record.dateReceivedOrIssued, record.slaDeadline || '', record.urgency, record.securityLevel, record.pageCount ?? null, record.fileNodeId ? record.fileScan : '', record.fileSizeBytes ?? 0, displayStatus(record), record.documentName || '', record.storageLocation || '', record.processingResult || '', linkText(record.relatedKeys), linkText(record.replyToKeys)])]))}>
             Xuất Sổ
           </Button>
         </div>
@@ -424,10 +470,11 @@ export const DocumentArchivesModule: React.FC = () => {
           <Form.Item name="bookNumber" label="Số vào sổ">
             <Input readOnly={!!editingRecord} />
           </Form.Item>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <Form.Item name="dispatchType" label="Loại sổ văn thư" rules={[{ required: true }]}>
               <Select
                 disabled={!!editingRecord}
+                onChange={setDirection}
                 options={[
                   { label: 'Sổ Văn Bản Đến', value: 'Văn bản đến' },
                   { label: 'Sổ Văn Bản Đi', value: 'Văn bản đi' },
@@ -451,6 +498,7 @@ export const DocumentArchivesModule: React.FC = () => {
             </Form.Item>
           </div>
 
+          <Form.Item name="documentName" label="Tên văn bản"><Input maxLength={500} /></Form.Item>
           <Form.Item name="partner" label="Cơ quan ban hành gửi đến / Nơi nhận" rules={[{ required: true, message: 'Nhập cơ quan đối tác' }]}>
             <PartnerNameField type="partner" allowWalkIn placeholder="Chọn cơ quan, đối tác hoặc nhập mới" />
           </Form.Item>
@@ -459,7 +507,7 @@ export const DocumentArchivesModule: React.FC = () => {
             <Input.TextArea rows={2} placeholder="Nhập trích yếu nội dung văn bản..." />
           </Form.Item>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="signer" label="Người ký văn bản" rules={[{ required: true }]}>
               <Input placeholder="Ví dụ: Lê Văn Cường" />
             </Form.Item>
@@ -468,7 +516,7 @@ export const DocumentArchivesModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="receiverOrAuthor" label="Cán bộ / Phòng ban chủ trì xử lý" rules={[{ required: true }]}>
               <DepartmentSelect placeholder="Chọn phòng ban chủ trì" />
             </Form.Item>
@@ -477,7 +525,7 @@ export const DocumentArchivesModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 14 }}>
             <Form.Item name="docDate" label="Ngày ghi trên VB" rules={[{ required: true }]}>
               <Input type="date" />
             </Form.Item>
@@ -511,12 +559,23 @@ export const DocumentArchivesModule: React.FC = () => {
             <Input type="date" />
           </Form.Item>
 
+          <Form.Item name="storageLocation" label="Vị trí lưu trữ"><Input maxLength={500} /></Form.Item>
+          {direction === 'Văn bản đến' ? (
+            <Form.Item key="result" name="processingResult" label="Kết quả xử lý"><Input.TextArea rows={3} maxLength={4000} /></Form.Item>
+          ) : (
+            <Form.Item key="reply" name="replyToKeys" label="Phản hồi cho văn bản đến">
+              <Select mode="multiple" showSearch allowClear maxTagCount={1} options={linkOptions(true)} placeholder="Chọn văn bản đến trong sổ" />
+            </Form.Item>
+          )}
+          <Form.Item name="relatedKeys" label="Văn bản liên quan">
+            <Select mode="multiple" showSearch allowClear maxTagCount={1} options={linkOptions(false)} placeholder="Tìm theo tên, số văn bản hoặc số vào sổ" />
+          </Form.Item>
           <Form.Item label="Tệp scan gốc">
             <Input key={fileInputKey} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" disabled={saving} onChange={(event) => { setScanFile(event.target.files?.[0] || null); setUploadedScan(null); }} />
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>{uploadedScan ? `Đã tải lên kho: ${uploadedScan.name} (${formatFileSize(uploadedScan.sizeBytes)})` : scanFile ? `${scanFile.name} (${formatFileSize(scanFile.size)})` : editingRecord?.fileNodeId ? `Tệp hiện tại: ${editingRecord.fileScan}` : 'Chưa chọn tệp scan. Hồ sơ vẫn có thể lưu để bổ sung sau.'}</div>
           </Form.Item>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 14, marginTop: 14 }}>
             <Button disabled={saving} onClick={() => setModalOpen(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               {editingRecord ? 'Lưu thay đổi' : 'Vào sổ văn thư'}
@@ -615,6 +674,14 @@ export const DocumentArchivesModule: React.FC = () => {
               </div>
             </div>
 
+            {selectedRecord.documentName && <div>Tên văn bản: {selectedRecord.documentName}</div>}
+            {selectedRecord.storageLocation && <div>Vị trí lưu trữ: {selectedRecord.storageLocation}</div>}
+            {selectedRecord.processingResult && <div>Kết quả xử lý: {selectedRecord.processingResult}</div>}
+            {renderLinks('Phản hồi cho văn bản đến', selectedRecord.replyToKeys)}
+            {renderLinks('Văn bản liên quan', selectedRecord.relatedKeys)}
+            {renderLinks('Văn bản phản hồi', references.filter(item => item.replyToKeys?.includes(selectedRecord.key)).map(item => item.key))}
+            {renderLinks('Văn bản có liên kết đến hồ sơ này', references.filter(item => item.relatedKeys?.includes(selectedRecord.key)).map(item => item.key))}
+
             {/* Scanned PDF Attachment */}
             <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
               <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -654,9 +721,14 @@ export const DocumentArchivesModule: React.FC = () => {
               </Button>
             </div>
             {selectedRecord.forwardNote && <div style={{ fontSize: 12, color: 'var(--text-secondary, #475569)' }}>Ghi nhận chuyển xử lý: {selectedRecord.forwardNote}</div>}
-            {!!selectedRecord.history?.length && <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}><div style={{ fontWeight: 400, marginBottom: 8 }}>Lịch sử xử lý đã ghi nhận</div>{selectedRecord.history.map((entry, index) => <div key={`${entry.at}-${index}`} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', padding: '5px 0' }}>{new Date(entry.at).toLocaleString('vi-VN')} - {entry.actor} - {entry.status}{entry.receiverOrAuthor ? ` - ${entry.receiverOrAuthor}` : ''}</div>)}</div>}
+            {!!selectedRecord.history?.length && <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}><div style={{ fontWeight: 400, marginBottom: 8 }}>Lịch sử xử lý đã ghi nhận</div>{selectedRecord.history.map((entry, index) => <div key={`${entry.at}-${index}`} style={{ fontSize: 12, color: 'var(--text-secondary, #475569)', padding: '5px 0' }}>{new Date(entry.at).toLocaleString('vi-VN')} - {entry.actor} - {entry.status}{entry.receiverOrAuthor ? ` - ${entry.receiverOrAuthor}` : ''}
+              {entry.forwardNote && <div>Nội dung giao xử lý: {entry.forwardNote}</div>}
+              {entry.processingResult && <div>Kết quả: {entry.processingResult}</div>}
+              {!!entry.replyToKeys?.length && <div>Phản hồi cho: {linkText(entry.replyToKeys)}</div>}
+              {!!entry.relatedKeys?.length && <div>Liên quan: {linkText(entry.relatedKeys)}</div>}
+            </div>)}</div>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button onClick={() => { setEditingRecord(selectedRecord); setScanFile(null); setUploadedScan(null); setFileInputKey((value) => value + 1); form.resetFields(); form.setFieldsValue(selectedRecord); setModalOpen(true); }}>Chỉnh sửa hồ sơ</Button>
+              <Button onClick={() => { setEditingRecord(selectedRecord); setDirection(selectedRecord.dispatchType); setScanFile(null); setUploadedScan(null); setFileInputKey((value) => value + 1); form.resetFields(); form.setFieldsValue(selectedRecord); setModalOpen(true); }}>Chỉnh sửa hồ sơ</Button>
               <Button icon={<PaperClipOutlined />} onClick={async () => { try { await navigator.clipboard.writeText(`${selectedRecord.bookNumber} | ${selectedRecord.originalCode}\n${selectedRecord.subject}\nNgười xử lý: ${selectedRecord.receiverOrAuthor}\nTrạng thái: ${displayStatus(selectedRecord)}`); message.success('Đã sao chép trích yếu hồ sơ.'); } catch { message.error('Trình duyệt chưa cho phép sao chép vào bộ nhớ tạm.'); } }}>Sao chép trích yếu</Button>
               {!['Đã giải quyết xong', 'Đã chuyển phát bưu điện'].includes(selectedRecord.status) && <Button type="primary" loading={saving} onClick={() => Modal.confirm({ title: selectedRecord.dispatchType === 'Văn bản đến' ? 'Xác nhận đã giải quyết hồ sơ?' : 'Xác nhận đã chuyển phát văn bản?', content: 'Thao tác sẽ ghi nhận trạng thái xử lý trên sổ văn thư.', okText: 'Xác nhận', cancelText: 'Hủy', onOk: () => handleUpdate(selectedRecord, { status: selectedRecord.dispatchType === 'Văn bản đến' ? 'Đã giải quyết xong' : 'Đã chuyển phát bưu điện' }) })}>{selectedRecord.dispatchType === 'Văn bản đến' ? 'Hoàn tất xử lý' : 'Xác nhận chuyển phát'}</Button>}
               <Button danger onClick={() => handleDelete(selectedRecord)}>Xóa hồ sơ</Button>

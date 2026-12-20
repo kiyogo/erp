@@ -40,7 +40,7 @@ test('archive form preserves uploaded scans after record errors, downloads origi
         download: async id => { assert.equal(id, 'stored-original'); return { data: bytes }; },
       },
       collectionsApi: {
-        create: async (scope, record) => { if (failSave) throw new Error('record failed'); const stored = { ...record, id: `physical-${records.length}`, bookNumber: `000${records.length + 1}/2026`, digitalVerified: false }; writes.push({ scope, record: structuredClone(stored) }); records = [stored, ...records]; return { data: { record: stored } }; },
+        create: async (scope, record) => { if (failSave) throw new Error('record failed'); assert.equal(record.key, undefined); const stored = { ...record, key: `archive-${writes.length}`, id: `physical-${records.length}`, bookNumber: `000${records.length + 1}/2026`, digitalVerified: false }; writes.push({ scope, record: structuredClone(stored) }); records = [stored, ...records]; return { data: { record: stored } }; },
         update: async (scope, key, patch) => { const stored = { ...records.find(item => item.key === key), ...patch }; writes.push({ scope, key, patch }); records = records.map(item => item.key === key ? stored : item); return { data: { record: stored } }; },
         remove: async (_, key) => { records = records.filter(item => item.key !== key); },
       },
@@ -89,6 +89,33 @@ test('archive form preserves uploaded scans after record errors, downloads origi
     await forwarding.props.onFinish({ receiverOrAuthor: 'Next Clerk', forwardNote: 'Process actual original' }); render();
     assert.equal(records[0].receiverOrAuthor, 'Next Clerk'); assert.equal(writes.at(-1).key, actual.key, 'Uses logical archive key, not physical DB id');
     await button('Hoàn tất xử lý').props.onClick(); render(); assert.equal(records[0].status, 'Đã giải quyết xong');
+    const field = name => nodes(form()).find(node => node.props?.name === name);
+    const select = label => nodes().find(node => node.type === 'Select' && node.props['aria-label'] === label);
+    select('Tình trạng xử lý').props.onChange('Đã giải quyết xong'); render();
+    assert.deepEqual(table().props.dataSource.map(r => r.key), [actual.key]);
+    select('Đơn vị xử lý').props.onChange('Actual Clerk'); render();
+    assert.equal(table().props.dataSource.length, 0);
+    select('Đơn vị xử lý').props.onChange(''); select('Tình trạng xử lý').props.onChange('all'); render();
+    button('Vào sổ văn thư').props.onClick(); render();
+    assert.ok(field('processingResult'));
+    field('dispatchType').props.children[0].props.onChange('Văn bản đi'); render();
+    assert.ok(!field('processingResult'));
+    assert.deepEqual(field('replyToKeys').props.children[0].props.options.map(item => item.value), [actual.key, missing.key]);
+    await form().props.onFinish({ ...values, dispatchType: 'Văn bản đi', originalCode: 'CV-3', documentName: 'Thư phản hồi',
+      storageLocation: 'Kệ ba', replyToKeys: [missing.key], relatedKeys: [missing.key], processingResult: 'Trường đã ẩn' }); render();
+    const reply = records[0];
+    assert.equal(reply.processingResult, '');
+    openRecord(reply);
+    button('In Phiếu Trích Lục').props.onClick(); assert.match(await downloads.at(-1).content.text(), /CV-1/);
+    button('Xuất Sổ').props.onClick(); assert.match(await downloads.at(-1).content.text(), /Kệ ba/);
+    button('Văn bản đến - 0001').props.onClick(); render();
+    assert.match(text(tree), /Văn bản phản hồi/);
+    button('Văn bản đi - 0003').props.onClick(); render();
+    button('Chỉnh sửa hồ sơ').props.onClick(); render();
+    assert.ok(!field('relatedKeys').props.children[0].props.options.some(item => item.value === reply.key));
+    await form().props.onFinish({ ...reply, relatedKeys: [], replyToKeys: [] }); render();
+    assert.deepEqual(writes.at(-1).patch.replyToKeys, []);
+    openRecord(actual);
     await button('Xóa hồ sơ').props.onClick(); render(); assert.equal(records.some(item => item.key === actual.key), false); assert.equal(confirms.length, 2);
   } finally {
     if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator); else delete globalThis.navigator;
