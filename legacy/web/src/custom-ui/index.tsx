@@ -2888,19 +2888,21 @@ export const Card: React.FC<any> = ({ title, extra, children, style, className =
 // ==========================================
 // 26. Form & Form.Item
 // ==========================================
+type FormFieldName = string | [string, string];
+
 const FormContext = createContext<{
   values: any;
   isSubmitting?: boolean;
   form?: FormStore;
-  setFieldValue: (name: string, value: any) => void;
+  setFieldValue: (name: FormFieldName, value: any) => void;
 }>({ values: {}, setFieldValue: () => { } });
 
 class FormStore {
   private values: any = {};
   private initialValues: any = {};
   private listeners: (() => void)[] = [];
-  private fields = new Map<string, { rules: any[]; label: string }>();
-  private errors: Record<string, string[]> = {};
+  private fields = new Map<string, { name: FormFieldName; rules: any[]; label: string }>();
+  private errors = new Map<string, string[]>();
   private submitHandler?: () => Promise<void>;
 
   constructor(initialValues = {}) {
@@ -2912,18 +2914,28 @@ class FormStore {
     return this.values;
   }
 
-  getFieldValue(name: string) {
-    return this.values ? this.values[name] : undefined;
+  getFieldValue(name: FormFieldName, values = this.values) {
+    return typeof name === 'string' ? values[name] : values[name[0]]?.[name[1]];
+  }
+
+  private withValue(values: any, name: FormFieldName, value: any) {
+    if (typeof name === 'string') return { ...values, [name]: value };
+    const [group, field] = name;
+    return { ...values, [group]: { ...values[group], [field]: value } };
   }
 
   setFieldsValue(newValues: any) {
     this.values = { ...this.values, ...newValues };
-    for (const name of Object.keys(newValues)) delete this.errors[name];
+    for (const [key, { name }] of this.fields) {
+      if (Object.prototype.hasOwnProperty.call(newValues, typeof name === 'string' ? name : name[0])) this.errors.delete(key);
+    }
     this.notify();
   }
 
-  setFieldValue(name: string, value: any) {
-    this.setFieldsValue({ [name]: value });
+  setFieldValue(name: FormFieldName, value: any) {
+    this.values = this.withValue(this.values, name, value);
+    this.errors.delete(JSON.stringify(name));
+    this.notify();
   }
 
   setInitialValues(values: any) {
@@ -2932,20 +2944,21 @@ class FormStore {
     this.notify();
   }
 
-  registerField(name: string, rules: any[] = [], label = name, initialValue?: any) {
-    const field = { rules, label };
-    this.fields.set(name, field);
+  registerField(name: FormFieldName, rules: any[] = [], label = String(name), initialValue?: any) {
+    const key = JSON.stringify(name);
+    const field = { name, rules, label };
+    this.fields.set(key, field);
     if (initialValue !== undefined) {
-      if (!(name in this.initialValues)) this.initialValues[name] = initialValue;
-      if (this.values[name] === undefined) this.setFieldValue(name, initialValue);
+      if (this.getFieldValue(name, this.initialValues) === undefined) this.initialValues = this.withValue(this.initialValues, name, initialValue);
+      if (this.getFieldValue(name) === undefined) this.setFieldValue(name, initialValue);
     }
     return () => {
-      if (this.fields.get(name) === field) this.fields.delete(name);
+      if (this.fields.get(key) === field) this.fields.delete(key);
     };
   }
 
-  getFieldError(name: string): string[] {
-    return this.errors[name] || [];
+  getFieldError(name: FormFieldName): string[] {
+    return this.errors.get(JSON.stringify(name)) || [];
   }
 
   setSubmitHandler(handler: () => Promise<void>) {
@@ -2959,15 +2972,17 @@ class FormStore {
 
   resetFields() {
     this.values = { ...this.initialValues };
-    this.errors = {};
+    this.errors.clear();
     this.notify();
   }
 
-  async validateFields(names?: string[]) {
+  async validateFields(names?: FormFieldName[]) {
+    const selected = names && new Set(names.map(name => JSON.stringify(name)));
     const errorFields: { name: string[]; errors: string[] }[] = [];
-    for (const [name, field] of this.fields) {
-      if (names && !names.includes(name)) continue;
-      const value = this.values[name];
+    for (const [key, field] of this.fields) {
+      if (selected && !selected.has(key)) continue;
+      const { name } = field;
+      const value = this.getFieldValue(name);
       const empty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
       const errors: string[] = [];
       for (const rule of field.rules) {
@@ -2996,8 +3011,8 @@ class FormStore {
           try { await rule.validator(rule, value); } catch (error: any) { errors.push(error?.message || rule.message || `${field.label} không hợp lệ.`); break; }
         }
       }
-      this.errors[name] = errors;
-      if (errors.length) errorFields.push({ name: [name], errors });
+      this.errors.set(key, errors);
+      if (errors.length) errorFields.push({ name: typeof name === 'string' ? [name] : name, errors });
     }
     this.notify();
     if (errorFields.length) throw Object.assign(new Error(errorFields[0].errors[0]), { errorFields, values: this.values });
@@ -3051,8 +3066,8 @@ export const Form: React.FC<any> & { Item: React.FC<any>; useForm: typeof useFor
   }, [form]);
   useEffect(() => { form.setInitialValues(initialValues); }, [form]);
 
-  const setFieldValue = (name: string, value: any) => {
-    form.setFieldsValue({ [name]: value });
+  const setFieldValue = (name: FormFieldName, value: any) => {
+    form.setFieldValue(name, value);
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -3114,7 +3129,7 @@ export const Form: React.FC<any> & { Item: React.FC<any>; useForm: typeof useFor
 Form.useForm = useForm;
 
 Form.Item = ({ name, label, rules, initialValue, valuePropName = 'value', children, style, autoCode = false }) => {
-  const { values, setFieldValue, form } = useContext(FormContext);
+  const { setFieldValue, form } = useContext(FormContext);
   const inputId = useId();
   useEffect(() => {
     if (name && form) return form.registerField(name, rules, typeof label === 'string' ? label.replace(/\s*\*$/, '') : name, initialValue);
@@ -3124,14 +3139,14 @@ Form.Item = ({ name, label, rules, initialValue, valuePropName = 'value', childr
   const isTextInput = formChild?.type === Input || formChild?.type === Input.TextArea;
   const isAutoGeneratedCode = typeof name === 'string' && isTextInput && isSystemGeneratedCodeField(name, autoCode, label);
 
+  const childVal = name ? form?.getFieldValue(name) : undefined;
   useEffect(() => {
-    if (!isAutoGeneratedCode || !name || values[name]) return;
+    if (!isAutoGeneratedCode || !name || childVal) return;
     setFieldValue(name, createSystemCode(name, label));
-  }, [isAutoGeneratedCode, label, name, setFieldValue, values, values[name]]);
+  }, [isAutoGeneratedCode, label, name, setFieldValue, childVal]);
 
   let child: React.ReactNode = children;
   if (name && formChild) {
-    const childVal = values[name];
     const childProps: any = {
       id: formChild.props.id || inputId,
       'aria-invalid': errors.length > 0 || undefined,
@@ -3158,7 +3173,6 @@ Form.Item = ({ name, label, rules, initialValue, valuePropName = 'value', childr
     child = React.cloneElement(formChild, childProps);
   }
 
-  const childVal = name ? values[name] : undefined;
   const isRequired = rules?.some((r: any) => r?.required);
   const isFilled = childVal !== undefined && childVal !== null && String(childVal).trim() !== '';
 

@@ -59,3 +59,47 @@ test('modal footer submit calls the mounted form and unregisters on close', asyn
   detach();
   await assert.rejects(form.submit(), /chưa được mở/);
 });
+
+test('CRM detail fields hydrate, edit, validate and reset without flattening names or changing the source', async () => {
+  const details = { entityKind: 'person', marketingOptIn: true, bankAccounts: [{ bankName: 'Ngân hàng' }] };
+  const form = new FormStore({ name: 'Khách hàng', details });
+  form.registerField(['details', 'entityKind'], [], 'Loại', 'organization');
+  assert.equal(form.getFieldValue(['details', 'entityKind']), 'person');
+  const email = ['details', 'invoiceRecipientEmails'];
+  const unregister = form.registerField(email, [{ required: true }], 'Email nhận hóa đơn');
+  await assert.rejects(form.validateFields([email.slice()]), error => {
+    assert.deepEqual(error.errorFields[0].name, email);
+    return true;
+  });
+  form.setFieldValue(['details', 'marketingOptIn'], false);
+  assert.equal(form.getFieldError(email.slice()).length, 1);
+  form.setFieldValue(email.slice(), 'billing@example.test');
+  assert.deepEqual(form.getFieldError(email), []);
+  form.setFieldValue(['details', 'creditDays'], 0);
+  assert.deepEqual(await form.validateFields(), {
+    name: 'Khách hàng', details: { ...details, marketingOptIn: false, invoiceRecipientEmails: 'billing@example.test', creditDays: 0 },
+  });
+  assert.equal(details.marketingOptIn, true);
+  assert.equal(details.invoiceRecipientEmails, undefined);
+  form.resetFields();
+  assert.deepEqual(form.getFieldsValue(), { name: 'Khách hàng', details });
+  await assert.rejects(form.validateFields());
+  form.setFieldsValue({ details: { invoiceRecipientEmails: 'new@example.test' } });
+  assert.deepEqual(form.getFieldError(email), []);
+  assert.equal(form.getFieldValue(['details', 'marketingOptIn']), undefined);
+  unregister();
+});
+
+test('re-registering nested controls does not duplicate rules or collide with a flat name', async () => {
+  const form = new FormStore();
+  const detach = form.registerField(['details', 'note'], [{ required: true }]);
+  form.registerField(['details', 'note'], [{ required: true }]);
+  detach();
+  form.setFieldValue('details,note', 'flat');
+  await assert.rejects(form.validateFields(), error => error.errorFields.length === 1);
+  form.setFieldValue(['details', 'note'], 'nested');
+  assert.deepEqual(await form.validateFields(), { 'details,note': 'flat', details: { note: 'nested' } });
+  form.registerField(['details', 'entityKind'], [], 'Loại', 'organization');
+  form.resetFields();
+  assert.deepEqual(form.getFieldsValue(), { details: { entityKind: 'organization' } });
+});

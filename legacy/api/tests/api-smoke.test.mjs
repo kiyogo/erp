@@ -1463,10 +1463,10 @@ test('cash counts require a real petty cash account and recompute book balance a
 });
 
 test('CRM contacts can be updated without changing their identity or exposing invalid data', async () => {
-  // Chặn trùng MST xuyên vai trò (nhà cung cấp đã có MST 0100109106 không thể tạo thêm pháp nhân khách hàng trùng MST)
-  const crossDup = await request('/crm/contacts', 'POST', { name: 'Pháp nhân trùng MST', type: 'customer', taxCode: '0100109106' }, 409);
+  const supplier = (await request('/crm/contacts', 'POST', { name: 'Nhà cung cấp kiểm tra trùng', type: 'supplier', taxCode: '0100109106-001' }, 201)).contact;
+  const crossDup = await request('/crm/contacts', 'POST', { name: 'Pháp nhân trùng MST', type: 'customer', taxCode: supplier.taxCode }, 409);
   assert.equal(crossDup.code, 'CRM_CONTACT_DUPLICATE');
-  assert.ok(crossDup.duplicateContact?.id);
+  assert.equal(crossDup.duplicateContact?.id, supplier.id);
   const created = (await request('/crm/contacts', 'POST', {
     name: 'Đối tác trước cập nhật', type: 'customer', taxCode: '0300109103', contactPerson: 'Nguyễn An',
     phone: '0900000001', email: 'crm-before@example.test', address: 'Địa chỉ cũ', bankAccount: '0123456789',
@@ -1515,6 +1515,16 @@ test('CRM contacts can be updated without changing their identity or exposing in
   assert.equal(consented.details.dataConsentPurposes, 'Chăm sóc khách hàng');
   assert.equal(consented.details.marketingOptIn, true);
   assert.equal(consented.details.province, 'Thành phố Hồ Chí Minh');
+  const revised = (await request(`/crm/contacts/${consented.key}`, 'PATCH', { patch: {
+    details: { ...consented.details, marketingOptIn: false, paymentTerm: 'NET30', creditDays: 30 },
+  } })).contact;
+  assert.equal(revised.details.marketingOptIn, false);
+  const reopened = (await request('/crm/contacts')).data.find(contact => contact.key === consented.key);
+  assert.equal(reopened.details.marketingOptIn, false);
+  assert.equal(reopened.details.dataConsent, true);
+  assert.equal(reopened.details.creditDays, 30);
+  assert.equal(reopened.details.paymentTerm, 'NET30');
+  assert.equal(reopened.details.invoiceRecipientEmails, consented.details.invoiceRecipientEmails);
   await request(`/crm/contacts/${created.key}`, 'PATCH', { patch: { details: { bankAccounts: Array.from({ length: 21 }, (_, index) => ({ accountNumber: `BA-${index}` })) } } }, 422);
   await request(`/crm/contacts/${created.key}`, 'PATCH', { patch: {} }, 422);
   await request('/crm/contacts/missing-crm-contact', 'PATCH', { patch: { name: 'Không tồn tại' } }, 404);

@@ -491,3 +491,7 @@ Mở rộng `web/src/modules/documents/DocumentArchivesModule.tsx` và `web/test
 ## 2026-12-20 - Đề nghị mua sắm
 
 Cập nhật `api/index.mjs`, `web/src/api/endpoints.ts`, `web/src/modules/finance/PurchaseRequestsModule.tsx`, `purchaseRequestRules.ts`, `web/src/components/common/helpGuidesCatalog.ts`, `api/tests/api-smoke.test.mjs` và `web/tests/purchase-request-rules.test.mjs`. Trước đây số tổng và chi tiết có thể nằm ngoài danh sách lọc. Nay số tổng, chi tiết và bảng dùng cùng tập hồ sơ. Có lọc theo khóa đơn vị và người yêu cầu, tra cứu địa điểm giao, cộng số tiền nguyên chính xác. Sửa hướng dẫn tại đường dẫn đang dùng. Đối chiếu ERPNext Material Request và Odoo Purchase Order, giữ nguyên bước xác định nhà cung cấp của ERP.
+
+## 2026-12-20 - Lưu chi tiết khách hàng, nhà cung cấp và đối tác
+
+Sửa `web/src/custom-ui/index.tsx`, bổ sung kiểm thử `web/tests/form-validation.test.mjs` và `api/tests/api-smoke.test.mjs`. Trước đây tên trường gồm nhóm và tên con bị ép thành một chuỗi có dấu phẩy, phần chi tiết gửi đi thiếu thay đổi. FormStore và Form.Item nay cùng đọc, ghi, kiểm tra và đặt lại dữ liệu theo đường dẫn hai phần. Đối chiếu cách rc-field-form và React Hook Form quản lý tên trường. Không thêm thư viện. Kiểm thử CRM tạo dữ liệu nhà cung cấp độc lập, kiểm tra trùng và đọc lại đồng ý tiếp thị sau khi bỏ chọn.

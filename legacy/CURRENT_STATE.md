@@ -69,3 +69,7 @@ Trang `/admin/documents/archives` cho chọn liên kết khi vào sổ hoặc ch
 ## Đề nghị mua sắm ngày 20/12/2026
 
 Tại `/admin/finance/purchasing/requests`, quản trị viên có thể nhập `deliveryLocation` tối đa 500 ký tự khi tạo hồ sơ qua `/collections/finance_purchase_requests`. Không yêu cầu nhập trên hồ sơ cũ. PATCH vẫn chỉ chấp nhận nhà cung cấp một lần. Bộ lọc dùng định danh đơn vị và người yêu cầu của hồ sơ, kể cả khi danh mục hiện tại đã thay đổi. Tổng hợp chỉ tính yêu cầu chờ xác định nhà cung cấp. Chưa liên thông phê duyệt thành đơn mua hàng.
+
+## Biểu mẫu CRM ngày 20/12/2026
+
+`CRMContactsModule` dùng 34 tên trường hai phần trong `details`. Form dùng chuỗi cho trường phẳng hoặc cặp tên nhóm và tên con cho chi tiết. Cập nhật một trường con giữ nguyên các trường khác. Gán cả nhóm thay thế nhóm cũ để không lẫn dữ liệu giữa hai khách hàng. API `/crm/contacts` tiếp tục xác thực và lưu chi tiết. Không thể tự khôi phục các giá trị trước đây chưa được gửi tới máy chủ.
