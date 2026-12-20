@@ -89,3 +89,7 @@ Cuối kỳ bằng đầu kỳ cộng mua hoặc bán và hoàn tiền, trừ th
 ## Hộp thoại dùng chung ngày 20/12/2026
 
 Modal đọc ngữ cảnh vùng hiển thị trước khi quyết định ẩn nội dung. Thứ tự gọi hook ổn định khi đóng, mở hoặc mở lại chi tiết chứng từ trong cửa sổ ứng dụng.
+
+## Kiểm soát hồ sơ BHXH ngày 20/12/2026
+
+Lưu hồ sơ qua API quản trị không tạo biên nhận và không xác nhận đã nộp, được duyệt hay đã chi tiền. Không tự thay đổi dữ liệu lịch sử. Hồ sơ cũ có trạng thái kết quả cần đối chiếu nguồn chứng minh riêng. Lịch sử do đối tác báo về nằm ở cổng kết nối, chưa khóa liên hệ theo mọi sự kiện ngoài hệ thống.

@@ -513,3 +513,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 ## [2026-12-20] - Sửa thứ tự hook của Modal
 
 - Chuyển usePortalContainer lên trước nhánh trả về khi đóng. Bổ sung kiểm thử hồi quy cho nhánh đóng và mở. Giữ nguyên vị trí hiển thị, quản lý tiêu điểm và thao tác đóng.
+
+## [2026-12-20] - Kiểm soát trạng thái D02 và HSB
+
+- Từ chối trạng thái kết quả, ngày giải ngân do biểu mẫu tự truyền và thay thế hàng loạt. Bảo vệ hồ sơ đã ghi kết quả khi chỉnh sửa hoặc xóa. Kiểm tra lại số ngày ốm khi đổi nhân viên.
+- Kiểm thử tạo, sửa, thay thế danh sách, đọc lại sau khi từ chối và luồng cổng kết nối riêng. Không gọi dịch vụ BHXH thật.

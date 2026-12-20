@@ -352,3 +352,7 @@
 ## Lịch sử công nợ chứng từ bán và mua
 
 `GET /finance/documents?documentType=sale&debtHistory=1` hoặc `documentType=purchase` yêu cầu quyền quản trị và không dùng kèm bộ lọc `subtype`. Mỗi chứng từ có thêm `debtHistory.eligible` theo điều kiện ghi nhận hiện tại và `debtHistory.payments` là danh sách gồm mã phiếu `code`, ngày hiệu lực `date`, số tiền nguyên dương `amount` và loại `kind` (`payment` hoặc `clearing`). Giá trị `null` báo thiếu căn cứ xác định lịch sử, khác danh sách rỗng đã đối chiếu. Chứng từ điều chỉnh có lịch sử hoàn tiền riêng và liên kết với bản gốc qua `adjustsDocumentId`. Bỏ tham số để lấy phản hồi cũ.
+
+## Trạng thái hồ sơ BHXH
+
+Khi tạo hoặc sửa từng hồ sơ trên `/collections/insurance_adjustments` và `/collections/insurance_regimes`, API chỉ nhận trạng thái nội bộ ban đầu (Chờ nộp đối với D02, Đang thẩm định đối với HSB) và ngày giải ngân trống. Gửi kèm kết quả sẽ nhận 422. Không cho thay cả danh sách bằng PUT hoặc sửa, xóa hồ sơ đã ghi kết quả (409). Khôi phục từ thùng rác dùng bản lưu của máy chủ. Cổng ký và biên nhận điện tử có trạng thái riêng.

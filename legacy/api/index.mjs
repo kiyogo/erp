@@ -3002,6 +3002,20 @@ async function employeeBirthDate(employeeId) {
   return parseJsonObject(row?.details_json).birthDate || '';
 }
 
+// Biên nhận đối tác nằm ở cổng BHXH. Không ghi kết quả từ biểu mẫu hoặc xóa hồ sơ đã có kết quả.
+function checkInsuranceWrite(scope, input, current = null) {
+  if (scope !== 'insurance_adjustments' && scope !== 'insurance_regimes') return;
+  const adjustment = scope === 'insurance_adjustments';
+  const field = adjustment ? 'vssSubmissionStatus' : 'approvalStatus';
+  const initial = adjustment ? 'Chờ nộp' : 'Đang thẩm định';
+  if ((current?.[field] && current[field] !== initial) || current?.settlementDate) {
+    throw new HttpError(409, 'Hồ sơ BHXH đã có kết quả, không thể sửa hoặc xóa trực tiếp.');
+  }
+  if ((input?.[field] !== undefined && input[field] !== initial) || input?.settlementDate) {
+    throw new HttpError(422, 'Không thể tự xác nhận kết quả nộp, duyệt hoặc giải ngân khi lưu hồ sơ BHXH.');
+  }
+}
+
 async function normalizeCollectionRecord(value, scope, actor, current = null) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new HttpError(422, 'Bản ghi phải là một đối tượng JSON.');
@@ -6225,11 +6239,11 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     if (duplicate) throw new HttpError(409, 'Mã hồ sơ đã tồn tại.');
   }
   if (scope === 'insurance_adjustments') {
+    record.vssSubmissionStatus = oneOf(record.vssSubmissionStatus || 'Chờ nộp', 'Trạng thái nộp hồ sơ', ['Chờ nộp', 'Đã nộp qua Cổng eBH', 'BHXH đã duyệt', 'Yêu cầu giải trình']);
     record.adjustType = oneOf(record.adjustType, 'Loại nghiệp vụ điều chỉnh', ADJUST_TYPES);
     record.newSalary = optionalAmount(record.newSalary, 'Mức lương đóng mới');
     record.oldSalary = optionalAmount(record.oldSalary, 'Mức lương đóng cũ');
     record.filingDate = record.filingDate ? requiredIsoDate(record.filingDate, 'Ngày nộp hồ sơ') : '';
-    record.vssSubmissionStatus = oneOf(record.vssSubmissionStatus || current?.vssSubmissionStatus || 'Chờ nộp', 'Trạng thái nộp hồ sơ', ['Chờ nộp', 'Đã nộp qua Cổng eBH', 'BHXH đã duyệt', 'Yêu cầu giải trình']);
     const fields = ['adjustType', 'newSalary', 'workRegion', 'effectiveMonth', 'filingDate'];
     if (!current || fields.some((field) => String(current[field] ?? '') !== String(record[field] ?? ''))) {
       try { record.effectiveMonth = normalizeInsuranceMonth(record.effectiveMonth); } catch (error) { throw new HttpError(422, error.message); }
@@ -6241,11 +6255,13 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     }
   }
   if (scope === 'insurance_regimes') {
+    record.approvalStatus = oneOf(record.approvalStatus || 'Đang thẩm định', 'Trạng thái hồ sơ chế độ', ['Đang thẩm định', 'BHXH duyệt chi', 'Đã giải ngân']);
+    record.settlementDate = record.settlementDate || '';
     record.regimeType = oneOf(record.regimeType, 'Loại chế độ hưởng', REGIME_TYPES);
     record.leaveDays = Number(record.leaveDays);
     record.calculatedAmount = optionalAmount(record.calculatedAmount, 'Số tiền đề nghị chi trả');
     record.bankAccount = requiredText(record.bankAccount, 'Tài khoản nhận tiền', 200);
-    const fields = ['regimeType', 'leaveDays', 'startDate', 'childrenCount'];
+    const fields = ['employeeId', 'regimeType', 'leaveDays', 'startDate', 'childrenCount'];
     if (!current || fields.some((field) => String(current[field] ?? '') !== String(record[field] ?? ''))) {
       record.startDate = requiredIsoDate(record.startDate, 'Ngày bắt đầu nghỉ');
       record.childrenCount = record.childrenCount === undefined || record.childrenCount === '' ? 1 : Number(record.childrenCount);
@@ -6256,7 +6272,6 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       const problem = regimeDaysProblem({ ...record, sickDaysThisYear });
       if (problem) throw new HttpError(422, problem);
     }
-    record.approvalStatus = oneOf(record.approvalStatus || current?.approvalStatus || 'Đang thẩm định', 'Trạng thái hồ sơ chế độ', ['Đang thẩm định', 'BHXH duyệt chi', 'Đã giải ngân']);
   }
   if (scope === 'hr_job_openings') {
     record.jobCode = requiredText(record.jobCode, 'Mã tuyển dụng', 160);
@@ -16729,6 +16744,9 @@ async function handleRequest(request, response) {
   if (collectionMatch && request.method === 'PUT') {
     const scope = normalizeCollectionScope(decodeURIComponent(collectionMatch[1]));
     const actor = await requireCollectionActor(request, scope);
+    if (scope === 'insurance_adjustments' || scope === 'insurance_regimes') {
+      throw new HttpError(409, 'Cập nhật từng hồ sơ BHXH để giữ kết quả và kiểm tra số ngày hưởng cộng dồn.');
+    }
     if (scope === 'payroll') throw new HttpError(409, 'Bảng lương không được thay thế hàng loạt; hãy cập nhật từng phiếu để bảo toàn lịch sử chi trả.');
     if (['payroll', 'employee_payslips'].includes(scope)) await requireSecurityPin(request, actor);
     const payload = await readJson(request, 4 * 1024 * 1024);
@@ -16830,6 +16848,7 @@ async function handleRequest(request, response) {
             return;
           }
         }
+        checkInsuranceWrite(scope, payload.record);
         item = await normalizeCollectionRecord(payload.record, scope, actor);
         if (scope === 'finance_bank_statements') {
           const duplicate = await db.prepare("SELECT record_key FROM collection_records WHERE scope = ? AND json_extract(payload_json, '$.bankAccountId') = ? AND json_extract(payload_json, '$.fileHash') = ? LIMIT 1")
@@ -17246,6 +17265,7 @@ async function handleRequest(request, response) {
           && current.settlementStatus === 'Đã quyết toán xong') {
           throw new HttpError(422, 'Quyết toán đã hoàn tất bởi một yêu cầu khác.');
         }
+        checkInsuranceWrite(scope, patch, current);
         const item = await normalizeCollectionRecord({ ...current, ...patch, key: current.key ?? recordKey }, scope, actor, current);
         if (scope === 'workflow_requests' && Object.hasOwn(patch, 'decision')) {
           await requireSecurityPin(request, actor);
@@ -17328,6 +17348,9 @@ async function handleRequest(request, response) {
         if (scope === 'finance_loans' && db.pool) await db.query('SELECT pg_advisory_xact_lock(hashtext(?))', [`finance_loan:${recordKey}`]);
         const fresh = await db.prepare('SELECT * FROM collection_records WHERE id = ?').get(existing.id);
         if (!fresh) throw new HttpError(404, 'Không tìm thấy bản ghi.');
+        if (scope === 'insurance_adjustments' || scope === 'insurance_regimes') {
+          checkInsuranceWrite(scope, null, publicCollectionRecord(fresh));
+        }
         if (scope === 'doc_archives') {
           const others = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'doc_archives' AND id <> ?").all(fresh.id);
           if (others.some(row => {
