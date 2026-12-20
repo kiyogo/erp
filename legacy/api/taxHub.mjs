@@ -4330,7 +4330,7 @@ async function resolvePreviousYearRevenue(taxYear, _appCode, policy) {
   return { amount: null, source: 'unknown' };
 }
 
-export async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy) {
+export async function computeSummaryReport({ from = '', to = '', appCode = '' }, policy, { traceOutputVat = false } = {}) {
   const where = [];
   const params = [];
   if (from) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(from); }
@@ -4378,9 +4378,19 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   const byChannel = new Map();
   const byVatRate = new Map();
   const byBusinessNature = new Map();
+  // Keep the exact signed contributions only for the reconciliation request.
+  const vatSources = traceOutputVat ? new Map() : null;
+  function addEventVat(event, amount) {
+    outputVat += amount;
+    if (vatSources) vatSources.get('event:' + event.id).registerVat += amount;
+  }
 
   for (const ev of events) {
     const nature = ev.business_nature || inferBusinessNature(ev);
+    if (vatSources) vatSources.set('event:' + ev.id, {
+      reference: ev.payment_code || ev.external_id || ev.id, appCode: ev.app_code,
+      date: ev.occurred_at.slice(0, 10), source: BUSINESS_NATURE_MAP.get(nature)?.label || nature, registerVat: 0,
+    });
     const gross = Number(ev.gross_amount || 0);
     const sub = Number(ev.subtotal_amount || 0);
     const vat = Number(ev.vat_amount || 0);
@@ -4432,7 +4442,7 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       realizedRevenue += sub;
       if (vat > 0) {
         taxableRevenue += sub;
-        outputVat += vat;
+        addEventVat(ev, vat);
         const rateKey = Number(ev.vat_rate || 0);
         const rEntry = byVatRate.get(rateKey) || { rate: rateKey, base: 0, vat: 0, count: 0 };
         rEntry.base += sub;
@@ -4456,7 +4466,7 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       grossRevenue += feeGross;
       taxableRevenue += sub;
       realizedRevenue += sub;
-      outputVat += vat;
+      addEventVat(ev, vat);
       marketplaceVatWithheld += mpVat;
       marketplacePitWithheld += mpPit;
     } else {
@@ -4467,7 +4477,7 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       } else if (nature === 'service_sale') {
         realizedRevenue += sign * sub;
       }
-      outputVat += sign * vat;
+      addEventVat(ev, sign * vat);
       netReceivableTotal += sign * netRec;
       customerCreditTotal += sign * custCredit;
     }
@@ -4527,6 +4537,10 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
     taxableRevenue += sub;
     realizedRevenue += sub;
     outputVat += vat;
+    if (vatSources) vatSources.set('invoice:' + inv.id, {
+      reference: inv.reference_code || inv.id, appCode: inv.app_code,
+      date: inv.issued_date.slice(0, 10), source: 'Hóa đơn', registerVat: vat,
+    });
 
     const rateKey = Number(inv.vat_rate || 0);
     const rEntry = byVatRate.get(rateKey) || { rate: rateKey, base: 0, vat: 0, count: 0 };
@@ -4759,6 +4773,7 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   return {
     period: { from: from || null, to: to || null },
     policyVersion: policy.version,
+    ...(vatSources ? { vatSources } : {}),
     totals: {
       eventCount: events.length,
       grossRevenue,
@@ -12096,7 +12111,7 @@ export async function handleTaxHubRequest({
     const to = String(url.searchParams.get('to') || '').trim();
     const appCode = String(url.searchParams.get('appCode') || '').trim();
     if (appCode && appCode !== 'all') throw new HttpError(422, 'Chọn tất cả ứng dụng để đối chiếu với Sổ Cái toàn doanh nghiệp.');
-    const summary = await computeSummaryReport({ from, to, appCode: '' }, policy);
+    const summary = await computeSummaryReport({ from, to, appCode: '' }, policy, { traceOutputVat: true });
     const outputInvoices = await db.prepare('SELECT * FROM tax_hub_einvoices').all();
     const inputInvoices = await db.prepare('SELECT * FROM finance_input_einvoices').all();
     const glRows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
@@ -12107,6 +12122,7 @@ export async function handleTaxHubRequest({
       outputInvoices,
       inputInvoices,
       summaryTotals: summary.totals || {},
+      vatSources: summary.vatSources,
       glEntries,
     });
     sendJson(response, 200, result);

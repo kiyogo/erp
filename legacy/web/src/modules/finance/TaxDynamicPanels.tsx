@@ -1379,6 +1379,30 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                 ]}
               />
 
+              {(vatReconcileData.output?.registerDiscrepancyCount || 0) > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 14 }}>
+                    Chênh lệch giữa hóa đơn và bảng kê theo nguồn tính, hiển thị {vatReconcileData.output.registerDiscrepancySample.length} trong {vatReconcileData.output.registerDiscrepancyCount} nhóm
+                  </div>
+                  <KTable
+                    rowKey="key"
+                    pagination={{ pageSize: 5 }}
+                    disableCache
+                    dataSource={vatReconcileData.output.registerDiscrepancySample}
+                    columns={[
+                      { title: 'Ngày', dataIndex: 'date', key: 'date' },
+                      { title: 'Ứng dụng', dataIndex: 'appCode', key: 'appCode' },
+                      { title: 'Nguồn tính', dataIndex: 'source', key: 'source' },
+                      { title: 'Tham chiếu', dataIndex: 'reference', key: 'reference' },
+                      { title: 'Hóa đơn', dataIndex: 'invoices', key: 'invoices', render: (v: string[]) => v.join(', ') || 'Chưa ghép trong kỳ' },
+                      { title: 'GTGT hóa đơn', dataIndex: 'invoiceVat', key: 'invoiceVat', align: 'right', render: (v: number) => money(v) },
+                      { title: 'GTGT bảng kê', dataIndex: 'registerVat', key: 'registerVat', align: 'right', render: (v: number) => money(v) },
+                      { title: 'Chênh lệch', dataIndex: 'difference', key: 'difference', align: 'right', render: (v: number) => money(v) },
+                    ]}
+                  />
+                </div>
+              )}
+
               {(vatReconcileData.output?.discrepancySample?.length || 0) > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>Hóa đơn bán ra có số thuế lệch hoặc chưa ghép được với TK 33311, tối đa 25 dòng</div>

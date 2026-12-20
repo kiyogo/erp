@@ -103,12 +103,37 @@ export function computeVatClosingNetting({
   };
 }
 
+// The register counts an event once even if multiple invoices are linked to it.
+// Use the same grouping and keep standalone invoices separate from payment references.
+function compareRegisterSources(vatSources, invoices) {
+  const groups = new Map();
+  for (const [key, source] of vatSources) {
+    groups.set(key, { key, ...source, invoiceVat: 0, invoices: [] });
+  }
+  for (const inv of invoices) {
+    const eventKey = 'event:' + inv.event_id;
+    const key = inv.event_id && groups.has(eventKey) ? eventKey : 'invoice:' + inv.id;
+    const group = groups.get(key) || {
+      key, reference: inv.reference_code || inv.id, appCode: inv.app_code, date: cleanDate(inv.issued_date),
+      source: 'Hóa đơn chưa ghép với bảng kê', registerVat: 0, invoiceVat: 0, invoices: [],
+    };
+    group.invoiceVat += toNum(toBigIntVnd(inv.vat_amount ?? inv.vatAmount));
+    group.invoices.push(String(inv.invoice_series || '') + String(inv.invoice_number || '') || inv.reference_code || inv.id);
+    groups.set(key, group);
+  }
+  const rows = [...groups.values()].filter(row => row.invoiceVat !== row.registerVat)
+    .map(row => ({ ...row, difference: row.invoiceVat - row.registerVat }))
+    .sort((a, b) => Math.abs(b.difference) - Math.abs(a.difference) || a.key.localeCompare(b.key));
+  return { registerDiscrepancyCount: rows.length, registerDiscrepancySample: rows.slice(0, 25) };
+}
+
 export function computeThreeWayVatReconciliation({
   from,
   to,
   outputInvoices = [],
   inputInvoices = [],
   summaryTotals = {},
+  vatSources,
   glEntries = [],
 }) {
   const fromDate = cleanDate(from);
@@ -289,7 +314,8 @@ export function computeThreeWayVatReconciliation({
   const diffInRegVsGl = regInVat - glInVat;
   const diffInPortalVsGl = portalInEligibleVat - glInVat;
 
-  const outputStatus = diffOutPortalVsReg === 0n && diffOutRegVsGl === 0n && !differences.length ? 'matched' : 'mismatch';
+  const sourceCheck = vatSources ? compareRegisterSources(vatSources, scopedOutput) : null;
+  const outputStatus = !sourceCheck?.registerDiscrepancyCount && diffOutPortalVsReg === 0n && diffOutRegVsGl === 0n && !differences.length ? 'matched' : 'mismatch';
   const inputStatus = diffInPortalVsReg === 0n && diffInRegVsGl === 0n && inputIneligibleItems.length === 0 ? 'matched' : 'mismatch';
 
   return {
@@ -306,6 +332,7 @@ export function computeThreeWayVatReconciliation({
         registerVsLedger: toNum(diffOutRegVsGl),
         portalVsLedger: toNum(diffOutPortalVsGl),
       },
+      ...sourceCheck,
       discrepancyCount: differences.length,
       discrepancySample: differences.slice(0, 25),
       unpostedCount: outputUnpostedItems.length,

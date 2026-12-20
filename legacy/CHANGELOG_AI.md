@@ -579,3 +579,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Dùng chung thao tác đảo sổ giữa Sổ Cái và đồng bộ hóa đơn, theo cách liên kết chứng từ gốc của Odoo và đảo bên Nợ, Có của ERPNext đã đối chiếu. Giữ bản gốc, ghi lý do, người xử lý, thời gian và khóa đối ứng. Không xóa dòng sổ khi hóa đơn bị thay thế hoặc hủy.
 - Kiểm thử đồng bộ đồng thời, thay thế đang xử lý, khóa tháng, thiếu tài khoản thuế, đảo doanh thu và GTGT, điều chỉnh giảm, hủy không có ngày và thay thế khác tháng. Các dòng đã đảo hết cùng kỳ không còn bị liệt kê là bút toán chưa ghép.
+
+## 2026-12-21 - Truy nguyên thuế đầu ra từ bảng kê
+
+- So sánh nguồn thực tế của bảng kê 01/GTGT và số hóa đơn hiệu lực theo mã giao dịch. Sử dụng chính số có dấu mà báo cáo đã cộng. Không thay đổi số thuế hay tự tạo bút toán.
+- Kiểm thử qua HTTP với nhiều hóa đơn cùng giao dịch, giao dịch bị loại, hoàn tiền, ghi nhận dịch vụ và hóa đơn độc lập. Kiểm tra tổng các khoản lệch bằng chênh lệch toàn kỳ trên tập thử.

@@ -424,3 +424,7 @@ GET /tax-hub/vat-three-way-reconcile dùng from, to và toàn bộ ứng dụng.
 ## 2026-12-21 - Bảo toàn lịch sử đồng bộ hóa đơn
 
 POST /tax-hub/einvoices/sync-to-ledger giữ quyền hiện hành. Trả postedCount, skippedCount, totalInvoices, reversedCount theo số dòng đảo, reviewCount theo số mã hóa đơn cần đối chiếu và reviewInvoiceIds tối đa 50 mã. removedReplacedCount giữ tương thích và bằng 0. Thao tác ghi sổ, đảo và đánh dấu bản gốc cùng giao dịch. Không suy ngày hạch toán từ ngày tạo bản ghi khi thiếu ngày phát hành.
+
+## 2026-12-21 - Nguồn tính bảng kê GTGT
+
+GET /tax-hub/vat-three-way-reconcile bổ sung output.registerDiscrepancyCount và registerDiscrepancySample. Tối đa 25 nhóm theo giao dịch hoặc hóa đơn độc lập. Mỗi nhóm có key, date, reference, appCode, source, invoices, invoiceVat, registerVat và difference bằng invoiceVat trừ registerVat. Không cộng lặp giá trị giao dịch khi nhiều hóa đơn cùng event_id. Các API tổng hợp khác không trả danh sách nguồn tính.

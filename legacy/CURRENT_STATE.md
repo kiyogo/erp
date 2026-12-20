@@ -147,3 +147,7 @@ Phạm vi là lãi tính vào chi phí, phân bổ theo thứ tự ngày trích 
 ## 2026-12-21 - Đồng bộ hóa đơn vào Sổ Cái
 
 Đồng bộ chỉ tự đảo bút toán do luồng hóa đơn tạo khi xác định được hóa đơn thay thế đã phát hành cùng tháng mở, ngày hợp lệ từ ngày gốc trở đi và có đủ tài khoản. Kỳ bị khóa, thay thế khác tháng, nhiều hóa đơn thay thế mâu thuẫn hoặc hủy thiếu ngày được giữ lại để đối chiếu. Không tự phục hồi bút toán đã bị phần mềm cũ xóa. Chưa chạy đồng bộ trên sổ thật.
+
+## 2026-12-21 - Phân biệt lệch bảng kê và lệch sổ
+
+Đối chiếu 3 chiều GTGT có thêm chi tiết hóa đơn trừ bảng kê theo mã nguồn trong cùng hộp thoại. Người có quyền xem chọn khoảng ngày, tất cả ứng dụng, mở đối chiếu và đọc mã tham chiếu, hóa đơn, số thuế, phần lệch. Các nhóm có độ lệch tuyệt đối lớn nhất xếp trước. Dấu âm ở dòng hoàn tiền thể hiện số bị trừ trên bảng kê. Chênh lệch cần xem xét theo kỳ và chứng từ, không tự động sửa hay xác nhận tờ khai.

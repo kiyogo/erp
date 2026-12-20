@@ -216,3 +216,34 @@ test('01/GTGT dùng đúng hồ sơ, kỳ, chỉ tiêu XML và không ghi trùng
   assert.equal(blocked.status, 409);
   assert.match(blocked.body.message, /khóa cứng/);
 });
+
+test('Đối chiếu GTGT truy ngược khoản lệch bảng kê theo giao dịch, không nhân đôi hóa đơn chung nguồn', async () => {
+  const db = new DatabaseSync(env.KIYOVN_DB_PATH);
+  const date = '2026-09-08';
+  try {
+    const event = db.prepare(`INSERT INTO tax_hub_events
+      (id, app_code, external_id, idempotency_key, event_type, business_nature, vat_amount, occurred_at, created_at, updated_at)
+      VALUES (?, 'erp', ?, ?, 'payment', ?, ?, ?, ?, ?)`);
+    for (const [id, nature, vat] of [['sale', 'service_sale', 100], ['skip', 'internal_test', 40], ['refund', 'refund', 15], ['real', 'service_consumption', 80]]) {
+      event.run(id, id, id, nature, vat, date, date, date);
+    }
+    const invoice = db.prepare(`INSERT INTO tax_hub_einvoices
+      (id, reference_code, invoice_number, invoice_series, event_id, status, vat_amount, issued_date, created_at, updated_at)
+      VALUES (?, ?, ?, 'C26', ?, 'issued', ?, ?, ?, ?)`);
+    for (const [no, eventId, vat] of [['01', 'sale', 60], ['02', 'sale', 30], ['03', 'skip', 40], ['04', null, 25], ['05', 'real', 80]]) {
+      invoice.run(no, no, no, eventId, vat, date, date, date);
+    }
+  } finally {
+    db.close();
+  }
+  const result = await call('/tax-hub/vat-three-way-reconcile?from=2026-09-01&to=2026-09-30');
+  assert.equal(result.status, 200, result.body.message);
+  const { output } = result.body;
+  assert.equal(output.portal.vatAmount, 235);
+  assert.equal(output.register.vatAmount, 190);
+  assert.equal(output.registerDiscrepancyCount, 3);
+  assert.deepEqual(output.registerDiscrepancySample.map(row => [row.reference, row.invoiceVat, row.registerVat, row.difference]),
+    [['skip', 40, 0, 40], ['refund', 0, -15, 15], ['sale', 90, 100, -10]]);
+  assert.deepEqual(output.registerDiscrepancySample[2].invoices.sort(), ['C2601', 'C2602']);
+  assert.equal(output.registerDiscrepancySample.reduce((sum, row) => sum + row.difference, 0), output.diffs.portalVsRegister);
+});
