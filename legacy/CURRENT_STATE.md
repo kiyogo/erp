@@ -59,3 +59,7 @@ Tài liệu này đóng vai trò là **Bộ nhớ sống (Living Memory)** của
 
 1. **Xác minh nhập XML trên phần mềm HTKK chính thức (Windows)**: Các mẫu `01_GTGT`, `01_CNKD_TMDT`, `01_NTNN`, `05_KK_TNCN` đã cập nhật đúng chỉ tiêu theo kỳ và có kiểm thử cấu trúc XML, vẫn giữ trạng thái `LEGAL_REVIEW_REQUIRED` cho đến khi kiểm thử nhập trực tiếp trên ứng dụng HTKK Windows thực tế.
 2. **Làm sạch mục chuyển tiếp trong E2E/Guardrails**: `phase2-browser-e2e.mjs` vẫn giữ 1 probe cũ `GET /audit-events` trả `404` (endpoint đọc thực tế là `GET /admin/audit-logs` đã gắn `requireAdmin`), có thể cập nhật tên path probe ở đợt bảo trì E2E kế tiếp.
+
+## Văn thư ngày 20/12/2026
+
+API `/collections/doc_archives` dùng khóa logic của hồ sơ trong `collection_records`. Hai mảng tùy chọn `relatedKeys` và `replyToKeys` lưu liên kết chung và phản hồi từ văn bản đi tới văn bản đến. Mỗi đích phải còn trong sổ, khác chính hồ sơ và không bị xóa khi đang được tham chiếu. Gỡ liên kết bằng mảng rỗng. Khi khôi phục cần khôi phục đích trước. Các trường `documentName`, `storageLocation` và `processingResult` không bắt buộc, kết quả chỉ dành cho văn bản đến. Nhật ký ghi lại liên kết, nội dung chuyển và kết quả xử lý. Chức năng thuộc quyền quản trị sổ hiện có, không gửi văn bản ra ngoài.

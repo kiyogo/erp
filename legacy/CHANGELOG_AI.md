@@ -479,3 +479,7 @@ Tài liệu này ghi lại toàn bộ lịch sử các tác vụ chỉnh sửa, 
 ### 3. Kết Quả Xác Minh
 - `npx tsc --noEmit`: **Exit code 0 (0 lỗi)**.
 - `npm run build`: **Exit code 0 (Build thành công toàn bộ bundle trong 6.89s)**.
+
+## 2026-12-20 - Liên kết và phản hồi văn thư
+
+Trong `api/index.mjs` và `api/tests/document-archives.test.mjs`, bổ sung kiểm tra đích liên kết, chiều phản hồi, kết quả xử lý và lịch sử vào API sổ hiện tại. Trước đây sổ chỉ lưu từng văn bản riêng lẻ, hồ sơ đã hoàn tất có thể bị từ chối khi khôi phục như bản ghi mới. Nay kiểm tra cả lúc ghi, xóa và khôi phục trong giao dịch của bộ sưu tập. Không thêm bảng hoặc thư viện. Đối chiếu cách Paperless-ngx kiểm tra đích liên kết và Frappe truy ngược tham chiếu.

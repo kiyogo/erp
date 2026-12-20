@@ -126,3 +126,36 @@ test('archive enforces legal confidentiality and urgency levels, date order and 
   assert.ok(outgoing.warnings.some(item => /ngày vào sổ đang khác nhau/.test(item)));
   assert.deepEqual((await create('law-clean', { originalCode: '31/UBND-VP' })).record.warnings, []);
 });
+
+test('archives validate replies, trace links and preserve references on delete and restore', async () => {
+  const create = (key, patch, expected = 201) => request('/collections/doc_archives', 'POST', { record: record(key, patch) }, expected);
+  const update = (key, patch, expected = 200) => request('/collections/doc_archives/' + key, 'PATCH', { patch }, expected);
+  const remove = (key, expected = 200) => request('/collections/doc_archives/' + key, 'DELETE', undefined, expected);
+  await create('inbound', { documentName: '  Thư đến  ', storageLocation: 'Kệ A' });
+  const incoming = (await update('inbound', { processingResult: 'Đã đối chiếu' })).record;
+  assert.equal(incoming.documentName, 'Thư đến');
+  assert.equal(incoming.storageLocation, 'Kệ A');
+  assert.equal(incoming.history.at(-1).processingResult, 'Đã đối chiếu');
+  await update('inbound', { relatedKeys: ['inbound'] }, 422);
+  await update('inbound', { relatedKeys: ['missing'] }, 422);
+  await update('inbound', { relatedKeys: [1] }, 422);
+  await update('inbound', { processingResult: 'x'.repeat(4001) }, 422);
+  await create('wrong-direction', { replyToKeys: ['inbound'] }, 422);
+  const out = { dispatchType: 'Văn bản đi' };
+  await create('outbound', { ...out, processingResult: 'Không áp dụng' }, 422);
+  const reply = (await create('reply', { ...out, replyToKeys: ['inbound', ' inbound '] })).record;
+  assert.deepEqual(reply.replyToKeys, ['inbound']);
+  await create('wrong-target', { ...out, replyToKeys: ['reply'] }, 422);
+  await remove('inbound', 409);
+  const changed = (await update('reply', { replyToKeys: [], relatedKeys: ['inbound'] })).record;
+  assert.deepEqual(changed.history.at(-1).relatedKeys, ['inbound']);
+  await remove('inbound', 409);
+  await update('reply', { status: 'Đã chuyển phát bưu điện' });
+  const { trashItemId } = await remove('reply');
+  const restored = await request('/admin/trash/' + trashItemId + '/restore', 'POST', {});
+  assert.equal(restored.record.status, 'Đã chuyển phát bưu điện');
+  await remove('inbound', 409);
+  const removed = await remove('reply');
+  await remove('inbound');
+  await request('/admin/trash/' + removed.trashItemId + '/restore', 'POST', {}, 422);
+});

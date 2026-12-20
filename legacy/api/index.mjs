@@ -6063,6 +6063,29 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       if (current && current.dispatchType !== record.dispatchType) throw new HttpError(422, 'Không thể chuyển văn bản sang sổ khác.');
       if (current?.status === terminal && record.status !== terminal) throw new HttpError(422, 'Văn bản đã hoàn tất không thể mở lại.');
       const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'doc_archives'").all();
+      const byKey = new Map(rows.map(row => [row.record_key, parseJsonObject(row.payload_json)]));
+      if ((!current && byKey.has(recordKey)) || rows.filter(row => row.record_key === recordKey).length > 1) {
+        throw new HttpError(409, 'Khóa hồ sơ văn thư đã tồn tại.');
+      }
+      for (const field of ['documentName', 'storageLocation', 'processingResult']) {
+        if (record[field] != null && typeof record[field] !== 'string') throw new HttpError(422, 'Thông tin văn bản phải là văn bản thuần.');
+        record[field] = optionalText(record[field], 'Thông tin văn bản', field === 'processingResult' ? 4000 : 500);
+      }
+      for (const field of ['relatedKeys', 'replyToKeys']) {
+        const links = record[field] === undefined ? [] : record[field];
+        if (!Array.isArray(links) || links.some(key => typeof key !== 'string' || !key.trim())) {
+          throw new HttpError(422, 'Danh sách văn bản liên kết không hợp lệ.');
+        }
+        record[field] = [...new Set(links.map(key => key.trim()))];
+        for (const key of record[field]) {
+          const target = byKey.get(key);
+          if (key === recordKey || !target) throw new HttpError(422, 'Hãy chọn một hồ sơ khác đang có trong sổ văn thư.');
+          if (field === 'replyToKeys' && (record.dispatchType !== 'Văn bản đi' || target.dispatchType !== 'Văn bản đến')) {
+            throw new HttpError(422, 'Chỉ văn bản đi mới có thể phản hồi văn bản đến.');
+          }
+        }
+      }
+      if (record.dispatchType !== 'Văn bản đến' && record.processingResult) throw new HttpError(422, 'Kết quả xử lý chỉ áp dụng cho văn bản đến.');
       const sameBook = rows.filter(row => { const item = parseJsonObject(row.payload_json); return item.dispatchType === record.dispatchType && String(item.dateReceivedOrIssued || '').slice(0, 4) === record.dateReceivedOrIssued.slice(0, 4); });
       if (!String(record.bookNumber || '').trim()) {
         const next = 1 + sameBook.reduce((max, row) => Math.max(max, Number.parseInt(parseJsonObject(row.payload_json).bookNumber, 10) || 0), 0);
@@ -6117,7 +6140,14 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
     record.createdAt = current?.createdAt || now(); record.createdBy = current?.createdBy || actor.name;
     record.updatedAt = now(); record.updatedBy = actor.name;
     record.history = Array.isArray(current?.history) ? [...current.history] : [];
-    if (!current || current.status !== record.status || current.receiverOrAuthor !== record.receiverOrAuthor || current.fileNodeId !== record.fileNodeId || current.wordFileNodeId !== record.wordFileNodeId) record.history.push({ status: record.status, receiverOrAuthor: record.receiverOrAuthor || '', at: now(), actorId: actor.id, actor: actor.name });
+    const archiveChanged = archived && (['relatedKeys', 'replyToKeys'].some(field => JSON.stringify(current?.[field] || []) !== JSON.stringify(record[field]))
+      || ['processingResult', 'forwardNote'].some(field => (current?.[field] || '') !== record[field]));
+    if (!current || archiveChanged || current.status !== record.status || current.receiverOrAuthor !== record.receiverOrAuthor || current.fileNodeId !== record.fileNodeId || current.wordFileNodeId !== record.wordFileNodeId) {
+      record.history.push({
+        status: record.status, receiverOrAuthor: record.receiverOrAuthor || '', at: now(), actorId: actor.id, actor: actor.name,
+        ...(archived ? { relatedKeys: record.relatedKeys, replyToKeys: record.replyToKeys, processingResult: record.processingResult, forwardNote: record.forwardNote } : {}),
+      });
+    }
   }
   if (scope === 'hr_rewards') {
     const pending = 'Chờ duyệt', approved = 'Đã ký quyết định', waiting = 'Chờ trao thưởng trong lễ vinh danh';
@@ -17294,6 +17324,13 @@ async function handleRequest(request, response) {
         if (scope === 'finance_loans' && db.pool) await db.query('SELECT pg_advisory_xact_lock(hashtext(?))', [`finance_loan:${recordKey}`]);
         const fresh = await db.prepare('SELECT * FROM collection_records WHERE id = ?').get(existing.id);
         if (!fresh) throw new HttpError(404, 'Không tìm thấy bản ghi.');
+        if (scope === 'doc_archives') {
+          const others = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'doc_archives' AND id <> ?").all(fresh.id);
+          if (others.some(row => {
+            const item = parseJsonObject(row.payload_json);
+            return [item.relatedKeys, item.replyToKeys].some(keys => Array.isArray(keys) && keys.includes(fresh.record_key));
+          })) throw new HttpError(409, 'Hồ sơ đang được văn bản khác liên kết hoặc phản hồi. Hãy gỡ liên kết trước khi xóa.');
+        }
         if (scope === 'admin_roles') {
           const holders = Number((await db.prepare('SELECT COUNT(*) AS count FROM users WHERE role_code = ?').get(fresh.record_key))?.count || 0);
           if (holders > 0) throw new HttpError(409, `Vai trò đang được gán cho ${holders} tài khoản. Hãy chuyển các tài khoản sang vai trò khác trước khi xóa.`);
@@ -18226,7 +18263,10 @@ async function handleRequest(request, response) {
     if (!await db.prepare('SELECT id FROM users WHERE id = ?').get(entry.owner_id)) throw new HttpError(409, 'Không thể khôi phục vì tài khoản sở hữu bản ghi đã bị xóa.');
     const existing = await db.prepare('SELECT id FROM collection_records WHERE scope = ? AND record_key = ? AND owner_id = ?').get(entry.scope, entry.record_key, entry.owner_id);
     if (existing) throw new HttpError(409, 'Đã có bản ghi cùng khóa; hãy xử lý bản ghi hiện tại trước khi khôi phục.');
-    const restoreCurrent = entry.scope === 'hr_recruitment_candidates' ? payload : null;
+    if (entry.scope === 'doc_archives' && await db.prepare("SELECT id FROM collection_records WHERE scope = 'doc_archives' AND record_key = ?").get(entry.record_key)) {
+      throw new HttpError(409, 'Khóa hồ sơ văn thư đã tồn tại.');
+    }
+    const restoreCurrent = ['hr_recruitment_candidates', 'doc_archives'].includes(entry.scope) ? payload : null;
     const normalized = await normalizeCollectionRecord(payload, entry.scope, actor, restoreCurrent);
     if (normalized.recordKey !== entry.record_key) throw new HttpError(409, 'Khóa bản ghi đã thay đổi; không thể khôi phục an toàn.');
     const idConflict = await db.prepare('SELECT id FROM collection_records WHERE id = ?').get(entry.original_id);
