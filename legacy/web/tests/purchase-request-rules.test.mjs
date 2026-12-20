@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aggregatePendingPurchaseItems, filterPurchaseRequests } from '../src/modules/finance/purchaseRequestRules.ts';
+import { aggregatePendingPurchaseItems, filterPurchaseRequests, purchaseRequestSummary } from '../src/modules/finance/purchaseRequestRules.ts';
 
 const requests = [
   {
@@ -30,7 +30,22 @@ test('purchase request filters match year, status, purpose, supplier and item te
 test('purchase request aggregation combines only pending matching item and unit pairs', () => {
   const result = aggregatePendingPurchaseItems(requests);
   assert.deepEqual(result, [
-    { itemName: 'Bàn phím', unit: 'Cái', quantity: 2, estimatedTotal: 200, requestCount: 1 },
-    { itemName: 'Máy tính', unit: 'Bộ', quantity: 2, estimatedTotal: 2000, requestCount: 1 },
+    { itemName: 'Bàn phím', unit: 'Cái', quantity: 2, estimatedTotal: 200n, requestCount: 1 },
+    { itemName: 'Máy tính', unit: 'Bộ', quantity: 2, estimatedTotal: 2000n, requestCount: 1 },
   ]);
+});
+
+test('purchase filters use stable identities and the same rows for totals, details and delivery search', () => {
+  const rows = [
+    { ...requests[0], departmentKey: 'd1', requesterId: 'u1', deliveryLocation: 'Kho nhận hàng', estimatedTotal: 2200 },
+    { ...requests[1], departmentKey: 'd2', requesterId: 'u2', requester: requests[0].requester, estimatedTotal: 2700 },
+  ];
+  assert.deepEqual(filterPurchaseRequests(rows, { requesterId: 'u2' }), [rows[1]]);
+  assert.deepEqual(filterPurchaseRequests(rows, { departmentKey: 'd1', requesterId: 'u2' }), []);
+  const filtered = filterPurchaseRequests(rows, { departmentKey: 'd1', requesterId: 'u1', query: 'KHO NHẬN', year: '2026' });
+  assert.deepEqual(filtered, [rows[0]]);
+  assert.deepEqual(purchaseRequestSummary(filtered), { pendingCount: 1, selectedCount: 0, estimatedAmount: 2200n });
+  assert.deepEqual(purchaseRequestSummary([]), { pendingCount: 0, selectedCount: 0, estimatedAmount: 0n });
+  assert.deepEqual(purchaseRequestSummary(rows), { pendingCount: 1, selectedCount: 1, estimatedAmount: 4900n });
+  assert.equal(purchaseRequestSummary([{ ...rows[0], estimatedTotal: Number.MAX_SAFE_INTEGER }, rows[1]]).estimatedAmount, 9007199254743691n);
 });

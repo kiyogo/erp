@@ -3954,6 +3954,9 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       const match = new RegExp(`^YCMS-${year}-(\\d{4})$`).exec(row.record_key);
       return match ? Math.max(maximum, Number(match[1])) : maximum;
     }, 0) + 1;
+    if (record.deliveryLocation != null && typeof record.deliveryLocation !== 'string') {
+      throw new HttpError(422, 'Địa điểm giao hàng phải là văn bản.');
+    }
     const requestNumber = `YCMS-${year}-${String(sequence).padStart(4, '0')}`;
     const saved = {
       key: requestNumber,
@@ -3963,6 +3966,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null) {
       requester: actor.name,
       requesterId: actor.id,
       deliveryDeadline: requiredIsoDate(record.deliveryDeadline, 'Hạn giao hàng'),
+      deliveryLocation: optionalText(record.deliveryLocation, 'Địa điểm giao hàng', 500),
       purpose: requiredText(record.purpose, 'Mục đích mua sắm', 1_000),
       notes: optionalText(record.notes, 'Ghi chú', 2_000),
       items,

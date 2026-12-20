@@ -1122,6 +1122,7 @@ export type FinancePurchaseRequest = {
   requester: string;
   requesterId: string;
   deliveryDeadline: string;
+  deliveryLocation?: string;
   purpose: string;
   notes: string;
   items: FinancePurchaseRequestItem[];
@@ -1141,7 +1142,7 @@ export type FinancePurchaseRequest = {
 };
 
 export type CreateFinancePurchaseRequest = Pick<FinancePurchaseRequest,
-  'departmentKey' | 'deliveryDeadline' | 'purpose' | 'notes'
+  'departmentKey' | 'deliveryDeadline' | 'deliveryLocation' | 'purpose' | 'notes'
 > & {
   items: Array<Pick<FinancePurchaseRequestItem, 'itemName' | 'unit' | 'quantity' | 'estimatedUnitPrice'>>;
 };

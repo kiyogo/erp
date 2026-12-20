@@ -296,7 +296,7 @@ test('purchase requests validate real departments and suppliers and preserve sup
   const created = (await request('/collections/finance_purchase_requests', 'POST', {
     record: {
       requestNumber: 'YEU-CAU-GIA-MAO', status: 'Đã xác định nhà cung cấp', requester: 'Người giả mạo', requesterId: 'forged',
-      departmentKey, deliveryDeadline: '2026-11-15', purpose: 'Mua thiết bị kiểm thử', notes: 'Đủ thông tin',
+      departmentKey, deliveryDeadline: '2026-11-15', purpose: 'Mua thiết bị kiểm thử', deliveryLocation: '  Kho nhận hàng  ', notes: 'Đủ thông tin',
       estimatedTotal: 0, supplierKey: '', history: [{ action: 'giả mạo' }],
       items: [{ itemName: 'Máy tính', unit: 'Bộ', quantity: 2, estimatedUnitPrice: 12500000 }],
     },
@@ -306,6 +306,13 @@ test('purchase requests validate real departments and suppliers and preserve sup
   assert.equal(created.status, 'Chờ xác định nhà cung cấp');
   assert.equal(created.requesterId, session.user.id);
   assert.notEqual(created.requester, 'Người giả mạo');
+  assert.equal(created.deliveryLocation, 'Kho nhận hàng');
+  for (const deliveryLocation of ['x'.repeat(501), ['Kho']]) {
+    await request('/collections/finance_purchase_requests', 'POST', { record: {
+      departmentKey, deliveryDeadline: '2026-11-15', deliveryLocation, purpose: 'Kiểm tra điểm giao', items: created.items,
+    } }, 422);
+  }
+  await request(`/collections/finance_purchase_requests/${created.key}`, 'PATCH', { patch: { deliveryLocation: 'Đổi điểm giao' } }, 422);
   assert.equal(created.estimatedTotal, 25000000);
   assert.equal(created.items[0].lineTotal, 25000000);
   assert.equal(created.history.length, 1);
@@ -343,6 +350,7 @@ test('purchase requests validate real departments and suppliers and preserve sup
   assert.equal(assigned.supplierKey, supplier.key);
   assert.equal(assigned.supplierName, supplier.name);
   assert.equal(assigned.supplierSelectedById, session.user.id);
+  assert.equal(assigned.deliveryLocation, 'Kho nhận hàng');
   assert.equal(assigned.history.length, 2);
   assert.equal(assigned.history[1].action, 'Xác định nhà cung cấp');
   await request(`/collections/finance_purchase_requests/${created.key}`, 'PATCH', { patch: { supplierKey: supplier.key } }, 409);

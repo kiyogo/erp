@@ -487,3 +487,7 @@ Trong `api/index.mjs` và `api/tests/document-archives.test.mjs`, bổ sung ki�
 ## 2026-12-20 - Tra cứu liên kết trên sổ văn thư
 
 Mở rộng `web/src/modules/documents/DocumentArchivesModule.tsx` và `web/tests/document-archives.test.mjs`. Trước đây trích lục chỉ hiển thị một hồ sơ. Nay biểu mẫu dùng bộ chọn nhiều văn bản thật, trích lục mở được liên kết hai chiều, tìm kiếm và xuất theo bộ lọc đơn vị, tình trạng và thể loại. Ngày quá hạn tính theo Việt Nam. Khóa hồ sơ mới do API cấp. Dùng lại Form, Select, Drawer, KTable và bộ xuất hiện có.
+
+## 2026-12-20 - Đề nghị mua sắm
+
+Cập nhật `api/index.mjs`, `web/src/api/endpoints.ts`, `web/src/modules/finance/PurchaseRequestsModule.tsx`, `purchaseRequestRules.ts`, `web/src/components/common/helpGuidesCatalog.ts`, `api/tests/api-smoke.test.mjs` và `web/tests/purchase-request-rules.test.mjs`. Trước đây số tổng và chi tiết có thể nằm ngoài danh sách lọc. Nay số tổng, chi tiết và bảng dùng cùng tập hồ sơ. Có lọc theo khóa đơn vị và người yêu cầu, tra cứu địa điểm giao, cộng số tiền nguyên chính xác. Sửa hướng dẫn tại đường dẫn đang dùng. Đối chiếu ERPNext Material Request và Odoo Purchase Order, giữ nguyên bước xác định nhà cung cấp của ERP.

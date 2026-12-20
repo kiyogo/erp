@@ -31,6 +31,7 @@ import { dataService } from '../../services/dataService';
 import {
   aggregatePendingPurchaseItems,
   filterPurchaseRequests,
+  purchaseRequestSummary,
   PURCHASE_REQUEST_STATUSES,
 } from './purchaseRequestRules';
 
@@ -38,7 +39,7 @@ type DepartmentOption = { key: string; name: string; status?: string; isActive?:
 type ItemDraft = { itemName: string; unit: string; quantity: string; estimatedUnitPrice: string };
 
 const emptyItem = (): ItemDraft => ({ itemName: '', unit: '', quantity: '1', estimatedUnitPrice: '0' });
-const money = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
+const money = (value: number | bigint) => `${value.toLocaleString('vi-VN')} ₫`;
 const businessDate = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date());
@@ -57,6 +58,8 @@ export const PurchaseRequestsModule: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [year, setYear] = useState('all');
   const [status, setStatus] = useState('all');
+  const [departmentKey, setDepartmentKey] = useState('');
+  const [requesterId, setRequesterId] = useState('');
   const [view, setView] = useState<'requests' | 'aggregate'>('requests');
   const [selectedKey, setSelectedKey] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
@@ -91,16 +94,22 @@ export const PurchaseRequestsModule: React.FC = () => {
     return () => { mounted.current = false; };
   }, []);
 
-  const filteredRequests = useMemo(() => filterPurchaseRequests(requests, {
-    query: searchText, year, status,
-  }), [requests, searchText, year, status]);
-  const pendingRequests = filteredRequests.filter((request) => request.status === 'Chờ xác định nhà cung cấp');
-  const aggregateItems = useMemo(() => aggregatePendingPurchaseItems(pendingRequests), [pendingRequests]);
-  const selectedRequest = requests.find((request) => request.key === selectedKey) || null;
-  const years = [...new Set(requests.map((request) => request.requestDate.slice(0, 4)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
-  const pendingCount = requests.filter((request) => request.status === 'Chờ xác định nhà cung cấp').length;
-  const selectedCount = requests.filter((request) => request.status === 'Đã xác định nhà cung cấp').length;
-  const estimatedAmount = requests.reduce((sum, request) => sum + (Number(request.estimatedTotal) || 0), 0);
+  const visibleRequests = useMemo(() => filterPurchaseRequests(requests, {
+    query: searchText, year, departmentKey, requesterId,
+    status: view === 'aggregate' ? 'Chờ xác định nhà cung cấp' : status,
+  }), [requests, searchText, year, departmentKey, requesterId, view, status]);
+  const aggregateItems = useMemo(() => view === 'aggregate' ? aggregatePendingPurchaseItems(visibleRequests) : [], [view, visibleRequests]);
+  const selectedRequest = visibleRequests.find(request => request.key === selectedKey);
+  const years = [...new Set(requests.map(request => request.requestDate.slice(0, 4)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+  const { pendingCount, selectedCount, estimatedAmount } = purchaseRequestSummary(visibleRequests);
+  const filterOptions = (field: 'departmentKey' | 'requesterId') => {
+    const labels = new Map<string, string>();
+    for (const request of requests) {
+      const key = request[field];
+      if (key && !labels.has(key)) labels.set(key, field === 'departmentKey' ? request.departmentName : request.requester);
+    }
+    return Array.from(labels, ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+  };
 
   const changeItem = (index: number, field: keyof ItemDraft, value: string) => {
     setItems((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item));
@@ -123,6 +132,7 @@ export const PurchaseRequestsModule: React.FC = () => {
       const response = await financePurchaseRequestsApi.create({
         departmentKey: values.departmentKey,
         deliveryDeadline: values.deliveryDeadline,
+        deliveryLocation: values.deliveryLocation?.trim() || '',
         purpose: values.purpose,
         notes: values.notes || '',
         items: normalizedItems,
@@ -151,7 +161,7 @@ export const PurchaseRequestsModule: React.FC = () => {
       setSupplierTarget(null);
       setSupplierKey('');
       setSelectedKey(response.data.record.key);
-      message.success(`Đã xác định nhà cung cấp cho ${response.data.record.requestNumber}.`);
+      message.success(`Đã xác định nhà cung cấp ${response.data.record.supplierName} cho ${response.data.record.requestNumber}.`);
       await loadData();
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể xác định nhà cung cấp.');
@@ -211,7 +221,7 @@ export const PurchaseRequestsModule: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginBottom: 14 }}>
         <div style={cardStyle}>
           <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Tổng yêu cầu</div>
-          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{requests.length}</div>
+          <div style={{ marginTop: 4, fontSize: 22, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{visibleRequests.length}</div>
         </div>
         <div style={cardStyle}>
           <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12.5 }}>Chờ xác định nhà cung cấp</div>
@@ -239,16 +249,21 @@ export const PurchaseRequestsModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
-            placeholder="Tìm số yêu cầu, đơn vị, người yêu cầu, mục đích, mặt hàng..."
+            placeholder="Tìm số yêu cầu, mặt hàng, địa điểm giao..."
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
             allowClear
             style={{ width: 360, maxWidth: '100%' }}
           />
+          <Select aria-label="Đơn vị yêu cầu" showSearch allowClear placeholder="Tất cả đơn vị" style={{ width: 185 }}
+            value={departmentKey} onChange={setDepartmentKey} options={filterOptions('departmentKey')} />
+          <Select aria-label="Người yêu cầu" showSearch allowClear placeholder="Tất cả người yêu cầu" style={{ width: 195 }}
+            value={requesterId} onChange={setRequesterId} options={filterOptions('requesterId')} />
           <Select value={year} onChange={setYear} style={{ width: 140 }} options={[
             { label: 'Tất cả năm', value: 'all' }, ...years.map((item) => ({ label: item, value: item })),
           ]} />
-          <Select value={status} onChange={setStatus} style={{ width: 225 }} options={[
+          <Select aria-label="Trạng thái nhà cung cấp" disabled={view === 'aggregate'}
+            value={view === 'aggregate' ? 'Chờ xác định nhà cung cấp' : status} onChange={setStatus} style={{ width: 225 }} options={[
             { label: 'Tất cả trạng thái', value: 'all' }, ...PURCHASE_REQUEST_STATUSES.map((item) => ({ label: item, value: item })),
           ]} />
         </div>
@@ -259,13 +274,13 @@ export const PurchaseRequestsModule: React.FC = () => {
           <h3 style={{ margin: '0 0 4px', fontSize: 16, color: 'var(--text-primary, #0F172A)' }}>Tổng hợp yêu cầu chưa xác định nhà cung cấp</h3>
           <div style={{ marginBottom: 12, color: 'var(--text-muted, #64748B)', fontSize: 13 }}>Các dòng có cùng tên hàng hóa/dịch vụ và đơn vị tính được cộng gộp từ kết quả lọc hiện tại.</div>
           <KTable
-            dataSource={aggregateItems.map((item) => ({ ...item, key: `${item.itemName}|${item.unit}` }))}
+            dataSource={aggregateItems.map((item) => ({ ...item, estimatedTotal: money(item.estimatedTotal), key: JSON.stringify([item.itemName, item.unit]) }))}
             columns={[
               { title: 'Hàng hóa / dịch vụ', dataIndex: 'itemName', key: 'itemName' },
               { title: 'Đơn vị tính', dataIndex: 'unit', key: 'unit', width: 120 },
               { title: 'Số yêu cầu', dataIndex: 'requestCount', key: 'requestCount', width: 120 },
               { title: 'Tổng số lượng', dataIndex: 'quantity', key: 'quantity', width: 140 },
-              { title: 'Tổng giá trị dự kiến', dataIndex: 'estimatedTotal', key: 'estimatedTotal', width: 190, render: (value: number) => money(value) },
+              { title: 'Tổng giá trị dự kiến', dataIndex: 'estimatedTotal', key: 'estimatedTotal', width: 190 },
             ]}
             pagination={false}
             locale={{ emptyText: 'Không có mặt hàng nào đang chờ tổng hợp.' }}
@@ -275,7 +290,7 @@ export const PurchaseRequestsModule: React.FC = () => {
 
       <div className="transparent-table-card">
         <KTable
-          dataSource={(view === 'aggregate' ? pendingRequests : filteredRequests).map((item) => ({ ...item, key: item.key }))}
+          dataSource={visibleRequests}
           columns={columns}
           loading={loading}
           pagination={{ pageSize: 10 }}
@@ -301,6 +316,7 @@ export const PurchaseRequestsModule: React.FC = () => {
             <div><div style={{ color: 'var(--text-muted, #64748B)', fontSize: 12 }}>Tổng giá trị dự kiến</div><span>{money(selectedRequest.estimatedTotal)}</span></div>
           </div>
           <div style={{ marginBottom: 10 }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Mục đích mua sắm: </span><span>{selectedRequest.purpose}</span></div>
+          {selectedRequest.deliveryLocation && <div style={{ marginBottom: 10, overflowWrap: 'anywhere' }}>Địa điểm giao hàng: {selectedRequest.deliveryLocation}</div>}
           {selectedRequest.notes && <div style={{ marginBottom: 10 }}><span style={{ color: 'var(--text-muted, #64748B)' }}>Ghi chú: </span>{selectedRequest.notes}</div>}
           <KTable
             dataSource={selectedRequest.items.map((item) => ({ ...item, key: `${selectedRequest.key}-${item.lineNumber}` }))}
@@ -338,12 +354,15 @@ export const PurchaseRequestsModule: React.FC = () => {
               <Input type="date" />
             </Form.Item>
           </div>
+          <Form.Item name="deliveryLocation" label="Địa điểm giao hàng">
+            <Input maxLength={500} placeholder="Nhập địa chỉ hoặc vị trí nhận hàng" />
+          </Form.Item>
           <Form.Item name="purpose" label="Mục đích mua sắm" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập mục đích mua sắm.' }]}>
             <Input.TextArea rows={2} maxLength={1000} />
           </Form.Item>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', marginBottom: 8 }}>
             <span>Hàng hóa / dịch vụ cần mua</span>
-            <Button icon={<PlusOutlined />} onClick={() => setItems((current) => [...current, emptyItem()])}>Thêm dòng</Button>
+            <Button icon={<PlusOutlined />} disabled={items.length >= 100} onClick={() => setItems((current) => [...current, emptyItem()])}>Thêm dòng</Button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
             {items.map((item, index) => (
