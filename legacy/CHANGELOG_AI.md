@@ -539,3 +539,7 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 - Sửa ngữ cảnh dựng hai dịch vụ để lấy được `shared/finance-periods.mjs`. Giới hạn tệp đi vào quá trình dựng, dùng gói theo lockfile và gắn thư mục dữ liệu API vào volume.
 - Compose đợi PostgreSQL, yêu cầu khai báo mật khẩu và chuyển tham số kết nối riêng. Thử mất kết nối bằng tiến trình cô lập, kiểm tra không sinh SQLite và kiểm tra chế độ SQLite được chọn rõ ràng.
 - So sánh cách kiểm tra sẵn sàng trong [Docker Awesome Compose](https://github.com/docker/awesome-compose/tree/master/nginx-golang-postgres) và [Immich](https://github.com/immich-app/immich/blob/main/docker/docker-compose.yml). Giữ kiểm tra phía API để bảo vệ cả khi chạy ngoài Compose.
+
+## [2026-12-20] - Bổ sung kiểm chứng MISA AMIS
+
+- Cập nhật bảng 50 ứng dụng, bảy mẫu đơn nhân viên, vòng đời ghi chép chưa phát hành, BHXH và phạm vi chế độ kế toán. Bổ sung 85 liên kết thuộc 30 nhóm hướng dẫn, ghi rõ tình huống còn cần kiểm tra.
