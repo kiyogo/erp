@@ -75,3 +75,7 @@ Tại `/admin/finance/purchasing/requests`, quản trị viên có thể nhập 
 `CRMContactsModule` dùng 34 tên trường hai phần trong `details`. Form dùng chuỗi cho trường phẳng hoặc cặp tên nhóm và tên con cho chi tiết. Cập nhật một trường con giữ nguyên các trường khác. Gán cả nhóm thay thế nhóm cũ để không lẫn dữ liệu giữa hai khách hàng. API `/crm/contacts` tiếp tục xác thực và lưu chi tiết. Không thể tự khôi phục các giá trị trước đây chưa được gửi tới máy chủ.
 
 Bảng [đối chiếu AMIS ngày 20/12/2026](docs/amis-2026-12-20.md) ghi mức đã kiểm tra của từng ứng dụng. Ba nhóm thay đổi đã triển khai trong mã nguồn là Văn thư, Đề nghị mua sắm và biểu mẫu chi tiết CRM. Chưa xác nhận triển khai máy chủ hoặc vận hành trọn chu trình với dữ liệu thật.
+
+## Lịch sử thanh toán theo chứng từ ngày 20/12/2026
+
+API danh sách chứng từ mua và bán hỗ trợ tùy chọn `debtHistory=1` cho quản trị viên. Chỉ lấy phiếu hoàn thành ngoài nhóm AUTO, kiểm tra chiều tiền và tổng với số đã thanh toán. Phân bổ có hiệu lực từ ngày muộn hơn giữa giao dịch và đối trừ. Điều kiện ghi nhận dùng trạng thái hiện tại, kể cả chứng từ chuyển sang Hoàn thành khi đối trừ đủ. Chưa có lịch sử thay đổi trạng thái để tái dựng chứng từ đã hủy.

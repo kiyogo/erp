@@ -348,3 +348,7 @@
 | `GET` | `/marketing/onboarding` | requireAdmin | `index.mjs:16080` |
 | `PUT` | `/marketing/onboarding` | requireAdmin | `index.mjs:16080` |
 | `GET` | `/master-data/dependencies` | requireUser | `index.mjs:17518` |
+
+## Lịch sử công nợ chứng từ bán và mua
+
+`GET /finance/documents?documentType=sale&debtHistory=1` hoặc `documentType=purchase` yêu cầu quyền quản trị và không dùng kèm bộ lọc `subtype`. Mỗi chứng từ có thêm `debtHistory.eligible` theo điều kiện ghi nhận hiện tại và `debtHistory.payments` là danh sách gồm mã phiếu `code`, ngày hiệu lực `date`, số tiền nguyên dương `amount` và loại `kind` (`payment` hoặc `clearing`). Giá trị `null` báo thiếu căn cứ xác định lịch sử, khác danh sách rỗng đã đối chiếu. Chứng từ điều chỉnh có lịch sử hoàn tiền riêng và liên kết với bản gốc qua `adjustsDocumentId`. Bỏ tham số để lấy phản hồi cũ.

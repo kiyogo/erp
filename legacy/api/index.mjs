@@ -159,7 +159,7 @@ import {
 } from './misaGapP3Engine.mjs';
 import { computeThreeWayVatReconciliation } from './vatClosingAndReconcile.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
-import { documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
+import { documentDebtHistories, documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
 import { TAX_FILING_TYPES, annualCitReduction, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
 import { OVERTIME_HOUR_FIELDS, REGIONS, calculatePayslip, countActiveDependents, normalizePeriod, payrollParameters, workdayPay } from './payrollRules.mjs';
@@ -20889,6 +20889,17 @@ async function handleRequest(request, response) {
     }
     const sql = `SELECT * FROM finance_documents${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY document_date DESC, created_at DESC`;
     const rows = await db.prepare(sql).all(...params);
+    let histories;
+    if (url.searchParams.get('debtHistory') === '1') {
+      if (!['sale', 'purchase'].includes(documentType) || subtype) {
+        throw new HttpError(422, 'Cần lấy đầy đủ chứng từ bán hoặc mua để đối chiếu công nợ.');
+      }
+      const vouchers = await db.prepare(`SELECT id, code, transaction_type, amount, transaction_date, source_document
+        FROM finance_cash_transactions WHERE status = 'Đã hoàn thành' AND code NOT LIKE 'AUTO-%'
+        ORDER BY transaction_date, code`).all();
+      const clearings = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_invoice_clearings'").all();
+      histories = documentDebtHistories(rows.map(publicFinanceDocument), vouchers, clearings.map(row => parseJsonObject(row.payload_json)));
+    }
     const hasSales = rows.some((row) => row.document_type === 'sale');
     const hasEInvoiceDocs = rows.some((row) => row.document_type === 'sale' || row.document_type === 'invoice');
     const links = hasSales ? await saleCustomerLinks() : [];
@@ -21020,6 +21031,7 @@ async function handleRequest(request, response) {
       const einvInfo = einvoiceInfoByDocId.get(row.id);
       return {
         ...document,
+        ...(histories ? { debtHistory: histories.get(row.id) } : {}),
         ...(shop ? { shopCode: shop.code, shopName: shop.name } : {}),
         ...(einvInfo || {}),
         ...(link ? { customerId: link.customerId, customerCode: link.customerCode } : {}),

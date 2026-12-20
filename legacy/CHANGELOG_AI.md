@@ -499,3 +499,8 @@ Sửa `web/src/custom-ui/index.tsx`, bổ sung kiểm thử `web/tests/form-vali
 ## 2026-12-20 - Đối chiếu danh mục AMIS
 
 Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, mức khảo sát, thay đổi đã kiểm thử và các phần chưa thể xác minh. Đối chiếu 50 mục riêng biệt, 38 đường dẫn trong menu ERP và 8 thông báo chưa cài. Không lưu dữ liệu riêng của đơn vị trên AMIS.
+
+## [2026-12-20] - Lịch sử thu chi để đối chiếu công nợ
+
+- Bổ sung dữ liệu đọc tùy chọn trên API chứng từ. Phân bổ phiếu theo hóa đơn, tránh tính trùng tham chiếu trực tiếp, đánh dấu thiếu căn cứ khi số tiền không khớp. Không cập nhật sổ, phiếu hoặc số dư.
+- Bổ sung kiểm thử quy tắc phân bổ và kiểm thử API cho bán, thu tiền, trả hàng, hoàn tiền và chi trả nhà cung cấp.

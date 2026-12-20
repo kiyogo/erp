@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { documentPaymentPlan, paymentJournalLines } from '../paymentRules.mjs';
+import { documentDebtHistories, documentPaymentPlan, paymentJournalLines } from '../paymentRules.mjs';
 
 const doc = (over) => ({ documentType: 'sale', subtype: 'Đơn bán hàng', status: 'Đã bàn giao', amount: 1000, paidAmount: 300, ...over });
 
@@ -27,4 +27,19 @@ test('dòng hạch toán thu và chi', () => {
   assert.deepEqual(paymentJournalLines(thu, '1121', 500, 'x'), [{ description: 'x', debitAccount: '1121', creditAccount: '131', amount: 500 }]);
   const chi = documentPaymentPlan(doc({ documentType: 'purchase', subtype: 'Đơn mua hàng' }));
   assert.deepEqual(paymentJournalLines(chi, '1121', 500, 'y'), [{ description: 'y', debitAccount: '331', creditAccount: '1121', amount: 500 }]);
+});
+
+test('đối trừ theo từng hóa đơn, lấy ngày muộn hơn và không cộng trùng phiếu', () => {
+  const docs = ['a', 'b'].map(key => doc({ key, code: key.toUpperCase(), documentDate: '2026-01-01' }));
+  const voucher = { id: 'v', code: 'PT', amount: '600', transaction_type: 'Thu', transaction_date: '2026-01-10', source_document: 'A' };
+  const parts = ['a', 'B'].map((documentKey, i) => ({
+    documentKey, cashVoucherId: 'v', side: 'receivable', clearingDate: i ? '2026-01-12' : '2026-01-09', amount: 300,
+  }));
+  const result = documentDebtHistories(docs, [voucher], parts);
+  assert.deepEqual(result.get('a').payments, [{ code: 'PT', kind: 'clearing', date: '2026-01-10', amount: 300 }]);
+  assert.equal(result.get('b').payments[0].date, '2026-01-12');
+  assert.equal(documentDebtHistories(docs, [{ ...voucher, amount: 599 }], parts).get('a').payments, null);
+  assert.equal(documentDebtHistories(docs, [{ ...voucher, transaction_type: 'Chi' }], parts).get('b').payments, null);
+  assert.equal(documentDebtHistories(docs, [], []).get('a').payments, null);
+  assert.equal(documentDebtHistories([doc({ key: 'c', status: 'Chờ duyệt' })], [], []).get('c').eligible, false);
 });

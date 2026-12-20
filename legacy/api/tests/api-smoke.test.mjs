@@ -2906,6 +2906,18 @@ test('document payments create posted receipts and payments, update debts and re
   assert.equal(paid.document.remainingAmount, 0);
   await pay(purchase.key, { amount: 1 }, 422);
 
+  const sales = (await request('/finance/documents?documentType=sale&debtHistory=1')).data;
+  const history = sales.find(d => d.key === delivered.key).debtHistory;
+  assert.equal(history.eligible, true);
+  assert.deepEqual(history.payments.map(p => p.amount).sort((a, b) => a - b), [390_000, 600_000]);
+  assert.ok(history.payments.every(p => p.date === today && p.kind === 'payment'));
+  assert.deepEqual(sales.find(d => d.key === returned.key).debtHistory.payments,
+    [{ code: refund.transaction.code, amount: 50_000, date: today, kind: 'payment' }]);
+  const purchases = (await request('/finance/documents?documentType=purchase&debtHistory=1')).data;
+  assert.equal(purchases.find(d => d.key === purchase.key).debtHistory.payments[0].amount, 550_000);
+  assert.ok((await request('/finance/documents?documentType=sale')).data.every(d => !('debtHistory' in d)));
+  await request('/finance/documents?debtHistory=1', 'GET', undefined, 422);
+
   const invoice = (await request('/finance/documents', 'POST', { documentType: 'invoice', subtype: 'Đầu ra', partnerName: 'Khách hóa đơn', description: 'HĐ', amount: 2_200_000, paidAmount: 0, documentDate: today, dueDate: '', status: 'Đã phát hành', taxCode: '', vatRate: 10, vatAmount: 200_000 }, 201)).document;
   assert.equal((await pay(invoice.key, { amount: 2_200_000 })).document.status, 'Đã thanh toán');
   const quote = (await request('/finance/documents', 'POST', { ...sale, subtype: 'Báo giá', status: 'Báo giá' }, 201)).document;
