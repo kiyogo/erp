@@ -1,3 +1,4 @@
+import { paymentMonthCount } from './pitPayroll.mjs';
 // Chứng từ khấu trừ thuế TNCN (tiền lương, tiền công và thu nhập vãng lai đã khấu trừ 10% hoặc 20%) do doanh nghiệp tự lập dạng điện tử.
 // Căn cứ: Nghị định 123/2020/NĐ-CP Điều 32 khoản 1 (sửa đổi bởi khoản 18 Điều 1 Nghị định 70/2025/NĐ-CP, từ 01/6/2025): tên chứng từ, ký hiệu mẫu,
 // ký hiệu, số thứ tự; tên, địa chỉ, mã số thuế, số điện thoại của tổ chức trả thu nhập; tên, địa chỉ, mã số thuế hoặc số định danh, số điện thoại,
@@ -13,7 +14,7 @@ export function voucherNumber(sequence) {
   return String(sequence).padStart(7, '0');
 }
 
-// payslips: phiếu lương đã chốt của người lao động ({ month: 'YYYY-MM', gross, exemptIncome, insuranceDeduction, taxDeduction }).
+// payslips: phiếu lương đã chi trả của người lao động ({ month: 'YYYY-MM', gross, exemptIncome, insuranceDeduction, taxDeduction }).
 // incomeType: 'Tiền lương, tiền công' (phiếu lương) hoặc 'Tiền công, tiền thù lao (thu nhập vãng lai)' (sổ thu nhập vãng lai, không có bảo hiểm bắt buộc).
 export function buildPitVoucher({ company, person, payslips, year, fromMonth, toMonth, incomeType = 'Tiền lương, tiền công' }) {
   if (!Number.isInteger(year) || year < 2024 || year > 2200) throw new Error('Năm trả thu nhập không hợp lệ.');
@@ -22,7 +23,7 @@ export function buildPitVoucher({ company, person, payslips, year, fromMonth, to
     const [slipYear, slipMonth] = String(slip.month || '').split('-').map(Number);
     return slipYear === year && slipMonth >= fromMonth && slipMonth <= toMonth;
   });
-  if (!inPeriod.length) throw new Error(incomeType === 'Tiền lương, tiền công' ? 'Không có phiếu lương đã chốt trong kỳ đã chọn.' : 'Không có lần chi trả thu nhập vãng lai trong kỳ đã chọn.');
+  if (!inPeriod.length) throw new Error(incomeType === 'Tiền lương, tiền công' ? 'Không có phiếu lương đã chi trả trong kỳ đã chọn.' : 'Không có lần chi trả thu nhập vãng lai trong kỳ đã chọn.');
   const totalIncome = inPeriod.reduce((sum, slip) => sum + money(slip.gross), 0);
   const exemptIncome = Math.min(totalIncome, inPeriod.reduce((sum, slip) => sum + money(slip.exemptIncome), 0));
   const contentIssues = [];
@@ -35,7 +36,7 @@ export function buildPitVoucher({ company, person, payslips, year, fromMonth, to
     year, fromMonth, toMonth,
     incomeType,
     paymentPeriod: `Tháng ${fromMonth}${fromMonth === toMonth ? '' : ` đến tháng ${toMonth}`} năm ${year}`,
-    months: inPeriod.length,
+    months: incomeType === 'Tiền lương, tiền công' ? paymentMonthCount(inPeriod) : inPeriod.length,
     totalIncome,
     taxableIncome: totalIncome - exemptIncome,
     exemptIncome,

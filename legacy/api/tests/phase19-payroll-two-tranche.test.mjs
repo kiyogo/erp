@@ -205,6 +205,14 @@ test(`Phase 19 (${DB_MODE}): Two-tranche salary disbursement (4M + 6M = 10M), 95
   assert.equal(d1.data.payroll.paidAmount, 4_000_000);
   assert.equal(d1.data.payroll.remainingAmount, 6_000_000);
 
+  const partialDeclaration = await api('/finance/pit-declaration?period=2026-12', { method: 'GET', token });
+  assert.equal(partialDeclaration.status, 422);
+  assert.match(partialDeclaration.data.message, /từng đợt/);
+  const partialXml = await api('/tax-hub/htkk-export?form=05_KK_TNCN&period=2026-12', { method: 'GET', token });
+  assert.equal(partialXml.status, 422);
+  const unrelated = await api('/finance/pit-declaration?period=2026-11', { method: 'GET', token });
+  assert.equal(unrelated.status, 200);
+
   // Over-disbursement by +1 VND (6,000,001 > 6,000,000 remaining) MUST be rejected (422)
   const dOver = await api('/finance/payroll/slip-10m/disburse', {
     method: 'POST', token,

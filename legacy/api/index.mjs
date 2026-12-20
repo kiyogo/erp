@@ -1,3 +1,4 @@
+import { payrollIncomeInPeriod, payslipGross } from './pitPayroll.mjs';
 import { reconcileBooks } from './bookReconciliation.mjs';
 import { loadBooksAuditData } from './booksAuditData.mjs';
 import { prepaidPeriodRecorded, prepaidRemaining, loadPrepaids } from './prepaidRules.mjs';
@@ -3357,7 +3358,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
   if (scope === 'payroll' && !current) {
     if (record.status === 'Đã chi trả') throw new HttpError(409, 'Phiếu lương mới không thể được tạo ở trạng thái đã chi trả; hãy dùng nghiệp vụ chi lương để lập phiếu chi và bút toán.');
     record.status = oneOf(record.status || 'Chưa chi trả', 'Trạng thái phiếu lương', ['Chưa chi trả', 'Chờ duyệt']);
-    for (const field of ['financeTransactionId', 'ledgerEntryKey', 'paidBy', 'paidById', 'paidAt', 'paymentReference', 'sourceAccountId', 'sourceAccount']) delete record[field];
+    for (const field of PAYROLL_PAYMENT_FIELDS) delete record[field];
   }
   if (scope === 'finance_einvoices') {
     record.invoiceNumber = requiredText(record.invoiceNumber, 'Mã bản nháp hóa đơn', 80);
@@ -6909,12 +6910,7 @@ function payrollMonth(value) {
 
 const PAYSLIP_VISIBLE_STATUSES = ['Chưa chi trả', 'Đã chi trả'];
 
-function payslipGross(record) {
-  const total = record.gross ?? record.grossSalary ?? record.totalIncome;
-  if (total != null && total !== '') return Number(total);
-  return ['baseSalary', 'allowance', 'bonus', 'overtimePay']
-    .reduce((sum, key) => sum + (Number(record[key]) || 0), 0);
-}
+const PAYROLL_PAYMENT_FIELDS = ['financeTransactionId', 'ledgerEntryKey', 'paidBy', 'paidById', 'paidAt', 'paymentReference', 'sourceAccountId', 'sourceAccount', 'paymentDate', 'payDate', 'paidAmount', 'remainingAmount', 'disbursements'];
 
 // Tài sản nhân viên đang giữ: biên bản cấp phát đã được xác nhận bàn giao, chưa có biên bản thu hồi sau đó và tài sản gốc vẫn đang sử dụng.
 async function ownAssets(actor) {
@@ -6948,20 +6944,23 @@ async function ownPayslips(actor) {
     .sort((a, b) => String(b.month.slice(3) + b.month.slice(0, 2)).localeCompare(a.month.slice(3) + a.month.slice(0, 2)));
 }
 
-// Phiếu lương đã chốt (chưa chi trả hoặc đã chi trả) của một năm, gom theo mã nhân viên viết thường; dùng cho quyết toán và chứng từ khấu trừ thuế TNCN.
-async function closedPayslipsByCode(year) {
-  const payslipsByCode = new Map();
-  for (const record of (await db.prepare("SELECT * FROM collection_records WHERE scope = 'payroll'").all()).map(publicCollectionRecord)) {
-    if (!record || !PAYSLIP_VISIBLE_STATUSES.includes(record.status)) continue;
-    const local = payrollMonth(record.month);
-    const month = local ? `${local.slice(3)}-${local.slice(0, 2)}` : '';
-    if (!month.startsWith(`${year}-`)) continue;
+async function paidPayslipsByCode(year, { employeeCode, fromMonth = 1, toMonth = 12 } = {}) {
+  const byCode = new Map();
+  const from = `${year}-${String(fromMonth).padStart(2, '0')}`;
+  const to = `${year}-${String(toMonth).padStart(2, '0')}`;
+  for (const row of await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'payroll'").all()) {
+    const record = parseJsonObject(row.payload_json);
     const code = String(record.employeeCode || '').toLocaleLowerCase('vi-VN');
-    const gross = payslipGross(record);
-    const exemptIncome = record.exemptIncome ?? (year >= 2026 ? Number(record.overtimePay) || 0 : 0);
-    payslipsByCode.set(code, [...(payslipsByCode.get(code) || []), { month, gross, exemptIncome, insuranceDeduction: record.insuranceDeduction, taxDeduction: record.taxDeduction }]);
+    if (employeeCode !== undefined && code !== String(employeeCode).toLocaleLowerCase('vi-VN')) continue;
+    let line;
+    try {
+      line = payrollIncomeInPeriod(record, date => date.slice(0, 7) >= from && date.slice(0, 7) <= to);
+    } catch (error) { throw new HttpError(422, error.message); }
+    if (!line) continue;
+    if (!byCode.has(code)) byCode.set(code, []);
+    byCode.get(code).push(line);
   }
-  return payslipsByCode;
+  return byCode;
 }
 
 function ledgerCashAccount(profile, source) {
@@ -17094,10 +17093,10 @@ async function handleRequest(request, response) {
       if (scope === 'payroll' && Object.hasOwn(patch, 'status')) {
         throw new HttpError(409, 'Trạng thái chi lương chỉ được cập nhật qua nghiệp vụ chi trả có phiếu chi và bút toán.');
       }
-      if (scope === 'payroll' && ['financeTransactionId', 'ledgerEntryKey', 'paidBy', 'paidById', 'paidAt', 'paymentReference', 'sourceAccountId', 'sourceAccount'].some((field) => Object.hasOwn(patch, field))) {
+      if (scope === 'payroll' && PAYROLL_PAYMENT_FIELDS.some((field) => Object.hasOwn(patch, field))) {
         throw new HttpError(409, 'Thông tin chi trả chỉ được lưu qua nghiệp vụ chi lương.');
       }
-      if (scope === 'payroll' && publicCollectionRecord(existing)?.status === 'Đã chi trả') {
+      if (scope === 'payroll' && ['Chi trả một phần', 'Đã chi trả'].includes(publicCollectionRecord(existing)?.status)) {
         throw new HttpError(409, 'Phiếu lương đã chi trả không thể sửa trực tiếp; hãy lập nghiệp vụ điều chỉnh có đối chiếu.');
       }
       if (scope === 'finance_purchase_requests' && (Object.keys(patch).length !== 1 || !Object.hasOwn(patch, 'supplierKey'))) {
@@ -23464,7 +23463,7 @@ async function handleRequest(request, response) {
       try {
         voucher = buildPitVoucher({
           year, fromMonth: Number(payload.fromMonth), toMonth: Number(payload.toMonth), company,
-          payslips: (await closedPayslipsByCode(year)).get(String(row.employee_code || '').toLocaleLowerCase('vi-VN')) || [],
+          payslips: (await paidPayslipsByCode(year, { employeeCode: row.employee_code, fromMonth: Number(payload.fromMonth), toMonth: Number(payload.toMonth) })).get(String(row.employee_code || '').toLocaleLowerCase('vi-VN')) || [],
           person: {
             name: row.name, employeeCode: row.employee_code, taxCode: details.taxCode || '', identityNumber: details.docNumber || details.idNumber || '',
             address: details.resAddress || details.hkttAddress || details.currentAddress || '', phone: decryptField(row.phone || '', 'profile'),
@@ -23636,13 +23635,15 @@ async function handleRequest(request, response) {
     return;
   }
 
-  // Tờ khai khấu trừ thuế TNCN 05/KK-TNCN (pitDeclarationRules.mjs): tổng hợp phiếu lương đã chốt và sổ thu nhập vãng lai của tháng hoặc quý.
+  // Tờ khai khấu trừ thuế TNCN 05/KK-TNCN (pitDeclarationRules.mjs): tổng hợp phiếu lương đã chi trả và sổ thu nhập vãng lai của tháng hoặc quý.
   if (request.method === 'GET' && resource === '/finance/pit-declaration') {
     const actor = await requireAdmin(request);
     await requireSecurityPin(request, actor);
     let info;
     try { info = declarationPeriod(url.searchParams.get('period')); } catch (error) { throw new HttpError(422, error.message); }
-    const payslips = await closedPayslipsByCode(info.year);
+    const payslips = await paidPayslipsByCode(info.year, {
+      fromMonth: Number(info.months[0].slice(5)), toMonth: Number(info.months.at(-1).slice(5)),
+    });
     const employees = await db.prepare("SELECT u.name, u.employee_code, p.details_json FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id WHERE u.role != 'ADMIN'").all();
     const people = employees.map((row) => ({
       key: `payroll:${row.employee_code}`, name: row.name, source: 'payroll', resident: taxResidency(decryptProfileDetails(parseJsonObject(row.details_json)), info.year, info.periodEnd).resident, hasLaborContract: true,
@@ -23711,7 +23712,7 @@ async function handleRequest(request, response) {
     return;
   }
 
-  // Quyết toán thuế TNCN năm (pitFinalizationRules.mjs): tổng hợp phiếu lương đã chốt của năm, ủy quyền quyết toán (mẫu 08/UQ-QTT-TNCN).
+  // Quyết toán thuế TNCN năm (pitFinalizationRules.mjs): tổng hợp phiếu lương đã chi trả của năm, ủy quyền quyết toán (mẫu 08/UQ-QTT-TNCN).
   // Ủy quyền lưu ở `hr_pit_authorizations` (khóa năm:mã người dùng), chỉ ghi qua route này; nhân viên tự ủy quyền hoặc quản trị viên ghi nhận.
   if (resource === '/finance/pit-finalization' || resource === '/employees/me/pit-finalization' || resource === '/finance/pit-finalization/authorizations') {
     const actor = await requireUser(request);
@@ -23727,7 +23728,7 @@ async function handleRequest(request, response) {
     const employeeRows = await db.prepare(`SELECT u.*, p.employment_status, p.details_json FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
       WHERE u.role != 'ADMIN'${targetId ? ' AND u.id = ?' : ''} ORDER BY u.employee_code`).all(...(targetId ? [targetId] : []));
     if (targetId && !employeeRows.length) throw new HttpError(404, 'Không tìm thấy người lao động.');
-    const payslipsByCode = await closedPayslipsByCode(year);
+    const payslipsByCode = await paidPayslipsByCode(year, { employeeCode: targetId ? employeeRows[0].employee_code : undefined });
     const authorizations = new Map((await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'hr_pit_authorizations'").all()).map((row) => [row.record_key, parseJsonObject(row.payload_json)]));
     const contractMonthsOf = async (userId) => {
       const contracts = await db.prepare("SELECT start_date, end_date, contract_type, status FROM contracts WHERE employee_user_id = ? AND contract_category = 'labor'").all(userId);

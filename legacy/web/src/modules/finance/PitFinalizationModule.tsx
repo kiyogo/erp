@@ -51,7 +51,7 @@ export const PitAuthorizationModal: React.FC<{ row: PitFinalizationRow | null; e
   );
 };
 
-/** Bảng quyết toán thuế TNCN năm của doanh nghiệp: tổng hợp phiếu lương đã chốt, số thuế phải nộp cả năm, số đã khấu trừ, chênh lệch. */
+/** Bảng quyết toán thuế TNCN năm của doanh nghiệp: tổng hợp phiếu lương đã chi trả, số thuế phải nộp cả năm, số đã khấu trừ, chênh lệch. */
 export const PitFinalizationModule: React.FC = () => {
   const [year, setYear] = useState(currentYear - 1);
   const [rows, setRows] = useState<PitFinalizationRow[]>([]);
@@ -67,13 +67,15 @@ export const PitFinalizationModule: React.FC = () => {
       setDeadline(data.deadline);
     } catch (error: any) {
       setRows([]);
+      setSummary(null);
+      setDeadline('');
       message.error(error?.response?.data?.message || 'Không tải được bảng quyết toán thuế TNCN.');
     }
   };
   useEffect(() => { void load(); }, [year]);
 
   const columns = [
-    { title: 'Nhân viên', key: 'employee', render: (_: unknown, row: PitFinalizationRow) => <div><div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.employeeName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.employeeCode} - {row.months} tháng lương</div></div> },
+    { title: 'Nhân viên', key: 'employee', render: (_: unknown, row: PitFinalizationRow) => <div><div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.employeeName}</div><div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.employeeCode} - {row.months} tháng nhận lương</div></div> },
     { title: 'Tổng thu nhập', dataIndex: 'totalIncome', key: 'totalIncome', render: money },
     { title: 'Giảm trừ', key: 'deduction', render: (_: unknown, row: PitFinalizationRow) => <div>{money(row.personalDeduction + row.dependentDeduction + row.insurance)}<div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>{row.dependentMonths} tháng người phụ thuộc</div></div> },
     { title: 'Thu nhập tính thuế', dataIndex: 'taxableIncome', key: 'taxableIncome', render: money },
@@ -104,7 +106,7 @@ export const PitFinalizationModule: React.FC = () => {
         ))}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-        <Alert type="info" showIcon message={`Hạn nộp hồ sơ quyết toán thay năm ${year}: ${deadline || '-'}. Chỉ tính phiếu lương đã chốt (chưa chi trả hoặc đã chi trả); giảm trừ bản thân đủ 12 tháng, người phụ thuộc theo số tháng đăng ký.`} />
+        <Alert type="info" showIcon message={`Hạn nộp hồ sơ quyết toán thay năm ${year}: ${deadline || '-'}. Chỉ tính phiếu lương đã chi trả theo ngày trả thực tế, giảm trừ bản thân đủ 12 tháng, người phụ thuộc theo số tháng đăng ký.`} />
         <div style={{ display: 'flex', gap: 8 }}>
           <Select value={year} options={PIT_YEAR_OPTIONS} onChange={(value) => setYear(Number(value))} style={{ width: 140 }} />
           <Button icon={<DownloadOutlined />} disabled={!rows.length} onClick={() => {

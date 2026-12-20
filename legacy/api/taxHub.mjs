@@ -1,3 +1,6 @@
+import { annualPitFinalization } from './pitFinalizationRules.mjs';
+import { payrollIncomeInPeriod } from './pitPayroll.mjs';
+import { declarationPeriod } from './pitDeclarationRules.mjs';
 import { replacedInvoiceIds, hasIssuedInvoiceStatus, replacesOriginal } from './invoiceLifecycle.mjs';
 // Trung tam Thue, Doi soat Ngan hang (SePay, Pay2S), Hoa don dien tu va Chuan API Mo Kiyo Tax Hub v1.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -11616,28 +11619,9 @@ export async function handleTaxHubRequest({
       return true;
     };
 
-    const extractPayrollYearMonth = (record) => {
-      const raw = String(record?.month || record?.period || '').trim();
-      const isoYm = /^(\d{4})-(\d{2})/.exec(raw);
-      if (isoYm) return `${isoYm[1]}-${isoYm[2]}`;
-      const vnYm = /(\d{2})\/(\d{4})/.exec(raw);
-      if (vnYm) return `${vnYm[2]}-${vnYm[1]}`;
-      const dateField = String(record?.paymentDate || record?.payDate || record?.paidAt || '').slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dateField)) return dateField.slice(0, 7);
-      return '';
-    };
-
-    const payrollInRange = (record) => {
-      if (!from && !to) return true;
-      const explicitDate = String(record?.paymentDate || record?.payDate || '').slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(explicitDate)) {
-        return dateInRange(explicitDate);
-      }
-      const ym = extractPayrollYearMonth(record);
-      if (!ym) return false;
-      if (from && ym < from.slice(0, 7)) return false;
-      if (to && ym > to.slice(0, 7)) return false;
-      return true;
+    const paidIncome = (record, includesDate) => {
+      try { return payrollIncomeInPeriod(record, includesDate); }
+      catch (error) { throw new HttpError(422, error.message); }
     };
 
     const filingType = String(url.searchParams.get('filingType') || url.searchParams.get('loaiTKhai') || 'C').toUpperCase();
@@ -11685,19 +11669,20 @@ export async function handleTaxHubRequest({
         .map((r) => safeJsonParse(r.payload_json, {}))
         .filter((item) => dateInRange(item.paymentDate));
     } else if (formCode === '05_KK_TNCN') {
-      const payrollRows = await db.prepare(
-        "SELECT payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll')"
-      ).all();
-      const filteredPayroll = payrollRows
-        .map((r) => safeJsonParse(r.payload_json, {}))
-        .filter((item) => item && item.status !== 'Đã hủy' && payrollInRange(item));
-
-      const casualRows = await db.prepare(
-        "SELECT payload_json FROM collection_records WHERE scope = 'finance_casual_income_payments'"
-      ).all();
-      const filteredCasual = casualRows
-        .map((r) => safeJsonParse(r.payload_json, {}))
-        .filter((item) => item && item.status !== 'Đã hủy' && dateInRange(item.paymentDate));
+      let inPeriod = dateInRange;
+      if (!from && !to) {
+        let info;
+        try { info = declarationPeriod(period); } catch (error) { throw new HttpError(422, error.message); }
+        inPeriod = date => info.months.includes(String(date).slice(0, 7));
+      }
+      const payrollRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll')").all();
+      const filteredPayroll = payrollRows.map(row => safeJsonParse(row.payload_json, {})).flatMap(record => {
+        const line = paidIncome(record, inPeriod);
+        return line ? [{ ...record, ...line }] : [];
+      });
+      const casualRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_casual_income_payments'").all();
+      const filteredCasual = casualRows.map(row => safeJsonParse(row.payload_json, {}))
+        .filter(item => item && item.status !== 'Đã hủy' && inPeriod(item.paymentDate));
 
       const people = new Set();
       const residentContractPeople = new Set();
@@ -11717,8 +11702,7 @@ export async function handleTaxHubRequest({
           people.add(`emp:${personId}`);
           if (!isNonResident) residentContractPeople.add(`emp:${personId}`);
         }
-        const income = Math.max(0, Number(p.gross ?? p.taxableIncome)
-          || ((Number(p.baseSalary) || 0) + (Number(p.allowance) || 0) + (Number(p.bonus) || 0) + (Number(p.overtimePay) || 0)));
+        const income = Math.max(0, p.gross - Number(p.exemptIncome || 0));
         const pit = Math.max(0, Number(p.taxDeduction ?? p.tax ?? 0));
         if (isNonResident) {
           nonResidentTaxableIncome += income;
@@ -11786,64 +11770,36 @@ export async function handleTaxHubRequest({
     } else if (formCode === '05_QTT_TNCN') {
       const targetYear = Number((from || to || period || todayVietnamIso()).slice(0, 4));
       const payrollRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll')").all();
-      const authRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_pit_authorizations'").all();
-      const authMap = new Map();
-      for (const ar of authRows) {
-        const a = safeJsonParse(ar.payload_json, {});
-        if (Number(a.year) === targetYear && a.employeeId) authMap.set(String(a.employeeId), Boolean(a.authorized));
-      }
+      if (!Number.isInteger(targetYear) || targetYear < 2024 || targetYear > 2200) throw new HttpError(422, 'Năm quyết toán không hợp lệ.');
+      const authRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'hr_pit_authorizations'").all();
+      const authorized = new Set(authRows.map(row => safeJsonParse(row.payload_json, {}))
+        .filter(item => Number(item.year) === targetYear && item.authorized === true).map(item => item.employeeId));
+      const staff = await db.prepare('SELECT u.id, u.employee_code, p.details_json FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id').all();
+      const byCode = new Map(staff.filter(row => row.employee_code).map(row => [row.employee_code.toLocaleLowerCase('vi-VN'), row]));
+      const byId = new Map(staff.map(row => [row.id, row]));
       const empAgg = new Map();
       for (const pr of payrollRows) {
         const p = safeJsonParse(pr.payload_json, {});
-        if (!p || p.status === 'Đã hủy') continue;
-        const ym = extractPayrollYearMonth(p);
-        if (!ym || !ym.startsWith(`${targetYear}-`)) continue;
-        const empId = String(p.employeeId || p.employeeCode || p.name || p.key || '').trim();
-        if (!empId) continue;
+        const line = paidIncome(p, date => date.startsWith(`${targetYear}-`));
+        if (!line) continue;
+        const code = String(p.employeeCode || '').trim().toLocaleLowerCase('vi-VN');
+        const employee = p.employeeId ? byId.get(p.employeeId) : byCode.get(code);
+        const empId = employee?.id || p.employeeId || code;
+        if (!empId) throw new HttpError(422, 'Cần xác định người nhận lương trước khi xuất quyết toán.');
         const cur = empAgg.get(empId) || {
-          employeeCode: p.employeeCode || empId,
+          employeeCode: p.employeeCode || employee?.employee_code || empId,
           employeeName: p.employeeName || p.name || empId,
           taxCode: p.taxCode || '',
-          authorized: authMap.get(empId) || false,
-          totalIncome: 0,
-          personalDeduction: 0,
-          dependentDeduction: 0,
-          insurance: 0,
-          taxableIncome: 0,
-          annualTax: 0,
-          withheld: 0,
+          authorized: authorized.has(empId),
+          payslips: [],
         };
-        const gross = Math.max(0, Number(p.gross ?? p.taxableIncome) || ((Number(p.baseSalary) || 0) + (Number(p.allowance) || 0) + (Number(p.bonus) || 0) + (Number(p.overtimePay) || 0)));
-        const ins = Math.max(0, Number(p.insuranceDeduction ?? p.insurance ?? 0));
-        const pit = Math.max(0, Number(p.taxDeduction ?? p.tax ?? 0));
-        cur.totalIncome += gross;
-        cur.insurance += ins;
-        cur.withheld += pit;
+        cur.payslips.push(line);
         empAgg.set(empId, cur);
       }
-      const pitSet = [...(policy?.pit?.sets || [])].sort((a, b) => String(a.from).localeCompare(String(b.from)))
-        .reduce((acc, s) => (String(s.from) <= `${targetYear}-12` ? s : acc), policy?.pit?.sets?.[0]);
-      const annualPersonalDed = Math.round(Number(pitSet?.personalDeduction || 0) * 12);
-      const items = Array.from(empAgg.values()).map((e) => {
-        const personalDed = annualPersonalDed;
-        const taxable = Math.max(0, Math.round(e.totalIncome - e.insurance - personalDed - e.dependentDeduction));
-        // Annual progressive PIT from policy brackets
-        const brackets = Array.isArray(pitSet?.brackets) ? pitSet.brackets : [];
-        let annualTax = 0;
-        let prevCap = 0;
-        for (const b of brackets) {
-          const cap = b.upTo === null || b.upTo === undefined ? Infinity : Number(b.upTo) * 12;
-          const slice = Math.max(0, Math.min(taxable, cap) - prevCap);
-          annualTax += slice * Number(b.rate || 0);
-          prevCap = cap;
-          if (taxable <= cap) break;
-        }
-        return {
-          ...e,
-          personalDeduction: personalDed,
-          taxableIncome: taxable,
-          annualTax: Math.round(annualTax),
-        };
+      const items = Array.from(empAgg, ([id, { payslips, ...employee }]) => {
+        const details = safeJsonParse(byId.get(id)?.details_json, {});
+        const result = annualPitFinalization({ year: targetYear, payslips, familyMembers: details.familyMembers ?? details.familyList });
+        return { ...employee, ...result, totalIncome: result.totalIncome - result.exemptIncome };
       });
       xmlPayload = {
         ...xmlPayload,

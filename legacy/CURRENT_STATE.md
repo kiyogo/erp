@@ -129,3 +129,7 @@ Báo cáo khoản đi vay tách kỳ hạn theo thời gian còn lại và đố
 ## 2026-12-21 - Giải ngân nhiều đợt
 
 Tại Tài chính, Khoản vay, số gốc chưa phân kỳ hiển thị để đối chiếu lịch với giải ngân. Khi lịch không khớp dư gốc, dự báo có thể thiếu dòng tiền cho khế ước đó. Phải đối chiếu phụ lục và các lần giải ngân, không suy ra phần lãi từ tỷ lệ giải ngân.
+
+## 2026-12-21 - Thuế TNCN theo ngày chi trả
+
+Tại Tài chính, Thuế, Quyết toán và Chứng từ TNCN, chọn tháng, quý hoặc năm trả lương. Người có quyền lập chứng từ chọn người nhận, năm, khoảng tháng và ký hiệu. Phiếu chưa trả vẫn xem được ở phân hệ lương. Khi cần tách số liệu của một phiếu qua nhiều kỳ, phải đối chiếu thu nhập, bảo hiểm và thuế từng đợt vì hệ thống mới lưu tiền thực nhận. XML đang chờ kiểm tra trên HTKK chính thức, chưa ký hay nộp hồ sơ.

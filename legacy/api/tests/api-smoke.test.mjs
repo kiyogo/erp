@@ -3015,7 +3015,17 @@ test('ekyc sessions only write to the employee who created them, need consent an
   assert.equal(profile.details.livePhotoUrl, undefined);
 });
 
-test('annual PIT finalization sums closed payslips, applies 12-month personal deduction and records authorizations', async () => {
+function markPaidForPitTest(key, date) {
+  const store = new DatabaseSync(env.KIYOVN_DB_PATH);
+  try {
+    const result = store.prepare(`UPDATE collection_records SET payload_json =
+      json_set(payload_json, '$.status', 'Đã chi trả', '$.paymentDate', ?)
+      WHERE scope = 'payroll' AND record_key = ?`).run(date, key);
+    assert.equal(result.changes, 1);
+  } finally { store.close(); }
+}
+
+test('annual PIT finalization sums paid payslips, applies 12-month personal deduction and records authorizations', async () => {
   const staff = (await request('/users', 'POST', { email: 'pit-staff@example.test', name: 'Nhân viên quyết toán', password: 'Pit-Staff-26!Secure', employeeCode: 'PIT-1', role: 'USER' }, 201)).user;
   const login = await request('/auth/login', 'POST', { email: 'pit-staff@example.test', password: 'Pit-Staff-26!Secure' });
   const staffHeaders = { ...headers, Authorization: `Bearer ${login.access_token || login.token}` };
@@ -3023,6 +3033,9 @@ test('annual PIT finalization sums closed payslips, applies 12-month personal de
     await request('/collections/payroll', 'POST', { record: { key: `pit-${month}`, employeeCode: 'PIT-1', employeeName: 'Nhân viên quyết toán', month: `2025-${month}`, gross: 30_000_000, exemptIncome: 0, insuranceDeduction: 2_100_000, taxDeduction: 1_000_000, netSalary: 26_900_000, status: 'Chưa chi trả' } }, 201);
   }
   await request('/collections/payroll', 'POST', { record: { key: 'pit-draft', employeeCode: 'PIT-1', month: '2025-06', gross: 99_000_000, taxDeduction: 0, status: 'Chờ duyệt' } }, 201);
+  const unpaid = (await request('/employees/me/pit-finalization?year=2025', 'GET', undefined, 200, staffHeaders)).finalization;
+  assert.equal(unpaid.totalIncome, 0);
+  for (const month of ['03', '04', '05']) markPaidForPitTest(`pit-${month}`, `2025-${month}-20`);
   const own = (await request('/employees/me/pit-finalization?year=2025', 'GET', undefined, 200, staffHeaders)).finalization;
   assert.equal(own.months, 3);
   assert.equal(own.totalIncome, 90_000_000);
@@ -3045,6 +3058,7 @@ test('annual PIT finalization sums closed payslips, applies 12-month personal de
   await request('/finance/pit-finalization/authorizations', 'POST', { year: 2025, onlyIncomeConfirmed: true }, expected, staffHeaders);
   const thisYear = Number(today.slice(0, 4));
   await request('/collections/payroll', 'POST', { record: { key: 'pit-current', employeeCode: 'PIT-1', month: `${thisYear}-01`, gross: 20_000_000, insuranceDeduction: 0, taxDeduction: 100_000, status: 'Chưa chi trả' } }, 201);
+  markPaidForPitTest('pit-current', String(thisYear) + '-01-01');
   const authorized = await request('/finance/pit-finalization/authorizations', 'POST', { year: thisYear, onlyIncomeConfirmed: true }, 200, staffHeaders);
   assert.equal(authorized.authorization.selfAuthorized, true);
   const company = await request(`/finance/pit-finalization?year=${thisYear}`);
@@ -3063,6 +3077,8 @@ test('PIT withholding vouchers are numbered, snapshot payslips, refuse authorize
   }
   const issue = (body, expected = 201) => request('/finance/pit-vouchers', 'POST', { employeeId: staff.id, year: 2025, series: 'AA/25E', ...body }, expected);
   await request('/finance/pit-vouchers', 'POST', { employeeId: staff.id, year: 2025, fromMonth: 1, toMonth: 3, series: 'AA/25E' }, 403, staffHeaders);
+  await issue({ fromMonth: 1, toMonth: 3 }, 422);
+  for (const month of ['01', '02', '03']) markPaidForPitTest('vch-' + month, '2025-' + month + '-15');
   await issue({ fromMonth: 4, toMonth: 6 }, 422);
   const first = (await issue({ fromMonth: 1, toMonth: 3 })).voucher;
   assert.equal(first.number, '0000001');

@@ -44,7 +44,7 @@ const periodDateRange = (period: string): { from: string; to: string } => {
   return { from: '', to: '' };
 };
 
-/** Tờ khai 05/KK-TNCN: chỉ tiêu tổng hợp từ phiếu lương đã chốt và sổ thu nhập vãng lai của kỳ, hạn nộp và bảng kê từng cá nhân. */
+/** Tờ khai 05/KK-TNCN: chỉ tiêu tổng hợp từ phiếu lương đã chi trả và sổ thu nhập vãng lai của kỳ, hạn nộp và bảng kê từng cá nhân. */
 export const PitDeclarationModule: React.FC = () => {
   const [subTab, setSubTab] = useState<'declaration' | 'finalization' | 'vouchers'>('declaration');
   const [period, setPeriod] = useState(now);
@@ -101,7 +101,7 @@ export const PitDeclarationModule: React.FC = () => {
         }}>Xuất tờ khai</Button>
         </div>
       </div>
-      {data && <Alert type="info" showIcon message={`Kỳ ${data.filingMethod.toLowerCase()} ${data.period}: ${data.deadlineBasis}. Thu nhập chịu thuế là tổng thu nhập trừ phần miễn thuế, chưa trừ giảm trừ gia cảnh, bảo hiểm. Chỉ tiêu mẫu 05/KK-TNCN theo Thông tư 89/2026/TT-BTC (từ 01/07/2026) hoặc Thông tư 80/2021/TT-BTC (kỳ trước 01/07/2026).`} />}
+      {data && <Alert type="info" showIcon message={`Kỳ ${data.filingMethod.toLowerCase()} ${data.period}: ${data.deadlineBasis}. Tiền lương được kê khai theo ngày chi trả thực tế. Thu nhập chịu thuế là tổng thu nhập trừ phần miễn thuế, chưa trừ giảm trừ gia cảnh, bảo hiểm. Chỉ tiêu mẫu 05/KK-TNCN theo Thông tư 89/2026/TT-BTC (từ 01/07/2026) hoặc Thông tư 80/2021/TT-BTC (kỳ trước 01/07/2026).`} />}
       <div className="transparent-table-card">
         <KTable dataSource={indicatorRows} rowKey="code" pagination={false} columns={[
           { title: 'Chỉ tiêu', dataIndex: 'code', key: 'code', width: 90, render: (code: string) => `[${code}]` },

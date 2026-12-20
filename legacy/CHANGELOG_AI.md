@@ -559,3 +559,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Dự báo dòng tiền, báo cáo đến hạn và tách kỳ hạn dùng chung lịch có hiệu lực tại ngày xem. Trả trước kỳ sau chỉ trừ gốc, lãi của kỳ được chọn. Không tự gán giải ngân một phần vào kỳ đầu. Có kiểm thử riêng cho phần chưa phân kỳ, cuối tháng, năm nhuận và lãi còn thiếu.
 - Dữ liệu thử dự báo dòng tiền trước đây chỉ có lần trả nợ. Đã bổ sung lần giải ngân và kỳ cuối hợp đồng, giữ nguyên kết quả mong đợi của dự báo.
+
+## 2026-12-21 - Ghi nhận thu nhập từ lương khi chi trả
+
+- Kiểm tra trực tiếp biểu thuế hai giai đoạn của AMIS Kế toán. Đối chiếu [VBHN 112/VBHN-VPQH, khoản 3 Điều 8, Điều 9 và 10, trang 8](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/5/112-vbhn-vpqh.pdf#page=8). Tham khảo [Frappe HRMS](https://github.com/frappe/hrms/blob/develop/hrms/payroll/doctype/payroll_entry/payroll_entry.py) về tách phiếu lương và chi ngân hàng, [Odoo](https://github.com/odoo/odoo/blob/master/addons/account/models/account_payment.py) về trạng thái và ngày thanh toán.
+- Dùng chung cách xác định khoản lương trong kỳ. XML quyết toán sử dụng cùng hàm tính năm, thông tin phụ thuộc và nguồn ủy quyền với màn hình. Không thay đổi chứng từ lịch sử. Có kiểm thử không cộng lương chưa chi, chuyển năm, trả nhiều đợt, miễn thuế và chặn số liệu chưa phân bổ.

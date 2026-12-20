@@ -1,3 +1,4 @@
+import { paymentMonthCount } from './pitPayroll.mjs';
 // Quyết toán thuế TNCN năm từ tiền lương, tiền công do tổ chức trả thu nhập quyết toán thay cá nhân cư trú đã ủy quyền.
 // Căn cứ: Luật Thuế TNCN (Thông tư 111/2013/TT-BTC Điều 9: giảm trừ bản thân tính đủ 12 tháng khi quyết toán, người phụ thuộc tính theo số
 // tháng thực tế được giảm trừ), Nghị định 126/2020/NĐ-CP Điều 8 khoản 6 điểm d (điều kiện ủy quyền: hợp đồng lao động từ 3 tháng trở lên tại tổ
@@ -47,7 +48,7 @@ export function annualPitFinalization({ year, payslips, familyMembers }) {
   const annualTax = progressiveTax(taxableIncome, annualBrackets);
   const difference = annualTax - withheld;
   return {
-    year, months: lines.length, totalIncome, exemptIncome, insurance, personalDeduction, dependentMonths, dependentDeduction, taxableIncome,
+    year, months: paymentMonthCount(lines), totalIncome, exemptIncome, insurance, personalDeduction, dependentMonths, dependentDeduction, taxableIncome,
     annualTax, withheld, difference, result: difference > 0 ? 'Nộp thêm' : difference < 0 ? 'Nộp thừa' : 'Đã nộp đủ',
     deadline: finalizationDeadline(year), legalBasis: params.basis,
   };

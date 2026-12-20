@@ -10,7 +10,7 @@ import { printPitVoucher } from './pitVoucherPrint';
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} ₫`;
 const MONTH_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `Tháng ${index + 1}`, value: index + 1 }));
 
-/** Chứng từ khấu trừ thuế TNCN: lập từ phiếu lương đã chốt của kỳ, đánh số liên tục theo ký hiệu, in, hủy kèm lý do. */
+/** Chứng từ khấu trừ thuế TNCN: lập từ phiếu lương đã chi trả của kỳ, đánh số liên tục theo ký hiệu, in, hủy kèm lý do. */
 export const PitVouchersModule: React.FC = () => {
   const [data, setData] = useState<PitVoucher[]>([]);
   const [issueOpen, setIssueOpen] = useState(false);
@@ -89,7 +89,7 @@ export const PitVouchersModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-        <Alert type="info" showIcon message="Chứng từ lấy số liệu từ phiếu lương đã chốt hoặc sổ thu nhập vãng lai của kỳ; người lao động đã ủy quyền quyết toán năm đó không được cấp chứng từ. Hệ thống chưa ký số và chưa gửi dữ liệu chứng từ cho cơ quan thuế." />
+        <Alert type="info" showIcon message="Chứng từ lấy số liệu từ phiếu lương đã chi trả hoặc sổ thu nhập vãng lai của kỳ; người lao động đã ủy quyền quyết toán năm đó không được cấp chứng từ. Hệ thống chưa ký số và chưa gửi dữ liệu chứng từ cho cơ quan thuế." />
         <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ year: PIT_YEAR_OPTIONS[0].value, fromMonth: 1, toMonth: 12, templateSymbol: 'CTT56' }); setSource('payroll'); setIssueOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Lập chứng từ</Button>
       </div>
       <div className="transparent-table-card">

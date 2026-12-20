@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import { withCardChannel } from './helpers/intermediary.mjs';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
@@ -541,6 +542,17 @@ test('HTKK XML exports strictly period-filter 01_CNKD_TMDT, 01_NTNN, and 05_KK_T
     description: 'Thiet ke banner T11', amount: 5_000_000, paymentDate: '2026-11-20',
   }, 201);
 
+  const unpaid = await fetch(`${base}/tax-hub/htkk-export?form=05_KK_TNCN&period=2026-11`, { headers: adminHeaders });
+  assert.equal(unpaid.status, 200);
+  assert.match(await unpaid.text(), /<ct26_TongThuNhapChiuThue>5000000<\/ct26_TongThuNhapChiuThue>/);
+  const payrollDb = new DatabaseSync(env.KIYOVN_DB_PATH);
+  try {
+    const markPaid = payrollDb.prepare(`UPDATE collection_records SET payload_json =
+      json_set(payload_json, '$.status', 'Đã chi trả', '$.paymentDate', ?)
+      WHERE scope = 'payroll' AND record_key = ?`);
+    assert.equal(markPaid.run('2026-11-25', 'PAY-NOV-E1').changes, 1);
+    assert.equal(markPaid.run('2026-12-15', 'PAY-DEC-E1').changes, 1);
+  } finally { payrollDb.close(); }
   const novTncnRes = await fetch(`${base}/tax-hub/htkk-export?form=05_KK_TNCN&from=2026-11-01&to=2026-11-30`, { headers: adminHeaders });
   assert.equal(novTncnRes.status, 200);
   const novTncnXml = await novTncnRes.text();

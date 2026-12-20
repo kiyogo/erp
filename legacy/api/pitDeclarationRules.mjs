@@ -29,7 +29,7 @@ export function buildPitDeclaration({ period, people }) {
     const gross = lines.reduce((sum, line) => sum + money(line.gross), 0);
     const taxable = gross - Math.min(gross, lines.reduce((sum, line) => sum + money(line.exemptIncome), 0));
     const tax = lines.reduce((sum, line) => sum + money(line.taxDeduction), 0);
-    return { key: person.key, name: person.name, source: person.source, resident: person.resident !== false, hasLaborContract: Boolean(person.hasLaborContract), payments: lines.length, taxable, tax };
+    return { key: person.key, name: person.name, source: person.source, resident: person.resident !== false, hasLaborContract: Boolean(person.hasLaborContract), payments: lines.reduce((sum, line) => sum + (line.payments || 1), 0), taxable, tax };
   }).filter((row) => row.payments > 0);
   const sum = (filter, field) => rows.filter(filter).reduce((total, row) => total + (field ? row[field] : 1), 0);
   const resident = (row) => row.resident;

@@ -355,7 +355,7 @@ test('HTKK XML exports strictly filter by from/to period across all 4 forms and 
     'payroll',
     'pay-2026-10-e1',
     adminAuth.user.id,
-    JSON.stringify({ key: 'pay-2026-10-e1', month: '2026-10', employeeCode: 'NV-OCT', name: 'Oct Staff', gross: 30_000_000, taxDeduction: 1_500_000, status: 'Đã chốt' }),
+    JSON.stringify({ key: 'pay-2026-10-e1', month: '2026-10', employeeCode: 'NV-OCT', name: 'Oct Staff', gross: 30_000_000, taxDeduction: 1_500_000, status: 'Đã chi trả', paymentDate: '2026-10-31' }),
     ts,
     ts,
   );
@@ -364,7 +364,7 @@ test('HTKK XML exports strictly filter by from/to period across all 4 forms and 
     'payroll',
     'pay-2026-12-e2',
     adminAuth.user.id,
-    JSON.stringify({ key: 'pay-2026-12-e2', month: '2026-12', employeeCode: 'NV-DEC', name: 'Dec Staff', gross: 25_000_000, taxDeduction: 750_000, status: 'Đã chốt' }),
+    JSON.stringify({ key: 'pay-2026-12-e2', month: '2026-11', employeeCode: 'NV-DEC', name: 'Dec Staff', gross: 26_000_000, exemptIncome: 1_000_000, taxDeduction: 750_000, status: 'Đã chi trả', paymentDate: '2026-12-03' }),
     ts,
     ts,
   );
@@ -388,6 +388,14 @@ test('HTKK XML exports strictly filter by from/to period across all 4 forms and 
     commitment: false,
   }, 201);
 
+  for (const [key, status, paymentDate] of [['unpaid', 'Chưa chi trả', '2026-12-10'], ['next-year', 'Đã chi trả', '2027-01-03']]) {
+    insertCollection.run(randomUUID(), 'payroll', key, adminAuth.user.id,
+      JSON.stringify({ key, status, paymentDate, month: '2026-12', employeeCode: key, gross: 90_000_000, taxDeduction: 5_000_000 }), ts, ts);
+  }
+  const annual = await req('/tax-hub/htkk-export?form=05_QTT_TNCN&period=2026', 'GET', undefined, 200);
+  assert.match(annual, /<maNV>NV-DEC<\/maNV>/);
+  assert.match(annual, /<tongTNCT>25000000<\/tongTNCT>/);
+  assert.doesNotMatch(annual, /<maNV>(unpaid|next-year)<\/maNV>/);
   const tncnDec = await req('/tax-hub/htkk-export?form=05_KK_TNCN&from=2026-12-01&to=2026-12-31', 'GET', undefined, 200);
   assert.match(tncnDec, /<maTKhai>05_KK_TNCN<\/maTKhai>/);
   // Dec payroll (25M, 750k PIT) + Dec casual (3M, 300k PIT) = 28M taxable, 1,050,000 PIT (excludes Oct completely)

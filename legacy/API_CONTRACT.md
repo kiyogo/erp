@@ -405,3 +405,9 @@ Máy chủ kiểm tra lại khi duyệt. Mỗi đợt bắt đầu từ ngày si
 ## 2026-12-21 - Lịch trả nợ theo ngày
 
 GET /finance/loans/maturity-split bổ sung items[].unallocatedPrincipal và summary.totalBorrowUnallocatedVnd. Dư gốc chưa đủ căn cứ phân kỳ vẫn nằm trong tổng đối chiếu, không đưa vào dự báo theo ngày. POST /finance/loans/:key/events trả 422 nếu trả trước giải ngân hoặc làm âm dư gốc tại một ngày ghi sổ. Trả nợ trước hiệu lực lịch hiện hành và ghi đè lịch sử điều chỉnh bị chặn với 409.
+
+## 2026-12-21 - Kỳ trả thu nhập tiền lương
+
+- 05/KK-TNCN, quyết toán năm, chứng từ khấu trừ và XML 05_KK_TNCN, 05_QTT_TNCN lấy ngày trả từ các đợt chi hoặc ngày chi của phiếu đã thanh toán. Không suy từ tháng công hay thời điểm cập nhật. Số lần trả tính theo đợt, số tháng nhận lương tính theo tháng riêng biệt.
+- Phiếu trả một phần hoặc các đợt nằm cả trong lẫn ngoài khoảng được hỏi trả 422 nếu chưa đủ dữ liệu phân bổ. Phiếu đã trả thiếu ngày hợp lệ cần đối chiếu trước khi lập hồ sơ. Phiếu chưa chi và bản nháp không cộng vào thu nhập.
+- API chung không nhận trạng thái thanh toán, ngày chi, số đã trả, số còn lại hay danh sách đợt chi do máy khách tự khai. Khóa sửa trực tiếp cả phiếu đã chi một phần.
