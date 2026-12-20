@@ -54,6 +54,7 @@ import {
   type SalePromotionPreview,
 } from '../../api/endpoints';
 import { AccountingProcessFlow } from './AccountingProcessFlow';
+import { useTradeDocuments } from '../../hooks/useTradeDocuments';
 import { DebtReconciliationPanel } from './DebtReconciliationPanel';
 import {
   suggestSaleVoucherAccounts,
@@ -93,8 +94,7 @@ const SalesDocumentsModule: React.FC = () => {
     setViewMode(resolveSalesViewMode(currentPath));
   }, [currentPath]);
 
-  const [data, setData] = useState<FinanceDocument[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { data, loading, error, loadData } = useTradeDocuments('sale', viewMode === 'debt');
   const [saving, setSaving] = useState(false);
   const [customers, setCustomers] = useState<CrmContact[]>([]);
   const [promotions, setPromotions] = useState<CrmPromotion[]>([]);
@@ -153,20 +153,6 @@ const SalesDocumentsModule: React.FC = () => {
   const isQuotes = currentPath === '/finance/sales/quotes';
   const isContracts = currentPath === '/finance/sales/contracts';
 
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const response = await financeDocumentsApi.getAll({ documentType: 'sale' });
-      if (!Array.isArray(response.data?.data)) throw new Error('Dữ liệu bán hàng không hợp lệ.');
-      setData(response.data.data);
-    } catch (error: any) {
-      setData([]);
-      message.error(error?.response?.data?.message || 'Không tải được dữ liệu bán hàng.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const loadCustomers = async () => {
     try {
       const response = await crmContactsApi.getAll('customer');
@@ -186,7 +172,6 @@ const SalesDocumentsModule: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadData();
     void loadCustomers();
     void loadPromotions();
     void financePaymentAccountsApi.getAccounts()
@@ -913,7 +898,7 @@ const SalesDocumentsModule: React.FC = () => {
       ) : viewMode === 'rma' ? (
         <PosAndWarrantyRmaPanel mode="rma" />
       ) : viewMode === 'debt' ? (
-        <DebtReconciliationPanel side="receivable" documents={data} loading={loading} />
+        <DebtReconciliationPanel side="receivable" documents={data} loading={loading} error={error} onReload={loadData} />
       ) : isCharts ? renderDynamicChart() : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>

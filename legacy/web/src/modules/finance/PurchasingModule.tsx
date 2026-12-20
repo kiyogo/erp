@@ -45,6 +45,7 @@ import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentMo
 import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
 import { AccountingProcessFlow } from './AccountingProcessFlow';
+import { useTradeDocuments } from '../../hooks/useTradeDocuments';
 import { DebtReconciliationPanel } from './DebtReconciliationPanel';
 import { InputEInvoicePanel } from './InputEInvoicePanel';
 import { CustomsImportExportPanel } from './CustomsImportExportPanel';
@@ -810,8 +811,7 @@ const PurchasingDocumentsModule: React.FC = () => {
     setViewMode(resolvePurchaseViewMode(currentPath));
   }, [currentPath]);
 
-  const [data, setData] = useState<FinanceDocument[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { data, loading, error, loadData } = useTradeDocuments('purchase', viewMode === 'debt');
   const [searchText, setSearchText] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -830,22 +830,7 @@ const PurchasingDocumentsModule: React.FC = () => {
   const isContracts = currentPath === '/finance/purchasing/contracts';
   const isInputInvoices = currentPath === '/finance/purchasing/input-invoices';
 
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const response = await financeDocumentsApi.getAll({ documentType: 'purchase' });
-      if (!Array.isArray(response.data?.data)) throw new Error('Dữ liệu mua hàng không hợp lệ.');
-      setData(response.data.data);
-    } catch (error: any) {
-      setData([]);
-      message.error(error?.response?.data?.message || 'Không tải được dữ liệu mua hàng.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    void loadData();
     void financePaymentAccountsApi.getAccounts()
       .then((res) => setPaymentAccounts(res.data?.accounts || []))
       .catch(() => {
@@ -1085,7 +1070,7 @@ const PurchasingDocumentsModule: React.FC = () => {
       ) : viewMode === 'customs' ? (
         <CustomsImportExportPanel />
       ) : viewMode === 'debt' ? (
-        <DebtReconciliationPanel side="payable" documents={data} loading={loading} />
+        <DebtReconciliationPanel side="payable" documents={data} loading={loading} error={error} onReload={loadData} />
       ) : isInputInvoices ? (
         <InputEInvoicePanel />
       ) : isCharts ? (

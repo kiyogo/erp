@@ -504,3 +504,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - Bổ sung dữ liệu đọc tùy chọn trên API chứng từ. Phân bổ phiếu theo hóa đơn, tránh tính trùng tham chiếu trực tiếp, đánh dấu thiếu căn cứ khi số tiền không khớp. Không cập nhật sổ, phiếu hoặc số dư.
 - Bổ sung kiểm thử quy tắc phân bổ và kiểm thử API cho bán, thu tiền, trả hàng, hoàn tiền và chi trả nhà cung cấp.
+
+## [2026-12-20] - Đối chiếu công nợ theo kỳ trên web cũ
+
+- Dùng chung truy vấn chứng từ cho bán và mua, chỉ yêu cầu lịch sử khi mở công nợ. Tải lại khi quay về tuổi nợ. Tách số dư đầu kỳ, thu chi, đối trừ, điều chỉnh, hoàn tiền và dư ngược chiều. Cùng một nguồn cho chỉ tiêu theo bộ lọc, bảng, Excel và biên bản.
+- Bổ sung kiểm thử theo ngày, phân tách nhà cung cấp, thiếu dữ liệu và năm không nhuận. Kiểm tra cục bộ thao tác chọn ngày, tìm kiếm, mở chi tiết và khóa xuất khi thiếu phiếu.

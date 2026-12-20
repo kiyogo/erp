@@ -5,7 +5,7 @@ import { KTable } from '../../components/KTable';
 import { ExportMenuButton } from '../../components/common/ExportMenuButton';
 import { debtOffsetApi, generalLedgerApi, type FinanceDocument } from '../../api/endpoints';
 import { downloadFile, generateValidPdfBlob, generateValidXlsxBlob } from '../../utils/fileExporter';
-import { computePartnerDebtAging, type PartnerDebtAgingRow } from './financialStatementsRules.mts';
+import { computePartnerDebtAging, debtTotals, type PartnerDebtAgingRow, type PartnerDebtVoucher } from './financialStatementsRules.mts';
 import { DeferredRevenueAndClearingPanel } from './DeferredRevenueAndClearingPanel';
 import { PartnerNameField } from './FinanceMasterSelects';
 import { BadDebtAndEscrowPanel } from './AccountingDepthPanels';
@@ -324,95 +324,93 @@ export const DebtReconciliationPanel: React.FC<{
   side: 'receivable' | 'payable';
   documents: FinanceDocument[];
   loading?: boolean;
-}> = ({ side, documents, loading = false }) => {
+  error: string;
+  onReload: () => Promise<void>;
+}> = ({ side, documents, loading = false, error, onReload }) => {
   const [debtSubTab, setDebtSubTab] = useState<'aging' | 'clearing' | 'reminder' | 'bad_debt_escrow'>('aging');
   const [asOfDate, setAsOfDate] = useState(vietnamToday);
+  const [fromDate, setFromDate] = useState(() => vietnamToday().slice(0, 7) + '-01');
   const [searchText, setSearchText] = useState('');
   const [onlyOpenDebt, setOnlyOpenDebt] = useState(true);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
-  const [detailRow, setDetailRow] = useState<PartnerDebtAgingRow | null>(null);
+  const [detailKey, setDetailKey] = useState('');
   const [offsetModalOpen, setOffsetModalOpen] = useState(false);
 
   const isAr = side === 'receivable';
   const partnerTitle = isAr ? 'Khách hàng' : 'Nhà cung cấp';
   const accountLabel = isAr ? 'TK 131' : 'TK 331';
 
-  const report = useMemo(() => computePartnerDebtAging(documents, asOfDate, side), [documents, asOfDate, side]);
+  const report = useMemo(() => computePartnerDebtAging(documents, asOfDate, side, fromDate), [documents, asOfDate, side, fromDate]);
 
   const visibleRows = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return report.rows.filter((row) => {
-      if (onlyOpenDebt && row.totalRemaining <= 0) return false;
+      if (onlyOpenDebt && !row.credit && !row.notDue && !row.totalOverdue) return false;
       if (onlyOverdue && row.totalOverdue <= 0) return false;
       if (q && !row.partnerName.toLowerCase().includes(q) && !row.taxCode.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [report.rows, searchText, onlyOpenDebt, onlyOverdue]);
 
+  const detailRow = visibleRows.find(row => row.key === detailKey);
+  const totals = debtTotals(visibleRows);
+  const period = fromDate ? `Từ ${fromDate} đến ${asOfDate}` : `Đến ${asOfDate}`;
+  const blocked = loading || Boolean(error) || report.invalidPeriod || report.unresolved.length > 0;
+  const labels = {
+    opening: 'Đầu kỳ', totalAmount: isAr ? 'Bán hàng' : 'Mua hàng', totalPaid: isAr ? 'Đã thu' : 'Đã chi',
+    cleared: 'Đối trừ', returned: 'Trả hàng', discount: 'Giảm giá', refunded: isAr ? 'Hoàn cho khách' : 'Nhận hoàn',
+    totalRemaining: 'Cuối kỳ',
+  };
+  const fields = Object.keys(labels) as (keyof typeof labels)[];
+  const periodColumns = fields.map(field => ({
+    title: labels[field], dataIndex: field, key: field, width: 135, render: formatMoney,
+  }));
+  const matrix = () => ({
+    headers: [partnerTitle, 'Mã số thuế', 'Số chứng từ', ...Object.values(labels), 'Dư ngược chiều', 'Trong hạn',
+      'Quá hạn 1-30 ngày', 'Quá hạn 31-60 ngày', 'Quá hạn 61-90 ngày', 'Quá hạn trên 90 ngày'],
+    rows: visibleRows.map(r => [
+      r.partnerName, r.taxCode, r.documentCount, ...fields.map(field => r[field]), r.credit,
+      r.notDue, r.overdue1_30, r.overdue31_60, r.overdue61_90, r.overdueOver90,
+    ]),
+  });
+  const fileName = `doi-chieu-cong-no-${isAr ? '131' : '331'}-${fromDate || 'tu-dau'}-${asOfDate}`;
   const exportAgingExcel = () => {
-    if (!visibleRows.length) {
-      message.warning('Không có dữ liệu công nợ để xuất Excel.');
-      return;
-    }
-    const headers = [
-      partnerTitle,
-      'Mã số thuế',
-      'Số chứng từ',
-      'Tổng phát sinh',
-      'Đã thanh toán',
-      'Còn lại',
-      'Trong hạn',
-      'Quá hạn 1-30 ngày',
-      'Quá hạn 31-60 ngày',
-      'Quá hạn 61-90 ngày',
-      'Quá hạn trên 90 ngày',
-    ];
-    const rows = visibleRows.map((r) => [
-      r.partnerName,
-      r.taxCode || '',
-      r.documentCount,
-      r.totalAmount,
-      r.totalPaid,
-      r.totalRemaining,
-      r.notDue,
-      r.overdue1_30,
-      r.overdue31_60,
-      r.overdue61_90,
-      r.overdueOver90,
-    ]);
-    const blob = generateValidXlsxBlob([headers, ...rows]);
-    downloadFile(`doi-chieu-cong-no-${isAr ? '131' : '331'}-${asOfDate}.xlsx`, blob);
+    if (blocked || !visibleRows.length) return;
+    const { headers, rows } = matrix();
+    downloadFile(`${fileName}.xlsx`, generateValidXlsxBlob([headers, ...rows]));
     message.success('Đã xuất bảng phân tích tuổi nợ Excel.');
   };
 
+  const movementLines = (voucher: PartnerDebtVoucher) => voucher.movements.map(m =>
+    `${m.date} - ${m.code} - ${labels[m.field]} ${formatMoney(m.amount)}`);
   const exportReconciliationMinutePdf = (row: PartnerDebtAgingRow) => {
+    if (blocked) return;
     const lines = [
-      `Doi tuong (${partnerTitle}): ${row.partnerName}${row.taxCode ? ` - MST: ${row.taxCode}` : ''}`,
-      `Tong phat sinh: ${formatMoney(row.totalAmount)}`,
-      `Da thanh toan: ${formatMoney(row.totalPaid)}`,
-      `So du con lai den ngay ${asOfDate}: ${formatMoney(row.totalRemaining)} (Trong han: ${formatMoney(row.notDue)}, Qua han: ${formatMoney(row.totalOverdue)})`,
-      '--- CHI TIET CHUNG TU CONG NO ---',
-      ...row.vouchers.map(
-        (v, idx) =>
-          `${idx + 1}. ${v.code} | Ngay ${v.documentDate} | Han ${v.dueDate} | Tong ${formatMoney(v.amount)} | Da tra ${formatMoney(v.paidAmount)} | Con lai ${formatMoney(v.remainingAmount)}${v.overdueDays > 0 ? ` (Qua han ${v.overdueDays} ngay)` : ''}`,
-      ),
-      '--- XAC NHAN HAI BEN ---',
-      'Dai dien doanh nghiep (Ke toan truong / Giam doc)              Dai dien doi tac (Ky, ghi ro ho ten, dong dau)',
+      `${partnerTitle}: ${row.partnerName}${row.taxCode ? ` - MST: ${row.taxCode}` : ''}`,
+      'Đối chiếu theo chứng từ mua bán và các khoản đã phân bổ. Chưa gồm số dư nhập riêng trên sổ cái.',
+      ...fields.map(field => `${labels[field]}: ${formatMoney(row[field])}`),
+      `Trong hạn: ${formatMoney(row.notDue)} | Quá hạn: ${formatMoney(row.totalOverdue)} | Dư ngược chiều: ${formatMoney(row.credit)}`,
+      'CHI TIẾT CHỨNG TỪ',
+      ...row.vouchers.flatMap((v, idx) => [
+        `${idx + 1}. ${v.code} | Ngày ${v.documentDate} | Hạn ${v.dueDate} | Đầu kỳ ${formatMoney(v.opening)} | Cuối kỳ ${formatMoney(v.totalRemaining)}`,
+        ...movementLines(v),
+      ]),
+      'XÁC NHẬN HAI BÊN',
+      'Đại diện doanh nghiệp                         Đại diện đối tác',
     ];
-    const blob = generateValidPdfBlob(
-      `BIEN BAN DOI CHIEU CONG NO (${accountLabel})`,
-      `Ngay chot: ${asOfDate} | Doi tuong: ${row.partnerName}`,
-      lines,
-    );
-    downloadFile(`bien-ban-doi-chieu-${isAr ? 'kh' : 'ncc'}-${asOfDate}.pdf`, blob);
-    message.success(`Đã xuất Biên bản đối chiếu công nợ cho ${row.partnerName}.`);
+    const blob = generateValidPdfBlob(`BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ (${accountLabel})`, period, lines);
+    downloadFile(`bien-ban-${fileName}.pdf`, blob);
+    message.success(`Đã xuất biên bản đối chiếu công nợ cho ${row.partnerName}.`);
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Segmented
         value={debtSubTab}
-        onChange={(val: any) => setDebtSubTab(val)}
+        onChange={(val: typeof debtSubTab) => {
+          if (val === 'aging' && debtSubTab !== 'aging') void onReload();
+          setDebtSubTab(val);
+        }}
         options={[
           { value: 'aging', label: `Tuổi nợ và Đối chiếu (${accountLabel})` },
           { value: 'clearing', label: 'Đối trừ theo từng hóa đơn' },
@@ -429,33 +427,47 @@ export const DebtReconciliationPanel: React.FC<{
         <BadDebtAndEscrowPanel initialTab={isAr ? 'bad_debt' : 'escrow'} hideBadDebt={!isAr} />
       ) : (
         <>
+      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 14 }}>
+        Tính theo ngày chứng từ và trạng thái ghi nhận hiện tại. Chưa gồm số dư nhập riêng trên sổ cái và tiền chưa phân bổ.
+        Dư ngược chiều là phần trả thừa, được trừ khi tính số dư cuối kỳ.
+      </div>
+      {error ? <div role="alert">{error}</div> : report.invalidPeriod ? (
+        <div role="alert">Chọn ngày chốt hợp lệ và không sớm hơn ngày bắt đầu.</div>
+      ) : !loading && report.unresolved.length > 0 && (
+        <div role="alert" style={{ color: 'var(--text-warning, #92400E)' }}>
+          Số liệu chưa đầy đủ. Đã loại {report.unresolved.length} chứng từ thiếu lịch sử thanh toán hoặc liên kết điều chỉnh.
+          Kiểm tra trước khi xuất báo cáo. Mã chứng từ {report.unresolved.join(', ')}.
+        </div>
+      )}
+      {!report.invalidPeriod && !error && !loading && (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng công nợ cuối kỳ ({accountLabel})</div>
-          <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(report.totals.totalRemaining)}</div>
+          <div style={{ fontSize: 20, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{formatMoney(totals.totalRemaining)}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ trong hạn</div>
-          <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{formatMoney(report.totals.notDue)}</div>
+          <div style={{ fontSize: 20, color: '#16A34A', marginTop: 4 }}>{formatMoney(totals.notDue)}</div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Tổng nợ quá hạn</div>
-          <div style={{ fontSize: 20, color: report.totals.totalOverdue > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
-            {formatMoney(report.totals.totalOverdue)}
+          <div style={{ fontSize: 20, color: totals.totalOverdue > 0 ? '#DC2626' : '#16A34A', marginTop: 4 }}>
+            {formatMoney(totals.totalOverdue)}
           </div>
         </div>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ quá hạn trên 60 ngày</div>
-          <div style={{ fontSize: 20, color: (report.totals.overdue61_90 + report.totals.overdueOver90) > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>
-            {formatMoney(report.totals.overdue61_90 + report.totals.overdueOver90)}
+          <div style={{ fontSize: 20, color: (totals.overdue61_90 + totals.overdueOver90) > 0 ? '#DC2626' : '#64748B', marginTop: 4 }}>
+            {formatMoney(totals.overdue61_90 + totals.overdueOver90)}
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tính tuổi nợ đến ngày:</span>
-          <Input type="date" value={asOfDate} style={{ width: 165 }} onChange={(e) => setAsOfDate(e.target.value || vietnamToday())} />
+      )}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <label>Từ ngày <Input type="date" aria-label="Từ ngày" value={fromDate} style={{ width: 165 }} onChange={e => setFromDate(e.target.value)} /></label>
+          <label>Đến ngày <Input type="date" aria-label="Đến ngày" required value={asOfDate} style={{ width: 165 }} onChange={e => setAsOfDate(e.target.value)} /></label>
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
             placeholder={`Tìm ${partnerTitle.toLowerCase()}, MST...`}
@@ -464,7 +476,7 @@ export const DebtReconciliationPanel: React.FC<{
             style={{ width: 250 }}
             allowClear
           />
-          <Checkbox checked={onlyOpenDebt} onChange={(e) => setOnlyOpenDebt(Boolean(e.target.checked))}>Chỉ hiện còn nợ</Checkbox>
+          <Checkbox checked={onlyOpenDebt} onChange={(e) => setOnlyOpenDebt(Boolean(e.target.checked))}>Chỉ hiện còn số dư</Checkbox>
           <Checkbox checked={onlyOverdue} onChange={(e) => setOnlyOverdue(Boolean(e.target.checked))}>Chỉ hiện quá hạn</Checkbox>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -475,36 +487,11 @@ export const DebtReconciliationPanel: React.FC<{
             Bù trừ công nợ 131 / 1388 và 331
           </Button>
           <ExportMenuButton
-            fileName={`doi_chieu_cong_no_${isAr ? '131' : '331'}_${asOfDate}`}
-            title={`Phân tích tuổi nợ ${partnerTitle} (${accountLabel}) đến ngày ${asOfDate}`}
-            getMatrix={() => ({
-              headers: [
-                partnerTitle,
-                'Mã số thuế',
-                'Số chứng từ',
-                'Tổng phát sinh',
-                'Đã thanh toán',
-                'Còn lại',
-                'Trong hạn',
-                'Quá hạn 1-30 ngày',
-                'Quá hạn 31-60 ngày',
-                'Quá hạn 61-90 ngày',
-                'Quá hạn trên 90 ngày',
-              ],
-              rows: visibleRows.map((r) => [
-                r.partnerName,
-                r.taxCode || '',
-                r.documentCount,
-                r.totalAmount,
-                r.totalPaid,
-                r.totalRemaining,
-                r.notDue,
-                r.overdue1_30,
-                r.overdue31_60,
-                r.overdue61_90,
-                r.overdueOver90,
-              ]),
-            })}
+            key={blocked ? 'blocked' : 'ready'}
+            fileName={fileName}
+            disabled={blocked || !visibleRows.length}
+            title={`Phân tích tuổi nợ ${partnerTitle} (${accountLabel}) - ${period}`}
+            getMatrix={matrix}
             extraActions={[
               {
                 key: 'aging_xlsx_legacy',
@@ -518,15 +505,17 @@ export const DebtReconciliationPanel: React.FC<{
 
       <div className="transparent-table-card">
         <KTable
+          enableExport={false}
           dataSource={visibleRows}
           rowKey="key"
           loading={loading}
           pagination={{ pageSize: 10 }}
-          locale={{ emptyText: `Không có dữ liệu công nợ ${accountLabel} đến ngày ${asOfDate}.` }}
+          locale={{ emptyText: error || (report.invalidPeriod ? 'Kỳ không hợp lệ.' : 'Không có chứng từ phù hợp với kỳ và bộ lọc.') }}
           columns={[
             {
               title: partnerTitle,
               key: 'partner',
+              width: 230,
               render: (_: unknown, row: PartnerDebtAgingRow) => (
                 <div>
                   <div style={{ color: 'var(--text-primary, #0F172A)' }}>{row.partnerName}</div>
@@ -536,7 +525,8 @@ export const DebtReconciliationPanel: React.FC<{
                 </div>
               ),
             },
-            { title: 'Còn lại', dataIndex: 'totalRemaining', key: 'totalRemaining', width: 135, render: (v: number) => <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(v)}</span> },
+            ...periodColumns,
+            { title: 'Dư ngược chiều', dataIndex: 'credit', key: 'credit', width: 150, render: formatMoney },
             { title: 'Trong hạn', dataIndex: 'notDue', key: 'notDue', width: 125, render: (v: number) => <span style={{ color: '#16A34A' }}>{formatMoney(v)}</span> },
             { title: '1-30 ngày', dataIndex: 'overdue1_30', key: 'overdue1_30', width: 115, render: (v: number) => <span style={{ color: v > 0 ? '#D97706' : '#94A3B8' }}>{formatMoney(v)}</span> },
             { title: '31-60 ngày', dataIndex: 'overdue31_60', key: 'overdue31_60', width: 115, render: (v: number) => <span style={{ color: v > 0 ? '#D97706' : '#94A3B8' }}>{formatMoney(v)}</span> },
@@ -548,8 +538,8 @@ export const DebtReconciliationPanel: React.FC<{
               width: 220,
               render: (_: unknown, row: PartnerDebtAgingRow) => (
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <Button icon={<EyeOutlined />} onClick={() => setDetailRow(row)}>Chi tiết</Button>
-                  <Button icon={<FilePdfOutlined />} onClick={() => exportReconciliationMinutePdf(row)}>Biên bản PDF</Button>
+                  <Button icon={<EyeOutlined />} onClick={() => setDetailKey(row.key)}>Chi tiết</Button>
+                  <Button icon={<FilePdfOutlined />} disabled={blocked} onClick={() => exportReconciliationMinutePdf(row)}>Biên bản PDF</Button>
                 </div>
               ),
             },
@@ -560,20 +550,21 @@ export const DebtReconciliationPanel: React.FC<{
       <Modal
         title={`Chi tiết đối chiếu công nợ - ${detailRow?.partnerName || ''}`}
         open={Boolean(detailRow)}
-        onCancel={() => setDetailRow(null)}
+        onCancel={() => setDetailKey('')}
         footer={null}
-        width={920}
+        width={1180} style={{ maxWidth: '96vw' }}
       >
         {detailRow && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-                {detailRow.taxCode ? `MST: ${detailRow.taxCode} - ` : ''}Ngày chốt: {asOfDate} - Tổng phát sinh {formatMoney(detailRow.totalAmount)} - Đã thanh toán {formatMoney(detailRow.totalPaid)} - Còn lại <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(detailRow.totalRemaining)}</span>
+                {detailRow.taxCode ? `MST: ${detailRow.taxCode} - ` : ''}{period} - Đầu kỳ {formatMoney(detailRow.opening)} - Cuối kỳ {formatMoney(detailRow.totalRemaining)}
               </div>
               <Button
                 type="primary"
                 icon={<FilePdfOutlined />}
                 style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                disabled={blocked}
                 onClick={() => exportReconciliationMinutePdf(detailRow)}
               >
                 Xuất Biên bản đối chiếu PDF
@@ -581,6 +572,7 @@ export const DebtReconciliationPanel: React.FC<{
             </div>
 
             <KTable
+              enableExport={false}
               dataSource={detailRow.vouchers}
               rowKey="key"
               pagination={{ pageSize: 8, showSizeChanger: true }}
@@ -589,15 +581,19 @@ export const DebtReconciliationPanel: React.FC<{
                 { title: 'Số chứng từ', dataIndex: 'code', key: 'code', width: 130 },
                 { title: 'Ngày CT', dataIndex: 'documentDate', key: 'documentDate', width: 110 },
                 { title: 'Hạn TT', dataIndex: 'dueDate', key: 'dueDate', width: 110 },
-                { title: 'Nội dung', dataIndex: 'description', key: 'description' },
-                { title: 'Tổng tiền', dataIndex: 'amount', key: 'amount', width: 130, render: (v: number) => formatMoney(v) },
-                { title: 'Đã TT', dataIndex: 'paidAmount', key: 'paidAmount', width: 125, render: (v: number) => formatMoney(v) },
-                { title: 'Còn lại', dataIndex: 'remainingAmount', key: 'remainingAmount', width: 130, render: (v: number) => formatMoney(v) },
+                { title: 'Phát sinh trong kỳ', key: 'movements', width: 350, render: (_: unknown, v: PartnerDebtVoucher) => (
+                  <div>
+                    {v.description}
+                    {movementLines(v).map((line, idx) => <div key={idx}>{line}</div>)}
+                  </div>
+                ) },
+                ...periodColumns,
                 {
                   title: 'Tuổi nợ',
                   key: 'bucket',
                   width: 155,
-                  render: (_: unknown, v: any) => {
+                  render: (_: unknown, v: PartnerDebtVoucher) => {
+                    if (v.totalRemaining <= 0) return v.totalRemaining < 0 ? 'Dư ngược chiều' : 'Đã tất toán';
                     const meta = BUCKET_LABEL[v.bucket] || BUCKET_LABEL.not_due;
                     return (
                       <Tag color={meta.color}>

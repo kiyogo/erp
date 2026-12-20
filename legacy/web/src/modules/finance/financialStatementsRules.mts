@@ -8,73 +8,90 @@
  *    - Trial Balance (Bảng cân đối phát sinh tài khoản: Đầu kỳ / Phát sinh / Cuối kỳ)
  */
 
-export interface DebtDocumentInput {
-  key: string;
-  code: string;
-  documentDate: string;
-  dueDate?: string;
-  partnerName: string;
-  taxCode?: string;
-  customerId?: string;
-  supplierId?: string;
-  subtype?: string;
-  description?: string;
-  amount: number;
-  paidAmount: number;
-  remainingAmount?: number;
-  adjustedAmount?: number;
-  status: string;
+import type { FinanceDocument } from '../../api/endpoints';
+
+type DebtDocumentInput = Pick<FinanceDocument,
+  'key' | 'code' | 'documentDate' | 'partnerName' | 'amount' | 'paidAmount' | 'status' | 'debtHistory'
+> & Partial<Pick<FinanceDocument,
+  'dueDate' | 'taxCode' | 'customerId' | 'supplierId' | 'subtype' | 'description' | 'adjustsDocumentId' | 'adjustedAmount'
+>>;
+
+function periodAmounts() {
+  return { opening: 0, totalAmount: 0, totalPaid: 0, cleared: 0, returned: 0, discount: 0, refunded: 0, totalRemaining: 0 };
 }
 
-export interface PartnerDebtVoucher {
+function debtAmounts() {
+  return {
+    ...periodAmounts(), credit: 0, notDue: 0, overdue1_30: 0, overdue31_60: 0,
+    overdue61_90: 0, overdueOver90: 0, totalOverdue: 0,
+  };
+}
+
+type Movement = { date: string; code: string; field: 'totalAmount' | 'totalPaid' | 'cleared' | 'returned' | 'discount' | 'refunded'; amount: number };
+
+export interface PartnerDebtVoucher extends ReturnType<typeof periodAmounts> {
   key: string;
   code: string;
   documentDate: string;
   dueDate: string;
   description: string;
-  amount: number;
-  paidAmount: number;
-  remainingAmount: number;
+  movements: Movement[];
   overdueDays: number;
   bucket: 'not_due' | '1_30' | '31_60' | '61_90' | 'over_90';
 }
 
-export interface PartnerDebtAgingRow {
+export interface PartnerDebtAgingRow extends ReturnType<typeof debtAmounts> {
   key: string;
   partnerId: string;
   partnerName: string;
   taxCode: string;
   documentCount: number;
   overdueDocumentCount: number;
-  totalAmount: number;
-  totalPaid: number;
-  totalRemaining: number;
-  notDue: number;
-  overdue1_30: number;
-  overdue31_60: number;
-  overdue61_90: number;
-  overdueOver90: number;
-  totalOverdue: number;
   maxOverdueDays: number;
   vouchers: PartnerDebtVoucher[];
 }
 
-export interface DebtAgingReport {
-  asOfDate: string;
-  rows: PartnerDebtAgingRow[];
-  totals: {
-    partnerCount: number;
-    overduePartnerCount: number;
-    totalAmount: number;
-    totalPaid: number;
-    totalRemaining: number;
-    notDue: number;
-    overdue1_30: number;
-    overdue31_60: number;
-    overdue61_90: number;
-    overdueOver90: number;
-    totalOverdue: number;
+export function debtTotals(rows: PartnerDebtAgingRow[]) {
+  const totals = { ...debtAmounts(), partnerCount: 0, overduePartnerCount: 0 };
+  const fields = Object.keys(debtAmounts()) as (keyof ReturnType<typeof debtAmounts>)[];
+  for (const row of rows) {
+    for (const field of fields) totals[field] += row[field];
+    if (row.notDue + row.totalOverdue > 0) totals.partnerCount++;
+    if (row.totalOverdue > 0) totals.overduePartnerCount++;
+  }
+  return totals;
+}
+
+function validDebtDate(date: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+}
+
+function voucherPeriod(doc: DebtDocumentInput, adjustments: DebtDocumentInput[], start: string, end: string) {
+  const values = periodAmounts();
+  const movements: Movement[] = [];
+  const add = (date: string, code: string, field: Movement['field'], amount: number) => {
+    if (date > end) return;
+    const signed = field === 'totalAmount' || field === 'refunded' ? amount : -amount;
+    if (date < start) values.opening += signed;
+    else {
+      values[field] += amount;
+      movements.push({ date, code, field, amount });
+    }
+    values.totalRemaining += signed;
   };
+  if (adjustments.reduce((sum, item) => sum + item.amount, 0) !== (doc.adjustedAmount ?? 0)) return null;
+  for (const item of [doc, ...adjustments]) {
+    if (!validDebtDate(item.documentDate) || item.documentDate < doc.documentDate) return null;
+    if (item.documentDate > end) continue;
+    const payments = item.debtHistory?.payments;
+    if (!item.debtHistory?.eligible || !payments || payments.reduce((sum, p) => sum + p.amount, 0) !== item.paidAmount) return null;
+    const adjustment = item !== doc;
+    add(item.documentDate, item.code, !adjustment ? 'totalAmount' : item.subtype?.startsWith('Giảm giá') ? 'discount' : 'returned', item.amount);
+    for (const p of payments) {
+      add(p.date, p.code, adjustment ? 'refunded' : p.kind === 'clearing' ? 'cleared' : 'totalPaid', p.amount);
+    }
+  }
+  return { ...values, movements: movements.sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
 function daysBetweenIso(earlierIso: string, laterIso: string): number {
@@ -96,28 +113,40 @@ export function computePartnerDebtAging(
   documents: DebtDocumentInput[],
   asOfDate: string,
   side: 'receivable' | 'payable',
-): DebtAgingReport {
-  const refDate = String(asOfDate || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+  fromDate = '',
+) {
+  const refDate = asOfDate;
+  const invalidPeriod = !validDebtDate(refDate) || Boolean(fromDate && (!validDebtDate(fromDate) || fromDate > refDate));
   const grouped = new Map<string, PartnerDebtAgingRow>();
-
+  const unresolved: string[] = [];
+  const adjustments = new Map<string, DebtDocumentInput[]>();
+  const originals = new Map<string, DebtDocumentInput>();
   for (const doc of documents) {
-    if (!doc || doc.status === 'Đã hủy') continue;
-    if (doc.subtype === 'Báo giá') continue;
-    const subLower = String(doc.subtype || '').toLowerCase();
-    if (subLower.includes('trả lại') || subLower.includes('giảm giá') || subLower === 'báo giá') continue;
-    const docDate = String(doc.documentDate || '').slice(0, 10);
-    if (docDate && docDate > refDate) continue;
-
-    const netAmount = Math.max(0, Math.round((Number(doc.amount) || 0) - (Number(doc.adjustedAmount) || 0)));
-    const paid = Math.max(0, Math.round(Number(doc.paidAmount) || 0));
-    const remaining =
-      typeof doc.remainingAmount === 'number'
-        ? Math.max(0, Math.round(doc.remainingAmount))
-        : Math.max(0, netAmount - paid);
+    if (invalidPeriod || doc.status === 'Đã hủy' || doc.subtype === 'Báo giá') continue;
+    if (doc.adjustsDocumentId) {
+      if (!adjustments.has(doc.adjustsDocumentId)) adjustments.set(doc.adjustsDocumentId, []);
+      adjustments.get(doc.adjustsDocumentId)!.push(doc);
+    } else if (/trả lại|giảm giá/i.test(doc.subtype || '')) {
+      if (doc.documentDate <= refDate) unresolved.push(doc.code);
+    } else if (doc.debtHistory?.eligible !== false) originals.set(doc.key, doc);
+  }
+  for (const [key, items] of adjustments) {
+    if (!originals.has(key)) unresolved.push(...items.filter(item => item.documentDate <= refDate).map(item => item.code));
+  }
+  for (const doc of originals.values()) {
+    const docDate = doc.documentDate;
+    if (validDebtDate(docDate) && docDate > refDate) continue;
+    const period = voucherPeriod(doc, adjustments.get(doc.key) || [], fromDate, refDate);
+    if (!period) {
+      unresolved.push(doc.code);
+      continue;
+    }
+    if (!period.opening && !period.movements.length) continue;
+    const remaining = period.totalRemaining;
 
     const partnerId = String((side === 'receivable' ? doc.customerId : doc.supplierId) || '').trim();
     const partnerName = String(doc.partnerName || 'Đối tác chưa xác định').trim();
-    const groupKey = partnerId ? `id:${partnerId}` : `name:${normalizePartnerKey(partnerName)}`;
+    const groupKey = partnerId ? `id:${partnerId}` : doc.taxCode?.trim() ? `tax:${doc.taxCode.trim()}` : `name:${normalizePartnerKey(partnerName)}`;
 
     const effectiveDue = String(doc.dueDate || doc.documentDate || refDate).slice(0, 10);
     const overdueDays = remaining > 0 ? Math.max(0, daysBetweenIso(effectiveDue, refDate)) : 0;
@@ -141,15 +170,7 @@ export function computePartnerDebtAging(
         taxCode: String(doc.taxCode || '').trim(),
         documentCount: 0,
         overdueDocumentCount: 0,
-        totalAmount: 0,
-        totalPaid: 0,
-        totalRemaining: 0,
-        notDue: 0,
-        overdue1_30: 0,
-        overdue31_60: 0,
-        overdue61_90: 0,
-        overdueOver90: 0,
-        totalOverdue: 0,
+        ...debtAmounts(),
         maxOverdueDays: 0,
         vouchers: [],
       };
@@ -158,9 +179,8 @@ export function computePartnerDebtAging(
 
     if (!row.taxCode && doc.taxCode) row.taxCode = String(doc.taxCode).trim();
     row.documentCount += 1;
-    row.totalAmount += netAmount;
-    row.totalPaid += paid;
-    row.totalRemaining += remaining;
+    for (const field of Object.keys(periodAmounts()) as (keyof ReturnType<typeof periodAmounts>)[]) row[field] += period[field];
+    if (remaining < 0) row.credit -= remaining;
     if (remaining > 0) {
       if (bucket === 'not_due') row.notDue += remaining;
       else if (bucket === '1_30') row.overdue1_30 += remaining;
@@ -180,45 +200,14 @@ export function computePartnerDebtAging(
       documentDate: docDate,
       dueDate: effectiveDue,
       description: String(doc.description || doc.subtype || '').trim(),
-      amount: netAmount,
-      paidAmount: paid,
-      remainingAmount: remaining,
+      ...period,
       overdueDays,
       bucket,
     });
   }
 
   const rows = Array.from(grouped.values()).sort((a, b) => b.totalRemaining - a.totalRemaining || b.totalOverdue - a.totalOverdue);
-  const totals = rows.reduce(
-    (acc, r) => ({
-      partnerCount: acc.partnerCount + (r.totalRemaining > 0 ? 1 : 0),
-      overduePartnerCount: acc.overduePartnerCount + (r.totalOverdue > 0 ? 1 : 0),
-      totalAmount: acc.totalAmount + r.totalAmount,
-      totalPaid: acc.totalPaid + r.totalPaid,
-      totalRemaining: acc.totalRemaining + r.totalRemaining,
-      notDue: acc.notDue + r.notDue,
-      overdue1_30: acc.overdue1_30 + r.overdue1_30,
-      overdue31_60: acc.overdue31_60 + r.overdue31_60,
-      overdue61_90: acc.overdue61_90 + r.overdue61_90,
-      overdueOver90: acc.overdueOver90 + r.overdueOver90,
-      totalOverdue: acc.totalOverdue + r.totalOverdue,
-    }),
-    {
-      partnerCount: 0,
-      overduePartnerCount: 0,
-      totalAmount: 0,
-      totalPaid: 0,
-      totalRemaining: 0,
-      notDue: 0,
-      overdue1_30: 0,
-      overdue31_60: 0,
-      overdue61_90: 0,
-      overdueOver90: 0,
-      totalOverdue: 0,
-    },
-  );
-
-  return { asOfDate: refDate, rows, totals };
+  return { asOfDate: refDate, rows, totals: debtTotals(rows), invalidPeriod, unresolved };
 }
 
 // =========================================================================

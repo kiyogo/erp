@@ -13,7 +13,8 @@ test('computePartnerDebtAging accurately classifies 5 aging buckets and ignores 
       { key: 'd6', code: 'BG-01', documentDate: '2026-11-01', dueDate: '2026-11-05', partnerName: 'Công ty C', subtype: 'Báo giá', amount: 99_000_000, paidAmount: 0, status: 'Báo giá' },
       { key: 'd6b', code: 'TL-01', documentDate: '2026-11-02', dueDate: '2026-11-06', partnerName: 'Công ty C', subtype: 'Hàng bán bị trả lại', amount: 11_000_000, paidAmount: 0, status: 'Đã hoàn thành' },
       { key: 'd7', code: 'BH-06', documentDate: '2026-11-01', dueDate: '2026-11-05', partnerName: 'Công ty C', amount: 50_000_000, paidAmount: 0, status: 'Đã hủy' },
-    ],
+    ].map(doc => ({ ...doc, debtHistory: { eligible: true, payments: doc.paidAmount
+      ? [{ code: 'PT-01', amount: doc.paidAmount, date: '2026-12-08', kind: 'payment' as const }] : [] } })),
     '2026-12-08',
     'receivable',
   );

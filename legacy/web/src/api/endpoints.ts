@@ -698,6 +698,10 @@ export type FinanceDocument = {
   salespersonName?: string;
   salespersonCode?: string;
   salespersonDepartment?: string;
+  debtHistory?: {
+    eligible: boolean;
+    payments: { date: string; code: string; amount: number; kind: 'payment' | 'clearing' }[] | null;
+  };
   adjustsDocumentId?: string;
   adjustedAmount?: number;
   terms?: FinanceDocumentTerms;
@@ -755,7 +759,7 @@ export const financeOverviewApi = {
   getSummary: (params: { dateFrom?: string; dateTo?: string; source?: 'all' | 'bank' | 'petty'; type?: 'all' | 'Thu' | 'Chi'; currency?: 'VND'; accountId?: string; counterpartyId?: string }) => api.get<FinanceOverviewSummary>('/finance/overview', { params }),
 };
 
-export type CreateFinanceDocument = Omit<FinanceDocument, 'key' | 'code' | 'remainingAmount' | 'createdAt' | 'updatedAt' | 'customerCode' | 'grossAmount' | 'discountAmount' | 'appliedPromotions' | 'paymentMethod' | 'termWarnings' | 'adjustedAmount' | 'lines'> & {
+export type CreateFinanceDocument = Omit<FinanceDocument, 'key' | 'code' | 'remainingAmount' | 'createdAt' | 'updatedAt' | 'customerCode' | 'grossAmount' | 'discountAmount' | 'appliedPromotions' | 'paymentMethod' | 'termWarnings' | 'adjustedAmount' | 'debtHistory' | 'lines'> & {
   lines?: Array<Omit<FinanceDocumentLine, 'sku' | 'amount'> | { originalLine: number; quantity: number }>;
   promotionKeys?: string[];
   promotionFingerprint?: string;
@@ -763,7 +767,7 @@ export type CreateFinanceDocument = Omit<FinanceDocument, 'key' | 'code' | 'rema
 };
 
 export const financeDocumentsApi = {
-  getAll: (params?: { documentType?: FinanceDocument['documentType']; subtype?: string }) => api.get<{ data: FinanceDocument[] }>('/finance/documents', { params }),
+  getAll: (params?: { documentType?: FinanceDocument['documentType']; subtype?: string; debtHistory?: 1 }) => api.get<{ data: FinanceDocument[] }>('/finance/documents', { params }),
   getReferences: (params: { page: number; limit: number; q?: string; type?: 'all' | 'cash' | FinanceDocument['documentType']; dateFrom?: string; dateTo?: string; excludeCashId?: string }) => api.get<{
     data: Array<{ key: string; type: 'cash' | FinanceDocument['documentType']; code: string; date: string; voucherDate: string; category: string; recipientOrPayer: string; debitAccount: string; creditAccount: string; amount: number }>;
     pagination: { page: number; limit: number; total: number; totalPages: number };
