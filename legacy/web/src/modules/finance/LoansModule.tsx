@@ -206,18 +206,18 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
   }, [data, routeDirection, searchText]);
   const totalPrincipal = visibleData.reduce((sum, loan) => sum + (Number(loan.principalAmount) || 0), 0);
   const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const debtReportRows = buildLoanDebtReport(visibleData, loanEvents);
+  const debtReportRows = buildLoanDebtReport(visibleData, loanEvents, businessDate);
   const dueReportRows = buildLoanDueReport(visibleData, loanEvents, businessDate);
   const totalOutstanding = debtReportRows.reduce((sum, row) => sum + row.outstandingPrincipal, 0);
   const overdueAmount = dueReportRows.filter(row => row.status === 'Quá hạn').reduce((sum, row) => sum + row.principalDue + (row.interestDue || 0), 0);
 
-  const loanBalance = (loanKey: string) => loanEvents.filter(event => event.loanKey === loanKey).reduce((balance, event) => ({
+  const loanBalance = (loanKey: string) => loanEvents.filter(event => event.loanKey === loanKey && event.eventDate <= businessDate).reduce((balance, event) => ({
     principalDrawn: balance.principalDrawn + (event.eventType === 'disbursement' ? Number(event.principalAmount) || 0 : 0),
     principalRepaid: balance.principalRepaid + (event.eventType === 'repayment' ? Number(event.principalAmount) || 0 : 0),
   }), { principalDrawn: 0, principalRepaid: 0 });
 
   const loanScheduleRemaining = (loanKey: string, schedule: NonNullable<EnterpriseLoanItem['loanSchedules']>[number]) => {
-    const payments = loanEvents.filter(event => event.loanKey === loanKey && event.scheduleKey === schedule.key);
+    const payments = loanEvents.filter(event => event.loanKey === loanKey && event.eventDate <= businessDate && event.scheduleKey === schedule.key);
     return {
       principalAmount: Math.max(0, schedule.principalAmount - payments.reduce((sum, event) => sum + Number(event.principalAmount || 0), 0)),
       interestAmount: Math.max(0, schedule.interestAmount - payments.reduce((sum, event) => sum + Number(event.interestAmount || 0), 0)),
@@ -619,7 +619,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
         <span>Dư nợ gốc đã giải ngân: <span>{money(totalOutstanding)}</span></span>
         <span>Gốc và lãi quá hạn theo lịch: <span>{money(overdueAmount)}</span></span>
       </div>
-      <LoanMaturityAndAccrualBar loans={data} />
+      <LoanMaturityAndAccrualBar loans={data} eventCount={loanEvents.length} />
       <div className="transparent-table-card">
         <KTable dataSource={visibleData} columns={columns} rowKey="key" pagination={{ pageSize: 10 }} locale={{ emptyText: 'Chưa có khế ước.' }} />
       </div>

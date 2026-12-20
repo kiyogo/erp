@@ -12,8 +12,11 @@ test('cash forecast uses actual outstanding documents, tax liabilities and loan 
       { key: 'purchase-1', code: 'MH-01', documentType: 'purchase', status: 'Chưa thanh toán', dueDate: '2026-11-09', remainingAmount: 200_000 },
       { key: 'cancelled', code: 'BH-02', documentType: 'sale', status: 'Đã hủy', dueDate: '2026-11-03', remainingAmount: 900_000 },
     ],
-    loans: [{ key: 'loan-1', contractCode: 'VAY-01', direction: 'borrow', principalAmount: 100_000, dueDate: '2026-12-01', loanSchedules: [{ key: 'schedule-1', dueDate: '2026-11-10', principalAmount: 80_000, interestAmount: 10_000 }] }],
-    loanEvents: [{ loanKey: 'loan-1', eventType: 'repayment', eventDate: '2026-11-01', scheduleKey: 'schedule-1', principalAmount: 20_000, interestAmount: 2_000 }],
+    loans: [{ key: 'loan-1', contractCode: 'VAY-01', direction: 'borrow', principalAmount: 100_000, dueDate: '2026-12-01', loanSchedules: [{ key: 'schedule-1', dueDate: '2026-11-10', principalAmount: 80_000, interestAmount: 10_000 },
+      { key: 'schedule-2', dueDate: '2026-12-01', principalAmount: 20_000, interestAmount: 0 }] }],
+    loanEvents: [
+      { loanKey: 'loan-1', eventType: 'disbursement', eventDate: '2026-10-01', principalAmount: 100_000, interestAmount: 0 },
+      { loanKey: 'loan-1', eventType: 'repayment', eventDate: '2026-11-01', scheduleKey: 'schedule-1', principalAmount: 20_000, interestAmount: 2_000 }],
     taxes: [{ key: 'tax-1', code: 'THUE-01', deadline: '2026-11-11', amountPayable: 30_000, amountPaid: 10_000 }],
   });
 
@@ -64,4 +67,17 @@ test('cash forecast rejects invalid dates, non-integer money and out-of-range pr
   assert.throws(() => buildCashForecast({ ...base, receivableProbabilityPct: 101 }), /Xác suất thu/);
   assert.throws(() => buildCashForecast({ ...base, manualAdjustment: { date: '2026-11-03', direction: 'outflow', amount: 1.5, reference: 'Chi phí' } }), /số nguyên/);
   assert.throws(() => buildCashForecast({ ...base, endDate: '2027-11-02' }), /tối đa là 366 ngày/);
+});
+
+test('cash forecast excludes commitments until disbursement and keeps future payments out of opening balances', () => {
+  const input = {
+    startDate: '2026-11-01', endDate: '2026-11-07', openingBalance: 0, documents: [], taxes: [],
+    loans: [{ key: 'k', contractCode: 'L', principalAmount: 100, dueDate: '2026-11-05',
+      loanSchedules: [{ key: 's', dueDate: '2026-11-05', principalAmount: 100, interestAmount: 10 }] }],
+  };
+  const repayment = { loanKey: 'k', eventType: 'repayment' as const, scheduleKey: 's', eventDate: '2026-11-05', principalAmount: 100, interestAmount: 10 };
+  assert.equal(buildCashForecast({ ...input, loanEvents: [repayment] })[0].outflow, 0);
+  assert.equal(buildCashForecast({ ...input, loanEvents: [repayment,
+    { loanKey: 'k', eventType: 'disbursement', eventDate: '2026-10-01', principalAmount: 100, interestAmount: 0 },
+  ] })[0].outflow, 110);
 });

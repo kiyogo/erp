@@ -26,9 +26,10 @@ const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi
 // 1. LOANS: Remaining maturity + Forecast + Accrue Interest
 // =========================================================================
 export const LoanMaturityAndAccrualBar: React.FC<{
-  loans: Array<{ key: string; contractCode: string; counterpartyName?: string; bankName?: string; interestAccount?: string }>;
+  loans: Array<{ key: string; contractCode: string; counterpartyName?: string; bankName?: string; interestAccount?: string; loanScheduleAdjustments?: unknown[] }>;
+  eventCount: number;
   onAccrued?: () => void;
-}> = ({ loans, onAccrued }) => {
+}> = ({ loans, eventCount, onAccrued }) => {
   const [splitData, setSplitData] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
   const [accrueOpen, setAccrueOpen] = useState(false);
@@ -51,9 +52,10 @@ export const LoanMaturityAndAccrualBar: React.FC<{
     }
   };
 
+  const scheduleVersions = loans.map(loan => [loan.key, loan.loanScheduleAdjustments?.length || 0].join(':')).join(',');
   useEffect(() => {
     void loadSplit();
-  }, [loans.length]);
+  }, [scheduleVersions, eventCount]);
 
   const handleAccrue = async () => {
     if (!accrueLoanKey) {
@@ -90,6 +92,9 @@ export const LoanMaturityAndAccrualBar: React.FC<{
 
   return (
     <div style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {s?.totalBorrowUnallocatedVnd > 0 && (
+        <div role="alert">Còn {fmtVnd(s.totalBorrowUnallocatedVnd)} dư nợ chưa xác định được kỳ trả. Số này đã tính vào đối chiếu Sổ Cái và chưa phân bổ vào dự báo. Hãy kiểm tra lịch trả nợ và số đã giải ngân.</div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: 10 }}>
         <Card style={{ borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Nợ vay ngắn hạn đến 12 tháng</div>
@@ -126,7 +131,7 @@ export const LoanMaturityAndAccrualBar: React.FC<{
               title="Báo cáo quản trị dư nợ theo kỳ hạn"
               disabled={!splitData?.items?.length}
               getMatrix={() => ({
-                headers: ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Đến 12 tháng', 'Trên 12 tháng'],
+                headers: ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Đến 12 tháng', 'Trên 12 tháng', 'Chưa phân kỳ'],
                 rows: (splitData?.items || []).map((it: any) => [
                   it.contractCode,
                   it.direction === 'borrow' ? 'Đi vay' : 'Cho vay',
@@ -137,6 +142,7 @@ export const LoanMaturityAndAccrualBar: React.FC<{
                   it.principalRepaid,
                   it.shortTermPrincipal,
                   it.longTermPrincipal,
+                  it.unallocatedPrincipal,
                 ]),
               })}
             />

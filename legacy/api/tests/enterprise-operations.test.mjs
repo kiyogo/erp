@@ -400,6 +400,10 @@ test('company profile stores all legal fields, validates dates and settings, rej
     eventType: 'repayment', eventDate: '2026-10-11', principalAmount: 100001, interestAmount: 0,
     scheduleKey: 'loan-schedule-1', reference: 'UNC-LOAN-003', sourceAccountId: bank.key,
   }, 422);
+  await request('/finance/loans/loan-draft-1/events', 'POST', {
+    eventType: 'repayment', eventDate: '2026-10-09', principalAmount: 500, interestAmount: 0,
+    scheduleKey: 'loan-schedule-1', reference: 'UNC-EARLY', sourceAccountId: bank.key,
+  }, 422);
   const loanRepayment = await request('/finance/loans/loan-draft-1/events', 'POST', {
     eventType: 'repayment', eventDate: '2026-10-11', principalAmount: 15000, interestAmount: 1250,
     scheduleKey: 'loan-schedule-1', reference: 'UNC-LOAN-004', sourceAccountId: bank.key,
@@ -446,6 +450,10 @@ test('company profile stores all legal fields, validates dates and settings, rej
     eventType: 'repayment', eventDate: '2026-10-12', principalAmount: 6000, interestAmount: 0,
     scheduleKey: 'loan-schedule-1', reference: 'UNC-LOAN-005', sourceAccountId: bank.key,
   }, 422);
+  await request('/finance/loans/loan-draft-1/events', 'POST', {
+    eventType: 'repayment', eventDate: '2026-10-11', principalAmount: 500, interestAmount: 0,
+    scheduleKey: 'loan-schedule-1', reference: 'UNC-OLD-SCHEDULE', sourceAccountId: bank.key,
+  }, 409);
   const loanLedger = (await request('/collections/finance_general_ledger')).data.filter((entry) => [loanDisbursement.event.cashTransactionId, loanRepayment.event.cashTransactionId].some(id => entry.sourceReference === `cash-voucher:${id}`));
   assert.equal(loanLedger.length, 3, 'loan cash vouchers should create balanced, linked ledger lines');
   await request(`/collections/finance_loan_events/${loanDisbursement.event.key}`, 'DELETE', undefined, 409);

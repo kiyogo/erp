@@ -1,3 +1,5 @@
+import { loanPositionAt } from '../../../../shared/loan-rules.mjs';
+
 export type LoanDirection = 'borrow' | 'lend';
 
 export interface LoanIdentity {
@@ -14,6 +16,7 @@ export interface LoanReportSource {
   bankName?: string;
   principalAmount: number;
   dueDate: string;
+  loanScheduleAdjustments?: Array<{ effectiveDate: string; previousSchedules: NonNullable<LoanReportSource['loanSchedules']> }>;
   loanSchedules?: Array<{ key: string; dueDate: string; principalAmount: number; interestAmount: number }>;
 }
 
@@ -60,53 +63,26 @@ export const loanAccountsFor = <T extends { accountingRegime?: string; status?: 
 
 const loanEventsFor = (events: LoanReportEvent[], loanKey: string) => events.filter(event => event.loanKey === loanKey);
 
-export const buildLoanDebtReport = (loans: LoanReportSource[], events: LoanReportEvent[]) => loans.map(loan => {
-  const loanEvents = loanEventsFor(events, loan.key);
-  const principalDrawn = loanEvents.filter(event => event.eventType === 'disbursement').reduce((sum, event) => sum + Number(event.principalAmount || 0), 0);
-  const principalRepaid = loanEvents.filter(event => event.eventType === 'repayment').reduce((sum, event) => sum + Number(event.principalAmount || 0), 0);
-  const interestSettled = loanEvents.filter(event => event.eventType === 'repayment').reduce((sum, event) => sum + Number(event.interestAmount || 0), 0);
+export const buildLoanDebtReport = (loans: LoanReportSource[], events: LoanReportEvent[], asOfDate: string) => loans.map(loan => {
+  const position = loanPositionAt(loan, loanEventsFor(events, loan.key), asOfDate);
   return {
     contractCode: loan.contractCode,
-    direction: loan.direction === 'lend' || loan.loanType === 'Khế ước cho vay' ? 'Cho vay' : 'Đi vay',
+    direction: loanDirectionOf(loan) === 'lend' ? 'Cho vay' : 'Đi vay',
     counterparty: loan.counterpartyName || loan.bankName || '',
     principalContracted: Number(loan.principalAmount) || 0,
-    principalDrawn,
-    principalRepaid,
-    outstandingPrincipal: principalDrawn - principalRepaid,
-    interestSettled,
+    principalDrawn: position.drawn,
+    principalRepaid: position.repaid,
+    outstandingPrincipal: position.outstanding,
+    interestSettled: position.interestPaid,
     dueDate: loan.dueDate,
   };
 });
 
-export const buildLoanDueReport = (loans: LoanReportSource[], events: LoanReportEvent[], asOfDate: string) => loans.flatMap(loan => {
-  const loanEvents = loanEventsFor(events, loan.key).filter(event => event.eventType === 'repayment');
-  const counterparty = loan.counterpartyName || loan.bankName || '';
-  const direction = loan.direction === 'lend' || loan.loanType === 'Khế ước cho vay' ? 'Thu nợ' : 'Trả nợ';
-  if (!loan.loanSchedules?.length) {
-    const principalDrawn = loanEventsFor(events, loan.key).filter(event => event.eventType === 'disbursement').reduce((sum, event) => sum + Number(event.principalAmount || 0), 0);
-    const principalRepaid = loanEvents.reduce((sum, event) => sum + Number(event.principalAmount || 0), 0);
-    return [{
-      contractCode: loan.contractCode,
-      direction,
-      counterparty,
-      dueDate: loan.dueDate,
-      principalDue: Math.max(0, principalDrawn - principalRepaid),
-      interestDue: null as number | null,
-      status: 'Chưa lập lịch hợp đồng',
-    }];
-  }
-  return loan.loanSchedules.map(schedule => {
-    const payments = loanEvents.filter(event => event.scheduleKey === schedule.key);
-    const principalDue = Math.max(0, Number(schedule.principalAmount) - payments.reduce((sum, event) => sum + Number(event.principalAmount || 0), 0));
-    const interestDue = Math.max(0, Number(schedule.interestAmount) - payments.reduce((sum, event) => sum + Number(event.interestAmount || 0), 0));
-    return {
-      contractCode: loan.contractCode,
-      direction,
-      counterparty,
-      dueDate: schedule.dueDate,
-      principalDue,
-      interestDue,
-      status: principalDue === 0 && interestDue === 0 ? 'Đã thanh toán' : schedule.dueDate < asOfDate ? 'Quá hạn' : 'Chưa đến hạn',
-    };
-  });
-});
+export const buildLoanDueReport = (loans: LoanReportSource[], events: LoanReportEvent[], asOfDate: string) => loans.flatMap(loan =>
+  loanPositionAt(loan, loanEventsFor(events, loan.key), asOfDate).dues.map(due => ({
+    contractCode: loan.contractCode,
+    direction: loanDirectionOf(loan) === 'lend' ? 'Thu nợ' : 'Trả nợ',
+    counterparty: loan.counterpartyName || loan.bankName || '',
+    ...due,
+  })),
+);

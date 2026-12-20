@@ -116,3 +116,39 @@ test('loan GL excludes leases and future events, and uses the regime for lending
   assert.equal(result.summary.reconciled, true);
   assert.equal(evaluateLoanVoucher341Guard({ debitAccount: '3412', creditAccount: '112' }).touches341, false);
 });
+
+test('maturity uses the named instalment, remaining interest and schedule in force', () => {
+  const previousSchedules = [
+    { key: 'first', principalAmount: 40, interestAmount: 4, dueDate: '2026-10-20' },
+    { key: 'last', principalAmount: 60, interestAmount: 6, dueDate: '2028-10-31' },
+  ];
+  const loan = { key: 'k', principalAmount: 100, loanSchedules: [
+    { ...previousSchedules[0], dueDate: '2027-05-01' }, previousSchedules[1],
+  ], loanScheduleAdjustments: [{ effectiveDate: '2026-10-10', previousSchedules }] };
+  const events = [
+    { loanKey: 'k', eventType: 'disbursement', principalAmount: 100, eventDate: '2026-09-01' },
+    { loanKey: 'k', eventType: 'repayment', principalAmount: 20, interestAmount: 6, scheduleKey: 'last', eventDate: '2026-09-10' },
+    { loanKey: 'k', eventType: 'repayment', principalAmount: 0, interestAmount: 3, scheduleKey: 'first', eventDate: '2026-09-11' },
+  ];
+  const before = computeLoanMaturitySplit([loan], events, [], '2026-10-09').summary;
+  assert.equal(before.totalBorrowShortTermVnd, 40);
+  assert.equal(before.totalBorrowLongTermVnd, 40);
+  assert.deepEqual(before.forecast30d, { principalVnd: 40, interestVnd: 1, totalVnd: 41 });
+  assert.equal(computeLoanMaturitySplit([loan], events, [], '2026-10-10').summary.forecast6m.totalVnd, 0);
+  const partial = computeLoanMaturitySplit([loan], [{ ...events[0], principalAmount: 25 }], [{ creditAccount: '3411', amount: 25 }], '2026-10-09');
+  assert.equal(partial.summary.totalBorrowOutstandingVnd, 25);
+  assert.equal(partial.summary.totalBorrowUnallocatedVnd, 25);
+  assert.equal(partial.summary.reconciled, true);
+  assert.equal(partial.summary.forecast30d.totalVnd, 0);
+});
+
+test('loan forecast clamps month ends and retains unpaid interest after principal settlement', () => {
+  const loan = { key: 'k', loanSchedules: [{ key: 's', dueDate: '2027-03-01', principalAmount: 100, interestAmount: 8 }] };
+  const events = [
+    { loanKey: 'k', eventType: 'disbursement', principalAmount: 100 },
+    { loanKey: 'k', eventType: 'repayment', scheduleKey: 's', principalAmount: 100, interestAmount: 5 },
+  ];
+  assert.equal(computeLoanMaturitySplit([loan], events, [], '2026-08-31').summary.forecast6m.totalVnd, 0);
+  assert.equal(computeLoanMaturitySplit([loan], events, [], '2027-02-01').summary.forecast30d.totalVnd, 3);
+  assert.equal(computeLoanMaturitySplit([], [], [], '2028-02-29').cutoff12m, '2029-02-28');
+});

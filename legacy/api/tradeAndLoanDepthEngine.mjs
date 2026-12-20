@@ -1,4 +1,4 @@
-import { loanPrincipalRoot } from '../shared/loan-rules.mjs';
+import { loanPositionAt, loanPrincipalRoot } from '../shared/loan-rules.mjs';
 import { todayInVietnam } from './contactRules.mjs';
 
 // Phase 11 pure domain engine:
@@ -9,14 +9,14 @@ import { todayInVietnam } from './contactRules.mjs';
 // 5. Excel Migration Bundle dry-run validator.
 
 function addMonthsIso(isoDate, months) {
-  const [y, m, d] = String(isoDate || '2026-01-01').slice(0, 10).split('-').map(Number);
-  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1 + months, d || 1));
-  return dt.toISOString().slice(0, 10);
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10);
 }
 
 function addDaysIso(isoDate, days) {
-  const [y, m, d] = String(isoDate || '2026-01-01').slice(0, 10).split('-').map(Number);
-  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, (d || 1) + days));
+  const dt = new Date(isoDate);
+  dt.setUTCDate(dt.getUTCDate() + days);
   return dt.toISOString().slice(0, 10);
 }
 
@@ -56,13 +56,14 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
 
   const evByLoan = new Map();
   for (const ev of Array.isArray(events) ? events : []) {
-    if (!ev || ev.status === 'Đã hủy' || ev.eventDate > asOfDate) continue;
+    if (!ev) continue;
     const lk = String(ev.loanKey || '');
     if (!lk) continue;
     if (!evByLoan.has(lk)) evByLoan.set(lk, []);
     evByLoan.get(lk).push(ev);
   }
 
+  let totalUnallocated = 0n;
   let totalBorrowShortTerm = 0n;
   let totalBorrowLongTerm = 0n;
   let totalLendOutstanding = 0n;
@@ -76,76 +77,37 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
     if (!loan || loan.status === 'Đã hủy' || loan.disbursedDate > asOfDate) continue;
     const direction = loan.direction === 'lend' || loan.loanType === 'Khế ước cho vay' ? 'lend' : 'borrow';
     const loanEvs = evByLoan.get(String(loan.key || '')) || [];
-    let drawn = 0n;
-    let repaid = 0n;
-    let interestPaid = 0n;
-    for (const ev of loanEvs) {
-      const evType = String(ev.eventType || ev.type || '');
-      if (evType === 'disbursement') drawn += BigInt(Math.round(Number(ev.principalAmount || ev.amount || 0)));
-      else if (evType === 'repayment') {
-        repaid += BigInt(Math.round(Number(ev.principalAmount || 0)));
-        interestPaid += BigInt(Math.round(Number(ev.interestAmount || 0)));
-      }
-    }
-    // If no disbursement event recorded yet, remaining principal = 0 (or contracted amount if explicitly marked disbursed)
-    const remaining = drawn > repaid ? drawn - repaid : 0n;
+    const { drawn, repaid, interestPaid, outstanding, dues } = loanPositionAt(loan, loanEvs, asOfDate);
     const dueDate = String(loan.dueDate || '').slice(0, 10);
-
-    // Split short-term (<=12m) vs long-term (>12m)
     let shortTerm = 0n;
     let longTerm = 0n;
-    const schedules = Array.isArray(loan.loanSchedules) ? loan.loanSchedules : [];
-    if (remaining > 0n) {
-      if (schedules.length > 0) {
-        // Consume repaid principal chronologically across schedules
-        let leftRepaid = repaid;
-        for (const s of schedules) {
-          const sDate = String(s.dueDate || '').slice(0, 10);
-          const sPrin = BigInt(Math.round(Number(s.principalAmount || 0)));
-          const sInt = BigInt(Math.round(Number(s.interestAmount || 0)));
-          let unPaidPrin = sPrin;
-          if (leftRepaid > 0n) {
-            const cover = leftRepaid >= unPaidPrin ? unPaidPrin : leftRepaid;
-            unPaidPrin -= cover;
-            leftRepaid -= cover;
-          }
-          if (unPaidPrin > 0n) {
-            if (!sDate || sDate <= cutoff12m) shortTerm += unPaidPrin;
-            else longTerm += unPaidPrin;
-          }
-          if (direction === 'borrow' && sDate && sDate >= asOfDate) {
-            if (sDate <= cutoff30d) {
-              forecast30dPrincipal += unPaidPrin;
-              forecast30dInterest += sInt;
-            }
-            if (sDate <= cutoff6m) {
-              forecast6mPrincipal += unPaidPrin;
-              forecast6mInterest += sInt;
-            }
-          }
-        }
-        // Any remaining not covered by schedules defaults by dueDate
-        const scheduledTotal = shortTerm + longTerm;
-        if (remaining > scheduledTotal) {
-          const diff = remaining - scheduledTotal;
-          if (!dueDate || dueDate <= cutoff12m) shortTerm += diff;
-          else longTerm += diff;
-        }
-      } else {
-        if (!dueDate || dueDate <= cutoff12m) shortTerm = remaining;
-        else longTerm = remaining;
-        if (direction === 'borrow' && dueDate && dueDate >= asOfDate) {
-          if (dueDate <= cutoff30d) forecast30dPrincipal += remaining;
-          if (dueDate <= cutoff6m) forecast6mPrincipal += remaining;
-        }
+    let unallocated = 0n;
+    for (const due of dues) {
+      const principal = BigInt(due.principalDue);
+      if (!due.dueDate) {
+        unallocated += principal;
+        continue;
+      }
+      if (due.dueDate <= cutoff12m) shortTerm += principal;
+      else longTerm += principal;
+      if (direction !== 'borrow' || due.dueDate < asOfDate) continue;
+      const interest = BigInt(due.interestDue ?? 0);
+      if (due.dueDate <= cutoff30d) {
+        forecast30dPrincipal += principal;
+        forecast30dInterest += interest;
+      }
+      if (due.dueDate <= cutoff6m) {
+        forecast6mPrincipal += principal;
+        forecast6mInterest += interest;
       }
     }
 
     if (direction === 'borrow') {
+      totalUnallocated += unallocated;
       totalBorrowShortTerm += shortTerm;
       totalBorrowLongTerm += longTerm;
     } else {
-      totalLendOutstanding += remaining;
+      totalLendOutstanding += BigInt(outstanding);
     }
 
     items.push({
@@ -157,7 +119,8 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
       principalContracted: Math.round(Number(loan.principalAmount || 0)),
       principalDrawn: Number(drawn),
       principalRepaid: Number(repaid),
-      outstandingPrincipal: Number(remaining),
+      outstandingPrincipal: outstanding,
+      unallocatedPrincipal: Number(unallocated),
       shortTermPrincipal: Number(shortTerm),
       longTermPrincipal: Number(longTerm),
       interestPaid: Number(interestPaid),
@@ -183,7 +146,7 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
     }
   }
 
-  const totalBorrowOutstanding = totalBorrowShortTerm + totalBorrowLongTerm;
+  const totalBorrowOutstanding = totalBorrowShortTerm + totalBorrowLongTerm + totalUnallocated;
   const variance = totalBorrowOutstanding - gl341NetCredit;
 
   return {
@@ -191,6 +154,7 @@ export function computeLoanMaturitySplit(loans = [], events = [], glEntries = []
     cutoff12m,
     summary: {
       totalBorrowShortTermVnd: Number(totalBorrowShortTerm),
+      totalBorrowUnallocatedVnd: Number(totalUnallocated),
       totalBorrowLongTermVnd: Number(totalBorrowLongTerm),
       totalBorrowOutstandingVnd: Number(totalBorrowOutstanding),
       totalLendOutstandingVnd: Number(totalLendOutstanding),

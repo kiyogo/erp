@@ -401,3 +401,7 @@ Máy chủ kiểm tra lại khi duyệt. Mỗi đợt bắt đầu từ ngày si
 
 - Ghi khế ước và POST /finance/loans/:key/events kiểm tra nhóm tài khoản gốc theo TT99, TT133. Sai nhóm trả 422 kể cả khi dùng tài khoản đang hoạt động.
 - GET /finance/loans/maturity-split nhận asOfDate dạng YYYY-MM-DD, mặc định ngày Việt Nam. Bỏ qua sự kiện và phát sinh sổ sau ngày này. Trường gl341BalanceVnd giữ tên cũ, chỉ tính dư Có thuần 3411 và chi tiết, loại 3412. Mã báo cáo quản trị QT-VAY giữ nguyên định danh loans_maturity.
+
+## 2026-12-21 - Lịch trả nợ theo ngày
+
+GET /finance/loans/maturity-split bổ sung items[].unallocatedPrincipal và summary.totalBorrowUnallocatedVnd. Dư gốc chưa đủ căn cứ phân kỳ vẫn nằm trong tổng đối chiếu, không đưa vào dự báo theo ngày. POST /finance/loans/:key/events trả 422 nếu trả trước giải ngân hoặc làm âm dư gốc tại một ngày ghi sổ. Trả nợ trước hiệu lực lịch hiện hành và ghi đè lịch sử điều chỉnh bị chặn với 409.

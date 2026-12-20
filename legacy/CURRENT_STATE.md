@@ -125,3 +125,7 @@ Hỗ trợ lần sinh từ 01/07/2025. Cần đối chiếu lịch làm việc, 
 ## 2026-12-21 - Phạm vi đối chiếu khoản vay
 
 Báo cáo khoản đi vay tách kỳ hạn theo thời gian còn lại và đối chiếu TK 3411. Nợ thuê tài chính TK 3412 theo dõi riêng. Khế ước lịch sử sai tài khoản cần đối chiếu chứng từ trước khi điều chỉnh. Chưa tự xác định điều khoản buộc phải trả trong 12 tháng dù ngày đáo hạn muộn hơn, hệ thống tài khoản tùy biến hoặc các chế độ ngoài TT99 và TT133.
+
+## 2026-12-21 - Giải ngân nhiều đợt
+
+Tại Tài chính, Khoản vay, số gốc chưa phân kỳ hiển thị để đối chiếu lịch với giải ngân. Khi lịch không khớp dư gốc, dự báo có thể thiếu dòng tiền cho khế ước đó. Phải đối chiếu phụ lục và các lần giải ngân, không suy ra phần lãi từ tỷ lệ giải ngân.

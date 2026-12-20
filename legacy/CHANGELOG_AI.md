@@ -554,3 +554,8 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 - Đối chiếu Danh mục, Hệ thống tài khoản trên AMIS Kế toán với [TT99, hướng dẫn TK 341](https://congbao.chinhphu.vn/van-ban/thong-tu-so-99-2025-tt-btc-46529/59643.htm) và [TT133, hướng dẫn TK 128 và 341](https://vanban.chinhphu.vn/?docid=186679&pageid=27160). Tham khảo [Odoo Việt Nam](https://github.com/odoo/odoo/blob/master/addons/l10n_vn/data/template/account.account-vn.csv) về tài khoản chi tiết và [Frappe Lending](https://github.com/frappe/lending/blob/develop/lending/loan_management/doctype/loan_repayment/loan_repayment.py) về ngày ghi nhận trả nợ.
 - Tài chính, Khoản vay dùng bộ chọn cũ và kiểm tra phía máy chủ cho tài khoản gốc. Chọn tài khoản chi tiết còn hoạt động thuộc 3411 khi đi vay, 1283 khi cho vay theo TT99 hoặc 1288 khi cho vay theo TT133. Giữ nguyên quyền, kiểm tra mã PIN, khóa điều khoản sau ghi sổ và lịch sử chứng từ.
 - [Phụ lục III TT99](https://congbao.chinhphu.vn/van-ban/thong-tu-so-99-2025-tt-btc-46529/59649.htm) dùng S11-DN cho bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa. Báo cáo kỳ hạn là báo cáo quản trị.
+
+## 2026-12-21 - Dư nợ theo lịch thực tế
+
+- Dự báo dòng tiền, báo cáo đến hạn và tách kỳ hạn dùng chung lịch có hiệu lực tại ngày xem. Trả trước kỳ sau chỉ trừ gốc, lãi của kỳ được chọn. Không tự gán giải ngân một phần vào kỳ đầu. Có kiểm thử riêng cho phần chưa phân kỳ, cuối tháng, năm nhuận và lãi còn thiếu.
+- Dữ liệu thử dự báo dòng tiền trước đây chỉ có lần trả nợ. Đã bổ sung lần giải ngân và kỳ cuối hợp đồng, giữ nguyên kết quả mong đợi của dự báo.

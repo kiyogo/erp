@@ -3283,6 +3283,9 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
     record.disbursedDate = requiredIsoDate(record.disbursedDate, 'Ngày giải ngân');
     record.dueDate = requiredIsoDate(record.dueDate, 'Ngày đáo hạn');
     if (record.dueDate < record.disbursedDate) throw new HttpError(422, 'Ngày đáo hạn phải bằng hoặc sau ngày giải ngân.');
+    if (JSON.stringify(record.loanScheduleAdjustments ?? []) !== JSON.stringify(current?.loanScheduleAdjustments ?? [])) {
+      throw new HttpError(409, 'Lịch sử điều chỉnh chỉ được tạo qua chức năng điều chỉnh lịch trả nợ.');
+    }
     const rawSchedules = record.loanSchedules === undefined ? [] : record.loanSchedules;
     if (!Array.isArray(rawSchedules) || rawSchedules.length > 100) throw new HttpError(422, 'Lịch gốc và lãi phải có tối đa 100 kỳ.');
     const scheduleKeys = new Set();
@@ -19043,6 +19046,9 @@ async function handleRequest(request, response) {
       if (priorEvents.some(event => event.eventType === 'repayment' && !event.scheduleKey)) {
         throw new HttpError(409, 'Có khoản trả nợ chưa gắn với kỳ hợp đồng; cần đối chiếu trước khi điều chỉnh lịch.');
       }
+      if (freshLoan.loanScheduleAdjustments?.some(item => item.effectiveDate > effectiveDate)) {
+        throw new HttpError(409, 'Ngày hiệu lực không được trước lần điều chỉnh lịch gần nhất.');
+      }
       const paidBySchedule = new Map();
       for (const event of priorEvents.filter(item => item.eventType === 'repayment')) {
         const current = paidBySchedule.get(event.scheduleKey) || { principal: 0, interest: 0 };
@@ -19190,6 +19196,27 @@ async function handleRequest(request, response) {
       const priorEvents = priorRows.map(row => parseJsonObject(row.payload_json));
       const principalDrawn = priorEvents.filter(item => item.eventType === 'disbursement').reduce((sum, item) => sum + Number(item.principalAmount || 0), 0);
       const principalRepaid = priorEvents.filter(item => item.eventType === 'repayment').reduce((sum, item) => sum + Number(item.principalAmount || 0), 0);
+      if (eventType === 'repayment') {
+        if (currentLoan.loanScheduleAdjustments?.some(item => item.effectiveDate > eventDate)) {
+          throw new HttpError(409, 'Không thể dùng lịch hiện tại để ghi trả nợ trước ngày hiệu lực điều chỉnh.');
+        }
+        // A backdated payment must not overdraw principal at any later posting date.
+        const changes = new Map();
+        for (const event of priorEvents) {
+          const amount = Number(event.principalAmount || 0);
+          const delta = event.eventType === 'disbursement' ? amount : -amount;
+          changes.set(event.eventDate, (changes.get(event.eventDate) || 0) + delta);
+        }
+        changes.set(eventDate, (changes.get(eventDate) || 0) - principalAmount);
+        let balanceAtDate = 0;
+        for (const day of [...changes.keys()].sort()) {
+          balanceAtDate += changes.get(day);
+          if (day >= eventDate && balanceAtDate < 0) throw new HttpError(422, 'Tiền trả vượt dư gốc đã giải ngân tại ngày hạch toán.');
+        }
+        if (!priorEvents.some(event => event.eventType === 'disbursement' && event.eventDate <= eventDate)) {
+          throw new HttpError(422, 'Chưa giải ngân tại ngày trả nợ.');
+        }
+      }
       if (eventType === 'repayment' && principalDrawn <= 0) throw new HttpError(422, 'Chưa có khoản gốc được giải ngân để thanh toán.');
       if (eventType === 'disbursement' && principalDrawn + principalAmount > Number(loan.principalAmount)) {
         throw new HttpError(422, 'Tổng giải ngân vượt giá trị gốc của khế ước.');
@@ -25105,7 +25132,7 @@ async function readCenterReport(reportId, from, to) {
       ]);
     } else if (reportId === 'loans_maturity') {
       title = 'Báo cáo quản trị dư nợ theo kỳ hạn';
-      headers = ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Đến 12 tháng', 'Trên 12 tháng'];
+      headers = ['Số khế ước', 'Loại', 'Đối tác', 'Ngày đáo hạn', 'Gốc hợp đồng', 'Đã giải ngân', 'Đã trả gốc', 'Đến 12 tháng', 'Trên 12 tháng', 'Chưa phân kỳ'];
       const [loanRows, eventRows, glRows] = await Promise.all([
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loans'").all(),
         db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_loan_events'").all(),
@@ -25119,7 +25146,7 @@ async function readCenterReport(reportId, from, to) {
       );
       rows = split.items.map((it) => [
         it.contractCode, it.direction === 'borrow' ? 'Đi vay' : 'Cho vay', it.counterpartyName, it.dueDate,
-        it.principalContracted, it.principalDrawn, it.principalRepaid, it.shortTermPrincipal, it.longTermPrincipal,
+        it.principalContracted, it.principalDrawn, it.principalRepaid, it.shortTermPrincipal, it.longTermPrincipal, it.unallocatedPrincipal,
       ]);
     } else if (reportId === 'general_ledger' || reportId === 'trial_balance') {
       const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
