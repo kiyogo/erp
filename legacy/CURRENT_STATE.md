@@ -179,3 +179,7 @@ Khi thiếu căn cứ doanh thu để xét bậc 15% hoặc 17%, phần ước t
 Quản trị viên mở Tài chính, Thuế, Khai thuế và HTKK, chọn Quyết toán 03/TNDN. Chọn năm, thêm hoặc sửa khoản chi và năm lỗ, dùng nút xóa trên dòng rồi lưu để cập nhật chỉ tiêu và xuất XML. Lưu điều chỉnh không ghi bút toán, không ký hay nộp thuế. Tờ khai đã chốt chỉ xem. Muốn sửa cần mở khóa đúng năm kèm lý do. Thay đổi chưa lưu cần xác nhận trước khi chuyển năm hoặc đóng.
 
 Phạm vi là năm dương lịch, lỗ kinh doanh thông thường theo Điều 7 Nghị định 320/2025/NĐ-CP. Ưu tiên năm cũ trước là lựa chọn phân bổ của ứng dụng. Năm thứ năm được trừ lần cuối, quá hạn giữ lịch sử và không xuất vào phụ lục. Số lỗ, số đã chuyển và thuế tạm nộp do người dùng khai, chưa tự đối chiếu liên tục với hồ sơ đã nộp các năm trước. Cần kiểm tra riêng năm tài chính khác năm dương lịch, các hoạt động phải theo dõi lỗ riêng và nhập XML trên HTKK chính thức.
+
+## 2026-12-26 - Kỳ quyết toán thuế năm
+
+Đã đối chiếu thời hạn cho năm tài chính lệch năm dương lịch theo [điểm a khoản 2 Điều 44 Luật 38/2019/QH14](https://datafiles.chinhphu.vn/cpp/files/vbpq/2019/07/38.signed.pdf#page=30) và [điểm a khoản 5 Điều 10 Nghị định 252/2026/NĐ-CP](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/252-ndcp.signed.pdf#page=21). Áp dụng cho ước tính quyết toán năm thông thường. Quyết toán khi giải thể, chấm dứt hoạt động hoặc tổ chức lại cần xét theo trường hợp riêng.

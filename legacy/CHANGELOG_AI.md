@@ -608,3 +608,7 @@ Không xem sổ rỗng là doanh thu bằng không hoặc suy bậc 15% chỉ t�
 ## 2026-12-25 - Kiểm soát chuyển lỗ, khóa và xuất 03/TNDN
 
 Chặn trùng năm lỗ, số đã dùng vượt số lỗ, khoản chi thiếu nội dung, số âm, ngày sai và ghi đè hồ sơ đã chốt. Dùng giao dịch chung cho chốt, mở khóa và lưu điều chỉnh kèm nhật ký. Giữ dòng cũ có lỗi để sửa. Hộp quyết toán tải theo năm, bỏ phản hồi cũ, kiểm tra phiên bản khi lưu và xuất. Bổ sung kiểm thử HTTP và XML, ghi đồng thời trên SQLite và PostgreSQL, kiểm thử Chrome với cơ sở dữ liệu tạm.
+
+## 2026-12-26 - Sửa cách tính hạn quyết toán TNDN
+
+Thay phép cộng 90 ngày bằng ngày cuối tháng thứ ba theo luật áp dụng cho kỳ trước tháng 7/2026. Kiểm tra năm tài chính kết thúc tháng 3, 6 và 9, mốc đổi văn bản và ngày không tồn tại. Giữ quy tắc chuyển ngày nghỉ theo lịch dùng chung.

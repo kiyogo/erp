@@ -11,7 +11,7 @@ test('hạn nộp theo kỳ: GTGT tháng ngày 20, quý ngày cuối tháng đ�
   assert.equal(nextWorkingDay('2026-07-31'), '2026-07-31');
 });
 
-test('tạm nộp TNDN quý và quyết toán năm đổi cách tính từ 01/07/2026', () => {
+test('hạn tạm nộp TNDN quý thay đổi từ 01/07/2026, quyết toán năm theo tháng thứ ba', () => {
   const deadline = (taxType, periodEnd) => taxFilingDeadline({ taxType, filingMethod: '', periodEnd }).deadline;
   assert.equal(deadline('Thuế TNDN tạm tính', '2026-03-31'), '2026-05-04', 'trước 01/07/2026: ngày thứ 30, 30/4 và 01/5 là ngày lễ nên dời sang thứ hai 04/5');
   assert.equal(deadline('Thuế TNDN tạm tính', '2026-06-30'), '2026-07-31', 'từ 01/07/2026: ngày cuối tháng');
@@ -19,6 +19,18 @@ test('tạm nộp TNDN quý và quyết toán năm đổi cách tính từ 01/07
   assert.equal(deadline('Quyết toán thuế TNDN', '2025-12-31'), '2026-03-31');
   assert.equal(deadline('Quyết toán thuế TNDN', '2026-12-31'), '2027-03-31');
   assert.throws(() => taxFilingDeadline({ taxType: 'Lệ phí Môn bài', periodEnd: '2025-12-31' }), /chưa có quy tắc/);
+});
+
+test('quyết toán TNDN năm tài chính khác năm dương lịch và ngày không tồn tại', () => {
+  const filing = periodEnd => taxFilingDeadline({ taxType: 'Quyết toán thuế TNDN', periodEnd });
+  assert.equal(filing('2024-09-30').deadline, '2024-12-31');
+  assert.equal(filing('2025-06-30').deadline, '2025-09-30');
+  assert.equal(filing('2026-03-31').deadline, '2026-06-30');
+  assert.match(filing('2026-03-31').basis, /Điều 44/);
+  assert.equal(filing('2026-06-30').deadline, '2026-09-30');
+  assert.match(filing('2026-06-30').basis, /Điều 10/);
+  assert.throws(() => filing('2026-02-29'), /không hợp lệ/);
+  assert.throws(() => filing('2025-13-31'), /không hợp lệ/);
 });
 
 test('thuế suất TNDN theo doanh thu năm trước từ kỳ tính thuế 2025', () => {

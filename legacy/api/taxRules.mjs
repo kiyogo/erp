@@ -1,8 +1,7 @@
 // Quy tắc thuế GTGT và TNDN: hạn nộp hồ sơ, thuế suất TNDN, thuế GTGT phải nộp theo kỳ, tiền chậm nộp.
 import { isPublicNonWorkingDay } from './holidayRules.mjs';
-// Căn cứ pháp lý ghi ở từng khối. Các căn cứ dưới đây được xác minh qua bài đăng tổng hợp văn bản và bản đăng
-// nghị định trên luatvietnam.vn (Nghị định 252/2026/NĐ-CP đọc được một phần); chưa đối chiếu được bản gốc
-// trên vbpl.vn, nên cần kiểm tra lại trước khi nộp tờ khai thật. Ngày lễ, Tết chưa được trừ khi tính hạn.
+// Hạn khai, tạm nộp và quyết toán thông thường. Ngày nghỉ theo lịch dùng chung tại holidayRules.mjs.
+// Điều 44 Luật 38/2019/QH14 và Điều 10, Điều 24 Nghị định 252/2026/NĐ-CP.
 
 // Từ 01/07/2026 Luật Quản lý thuế 108/2025/QH15 và Nghị định 252/2026/NĐ-CP thay Luật 38/2019/QH14 và Nghị định 126/2020/NĐ-CP.
 export const NEW_TAX_ADMINISTRATION_FROM = '2026-07-01';
@@ -38,7 +37,8 @@ function monthAfter(iso, offset) {
 
 // Trả về { deadline, basis } hoặc ném lỗi tiếng Việt. periodEnd là ngày cuối kỳ kê khai.
 export function taxFilingDeadline({ taxType, filingMethod, periodEnd }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(periodEnd || '')) throw new Error('Ngày kết thúc kỳ không hợp lệ.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(periodEnd || '') || !Number.isFinite(parseIso(periodEnd).getTime()) ||
+    formatIso(parseIso(periodEnd)) !== periodEnd) throw new Error('Ngày kết thúc kỳ không hợp lệ.');
   const next = monthAfter(periodEnd, 1);
   const lastOfNext = lastDayOfMonth(next.year, next.month);
   let deadline;
@@ -67,15 +67,12 @@ export function taxFilingDeadline({ taxType, filingMethod, periodEnd }) {
       basis = 'Tạm nộp thuế TNDN quý: ngày cuối của tháng đầu quý sau (Nghị định 252/2026 Điều 24 khoản 2)';
     }
   } else if (taxType === TAX_FILING_TYPES.citFinalization) {
-    const old = addDays(periodEnd, 90);
-    if (old < NEW_TAX_ADMINISTRATION_FROM) {
-      deadline = old;
-      basis = 'Quyết toán thuế TNDN: chậm nhất ngày thứ 90 kể từ ngày kết thúc năm tài chính (Luật Quản lý thuế 38/2019 Điều 44)';
-    } else {
-      const third = monthAfter(periodEnd, 3);
-      deadline = lastDayOfMonth(third.year, third.month);
-      basis = 'Quyết toán thuế TNDN: ngày cuối của tháng thứ ba sau kỳ quyết toán (Nghị định 252/2026 Điều 10)';
-    }
+    const third = monthAfter(periodEnd, 3);
+    deadline = lastDayOfMonth(third.year, third.month);
+    const rule = deadline < NEW_TAX_ADMINISTRATION_FROM
+      ? 'điểm a khoản 2 Điều 44 Luật Quản lý thuế 38/2019/QH14'
+      : 'điểm a khoản 5 Điều 10 Nghị định 252/2026/NĐ-CP';
+    basis = `Quyết toán thuế TNDN năm chậm nhất vào ngày cuối tháng thứ ba kể từ ngày kết thúc kỳ quyết toán theo ${rule}.`;
   } else {
     throw new Error('Loại thuế này chưa có quy tắc tính hạn nộp.');
   }
