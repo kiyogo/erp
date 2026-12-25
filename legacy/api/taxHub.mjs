@@ -1,4 +1,4 @@
-import { citLedgerTotals } from './taxRules.mjs';
+import { allocateCitLosses, citLedgerTotals } from './taxRules.mjs';
 import { postLedgerReversal } from './ledgerReversal.mjs';
 import { getPeriodLocksMap, evaluatePeriodLockStatus } from './accountingPeriodLockAndAudit.mjs';
 import { annualPitFinalization } from './pitFinalizationRules.mjs';
@@ -11616,7 +11616,7 @@ export async function handleTaxHubRequest({
       sendJson(response, 422, { message: 'Ngày bắt đầu (from) không được lớn hơn ngày kết thúc (to).' });
       return true;
     }
-    const period = url.searchParams.get('period') || (from ? `${from.slice(0, 7)}` : todayVietnamIso().slice(0, 7));
+    const period = formCode === '03_TNDN' ? citPeriod(from, to) : url.searchParams.get('period') || (from ? `${from.slice(0, 7)}` : todayVietnamIso().slice(0, 7));
 
     const dateInRange = (isoDate) => {
       const clean = String(isoDate || '').slice(0, 10);
@@ -11764,8 +11764,11 @@ export async function handleTaxHubRequest({
       xmlPayload.nonResidentPitWithheld = Math.round(nonResidentPitWithheld);
       xmlPayload.totalPitWithheld = Math.round(residentPitWithheld + nonResidentPitWithheld);
     } else if (formCode === '03_TNDN') {
-      const targetYear = Number((from || to || period || todayVietnamIso()).slice(0, 4));
+      const targetYear = Number(period);
       const citReport = await computeCitFinalizationData(targetYear, policy);
+      if (url.searchParams.has('reportVersion') && url.searchParams.get('reportVersion') !== citReport.reportVersion) {
+        throw new HttpError(409, 'Số liệu đã thay đổi. Mở lại quyết toán để kiểm tra trước khi xuất.');
+      }
       xmlPayload = {
         ...xmlPayload,
         period: String(targetYear),
@@ -11835,17 +11838,100 @@ export async function handleTaxHubRequest({
     return true;
   }
 
-  // CIT 03/TNDN Annual Finalization helper & routes
-  async function computeCitFinalizationData(taxYear, activePol) {
-    const yearStr = /^\d{4}$/.test(String(taxYear)) ? String(taxYear) : todayVietnamIso().slice(0, 4);
+  function citYear(value) {
+    if (!['number', 'string'].includes(typeof value) || !/^\d{4}$/.test(String(value)) || value < 2024 || value > 2200) {
+      throw new HttpError(422, 'Năm quyết toán TNDN phải từ 2024 đến 2200.');
+    }
+    return String(value);
+  }
+
+  function citPeriod(from, to) {
+    const year = citYear(url.searchParams.get('period') ?? (from || to || todayVietnamIso()).slice(0, 4));
+    for (const date of [from, to]) {
+      if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !date.startsWith(year) ||
+        !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) {
+        throw new HttpError(422, 'Ngày kê khai phải hợp lệ và cùng năm quyết toán TNDN.');
+      }
+    }
+    if (from && to && from > to) throw new HttpError(422, 'Khoảng ngày quyết toán không hợp lệ.');
+    return year;
+  }
+
+  async function loadReturnLocks() {
+    return loadTaxRecords('finance_tax_return_locks_v1');
+  }
+
+  async function loadTaxRecords(key) {
+    const raw = await getSetting(key);
+    const records = raw ? safeJsonParse(raw, null) : {};
+    if (!records || typeof records !== 'object' || Array.isArray(records)) {
+      throw new HttpError(409, 'Dữ liệu tờ khai đã lưu bị lỗi. Cần kiểm tra trước khi ghi tiếp.');
+    }
+    return records;
+  }
+
+  async function updateTaxReturns(write) {
+    return db.transaction(async () => {
+      if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_tax_return_locks_v1'))");
+      return write(await loadReturnLocks());
+    });
+  }
+
+  function normalizeCitAdjustments(year, input) {
+    function amount(value, label, minimum = 0) {
+      if (!Number.isSafeInteger(value) || value < minimum) {
+        throw new HttpError(422, `${label} phải là số nguyên từ ${minimum} đồng.`);
+      }
+      return value;
+    }
+    if (!Array.isArray(input.lossCarryforwards) || !Array.isArray(input.nonDeductibleItems)) {
+      throw new HttpError(422, 'Cần gửi đủ danh sách chuyển lỗ và chi phí không được trừ.');
+    }
+    const years = new Set();
+    const lossCarryforwards = input.lossCarryforwards.map(row => {
+      const source = String(row?.year ?? '').trim();
+      if (!['number', 'string'].includes(typeof row?.year) || !/^[1-9]\d{3}$/.test(source) || source >= year) {
+        throw new HttpError(422, 'Năm phát sinh lỗ phải trước năm quyết toán.');
+      }
+      if (years.has(source)) throw new HttpError(422, `Năm ${source} bị trùng. Hãy gộp số lỗ của cùng năm vào một dòng.`);
+      years.add(source);
+      const lossAmount = amount(row.lossAmount, 'Số lỗ phát sinh', 1);
+      const usedPrior = amount(row.usedPrior, 'Số lỗ đã chuyển');
+      if (usedPrior > lossAmount) throw new HttpError(422, `Số đã chuyển vượt số lỗ năm ${source}.`);
+      return { year: source, lossAmount, usedPrior };
+    });
+    const nonDeductibleItems = input.nonDeductibleItems.map(row => {
+      if (typeof row?.description !== 'string' || !row.description.trim()) throw new HttpError(422, 'Thiếu nội dung khoản chi không được trừ.');
+      return { id: row.id, description: row.description.trim(), amount: amount(row.amount, 'Khoản chi', 1), basis: String(row.basis ?? '').trim() };
+    });
+    amount(nonDeductibleItems.reduce((total, row) => total + row.amount, 0), 'Tổng chi phí không được trừ');
+    return {
+      lossCarryforwards, nonDeductibleItems,
+      provisionalTaxPaid: amount(input.provisionalTaxPaid, 'Thuế đã tạm nộp'),
+      totalDecreaseAdjustments: amount(input.totalDecreaseAdjustments === undefined ? 0 : input.totalDecreaseAdjustments, 'Điều chỉnh giảm'),
+    };
+  }
+
+  async function computeCitFinalizationData(taxYear, activePol, allowRepair = false) {
+    const yearStr = citYear(taxYear);
     const fromDate = `${yearStr}-01-01`;
     const toDate = `${yearStr}-12-31`;
-    const storedAll = safeJsonParse(await getSetting('finance_cit_finalization_v1'), {});
-    const yearSaved = storedAll?.[yearStr] || {};
-    const nonDeductibleItems = Array.isArray(yearSaved.nonDeductibleItems) ? yearSaved.nonDeductibleItems : [];
-    const lossCarryforwardsRaw = Array.isArray(yearSaved.lossCarryforwards) ? yearSaved.lossCarryforwards : [];
-    const provisionalTaxPaid = Math.max(0, Math.round(Number(yearSaved.provisionalTaxPaid || 0)));
-    const totalDecreaseAdjustments = Math.max(0, Math.round(Number(yearSaved.totalDecreaseAdjustments || 0)));
+    const storedAll = await loadTaxRecords('finance_cit_finalization_v1');
+    const saved = storedAll[yearStr] ?? { nonDeductibleItems: [], lossCarryforwards: [], provisionalTaxPaid: 0 };
+    const lock = (await loadReturnLocks())[`03_TNDN:${yearStr}`];
+    const locked = Boolean(lock?.locked);
+    const metadata = { year: yearStr, locked, updatedAt: saved.updatedAt || null };
+    let adjustments;
+    try {
+      adjustments = normalizeCitAdjustments(yearStr, saved);
+    } catch (error) {
+      if (!allowRepair || !(error instanceof HttpError) || !Array.isArray(saved.lossCarryforwards) ||
+        !Array.isArray(saved.nonDeductibleItems)) throw error;
+      return { ...metadata, nonDeductibleItems: saved.nonDeductibleItems, lossCarryforwards: saved.lossCarryforwards,
+        provisionalTaxPaid: saved.provisionalTaxPaid, totalDecreaseAdjustments: saved.totalDecreaseAdjustments,
+        adjustmentError: error.message, summary: null, xmlPayload: null };
+    }
+    const { nonDeductibleItems, provisionalTaxPaid, totalDecreaseAdjustments } = adjustments;
 
     const glEntries = await loadCitLedger();
     const { glEntryCount, accountingBreakdown, glPreTaxProfit: accountingProfitBeforeTax } =
@@ -11854,31 +11940,15 @@ export async function handleTaxHubRequest({
       cogs632: cogs, financialExpenses635: financialExpenses, sellingExpenses641: sellingExpenses,
       adminExpenses642: adminExpenses, otherExpenses811: otherExpenses } = accountingBreakdown;
 
-    const nonDeductibleExpenses = Math.round(nonDeductibleItems.reduce((s, it) => s + Math.max(0, Number(it.amount || 0)), 0));
+    const nonDeductibleExpenses = nonDeductibleItems.reduce((sum, item) => sum + item.amount, 0);
     const totalIncreaseAdjustments = nonDeductibleExpenses;
     const taxableIncomeBeforeLoss = accountingProfitBeforeTax + totalIncreaseAdjustments - totalDecreaseAdjustments;
     const positiveIncome = Math.max(0, taxableIncomeBeforeLoss);
 
-    let remainingProfitForLoss = positiveIncome;
-    let lossCarryforwardUsed = 0;
-    const lossCarryforwards = lossCarryforwardsRaw.map((l) => {
-      const lossAmount = Math.max(0, Math.round(Number(l.lossAmount || 0)));
-      const usedPrior = Math.max(0, Math.round(Number(l.usedPrior || 0)));
-      const available = Math.max(0, lossAmount - usedPrior);
-      const yrNum = Number(l.year || 0);
-      const within5Years = yrNum > 0 && (Number(yearStr) - yrNum) >= 1 && (Number(yearStr) - yrNum) <= 5;
-      const usedCurrent = within5Years ? Math.min(available, remainingProfitForLoss) : 0;
-      remainingProfitForLoss -= usedCurrent;
-      lossCarryforwardUsed += usedCurrent;
-      return {
-        year: String(l.year || ''),
-        lossAmount,
-        usedPrior,
-        usedCurrent,
-        remaining: Math.max(0, available - usedCurrent),
-        expired: !within5Years && yrNum > 0 && (Number(yearStr) - yrNum) > 5,
-      };
-    });
+    if (!Number.isSafeInteger(accountingProfitBeforeTax + totalIncreaseAdjustments) || !Number.isSafeInteger(taxableIncomeBeforeLoss)) {
+      throw new HttpError(422, 'Thu nhập quyết toán vượt phạm vi tính chính xác theo đồng.');
+    }
+    const { lossCarryforwards, lossCarryforwardUsed } = allocateCitLosses(yearStr, adjustments.lossCarryforwards, positiveIncome);
 
     const prevRevInfo = await resolvePreviousYearRevenue(Number(yearStr), glEntries, activePol);
     const taxableBase = Math.max(0, positiveIncome - lossCarryforwardUsed);
@@ -11896,8 +11966,8 @@ export async function handleTaxHubRequest({
     const citPayable = Math.max(0, Math.round(Number(citCalc.payableCit || 0)));
     const remainingTaxDue = citPayable - provisionalTaxPaid;
 
-    return {
-      year: yearStr,
+    const report = {
+      ...metadata,
       fromDate,
       toDate,
       glEntryCount,
@@ -11955,56 +12025,45 @@ export async function handleTaxHubRequest({
         adminExpenses,
         otherIncome,
         otherExpenses,
-        lossCarryforwards,
+        lossCarryforwards: lossCarryforwards.filter(row => !row.expired),
       },
     };
+    const reportVersion = sha256Hex(JSON.stringify([yearStr, report.xmlPayload, activePol?.companyTaxProfile?.taxCode, activePol?.companyTaxProfile?.companyName]));
+    const lockMismatch = locked && lock.reportVersion !== reportVersion;
+    if (lockMismatch && !allowRepair) throw new HttpError(409, 'Không xác nhận được số liệu đã chốt. Cần đối chiếu và chốt lại trước khi xuất.');
+    return { ...report, reportVersion, lockMismatch };
   }
 
   if (method === 'GET' && resource === '/tax-hub/cit-finalization') {
-    const targetYear = url.searchParams.get('year') || todayVietnamIso().slice(0, 4);
-    const data = await computeCitFinalizationData(targetYear, policy);
-    sendJson(response, 200, data);
+    const targetYear = url.searchParams.get('year') ?? todayVietnamIso().slice(0, 4);
+    sendJson(response, 200, await computeCitFinalizationData(targetYear, policy, true));
     return true;
   }
 
   if (method === 'PUT' && resource === '/tax-hub/cit-finalization/adjustments') {
     const body = parseJsonOrThrow(await readRawBody(request));
-    const targetYear = /^\d{4}$/.test(String(body.year || '')) ? String(body.year) : todayVietnamIso().slice(0, 4);
-    const storedAll = safeJsonParse(await getSetting('finance_cit_finalization_v1'), {});
-    const cleanNonDeductible = Array.isArray(body.nonDeductibleItems)
-      ? body.nonDeductibleItems
-        .map((it) => ({
-          id: String(it.id || randomUUID()),
-          description: String(it.description || '').trim(),
-          amount: Math.max(0, Math.round(Number(it.amount || 0))),
-          basis: String(it.basis || '').trim(),
-        }))
-        .filter((it) => it.description && it.amount > 0)
-      : [];
-    const cleanLosses = Array.isArray(body.lossCarryforwards)
-      ? body.lossCarryforwards
-        .map((l) => ({
-          year: String(l.year || '').trim(),
-          lossAmount: Math.max(0, Math.round(Number(l.lossAmount || 0))),
-          usedPrior: Math.max(0, Math.round(Number(l.usedPrior || 0))),
-        }))
-        .filter((l) => /^\d{4}$/.test(l.year) && l.lossAmount > 0)
-      : [];
-    storedAll[targetYear] = {
-      nonDeductibleItems: cleanNonDeductible,
-      lossCarryforwards: cleanLosses,
-      provisionalTaxPaid: Math.max(0, Math.round(Number(body.provisionalTaxPaid || 0))),
-      totalDecreaseAdjustments: Math.max(0, Math.round(Number(body.totalDecreaseAdjustments || 0))),
-      updatedAt: nowIso(),
-      updatedBy: actor.name,
-    };
-    await setSetting('finance_cit_finalization_v1', JSON.stringify(storedAll));
-    await recordAuditEvent(actor.id, 'tax_hub.cit_finalization.save', 'finance_cit_finalization', targetYear, {
-      nonDeductibleCount: cleanNonDeductible.length,
-      lossCount: cleanLosses.length,
-      provisionalTaxPaid: storedAll[targetYear].provisionalTaxPaid,
+    const targetYear = citYear(body?.year);
+    const adjustments = normalizeCitAdjustments(targetYear, body);
+    const data = await updateTaxReturns(async locks => {
+      if (locks[`03_TNDN:${targetYear}`]?.locked) throw new HttpError(409, 'Tờ khai đã chốt. Cần mở khóa trước khi điều chỉnh.');
+      const storedAll = await loadTaxRecords('finance_cit_finalization_v1');
+      const prior = storedAll[targetYear];
+      if (body.updatedAt !== undefined && body.updatedAt !== (prior?.updatedAt || null)) {
+        throw new HttpError(409, 'Tờ khai đã thay đổi. Mở lại năm quyết toán để đối chiếu trước khi lưu.');
+      }
+      const ids = new Set((prior?.nonDeductibleItems || []).map(row => row?.id).filter(Boolean));
+      for (const row of adjustments.nonDeductibleItems) {
+        if (!ids.delete(row.id)) row.id = randomUUID();
+      }
+      storedAll[targetYear] = { ...adjustments, updatedAt: nowIso(), updatedBy: actor.name };
+      await setSetting('finance_cit_finalization_v1', JSON.stringify(storedAll));
+      await recordAuditEvent(actor.id, 'tax_hub.cit_finalization.save', 'finance_cit_finalization', targetYear, {
+        nonDeductibleCount: adjustments.nonDeductibleItems.length,
+        lossCount: adjustments.lossCarryforwards.length,
+        provisionalTaxPaid: adjustments.provisionalTaxPaid,
+      });
+      return computeCitFinalizationData(targetYear, policy);
     });
-    const data = await computeCitFinalizationData(targetYear, policy);
     sendJson(response, 200, data);
     return true;
   }
@@ -12119,7 +12178,6 @@ export async function handleTaxHubRequest({
   }
 
   // Tax Return Locks (Chot to khai truoc khi xuat XML HTKK)
-  const loadReturnLocks = async () => safeJsonParse(await getSetting('finance_tax_return_locks_v1'), {});
 
   if (method === 'GET' && resource === '/tax-hub/return-locks') {
     const locks = await loadReturnLocks();
@@ -12138,23 +12196,29 @@ export async function handleTaxHubRequest({
       return true;
     }
     const lockKey = `${formCode}:${period}`;
-    const locks = await loadReturnLocks();
-    const ts = nowIso();
-    locks[lockKey] = {
-      key: lockKey,
-      formCode,
-      period,
-      from,
-      to,
-      locked: true,
-      lockedAt: ts,
-      lockedBy: actor.name,
-      note: String(body.note || '').trim(),
-      snapshot: body.snapshot || null,
-    };
-    await setSetting('finance_tax_return_locks_v1', JSON.stringify(locks));
-    await recordAuditEvent(actor.id, 'tax_hub.return_lock.lock', 'finance_tax_return_locks', lockKey, { formCode, period, from, to });
-    sendJson(response, 200, { ok: true, lock: locks[lockKey] });
+    if (formCode === '03_TNDN') citYear(period);
+    const lock = await updateTaxReturns(async locks => {
+      if (formCode === '03_TNDN' && locks[lockKey]?.locked) throw new HttpError(409, 'Tờ khai đã chốt. Cần mở khóa trước khi chốt lại.');
+      const report = formCode === '03_TNDN' ? await computeCitFinalizationData(period, policy) : null;
+      const ts = nowIso();
+      locks[lockKey] = {
+        key: lockKey,
+        formCode,
+        period,
+        from: report?.fromDate || from,
+        to: report?.toDate || to,
+        locked: true,
+        lockedAt: ts,
+        lockedBy: actor.name,
+        note: String(body.note || '').trim(),
+        snapshot: report?.summary || body.snapshot || null,
+        reportVersion: report?.reportVersion,
+      };
+      await setSetting('finance_tax_return_locks_v1', JSON.stringify(locks));
+      await recordAuditEvent(actor.id, 'tax_hub.return_lock.lock', 'finance_tax_return_locks', lockKey, { formCode, period, from, to });
+      return locks[lockKey];
+    });
+    sendJson(response, 200, { ok: true, lock });
     return true;
   }
 
@@ -12168,18 +12232,21 @@ export async function handleTaxHubRequest({
       return true;
     }
     const lockKey = `${formCode}:${period}`;
-    const locks = await loadReturnLocks();
-    const ts = nowIso();
-    locks[lockKey] = {
-      ...(locks[lockKey] || { key: lockKey, formCode, period }),
-      locked: false,
-      unlockedAt: ts,
-      unlockedBy: actor.name,
-      unlockReason: reason,
-    };
-    await setSetting('finance_tax_return_locks_v1', JSON.stringify(locks));
-    await recordAuditEvent(actor.id, 'tax_hub.return_lock.unlock', 'finance_tax_return_locks', lockKey, { formCode, period, reason });
-    sendJson(response, 200, { ok: true, lock: locks[lockKey] });
+    if (formCode === '03_TNDN') citYear(period);
+    const lock = await updateTaxReturns(async locks => {
+      const ts = nowIso();
+      locks[lockKey] = {
+        ...(locks[lockKey] || { key: lockKey, formCode, period }),
+        locked: false,
+        unlockedAt: ts,
+        unlockedBy: actor.name,
+        unlockReason: reason,
+      };
+      await setSetting('finance_tax_return_locks_v1', JSON.stringify(locks));
+      await recordAuditEvent(actor.id, 'tax_hub.return_lock.unlock', 'finance_tax_return_locks', lockKey, { formCode, period, reason });
+      return locks[lockKey];
+    });
+    sendJson(response, 200, { ok: true, lock });
     return true;
   }
 
@@ -12188,7 +12255,7 @@ export async function handleTaxHubRequest({
     const formCode = String(url.searchParams.get('form') || '01_GTGT').toUpperCase();
     const from = String(url.searchParams.get('from') || '').trim();
     const to = String(url.searchParams.get('to') || '').trim();
-    const period = String(url.searchParams.get('period') || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
+    const period = formCode === '03_TNDN' ? citPeriod(from, to) : String(url.searchParams.get('period') || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
     const appCode = String(url.searchParams.get('appCode') || '').trim();
     let xmlPayload = { from, to, period };
     if (formCode === '01_GTGT') {
@@ -12204,9 +12271,9 @@ export async function handleTaxHubRequest({
         outputByRate: summary.outputByRate,
       };
     } else if (formCode === '03_TNDN') {
-      const targetYear = Number((from || to || period || todayVietnamIso()).slice(0, 4));
+      const targetYear = Number(period);
       const citReport = await computeCitFinalizationData(targetYear, policy);
-      xmlPayload = { ...xmlPayload, period: String(targetYear), taxYear: targetYear, ...citReport.xmlPayload };
+      xmlPayload = { ...xmlPayload, from: citReport.fromDate, to: citReport.toDate, taxYear: targetYear, ...citReport.xmlPayload };
     }
     const xml = buildHtkkXml(formCode, xmlPayload, policy);
     const validation = validateHtkkXml(formCode, xml);

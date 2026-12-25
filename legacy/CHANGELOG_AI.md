@@ -604,3 +604,7 @@ Thống nhất cách tính lợi nhuận của ước tính thuế, báo cáo v�
 ## 2026-12-25 - Thuế suất TNDN khi thiếu doanh thu
 
 Không xem sổ rỗng là doanh thu bằng không hoặc suy bậc 15% chỉ từ nhãn siêu nhỏ. Phân biệt kỳ trước năm 2025 và năm đăng ký thực tế. Tắt mặc định xác nhận doanh nghiệp nhỏ và vừa thành lập lần đầu trên cấu hình mới. Hiển thị lưu ý về căn cứ tính thuế trong báo cáo và hộp thoại quyết toán. Cập nhật các kiểm thử từng kỳ vọng tự áp 15% khi thiếu số liệu, giữ ca kiểm tra doanh thu khai báo bằng 0.
+
+## 2026-12-25 - Kiểm soát chuyển lỗ, khóa và xuất 03/TNDN
+
+Chặn trùng năm lỗ, số đã dùng vượt số lỗ, khoản chi thiếu nội dung, số âm, ngày sai và ghi đè hồ sơ đã chốt. Dùng giao dịch chung cho chốt, mở khóa và lưu điều chỉnh kèm nhật ký. Giữ dòng cũ có lỗi để sửa. Hộp quyết toán tải theo năm, bỏ phản hồi cũ, kiểm tra phiên bản khi lưu và xuất. Bổ sung kiểm thử HTTP và XML, ghi đồng thời trên SQLite và PostgreSQL, kiểm thử Chrome với cơ sở dữ liệu tạm.

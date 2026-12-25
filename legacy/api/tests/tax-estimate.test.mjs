@@ -112,3 +112,82 @@ test('TNDN cùng kỳ khớp sổ, tạm tính, quyết toán và XML khi hoàn 
   assert.match(xml, /<ct07_ChiPhiTaiChinh>900</);
   assert.match(xml, /<ct08_ChiPhiBanHang>-7</);
 });
+
+test('03/TNDN chuyển lỗ theo hạn, giữ nguyên hồ sơ khi nhập sai và kiểm soát phiên bản đã chốt', async () => {
+  const endpoint = '/tax-hub/cit-finalization';
+  const save = data => call(admin, endpoint + '/adjustments', 'PUT', data);
+  const read = year => call(admin, endpoint + '?year=' + year);
+  const xmlUrl = '/tax-hub/htkk-export?form=03_TNDN&period=2026&format=json';
+  const payload = {
+    year: '2026', provisionalTaxPaid: 1234, totalDecreaseAdjustments: 100,
+    nonDeductibleItems: [{ description: 'Chi phí thiếu căn cứ', amount: 100, id: 'client' }],
+    lossCarryforwards: [
+      { year: '2025', lossAmount: 2000, usedPrior: 500 },
+      { year: '2020', lossAmount: 8000, usedPrior: 10 },
+      { year: '2021', lossAmount: 1499999000, usedPrior: 0 },
+    ],
+  };
+  const result = await save(payload);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const { lossCarryforwards, summary, reportVersion, updatedAt } = result.body;
+  assert.notEqual(result.body.nonDeductibleItems[0].id, 'client');
+  assert.deepEqual(lossCarryforwards.map(row => [row.year, row.usedCurrent, row.remaining, row.expired]), [
+    ['2020', 0, 0, true], ['2021', 1499999000, 0, false], ['2025', 107, 1393, false],
+  ]);
+  assert.equal(summary.C4_assessableIncome, 0);
+  assert.equal(summary.G1_remainingTaxDue, -1234);
+  const exported = await call(admin, xmlUrl + '&reportVersion=' + reportVersion);
+  assert.equal(exported.status, 200);
+  assert.doesNotMatch(exported.body.xml, /<namPhatSinhLo>2020</);
+  assert.match(exported.body.xml, /<soLoConDuocChuyen>1393</);
+  assert.match(exported.body.xml, /<C3>1499999107</);
+  assert.equal((await call(admin, xmlUrl + '&reportVersion=old')).status, 409);
+  for (const extra of [
+    { year: '' }, { year: '2026-01' }, { year: 2201 }, { year: null },
+    { provisionalTaxPaid: -1 }, { totalDecreaseAdjustments: 0.5 }, { provisionalTaxPaid: 2 ** 53 },
+    { nonDeductibleItems: [{ description: ' ', amount: 90 }] }, { nonDeductibleItems: null },
+    { lossCarryforwards: [...payload.lossCarryforwards, payload.lossCarryforwards[0]] },
+    ...[{ year: 2026 }, { year: 2027 }, { usedPrior: 2001 }, { lossAmount: 0 }, { usedPrior: -5 }, { lossAmount: '1' }]
+      .map(change => ({ lossCarryforwards: [{ ...payload.lossCarryforwards[0], ...change }] })),
+  ]) assert.equal((await save({ ...payload, ...extra })).status, 422, JSON.stringify(extra));
+  assert.equal((await save({ ...payload, updatedAt: null })).status, 409);
+  assert.equal((await read('2026')).body.updatedAt, updatedAt);
+  assert.equal((await read('')).status, 422);
+  for (const route of ['htkk-export', 'htkk-validate']) {
+    for (const suffix of ['period=2026x', 'period=2026&from=2026-02-30', 'period=2026&to=2025-12-31']) {
+      assert.equal((await call(admin, '/tax-hub/' + route + '?form=03_TNDN&' + suffix)).status, 422);
+    }
+  }
+  const lock = { formCode: '03_TNDN', period: '2026', snapshot: { unrelated: 1 } };
+  const locked = await call(admin, '/tax-hub/return-locks/lock', 'POST', lock);
+  assert.equal(locked.status, 200);
+  assert.equal(locked.body.lock.snapshot.C3_lossCarryforwardUsed, 1499999107);
+  assert.equal((await read('2026')).body.locked, true);
+  assert.equal((await save(payload)).status, 409);
+  assert.equal((await call(admin, xmlUrl)).status, 200);
+  const db = new DatabaseSync(dbPath);
+  try {
+    const row = db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'finance_cit_finalization_v1'").get();
+    const records = JSON.parse(row.setting_value);
+    const replace = db.prepare("UPDATE system_settings SET setting_value = ? WHERE setting_key = 'finance_cit_finalization_v1'");
+    records['2026'].provisionalTaxPaid++;
+    replace.run(JSON.stringify(records));
+    assert.equal((await read('2026')).body.lockMismatch, true);
+    assert.equal((await call(admin, xmlUrl)).status, 409);
+    assert.equal((await call(admin, '/tax-hub/return-locks/unlock', 'POST', { ...lock, reason: 'Kiểm tra đối chiếu' })).status, 200);
+    records['2026'].lossCarryforwards.push(payload.lossCarryforwards[0]);
+    replace.run(JSON.stringify(records));
+    const invalid = (await read('2026')).body;
+    assert.match(invalid.adjustmentError, /trùng/);
+    assert.equal(invalid.lossCarryforwards.length, 4);
+    assert.equal(invalid.summary, null);
+    assert.equal((await call(admin, xmlUrl)).status, 422);
+  } finally {
+    db.close();
+  }
+  const repaired = await save({ ...payload, lossCarryforwards: [{ year: '2021', lossAmount: 2000000000, usedPrior: 0 }] });
+  assert.equal(repaired.body.lossCarryforwards[0].remaining, 0);
+  assert.equal(repaired.body.lossCarryforwards[0].usedCurrent, 1499999107);
+  assert.equal((await save({ ...payload, year: '2027' })).status, 200);
+  assert.equal((await read('2026')).body.updatedAt, repaired.body.updatedAt);
+});

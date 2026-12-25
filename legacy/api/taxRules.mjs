@@ -154,6 +154,21 @@ export function citRate({
   };
 }
 
+// Điều 7 NĐ 320/2025/NĐ-CP. Phụ lục này chỉ gộp lỗ sản xuất kinh doanh thông thường.
+// Ưu tiên năm cũ hơn để không bỏ phí hạn chuyển. Năm thứ năm là lần cuối được dùng.
+export function allocateCitLosses(year, losses, income) {
+  let availableIncome = Math.max(0, income);
+  const lossCarryforwards = [...losses].sort((a, b) => Number(a.year) - Number(b.year)).map(loss => {
+    const age = Number(year) - Number(loss.year);
+    const balance = loss.lossAmount - loss.usedPrior;
+    const expired = age > 5;
+    const usedCurrent = expired ? 0 : Math.min(balance, availableIncome);
+    availableIncome -= usedCurrent;
+    return { ...loss, expired, usedCurrent, remaining: age >= 5 ? 0 : balance - usedCurrent };
+  });
+  return { lossCarryforwards, lossCarryforwardUsed: Math.max(0, income) - availableIncome };
+}
+
 // Cùng phạm vi tài khoản với chỉ tiêu lợi nhuận trước thuế của báo cáo kết quả kinh doanh.
 export function citLedgerTotals(ledgerEntries, periodFrom, periodTo) {
   let revenue511 = 0;

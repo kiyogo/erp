@@ -173,3 +173,9 @@ Trong Thuế, Khai thuế và HTKK, so sánh cùng năm và toàn bộ ứng d�
 ## 2026-12-25 - Điều kiện chọn thuế suất TNDN
 
 Khi thiếu căn cứ doanh thu để xét bậc 15% hoặc 17%, phần ước tính dùng mức phổ thông 20% kèm cảnh báo. Không dùng kết quả làm xác nhận nghĩa vụ. Kỳ đầu của doanh nghiệp mới cần kiểm tra dự kiến cả năm khi tạm tính và doanh thu thực tế khi quyết toán. Tại cấu hình thuế TNDN, rà soát doanh thu quy năm, ngày đăng ký, trường hợp liên kết và điều kiện miễn giảm. Cấu hình cũ đã lưu được giữ nguyên, cần kiểm tra lại trạng thái xác nhận doanh nghiệp nhỏ và vừa thành lập lần đầu. Căn cứ khoản 4 Điều 11 Nghị định 320/2025/NĐ-CP và [Điều 3 Nghị định 398/2026/NĐ-CP](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/11/398_2026_nd-cp_29102026-signed.signed.pdf#page=3).
+
+## 2026-12-25 - Phụ lục chuyển lỗ trong Quyết toán 03/TNDN
+
+Quản trị viên mở Tài chính, Thuế, Khai thuế và HTKK, chọn Quyết toán 03/TNDN. Chọn năm, thêm hoặc sửa khoản chi và năm lỗ, dùng nút xóa trên dòng rồi lưu để cập nhật chỉ tiêu và xuất XML. Lưu điều chỉnh không ghi bút toán, không ký hay nộp thuế. Tờ khai đã chốt chỉ xem. Muốn sửa cần mở khóa đúng năm kèm lý do. Thay đổi chưa lưu cần xác nhận trước khi chuyển năm hoặc đóng.
+
+Phạm vi là năm dương lịch, lỗ kinh doanh thông thường theo Điều 7 Nghị định 320/2025/NĐ-CP. Ưu tiên năm cũ trước là lựa chọn phân bổ của ứng dụng. Năm thứ năm được trừ lần cuối, quá hạn giữ lịch sử và không xuất vào phụ lục. Số lỗ, số đã chuyển và thuế tạm nộp do người dùng khai, chưa tự đối chiếu liên tục với hồ sơ đã nộp các năm trước. Cần kiểm tra riêng năm tài chính khác năm dương lịch, các hoạt động phải theo dõi lỗ riêng và nhập XML trên HTKK chính thức.

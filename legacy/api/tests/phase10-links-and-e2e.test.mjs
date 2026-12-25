@@ -539,3 +539,21 @@ test('Hai yêu cầu xử lý cùng chênh lệch chỉ lập một nháp thay t
   assert.deepEqual(detail.data.replacementChain.map(r => [r.status, r.totalAmount]), [['draft', 7650]]);
   assert.equal(detail.data.entity.amount, 20000);
 });
+
+test('03/TNDN ghi đồng thời không làm mất năm khác và từ chối phiên bản cũ của cùng năm', async () => {
+  const route = '/tax-hub/cit-finalization';
+  const save = (year, paid, updatedAt) => apiJson(route + '/adjustments', {
+    method: 'PUT', token, body: {
+      year, updatedAt, provisionalTaxPaid: paid, lossCarryforwards: [], nonDeductibleItems: [],
+    },
+  });
+  const read = async year => (await apiJson(route + '?year=' + year, { token })).data;
+  const results = await Promise.all([save('2026', 100, null), save('2027', 200, null)]);
+  assert.deepEqual(results.map(result => result.status), [200, 200], JSON.stringify(results.map(result => result.data.message)));
+  const first = await read('2026');
+  assert.equal(first.summary.E1_provisionalTaxPaid, 100);
+  assert.equal((await read('2027')).summary.E1_provisionalTaxPaid, 200);
+  const edits = await Promise.all([save('2026', 300, first.updatedAt), save('2026', 400, first.updatedAt)]);
+  assert.deepEqual(edits.map(result => result.status).sort(), [200, 409]);
+  assert.equal((await read('2026')).summary.E1_provisionalTaxPaid, edits.find(result => result.status === 200).data.summary.E1_provisionalTaxPaid);
+});

@@ -2934,12 +2934,13 @@ export const taxHubApi = {
   getPay2SConfig: () => api.get<{ config: any }>('/integrations/pay2s/config'),
   savePay2SConfig: (payload: Record<string, unknown>) => api.put<{ config: any }>('/integrations/pay2s/config', payload),
   syncPay2SBank: (payload?: Record<string, unknown>) => api.post<{ fetched: number; imported: number; duplicates: number; matched: number }>('/integrations/pay2s/sync-bank', payload || {}, { timeout: 180000 }),
-  exportHtkkXml: (form: '01_GTGT' | '03_TNDN' | '05_KK_TNCN' | '05_QTT_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string; appCode?: string }) =>
+  exportHtkkXml: (form: '01_GTGT' | '03_TNDN' | '05_KK_TNCN' | '05_QTT_TNCN' | '01_NTNN' | '01_CNKD_TMDT', params?: { from?: string; to?: string; period?: string; appCode?: string; reportVersion?: string }) =>
     api.get<string>('/tax-hub/htkk-export', { params: { form, ...params }, responseType: 'text' }),
   getCitFinalization: (year?: string) =>
     api.get<any>('/tax-hub/cit-finalization', { params: year ? { year } : undefined }),
   saveCitFinalizationAdjustments: (payload: {
     year: string;
+    updatedAt?: string | null;
     nonDeductibleItems: Array<{ id?: string; description: string; amount: number; basis?: string }>;
     lossCarryforwards: Array<{ year: string; lossAmount: number; usedPrior: number }>;
     provisionalTaxPaid: number;

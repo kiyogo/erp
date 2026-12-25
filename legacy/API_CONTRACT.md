@@ -450,3 +450,9 @@ GET /finance/tax/estimate, /tax-hub/reports/summary và /tax-hub/cit-finalizatio
 ## 2026-12-25 - Phân biệt chưa biết doanh thu và doanh thu bằng không
 
 GET /finance/tax/estimate trả previousYearRevenue và annualizedPreviousRevenue bằng null nếu không có căn cứ kỳ trước, previousRevenueSource bằng missing, kèm yêu cầu rà soát. Giá trị 0 do người dùng khai báo vẫn là số đã biết. Ưu tiên số nhập rồi đến cấu hình toàn công ty hoặc sổ phù hợp. Số tháng hoạt động nếu gửi phải là số nguyên từ 1 đến 12. GET /tax-hub/cit-finalization bổ sung citWarning, citBasis, previousYearRevenue và previousYearRevenueSource trong summary.
+
+## 2026-12-25 - Điều chỉnh và chốt 03/TNDN
+
+GET /tax-hub/cit-finalization nhận năm 2024 đến 2200, trả locked, updatedAt, reportVersion và lockMismatch. Hồ sơ cũ có dòng sai trả adjustmentError cùng dữ liệu để sửa, summary và xmlPayload bằng null. PUT /tax-hub/cit-finalization/adjustments yêu cầu year, nonDeductibleItems, lossCarryforwards và provisionalTaxPaid. totalDecreaseAdjustments mặc định 0. Số tiền là số nguyên an toàn theo đồng. Mỗi năm phát sinh lỗ chỉ một dòng trước năm quyết toán, lossAmount dương, usedPrior từ 0 đến lossAmount. Khoản chi cần description và amount dương, basis tùy chọn. Gửi updatedAt của bản đã đọc, kể cả null cho năm chưa lưu. Bản cũ hoặc năm đã chốt trả 409, dữ liệu không hợp lệ trả 422.
+
+POST /tax-hub/return-locks/lock với formCode 03_TNDN lưu số liệu quyết toán cả năm do máy chủ tính. Muốn sửa cần mở khóa có lý do. Kiểm tra và xuất XML dùng cùng năm. Truyền reportVersion khi tải XML từ hộp quyết toán để chặn thay đổi sau khi xem. Không xuất khi số liệu không khớp bản chốt hoặc bản chốt cũ chưa lưu phiên bản. Không tự thay đổi dữ liệu đã chốt.
