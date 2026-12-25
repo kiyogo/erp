@@ -632,3 +632,7 @@ Căn hàng ô nhập trên quyết toán và mở rộng hộp đối chiếu GT
 ## 2026-12-26 - Kiểm thử Chrome cho Khai thuế và HTKK
 
 Chờ số liệu tổng hợp hiển thị trước khi nhấn nút thêm kỳ, dùng cơ chế tìm Chrome mặc định của Puppeteer và kiểm tra vị trí thực tế của hai ghi chú GTGT cùng ba ô điều chỉnh 03/TNDN.
+
+## 2026-12-26 - Cảnh báo tiền thuê và ngưỡng thanh toán
+
+Dùng chung bộ lọc chứng từ mua hàng và rủi ro tiền mặt giữa cảnh báo và hộp xử lý. Bỏ mốc cố định cho kỳ trước 01/07/2025. Kiểm thử ranh giới 20 triệu và 5 triệu, diễn giải không dấu, Unicode tổ hợp, tiền thuê, thuế và lương.

@@ -1,3 +1,4 @@
+import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 import { activePrepaid, prepaidPeriodRecorded, prepaidRemaining } from './prepaidRules.mjs';
 import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { budgetActuals } from './budgetActuals.mjs';
@@ -49,6 +50,34 @@ function foldPlainAscii(raw) {
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// Gợi ý rà soát chứng từ, không quyết định khoản chi có được khấu trừ hay không.
+function isNonPurchasePayment(text) {
+  const memo = String(text || '').normalize('NFC').toLowerCase();
+  const desc = foldPlainAscii(memo);
+  // Không đồng nhất tiền thuê với tiền thuế khi tìm kiếm không dấu.
+  if (/(?:^|[^\p{L}])(nộp|đóng) (tiền )?thuế(?!\p{L})/u.test(memo)) return true;
+  if (!memo.includes('thuê') && /\b((nop|dong) (tien )?thue|thue (gtgt|vat|tndn|tncn|mon bai|xnk|nhap khau|xuat khau|thu nhap)|thue$)\b/.test(desc)) return true;
+  return /\b(luong|bhxh|bao hiem|nsnn|noi bo|chuyen quy|tam ung|phi ngan hang|phi chuyen khoan|phi san|phi giao dich|phi cong thanh toan|chiet khau the|khau tru san|hoan tien|tra no vay|tra lai vay|rut tien|nop tien(?! thue)|co tuc|chia loi nhuan|ky quy|dat coc|bu tru cong no)\b/.test(desc);
+}
+
+export function needsPurchaseEvidence(c) {
+  if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Chi' || toVndInt(c.amount) <= 0) return false;
+  const source = String(c.source_document || '').trim().toLowerCase();
+  if (source && !source.startsWith('bank-tx:')) return false;
+  return ![c.category, c.note].some(isNonPurchasePayment);
+}
+
+export function cashVatRisk(c) {
+  if (c.source !== 'petty' || c.transaction_type !== 'Chi' || c.status === 'Đã hủy') return null;
+  if (String(c.purchase_purpose || '').trim() === 'non_deductible_cash' || String(c.note || '').includes('[Không khấu trừ GTGT]')) return null;
+  const desc = [c.category, c.note].join(' ').normalize('NFC').toLowerCase();
+  if ([c.category, c.note].some(isNonPurchasePayment)) return null;
+  if (!/(mua|hóa đơn|dịch vụ|thuê|thiết bị|hàng hóa|vật tư|sửa chữa)/.test(desc)
+    && !/\bthue (may|nha|van phong|xe|kho)\b/.test(foldPlainAscii(desc))) return null;
+  const rule = resolveNonCashThreshold(String(c.transaction_date || '').slice(0, 10));
+  return toVndInt(c.amount) >= rule.amount ? rule : null;
 }
 
 export function isNonBankSettlementVoucher(c = {}) {
@@ -307,18 +336,19 @@ export async function validateInlineContext(dbConn = db, { contextType = 'cash',
   const warnings = [];
   const amount = toVndInt(draft.amount ?? draft.totalAmount ?? 0);
   const txDate = String(draft.transactionDate || draft.issueDate || draft.invoiceDate || todayIsoVn()).slice(0, 10);
-  const nonCashThreshold = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
+  const { amount: nonCashThreshold } = resolveNonCashThreshold(txDate);
+  const isCashPurchase = contextType === 'cash' && draft.transactionType === 'Chi'
+    && ![draft.category, draft.description, draft.note].some(isNonPurchasePayment);
 
-  if ((contextType === 'cash' || contextType === 'input_einvoice' || contextType === 'purchase')
-    && (draft.transactionType === 'Chi' || contextType === 'input_einvoice' || contextType === 'purchase')
+  if ((isCashPurchase || contextType === 'input_einvoice' || contextType === 'purchase')
     && amount >= nonCashThreshold
     && (draft.source === 'petty' || String(draft.paymentMethod || '').toUpperCase() === 'TM')) {
     warnings.push({
       field: draft.source ? 'source' : 'paymentMethod',
       alertCode: 'NON_CASH_VAT_THRESHOLD',
       severity: 'error',
-      title: `Khoản chi từ ${(nonCashThreshold / 1_000_000).toFixed(0)} triệu cần thanh toán không dùng tiền mặt`,
-      message: `Theo Luật Thuế GTGT 48/2024/QH15 hiệu lực từ 01/07/2025, hóa đơn từ ${nonCashThreshold.toLocaleString('vi-VN')} đ chi bằng tiền mặt không đủ điều kiện khấu trừ thuế GTGT đầu vào và dễ bị loại chi phí được trừ.`,
+      title: `Kiểm tra thanh toán không dùng tiền mặt từ ${nonCashThreshold.toLocaleString('vi-VN')} đ`,
+      message: 'Đối chiếu hóa đơn, chứng từ thanh toán và trường hợp ngoại lệ trước khi khấu trừ thuế GTGT đầu vào.',
     });
   }
 
@@ -400,16 +430,13 @@ export async function validateInlineContext(dbConn = db, { contextType = 'cash',
         message: 'Khoản thu doanh thu này chưa có Hóa đơn điện tử hoặc Chứng từ bán hàng liên kết. Cần đối chiếu chứng từ gốc theo Luật Kế toán 88/2015/QH13.',
       });
     }
-    const isPurchaseChi = draft.transactionType === 'Chi'
-      && amount >= nonCashThreshold
-      && !/(luong|bhxh|thue|nsnn|phi ngan hang|noi bo|chuyen quy|tam ung)/i.test(noteText);
-    if (isPurchaseChi && !draft.sourceDocumentId && !draft.purchaseOrderId && !draft.inputInvoiceId && !draft.sourceDocument) {
+    if (isCashPurchase && amount >= nonCashThreshold && !draft.sourceDocumentId && !draft.purchaseOrderId && !draft.inputInvoiceId && !draft.sourceDocument) {
       warnings.push({
         field: 'sourceDocumentId',
         alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
         severity: 'error',
-        title: 'Phiếu chi từ 5 triệu chưa có Hóa đơn mua hàng',
-        message: 'Khoản chi từ 5 triệu bắt buộc phải có hóa đơn mua hàng và chuyển khoản ngân hàng.',
+        title: `Phiếu chi từ ${nonCashThreshold.toLocaleString('vi-VN')} đ chưa gắn chứng từ mua hàng`,
+        message: 'Kiểm tra hóa đơn hoặc hồ sơ mua hàng phù hợp và chứng từ thanh toán thực tế.',
       });
     }
   }
@@ -949,11 +976,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         varianceAmount: toVndInt(c.amount),
       });
     }
-    const txDate = String(c.transaction_date || '').slice(0, 10);
-    const nonCashLimit = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
-    const isMarkedNonDeductible = String(c.purchase_purpose || '').trim() === 'non_deductible_cash'
-      || String(c.note || '').includes('[Không khấu trừ GTGT]');
-    if (c.source === 'petty' && !isMarkedNonDeductible && toVndInt(c.amount) >= nonCashLimit && /(mua|hóa đơn|dịch vụ|thuê|thiết bị|hàng hóa|vật tư|sửa chữa)/.test(desc)) {
+    const risk = cashVatRisk(c);
+    if (risk) {
       addDetected({
         ruleKey: `INPUT_VAT_NONCASH_RISK:cash_transaction:${c.id}`,
         alertCode: 'INPUT_VAT_NONCASH_RISK',
@@ -964,8 +988,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: c.id,
         severity: 'error',
         surfaceLevel: 'row',
-        title: `Khoản chi tiền mặt ${toVndInt(c.amount).toLocaleString('vi-VN')} đ (${c.code}) vượt mức ${nonCashLimit.toLocaleString('vi-VN')} đ`,
-        message: `Theo Luật Thuế GTGT 48/2024/QH15 và NĐ 181/2025/NĐ-CP, khoản mua hàng từ ${nonCashLimit.toLocaleString('vi-VN')} đ trở lên cần thanh toán không dùng tiền mặt mới đủ điều kiện khấu trừ thuế GTGT và tính chi phí hợp lệ.`,
+        title: `Phiếu chi tiền mặt ${c.code} đạt ngưỡng ${risk.amount.toLocaleString('vi-VN')} đ`,
+        message: 'Kiểm tra chứng từ thanh toán và các trường hợp ngoại lệ trước khi khấu trừ thuế GTGT đầu vào.',
         actionType: 'open_quick_resolve',
         actionPayload: { entityType: 'cash_transaction', entityId: c.id },
         expectedAmount: toVndInt(c.amount),
@@ -1201,24 +1225,16 @@ export async function evaluateContextualAlerts(dbConn = db, {
   // G3. Unposted Bank Inflows are already raised per-transaction by BANK_INFLOW_UNCLASSIFIED (section C)
   // and grouped cleanly in the UI banner so users never see 2 contradictory alerts for the exact same bank transfers.
 
-  // G4. ALL Completed Business Cash-Out (> 0 VND) without Input VAT Invoice / Legal Purchase Evidence
-  // Vietnamese tax law has NO 500k exemption: every business expense needs an input invoice or 01/TNDN, and >= 5M requires non-cash payment from 01/07/2025.
+  // G4. Rà soát cả phiếu chi mua hàng dưới ngưỡng thanh toán không dùng tiền mặt.
   const cashOutMissingPurchase = cashRows.filter((c) => {
-    if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Chi') return false;
-    if (toVndInt(c.amount) <= 0) return false;
-    const desc = foldPlainAscii(`${c.category || ''} ${c.note || ''}`);
-    if (/(luong|bhxh|bao hiem|thue|nsnn|noi bo|chuyen quy|tam ung|phi ngan hang|phi chuyen khoan|phi san|phi giao dich|phi cong thanh toan|chiet khau the|khau tru san|hoan tien|tra no vay|tra lai vay|rut tien|nop tien|co tuc|chia loi nhuan|ky quy|dat coc|bu tru cong no)/.test(desc)) return false;
-    if (hasUploadedEvidence('cash_transaction', c.id)) return false;
-    const sd = String(c.source_document || '');
-    if (NON_BANK_STATEMENT_PREFIXES.some((px) => sd.toLowerCase().startsWith(px))) return false;
-    const hasSrc = Boolean(sd && !sd.startsWith('bank-tx:'));
+    if (!needsPurchaseEvidence(c) || hasUploadedEvidence('cash_transaction', c.id)) return false;
     const hasPurchaseLink = hasLinkedDoc('cash_transaction', c.id, purchaseDocIds);
     const hasInputInvLink = hasLinkedDoc('cash_transaction', c.id, inputInvIds);
-    return !hasSrc && !hasPurchaseLink && !hasInputInvLink;
+    return !hasPurchaseLink && !hasInputInvLink;
   });
   if (cashOutMissingPurchase.length > 0) {
     const totalAmt = cashOutMissingPurchase.reduce((s, c) => s + toVndInt(c.amount), 0);
-    const over5mCount = cashOutMissingPurchase.filter((c) => toVndInt(c.amount) >= 5_000_000).length;
+    const atLimitCount = cashOutMissingPurchase.filter(c => toVndInt(c.amount) >= resolveNonCashThreshold(c.transaction_date).amount).length;
     const humanSamples = cashOutMissingPurchase
       .slice(0, 2)
       .map((c) => `${summarizeNoteForUser(c.note, c.category) || c.code} (${toVndInt(c.amount).toLocaleString('vi-VN')} đ)`)
@@ -1231,10 +1247,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
       moduleKey: 'cash',
       entityType: 'workflow_summary',
       entityId: 'cash_out_no_purchase:cash',
-      severity: over5mCount > 0 ? 'error' : 'warning',
+      severity: atLimitCount > 0 ? 'error' : 'warning',
       surfaceLevel: 'banner',
-      title: `${cashOutMissingPurchase.length} khoản chi mua hàng chưa có hóa đơn (${totalAmt.toLocaleString('vi-VN')} đ)`,
-      message: `${humanSamples}${cashOutMissingPurchase.length > 2 ? ` và ${cashOutMissingPurchase.length - 2} khoản khác` : ''}${over5mCount > 0 ? ` (${over5mCount} khoản từ 5 triệu)` : ''}`,
+      title: `${cashOutMissingPurchase.length} khoản chi cần đối chiếu chứng từ mua hàng (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${humanSamples}${cashOutMissingPurchase.length > 2 ? ` và ${cashOutMissingPurchase.length - 2} khoản khác` : ''}${atLimitCount > 0 ? ` (${atLimitCount} khoản đạt ngưỡng thanh toán không dùng tiền mặt)` : ''}`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/purchasing/orders' },
       expectedAmount: totalAmt,

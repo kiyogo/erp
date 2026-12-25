@@ -472,3 +472,7 @@ PUT /tax-hub/cit-finalization/adjustments nhận thêm exemptIncome, số nguyê
 ## 2026-12-26 - Khởi động dịch vụ API
 
 Không đổi hợp đồng HTTP. Tiến trình phải mở thành công địa chỉ và cổng đã cấu hình trước khi bắt đầu lịch báo cáo, nhắc hạn và chuyển cấp phê duyệt. Nếu không mở được cổng, tiến trình khởi động thất bại.
+
+## 2026-12-26 - Cảnh báo chứng từ chi
+
+Giữ nguyên cấu trúc của /alerts/validate-inline, /alerts/evaluate và /alerts/:id/prefill. Ngưỡng được tra theo ngày giao dịch trong chính sách GTGT. CASH_OUT_WITHOUT_PURCHASE_DOC phản ánh khoản chi chưa liên kết chứng từ, còn INPUT_VAT_NONCASH_RISK là gợi ý kiểm tra việc chi tiền mặt. Cả hai đều cần đối chiếu với hồ sơ thực tế.

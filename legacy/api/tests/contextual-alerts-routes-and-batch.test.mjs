@@ -1256,3 +1256,54 @@ test('PURCHASE_PURPOSE_MISSING and INPUT_VAT_NONCASH_RISK open distinct legal di
   assert.ok(!(afterRes.data.alerts || []).some((a) => a.alertCode === 'PURCHASE_PURPOSE_MISSING' && a.entityId === equipChiId));
   assert.ok(!(afterRes.data.alerts || []).some((a) => a.alertCode === 'INPUT_VAT_NONCASH_RISK' && a.entityId === petty5mId));
 });
+
+test('Phiếu chi thuê dịch vụ không bị nhầm với nộp thuế, ngưỡng GTGT tính theo ngày chứng từ', async () => {
+  const now = new Date().toISOString();
+  const insert = sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at
+    ) VALUES (?, ?, 'Chi', 'petty', 'Chi hoạt động', ?, ?, 'Đối tác', 'Quỹ', 'Đã hoàn thành', ?, ?, ?, ?)
+  `);
+  const cases = [
+    ['PC-RENT-OLD', '2025-06-30', 5000000, 'Thuê máy chủ', 'warning'],
+    ['PC-RENT-20', '2025-06-30', 20000000, 'Thuê văn phòng', 'error'],
+    ['PC-RENT-NEW', '2025-07-01', 5000000, 'Tiền thuê máy chủ'.normalize('NFD'), 'error'],
+    ['PC-RENT-ASCII', '2025-07-01', 5000000, 'Thue may chu', 'error'],
+    ['PC-RENT-FEE', '2025-07-01', 5000000, 'Nộp tiền thuê văn phòng', 'error'],
+    ['PC-TAX-RENT', '2025-07-01', 5000000, 'Đóng thuế cho thuê nhà', null],
+    ['PC-TAX', '2025-07-01', 5000000, 'Nộp thuế GTGT', null],
+    ['PC-TAX-ASCII', '2025-07-01', 5000000, 'Nop thue TNDN', null],
+    ['PC-SALARY', '2025-07-01', 5000000, 'Chi lương tháng 6', null],
+  ];
+  const ids = new Map();
+  for (const [code, transactionDate, amount, note, expected] of cases) {
+    const id = randomUUID();
+    ids.set(code, id);
+    insert.run(id, code, amount, transactionDate, note, adminId, now, now);
+    const inline = await apiJson('/alerts/validate-inline', {
+      method: 'POST', token, body: { contextType: 'cash', draft: { transactionType: 'Chi', source: 'petty', amount, transactionDate, note } },
+    });
+    assert.equal(inline.status, 200);
+    for (const key of ['NON_CASH_VAT_THRESHOLD', 'CASH_OUT_WITHOUT_PURCHASE_DOC']) {
+      const warning = inline.data.warnings.find(w => w.alertCode === key);
+      assert.equal(Boolean(warning), expected === 'error', code + ' ' + key);
+      if (warning) assert.match(warning.title, transactionDate < '2025-07-01' ? /20( triệu|\.000\.000)/ : /5( triệu|\.000\.000)/);
+    }
+  }
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const alerts = (await apiJson('/alerts?status=open', { token })).data.alerts;
+  const missing = alerts.find(a => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
+  const purchase = (await apiJson(`/alerts/${missing.id}/prefill`, { token })).data;
+  const risks = alerts.filter(a => a.alertCode === 'INPUT_VAT_NONCASH_RISK');
+  const cash = (await apiJson(`/alerts/${risks.find(a => a.entityId === ids.get('PC-RENT-20')).id}/prefill`, { token })).data;
+  for (const [code, , , , expected] of cases) {
+    const row = purchase.affectedItems.find(it => it.code === code);
+    assert.equal(row?.severity ?? null, expected, code);
+    assert.equal(risks.some(a => a.entityId === ids.get(code)), expected === 'error', code);
+    assert.equal(cash.affectedItems.some(it => it.code === code), expected === 'error', code);
+  }
+  assert.match(cash.affectedItems.find(it => it.code === 'PC-RENT-20').issueText, /20\.000\.000/);
+  assert.match(cash.affectedItems.find(it => it.code === 'PC-RENT-NEW').issueText, /5\.000\.000/);
+  assert.equal(purchase.totalAffectedCount, purchase.affectedItems.length);
+  assert.equal(missing.varianceAmount, purchase.affectedItems.reduce((sum, it) => sum + it.amount, 0));
+});

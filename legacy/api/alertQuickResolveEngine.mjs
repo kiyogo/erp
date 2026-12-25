@@ -1,3 +1,4 @@
+import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
@@ -9,6 +10,8 @@ import {
   toVndInt,
 } from './documentLinksEngine.mjs';
 import {
+  cashVatRisk,
+  needsPurchaseEvidence,
   evaluateContextualAlerts,
   findBankCashVouchersMissingStatement,
   invoiceAmountMismatch,
@@ -1304,6 +1307,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       totalAffectedCount = prs.length;
       for (const pr of prs.slice(0, 500)) {
         const amt = toVndInt(pr.amount);
+        const limit = resolveNonCashThreshold(pr.document_date).amount;
         affectedItems.push({
           id: `finance_document:${pr.id}`,
           code: pr.code,
@@ -1312,8 +1316,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           summary: normalizeText(pr.description || 'Đề nghị mua sắm'),
           amount: amt,
           status: pr.status || 'Chờ lập ĐMH',
-          warningTag: amt >= 5_000_000 ? 'Từ 5 triệu - Bắt buộc HĐ GTGT + UNC' : 'Thiếu Đơn mua hàng',
-          severity: amt >= 5_000_000 ? 'error' : 'warning',
+          warningTag: amt >= limit ? `Từ ${limit.toLocaleString('vi-VN')} đ - Kiểm tra chứng từ thanh toán` : 'Thiếu Đơn mua hàng',
+          severity: amt >= limit ? 'error' : 'warning',
           entityType: 'finance_document',
           entityId: pr.id,
           label: `${pr.code} - ${amt.toLocaleString('vi-VN')} đ - ${pr.partner_name || 'Nhà cung cấp'}`,
@@ -1331,23 +1335,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       }
     } else {
       const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành' AND amount > 0 ORDER BY transaction_date DESC").all().catch(() => []);
-      const unresolved = rows.filter((c) => {
-        const desc = `${c.category || ''} ${c.note || ''}`
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[đĐ]/g, 'd')
-          .toLowerCase();
-        if (/(luong|bhxh|bao hiem|thue|nsnn|noi bo|chuyen quy|tam ung|phi ngan hang|phi chuyen khoan|phi san|phi giao dich|phi cong thanh toan|chiet khau the|khau tru san|hoan tien|tra no vay|tra lai vay|rut tien|nop tien|co tuc|chia loi nhuan|ky quy|dat coc|bu tru cong no)/.test(desc)) return false;
-        if (evidencedSet.has(`cash_transaction:${c.id}`)) return false;
-        const sd = String(c.source_document || '');
-        if (/^(non-bank-settlement|platform-fee|intermediary|offset|wallet-settlement):/i.test(sd)) return false;
-        const hasSrc = Boolean(sd && !sd.startsWith('bank-tx:'));
-        return !hasSrc && !linkedCashOutIds.has(c.id);
-      });
+      const unresolved = rows.filter((c) => needsPurchaseEvidence(c)
+        && !evidencedSet.has(`cash_transaction:${c.id}`) && !linkedCashOutIds.has(c.id));
       totalAffectedCount = unresolved.length;
       for (const c of unresolved.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
-        const over5m = amt >= 5_000_000;
+        const limit = resolveNonCashThreshold(c.transaction_date).amount;
+        const atLimit = amt >= limit;
         const cleanSupplier = inferRealSupplierName(c.counterparty, c.note);
         const defaultPurpose = c.purchase_purpose
           || (amt >= 30_000_000 && /(thiết bị|máy móc|linh kiện|máy tính|server|máy chủ|xe|dây chuyền)/i.test(String(c.note || ''))
@@ -1363,12 +1357,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           date: String(c.transaction_date || today).slice(0, 10),
           party: cleanSupplier || '',
           summary: normalizeText(c.note || c.category || 'Khoản chi mua hàng'),
-          issueText: over5m ? 'Từ 5 triệu - bắt buộc có hóa đơn mua hàng' : '',
+          issueText: atLimit ? `Từ ${limit.toLocaleString('vi-VN')} đ - Đối chiếu hóa đơn và chứng từ thanh toán` : '',
           fixPreview: '',
           amount: amt,
           status: '',
-          warningTag: over5m ? 'Từ 5 triệu - bắt buộc có hóa đơn' : '',
-          severity: over5m ? 'error' : 'warning',
+          warningTag: atLimit ? 'Kiểm tra chứng từ thanh toán' : '',
+          severity: atLimit ? 'error' : 'warning',
           evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê' : '',
           entityType: 'cash_transaction',
           entityId: c.id,
@@ -1419,7 +1413,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       submitLabel: 'Lưu hóa đơn',
       problemSummary: code === 'PURCHASE_REQUEST_WITHOUT_PO'
         ? 'Các đề nghị mua sắm dưới đây đã duyệt nhưng chưa lập đơn mua hàng.'
-        : 'Các khoản chi mua hàng dưới đây chưa có hóa đơn từ người bán.',
+        : 'Các phiếu chi dưới đây chưa liên kết chứng từ mua hàng. Đối chiếu với hồ sơ thực tế trước khi bổ sung hóa đơn.',
       howToResolve: '',
       actionHint: '',
       hint: '',
@@ -1771,29 +1765,21 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
-  // 6B. Petty-cash expenditure >= 5M (Luat Thue GTGT 48/2024/QH15 & ND 181/2025/ND-CP) — dedicated dialog!
+  // 6B. Rà soát rủi ro thanh toán tiền mặt theo ngày phiếu chi.
   if (code === 'INPUT_VAT_NONCASH_RISK') {
     const [cashRows, bankAccounts] = await Promise.all([
       dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND source = 'petty' AND status <> 'Đã hủy' ORDER BY transaction_date DESC").all().catch(() => []),
       dbConn.prepare("SELECT id, bank_name, account_number, account_holder FROM finance_bank_accounts WHERE status = 'active' ORDER BY bank_name ASC").all().catch(() => []),
     ]);
-    const offenders = cashRows.filter((c) => {
-      const txDate = String(c.transaction_date || '').slice(0, 10);
-      const nonCashLimit = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
-      const isMarked = String(c.purchase_purpose || '').trim() === 'non_deductible_cash'
-        || String(c.note || '').includes('[Không khấu trừ GTGT]');
-      const desc = `${c.category || ''} ${c.note || ''}`.toLowerCase();
-      return !isMarked && toVndInt(c.amount) >= nonCashLimit && /(mua|hóa đơn|dịch vụ|thuê|thiết bị|hàng hóa|vật tư|sửa chữa)/.test(desc);
-    });
+    const offenders = cashRows.map(c => ({ c, risk: cashVatRisk(c) })).filter(item => item.risk);
     const totalAffectedCount = offenders.length;
     const bankOpts = bankAccounts.map((b) => ({
       value: b.id,
       label: `${b.bank_name} (${b.account_number})${b.account_holder ? ` - ${b.account_holder}` : ''}`,
     }));
-    const affectedItems = offenders.slice(0, 500).map((c) => {
+    const affectedItems = offenders.slice(0, 500).map(({ c, risk }) => {
       const amt = toVndInt(c.amount);
       const txDate = String(c.transaction_date || '').slice(0, 10);
-      const limit = txDate >= '2025-07-01' ? 5_000_000 : 20_000_000;
       const cashCode = c.code || c.id.slice(0, 10);
       return {
         id: `cash_transaction:${c.id}`,
@@ -1802,7 +1788,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         date: txDate || today,
         party: normalizeText(c.counterparty || ''),
         summary: normalizeText(c.note || c.category || 'Phiếu chi tiền mặt'),
-        issueText: `Chi tiền mặt từ ${limit.toLocaleString('vi-VN')} đ (Luật Thuế GTGT 48/2024)`,
+        issueText: `Chi tiền mặt từ ${risk.amount.toLocaleString('vi-VN')} đ`,
         amount: amt,
         severity: 'error',
         entityType: 'cash_transaction',
@@ -1820,9 +1806,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     return {
       alert: baseAlert,
       dialogKind: 'fix_noncash_threshold_risk',
-      dialogTitle: `Xử lý khoản chi tiền mặt vượt mức quy định (${totalAffectedCount})`,
+      dialogTitle: `Rà soát khoản chi tiền mặt (${totalAffectedCount})`,
       submitLabel: 'Áp dụng xử lý',
-      problemSummary: 'Theo Luật Thuế GTGT 48/2024/QH15 và NĐ 181/2025/NĐ-CP (từ 01/07/2025), khoản mua từ 5 triệu đồng chi tiền mặt không đủ điều kiện khấu trừ GTGT.',
+      problemSummary: 'Ngưỡng được tính theo ngày từng phiếu chi. Đối chiếu ngày hóa đơn, phương thức thanh toán, chứng từ và trường hợp ngoại lệ trước khi xử lý.',
       route: '/admin/finance/cash/transactions',
       affectedItems,
       totalAffectedCount,
@@ -4668,7 +4654,7 @@ async function applyAlertResolution(dbConn, {
           WHERE id = ?
         `).run(bankRow.id, bankLabel, nextNote, now, targetId);
       } else if (actionMode === 'cancel_voucher') {
-        const nextNote = `${cRow.note ? `${cRow.note} - ` : ''}[Hủy do vượt mức tiền mặt 5 triệu${extraNote ? `: ${extraNote}` : ''}]`;
+        const nextNote = `${cRow.note ? `${cRow.note} - ` : ''}[Hủy phiếu chi lập sai${extraNote ? `: ${extraNote}` : ''}]`;
         await dbConn.prepare(`
           UPDATE finance_cash_transactions
           SET status = 'Đã hủy',
