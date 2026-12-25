@@ -612,3 +612,7 @@ Chặn trùng năm lỗ, số đã dùng vượt số lỗ, khoản chi thiếu 
 ## 2026-12-26 - Sửa cách tính hạn quyết toán TNDN
 
 Thay phép cộng 90 ngày bằng ngày cuối tháng thứ ba theo luật áp dụng cho kỳ trước tháng 7/2026. Kiểm tra năm tài chính kết thúc tháng 3, 6 và 9, mốc đổi văn bản và ngày không tồn tại. Giữ quy tắc chuyển ngày nghỉ theo lịch dùng chung.
+
+## 2026-12-26 - Ngăn áp dụng kết quả cũ và số tiền điều chỉnh sai
+
+Theo dõi đầu vào ước tính qua biểu mẫu có sẵn. Hủy nhận kết quả khi đổi thông tin tính thuế hoặc đóng hộp thoại. Kiểm tra số tiền theo đồng và số tháng quy năm ngay tại API, giữ số 0 khai báo riêng với trường trống. Thêm ca thử tham số trùng, giá trị sai, số vượt ngưỡng và giữ lại tiền nhập tay khi đổi doanh thu.

@@ -629,7 +629,7 @@ export type TaxEstimate = {
   taxType: string; periodStart: string; periodEnd: string; deadline: string; deadlineBasis: string; rulesUpdatedAt?: string; notes: string[]; amountPayable?: number;
   reviewItems?: Array<{ code: string; count?: number; amount?: number; message: string }>;
   vat?: { outputVat: number; deductibleInputVat: number; inputVatNeedingProof: number; carriedForward: number; needsProof?: Array<{ partnerName: string; date: string; total: number; vat: number; invoices: number; reason?: string }> };
-  cit?: { revenue: number; expense: number; profit: number; rate: number; effectiveRate?: number; rateBasis: string; taxDueToDate: number; alreadyDeclared: number; provisionalPaid?: number; unpaidDeclared?: number; overpaidAmount?: number; previousYearRevenue?: number; previousRevenueSource?: 'user_input' | 'ledger' | 'missing' };
+  cit?: { revenue: number; expense: number; profit: number; rate: number; effectiveRate?: number; rateBasis: string; taxDueToDate: number; alreadyDeclared: number; provisionalPaid?: number; unpaidDeclared?: number; overpaidAmount?: number; previousYearRevenue?: number | null; previousRevenueSource?: 'user_input' | 'configured' | 'ledger' | 'missing' };
 };
 
 export const financeTaxEstimateApi = {

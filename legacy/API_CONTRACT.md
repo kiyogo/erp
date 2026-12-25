@@ -460,3 +460,7 @@ POST /tax-hub/return-locks/lock với formCode 03_TNDN lưu số liệu quyết 
 ## 2026-12-26 - Hạn quyết toán năm TNDN
 
 GET /finance/tax/estimate trả deadline của hồ sơ quyết toán năm thông thường là ngày cuối tháng thứ ba sau kỳ, chuyển sang ngày làm việc kế tiếp khi trùng ngày nghỉ. deadlineBasis theo thời điểm áp dụng. Giữ nguyên cấu trúc phản hồi.
+
+## 2026-12-26 - Kiểm tra đầu vào ước tính TNDN
+
+GET /finance/tax/estimate với thuế TNDN chỉ nhận mỗi tham số previousYearRevenue, nonDeductibleExpenses, exemptIncome, lossCarryForward và taxIncentive một lần, theo đồng nguyên không âm. Bỏ trống doanh thu để lấy theo nguồn cấu hình hoặc sổ, các điều chỉnh bỏ trống mặc định 0. previousYearActiveMonths là số tháng từ 1 đến 12. Trả 422 với dữ liệu sai, phép quy năm vượt phạm vi số nguyên an toàn, lỗ chuyển kỳ này vượt thu nhập có thể bù trừ hoặc ưu đãi vượt thuế trước ưu đãi. PUT /tax-hub/policy trả 422 nếu doanh thu năm trước không hợp lệ và giữ nguyên cấu hình cũ.

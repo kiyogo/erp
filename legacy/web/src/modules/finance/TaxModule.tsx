@@ -26,7 +26,7 @@ import {
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, FileUploadDialog } from '../../custom-ui';
 import { CrmContact, FinancePaymentAccount, FinancePaymentRequest, TaxEstimate, crmContactsApi, filesApi, financePaymentAccountsApi, financePaymentsApi, financeTaxEstimateApi } from '../../api/endpoints';
-import { hasOpenTaxPayment, isValidTaxPaymentAmount, validateTaxFiling } from './taxWorkflowRules';
+import { clearAutoFilledTaxFields, hasOpenTaxPayment, isValidTaxPaymentAmount, taxEstimateKey, validateTaxFiling, type TaxFilingInput } from './taxWorkflowRules';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
 import { TaxEcosystemDeclarationPanel, TaxPolicyEditorPanel } from './TaxDynamicPanels';
@@ -351,21 +351,57 @@ export const TaxModule: React.FC = () => {
   const estimateSeqRef = useRef(0);
   const estimateResultRef = useRef<HTMLDivElement | null>(null);
 
+  const estimateKeyRef = useRef<string | null>(null);
+  const filledEstimateRef = useRef<Partial<TaxFilingInput>>({});
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const unsubscribe = form.subscribe(() => {
+      const values = form.getFieldsValue();
+      if (estimateKeyRef.current === null || estimateKeyRef.current === taxEstimateKey(values)) return;
+      estimateSeqRef.current++;
+      estimateKeyRef.current = null;
+      setEstimate(null);
+      setEstimateStale(true);
+      setEstimateError('Đã thay đổi thông tin tính thuế. Hãy tính lại hoặc tự nhập số tiền và hạn nộp.');
+      setEstimating(false);
+      const clear = clearAutoFilledTaxFields(values, filledEstimateRef.current);
+      filledEstimateRef.current = {};
+      if (Object.keys(clear).length) form.setFieldsValue(clear);
+    });
+    return () => {
+      unsubscribe();
+      estimateSeqRef.current++;
+      estimateKeyRef.current = null;
+      filledEstimateRef.current = {};
+      setEstimating(false);
+    };
+  }, [form, modalOpen]);
+
   const scrollEstimateIntoView = () => {
     setTimeout(() => {
       estimateResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 60);
   };
 
-  const applyEstimateToForm = (est: TaxEstimate) => {
+  const applyEstimateToForm = (est: TaxEstimate, automatic = false) => {
+    if (estimateKeyRef.current !== taxEstimateKey(form.getFieldsValue())) return;
     const isProvisionalOnly = est.taxType === 'Thuế TNDN tạm tính';
-    form.setFieldsValue({
+    const fields = {
       filingDeadline: isProvisionalOnly ? '' : est.deadline,
       deadline: est.deadline,
       ...(est.amountPayable !== undefined ? { amountPayable: Math.round(est.amountPayable) } : {}),
-    });
+    };
+    if (automatic) {
+      const values = form.getFieldsValue();
+      for (const key of Object.keys(fields)) {
+        if (values[key] !== '' && values[key] != null) delete fields[key];
+      }
+    }
+    filledEstimateRef.current = { ...filledEstimateRef.current, ...fields };
+    form.setFieldsValue(fields);
     setEstimateStale(false);
-    message.success('Đã điền số ước tính và hạn nộp vào hồ sơ.');
+    if (!automatic) message.success('Đã điền số ước tính và hạn nộp vào hồ sơ.');
   };
 
   const calculateFromLaw = async () => {
@@ -380,11 +416,16 @@ export const TaxModule: React.FC = () => {
       return;
     }
     const reqId = ++estimateSeqRef.current;
-    const periodKey = `${values.taxType}|${values.periodStart}|${values.periodEnd}`;
+    estimateKeyRef.current = taxEstimateKey(values);
+    setEstimate(null);
     const prevRevRaw = values.previousYearRevenue;
-    const previousYearRevenue = prevRevRaw !== '' && prevRevRaw !== undefined && prevRevRaw !== null && Number.isFinite(Number(prevRevRaw))
-      ? Number(prevRevRaw)
-      : undefined;
+    const previousYearRevenue = prevRevRaw === '' || prevRevRaw == null ? undefined : Number(prevRevRaw);
+    if (previousYearRevenue !== undefined && (!Number.isSafeInteger(previousYearRevenue) || previousYearRevenue < 0)) {
+      setEstimateStale(true);
+      setEstimateError('Doanh thu năm trước phải là số nguyên không âm theo đồng hoặc để trống.');
+      scrollEstimateIntoView();
+      return;
+    }
     setEstimating(true);
     setEstimateError('');
     try {
@@ -395,26 +436,12 @@ export const TaxModule: React.FC = () => {
         periodEnd: String(values.periodEnd),
         ...(previousYearRevenue !== undefined ? { previousYearRevenue } : {}),
       });
-      const currentVals = form.getFieldsValue();
-      const currentKey = `${currentVals.taxType}|${currentVals.periodStart}|${currentVals.periodEnd}`;
-      if (reqId !== estimateSeqRef.current || currentKey !== periodKey) {
-        return;
-      }
+      if (reqId !== estimateSeqRef.current || estimateKeyRef.current !== taxEstimateKey(form.getFieldsValue())) return;
       const result = response.data.data;
       setEstimate(result);
       setEstimateStale(false);
       scrollEstimateIntoView();
-      // Không tự ghi đè nếu người dùng đã nhập số tiền trước đó
-      const existingPayable = currentVals.amountPayable;
-      const hasTypedPayable = existingPayable !== '' && existingPayable !== undefined && existingPayable !== null;
-      const isProvisionalOnly = result.taxType === 'Thuế TNDN tạm tính';
-      if (!hasTypedPayable) {
-        form.setFieldsValue({
-          ...(isProvisionalOnly ? {} : { filingDeadline: result.deadline }),
-          deadline: result.deadline,
-          ...(result.amountPayable !== undefined ? { amountPayable: Math.round(result.amountPayable) } : {}),
-        });
-      }
+      applyEstimateToForm(result, true);
     } catch (error: any) {
       if (reqId !== estimateSeqRef.current) return;
       const msg = error?.response?.data?.message || 'Không tính được thuế cho kỳ này.';
@@ -429,6 +456,7 @@ export const TaxModule: React.FC = () => {
   };
 
   const handleCreate = async (values: any) => {
+    if (estimating) return;
     const payable = values.amountPayable === '' || values.amountPayable === null || values.amountPayable === undefined
       ? Number.NaN
       : Number(values.amountPayable);
@@ -938,7 +966,7 @@ export const TaxModule: React.FC = () => {
             <HelpGuideButton guideKey="tax_declaration" />
             <div style={{ display: 'flex', gap: 8 }}>
               <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-              <Button type="primary" onClick={() => void form.submit()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+              <Button type="primary" disabled={estimating} onClick={() => void form.submit()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
                 Lưu tờ khai
               </Button>
             </div>
@@ -946,7 +974,7 @@ export const TaxModule: React.FC = () => {
         }
       >
         <Form form={form} layout="vertical" onFinish={handleCreate}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="code" label="Mã hồ sơ thuế" rules={[{ required: true }]}>
               <Input />
             </Form.Item>
@@ -954,7 +982,7 @@ export const TaxModule: React.FC = () => {
               <Select showSearch options={filingTaxTypeOptions} />
             </Form.Item>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="period" label="Tên kỳ kê khai" rules={[{ required: true }]}>
               <Input />
             </Form.Item>
@@ -962,7 +990,7 @@ export const TaxModule: React.FC = () => {
               <Select options={['Tháng', 'Quý', 'Năm', 'Khác'].map(value => ({ value, label: value }))} />
             </Form.Item>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="taxYear" label="Năm tính thuế" rules={[{ required: true, message: 'Nhập năm tính thuế.' }]}>
               <Input type="number" min={1900} max={2200} step={1} />
             </Form.Item>
@@ -970,9 +998,9 @@ export const TaxModule: React.FC = () => {
               <Input type="number" min={0} step={1} placeholder="0" />
             </Form.Item>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'end' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, alignItems: 'end' }}>
             <Form.Item name="previousYearRevenue" label="Doanh thu năm trước (VNĐ)">
-              <Input type="number" min={0} step={1} placeholder="Để trống để lấy theo sổ cái" />
+              <Input type="number" min={0} step={1} placeholder="Để trống để dùng cấu hình hoặc sổ cái" />
             </Form.Item>
             <div style={{ paddingBottom: 6 }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--text-secondary, #475569)', cursor: 'pointer' }}>
@@ -985,7 +1013,7 @@ export const TaxModule: React.FC = () => {
               </label>
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="periodStart" label="Kỳ kê khai từ" rules={[{ required: true, message: 'Chọn ngày bắt đầu kỳ.' }]}>
               <DatePicker style={{ width: '100%' }} placeholder="Chọn ngày" />
             </Form.Item>
@@ -996,7 +1024,7 @@ export const TaxModule: React.FC = () => {
           <Form.Item name="taxAuthority" label="Cơ quan thuế quản lý">
             <Input />
           </Form.Item>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="filingDeadline" label="Hạn nộp hồ sơ">
               <DatePicker style={{ width: '100%' }} placeholder="Chọn ngày nếu đã xác định" />
             </Form.Item>
@@ -1004,7 +1032,7 @@ export const TaxModule: React.FC = () => {
               <DatePicker style={{ width: '100%' }} placeholder="Chọn ngày" />
             </Form.Item>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="businessUnit" label="Đơn vị hoặc chi nhánh"><DepartmentSelect placeholder="Chọn đơn vị hoặc chi nhánh" /></Form.Item>
             <Form.Item name="assigneeId" label="Người phụ trách">
               <EmployeeSelect
@@ -1018,7 +1046,7 @@ export const TaxModule: React.FC = () => {
           <Form.Item name="notes" label="Ghi chú nội bộ"><Input maxLength={1000} /></Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
             <Button htmlType="button" loading={estimating} onClick={calculateFromLaw}>Ước tính thuế và tra hạn nộp</Button>
-            {estimate && (
+            {estimate && !estimateStale && !estimating && (
               <Button htmlType="button" type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => applyEstimateToForm(estimate)}>
                 Áp dụng số ước tính
               </Button>

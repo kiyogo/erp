@@ -11609,17 +11609,25 @@ async function handleRequest(request, response) {
         : allLedger;
       const previousStart = `${taxYear - 1}${fiscalStart.slice(4)}`;
       const previousEnd = new Date(Date.parse(`${fiscalStart}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-      const requestedRevenue = query.get('previousYearRevenue')?.trim();
-      const previousActiveMonths = Number(query.get('previousYearActiveMonths') || 12);
+      const readCitNumber = (key, label, fallback) => {
+        const values = query.getAll(key);
+        const raw = values[0]?.trim();
+        if (values.length > 1 || (raw && (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))))) {
+          throw new HttpError(422, `${label} phải là một số nguyên không âm hợp lệ.`);
+        }
+        return raw ? Number(raw) : fallback;
+      };
+      const requestedRevenue = readCitNumber('previousYearRevenue', 'Doanh thu năm trước', null);
+      const previousActiveMonths = readCitNumber('previousYearActiveMonths', 'Số tháng hoạt động năm trước', 12);
       if (!Number.isInteger(previousActiveMonths) || previousActiveMonths < 1 || previousActiveMonths > 12) {
         throw new HttpError(422, 'Số tháng hoạt động năm trước phải là số nguyên từ 1 đến 12.');
       }
       const taxProfile = companyId ? null : (await getStoredPolicy()).companyTaxProfile;
       const prior = citLedgerTotals(ledger, previousStart, previousEnd);
       const configured = taxProfile?.previousYearRevenue;
-      const previousRevenueSource = requestedRevenue ? 'user_input'
+      const previousRevenueSource = requestedRevenue !== null ? 'user_input'
         : Number.isSafeInteger(configured) && configured >= 0 ? 'configured' : prior.hasRevenueAccount ? 'ledger' : 'missing';
-      const previousRevenue = requestedRevenue ? Number(requestedRevenue)
+      const previousRevenue = requestedRevenue !== null ? requestedRevenue
         : previousRevenueSource === 'configured' ? configured : prior.hasRevenueAccount ? Math.max(0, prior.accountingBreakdown.totalAccountingIncome) : null;
       const smeExemptionEligible = query.get('smeExemptionEligible') === 'true' || query.get('smeExemptionEligible') === '1';
       const hasRelatedPartyException = query.get('hasRelatedPartyException') === 'true' || query.get('hasRelatedPartyException') === '1';
@@ -11636,12 +11644,20 @@ async function handleRequest(request, response) {
         throw new HttpError(422, error.message);
       }
       const current = ledgerProfit(ledger, fiscalStart, periodEnd);
-      const nonDeductibleExpenses = Math.max(0, Math.round(Number(query.get('nonDeductibleExpenses') || 0) || 0));
-      const exemptIncome = Math.max(0, Math.round(Number(query.get('exemptIncome') || 0) || 0));
-      const lossCarryForward = Math.max(0, Math.round(Number(query.get('lossCarryForward') || 0) || 0));
-      const taxIncentive = Math.max(0, Math.round(Number(query.get('taxIncentive') || 0) || 0));
-      const taxableIncome = Math.max(0, current.profit + nonDeductibleExpenses - exemptIncome - lossCarryForward);
-      const afterIncentives = Math.max(0, Math.round(taxableIncome * rate.effectiveRate) - taxIncentive);
+      const nonDeductibleExpenses = readCitNumber('nonDeductibleExpenses', 'Chi phí không được trừ', 0);
+      const exemptIncome = readCitNumber('exemptIncome', 'Thu nhập được miễn thuế', 0);
+      const lossCarryForward = readCitNumber('lossCarryForward', 'Lỗ chuyển kỳ này', 0);
+      const taxIncentive = readCitNumber('taxIncentive', 'Thuế được ưu đãi', 0);
+      const adjustedProfit = current.profit + nonDeductibleExpenses;
+      const beforeLoss = adjustedProfit - exemptIncome;
+      if (!Number.isSafeInteger(adjustedProfit) || !Number.isSafeInteger(beforeLoss)) {
+        throw new HttpError(422, 'Thu nhập điều chỉnh vượt phạm vi tính chính xác theo đồng.');
+      }
+      if (lossCarryForward > Math.max(0, beforeLoss)) throw new HttpError(422, 'Số lỗ chuyển kỳ này vượt thu nhập được bù trừ.');
+      const taxableIncome = Math.max(0, beforeLoss - lossCarryForward);
+      const beforeIncentives = Math.round(taxableIncome * rate.effectiveRate);
+      if (taxIncentive > beforeIncentives) throw new HttpError(422, 'Số thuế ưu đãi vượt số thuế tính trước ưu đãi.');
+      const afterIncentives = beforeIncentives - taxIncentive;
       const annualReduction = annualCitReduction(taxYear, taxProfile, current.revenue, afterIncentives, taxType === TAX_FILING_TYPES.citProvisional);
       const rawTaxDue = afterIncentives - annualReduction;
       if (annualReduction) result.notes.push('Đã giảm 30% TNDN sau các ưu đãi khác theo NĐ 398/2026. Đối chiếu lại doanh thu cả năm khi quyết toán.');

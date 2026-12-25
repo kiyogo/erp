@@ -216,7 +216,7 @@ export const TaxPolicyEditorPanel: React.FC = () => {
                 onChange={(e: any) => patchPolicy((d) => {
                   const raw = String(e.target.value ?? '').trim();
                   d.companyTaxProfile.revenueExemptionReviewedYear = null;
-                  d.companyTaxProfile.previousYearRevenue = raw === '' ? null : Math.max(0, Number(raw) || 0);
+                  d.companyTaxProfile.previousYearRevenue = raw === '' ? null : Number(raw);
                   return d;
                 })}
               />

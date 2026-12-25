@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTaxFiling } from './taxWorkflowRules.ts';
+import { clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling } from './taxWorkflowRules.ts';
 
 const validFiling = {
   code: 'TAX-2026-Q3',
@@ -23,4 +23,17 @@ test('tax filing rejects invalid period dates, reversed dates, and unsupported f
   assert.equal(validateTaxFiling({ ...validFiling, periodStart: '2026-02-30' }, []), 'Khoảng ngày của kỳ kê khai không hợp lệ.');
   assert.equal(validateTaxFiling({ ...validFiling, periodStart: '2026-10-01' }, []), 'Ngày bắt đầu kỳ không được sau ngày kết thúc kỳ.');
   assert.equal(validateTaxFiling({ ...validFiling, filingMethod: 'Tự suy đoán' }, []), 'Chọn phương pháp kê khai hợp lệ.');
+});
+
+test('đổi kỳ, chu kỳ hoặc doanh thu làm mất hiệu lực ước tính, giữ tiền và ngày tự nhập', () => {
+  const key = taxEstimateKey(validFiling);
+  assert.notEqual(key, taxEstimateKey({ ...validFiling, previousYearRevenue: 0 }));
+  assert.equal(key, taxEstimateKey({ ...validFiling, previousYearRevenue: '' }));
+  assert.notEqual(key, taxEstimateKey({ ...validFiling, filingMethod: 'Tháng' }));
+  assert.notEqual(key, taxEstimateKey({ ...validFiling, periodEnd: '2026-11-30' }));
+  assert.notEqual(key, taxEstimateKey({ ...validFiling, taxYear: 2025 }));
+  assert.equal(key, taxEstimateKey({ ...validFiling, amountPayable: 1234567 }));
+  const filled = { amountPayable: 200, deadline: '2026-10-31', filingDeadline: '2026-10-31' };
+  assert.deepEqual(clearAutoFilledTaxFields({ ...filled, amountPayable: 190, filingDeadline: '2026-11-02' }, filled), { deadline: '' });
+  assert.deepEqual(clearAutoFilledTaxFields(filled, {}), {});
 });

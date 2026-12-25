@@ -183,3 +183,7 @@ Phạm vi là năm dương lịch, lỗ kinh doanh thông thường theo Điều
 ## 2026-12-26 - Kỳ quyết toán thuế năm
 
 Đã đối chiếu thời hạn cho năm tài chính lệch năm dương lịch theo [điểm a khoản 2 Điều 44 Luật 38/2019/QH14](https://datafiles.chinhphu.vn/cpp/files/vbpq/2019/07/38.signed.pdf#page=30) và [điểm a khoản 5 Điều 10 Nghị định 252/2026/NĐ-CP](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/252-ndcp.signed.pdf#page=21). Áp dụng cho ước tính quyết toán năm thông thường. Quyết toán khi giải thể, chấm dứt hoạt động hoặc tổ chức lại cần xét theo trường hợp riêng.
+
+## 2026-12-26 - Áp dụng số ước tính ở kỳ kê khai
+
+Trong Khai thuế và HTKK, chọn Thêm kỳ kê khai thuế rồi điền loại thuế, chu kỳ và khoảng ngày để ước tính. Doanh thu năm trước là tùy chọn. Nếu đã điền số tiền hoặc hạn nộp, hệ thống giữ nội dung đó cho tới khi người dùng chọn Áp dụng số ước tính. Đổi loại thuế, năm, chu kỳ, khoảng ngày hoặc doanh thu làm mất hiệu lực kết quả cũ và xóa các giá trị hệ thống đã điền mà người dùng chưa sửa. Có thể tính lại hoặc nhập thủ công trước khi lưu. Thao tác ước tính không tạo giấy nộp tiền.

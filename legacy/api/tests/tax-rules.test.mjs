@@ -148,3 +148,16 @@ test('TNDN tách bậc thuế suất với miễn theo NĐ 141/2026, quy năm k�
   assert.equal(related.exemptionApplied, false);
   assert.equal(related.effectiveRate, 0.15);
 });
+
+test('TNDN quy doanh thu kỳ ngắn theo tháng nguyên và không làm mất độ chính xác theo đồng', () => {
+  const rate = (previousYearRevenue, activeMonths) => citRate({ taxYear: 2026, previousYearRevenue, activeMonths });
+  assert.equal(rate(1500000000, 6).rate, 0.15);
+  assert.equal(rate(1500000001, 6).rate, 0.17);
+  assert.equal(rate(25000000001, 6).rate, 0.20);
+  assert.equal(rate(10, 7).annualizedRevenue, 17);
+  assert.throws(() => rate(1, 0));
+  assert.throws(() => rate(1, 1.5));
+  assert.throws(() => rate(Number.MAX_SAFE_INTEGER, 1));
+  assert.equal(citRate({ taxYear: 2024, previousYearRevenue: null }).annualizedRevenue, null);
+  assert.throws(() => citRate({ taxYear: 2024, previousYearRevenue: -10 }));
+});

@@ -487,15 +487,11 @@ export function validateTaxPolicy(input) {
       || (amount !== null && (!Number.isSafeInteger(amount) || amount < 0 || amount > 10_000_000_000))))) {
     throw new Error('Doanh thu xác nhận giảm TNDN năm 2026 hoặc 2027 phải là số nguyên từ 0 đến 10 tỷ đồng.');
   }
-  const prevRevCfg = policy.companyTaxProfile?.previousYearRevenue;
-  if (prevRevCfg !== null && prevRevCfg !== undefined && prevRevCfg !== '') {
-    const parsedPrevRev = Number(prevRevCfg);
-    if (!Number.isFinite(parsedPrevRev) || parsedPrevRev < 0) {
-      throw new Error('Doanh thu nam truoc (previousYearRevenue) phai la so khong am hoac de trong.');
-    }
-    policy.companyTaxProfile.previousYearRevenue = Math.round(parsedPrevRev);
-  } else {
-    policy.companyTaxProfile.previousYearRevenue = null;
+  const rawRevenue = input?.companyTaxProfile?.previousYearRevenue;
+  const prevRevCfg = policy.companyTaxProfile.previousYearRevenue;
+  if (prevRevCfg !== null && (!Number.isSafeInteger(prevRevCfg) || prevRevCfg < 0 ||
+    (typeof rawRevenue !== 'number' && (typeof rawRevenue !== 'string' || !/^\d+$/.test(rawRevenue.trim()))))) {
+    throw new Error('Doanh thu năm trước phải là số nguyên không âm theo đồng hoặc để trống.');
   }
   for (const period of policy.vat.reducedPeriods) {
     if (!ISO_DATE_RE.test(String(period.from || '')) || !ISO_DATE_RE.test(String(period.to || ''))) {

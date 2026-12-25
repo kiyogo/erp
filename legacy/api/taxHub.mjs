@@ -1179,7 +1179,13 @@ async function getPolicyVersions() {
 
 async function savePolicy(nextInput, actorName = 'admin', note = '') {
   const current = await getStoredPolicy();
-  const validated = validateTaxPolicy(nextInput);
+  let validated;
+  try {
+    validated = validateTaxPolicy(nextInput);
+  } catch (error) {
+    if (error.constructor !== Error) throw error;
+    throw Object.assign(error, { status: 422 });
+  }
   const nextVersion = Number(current.version || 1) + 1;
   const saved = {
     ...validated,

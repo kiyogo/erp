@@ -50,14 +50,53 @@ try {
     await button.asElement().click();
   }
   const disabled = label => page.evaluate(text => [...document.querySelectorAll('button')].find(el => el.textContent.trim() === text)?.disabled, label);
+  await page.goto(`http://127.0.0.1:${port}/admin/finance/tax/declaration`, { waitUntil: 'domcontentloaded' });
+  await click('Thêm kỳ kê khai thuế');
+  const field = async (label, selector) => {
+    const handle = await page.waitForFunction((text, query) => [...document.querySelectorAll('.ant-form-item')]
+      .find(el => el.getClientRects().length && el.querySelector('.ant-form-item-label')?.textContent.includes(text))
+      ?.querySelector(query), { timeout: 10000 }, label, selector);
+    return handle.asElement();
+  };
+  await (await field('Loại thuế', '.ant-select-selector')).click();
+  const option = await page.waitForFunction(() => [...document.querySelectorAll('.ant-select-item')]
+    .find(el => el.textContent.trim() === 'Quyết toán thuế TNDN'));
+  await option.asElement().click();
+  for (const label of ['Kỳ kê khai từ', 'Kỳ kê khai đến']) {
+    await (await field(label, '.kiyovn-datepicker-input')).click();
+    await click('Hôm nay');
+  }
+  await click('Ước tính thuế và tra hạn nộp');
+  const applied = () => [...document.querySelectorAll('button')].some(el => el.textContent.trim() === 'Áp dụng số ước tính');
+  await page.waitForFunction(applied);
+  const payable = await field('Số tiền phải nộp', 'input');
+  assert.equal(await payable.evaluate(el => el.value), '0');
+  await payable.focus();
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyA');
+  await page.keyboard.up('Control');
+  await page.keyboard.type('4567');
+  await (await field('Doanh thu năm trước', 'input')).type('100');
+  assert.equal(await page.evaluate(applied), false);
+  assert.equal(await payable.evaluate(el => el.value), '4567');
+  assert.equal(await (await field('Hạn nộp tiền', '.kiyovn-datepicker-input')).evaluate(el => el.innerText.trim()), 'Chọn ngày');
   await open();
-  await click('Thêm năm lỗ');
-  await click('Thêm năm lỗ');
+  for (const count of [1, 2]) {
+    const add = await page.waitForFunction(() => [...document.querySelectorAll('button')]
+      .find(el => el.textContent.trim() === 'Thêm năm lỗ' && !el.disabled));
+    await add.asElement().focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(n => document.querySelectorAll('input[placeholder="Năm phát sinh lỗ"]').length === n, { timeout: 5000 }, count);
+  }
   const years = await page.$$eval('input[placeholder="Năm phát sinh lỗ"]', rows => rows.map(row => row.value));
   assert.equal(Number(years[0]) - Number(years[1]), 1);
   assert.equal(await disabled('Xuất XML HTKK 03/TNDN'), true);
   await page.click('button[aria-label="Xóa năm lỗ"]');
-  await page.click('input[placeholder="Số lỗ phát sinh"]', { clickCount: 3 });
+  await page.waitForFunction(() => document.querySelectorAll('input[placeholder="Năm phát sinh lỗ"]').length === 1);
+  await page.focus('input[placeholder="Số lỗ phát sinh"]');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyA');
+  await page.keyboard.up('Control');
   await page.keyboard.type('12345');
   const saved = page.waitForResponse(res => res.url().endsWith('/cit-finalization/adjustments') && res.request().method() === 'PUT');
   await click('Lưu điều chỉnh');

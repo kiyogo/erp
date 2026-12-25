@@ -89,11 +89,17 @@ export function citRate({
   hasRelatedPartyException = false,
 }) {
   if (!Number.isInteger(taxYear)) throw new Error('Năm tính thuế không hợp lệ.');
+  if (previousYearRevenue != null && (!Number.isSafeInteger(previousYearRevenue) || previousYearRevenue < 0)) {
+    throw new Error('Doanh thu năm trước không hợp lệ.');
+  }
+  if (!Number.isInteger(activeMonths) || activeMonths < 1 || activeMonths > 12) {
+    throw new Error('Số tháng hoạt động năm trước phải là số nguyên từ 1 đến 12.');
+  }
   if (taxYear < 2025) {
     return {
       rate: 0.20,
       effectiveRate: 0.20,
-      annualizedRevenue: Number.isFinite(previousYearRevenue) ? previousYearRevenue : 0,
+      annualizedRevenue: previousYearRevenue ?? null,
       exemptionApplied: false,
       exemptionBasis: '',
       basis: 'Thuế suất phổ thông 20% (Luật Thuế TNDN 14/2008/QH12)',
@@ -105,13 +111,11 @@ export function citRate({
       basis: 'Chưa xác định được doanh thu năm trước. Tạm tính theo mức phổ thông 20% để đối chiếu.',
     };
   }
-  if (!Number.isSafeInteger(previousYearRevenue) || previousYearRevenue < 0) throw new Error('Doanh thu năm trước không hợp lệ.');
-  const months = Number.isFinite(Number(activeMonths)) && Number(activeMonths) > 0 && Number(activeMonths) <= 12
-    ? Number(activeMonths)
-    : 12;
+  const months = activeMonths;
   const annualizedRevenue = months < 12
-    ? Math.round((previousYearRevenue * 12) / months)
+    ? Number((BigInt(previousYearRevenue) * 12n + BigInt(Math.floor(months / 2))) / BigInt(months))
     : previousYearRevenue;
+  if (!Number.isSafeInteger(annualizedRevenue)) throw new Error('Doanh thu quy năm vượt phạm vi tính chính xác theo đồng.');
 
   let rate = 0.20;
   let basis = 'Doanh thu kỳ trước trên 50 tỷ đồng: 20% (Luật 67/2025/QH15 Điều 10)';

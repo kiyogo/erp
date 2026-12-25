@@ -57,6 +57,23 @@ test('ước tính thuế GTGT và TNDN theo kỳ từ chứng từ và sổ cá
   assert.equal(zero.body.data.amountPayable, 225_000_000);
   assert.equal((await call(admin, query + '&previousYearActiveMonths=13')).status, 422);
   assert.equal((await call(admin, query + '&previousYearRevenue=1.5')).status, 422);
+  for (const field of ['nonDeductibleExpenses', 'exemptIncome', 'lossCarryForward', 'taxIncentive', 'previousYearRevenue']) {
+    for (const bad of ['-1', '0.1', '1e6', 'NaN', '9007199254740992', '10&' + field + '=11']) {
+      assert.equal((await call(admin, query + '&' + field + '=' + bad)).status, 422, field + '=' + bad);
+    }
+  }
+  assert.equal((await call(admin, query + '&lossCarryForward=1500000001')).status, 422);
+  assert.equal((await call(admin, query + '&taxIncentive=300000001')).status, 422);
+  const adjusted = await call(admin, query + '&nonDeductibleExpenses=100&exemptIncome=50&lossCarryForward=150&taxIncentive=20');
+  assert.equal(adjusted.body.data.cit.taxableIncome, 1499999900);
+  assert.equal(adjusted.body.data.amountPayable, 299999960);
+  const initialPolicy = (await call(admin, '/tax-hub/policy')).body.policy;
+  for (const value of [-1, 2.5, false, '  ', '3e8', 2 ** 53]) {
+    const invalid = await call(admin, '/tax-hub/policy', 'PUT',
+      { policy: { ...initialPolicy, companyTaxProfile: { ...initialPolicy.companyTaxProfile, previousYearRevenue: value } } });
+    assert.equal(invalid.status, 422, String(value));
+  }
+  assert.equal((await call(admin, '/tax-hub/policy')).body.policy.version, initialPolicy.version);
   const explicit = await call(admin, '/finance/tax/estimate?taxType=' + encodeURIComponent('Thuế TNDN tạm tính') + '&periodStart=2026-04-01&periodEnd=2026-06-30&previousYearRevenue=60000000000');
   assert.equal(explicit.body.data.cit.rate, 0.20);
   assert.equal(explicit.body.data.amountPayable, 300_000_000);

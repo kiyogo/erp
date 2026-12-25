@@ -54,3 +54,16 @@ export const validateTaxFiling = (filing: TaxFilingInput, existingCodes: string[
   if (!Number.isSafeInteger(filing.amountPayable) || filing.amountPayable < 0) return 'Số tiền phải nộp phải là số nguyên không âm.';
   return null;
 };
+
+export function taxEstimateKey(values: Partial<TaxFilingInput> & { previousYearRevenue?: number | string | null }) {
+  return JSON.stringify([values.taxType, values.filingMethod, values.taxYear, values.periodStart, values.periodEnd,
+    values.previousYearRevenue === '' ? null : values.previousYearRevenue]);
+}
+
+export function clearAutoFilledTaxFields(values: Partial<TaxFilingInput>, filled: Partial<TaxFilingInput>) {
+  const clear: Record<string, string> = {};
+  for (const key of ['filingDeadline', 'deadline', 'amountPayable'] as const) {
+    if (filled[key] !== undefined && filled[key] === values[key]) clear[key] = '';
+  }
+  return clear;
+}
