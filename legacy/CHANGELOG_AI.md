@@ -624,3 +624,7 @@ Bổ sung C2 vào quyết toán, kiểm tra dữ liệu, công thức và XML n�
 ## 2026-12-26 - Dừng tiến trình không mở được cổng
 
 Đợi sự kiện lắng nghe thành công trước khi khởi chạy các lịch nền. Kiểm tra cổng bị chiếm với máy chủ tạm, đồng thời kiểm tra đăng nhập, sức khỏe và tính thuế khi khởi động bình thường.
+
+## 2026-12-26 - Hiển thị số liệu trên Khai thuế và HTKK
+
+Căn hàng ô nhập trên quyết toán và mở rộng hộp đối chiếu GTGT để xem được chi tiết rà soát ở khung hình 1280 px. Giữ các thao tác, dữ liệu và hợp đồng API hiện có.

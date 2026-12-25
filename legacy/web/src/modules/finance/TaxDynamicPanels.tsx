@@ -1317,13 +1317,13 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             {!citDirty && citData?.summary && citLosses.length > 0 && (
               <div>Đã chuyển kỳ này [C3] {money(citData.summary.C3_lossCarryforwardUsed)}. Còn được chuyển sang kỳ sau {money(citData.lossCarryforwards.reduce((sum: number, row: any) => sum + row.remaining, 0))}.</div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', alignItems: 'end', gap: 14 }}>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>[E1] Thuế TNDN đã tạm nộp trong năm (VND)</div>
                 <Input disabled={citReadOnly} type="number" min={0} value={citProvisionalPaid} onChange={(e: any) => setCitProvisionalPaid(Number(e.target.value) || 0)} />
               </div>
               <div>
-                <div style={{ fontSize: 13, marginBottom: 4 }}>[B8] Các khoản điều chỉnh giảm thu nhập chịu thuế (VND)</div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>[B8] Điều chỉnh giảm thu nhập chịu thuế (VND)</div>
                 <Input disabled={citReadOnly} type="number" min={0} value={citDecreaseAdj} onChange={(e: any) => setCitDecreaseAdj(Number(e.target.value) || 0)} />
               </div>
               <div>
@@ -1372,7 +1372,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         open={vatReconcileOpen}
         onCancel={() => setVatReconcileOpen(false)}
         footer={<div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button onClick={() => setVatReconcileOpen(false)}>Đóng</Button></div>}
-        width={940}
+        width={1200}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           {vatReconcileLoading && <div style={{ color: 'var(--text-muted, #64748B)' }}>Đang tổng hợp dữ liệu đối chiếu Cổng HĐĐT, Bảng kê và Sổ Cái...</div>}
@@ -1403,7 +1403,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                   },
                   {
                     rowKey: 'in',
-                    side: 'GTGT đầu vào đủ ĐK khấu trừ (TK 1331)',
+                    side: 'GTGT đầu vào đủ điều kiện (TK 1331)',
                     portal: vatReconcileData.input?.portal?.eligibleVatAmount || 0,
                     register: vatReconcileData.input?.register?.vatAmount || 0,
                     ledger: vatReconcileData.input?.ledger?.vatAmount || 0,
@@ -1423,7 +1423,8 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                     align: 'right',
                     render: (v: number) => <span style={{ color: v === 0 ? '#16A34A' : '#DC2626' }}>{money(v)}</span>,
                   },
-                  { title: 'Chi tiết rà soát', dataIndex: 'note', key: 'note' },
+                  { title: 'Chi tiết rà soát', dataIndex: 'note', key: 'note',
+                    render: (note: string) => <span style={{ display: 'block', maxWidth: 280, whiteSpace: 'normal' }}>{note}</span> },
                 ]}
               />
 

@@ -195,3 +195,7 @@ Tại Quyết toán 03/TNDN, nhập thu nhập được miễn theo chứng từ
 ## 2026-12-26 - Một tiến trình API trên cổng phục vụ
 
 Lỗi cổng đang được sử dụng làm tiến trình mới thoát với mã khác 0. Kiểm tra cổng và tiến trình thực tế khi khởi động lại, vì chỉ kiểm tra đường dẫn sức khỏe có thể nhận phản hồi từ bản cũ. Kiểm soát này không thay thế cơ chế phân công tác vụ giữa các máy khác nhau.
+
+## 2026-12-26 - Bố cục kiểm tra thuế
+
+Hàng số tiền E1, B8 và C2 trong Quyết toán 03/TNDN căn theo đáy ô nhập khi nhãn dài. Bảng đối chiếu GTGT dùng thêm chiều rộng khả dụng và cho phép ghi chú xuống dòng. Khung hẹp giữ cuộn ngang trong vùng bảng.
