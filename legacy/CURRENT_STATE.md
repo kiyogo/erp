@@ -151,3 +151,7 @@ Phạm vi là lãi tính vào chi phí, phân bổ theo thứ tự ngày trích 
 ## 2026-12-21 - Phân biệt lệch bảng kê và lệch sổ
 
 Đối chiếu 3 chiều GTGT có thêm chi tiết hóa đơn trừ bảng kê theo mã nguồn trong cùng hộp thoại. Người có quyền xem chọn khoảng ngày, tất cả ứng dụng, mở đối chiếu và đọc mã tham chiếu, hóa đơn, số thuế, phần lệch. Các nhóm có độ lệch tuyệt đối lớn nhất xếp trước. Dấu âm ở dòng hoàn tiền thể hiện số bị trừ trên bảng kê. Chênh lệch cần xem xét theo kỳ và chứng từ, không tự động sửa hay xác nhận tờ khai.
+
+## 2026-12-25 - Kiểm tra hóa đơn thay thế còn nháp
+
+Trong Tài chính, Hóa đơn điện tử, danh sách hợp nhất hiển thị riêng trạng thái thanh toán và ghi sổ, phân biệt điều chỉnh với thay thế chưa phát hành. Xem liên kết để kiểm tra các dòng sổ còn hiệu lực. Có bút toán không bảo đảm đủ doanh thu và thuế. Cần đối chiếu tiếp số tiền ở Thuế, Khai thuế và HTKK, Đối chiếu 3 chiều. Kiểm thử hai hóa đơn có nháp thay thế và phiếu thu hoàn thành khớp 2.727 đồng giữa hóa đơn, bảng kê và tài khoản 33311. Chưa xác minh kết quả sau triển khai trên dữ liệu thật.

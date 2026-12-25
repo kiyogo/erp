@@ -428,3 +428,7 @@ POST /tax-hub/einvoices/sync-to-ledger giữ quyền hiện hành. Trả postedC
 ## 2026-12-21 - Nguồn tính bảng kê GTGT
 
 GET /tax-hub/vat-three-way-reconcile bổ sung output.registerDiscrepancyCount và registerDiscrepancySample. Tối đa 25 nhóm theo giao dịch hoặc hóa đơn độc lập. Mỗi nhóm có key, date, reference, appCode, source, invoices, invoiceVat, registerVat và difference bằng invoiceVat trừ registerVat. Không cộng lặp giá trị giao dịch khi nhiều hóa đơn cùng event_id. Các API tổng hợp khác không trả danh sách nguồn tính.
+
+## 2026-12-25 - Trạng thái ghi sổ hóa đơn
+
+GET /tax-hub/einvoices/unified và GET /tax-hub/einvoices/:id/links kiểm tra dòng Sổ Cái còn hiệu lực. postingStatus bằng posted khi tìm thấy ít nhất một dòng, links.ledgerEntryKey lấy khóa đầu tiên trong links.glEntryKeys. Nếu không có, khóa rỗng và danh sách rỗng. summary.isPostedToGl dựa trên glEntries. Phiếu thu hoàn thành, cờ đồng bộ, liên kết treo, dòng nháp, dòng đã đảo và dòng đảo không tự xác nhận ghi sổ. Giữ các dòng cũ thiếu trạng thái khi có tham chiếu trực tiếp. Không đổi quyền hoặc tham số.

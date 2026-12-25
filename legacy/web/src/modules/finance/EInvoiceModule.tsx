@@ -2276,9 +2276,6 @@ export const EInvoiceModule: React.FC = () => {
                         <Tag color={row.source === 'synced' ? 'cyan' : 'default'}>
                           {row.sources.length > 1 ? 'Hợp nhất' : row.source === 'synced' ? 'Đồng bộ API' : 'Nháp nội bộ'}
                         </Tag>
-                        {row.links?.ledgerEntryKey && (
-                          <Tag color="green">Đã ghi Sổ cái</Tag>
-                        )}
                       </div>
                     ),
                   },
@@ -2391,7 +2388,8 @@ export const EInvoiceModule: React.FC = () => {
                             </div>
                             {row.links?.parentInvoiceNumber && (
                               <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)' }}>
-                                Thay thế cho số {row.links.parentInvoiceNumber}
+                                {row.links.adjustmentType === 'adjust' ? 'Điều chỉnh' : 'Thay thế'} cho số {row.links.parentInvoiceNumber}
+                                {!['issued', 'adjusted', 'replaced'].includes(row.synced.status) && ' (chưa phát hành)'}
                               </div>
                             )}
                             {row.synced.status === 'failed' && row.synced.lastError && (

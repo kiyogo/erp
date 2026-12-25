@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
+import { hasIssuedInvoiceStatus } from './invoiceLifecycle.mjs';
 
 export const ENTITY_TYPES = Object.freeze([
   'tax_hub_einvoice',
@@ -493,6 +494,7 @@ export async function loadEntitySnapshot(dbConn = db, entityType, entityId) {
       bankTxId: p.bankTxId || '',
       cashTransactionId: p.cashTransactionId || '',
       parentId: p.parentInvoiceKey || '',
+      ledgerEntryKey: p.ledgerEntryKey || '',
       status: p.status || 'Nháp',
       date: String(p.issueDate || row.created_at || '').slice(0, 10),
     };
@@ -634,7 +636,7 @@ export async function loadEntitySnapshot(dbConn = db, entityType, entityId) {
       direction: 'internal',
       amount: toVndInt(p.amount),
       currency: 'VND',
-      status: 'posted',
+      status: activePosting(p) ? 'posted' : p.reversed || p.reversedByEntryKey ? 'reversed' : p.reversesEntryKey || p.sourceModule === 'journal_reversal' ? 'reversal' : p.status || 'pending',
       date: String(p.postingDate || p.documentDate || '').slice(0, 10),
     };
   }
@@ -1054,6 +1056,67 @@ export async function unlinkWithAudit(dbConn = db, { linkId, reason, actorId = '
   });
 }
 
+function activePosting(entry) {
+  return entry && typeof entry === 'object' && !Array.isArray(entry) && Object.keys(entry).length > 0
+    && (!entry.status || ['Đã ghi sổ cái', 'posted'].includes(entry.status))
+    && !entry.reversed && !entry.reversedByEntryKey && !entry.reversesEntryKey
+    && entry.sourceModule !== 'journal_reversal';
+}
+
+export function invoicePostingReferences(type, id, links, ledgerKey) {
+  const refs = new Set(ledgerKey ? [ledgerKey] : []);
+  for (const link of links) {
+    if (link.link_type !== 'gl_posting' || link.status !== 'active') continue;
+    if (link.source_type === type && link.source_id === id && link.target_type === 'tax_hub_gl_entry') refs.add(link.target_id);
+    if (link.target_type === type && link.target_id === id && link.source_type === 'tax_hub_gl_entry') refs.add(link.source_id);
+  }
+  return [...refs];
+}
+
+export function eventPostingKey(id, status, event) {
+  if (!event || !hasIssuedInvoiceStatus(status) || (event.einvoice_id && event.einvoice_id !== id)) return '';
+  return event.ledger_entry_key || '';
+}
+
+// Cùng tiêu chí cho danh sách và chi tiết. Chỉ dùng mã chứng từ khi không có định danh nguồn.
+export function indexInvoicePostings(rows) {
+  const byKey = new Map();
+  const byId = new Map();
+  const byCode = new Map();
+  function append(index, key, row) {
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(row);
+  }
+  for (const row of rows) {
+    const entry = safeJsonParse(row.payload_json, null);
+    if (!row.record_key || !activePosting(entry)) continue;
+    const owners = new Set();
+    for (const value of [row.record_key, entry.sourceKey, entry.sourceReference]) {
+      const match = /^(?:einvoice|tax_hub_einvoice|finance_einvoice):([^:]+)(?::|$)/i.exec(String(value || '').trim());
+      if (match) owners.add(match[1]);
+    }
+    if (entry.einvoiceId) owners.add(String(entry.einvoiceId).trim());
+    if (owners.size > 1) continue;
+    const owner = [...owners][0];
+    const ref = String(entry.sourceReference || '').trim();
+    const code = String(entry.documentCode || entry.voucherCode || '').trim().toLowerCase();
+    const item = { row, entry, owner };
+    byKey.set(row.record_key, item);
+    if (row.id) byKey.set(row.id, item);
+    if (owner || ref) append(byId, owner || ref, item);
+    else if (code && entry.status && !entry.sourceKey) append(byCode, code, item);
+  }
+  return (id, refs = [], code = '') => {
+    const matches = new Set();
+    for (const key of refs) {
+      const item = byKey.get(key);
+      if (item && (!item.owner || item.owner === id)) matches.add(item);
+    }
+    for (const item of byId.get(id) || []) matches.add(item);
+    return matches.size ? [...matches] : byCode.get(code.toLowerCase()) || [];
+  };
+}
+
 export async function getEntityLinks(dbConn = db, {
   entityType,
   entityId,
@@ -1061,7 +1124,7 @@ export async function getEntityLinks(dbConn = db, {
   includeChain = true,
 } = {}) {
   const cleanType = String(entityType || '').trim();
-  const cleanId = String(entityId || '').trim();
+  let cleanId = String(entityId || '').trim();
   if (!cleanType || !cleanId) {
     throw createLinkError(400, 'Thieu entityType hoac entityId');
   }
@@ -1088,6 +1151,8 @@ export async function getEntityLinks(dbConn = db, {
     };
   }
 
+  const isInvoice = ['tax_hub_einvoice', 'finance_einvoice'].includes(cleanType);
+  if (isInvoice) cleanId = rootSnapshot.entityId;
   const statusCond = includeUnlinked ? '' : "AND status = 'active'";
   const rawLinks = await dbConn.prepare(`
     SELECT * FROM document_links
@@ -1116,16 +1181,35 @@ export async function getEntityLinks(dbConn = db, {
 
   // Enrich GL entries from finance_general_ledger
   const glEntries = [];
-  if (cleanType === 'tax_hub_einvoice' || cleanType === 'finance_einvoice') {
+  if (isInvoice) {
+    const synced = cleanType === 'tax_hub_einvoice';
+    const event = synced ? await dbConn.prepare(`
+      SELECT e.einvoice_id, e.ledger_entry_key FROM tax_hub_events e
+      JOIN tax_hub_einvoices i ON i.event_id = e.id OR e.einvoice_id = i.id
+      WHERE i.id = ? ORDER BY CASE WHEN i.event_id = e.id THEN 0 ELSE 1 END LIMIT 1
+    `).get(cleanId) : null;
+    const key = synced ? eventPostingKey(cleanId, rootSnapshot.status, event) : rootSnapshot.ledgerEntryKey;
+    const refs = invoicePostingReferences(cleanType, cleanId, rawLinks, key);
+    const code = rootSnapshot.invoiceNumber && (!synced || hasIssuedInvoiceStatus(rootSnapshot.status)) ? rootSnapshot.code : '';
+    const filters = ['record_key LIKE ?', 'payload_json LIKE ?'];
+    const args = [`%${cleanId}%`, `%${cleanId}%`];
+    if (code) {
+      filters.push('LOWER(payload_json) LIKE ?');
+      args.push(`%${code.toLowerCase()}%`);
+    }
+    if (refs.length) {
+      const placeholders = refs.map(() => '?').join(',');
+      filters.push(`record_key IN (${placeholders})`, `id IN (${placeholders})`);
+      args.push(...refs, ...refs);
+    }
     const glRows = await dbConn.prepare(
-      "SELECT record_key, payload_json, created_at FROM collection_records WHERE scope = 'finance_general_ledger' AND (record_key LIKE ? OR payload_json LIKE ?)",
-    ).all(`%${cleanId}%`, `%${cleanId}%`);
-    for (const r of glRows) {
-      const p = safeJsonParse(r.payload_json, {});
+      `SELECT id, record_key, payload_json, created_at FROM collection_records WHERE scope = 'finance_general_ledger' AND (${filters.join(' OR ')})`,
+    ).all(...args);
+    for (const { row: r, entry: p } of indexInvoicePostings(glRows)(cleanId, refs, code)) {
       glEntries.push({
         recordKey: r.record_key,
         documentCode: p.documentCode || '',
-        postingDate: p.postingDate || p.documentDate || String(r.created_at || '').slice(0, 10),
+        postingDate: p.entryDate || p.postingDate || p.documentDate || String(r.created_at || '').slice(0, 10),
         debitAccount: p.debitAccount || '',
         creditAccount: p.creditAccount || '',
         amount: toVndInt(p.amount),
@@ -1204,7 +1288,10 @@ export async function getEntityLinks(dbConn = db, {
     paymentDeterminationLabel = 'Đã liên kết giao dịch ngân hàng hoặc sổ quỹ';
   }
 
-  const isPostedToGl = glEntries.length > 0 || normalizedLinks.some((l) => l.status === 'active' && l.linkType === 'gl_posting');
+  if (cleanType === 'finance_einvoice') rootSnapshot.ledgerEntryKey = glEntries[0]?.recordKey || '';
+  const isPostedToGl = isInvoice
+    ? glEntries.length > 0
+    : normalizedLinks.some((l) => l.status === 'active' && l.linkType === 'gl_posting');
 
   return {
     exists: true,
@@ -1438,7 +1525,7 @@ export async function runHistoricalLinkAuditAndBackfill(dbConn = db, {
   const glByEinvId = new Map();
   for (const r of glRows) {
     const m = /^einvoice:([^:]+):/i.exec(String(r.record_key || ''));
-    if (m) {
+    if (m && activePosting(safeJsonParse(r.payload_json, null))) {
       const list = glByEinvId.get(m[1]) || [];
       list.push(r);
       glByEinvId.set(m[1], list);

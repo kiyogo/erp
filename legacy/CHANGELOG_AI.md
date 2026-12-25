@@ -584,3 +584,7 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 
 - So sánh nguồn thực tế của bảng kê 01/GTGT và số hóa đơn hiệu lực theo mã giao dịch. Sử dụng chính số có dấu mà báo cáo đã cộng. Không thay đổi số thuế hay tự tạo bút toán.
 - Kiểm thử qua HTTP với nhiều hóa đơn cùng giao dịch, giao dịch bị loại, hoàn tiền, ghi nhận dịch vụ và hóa đơn độc lập. Kiểm tra tổng các khoản lệch bằng chênh lệch toàn kỳ trên tập thử.
+
+## 2026-12-25 - Kiểm tra căn cứ ghi sổ hóa đơn
+
+Dùng chung bộ lọc bút toán cho danh sách hóa đơn và chi tiết liên kết, loại bỏ kết quả chỉ khớp diễn giải, phiếu tiền hoặc liên kết không còn hiệu lực. Bỏ nhãn ghi sổ lặp và hiển thị quan hệ với hóa đơn gốc theo trạng thái phát hành. Thêm kiểm thử HTTP cho khoản thuế 1.818 và 909 đồng, nháp thay thế, bút toán đảo và liên kết ngược của hóa đơn nội bộ. Không sửa dữ liệu cũ.

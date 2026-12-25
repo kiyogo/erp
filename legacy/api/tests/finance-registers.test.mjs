@@ -247,3 +247,71 @@ test('Đối chiếu GTGT truy ngược khoản lệch bảng kê theo giao dị
   assert.deepEqual(output.registerDiscrepancySample[2].invoices.sort(), ['C2601', 'C2602']);
   assert.equal(output.registerDiscrepancySample.reduce((sum, row) => sum + row.difference, 0), output.diffs.portalVsRegister);
 });
+
+test('Nháp thay thế đã có phiếu thu vẫn chưa ghi sổ, thuế của hai hóa đơn gốc còn đủ cả ba nguồn', async () => {
+  const date = '2026-12-08';
+  const db = new DatabaseSync(env.KIYOVN_DB_PATH);
+  try {
+    const owner = db.prepare('SELECT id FROM users LIMIT 1').get().id;
+    const invoice = db.prepare(`INSERT INTO tax_hub_einvoices
+      (id, reference_code, invoice_number, invoice_series, status, vat_amount, total_amount, issued_date,
+       parent_einvoice_id, adjustment_type, cash_transaction_id, created_at, updated_at)
+      VALUES (?, ?, ?, 'TEST', ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const record = db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    function gl(key, data) {
+      record.run('row-' + key, 'finance_general_ledger', key, owner, JSON.stringify({ key, status: 'Đã ghi sổ cái', ...data }), date, date);
+    }
+    for (const [no, vat, total, proposed] of [['55', 1818, 20000, 7650], ['194', 909, 10000, 3950]]) {
+      const id = 'original-' + no;
+      const draft = 'draft-' + no;
+      db.prepare(`INSERT INTO finance_cash_transactions
+        (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, created_by, created_at, updated_at)
+        VALUES (?, ?, 'Thu', 'petty', 'Thu', ?, ?, 'Thử', 'Quỹ', 'Đã hoàn thành', ?, ?, ?)`)
+        .run('cash-' + no, 'PT-' + no, proposed, date, owner, date, date);
+      invoice.run(id, id, no, 'issued', vat, total, date, null, '', '', date, date);
+      invoice.run(draft, draft, '', 'draft', 0, proposed, '', id, 'replace', 'cash-' + no, date, date);
+      gl('einvoice:' + id + ':vat', { sourceModule: 'einvoice_output_vat', sourceReference: 'einvoice:' + id,
+        entryDate: date, debitAccount: '131', creditAccount: '33311', amount: vat });
+      gl('einvoice:' + draft + ':vat', { status: 'Nháp' });
+      gl('old-' + no, { einvoiceId: draft, reversedByEntryKey: 'contra-' + no });
+      gl('contra-' + no, { einvoiceId: draft, reversesEntryKey: 'old-' + no, sourceModule: 'journal_reversal' });
+      gl('other-' + no, { description: 'Tham khảo ' + draft });
+    }
+    const link = db.prepare(`INSERT INTO document_links (id, source_type, source_id, target_type, target_id, link_type, direction, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'gl_posting', 'internal', ?, ?)`);
+    link.run('missing', 'tax_hub_einvoice', 'draft-55', 'tax_hub_gl_entry', 'missing-key', date, date);
+    link.run('wrong', 'tax_hub_gl_entry', 'einvoice:original-194:vat', 'tax_hub_einvoice', 'draft-194', date, date);
+    record.run('internal-row', 'finance_einvoices', 'internal-test', owner,
+      JSON.stringify({ invoiceNumber: 'INT123', ledgerEntryKey: 'missing-key', cashTransactionId: 'cash-55' }), date, date);
+    gl('manual', { entryDate: date, debitAccount: '131', creditAccount: '511', amount: 100 });
+    link.run('manual-link', 'tax_hub_gl_entry', 'row-manual', 'finance_einvoice', 'internal-test', date, date);
+  } finally {
+    db.close();
+  }
+  const report = await call('/tax-hub/vat-three-way-reconcile?from=' + date + '&to=' + date);
+  assert.equal(report.status, 200, report.body.message);
+  const { output } = report.body;
+  assert.deepEqual([output.portal.vatAmount, output.register.vatAmount, output.ledger.vatAmount], [2727, 2727, 2727]);
+  assert.equal(output.registerDiscrepancyCount, 0);
+  const list = await call('/tax-hub/einvoices/unified?pageSize=all');
+  assert.equal(list.status, 200, list.body.message);
+  for (const no of ['55', '194']) {
+    const original = list.body.data.find(row => row.id === 'original-' + no);
+    assert.equal(original.postingStatus, 'posted');
+    assert.deepEqual(original.links.replacedByIds, []);
+    const draft = list.body.data.find(row => row.id === 'draft-' + no);
+    assert.equal(draft.cashSyncStatus, 'synced');
+    assert.equal(draft.postingStatus, 'pending');
+    assert.equal(draft.links.ledgerEntryKey, '');
+    assert.deepEqual(draft.links.glEntryKeys, []);
+    const detail = await call('/tax-hub/einvoices/' + draft.id + '/links');
+    assert.equal(detail.body.summary.isPostedToGl, false);
+    assert.deepEqual(detail.body.glEntries, []);
+  }
+  const internal = list.body.data.find(row => row.internalKey === 'internal-test');
+  assert.equal(internal.links.ledgerEntryKey, 'manual');
+  assert.deepEqual(internal.links.glEntryKeys, ['manual']);
+  const detail = await call('/tax-hub/einvoices/fe:internal-test/links');
+  assert.deepEqual(detail.body.glEntries.map(entry => entry.recordKey), ['manual']);
+});

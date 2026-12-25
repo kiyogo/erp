@@ -24,6 +24,9 @@ import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
 import { getChartOfAccountsTemplate } from './chartOfAccountsTemplates.mjs';
 import {
   computeDeduplicatedSettledVnd,
+  eventPostingKey,
+  invoicePostingReferences,
+  indexInvoicePostings,
   getEntityLinks,
   suggestLinks,
   emitDomainEvent,
@@ -8289,39 +8292,11 @@ export async function handleTaxHubRequest({
       isUnifiedEndpoint
         ? db.prepare("SELECT id, code, status, amount, paid_amount FROM finance_documents WHERE document_type IN ('sale', 'invoice')").all()
         : Promise.resolve([]),
-      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND (record_key LIKE 'einvoice:%' OR payload_json LIKE '%einvoice%' OR payload_json LIKE '%sourceReference%' OR payload_json LIKE '%documentCode%')").all(),
+      db.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all(),
       db.prepare("SELECT * FROM document_links WHERE status = 'active' AND (target_type IN ('tax_hub_einvoice', 'finance_einvoice') OR source_type IN ('tax_hub_einvoice', 'finance_einvoice') OR link_type = 'bank_to_cash_sync')").all(),
     ]);
 
-    const glByEinvoiceId = new Map();
-    const glByDocCode = new Map();
-    for (const g of glEinvRows) {
-      const rk = String(g.record_key || '').trim();
-      const gp = safeJsonParse(g.payload_json, {});
-      const srcKey = String(gp.sourceKey || rk).trim();
-      for (const candidateKey of [rk, srcKey]) {
-        const m = /^einvoice:([^:]+):/i.exec(candidateKey);
-        if (m) {
-          const list = glByEinvoiceId.get(m[1]) || [];
-          if (!list.includes(rk)) list.push(rk);
-          glByEinvoiceId.set(m[1], list);
-        }
-      }
-      const rawSrcRef = String(gp.sourceReference || gp.einvoiceId || '').trim();
-      if (rawSrcRef) {
-        const cleanRefId = rawSrcRef.replace(/^(einvoice|tax_hub_einvoice):/i, '');
-        const list = glByEinvoiceId.get(cleanRefId) || [];
-        if (!list.includes(rk)) list.push(rk);
-        glByEinvoiceId.set(cleanRefId, list);
-      }
-      const dCode = String(gp.documentCode || gp.voucherCode || '').trim().toLowerCase();
-      if (dCode) {
-        const list = glByDocCode.get(dCode) || [];
-        if (!list.includes(rk)) list.push(rk);
-        glByDocCode.set(dCode, list);
-      }
-    }
-
+    const findPostings = indexInvoicePostings(glEinvRows);
     const thById = new Map(thRows.map((r) => [r.id, r]));
     const replacedChildrenByParentId = new Map();
     for (const r of thRows) {
@@ -8410,10 +8385,9 @@ export async function handleTaxHubRequest({
       const targetKey = `tax_hub_einvoice:${inv.id}`;
       const targetLinks = docLinksByTarget.get(targetKey) || [];
       const entityLinksAll = docLinksByEntity.get(targetKey) || [];
-      const glKeys = glByEinvoiceId.get(inv.id)
-        || (inv.invoiceNumber ? glByDocCode.get(`${String(inv.invoiceSeries || '')}${inv.invoiceNumber}`.toLowerCase()) : null)
-        || [];
-      const hasGlLink = entityLinksAll.some((dl) => dl.link_type === 'gl_posting');
+      const refs = invoicePostingReferences('tax_hub_einvoice', inv.id, entityLinksAll, eventPostingKey(inv.id, inv.status, ev));
+      const code = hasIssuedInvoiceStatus(inv.status) && inv.invoiceNumber ? `${inv.invoiceSeries || ''}${inv.invoiceNumber}` : '';
+      const glKeys = findPostings(inv.id, refs, code).map(({ row }) => row.record_key);
       const hasNettingLink = targetLinks.some((dl) => dl.link_type === 'marketplace_netting');
       const dedupSettlement = computeDeduplicatedSettledVnd(
         targetLinks.filter((dl) => dl.link_type === 'payment_settlement'),
@@ -8448,18 +8422,7 @@ export async function handleTaxHubRequest({
         paymentStatus = 'pending_settlement';
       }
 
-      let postingStatus = 'pending';
-      if (
-        ev?.ledger_sync_status === 'synced'
-        || ev?.ledger_entry_key
-        || linkInfo.cashSyncStatus === 'synced'
-        || glKeys.length > 0
-        || hasGlLink
-      ) {
-        postingStatus = 'posted';
-      } else if (inv.status === 'voided_draft') {
-        postingStatus = 'not_applicable';
-      }
+      const postingStatus = glKeys.length ? 'posted' : inv.status === 'voided_draft' ? 'not_applicable' : 'pending';
 
       const isIssuedLegal = ['issued', 'adjusted'].includes(inv.status);
       const effectiveIssuedWithoutCash = hasNettingLink || (settledAmountVnd > 0 && toVndInt(inv.totalAmount) > 0 && settledAmountVnd >= toVndInt(inv.totalAmount))
@@ -8520,7 +8483,7 @@ export async function handleTaxHubRequest({
         paymentDeterminationHint,
         links: {
           eventId: inv.eventId || ev?.id || '',
-          ledgerEntryKey: ev?.ledger_entry_key || glKeys[0] || '',
+          ledgerEntryKey: glKeys[0] || '',
           glEntryKeys: glKeys,
           bankTxId: linkInfo.bankTxId || ev?.bank_tx_id || '',
           cashTransactionId: linkInfo.cashTransactionId,
@@ -8652,9 +8615,9 @@ export async function handleTaxHubRequest({
         }, null, bankCashCtx);
 
         const feTargetLinks = docLinksByTarget.get(`finance_einvoice:${key}`) || [];
-        const feGlKeys = glByEinvoiceId.get(key)
-          || (invNum ? glByDocCode.get(invNum.toLowerCase()) : null)
-          || [];
+        const feLinks = docLinksByEntity.get(`finance_einvoice:${key}`) || [];
+        const feRefs = invoicePostingReferences('finance_einvoice', key, feLinks, p.ledgerEntryKey);
+        const feGlKeys = findPostings(key, feRefs, invNum).map(({ row }) => row.record_key);
         const feHasNetting = feTargetLinks.some((dl) => dl.link_type === 'marketplace_netting');
         const feDedup = computeDeduplicatedSettledVnd(
           feTargetLinks.filter((dl) => dl.link_type === 'payment_settlement'),
@@ -8669,7 +8632,7 @@ export async function handleTaxHubRequest({
         const feIssuedWithoutCash = (feHasNetting || (feSettledVnd > 0 && totalAmount > 0 && feSettledVnd >= totalAmount))
           ? false
           : internalLink.issuedWithoutCash;
-        const fePostingStatus = (p.ledgerEntryKey || feGlKeys.length > 0 || internalLink.cashSyncStatus === 'synced') ? 'posted' : 'pending';
+        const fePostingStatus = feGlKeys.length > 0 ? 'posted' : 'pending';
         const fePaymentDet = feHasNetting
           ? 'netted_settlement'
           : paymentStatus === 'paid'
@@ -8759,7 +8722,7 @@ export async function handleTaxHubRequest({
           ...feItemCheck,
           links: {
             eventId: '',
-            ledgerEntryKey: p.ledgerEntryKey || feGlKeys[0] || '',
+            ledgerEntryKey: feGlKeys[0] || '',
             glEntryKeys: feGlKeys,
             bankTxId: internalLink.bankTxId,
             cashTransactionId: internalLink.cashTransactionId,
