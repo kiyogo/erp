@@ -29,28 +29,44 @@ try {
     email: server.env.SEED_ADMIN_EMAIL, password: server.env.SEED_ADMIN_PASSWORD,
   });
   assert.equal(session.status, 200);
-  browser = await puppeteer.launch({ headless: true, executablePath: process.env.TEST_CHROME_PATH || puppeteer.executablePath() });
+  browser = await puppeteer.launch({ headless: true, executablePath: process.env.TEST_CHROME_PATH || undefined });
   page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.setViewport({ width: 1440, height: 960 });
+  await page.setViewport({ width: 1280, height: 900 });
   await page.evaluateOnNewDocument(data => {
     localStorage.setItem('kiyovn_os_preferences_v1', JSON.stringify({ shellMode: 'classic' }));
     localStorage.setItem('minepanel_token', data.token || data.access_token);
     localStorage.setItem('minepanel_user', JSON.stringify(data.user));
   }, session.body);
-  const open = async () => {
+  const loadDeclaration = async () => {
     await page.goto(`http://127.0.0.1:${port}/admin/finance/tax/declaration`, { waitUntil: 'domcontentloaded' });
+    // Khi bảng tổng hợp xuất hiện, nút thêm kỳ dịch xuống dưới các chỉ tiêu.
+    await page.waitForFunction(() => document.body.innerText.includes('LNTT:'));
+  };
+  const open = async () => {
+    await loadDeclaration();
     await click('Quyết toán 03/TNDN');
     await page.waitForFunction(() => document.body.innerText.includes('Mỗi năm một dòng'));
   };
   async function click(label) {
     const button = await page.waitForFunction(text => [...document.querySelectorAll('button')]
       .find(el => el.textContent.trim() === text && !el.disabled && el.getClientRects().length), { timeout: 15000 }, label);
-    await button.asElement().click();
+    await button.asElement().asLocator().click();
   }
   const disabled = label => page.evaluate(text => [...document.querySelectorAll('button')].find(el => el.textContent.trim() === text)?.disabled, label);
-  await page.goto(`http://127.0.0.1:${port}/admin/finance/tax/declaration`, { waitUntil: 'domcontentloaded' });
+  await loadDeclaration();
+  await click('Đối chiếu 3 chiều GTGT');
+  await page.waitForFunction(() => document.body.innerText.includes('Chi tiết rà soát'));
+  const visibleNotes = await page.evaluate(() => [...document.querySelectorAll('td span')]
+    .filter(el => /^(Hóa đơn cần rà soát|HĐ cần kiểm tra khấu trừ)/.test(el.textContent.trim()))
+    .filter(el => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.right - 1, box.bottom - 1));
+    }).length);
+  assert.equal(visibleNotes, 2, 'Hai ghi chú đối chiếu GTGT phải hiển thị đủ ở chiều rộng 1280 px');
+  await click('Đóng');
+  await page.waitForFunction(() => !document.body.innerText.includes('Chi tiết rà soát'));
   await click('Thêm kỳ kê khai thuế');
   const field = async (label, selector) => {
     const handle = await page.waitForFunction((text, query) => [...document.querySelectorAll('.ant-form-item')]
@@ -81,6 +97,11 @@ try {
   assert.equal(await payable.evaluate(el => el.value), '4567');
   assert.equal(await (await field('Hạn nộp tiền', '.kiyovn-datepicker-input')).evaluate(el => el.innerText.trim()), 'Chọn ngày');
   await open();
+  const positions = await page.evaluate(() => ['[E1]', '[B8]', '[C2]'].map(code => {
+    const label = [...document.querySelectorAll('div')].find(el => el.childElementCount === 0 && el.textContent.startsWith(code));
+    return label.parentElement.querySelector('input').getBoundingClientRect().top;
+  }));
+  assert.ok(Math.max(...positions) - Math.min(...positions) < 1, 'Các ô nhập E1, B8 và C2 phải thẳng hàng');
   for (const count of [1, 2]) {
     const add = await page.waitForFunction(() => [...document.querySelectorAll('button')]
       .find(el => el.textContent.trim() === 'Thêm năm lỗ' && !el.disabled));
@@ -91,7 +112,7 @@ try {
   const years = await page.$$eval('input[placeholder="Năm phát sinh lỗ"]', rows => rows.map(row => row.value));
   assert.equal(Number(years[0]) - Number(years[1]), 1);
   assert.equal(await disabled('Xuất XML HTKK 03/TNDN'), true);
-  await page.click('button[aria-label="Xóa năm lỗ"]');
+  await page.locator('button[aria-label="Xóa năm lỗ"]').click();
   await page.waitForFunction(() => document.querySelectorAll('input[placeholder="Năm phát sinh lỗ"]').length === 1);
   await page.focus('input[placeholder="Số lỗ phát sinh"]');
   await page.keyboard.down('Control');

@@ -628,3 +628,7 @@ Bổ sung C2 vào quyết toán, kiểm tra dữ liệu, công thức và XML n�
 ## 2026-12-26 - Hiển thị số liệu trên Khai thuế và HTKK
 
 Căn hàng ô nhập trên quyết toán và mở rộng hộp đối chiếu GTGT để xem được chi tiết rà soát ở khung hình 1280 px. Giữ các thao tác, dữ liệu và hợp đồng API hiện có.
+
+## 2026-12-26 - Kiểm thử Chrome cho Khai thuế và HTKK
+
+Chờ số liệu tổng hợp hiển thị trước khi nhấn nút thêm kỳ, dùng cơ chế tìm Chrome mặc định của Puppeteer và kiểm tra vị trí thực tế của hai ghi chú GTGT cùng ba ô điều chỉnh 03/TNDN.

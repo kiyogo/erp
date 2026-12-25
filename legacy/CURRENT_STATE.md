@@ -199,3 +199,7 @@ Lỗi cổng đang được sử dụng làm tiến trình mới thoát với m�
 ## 2026-12-26 - Bố cục kiểm tra thuế
 
 Hàng số tiền E1, B8 và C2 trong Quyết toán 03/TNDN căn theo đáy ô nhập khi nhãn dài. Bảng đối chiếu GTGT dùng thêm chiều rộng khả dụng và cho phép ghi chú xuống dòng. Khung hẹp giữ cuộn ngang trong vùng bảng.
+
+## 2026-12-26 - Kiểm thử trình duyệt cho đối chiếu và quyết toán
+
+Sau khi build web, chạy `USE_SQLITE=true node tests/cit-finalization-browser.mjs` từ thư mục API. Bài thử dùng Chrome do Puppeteer quản lý hoặc đường dẫn TEST_CHROME_PATH. Kiểm tra hai ghi chú GTGT và vị trí ô E1, B8, C2 ở 1280 px, sau đó kiểm tra khóa năm ở 720 px trên dữ liệu tạm.
