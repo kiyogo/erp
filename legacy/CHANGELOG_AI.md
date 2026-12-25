@@ -588,3 +588,7 @@ Tạo `docs/amis-2026-12-20.md` để phân biệt đường vào ứng dụng, 
 ## 2026-12-25 - Kiểm tra căn cứ ghi sổ hóa đơn
 
 Dùng chung bộ lọc bút toán cho danh sách hóa đơn và chi tiết liên kết, loại bỏ kết quả chỉ khớp diễn giải, phiếu tiền hoặc liên kết không còn hiệu lực. Bỏ nhãn ghi sổ lặp và hiển thị quan hệ với hóa đơn gốc theo trạng thái phát hành. Thêm kiểm thử HTTP cho khoản thuế 1.818 và 909 đồng, nháp thay thế, bút toán đảo và liên kết ngược của hóa đơn nội bộ. Không sửa dữ liệu cũ.
+
+## 2026-12-25 - Bảo vệ ngày và thuế trên hóa đơn đã phát hành
+
+Chuyển cảnh báo ngày lập sang rà soát, loại chứng từ không đủ điều kiện khỏi thao tác tính lại thuế, không mặc định đổi 0% thành 10%. Kiểm tra lại trạng thái khi ghi, cập nhật cả chi tiết nháp và tổng tiền trong giao dịch. Kiểm thử API với lô hỗn hợp, nháp đã cấp mã, thuế suất sai và thao tác từ màn hình cũ.

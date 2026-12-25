@@ -432,3 +432,7 @@ GET /tax-hub/vat-three-way-reconcile bổ sung output.registerDiscrepancyCount v
 ## 2026-12-25 - Trạng thái ghi sổ hóa đơn
 
 GET /tax-hub/einvoices/unified và GET /tax-hub/einvoices/:id/links kiểm tra dòng Sổ Cái còn hiệu lực. postingStatus bằng posted khi tìm thấy ít nhất một dòng, links.ledgerEntryKey lấy khóa đầu tiên trong links.glEntryKeys. Nếu không có, khóa rỗng và danh sách rỗng. summary.isPostedToGl dựa trên glEntries. Phiếu thu hoàn thành, cờ đồng bộ, liên kết treo, dòng nháp, dòng đã đảo và dòng đảo không tự xác nhận ghi sổ. Giữ các dòng cũ thiếu trạng thái khi có tham chiếu trực tiếp. Không đổi quyền hoặc tham số.
+
+## 2026-12-25 - Xử lý nhanh ngày lập và tiền thuế
+
+GET /alerts/:id/prefill trả navigate_invoice_review khi cảnh báo ngày lập ở tương lai hoặc khi không có bản nháp đơn giản đủ điều kiện tính lại. Trên POST /alerts/:id/quick-resolve, fix_einvoice_future_date và thao tác ghi từ chế độ rà soát trả 409. fix_einvoice_vat_math chỉ nhận đúng cảnh báo, hóa đơn nháp chưa cấp mã, tổng dương, tối đa một dòng hàng với số lượng một. Chọn thuế suất 0, 5, 8 hoặc 10 theo lựa chọn sẵn có. Sai đầu vào trả 422, trạng thái không phù hợp trả 409. Lỗi trong lô hoàn tác toàn bộ thao tác. Không thay đổi quyền truy cập.

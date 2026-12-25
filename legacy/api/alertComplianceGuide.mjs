@@ -581,8 +581,6 @@ export const SHARED_BULK_DIALOG_KINDS = new Set([
   'approve_pending_documents',
   'update_shop_item',
   'fix_einvoice_draft_item',
-  'fix_einvoice_vat_math',
-  'fix_einvoice_future_date',
   'fix_gl_entry_date',
   'update_digital_cert',
   'update_asset_useful_life',

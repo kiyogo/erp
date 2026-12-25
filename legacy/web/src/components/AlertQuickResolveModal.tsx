@@ -113,6 +113,10 @@ function formatDateVnDisplay(iso?: string): string {
   return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 }
 
+function isInvoiceReview(kind?: string) {
+  return kind === 'navigate_generic_issued' || kind === 'navigate_intermediary_issued' || kind === 'navigate_invoice_review';
+}
+
 function buildLiveTransformPreview(
   prefill: AlertPrefillResponse | null,
   watched: Record<string, any>,
@@ -121,7 +125,7 @@ function buildLiveTransformPreview(
 ): LiveTransformSvgPreviewProps | null {
   if (!prefill) return null;
   const kind = prefill.dialogKind || '';
-  if (kind === 'navigate_generic_issued' || kind === 'navigate_intermediary_issued') return null;
+  if (isInvoiceReview(kind)) return null;
   const v = { ...meta, ...watched };
   const docCode = sampleItem?.docLines?.[0] || sampleItem?.code || 'Chứng từ đã chọn';
   const amountText = typeof sampleItem?.amount === 'number' && sampleItem.amount > 0
@@ -529,7 +533,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const guide = prefill?.complianceGuide;
   const requiresEvidence = Boolean(guide?.requiresEvidence);
   const existingEvidenceOptions = prefill?.existingEvidenceOptions || [];
-  const isNavOnly = prefill?.dialogKind === 'navigate_generic_issued' || prefill?.dialogKind === 'navigate_intermediary_issued';
+  const isNavOnly = isInvoiceReview(prefill?.dialogKind);
   const isInlineShopAssignMode = prefill?.dialogKind === 'assign_shop_source';
   const showInlineShopColumn = prefill?.dialogKind === 'assign_shop_source'
     || prefill?.dialogKind === 'create_sales_order'

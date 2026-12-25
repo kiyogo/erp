@@ -155,3 +155,9 @@ Phạm vi là lãi tính vào chi phí, phân bổ theo thứ tự ngày trích 
 ## 2026-12-25 - Kiểm tra hóa đơn thay thế còn nháp
 
 Trong Tài chính, Hóa đơn điện tử, danh sách hợp nhất hiển thị riêng trạng thái thanh toán và ghi sổ, phân biệt điều chỉnh với thay thế chưa phát hành. Xem liên kết để kiểm tra các dòng sổ còn hiệu lực. Có bút toán không bảo đảm đủ doanh thu và thuế. Cần đối chiếu tiếp số tiền ở Thuế, Khai thuế và HTKK, Đối chiếu 3 chiều. Kiểm thử hai hóa đơn có nháp thay thế và phiếu thu hoàn thành khớp 2.727 đồng giữa hóa đơn, bảng kê và tài khoản 33311. Chưa xác minh kết quả sau triển khai trên dữ liệu thật.
+
+## 2026-12-25 - Rà soát sai sót hóa đơn điện tử
+
+Trong Cảnh báo, kiểm tra ngày lập hoặc sai lệch thuế. Mở danh sách Hóa đơn điện tử để đối chiếu bản đã phát hành, bản đã cấp mã và hóa đơn cần xem chi tiết từng dòng. Với nháp đủ điều kiện, chọn từng hóa đơn và thuế suất, kiểm tra tổng tiền rồi áp dụng. Không tự ký, phát hành, gửi cơ quan thuế hoặc lập thỏa thuận. Cần phân loại người mua và trường hợp đặc thù trước khi chọn thủ tục xử lý sai sót.
+
+Đã đối chiếu [Điều 10 Thông tư 91/2026/TT-BTC, trang 16 đến 18](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/91-btc.signed.pdf#page=16), [Nghị định 254/2026/NĐ-CP](https://vanban.chinhphu.vn/?docid=218689&pageid=27160) và [hướng dẫn thay thế của MISA](https://helpv4.meinvoice.vn/kb/nd-sua-doi-thay-the-hoa-don-co-ma-da-gui-nguoi-mua-sai-mst-so-tien-thue/). Chưa kiểm chứng quy trình phát hành thật.

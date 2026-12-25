@@ -382,7 +382,7 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
     title: 'Tính lại tiền thuế trên hóa đơn nháp',
     summary: 'Tiền hàng cộng tiền thuế GTGT đang lệch so với tổng tiền thanh toán.',
     steps: [
-      'Chọn lại thuế suất đúng (0%, 8% hoặc 10%).',
+      'Chọn thuế suất đúng cho từng bản nháp (0%, 5%, 8% hoặc 10%).',
       'Bấm Áp dụng để hệ thống tự tính tròn số chính xác.',
     ],
     visual: {
@@ -400,26 +400,22 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
       rightActionIcon: 'save',
     },
   },
-  fix_einvoice_future_date: {
-    title: 'Sửa ngày lập hóa đơn bị ghi ở tương lai',
-    summary: 'Ngày hóa đơn không được lớn hơn ngày hôm nay theo quy định hóa đơn điện tử.',
+  navigate_invoice_review: {
+    title: 'Rà soát hóa đơn điện tử',
+    summary: 'Đối chiếu nội dung hóa đơn với chứng từ gốc và dữ liệu của nhà cung cấp trước khi xử lý sai sót.',
     steps: [
-      'Chọn lại ngày lập đúng bằng ngày bán hàng hoặc ngày hôm nay.',
-      'Bấm Lưu để cập nhật hóa đơn.',
+      'Mở danh sách hóa đơn và tìm theo số hóa đơn hoặc mã tham chiếu.',
+      'Kiểm tra từng dòng hàng trên bản nháp. Với hóa đơn đã phát hành, xác định trường hợp cần thông báo, điều chỉnh hoặc thay thế.',
     ],
     visual: {
       mode: 'diff_fix',
-      screenTitle: 'Điều chỉnh ngày hóa đơn',
-      wrongTitle: 'Ngày vượt quá hiện tại',
-      wrongRows: [
-        { label: 'Ngày hóa đơn', value: 'Ngày ở tương lai', isError: true },
-      ],
-      rightTitle: 'Đưa về ngày hợp lệ',
-      rightFieldLabel: 'Ngày lập hóa đơn',
-      rightFieldValue: 'Ngày giao dịch thực tế',
-      rightFieldKind: 'input',
-      rightActionLabel: 'Cập nhật ngày',
-      rightActionIcon: 'save',
+      screenTitle: 'Đối chiếu hóa đơn điện tử',
+      wrongTitle: 'Cần rà soát',
+      wrongRows: [{ label: 'Ngày lập hoặc tiền thuế', value: 'Có chênh lệch', isError: true }],
+      rightTitle: 'Kiểm tra chứng từ gốc',
+      rightRows: [{ label: 'Hóa đơn đã phát hành', value: 'Giữ nguyên bản gốc', isSuccess: true }],
+      rightActionLabel: 'Mở danh sách hóa đơn',
+      rightActionIcon: 'eye',
     },
   },
   navigate_intermediary_issued: {

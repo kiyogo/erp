@@ -330,3 +330,45 @@ test('Stage H1: mark_verified_rounding inserts exact alert_evidence_attachments 
   assert.equal(microCit.baseRate, 0.15);
   assert.equal(microCit.payableCit, Math.round(13_255_011 * 0.15));
 });
+
+test('Cảnh báo không sửa ngày, thuế đã phát hành hoặc nháp có mã, hoàn tác cả lô và giữ thuế suất 0%', async () => {
+  const now = new Date().toISOString();
+  const add = sqliteConn.prepare(`INSERT INTO tax_hub_einvoices
+    (id, reference_code, status, cqt_code, issued_date, subtotal_amount, vat_rate, vat_amount, total_amount, items_json, created_at, updated_at)
+    VALUES (?, ?, ?, ?, '2099-05-02', 101, 0, 99, 100, ?, ?, ?)`);
+  const read = id => sqliteConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(id);
+  const insert = (id, status, cqt = '') => add.run(id, id, status, cqt, '[{"quantity":1,"amount":101,"tax_amount":99}]', now, now);
+  insert('z-issued', 'issued', 'TEST-CQT');
+  insert('z-coded', 'draft', 'TEST-CQT-DRAFT');
+  const issued = read('z-issued');
+  const coded = read('z-coded');
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const alerts = (await apiJson('/alerts?status=open', { token })).data.alerts;
+  const url = code => '/alerts/' + alerts.find(a => a.alertCode === code).id;
+  const future = url('EINVOICE_FUTURE_DATE');
+  const vat = url('EINVOICE_VAT_MATH_MISMATCH');
+  const prefill = async path => (await apiJson(path + '/prefill', { token })).data;
+  const apply = (path, dialogKind, ids, values) => apiJson(path + '/quick-resolve', {
+    method: 'POST', token, body: { dialogKind, selectedItemIds: ids, values },
+  });
+  assert.equal((await prefill(future)).dialogKind, 'navigate_invoice_review');
+  assert.equal((await prefill(vat)).dialogKind, 'navigate_invoice_review');
+  assert.equal((await apply(future, 'fix_einvoice_future_date', ['z-issued'], { issuedDate: '2026-12-20' })).status, 409);
+  insert('a-draft', 'draft');
+  const draft = read('a-draft');
+  const editable = await prefill(vat);
+  assert.deepEqual(editable.affectedItems.map(i => i.id), ['a-draft']);
+  assert.equal(editable.initialValues.vatRate, '0');
+  const fix = (ids, vatRate) => apply(vat, 'fix_einvoice_vat_math', ids, { vatRate });
+  for (const rate of ['', null, '15', '-1']) assert.equal((await fix(['a-draft'], rate)).status, 422);
+  assert.equal((await fix(['a-draft', 'z-issued'], '10')).status, 409);
+  assert.equal((await fix(['z-coded'], '10')).status, 409);
+  assert.deepEqual(read('a-draft'), draft);
+  assert.deepEqual(read('z-issued'), issued);
+  assert.deepEqual(read('z-coded'), coded);
+  assert.equal((await fix(['a-draft'], '0')).status, 200);
+  const updated = read('a-draft');
+  assert.deepEqual([updated.subtotal_amount, updated.vat_rate, updated.vat_amount, updated.total_amount], [100, 0, 0, 100]);
+  assert.equal(JSON.parse(updated.items_json)[0].tax_amount, 0);
+  assert.equal((await prefill(vat)).dialogKind, 'navigate_invoice_review');
+});
