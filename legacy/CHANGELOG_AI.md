@@ -600,3 +600,7 @@ Chuyển cảnh báo ngày lập sang rà soát, loại chứng từ không đ�
 ## 2026-12-25 - Đối chiếu TNDN cùng kỳ
 
 Thống nhất cách tính lợi nhuận của ước tính thuế, báo cáo và quyết toán theo tài khoản của báo cáo kết quả kinh doanh. Không cộng nguồn sự kiện trùng doanh thu sổ. Kiểm thử HTTP và XML với bút toán hoàn nhập, chi phí tài chính, chi phí sản xuất chưa chuyển, ngày sai, bút toán đảo kết chuyển và doanh thu kỳ trước vượt ngưỡng 3 tỷ một đồng.
+
+## 2026-12-25 - Thuế suất TNDN khi thiếu doanh thu
+
+Không xem sổ rỗng là doanh thu bằng không hoặc suy bậc 15% chỉ từ nhãn siêu nhỏ. Phân biệt kỳ trước năm 2025 và năm đăng ký thực tế. Tắt mặc định xác nhận doanh nghiệp nhỏ và vừa thành lập lần đầu trên cấu hình mới. Hiển thị lưu ý về căn cứ tính thuế trong báo cáo và hộp thoại quyết toán. Cập nhật các kiểm thử từng kỳ vọng tự áp 15% khi thiếu số liệu, giữ ca kiểm tra doanh thu khai báo bằng 0.

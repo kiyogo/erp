@@ -446,3 +446,7 @@ POST /alerts/:id/quick-resolve với fix_einvoice_amount_mismatch yêu cầu mã
 ## 2026-12-25 - Lợi nhuận tính thuế từ Sổ Cái
 
 GET /finance/tax/estimate, /tax-hub/reports/summary và /tax-hub/cit-finalization dùng chung phát sinh kết quả kinh doanh. Chỉ sử dụng bút toán đã ghi sổ có ngày thực trong kỳ, loại số dư đầu kỳ, kết chuyển và dòng đảo của các bút toán này. Giữ dấu hoàn nhập. Doanh thu kỳ trước của Tax Hub ưu tiên cấu hình rồi đến sổ có phát sinh doanh thu, dùng sự kiện nếu thiếu nguồn sổ. xmlPayload bổ sung financialExpenses. Phụ lục XML nội bộ bổ sung chi phí tài chính, chưa kiểm định nhập HTKK.
+
+## 2026-12-25 - Phân biệt chưa biết doanh thu và doanh thu bằng không
+
+GET /finance/tax/estimate trả previousYearRevenue và annualizedPreviousRevenue bằng null nếu không có căn cứ kỳ trước, previousRevenueSource bằng missing, kèm yêu cầu rà soát. Giá trị 0 do người dùng khai báo vẫn là số đã biết. Ưu tiên số nhập rồi đến cấu hình toàn công ty hoặc sổ phù hợp. Số tháng hoạt động nếu gửi phải là số nguyên từ 1 đến 12. GET /tax-hub/cit-finalization bổ sung citWarning, citBasis, previousYearRevenue và previousYearRevenueSource trong summary.

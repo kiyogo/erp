@@ -335,6 +335,9 @@ test('Stage H1: mark_verified_rounding inserts exact alert_evidence_attachments 
   assert.equal(evRow.alert_code, 'EINVOICE_AMOUNT_MISMATCH');
   assert.equal(evRow.evidence_type, 'rounding_note');
 
+});
+
+test('Nhãn siêu nhỏ không tự chứng minh thuế suất 15% khi thiếu doanh thu kỳ trước', async () => {
   const { calculateCitProjection } = await import('../taxPolicyEngine.mjs');
   const microCit = calculateCitProjection({
     taxYear: 2026,
@@ -343,8 +346,10 @@ test('Stage H1: mark_verified_rounding inserts exact alert_evidence_attachments 
     companySize: 'micro',
     profitBeforeTax: 13_255_011,
   });
-  assert.equal(microCit.baseRate, 0.15);
-  assert.equal(microCit.payableCit, Math.round(13_255_011 * 0.15));
+  assert.equal(microCit.baseRate, 0.20);
+  assert.equal(microCit.previousYearRevenueUnknown, true);
+  assert.match(microCit.warning, /doanh thu/);
+  assert.equal(microCit.payableCit, Math.round(13_255_011 * 0.20));
 });
 
 test('Cảnh báo không sửa ngày, thuế đã phát hành hoặc nháp có mã, hoàn tác cả lô và giữ thuế suất 0%', async () => {

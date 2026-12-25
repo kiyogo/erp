@@ -54,7 +54,7 @@ export function defaultTaxPolicy() {
       taxCode: '',
       registrationDate: '',
       companySize: '',
-      firstTimeSme: true,
+      firstTimeSme: false,
       previousYearRevenue: null,
       vatMethod: 'deduction',
       filingCycle: 'quarterly',
@@ -732,7 +732,6 @@ export function calculateCitProjection({
   previousYearRevenueSource = '',
   currentYearRevenue = undefined,
   provisional = false,
-  companySize = '',
   profitBeforeTax = 0,
   registrationDate = '',
 } = {}, policy = activePolicy) {
@@ -746,19 +745,18 @@ export function calculateCitProjection({
   let resolvedSource = 'unknown';
   if (hasArgPrevRev) {
     const num = Number(previousYearRevenue);
-    if (Number.isFinite(num) && num >= 0) {
-      prevRev = Math.round(num);
+    if (String(previousYearRevenue).trim() && Number.isSafeInteger(num) && num >= 0) {
+      prevRev = num;
       resolvedSource = previousYearRevenueSource || 'explicit';
     }
-  } else if (hasCfgPrevRev) {
-    prevRev = Math.max(0, Math.round(Number(cfgPrevRev)));
+  } else if (hasCfgPrevRev && Number.isSafeInteger(cfgPrevRev) && cfgPrevRev >= 0) {
+    prevRev = cfgPrevRev;
     resolvedSource = 'configured';
   }
 
   const regDate = String(registrationDate || effective.cit.smeExemption.firstRegistrationDate || effective.companyTaxProfile.registrationDate || '').trim();
-  const normalizedSize = String(companySize || effective.companyTaxProfile?.companySize || '').trim().toLowerCase();
-  const hasCurRev = currentYearRevenue !== undefined && currentYearRevenue !== null && currentYearRevenue !== '' && Number.isFinite(Number(currentYearRevenue));
-  const curRevVal = hasCurRev ? Math.max(0, Math.round(Number(currentYearRevenue))) : null;
+  const hasCurRev = currentYearRevenue != null && Boolean(String(currentYearRevenue).trim()) && Number.isFinite(Number(currentYearRevenue));
+  const curRevVal = hasCurRev && Number(currentYearRevenue) >= 0 ? Math.round(Number(currentYearRevenue)) : null;
 
   const sortedTiers = [...effective.cit.tiers].sort((a, b) => {
     if (a.maxRevenue === null || a.maxRevenue === undefined) return 1;
@@ -768,31 +766,18 @@ export function calculateCitProjection({
   const defaultStandardTier = sortedTiers.find((tier) => tier.maxRevenue === null || tier.maxRevenue === undefined)
     || sortedTiers[sortedTiers.length - 1]
     || { rate: 0.20, label: 'Pho thong 20%' };
-  const tier15 = sortedTiers.find((tier) => tier.maxRevenue !== null && tier.maxRevenue !== undefined && Number(tier.maxRevenue) <= 3_000_000_000) || null;
-  const tier17 = sortedTiers.find((tier) => tier.maxRevenue !== null && tier.maxRevenue !== undefined && Number(tier.maxRevenue) > 3_000_000_000 && Number(tier.maxRevenue) <= 50_000_000_000) || null;
-  const isNewRegisteredInTaxYear = ISO_DATE_RE.test(regDate) && Number(regDate.slice(0, 4)) >= Number(taxYear);
-  const canInferMicroOrNewTier = prevRev === null
-    && (normalizedSize === 'micro' || isNewRegisteredInTaxYear);
-
-  let matchedTier = defaultStandardTier;
-  let inferredMicroReason = '';
-  if (prevRev !== null) {
-    matchedTier = sortedTiers.find((tier) => tier.maxRevenue === null || tier.maxRevenue === undefined || prevRev <= Number(tier.maxRevenue))
-      || defaultStandardTier;
-  } else if (canInferMicroOrNewTier) {
-    if (curRevVal !== null && curRevVal > 50_000_000_000) {
-      matchedTier = defaultStandardTier;
-    } else if (curRevVal !== null && curRevVal > 3_000_000_000 && tier17) {
-      matchedTier = tier17;
-      inferredMicroReason = 'Doanh thu năm hiện tại từ trên 3 tỷ đến 50 tỷ (áp dụng 17% theo Điều 10 Luật Thuế TNDN 67/2025/QH15)';
-    } else if (tier15 && (curRevVal === null || curRevVal <= 3_000_000_000)) {
-      matchedTier = tier15;
-      inferredMicroReason = normalizedSize === 'micro'
-        ? 'Doanh nghiệp siêu nhỏ (DT <= 3 tỷ theo Điều 10 Luật Thuế TNDN 67/2025/QH15)'
-        : 'Doanh nghiệp mới thành lập năm hiện tại (DT <= 3 tỷ theo Điều 10 Luật Thuế TNDN 67/2025/QH15)';
-    }
-  }
-  const baseRate = Number(matchedTier.rate);
+  // Khoản 4 Điều 11 NĐ 320/2025. Quy mô doanh nghiệp không thay thế doanh thu năm.
+  const registered = ISO_DATE_RE.test(regDate) && Number.isFinite(Date.parse(regDate))
+    && new Date(regDate).toISOString().slice(0, 10) === regDate;
+  const firstYear = registered && Number(regDate.slice(0, 4)) === Number(taxYear);
+  const reviewedForecast = effective.companyTaxProfile?.reviewedCitRevenue?.[taxYear];
+  const firstYearRevenue = provisional
+    ? (Number.isSafeInteger(reviewedForecast) && reviewedForecast >= (curRevVal ?? 0) ? reviewedForecast : null)
+    : curRevVal;
+  const tierRevenue = prevRev ?? (firstYear ? firstYearRevenue : null);
+  const matchedTier = Number(taxYear) < 2025 || tierRevenue === null ? defaultStandardTier
+    : sortedTiers.find(tier => tier.maxRevenue == null || tierRevenue <= Number(tier.maxRevenue)) || defaultStandardTier;
+  const baseRate = Number(taxYear) < 2025 ? 0.20 : Number(matchedTier.rate);
 
   let smeExempt = false;
   let reductionPercent = 0;
@@ -801,7 +786,7 @@ export function calculateCitProjection({
   if (
     effective.cit.smeExemption.enabled === true
     && effective.companyTaxProfile.firstTimeSme === true
-    && ISO_DATE_RE.test(regDate)
+    && registered && Number(taxYear) >= 2025
     && withinSmeRevenueCap
   ) {
     const startYear = Number(regDate.slice(0, 4));
@@ -820,7 +805,7 @@ export function calculateCitProjection({
   const revenueExempt = smallCandidate && Number(profile.revenueExemptionReviewedYear) === Number(taxYear)
     && profile.previousYearRevenue != null && String(profile.previousYearRevenue).trim() !== ''
     && Number(profile.previousYearRevenue) === prevRev
-    && ISO_DATE_RE.test(regDate) && Number(regDate.slice(0, 4)) < Number(taxYear);
+    && registered && Number(regDate.slice(0, 4)) < Number(taxYear);
   if (revenueExempt) reductionPercent = 100;
   const taxableProfit = Math.max(0, profit);
   const grossCit = Math.round(taxableProfit * baseRate);
@@ -828,11 +813,9 @@ export function calculateCitProjection({
   const annualReduction = annualCitReduction(taxYear, profile, hasCurRev ? Number(currentYearRevenue) : null, grossCit - otherRelief, provisional);
   const exemptedCit = otherRelief + annualReduction;
   const payableCit = Math.max(0, grossCit - exemptedCit);
-  const warning = prevRev === null
-    ? (inferredMicroReason
-      ? `${inferredMicroReason} (lưu ý: cần đảm bảo không thuộc đối tượng loại trừ do quan hệ liên kết tại Khoản 4 Điều 10 Luật 67/2025/QH15).`
-      : 'Chưa có dữ liệu doanh thu năm trước (cấu hình hoặc sổ năm trước); tạm áp dụng mức thuế suất phổ thông.')
-    : '';
+  const warning = Number(taxYear) < 2025 ? '' : tierRevenue === null
+    ? 'Chưa đủ dữ liệu doanh thu năm để xét thuế suất 15% hoặc 17%. Tạm tính theo mức phổ thông.'
+    : baseRate < 0.20 ? 'Kiểm tra doanh thu cả năm, thời gian hoạt động và điều kiện doanh nghiệp liên kết theo Điều 11 Nghị định 320/2025/NĐ-CP.' : '';
 
   return {
     taxYear,
@@ -841,9 +824,8 @@ export function calculateCitProjection({
     previousYearRevenueUnknown: prevRev === null,
     profitBeforeTax: profit,
     baseRate,
-    tierLabel: prevRev === null
-      ? (inferredMicroReason ? `${matchedTier.label || `${Math.round(baseRate * 100)}%`} - ${normalizedSize === 'micro' ? 'DN siêu nhỏ' : 'DN mới thành lập'}` : `${matchedTier.label || `${Math.round(baseRate * 100)}%`} (mặc định khi chưa rõ doanh thu năm trước)`)
-      : (matchedTier.label || `${Math.round(baseRate * 100)}%`),
+    tierLabel: Number(taxYear) < 2025 ? 'Thuế suất phổ thông 20%' : tierRevenue === null
+      ? 'Tạm tính theo mức phổ thông' : (matchedTier.label || `${Math.round(baseRate * 100)}%`),
     smeExempt,
     reductionPercent,
     exemptUntilYear,
@@ -855,7 +837,7 @@ export function calculateCitProjection({
     warning: smallCandidate && !revenueExempt && !smeExempt
       ? 'Kiểm tra miễn thuế theo NĐ 141/2026: xác nhận doanh thu quy đổi, thời gian hoạt động và quan hệ liên kết trước khi sử dụng số dự tính.'
       : warning,
-    basis: annualReduction ? 'Giảm 30% sau ưu đãi theo NĐ 398/2026/NĐ-CP' : revenueExempt ? 'NĐ 141/2026/NĐ-CP, khoản 15 Điều 4 NĐ 320/2025/NĐ-CP' : smeExempt ? effective.cit.smeExemption.basis : 'Luật Thuế TNDN 67/2025/QH15 Điều 10',
+    basis: Number(taxYear) < 2025 ? 'Luật Thuế TNDN 14/2008/QH12' : annualReduction ? 'Giảm 30% sau ưu đãi theo NĐ 398/2026/NĐ-CP' : revenueExempt ? 'NĐ 141/2026/NĐ-CP, khoản 15 Điều 4 NĐ 320/2025/NĐ-CP' : smeExempt ? effective.cit.smeExemption.basis : 'Luật Thuế TNDN 67/2025/QH15 Điều 10',
   };
 }
 
@@ -1276,7 +1258,7 @@ export function calculateGlBackedCit({
     previousYearRevenue,
     previousYearRevenueSource,
     currentYearRevenue: hasCoreGlData && periodFrom === `${taxYear}-01-01` && periodTo.startsWith(`${taxYear}-`) ? totalAccountingIncome : undefined,
-    provisional: periodTo !== `${taxYear}-12-31`,
+    provisional: periodFrom !== `${taxYear}-01-01` || periodTo !== `${taxYear}-12-31`,
     profitBeforeTax: taxableIncome,
     registrationDate,
   }, policy);

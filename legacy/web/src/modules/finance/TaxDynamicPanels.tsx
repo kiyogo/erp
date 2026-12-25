@@ -1047,6 +1047,10 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         />
       )}
 
+      {summary.citProjection?.warning && (
+        <Alert type="warning" showIcon message={summary.citProjection.warning} />
+      )}
+
       {summary.citProjection?.calculationMode === 'forecast' && Array.isArray(summary.citProjection?.missingAccountingData) && summary.citProjection.missingAccountingData.length > 0 && (
         <Alert
           type="info"
@@ -1251,6 +1255,9 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             </div>
           </div>
 
+          {citData?.summary?.citWarning && (
+            <Alert type="warning" showIcon message={citData.summary.citWarning} description={citData.summary.citBasis} />
+          )}
           {citData?.summary && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
               <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: 10 }}>

@@ -164,7 +164,7 @@ import { computeThreeWayVatReconciliation } from './vatClosingAndReconcile.mjs';
 import { LEAVE_TYPES, MIN_REST_BETWEEN_SHIFTS_HOURS, addDaysIsoDate, annualLeaveEntitlement, carryOverDays, annualLeaveLabel, isMinor, leaveDaysProblem, paternityLeaveProblem, normalizeLeaveType, nightHoursOfShift, overtimeMinMultiplier, restBetweenShiftsHours, shiftLegalProblems } from './attendanceRules.mjs';
 import { documentDebtHistories, documentPaymentPlan, paymentJournalLines } from './paymentRules.mjs';
 import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarnings, isSaleDisposal } from './assetDisposalRules.mjs';
-import { TAX_FILING_TYPES, annualCitReduction, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
+import { TAX_FILING_TYPES, annualCitReduction, citLedgerTotals, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
 import { OVERTIME_HOUR_FIELDS, REGIONS, calculatePayslip, countActiveDependents, normalizePeriod, payrollParameters, workdayPay } from './payrollRules.mjs';
 import { getStoredPolicy, handleTaxHubRequest, loadTaxHubPolicyOnBoot } from './taxHub.mjs';
 import { handleAiAgentRequest } from './aiAgent.mjs';
@@ -11609,15 +11609,18 @@ async function handleRequest(request, response) {
         : allLedger;
       const previousStart = `${taxYear - 1}${fiscalStart.slice(4)}`;
       const previousEnd = new Date(Date.parse(`${fiscalStart}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-      const requestedRevenue = query.get('previousYearRevenue');
-      const requestedMonths = Number(query.get('previousYearActiveMonths') || 12);
-      const previousActiveMonths = Number.isFinite(requestedMonths) && requestedMonths > 0 && requestedMonths <= 12 ? requestedMonths : 12;
-      const priorEntries = ledger.filter((entry) => entry.status === 'Đã ghi sổ cái' && entry.sourceModule !== 'general_ledger_close' && entry.entryDate >= previousStart && entry.entryDate <= previousEnd);
-      const ledgerPrevRevenue = ledgerProfit(ledger, previousStart, previousEnd).revenue;
-      const previousRevenueSource = (requestedRevenue !== null && requestedRevenue !== '')
-        ? 'user_input'
-        : priorEntries.length > 0 ? 'ledger' : 'missing';
-      const previousRevenue = previousRevenueSource === 'user_input' ? Number(requestedRevenue) : ledgerPrevRevenue;
+      const requestedRevenue = query.get('previousYearRevenue')?.trim();
+      const previousActiveMonths = Number(query.get('previousYearActiveMonths') || 12);
+      if (!Number.isInteger(previousActiveMonths) || previousActiveMonths < 1 || previousActiveMonths > 12) {
+        throw new HttpError(422, 'Số tháng hoạt động năm trước phải là số nguyên từ 1 đến 12.');
+      }
+      const taxProfile = companyId ? null : (await getStoredPolicy()).companyTaxProfile;
+      const prior = citLedgerTotals(ledger, previousStart, previousEnd);
+      const configured = taxProfile?.previousYearRevenue;
+      const previousRevenueSource = requestedRevenue ? 'user_input'
+        : Number.isSafeInteger(configured) && configured >= 0 ? 'configured' : prior.hasRevenueAccount ? 'ledger' : 'missing';
+      const previousRevenue = requestedRevenue ? Number(requestedRevenue)
+        : previousRevenueSource === 'configured' ? configured : prior.hasRevenueAccount ? Math.max(0, prior.accountingBreakdown.totalAccountingIncome) : null;
       const smeExemptionEligible = query.get('smeExemptionEligible') === 'true' || query.get('smeExemptionEligible') === '1';
       const hasRelatedPartyException = query.get('hasRelatedPartyException') === 'true' || query.get('hasRelatedPartyException') === '1';
       let rate;
@@ -11639,7 +11642,6 @@ async function handleRequest(request, response) {
       const taxIncentive = Math.max(0, Math.round(Number(query.get('taxIncentive') || 0) || 0));
       const taxableIncome = Math.max(0, current.profit + nonDeductibleExpenses - exemptIncome - lossCarryForward);
       const afterIncentives = Math.max(0, Math.round(taxableIncome * rate.effectiveRate) - taxIncentive);
-      const taxProfile = companyId ? null : (await getStoredPolicy()).companyTaxProfile;
       const annualReduction = annualCitReduction(taxYear, taxProfile, current.revenue, afterIncentives, taxType === TAX_FILING_TYPES.citProvisional);
       const rawTaxDue = afterIncentives - annualReduction;
       if (annualReduction) result.notes.push('Đã giảm 30% TNDN sau các ưu đãi khác theo NĐ 398/2026. Đối chiếu lại doanh thu cả năm khi quyết toán.');

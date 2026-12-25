@@ -75,6 +75,8 @@ test('calculateMarketplaceWithholding applies ND 117/2025 rates for individual s
 
 test('calculateCitProjection applies NQ 198 3-year SME exemption and tiered CIT rates', () => {
   const policy = defaultTaxPolicy();
+  assert.equal(policy.companyTaxProfile.firstTimeSme, false);
+  policy.companyTaxProfile.firstTimeSme = true;
   const exempt = calculateCitProjection({ taxYear: 2026, previousYearRevenue: 500_000_000, profitBeforeTax: 100_000_000, registrationDate: '2025-09-01' }, policy);
   assert.equal(exempt.smeExempt, true);
   assert.equal(exempt.baseRate, 0.15);
@@ -460,4 +462,23 @@ test('classifyBankTransaction prevents substring false positives and prioritizes
   }, policy);
   assert.equal(customerWithKeyword.matchedCode, 'KMCNAPTSR01');
   assert.equal(customerWithKeyword.isIntermediarySettlement, false);
+});
+
+test('TNDN phân biệt doanh thu kỳ trước, dự kiến năm đầu, quyết toán năm đầu và kỳ trước 2025', () => {
+  const policy = defaultTaxPolicy();
+  const calc = (extra = {}) => calculateCitProjection({
+    taxYear: 2026, profitBeforeTax: 100000000, registrationDate: '2026-03-12', ...extra,
+  }, policy);
+  assert.equal(calc({ currentYearRevenue: 3000000000 }).baseRate, 0.15);
+  assert.equal(calc({ currentYearRevenue: 3000000001 }).baseRate, 0.17);
+  assert.equal(calc({ currentYearRevenue: 50000000001 }).baseRate, 0.20);
+  assert.equal(calc({ currentYearRevenue: 50000000 }).smeExempt, false);
+  assert.equal(calc({ currentYearRevenue: 50000000, provisional: true }).baseRate, 0.20);
+  assert.equal(calc({ currentYearRevenue: 50000000, registrationDate: '2027-01-01' }).baseRate, 0.20);
+  assert.equal(calc({ currentYearRevenue: 50000000, registrationDate: '2026-02-30' }).baseRate, 0.20);
+  assert.equal(calc({ previousYearRevenue: 1000000000, taxYear: 2024 }).baseRate, 0.20);
+  assert.equal(calc({ previousYearRevenue: 1000000000, taxYear: 2025 }).baseRate, 0.15);
+  policy.companyTaxProfile.reviewedCitRevenue = { 2026: 4000000000 };
+  assert.equal(calc({ currentYearRevenue: 50000000, provisional: true }).baseRate, 0.17);
+  assert.equal(calc({ currentYearRevenue: 5000000001, provisional: true }).baseRate, 0.20);
 });

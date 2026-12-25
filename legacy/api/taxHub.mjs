@@ -11886,7 +11886,7 @@ export async function handleTaxHubRequest({
       taxYear: Number(yearStr),
       previousYearRevenue: prevRevInfo.amount,
       currentYearRevenue: salesRevenue + financialRevenue + otherIncome,
-      companySize: activePol?.companyTaxProfile?.companySize || '',
+      previousYearRevenueSource: prevRevInfo.source,
       registrationDate: activePol?.companyTaxProfile?.registrationDate || '',
       profitBeforeTax: taxableBase,
     }, activePol);
@@ -11932,6 +11932,10 @@ export async function handleTaxHubRequest({
         G1_remainingTaxDue: remainingTaxDue,
         smeExemptApplied: Boolean(citCalc.smeExempt),
         citTierLabel: citCalc.tierLabel || '',
+        citWarning: citCalc.warning,
+        citBasis: citCalc.basis,
+        previousYearRevenue: citCalc.previousYearRevenue,
+        previousYearRevenueSource: citCalc.previousYearRevenueSource,
       },
       xmlPayload: {
         accountingProfitBeforeTax,

@@ -102,7 +102,13 @@ export function citRate({
       basis: 'Thuế suất phổ thông 20% (Luật Thuế TNDN 14/2008/QH12)',
     };
   }
-  if (!Number.isFinite(previousYearRevenue) || previousYearRevenue < 0) throw new Error('Doanh thu năm trước không hợp lệ.');
+  if (previousYearRevenue == null) {
+    return {
+      rate: 0.20, effectiveRate: 0.20, annualizedRevenue: null, exemptionApplied: false, exemptionBasis: '',
+      basis: 'Chưa xác định được doanh thu năm trước. Tạm tính theo mức phổ thông 20% để đối chiếu.',
+    };
+  }
+  if (!Number.isSafeInteger(previousYearRevenue) || previousYearRevenue < 0) throw new Error('Doanh thu năm trước không hợp lệ.');
   const months = Number.isFinite(Number(activeMonths)) && Number(activeMonths) > 0 && Number(activeMonths) <= 12
     ? Number(activeMonths)
     : 12;

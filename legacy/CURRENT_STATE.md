@@ -169,3 +169,7 @@ Tại Cảnh báo, chọn hóa đơn lệch số tiền và đối chiếu số 
 ## 2026-12-25 - Đối chiếu lợi nhuận trước thuế
 
 Trong Thuế, Khai thuế và HTKK, so sánh cùng năm và toàn bộ ứng dụng với Quyết toán 03/TNDN. Doanh thu gồm 511 trừ 521, cộng 515 và 711. Chi phí gồm 632, 635, 641, 642 và 811. Số chưa phân bổ của 622 và 627 chỉ để kiểm tra, không cộng thẳng vào giá vốn. Chênh lệch giữa khoảng ngày lẻ và cả năm không tự chứng minh sai sổ. Doanh thu suy từ sổ hoặc sự kiện vẫn cần kiểm tra với phụ lục quyết toán và thời gian hoạt động theo [Điều 11 Nghị định 320/2025/NĐ-CP](https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/12/320-ndcp.signed.pdf#page=41).
+
+## 2026-12-25 - Điều kiện chọn thuế suất TNDN
+
+Khi thiếu căn cứ doanh thu để xét bậc 15% hoặc 17%, phần ước tính dùng mức phổ thông 20% kèm cảnh báo. Không dùng kết quả làm xác nhận nghĩa vụ. Kỳ đầu của doanh nghiệp mới cần kiểm tra dự kiến cả năm khi tạm tính và doanh thu thực tế khi quyết toán. Tại cấu hình thuế TNDN, rà soát doanh thu quy năm, ngày đăng ký, trường hợp liên kết và điều kiện miễn giảm. Cấu hình cũ đã lưu được giữ nguyên, cần kiểm tra lại trạng thái xác nhận doanh nghiệp nhỏ và vừa thành lập lần đầu. Căn cứ khoản 4 Điều 11 Nghị định 320/2025/NĐ-CP và [Điều 3 Nghị định 398/2026/NĐ-CP](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/11/398_2026_nd-cp_29102026-signed.signed.pdf#page=3).
