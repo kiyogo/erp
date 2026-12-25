@@ -49,3 +49,17 @@ test('buildHtkkXml and validateHtkkXml generate structurally valid 05_QTT_TNCN X
   assert.equal(val.indicators.ct38, 0);
   assert.ok(xml.includes('<PLuc_05_1_BK_QTT>'));
 });
+
+test('03/TNDN kiểm tra chéo C2, C3 và C4 kể cả khi số thuế bằng 0', () => {
+  const policy = defaultTaxPolicy();
+  policy.companyTaxProfile.taxCode = '5901249295';
+  const payload = { period: '2026', from: '2026-01-01', to: '2026-12-31', accountingProfitBeforeTax: 90, exemptIncome: 20, lossCarryforwardUsed: 60 };
+  const xml = buildHtkkXml('03_TNDN', payload, policy);
+  const check = data => validateHtkkXml('03_TNDN', data);
+  assert.equal(check(xml).valid, true);
+  assert.equal(check(xml).indicators.C4, 10);
+  assert.equal(check(xml).indicators.C7, 2);
+  assert.equal(check(xml.replace('<C2>20</C2>', '')).valid, false);
+  assert.equal(check(xml.replace('<C2>20</C2>', '<C2>30</C2>')).valid, false);
+  assert.throws(() => buildHtkkXml('03_TNDN', { ...payload, lossCarryforwardUsed: 71 }, policy));
+});

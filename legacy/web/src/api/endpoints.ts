@@ -2944,6 +2944,7 @@ export const taxHubApi = {
     nonDeductibleItems: Array<{ id?: string; description: string; amount: number; basis?: string }>;
     lossCarryforwards: Array<{ year: string; lossAmount: number; usedPrior: number }>;
     provisionalTaxPaid: number;
+    exemptIncome?: number;
     totalDecreaseAdjustments?: number;
   }) => api.put<any>('/tax-hub/cit-finalization/adjustments', payload),
   getVatThreeWayReconcile: (params?: { from?: string; to?: string; appCode?: string }) =>

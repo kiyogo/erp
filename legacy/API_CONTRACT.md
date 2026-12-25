@@ -464,3 +464,7 @@ GET /finance/tax/estimate trả deadline của hồ sơ quyết toán năm thôn
 ## 2026-12-26 - Kiểm tra đầu vào ước tính TNDN
 
 GET /finance/tax/estimate với thuế TNDN chỉ nhận mỗi tham số previousYearRevenue, nonDeductibleExpenses, exemptIncome, lossCarryForward và taxIncentive một lần, theo đồng nguyên không âm. Bỏ trống doanh thu để lấy theo nguồn cấu hình hoặc sổ, các điều chỉnh bỏ trống mặc định 0. previousYearActiveMonths là số tháng từ 1 đến 12. Trả 422 với dữ liệu sai, phép quy năm vượt phạm vi số nguyên an toàn, lỗ chuyển kỳ này vượt thu nhập có thể bù trừ hoặc ưu đãi vượt thuế trước ưu đãi. PUT /tax-hub/policy trả 422 nếu doanh thu năm trước không hợp lệ và giữ nguyên cấu hình cũ.
+
+## 2026-12-26 - Thu nhập miễn thuế khi quyết toán
+
+PUT /tax-hub/cit-finalization/adjustments nhận thêm exemptIncome, số nguyên không âm theo đồng. Nếu không gửi thì giữ số đã lưu, năm chưa nhập mặc định 0. Dùng giá trị 0 để xóa số cũ. GET /tax-hub/cit-finalization trả summary.C2_exemptIncome. C1 và C4 giữ dấu, C3 chỉ dùng trong giới hạn phần dương của C1 trừ C2. XML nội bộ có thêm C2, đối chiếu C4 bằng C1 trừ C2 và C3. Thuế chỉ tính trên phần dương.

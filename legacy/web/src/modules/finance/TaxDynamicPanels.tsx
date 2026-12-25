@@ -655,6 +655,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [citNonDeduct, setCitNonDeduct] = useState<Array<{ id?: string; description: string; amount: number; basis: string }>>([]);
   const [citLosses, setCitLosses] = useState<Array<{ year: string; lossAmount: number; usedPrior: number }>>([]);
   const [citProvisionalPaid, setCitProvisionalPaid] = useState<number>(0);
+  const [citExemptIncome, setCitExemptIncome] = useState(0);
   const [citDecreaseAdj, setCitDecreaseAdj] = useState<number>(0);
   const [summary, setSummary] = useState<any>(null);
   const [events, setEvents] = useState<TaxHubEvent[]>([]);
@@ -728,6 +729,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
     setCitNonDeduct(data.nonDeductibleItems);
     setCitLosses(data.lossCarryforwards);
     setCitProvisionalPaid(data.summary?.E1_provisionalTaxPaid ?? data.provisionalTaxPaid ?? 0);
+    setCitExemptIncome(data.summary?.C2_exemptIncome ?? data.exemptIncome ?? 0);
     setCitDecreaseAdj(data.summary?.B8_totalDecreaseAdjustments ?? data.totalDecreaseAdjustments ?? 0);
   }
 
@@ -751,6 +753,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const citDirty = citReady && (
     citNonDeduct !== citData.nonDeductibleItems || citLosses !== citData.lossCarryforwards ||
     citProvisionalPaid !== (citData.summary?.E1_provisionalTaxPaid ?? citData.provisionalTaxPaid ?? 0) ||
+    citExemptIncome !== (citData.summary?.C2_exemptIncome ?? citData.exemptIncome ?? 0) ||
     citDecreaseAdj !== (citData.summary?.B8_totalDecreaseAdjustments ?? citData.totalDecreaseAdjustments ?? 0)
   );
   const nextLossYear = Array.from({ length: 5 }, (_, i) => String(Number(citYear) - i - 1))
@@ -1260,6 +1263,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                       lossCarryforwards: citLosses.map(({ year, lossAmount, usedPrior }) => ({ year, lossAmount, usedPrior })),
                       provisionalTaxPaid: citProvisionalPaid,
                       totalDecreaseAdjustments: citDecreaseAdj,
+                      exemptIncome: citExemptIncome,
                     });
                     showCitReport(data);
                     message.success(`Đã lưu số liệu quyết toán 03/TNDN năm ${citYear}.`);
@@ -1313,7 +1317,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             {!citDirty && citData?.summary && citLosses.length > 0 && (
               <div>Đã chuyển kỳ này [C3] {money(citData.summary.C3_lossCarryforwardUsed)}. Còn được chuyển sang kỳ sau {money(citData.lossCarryforwards.reduce((sum: number, row: any) => sum + row.remaining, 0))}.</div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>[E1] Thuế TNDN đã tạm nộp trong năm (VND)</div>
                 <Input disabled={citReadOnly} type="number" min={0} value={citProvisionalPaid} onChange={(e: any) => setCitProvisionalPaid(Number(e.target.value) || 0)} />
@@ -1322,7 +1326,12 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
                 <div style={{ fontSize: 13, marginBottom: 4 }}>[B8] Các khoản điều chỉnh giảm thu nhập chịu thuế (VND)</div>
                 <Input disabled={citReadOnly} type="number" min={0} value={citDecreaseAdj} onChange={(e: any) => setCitDecreaseAdj(Number(e.target.value) || 0)} />
               </div>
+              <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>[C2] Thu nhập miễn thuế (VND)</div>
+                <Input aria-label="Thu nhập miễn thuế" disabled={citReadOnly} type="number" min={0} step={1} value={citExemptIncome} onChange={(e: any) => setCitExemptIncome(Number(e.target.value))} />
+              </div>
             </div>
+            <span style={{ fontSize: 13 }}>C2 được trừ trước khi chuyển lỗ. Không nhập lại khoản này ở B8. Số âm tại C4 là lỗ của năm, không phát sinh thuế phải nộp.</span>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

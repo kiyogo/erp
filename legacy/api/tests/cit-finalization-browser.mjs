@@ -58,12 +58,12 @@ try {
       ?.querySelector(query), { timeout: 10000 }, label, selector);
     return handle.asElement();
   };
-  await (await field('Loại thuế', '.ant-select-selector')).click();
+  await (await field('Loại thuế', '.ant-select-selector')).evaluate(el => el.click());
   const option = await page.waitForFunction(() => [...document.querySelectorAll('.ant-select-item')]
     .find(el => el.textContent.trim() === 'Quyết toán thuế TNDN'));
-  await option.asElement().click();
+  await option.asElement().evaluate(el => el.click());
   for (const label of ['Kỳ kê khai từ', 'Kỳ kê khai đến']) {
-    await (await field(label, '.kiyovn-datepicker-input')).click();
+    await (await field(label, '.kiyovn-datepicker-input')).evaluate(el => el.click());
     await click('Hôm nay');
   }
   await click('Ước tính thuế và tra hạn nộp');
@@ -98,11 +98,18 @@ try {
   await page.keyboard.press('KeyA');
   await page.keyboard.up('Control');
   await page.keyboard.type('12345');
+  await page.focus('input[aria-label="Thu nhập miễn thuế"]');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyA');
+  await page.keyboard.up('Control');
+  await page.keyboard.type('1000');
   const saved = page.waitForResponse(res => res.url().endsWith('/cit-finalization/adjustments') && res.request().method() === 'PUT');
   await click('Lưu điều chỉnh');
   const res = await saved;
   assert.equal(res.status(), 200);
   const data = await res.json();
+  assert.equal(data.summary.C2_exemptIncome, 1000);
+  assert.equal(data.summary.C4_assessableIncome, -1000);
   assert.equal(data.lossCarryforwards[0].lossAmount, 12345);
   assert.equal(data.lossCarryforwards[0].year, years[1]);
   await page.waitForFunction(() => document.body.innerText.includes('Đã chuyển kỳ này'));

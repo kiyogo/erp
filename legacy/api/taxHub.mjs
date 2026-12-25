@@ -11914,6 +11914,7 @@ export async function handleTaxHubRequest({
     return {
       lossCarryforwards, nonDeductibleItems,
       provisionalTaxPaid: amount(input.provisionalTaxPaid, 'Thuế đã tạm nộp'),
+      exemptIncome: amount(input.exemptIncome === undefined ? 0 : input.exemptIncome, 'Thu nhập miễn thuế'),
       totalDecreaseAdjustments: amount(input.totalDecreaseAdjustments === undefined ? 0 : input.totalDecreaseAdjustments, 'Điều chỉnh giảm'),
     };
   }
@@ -11934,10 +11935,10 @@ export async function handleTaxHubRequest({
       if (!allowRepair || !(error instanceof HttpError) || !Array.isArray(saved.lossCarryforwards) ||
         !Array.isArray(saved.nonDeductibleItems)) throw error;
       return { ...metadata, nonDeductibleItems: saved.nonDeductibleItems, lossCarryforwards: saved.lossCarryforwards,
-        provisionalTaxPaid: saved.provisionalTaxPaid, totalDecreaseAdjustments: saved.totalDecreaseAdjustments,
+        provisionalTaxPaid: saved.provisionalTaxPaid, totalDecreaseAdjustments: saved.totalDecreaseAdjustments, exemptIncome: saved.exemptIncome,
         adjustmentError: error.message, summary: null, xmlPayload: null };
     }
-    const { nonDeductibleItems, provisionalTaxPaid, totalDecreaseAdjustments } = adjustments;
+    const { nonDeductibleItems, provisionalTaxPaid, totalDecreaseAdjustments, exemptIncome } = adjustments;
 
     const glEntries = await loadCitLedger();
     const { glEntryCount, accountingBreakdown, glPreTaxProfit: accountingProfitBeforeTax } =
@@ -11949,15 +11950,16 @@ export async function handleTaxHubRequest({
     const nonDeductibleExpenses = nonDeductibleItems.reduce((sum, item) => sum + item.amount, 0);
     const totalIncreaseAdjustments = nonDeductibleExpenses;
     const taxableIncomeBeforeLoss = accountingProfitBeforeTax + totalIncreaseAdjustments - totalDecreaseAdjustments;
-    const positiveIncome = Math.max(0, taxableIncomeBeforeLoss);
+    const incomeAfterExemptions = taxableIncomeBeforeLoss - exemptIncome;
 
-    if (!Number.isSafeInteger(accountingProfitBeforeTax + totalIncreaseAdjustments) || !Number.isSafeInteger(taxableIncomeBeforeLoss)) {
+    if (!Number.isSafeInteger(accountingProfitBeforeTax + totalIncreaseAdjustments) || !Number.isSafeInteger(taxableIncomeBeforeLoss) ||
+      !Number.isSafeInteger(incomeAfterExemptions)) {
       throw new HttpError(422, 'Thu nhập quyết toán vượt phạm vi tính chính xác theo đồng.');
     }
-    const { lossCarryforwards, lossCarryforwardUsed } = allocateCitLosses(yearStr, adjustments.lossCarryforwards, positiveIncome);
+    const { lossCarryforwards, lossCarryforwardUsed } = allocateCitLosses(yearStr, adjustments.lossCarryforwards, incomeAfterExemptions);
 
     const prevRevInfo = await resolvePreviousYearRevenue(Number(yearStr), glEntries, activePol);
-    const taxableBase = Math.max(0, positiveIncome - lossCarryforwardUsed);
+    const taxableBase = incomeAfterExemptions - lossCarryforwardUsed;
     const citCalc = calculateCitProjection({
       taxYear: Number(yearStr),
       previousYearRevenue: prevRevInfo.amount,
@@ -11996,7 +11998,8 @@ export async function handleTaxHubRequest({
         B4_nonDeductibleExpenses: nonDeductibleExpenses,
         B8_totalDecreaseAdjustments: totalDecreaseAdjustments,
         B12_taxableIncomeBeforeLoss: taxableIncomeBeforeLoss,
-        C1_taxableIncome: positiveIncome,
+        C1_taxableIncome: taxableIncomeBeforeLoss,
+        C2_exemptIncome: exemptIncome,
         C3_lossCarryforwardUsed: lossCarryforwardUsed,
         C4_assessableIncome: taxableBase,
         C6_citRatePercent: citRatePercent,
@@ -12018,6 +12021,7 @@ export async function handleTaxHubRequest({
         nonDeductibleExpenses,
         totalIncreaseAdjustments,
         totalDecreaseAdjustments,
+        exemptIncome,
         lossCarryforwardUsed,
         citRatePercent,
         citBeforeExemption,
@@ -12049,11 +12053,13 @@ export async function handleTaxHubRequest({
   if (method === 'PUT' && resource === '/tax-hub/cit-finalization/adjustments') {
     const body = parseJsonOrThrow(await readRawBody(request));
     const targetYear = citYear(body?.year);
-    const adjustments = normalizeCitAdjustments(targetYear, body);
     const data = await updateTaxReturns(async locks => {
       if (locks[`03_TNDN:${targetYear}`]?.locked) throw new HttpError(409, 'Tờ khai đã chốt. Cần mở khóa trước khi điều chỉnh.');
       const storedAll = await loadTaxRecords('finance_cit_finalization_v1');
       const prior = storedAll[targetYear];
+      const adjustments = normalizeCitAdjustments(targetYear, {
+        ...body, exemptIncome: body.exemptIncome === undefined ? prior?.exemptIncome : body.exemptIncome,
+      });
       if (body.updatedAt !== undefined && body.updatedAt !== (prior?.updatedAt || null)) {
         throw new HttpError(409, 'Tờ khai đã thay đổi. Mở lại năm quyết toán để đối chiếu trước khi lưu.');
       }
@@ -12067,6 +12073,7 @@ export async function handleTaxHubRequest({
         nonDeductibleCount: adjustments.nonDeductibleItems.length,
         lossCount: adjustments.lossCarryforwards.length,
         provisionalTaxPaid: adjustments.provisionalTaxPaid,
+        exemptIncome: adjustments.exemptIncome,
       });
       return computeCitFinalizationData(targetYear, policy);
     });

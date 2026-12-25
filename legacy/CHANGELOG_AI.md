@@ -616,3 +616,7 @@ Thay phép cộng 90 ngày bằng ngày cuối tháng thứ ba theo luật áp d
 ## 2026-12-26 - Ngăn áp dụng kết quả cũ và số tiền điều chỉnh sai
 
 Theo dõi đầu vào ước tính qua biểu mẫu có sẵn. Hủy nhận kết quả khi đổi thông tin tính thuế hoặc đóng hộp thoại. Kiểm tra số tiền theo đồng và số tháng quy năm ngay tại API, giữ số 0 khai báo riêng với trường trống. Thêm ca thử tham số trùng, giá trị sai, số vượt ngưỡng và giữ lại tiền nhập tay khi đổi doanh thu.
+
+## 2026-12-26 - Tính chuyển lỗ sau thu nhập miễn thuế
+
+Bổ sung C2 vào quyết toán, kiểm tra dữ liệu, công thức và XML nội bộ. Kiểm thử trường hợp có lỗ nhiều năm, có khoản miễn thuế, kết quả âm, thay đổi chỉ tiêu XML và máy khách cũ không gửi C2.

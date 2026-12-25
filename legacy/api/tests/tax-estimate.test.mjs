@@ -208,3 +208,34 @@ test('03/TNDN chuyển lỗ theo hạn, giữ nguyên hồ sơ khi nhập sai v�
   assert.equal((await save({ ...payload, year: '2027' })).status, 200);
   assert.equal((await read('2026')).body.updatedAt, repaired.body.updatedAt);
 });
+
+test('03/TNDN trừ thu nhập miễn thuế trước chuyển lỗ và giữ số âm của năm lỗ', async () => {
+  const payload = {
+    year: '2028', provisionalTaxPaid: 0, nonDeductibleItems: [{ description: 'Điều chỉnh tăng', amount: 90000000 }],
+    exemptIncome: 20000000, lossCarryforwards: [
+      { year: '2027', lossAmount: 20000000, usedPrior: 0 },
+      { year: '2026', lossAmount: 60000000, usedPrior: 0 },
+    ],
+  };
+  const save = body => call(admin, '/tax-hub/cit-finalization/adjustments', 'PUT', body);
+  const saved = await save(payload);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.summary.C1_taxableIncome, 90000000);
+  assert.equal(saved.body.summary.C2_exemptIncome, 20000000);
+  assert.equal(saved.body.summary.C3_lossCarryforwardUsed, 70000000);
+  assert.equal(saved.body.summary.C4_assessableIncome, 0);
+  assert.deepEqual(saved.body.lossCarryforwards.map(row => row.usedCurrent), [60000000, 10000000]);
+  assert.equal(saved.body.lossCarryforwards[1].remaining, 10000000);
+  const { exemptIncome, ...olderClient } = payload;
+  assert.equal((await save(olderClient)).body.summary.C2_exemptIncome, exemptIncome);
+  for (const invalid of [1.5, -1, null, '100']) assert.equal((await save({ ...payload, exemptIncome: invalid })).status, 422);
+  const loss = await save({ ...payload, totalDecreaseAdjustments: 100000000 });
+  assert.equal(loss.body.summary.C1_taxableIncome, -10000000);
+  assert.equal(loss.body.summary.C3_lossCarryforwardUsed, 0);
+  assert.equal(loss.body.summary.C4_assessableIncome, -30000000);
+  assert.equal(loss.body.summary.C9_citPayable, 0);
+  const xml = (await call(admin, '/tax-hub/htkk-export?form=03_TNDN&period=2028&format=json')).body;
+  assert.match(xml.xml, /<C2>20000000<\/C2>/);
+  assert.match(xml.xml, /<C4>-30000000<\/C4>/);
+  assert.equal(xml.validation.indicators.C7, 0);
+});

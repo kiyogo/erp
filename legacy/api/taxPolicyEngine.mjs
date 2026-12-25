@@ -2362,11 +2362,15 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
     const b1 = Math.max(b4, Math.round(Number(payload.totalIncreaseAdjustments ?? b4)));
     const b8 = Math.max(0, Math.round(Number(payload.totalDecreaseAdjustments ?? 0)));
     const b12 = a1 + b1 - b8;
-    const c1 = Math.max(0, b12);
-    const c3 = Math.min(c1, Math.max(0, Math.round(Number(payload.lossCarryforwardUsed ?? 0))));
-    const c4 = Math.max(0, c1 - c3);
+    const c1 = b12;
+    const c2 = payload.exemptIncome ?? 0;
+    const c3 = payload.lossCarryforwardUsed ?? 0;
+    if (!Number.isSafeInteger(c2) || c2 < 0 || !Number.isSafeInteger(c3) || c3 < 0 || c3 > Math.max(0, c1 - c2)) {
+      throw new Error('Thu nhập miễn thuế hoặc số lỗ chuyển kỳ này không hợp lệ.');
+    }
+    const c4 = c1 - c2 - c3;
     const ratePct = Math.round(Number(payload.citRatePercent ?? 20) * 100) / 100;
-    const c7 = Math.round(Number(payload.citBeforeExemption ?? Math.round((c4 * ratePct) / 100)));
+    const c7 = Math.round(Number(payload.citBeforeExemption ?? Math.round((Math.max(0, c4) * ratePct) / 100)));
     const c8 = Math.min(c7, Math.max(0, Math.round(Number(payload.citExemptAmount ?? 0))));
     const c9 = Math.max(0, c7 - c8);
     const e1 = Math.max(0, Math.round(Number(payload.provisionalTaxPaid ?? 0)));
@@ -2413,6 +2417,7 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
       <B8>${b8}</B8>
       <B12>${b12}</B12>
       <C1>${c1}</C1>
+      <C2>${c2}</C2>
       <C3>${c3}</C3>
       <C4>${c4}</C4>
       <C6>${ratePct}</C6>
@@ -2637,7 +2642,7 @@ export function validateHtkkXml(formCode, xml) {
       errors.push('Sai công thức 01/CNKD-TMĐT: TongThueNopThay phải bằng TongThueGTGTNopThay + TongThueTNCNNopThay.');
     }
   } else if (formCode === '03_TNDN') {
-    for (const tag of ['A1', 'B1', 'B4', 'B8', 'B12', 'C1', 'C3', 'C4', 'C6', 'C7', 'C8', 'C9', 'E1', 'G1']) {
+    for (const tag of ['A1', 'B1', 'B4', 'B8', 'B12', 'C1', 'C2', 'C3', 'C4', 'C6', 'C7', 'C8', 'C9', 'E1', 'G1']) {
       indicators[tag] = readXmlTagNumber(text, tag);
       if (indicators[tag] === null) errors.push(`Thiếu chỉ tiêu bắt buộc <${tag}> trên tờ khai 03/TNDN.`);
     }
@@ -2645,9 +2650,15 @@ export function validateHtkkXml(formCode, xml) {
       if (indicators.B12 !== indicators.A1 + indicators.B1 - indicators.B8) {
         errors.push('Sai công thức 03/TNDN: B12 phải bằng A1 + B1 - B8.');
       }
-      if (indicators.C4 !== Math.max(0, indicators.C1 - indicators.C3)) {
-        errors.push('Sai công thức 03/TNDN: C4 phải bằng max(0, C1 - C3).');
+      if (indicators.C1 !== indicators.B12) errors.push('Thu nhập chịu thuế C1 không khớp B12 trong hồ sơ kinh doanh thông thường.');
+      if (!Number.isSafeInteger(indicators.C2) || indicators.C2 < 0) errors.push('Thu nhập miễn thuế C2 không hợp lệ.');
+      if (!Number.isSafeInteger(indicators.C3) || indicators.C3 < 0 || indicators.C3 > Math.max(0, indicators.C1 - indicators.C2)) {
+        errors.push('Số lỗ chuyển kỳ này C3 vượt thu nhập được bù trừ hoặc không hợp lệ.');
       }
+      if (indicators.C4 !== indicators.C1 - indicators.C2 - indicators.C3) {
+        errors.push('Chỉ tiêu C4 phải bằng C1 trừ C2 và C3.');
+      }
+      if (indicators.C4 <= 0 && indicators.C7 !== 0) errors.push('Không tính thuế khi C4 không dương.');
       if (indicators.C9 !== Math.max(0, indicators.C7 - indicators.C8)) {
         errors.push('Sai công thức 03/TNDN: C9 phải bằng max(0, C7 - C8).');
       }
