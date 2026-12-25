@@ -1,5 +1,5 @@
 import { activePrepaid, prepaidPeriodRecorded, prepaidRemaining } from './prepaidRules.mjs';
-import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
+import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { budgetActuals } from './budgetActuals.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
@@ -59,6 +59,17 @@ export function isNonBankSettlementVoucher(c = {}) {
   if (NON_BANK_ACCOUNT_OR_MEMO_RE.test(acct)) return true;
   if (NON_BANK_ACCOUNT_OR_MEMO_RE.test(memo)) return true;
   return false;
+}
+
+export function invoiceAmountMismatch(inv, bank, cash) {
+  const invTotal = toVndInt(inv.total_amount);
+  if (!['draft', 'issued', 'adjusted'].includes(inv.status) || invTotal <= 0) return null;
+  const receipt = cash?.status === 'Đã hủy' ? null : cash;
+  const source = [bank, receipt].find(row => row && toVndInt(row.amount) !== invTotal);
+  if (!source) return null;
+  const txAmt = toVndInt(source.amount);
+  return { inv, invTotal, txAmt, variance: invTotal - txAmt, code: source.reference_code || source.code || '',
+    conflict: Boolean(bank && receipt && toVndInt(bank.amount) !== toVndInt(receipt.amount)) };
 }
 
 export function findBankCashVouchersMissingStatement({
@@ -2545,39 +2556,32 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
 
   // J1b. Active/Issued E-Invoices whose total_amount mismatches linked Bank or Cash transaction amount
-  const hasReplacementMap = new Set(
-    einvoices
-      .filter((other) => String(other.parent_einvoice_id || '').trim() && !['cancelled', 'voided_draft'].includes(other.status))
-      .map((other) => String(other.parent_einvoice_id || '').trim()),
-  );
+  const pending = pendingReplacements(einvoices);
+  const pendingParents = new Set(pending.map(row => row.parent_einvoice_id));
+  if (pending.length) {
+    addDetected({
+      ruleKey: 'EINVOICE_REPLACEMENT_PENDING:einvoices',
+      alertCode: 'EINVOICE_REPLACEMENT_PENDING',
+      companyId: '', shopId: '', moduleKey: 'einvoices',
+      entityType: 'workflow_summary', entityId: 'einvoice_replacement_pending',
+      severity: 'warning', surfaceLevel: 'banner',
+      title: `${pending.length} hóa đơn thay thế chưa phát hành`,
+      message: 'Đối chiếu bản gốc và trạng thái bản thay thế trước khi xử lý tiếp. Không lập thêm bản nháp trùng.',
+      actionType: 'open_module', actionPayload: { route: '/admin/finance/e-invoice/list' },
+      expectedAmount: 0, actualAmount: 0, varianceAmount: 0,
+    });
+  }
   const bankCashAmountMismatches = [];
   for (const e of einvoices) {
-    if (['cancelled', 'voided_draft', 'replaced'].includes(e.status)) continue;
-    if (hasReplacementMap.has(String(e.id || '').trim())) continue;
-    if (hasUploadedEvidence('tax_hub_einvoice', e.id)) continue;
-    const invTotal = toVndInt(e.total_amount);
-    if (invTotal <= 0) continue;
-    const linkedBank = e.bank_tx_id ? bankById.get(e.bank_tx_id) : null;
-    const linkedCash = e.cash_transaction_id ? cashById.get(e.cash_transaction_id) : null;
-    const bankAmt = linkedBank ? toVndInt(linkedBank.amount) : null;
-    const cashAmt = linkedCash ? toVndInt(linkedCash.amount) : null;
-    const bankDiff = bankAmt !== null ? invTotal - bankAmt : 0;
-    const cashDiff = cashAmt !== null ? invTotal - cashAmt : 0;
-    if ((bankAmt !== null && Math.abs(bankDiff) >= 1) || (cashAmt !== null && Math.abs(cashDiff) >= 1)) {
-      bankCashAmountMismatches.push({
-        inv: e,
-        invTotal,
-        bankAmt,
-        cashAmt,
-        variance: Math.abs(bankDiff) >= 1 ? bankDiff : cashDiff,
-      });
-    }
+    if (replacedParentIds.has(e.id) || pendingParents.has(e.id) || hasUploadedEvidence('tax_hub_einvoice', e.id)) continue;
+    const mismatch = invoiceAmountMismatch(e, bankById.get(e.bank_tx_id), cashById.get(e.cash_transaction_id));
+    if (mismatch) bankCashAmountMismatches.push(mismatch);
   }
   if (bankCashAmountMismatches.length > 0) {
     const totalDiff = bankCashAmountMismatches.reduce((s, m) => s + Math.abs(m.variance), 0);
     const sample = bankCashAmountMismatches
       .slice(0, 2)
-      .map((m) => `HĐ #${m.inv.invoice_number || m.inv.reference_code} (${m.invTotal.toLocaleString('vi-VN')} đ / chứng từ ${(m.bankAmt ?? m.cashAmt ?? 0).toLocaleString('vi-VN')} đ)`)
+      .map((m) => `HĐ #${m.inv.invoice_number || m.inv.reference_code} (${m.invTotal.toLocaleString('vi-VN')} đ / chứng từ ${m.txAmt.toLocaleString('vi-VN')} đ)`)
       .join(', ');
     addDetected({
       ruleKey: 'EINVOICE_AMOUNT_MISMATCH:einvoices',
@@ -2589,7 +2593,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'einvoice_amount_mismatch',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${bankCashAmountMismatches.length} hóa đơn đã xuất lệch số tiền với sao kê hoặc thu chi (lệch ${totalDiff.toLocaleString('vi-VN')} đ)`,
+      title: `${bankCashAmountMismatches.length} hóa đơn lệch số tiền với sao kê hoặc thu chi (lệch ${totalDiff.toLocaleString('vi-VN')} đ)`,
       message: `${sample}${bankCashAmountMismatches.length > 2 ? ` và ${bankCashAmountMismatches.length - 2} hóa đơn khác` : ''}`,
       actionType: 'open_quick_resolve',
       actionPayload: { route: '/admin/finance/e-invoice/list' },

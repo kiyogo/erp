@@ -511,3 +511,31 @@ test('Wave 1 Reversible Historical Backfill (dryRun, idempotency, rollback) & Li
   assert.equal(sinceRes.status, 200);
   assert.ok(sinceRes.data.events.length >= 2);
 });
+
+test('Hai yêu cầu xử lý cùng chênh lệch chỉ lập một nháp thay thế', async () => {
+  const bank = randomUUID();
+  const original = randomUUID();
+  await rawRun(`INSERT INTO tax_hub_bank_transactions
+    (id, provider, provider_tx_id, transaction_date, transfer_type, amount, reference_code, created_at, updated_at)
+    VALUES (?, 'sepay', ?, '2026-12-08', 'in', 7650, 'TEST-CONCURRENT', ?, ?)`, [bank, bank, nowIso, nowIso]);
+  await rawRun(`INSERT INTO tax_hub_einvoices
+    (id, reference_code, invoice_series, invoice_number, status, issued_date, total_amount, subtotal_amount, vat_rate, vat_amount,
+     bank_tx_id, items_json, created_at, updated_at)
+    VALUES (?, ?, 'TEST', '852', 'issued', '2026-12-08', 20000, 18182, 10, 1818, ?, ?, ?, ?)`,
+    [original, original, bank, JSON.stringify([{ quantity: 1, amount: 18182 }]), nowIso, nowIso]);
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const list = await apiJson('/alerts?status=open', { token });
+  const alert = list.data.alerts.find(a => a.alertCode === 'EINVOICE_AMOUNT_MISMATCH');
+  assert.ok(alert);
+  const submit = () => apiJson('/alerts/' + alert.id + '/quick-resolve', {
+    method: 'POST', token, body: {
+      dialogKind: 'fix_einvoice_amount_mismatch', selectedItemIds: ['tax_hub_einvoice:' + original],
+      values: { actionMode: 'create_replacement_draft', correctTotalAmount: 7650 },
+    },
+  });
+  const results = await Promise.all([submit(), submit()]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409], JSON.stringify(results.map(r => r.data.message)));
+  const detail = await apiJson('/tax-hub/einvoices/' + original + '/links', { token });
+  assert.deepEqual(detail.data.replacementChain.map(r => [r.status, r.totalAmount]), [['draft', 7650]]);
+  assert.equal(detail.data.entity.amount, 20000);
+});

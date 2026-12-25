@@ -17,3 +17,10 @@ export function replacedInvoiceIds(rows) {
   }
   return ids;
 }
+
+// Nháp thay thế cần theo dõi riêng, không loại hóa đơn gốc khỏi bảng kê.
+export function pendingReplacements(rows) {
+  return rows.filter(row => row.parent_einvoice_id && row.parent_einvoice_id !== row.id
+    && (row.adjustment_type || 'replace') === 'replace'
+    && ['draft', 'queued', 'processing', 'failed'].includes(row.status));
+}

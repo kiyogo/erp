@@ -178,7 +178,7 @@ test('EINVOICE_AMOUNT_MISMATCH detects issued invoice vs bank statement 1 VND di
   assert.equal(prefillRes.data.dialogKind, 'fix_einvoice_amount_mismatch');
   assert.equal(prefillRes.data.affectedItems.length, 1);
 
-  const execRes = await apiJson(`/alerts/${encodeURIComponent(mismatchAlert.id)}/quick-resolve`, {
+  const submit = () => apiJson(`/alerts/${encodeURIComponent(mismatchAlert.id)}/quick-resolve`, {
     method: 'POST',
     token,
     body: {
@@ -192,11 +192,27 @@ test('EINVOICE_AMOUNT_MISMATCH detects issued invoice vs bank statement 1 VND di
       },
     },
   });
-  assert.equal(execRes.status, 200);
+  const concurrent = await Promise.all([submit(), submit()]);
+  assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 409]);
+  assert.equal(sqliteConn.prepare('SELECT COUNT(*) AS n FROM tax_hub_einvoices WHERE parent_einvoice_id = ?').get(einvId).n, 1);
 
   const listAfter = await apiJson('/alerts?status=open', { token });
   assert.ok(!listAfter.data.alerts.some((a) => a.alertCode === 'EINVOICE_AMOUNT_MISMATCH'));
-  const replacementRow = sqliteConn.prepare('SELECT total_amount, parent_einvoice_id, status FROM tax_hub_einvoices WHERE parent_einvoice_id = ?').get(einvId);
+  const pending = listAfter.data.alerts.find(a => a.alertCode === 'EINVOICE_REPLACEMENT_PENDING');
+  assert.ok(pending);
+  const review = await apiJson('/alerts/' + pending.id + '/prefill', { token });
+  assert.equal(review.data.dialogKind, 'navigate_invoice_review');
+  const replacementRow = sqliteConn.prepare('SELECT * FROM tax_hub_einvoices WHERE parent_einvoice_id = ?').get(einvId);
+  assert.equal(review.data.affectedItems[0].id, replacementRow.id);
+  assert.equal(replacementRow.issued_date, '');
+  assert.equal(replacementRow.event_id, null);
+  assert.equal(replacementRow.environment, 'production');
+  assert.equal(sqliteConn.prepare('SELECT total_amount FROM tax_hub_einvoices WHERE id = ?').get(einvId).total_amount, 20001);
+  for (const status of ['processing', 'failed', 'issued']) {
+    sqliteConn.prepare('UPDATE tax_hub_einvoices SET status = ? WHERE id = ?').run(status, replacementRow.id);
+    assert.equal((await submit()).status, 409);
+  }
+  sqliteConn.prepare("UPDATE tax_hub_einvoices SET status = 'draft' WHERE id = ?").run(replacementRow.id);
   assert.ok(replacementRow);
   assert.equal(Number(replacementRow.total_amount), 20000);
   assert.equal(replacementRow.status, 'draft');
@@ -371,4 +387,40 @@ test('Cảnh báo không sửa ngày, thuế đã phát hành hoặc nháp có m
   assert.deepEqual([updated.subtotal_amount, updated.vat_rate, updated.vat_amount, updated.total_amount], [100, 0, 0, 100]);
   assert.equal(JSON.parse(updated.items_json)[0].tax_amount, 0);
   assert.equal((await prefill(vat)).dialogKind, 'navigate_invoice_review');
+});
+
+test('Chênh lệch phiếu thu vẫn hiển thị khi sao kê khớp, không thay thế hóa đơn đã điều chỉnh', async () => {
+  const now = new Date().toISOString();
+  const owner = sqliteConn.prepare('SELECT id FROM users LIMIT 1').get().id;
+  const original = sqliteConn.prepare("SELECT * FROM tax_hub_einvoices WHERE reference_code = 'REF-D1-1'").get();
+  sqliteConn.prepare(`INSERT INTO finance_cash_transactions
+    (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, created_by, created_at, updated_at)
+    VALUES ('cash-diff', 'PT-DIFF', 'Thu', 'petty', 'Thu', 19500, '2026-12-16', 'Thử', 'Quỹ', 'Đã hoàn thành', ?, ?, ?)`)
+    .run(owner, now, now);
+  sqliteConn.prepare(`INSERT INTO tax_hub_einvoices
+    (id, reference_code, status, invoice_number, total_amount, bank_tx_id, cash_transaction_id, created_at, updated_at)
+    VALUES ('with-diff', 'with-diff', 'issued', '9930', 20000, ?, 'cash-diff', ?, ?)`).run(original.bank_tx_id, now, now);
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const alert = (await apiJson('/alerts?status=open', { token })).data.alerts.find(a => a.alertCode === 'EINVOICE_AMOUNT_MISMATCH');
+  const url = '/alerts/' + alert.id;
+  const prefill = async () => (await apiJson(url + '/prefill', { token })).data;
+  const submit = amount => apiJson(url + '/quick-resolve', {
+    method: 'POST', token, body: { dialogKind: 'fix_einvoice_amount_mismatch', selectedItemIds: ['tax_hub_einvoice:with-diff'],
+      values: { correctTotalAmount: amount, actionMode: 'create_replacement_draft' } },
+  });
+  const review = await prefill();
+  assert.equal(review.dialogKind, 'navigate_invoice_review');
+  assert.equal(review.affectedItems[0].values.correctTotalAmount, 19500);
+  assert.equal((await submit(19500)).status, 409);
+  sqliteConn.prepare("UPDATE tax_hub_einvoices SET bank_tx_id = '' WHERE id = 'with-diff'").run();
+  assert.equal((await prefill()).dialogKind, 'fix_einvoice_amount_mismatch');
+  assert.equal((await submit(18000)).status, 409);
+  sqliteConn.prepare(`INSERT INTO tax_hub_einvoices
+    (id, reference_code, status, parent_einvoice_id, adjustment_type, created_at, updated_at)
+    VALUES ('adjustment', 'adjustment', 'issued', 'with-diff', 'adjust', ?, ?)`).run(now, now);
+  assert.equal((await prefill()).dialogKind, 'navigate_invoice_review');
+  assert.equal((await submit(19500)).status, 409);
+  assert.equal(sqliteConn.prepare("SELECT COUNT(*) AS n FROM tax_hub_einvoices WHERE parent_einvoice_id = 'with-diff'").get().n, 1);
+  sqliteConn.prepare("UPDATE finance_cash_transactions SET status = 'Đã hủy' WHERE id = 'cash-diff'").run();
+  assert.equal((await prefill()).affectedItems.length, 0);
 });

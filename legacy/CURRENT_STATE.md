@@ -161,3 +161,7 @@ Trong Tài chính, Hóa đơn điện tử, danh sách hợp nhất hiển thị
 Trong Cảnh báo, kiểm tra ngày lập hoặc sai lệch thuế. Mở danh sách Hóa đơn điện tử để đối chiếu bản đã phát hành, bản đã cấp mã và hóa đơn cần xem chi tiết từng dòng. Với nháp đủ điều kiện, chọn từng hóa đơn và thuế suất, kiểm tra tổng tiền rồi áp dụng. Không tự ký, phát hành, gửi cơ quan thuế hoặc lập thỏa thuận. Cần phân loại người mua và trường hợp đặc thù trước khi chọn thủ tục xử lý sai sót.
 
 Đã đối chiếu [Điều 10 Thông tư 91/2026/TT-BTC, trang 16 đến 18](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/7/91-btc.signed.pdf#page=16), [Nghị định 254/2026/NĐ-CP](https://vanban.chinhphu.vn/?docid=218689&pageid=27160) và [hướng dẫn thay thế của MISA](https://helpv4.meinvoice.vn/kb/nd-sua-doi-thay-the-hoa-don-co-ma-da-gui-nguoi-mua-sai-mst-so-tien-thue/). Chưa kiểm chứng quy trình phát hành thật.
+
+## 2026-12-25 - Theo dõi nháp thay thế
+
+Tại Cảnh báo, chọn hóa đơn lệch số tiền và đối chiếu số tiền với chứng từ. Khi sao kê và phiếu thu chi mâu thuẫn, mở chi tiết kiểm tra nguồn trước. Chỉ ghi nhận chênh lệch làm tròn khi có giải trình. Việc lập nháp giữ nguyên bản gốc và không gán ngày phát hành cho nháp. Cảnh báo hóa đơn thay thế chưa phát hành hiển thị mã và trạng thái để tiếp tục rà soát. Thao tác này không cấp thêm quyền, không xóa chứng từ, không thay đổi bút toán hay tự nộp dữ liệu. Luồng xử lý nhanh không tự đổi từ điều chỉnh sang thay thế. Xem thêm khoản 6 Điều 10 Thông tư 91/2026/TT-BTC, trang 21.

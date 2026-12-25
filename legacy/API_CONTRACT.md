@@ -436,3 +436,9 @@ GET /tax-hub/einvoices/unified và GET /tax-hub/einvoices/:id/links kiểm tra d
 ## 2026-12-25 - Xử lý nhanh ngày lập và tiền thuế
 
 GET /alerts/:id/prefill trả navigate_invoice_review khi cảnh báo ngày lập ở tương lai hoặc khi không có bản nháp đơn giản đủ điều kiện tính lại. Trên POST /alerts/:id/quick-resolve, fix_einvoice_future_date và thao tác ghi từ chế độ rà soát trả 409. fix_einvoice_vat_math chỉ nhận đúng cảnh báo, hóa đơn nháp chưa cấp mã, tổng dương, tối đa một dòng hàng với số lượng một. Chọn thuế suất 0, 5, 8 hoặc 10 theo lựa chọn sẵn có. Sai đầu vào trả 422, trạng thái không phù hợp trả 409. Lỗi trong lô hoàn tác toàn bộ thao tác. Không thay đổi quyền truy cập.
+
+## 2026-12-25 - Nháp thay thế và đối chiếu chứng từ
+
+EINVOICE_REPLACEMENT_PENDING liệt kê nháp thay thế, bản chờ gửi, đang xử lý hoặc phát hành lỗi. GET /alerts/:id/prefill dùng navigate_invoice_review để mở danh sách khi không có mục đủ điều kiện sửa nhanh. EINVOICE_AMOUNT_MISMATCH đối chiếu cả sao kê và phiếu thu chi chưa hủy. Không đề xuất lập trùng nháp trong lúc chờ.
+
+POST /alerts/:id/quick-resolve với fix_einvoice_amount_mismatch yêu cầu mã hóa đơn và actionMode. create_replacement_draft chỉ lập nháp cho hóa đơn đã phát hành đủ điều kiện, sync_draft_amount chỉ cập nhật nháp chưa cấp mã, mark_verified_rounding cần ghi chú giải trình. Nếu gửi correctTotalAmount cho một hóa đơn thì phải khớp chứng từ hiện tại. Trả 409 khi dữ liệu mâu thuẫn, hết chênh lệch, có bản thay thế đang xử lý hoặc đã phát hành. Kiểm tra lại từng hóa đơn trong giao dịch. Không tự phát hành hay tạo giao dịch thuế cho nháp.

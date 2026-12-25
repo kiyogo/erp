@@ -1,4 +1,4 @@
-import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
+import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
 import { tryDecryptSecret } from './crypto.mjs';
@@ -11,6 +11,7 @@ import {
 import {
   evaluateContextualAlerts,
   findBankCashVouchersMissingStatement,
+  invoiceAmountMismatch,
   listContextualAlerts,
   resolveOrDismissAlert,
 } from './contextualAlertsEngine.mjs';
@@ -37,9 +38,41 @@ function invoiceReview(alert, dialogTitle, affectedItems) {
 }
 
 function canRecalculateDraft(row) {
+  return row.status === 'draft' && !String(row.cqt_code || '').trim() && hasSimpleInvoiceLines(row);
+}
+
+function hasSimpleInvoiceLines(row) {
   const items = safeJsonParse(row.items_json, null);
-  return row.status === 'draft' && !String(row.cqt_code || '').trim()
-    && Array.isArray(items) && items.length <= 1 && (!items.length || (items[0] && Number(items[0].quantity ?? 1) === 1));
+  if (!Array.isArray(items) || items.length > 1 || (row.currency || 'VND') !== 'VND') return false;
+  if (!items.length) return true;
+  const [item] = items;
+  return item && typeof item === 'object' && !Array.isArray(item) && Number(item.quantity ?? 1) === 1
+    && Number(item.line_type ?? 1) === 1 && !Number(item.discount_amount || item.discountAmount || 0);
+}
+
+function calculateDraftAmounts(inv, total, rate) {
+  if (!hasSimpleInvoiceLines(inv) || ![0, 5, 8, 10].includes(rate)) {
+    throw createLinkError(409, 'Mở chi tiết hóa đơn để đối chiếu từng dòng hàng, loại tiền và thuế suất.');
+  }
+  const sub = Math.round(total / (1 + rate / 100));
+  const vat = total - sub;
+  let price = sub;
+  if (rate > 0 && Math.round(sub * rate / 100) !== vat) {
+    const exact = total / (1 + rate / 100);
+    for (const scale of [100, 1000, 10000]) {
+      const candidate = Math.round(exact * scale) / scale;
+      if (Math.round(candidate) === sub && Math.round(candidate * rate / 100) === vat) {
+        price = candidate;
+        break;
+      }
+    }
+  }
+  const items = safeJsonParse(inv.items_json, []).map(item => ({
+    ...item, unit_price: price, amount: sub, tax_rate: rate, vat_rate: rate, tax_amount: vat, total_amount: total,
+    ...('unitPrice' in item && { unitPrice: price }), ...('vatRate' in item && { vatRate: rate }),
+    ...('vatAmount' in item && { vatAmount: vat }), ...('finalAmount' in item && { finalAmount: total }),
+  }));
+  return { sub, vat, items };
 }
 
 function todayIsoVn() {
@@ -3040,44 +3073,50 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
+  if (code === 'EINVOICE_REPLACEMENT_PENDING') {
+    const rows = await dbConn.prepare(`SELECT c.*, p.invoice_number AS original_number, p.reference_code AS original_reference
+      FROM tax_hub_einvoices c LEFT JOIN tax_hub_einvoices p ON p.id = c.parent_einvoice_id
+      WHERE c.parent_einvoice_id IS NOT NULL ORDER BY c.created_at DESC`).all();
+    return invoiceReview(baseAlert, 'Hóa đơn thay thế chưa phát hành', pendingReplacements(rows).map(row => ({
+      id: row.id, entityType: 'tax_hub_einvoice', entityId: row.id,
+      label: `${row.reference_code} thay thế cho ${row.original_number || row.original_reference || row.parent_einvoice_id}`,
+      status: ({ draft: 'Bản nháp', queued: 'Chờ gửi', processing: 'Đang xử lý', failed: 'Phát hành lỗi' })[row.status],
+      amount: toVndInt(row.total_amount), values: {},
+    })));
+  }
+
   if (code === 'EINVOICE_AMOUNT_MISMATCH') {
-    const einvRows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided_draft', 'replaced') ORDER BY issued_date DESC").all().catch(() => []);
-    const bankRows = await dbConn.prepare('SELECT id, amount, reference_code, transaction_date, content FROM tax_hub_bank_transactions').all().catch(() => []);
-    const cashRows = await dbConn.prepare("SELECT id, code, amount, transaction_date, counterparty FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all().catch(() => []);
+    const einvRows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices ORDER BY issued_date DESC").all();
+    const bankRows = await dbConn.prepare('SELECT id, amount, reference_code, transaction_date, content FROM tax_hub_bank_transactions').all();
+    const cashRows = await dbConn.prepare("SELECT id, code, amount, transaction_date, counterparty FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all();
     const bankById = new Map(bankRows.map((b) => [b.id, b]));
     const cashById = new Map(cashRows.map((c) => [c.id, c]));
-    const evRows = await dbConn.prepare("SELECT entity_id FROM alert_evidence_attachments WHERE entity_type = 'tax_hub_einvoice'").all().catch(() => []);
+    const evRows = await dbConn.prepare("SELECT entity_id FROM alert_evidence_attachments WHERE entity_type = 'tax_hub_einvoice'").all();
     const evIds = new Set(evRows.map((r) => r.entity_id));
 
-    const hasReplacementMap = new Set(
-      einvRows
-        .filter((other) => String(other.parent_einvoice_id || '').trim())
-        .map((other) => String(other.parent_einvoice_id || '').trim()),
-    );
+    const excluded = replacedInvoiceIds(einvRows);
+    for (const row of pendingReplacements(einvRows)) excluded.add(row.parent_einvoice_id);
+    const adjusted = new Set(einvRows.filter(row => row.adjustment_type === 'adjust' && !['cancelled', 'voided_draft'].includes(row.status)).map(row => row.parent_einvoice_id));
     const affectedItems = [];
+    const review = [];
     for (const e of einvRows) {
-      if (hasReplacementMap.has(String(e.id || '').trim())) continue;
-      if (evIds.has(e.id)) continue;
-      const invTotal = toVndInt(e.total_amount);
-      if (invTotal <= 0) continue;
-      const linkedBank = e.bank_tx_id ? bankById.get(e.bank_tx_id) : null;
-      const linkedCash = e.cash_transaction_id ? cashById.get(e.cash_transaction_id) : null;
-      const txAmt = linkedBank ? toVndInt(linkedBank.amount) : (linkedCash ? toVndInt(linkedCash.amount) : null);
-      if (txAmt === null) continue;
-      const variance = invTotal - txAmt;
-      if (Math.abs(variance) < 1) continue;
+      if (excluded.has(e.id) || evIds.has(e.id)) continue;
+      const mismatch = invoiceAmountMismatch(e, bankById.get(e.bank_tx_id), cashById.get(e.cash_transaction_id));
+      if (!mismatch) continue;
+      const { invTotal, txAmt, variance } = mismatch;
       const buyer = safeJsonParse(e.buyer_json, {});
-      const roundingHint = Math.abs(variance) === 1
-        ? ` (lệch ${variance > 0 ? `+${variance}` : variance} đ do làm tròn đơn giá thuế ${Number(e.vat_rate || 0)}%)`
-        : ` (lệch ${variance > 0 ? `+${variance}` : variance} đ)`;
-      affectedItems.push({
+      const warning = mismatch.conflict ? ' (sao kê và phiếu thu chi khác số tiền)' : '';
+      const editable = e.status === 'draft' ? canRecalculateDraft(e)
+        : e.status === 'issued' && e.invoice_number && e.invoice_series && e.adjustment_type !== 'adjust' && !adjusted.has(e.id);
+      const target = editable && !mismatch.conflict && txAmt > 0 ? affectedItems : review;
+      target.push({
         id: `tax_hub_einvoice:${e.id}`,
         entityType: 'tax_hub_einvoice',
         entityId: e.id,
         code: `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code}`,
         date: String(e.issued_date || '').slice(0, 10),
         party: buyer.name || 'Người mua',
-        summary: `Hóa đơn ${invTotal.toLocaleString('vi-VN')} đ / Chứng từ ${txAmt.toLocaleString('vi-VN')} đ${roundingHint}`,
+        summary: `Hóa đơn ${invTotal.toLocaleString('vi-VN')} đ / Chứng từ ${txAmt.toLocaleString('vi-VN')} đ${warning}`,
         warningTag: `Lệch ${Math.abs(variance).toLocaleString('vi-VN')} đ`,
         severity: 'error',
         amount: invTotal,
@@ -3086,7 +3125,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         details: [
           { label: 'Số hóa đơn', value: `${e.invoice_series || ''}${e.invoice_number || e.reference_code} (${e.status})` },
           { label: 'Tiền trên hóa đơn', value: `${invTotal.toLocaleString('vi-VN')} đ` },
-          { label: 'Tiền sao kê / thu chi', value: `${txAmt.toLocaleString('vi-VN')} đ (${linkedBank?.reference_code || linkedCash?.code || '-'})` },
+          { label: 'Tiền sao kê / thu chi', value: `${txAmt.toLocaleString('vi-VN')} đ (${mismatch.code || '-'})` },
           { label: 'Chênh lệch', value: `${(invTotal - txAmt).toLocaleString('vi-VN')} đ` },
         ],
         values: {
@@ -3098,13 +3137,14 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         },
       });
     }
+    if (!affectedItems.length) return invoiceReview(baseAlert, 'Đối chiếu hóa đơn với sao kê và phiếu thu chi', review);
     return {
       alert: baseAlert,
       dialogKind: 'fix_einvoice_amount_mismatch',
       dialogTitle: `Xử lý hóa đơn lệch số tiền với sao kê / thu chi (${affectedItems.length})`,
       submitLabel: 'Áp dụng xử lý',
-      problemSummary: 'Tổng tiền thanh toán trên hóa đơn không khớp số tiền thực tế trên sao kê ngân hàng hoặc phiếu thu.',
-      howToResolve: '',
+      problemSummary: 'Tổng tiền hóa đơn không khớp sao kê hoặc phiếu thu chi.' + (review.length ? ` Còn ${review.length} hóa đơn cần đối chiếu tại trang chi tiết.` : ''),
+      howToResolve: 'Kiểm tra chứng từ và thủ tục thỏa thuận hoặc thông báo theo trường hợp áp dụng. Lập nháp chưa thay đổi hiệu lực hóa đơn gốc.',
       actionHint: '',
       hint: '',
       route: '/admin/finance/e-invoice/list',
@@ -3122,12 +3162,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         { name: 'correctTotalAmount', label: 'Số tiền đúng theo chứng từ (VND)', type: 'number', required: true },
         {
           name: 'actionMode',
-          label: 'Cách xử lý theo NĐ 70/2025',
+          label: 'Cách xử lý',
           type: 'select',
           required: true,
           span: 2,
           options: [
-            { value: 'create_replacement_draft', label: 'Lập bản nháp Hóa đơn thay thế / điều chỉnh đúng số tiền (NĐ 70/2025)' },
+            { value: 'create_replacement_draft', label: 'Lập bản nháp hóa đơn thay thế' },
             { value: 'sync_draft_amount', label: 'Cập nhật lại số tiền bản nháp cho khớp sao kê / thu chi' },
             { value: 'mark_verified_rounding', label: 'Ghi nhận chênh lệch làm tròn / phí hợp lệ (kèm giải trình)' },
           ],
@@ -4141,10 +4181,10 @@ export async function executeAlertQuickResolve(dbConn = db, options = {}) {
   if (['fix_einvoice_future_date', 'navigate_invoice_review'].includes(options.dialogKind)) {
     throw createLinkError(409, 'Mở danh sách hóa đơn để đối chiếu. Không sửa trực tiếp hóa đơn đã phát hành.');
   }
-  if (['fix_einvoice_vat_math', 'fix_einvoice_amount_mismatch'].includes(options.dialogKind)) {
-    return dbConn.transaction(() => applyAlertResolution(dbConn, options));
-  }
-  return applyAlertResolution(dbConn, options);
+  const apply = () => applyAlertResolution(dbConn, options);
+  const result = ['fix_einvoice_vat_math', 'fix_einvoice_amount_mismatch'].includes(options.dialogKind)
+    ? await dbConn.transaction(apply) : await apply();
+  return refreshResolvedAlert(dbConn, result);
 }
 
 async function applyAlertResolution(dbConn, {
@@ -5768,11 +5808,7 @@ async function applyAlertResolution(dbConn, {
         throw createLinkError(409, 'Chỉ tính lại trên bản nháp chưa cấp mã, có tổng tiền dương và tối đa một dòng hàng với số lượng một.');
       }
       const total = toVndInt(inv.total_amount);
-      const sub = Math.round(total / (1 + vatRate / 100));
-      const vat = total - sub;
-      const items = safeJsonParse(inv.items_json, []).map(item => ({
-        ...item, unit_price: sub, amount: sub, tax_rate: vatRate, vat_rate: vatRate, tax_amount: vat, total_amount: total,
-      }));
+      const { sub, vat, items } = calculateDraftAmounts(inv, total, vatRate);
       const updated = await dbConn.prepare(`UPDATE tax_hub_einvoices SET subtotal_amount = ?, vat_rate = ?, vat_amount = ?, items_json = ?, updated_at = ?
         WHERE id = ? AND status = 'draft' AND COALESCE(cqt_code, '') = ''`).run(sub, vatRate, vat, JSON.stringify(items), now, eid);
       if (!updated.changes) throw createLinkError(409, 'Hóa đơn đã thay đổi. Vui lòng kiểm tra lại.');
@@ -5781,26 +5817,32 @@ async function applyAlertResolution(dbConn, {
     affectedModules = ['alerts', 'einvoices', 'tax', 'overviews'];
     resultMessage = `Đã chuẩn hóa lại công thức tiền trước thuế và thuế GTGT cho ${fixedCount} hóa đơn.`;
   } else if (dialogKind === 'fix_einvoice_amount_mismatch') {
-    const targetIds = targetEntities.length > 0
-      ? targetEntities.map((t) => t.entityId)
-      : (batchIds.length > 0 ? batchIds.map((id) => (id.includes(':') ? id.split(':').slice(1).join(':') : id)) : (normalizeText(values.einvoiceId) ? [normalizeText(values.einvoiceId)] : []));
-    const actionMode = normalizeText(values.actionMode) || 'create_replacement_draft';
-    const noteText = normalizeText(values.note);
-    if (targetIds.length === 0) throw createLinkError(422, 'Vui lòng chọn ít nhất 1 hóa đơn cần xử lý.');
+    const targetIds = batchIds.length ? [...new Set(batchIds.map(id => id.replace(/^tax_hub_einvoice:/, '')))]
+      : [normalizeText(values.einvoiceId)].filter(Boolean);
+    const actionMode = normalizeText(values.actionMode);
+    const noteText = normalizeText(values.note || values.reasonNote);
+    if (!targetIds.length || !['create_replacement_draft', 'sync_draft_amount', 'mark_verified_rounding'].includes(actionMode)) {
+      throw createLinkError(422, 'Chọn hóa đơn và cách xử lý hợp lệ.');
+    }
+    if (actionMode === 'mark_verified_rounding' && !noteText) throw createLinkError(422, 'Cần giải trình chênh lệch.');
     let processedCount = 0;
-    for (const eid of targetIds) {
-      const inv = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(eid).catch(() => null);
-      if (!inv) continue;
-      let targetAmt = toVndInt(values.correctTotalAmount);
-      if (targetIds.length > 1 || targetAmt <= 0) {
-        const b = inv.bank_tx_id ? await dbConn.prepare('SELECT amount FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(inv.bank_tx_id).catch(() => null) : null;
-        const c = inv.cash_transaction_id ? await dbConn.prepare('SELECT amount FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(inv.cash_transaction_id).catch(() => null) : null;
-        targetAmt = b ? toVndInt(b.amount) : (c ? toVndInt(c.amount) : toVndInt(inv.total_amount));
+    for (const eid of targetIds.sort()) {
+      const inv = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?' + (dbConn.pool ? ' FOR UPDATE' : '')).get(eid);
+      if (!inv) throw createLinkError(404, 'Không tìm thấy hóa đơn cần đối chiếu.');
+      const children = await dbConn.prepare('SELECT id, parent_einvoice_id, adjustment_type, status FROM tax_hub_einvoices WHERE parent_einvoice_id = ?').all(eid);
+      if (replacedInvoiceIds(children).has(eid) || pendingReplacements(children).length) {
+        throw createLinkError(409, 'Hóa đơn đã có bản thay thế. Mở danh sách để kiểm tra trạng thái.');
       }
-      if (targetAmt <= 0) continue;
-      const rate = Number(inv.vat_rate || 0);
-      const nextSub = rate > 0 ? Math.round(targetAmt / (1 + rate / 100)) : targetAmt;
-      const nextVat = targetAmt - nextSub;
+      const bank = inv.bank_tx_id ? await dbConn.prepare('SELECT amount FROM tax_hub_bank_transactions WHERE id = ?').get(inv.bank_tx_id) : null;
+      const cash = inv.cash_transaction_id ? await dbConn.prepare('SELECT amount, status FROM finance_cash_transactions WHERE id = ?').get(inv.cash_transaction_id) : null;
+      const mismatch = invoiceAmountMismatch(inv, bank, cash);
+      if (!mismatch || mismatch.conflict || mismatch.txAmt <= 0) {
+        throw createLinkError(409, 'Kiểm tra lại hóa đơn, sao kê và phiếu thu chi trước khi xử lý chênh lệch.');
+      }
+      const targetAmt = mismatch.txAmt;
+      if (targetIds.length === 1 && values.correctTotalAmount != null && Number(values.correctTotalAmount) !== targetAmt) {
+        throw createLinkError(409, 'Số tiền không khớp chứng từ hiện tại. Vui lòng đối chiếu lại.');
+      }
       if (actionMode === 'mark_verified_rounding') {
         await dbConn.prepare(`
           INSERT INTO alert_evidence_attachments (
@@ -5817,47 +5859,37 @@ async function applyAlertResolution(dbConn, {
           actorId,
           now,
         );
-      } else if (inv.status === 'draft' || actionMode === 'sync_draft_amount') {
-        if (inv.status !== 'draft') {
-          throw createLinkError(422, `Hóa đơn #${inv.invoice_number || inv.reference_code} đã phát hành. Hãy chọn Lập bản nháp Hóa đơn thay thế (NĐ 70/2025).`);
-        }
-        await dbConn.prepare('UPDATE tax_hub_einvoices SET subtotal_amount = ?, vat_amount = ?, total_amount = ?, updated_at = ? WHERE id = ?')
-          .run(nextSub, nextVat, targetAmt, now, inv.id);
+      } else if (actionMode === 'sync_draft_amount') {
+        if (!canRecalculateDraft(inv)) throw createLinkError(409, 'Chỉ cập nhật bản nháp chưa cấp mã đủ điều kiện.');
+        const { sub, vat, items } = calculateDraftAmounts(inv, targetAmt, Number(inv.vat_rate));
+        const updated = await dbConn.prepare(`UPDATE tax_hub_einvoices SET subtotal_amount = ?, vat_amount = ?, total_amount = ?, items_json = ?, updated_at = ?
+          WHERE id = ? AND status = 'draft' AND COALESCE(cqt_code, '') = ''`).run(sub, vat, targetAmt, JSON.stringify(items), now, inv.id);
+        if (!updated.changes) throw createLinkError(409, 'Hóa đơn đã thay đổi. Vui lòng kiểm tra lại.');
       } else {
-        const draftId = randomUUID();
-        const items = safeJsonParse(inv.items_json, []);
-        let draftUnitPrice = nextSub;
-        if (rate > 0 && targetAmt > 0 && Math.round(nextSub * (rate / 100)) !== nextVat) {
-          const exactU = targetAmt / (1 + rate / 100);
-          for (const scale of [100, 1000, 10000]) {
-            const cand = Math.round(exactU * scale) / scale;
-            if (Math.round(cand) + Math.round((cand * rate) / 100) === targetAmt) {
-              draftUnitPrice = cand;
-              break;
-            }
-          }
+        if (inv.status !== 'issued' || !inv.invoice_number || !inv.invoice_series || inv.adjustment_type === 'adjust'
+          || children.some(c => c.adjustment_type === 'adjust' && !['cancelled', 'voided_draft'].includes(c.status))) {
+          throw createLinkError(409, 'Kiểm tra trạng thái, ký hiệu, số hóa đơn và lịch sử điều chỉnh trước khi lập bản thay thế.');
         }
-        const nextItems = Array.isArray(items) && items.length > 0
-          ? items.map((it, idx) => (idx === 0 ? { ...it, unit_price: draftUnitPrice, amount: nextSub, total_amount: targetAmt, tax_amount: nextVat } : it))
-          : [];
+        const draftId = randomUUID();
+        const rate = Number(inv.vat_rate);
+        const { sub: nextSub, vat: nextVat, items: nextItems } = calculateDraftAmounts(inv, targetAmt, rate);
         await dbConn.prepare(`
           INSERT INTO tax_hub_einvoices (
             id, event_id, app_code, external_id, reference_code, provider, environment, provider_account_id,
             template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
             subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json,
             status, tracking_code, parent_einvoice_id, adjustment_type, bank_tx_id, cash_transaction_id, company_id, shop_id, created_at, updated_at
-          ) VALUES (?, ?, 'erp', ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, 'replace', ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, 'replace', ?, ?, ?, ?, ?, ?)
         `).run(
           draftId,
-          randomUUID(),
+          inv.app_code,
           `${inv.reference_code || inv.id}-REPLACE-${shortToken()}`,
-          `${inv.reference_code || inv.invoice_number || inv.id}-TT`,
-          inv.provider || 'sepay',
-          inv.environment || 'production',
-          inv.provider_account_id || '',
-          inv.template_code || '1/001',
-          inv.invoice_series || '',
-          inv.issued_date || todayIsoVn(),
+          `${inv.reference_code || inv.invoice_number || inv.id}-TT-${shortToken()}`,
+          inv.provider,
+          inv.environment,
+          inv.provider_account_id,
+          inv.template_code,
+          inv.invoice_series,
           inv.currency || 'VND',
           nextSub,
           rate,
@@ -6392,6 +6424,11 @@ async function applyAlertResolution(dbConn, {
     alertCode: alertRow.alert_code,
   });
 
+  return { alertRow, cleanId, actorId, dialogKind, affectedModules, resultMessage };
+}
+
+// Chỉ đọc lại cảnh báo và phát sự kiện sau khi giao dịch ghi chứng từ đã hoàn tất.
+async function refreshResolvedAlert(dbConn, { alertRow, cleanId, actorId, dialogKind, affectedModules, resultMessage }) {
   const stats = await evaluateContextualAlerts(dbConn, { trigger: 'quick_resolve' }).catch(() => null);
   await emitDomainEvent(dbConn, {
     eventType: 'alert.quick_resolved',

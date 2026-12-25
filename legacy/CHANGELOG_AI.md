@@ -592,3 +592,7 @@ Dùng chung bộ lọc bút toán cho danh sách hóa đơn và chi tiết liên
 ## 2026-12-25 - Bảo vệ ngày và thuế trên hóa đơn đã phát hành
 
 Chuyển cảnh báo ngày lập sang rà soát, loại chứng từ không đủ điều kiện khỏi thao tác tính lại thuế, không mặc định đổi 0% thành 10%. Kiểm tra lại trạng thái khi ghi, cập nhật cả chi tiết nháp và tổng tiền trong giao dịch. Kiểm thử API với lô hỗn hợp, nháp đã cấp mã, thuế suất sai và thao tác từ màn hình cũ.
+
+## 2026-12-25 - Chống trùng nháp trong xử lý chênh lệch
+
+Đối chiếu cùng chứng từ ở cảnh báo, danh sách và lúc ghi. Tách theo dõi bản thay thế đang chờ khỏi trạng thái hiệu lực của hóa đơn. Kiểm tra lịch sử điều chỉnh, giữ nguồn và môi trường phát hành, cập nhật đồng thời số tiền và chi tiết nháp đơn giản. Thực hiện ghi và nhật ký trong giao dịch, làm mới cảnh báo sau khi hoàn tất. Kiểm thử hai yêu cầu đồng thời trên SQLite và PostgreSQL, phiếu thu khác sao kê, phiếu đã hủy, số tiền cũ và bản đã điều chỉnh.
