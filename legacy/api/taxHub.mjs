@@ -1,3 +1,4 @@
+import { citLedgerTotals } from './taxRules.mjs';
 import { postLedgerReversal } from './ledgerReversal.mjs';
 import { getPeriodLocksMap, evaluatePeriodLockStatus } from './accountingPeriodLockAndAudit.mjs';
 import { annualPitFinalization } from './pitFinalizationRules.mjs';
@@ -4256,7 +4257,12 @@ function buildOpenApiSpec(baseUrl) {
   };
 }
 
-async function resolvePreviousYearRevenue(taxYear, _appCode, policy) {
+async function loadCitLedger() {
+  const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
+  return rows.map(row => ({ ...safeJsonParse(row.payload_json, {}), key: row.record_key }));
+}
+
+async function resolvePreviousYearRevenue(taxYear, ledger, policy) {
   // Doanh thu nam truoc tinh thue suat TNDN (15%/17%/20%) luon la doanh thu toan phap nhan, khong loc theo tung ung dung.
   const configured = policy?.companyTaxProfile?.previousYearRevenue;
   if (configured !== undefined && configured !== null && configured !== '' && Number.isFinite(Number(configured)) && Number(configured) >= 0) {
@@ -4295,41 +4301,10 @@ async function resolvePreviousYearRevenue(taxYear, _appCode, policy) {
     hasTaxHubData = true;
   }
 
-  let ledgerPriorRevenue = 0;
-  let hasLedgerData = false;
-  const ledgerRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
-  for (const row of ledgerRows) {
-    const entry = safeJsonParse(row.payload_json, {});
-    if (entry.status && entry.status !== 'Đã ghi sổ cái') continue;
-    if (entry.sourceModule === 'tax_hub' || entry.sourceModule === 'general_ledger_close') continue;
-    const entryDate = String(entry.entryDate || '').slice(0, 10);
-    if (entryDate < prevFrom || entryDate > prevTo) continue;
-    const lines = Array.isArray(entry.lines) && entry.lines.length
-      ? entry.lines
-      : [
-          { account: entry.debitAccount, debit: entry.debitAccount ? Number(entry.amount || 0) : 0, credit: 0 },
-          { account: entry.creditAccount, debit: 0, credit: entry.creditAccount ? Number(entry.amount || 0) : 0 },
-        ];
-    for (const line of lines) {
-      const acc = /(?:TK\s*)?(\d{3,6})/i.exec(String(line?.account || ''))?.[1] || '';
-      const debit = Number(line?.debit || 0);
-      const credit = Number(line?.credit || 0);
-      if (acc.startsWith('511')) {
-        ledgerPriorRevenue += credit - debit;
-        hasLedgerData = true;
-      } else if (acc.startsWith('521')) {
-        ledgerPriorRevenue -= debit - credit;
-        hasLedgerData = true;
-      }
-    }
-  }
-
-  if (hasTaxHubData || hasLedgerData) {
-    const source = hasTaxHubData && hasLedgerData
-      ? 'computed_tax_hub_and_ledger'
-      : (hasTaxHubData ? 'computed_tax_hub' : 'computed_ledger');
-    return { amount: Math.max(0, Math.round(taxHubPriorRevenue + ledgerPriorRevenue)), source };
-  }
+  // Doanh thu sổ cái đã bao gồm giao dịch đồng bộ. Không cộng lại cùng nguồn từ Tax Hub.
+  const prior = citLedgerTotals(ledger, prevFrom, prevTo);
+  if (prior.hasRevenueAccount) return { amount: Math.max(0, prior.accountingBreakdown.totalAccountingIncome), source: 'computed_ledger' };
+  if (hasTaxHubData) return { amount: Math.max(0, Math.round(taxHubPriorRevenue)), source: 'computed_tax_hub' };
   return { amount: null, source: 'unknown' };
 }
 
@@ -4755,11 +4730,8 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   const payableVat = Math.max(0, outputVat - totalInputCredit);
   const carriedVat = Math.max(0, totalInputCredit - outputVat);
   const taxYear = Number((to || from || todayVietnamIso()).slice(0, 4));
-  const prevRevInfo = await resolvePreviousYearRevenue(taxYear, '', policy);
-
-  // Tinh TNDN dua tren So Cai ke toan (TK 511/515/521/632/635/641/642/622/627/711/811) + dieu chinh thue; fallback forecast neu thieu so lieu so cai.
-  const glCollectionRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
-  const glEntries = glCollectionRows.map((row) => safeJsonParse(row.payload_json, {}));
+  const glEntries = await loadCitLedger();
+  const prevRevInfo = await resolvePreviousYearRevenue(taxYear, glEntries, policy);
   const citProjection = calculateGlBackedCit({
     taxYear,
     periodFrom: from,
@@ -11875,48 +11847,12 @@ export async function handleTaxHubRequest({
     const provisionalTaxPaid = Math.max(0, Math.round(Number(yearSaved.provisionalTaxPaid || 0)));
     const totalDecreaseAdjustments = Math.max(0, Math.round(Number(yearSaved.totalDecreaseAdjustments || 0)));
 
-    const glRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all();
-    const glEntries = glRows
-      .map((r) => safeJsonParse(r.payload_json, {}))
-      .filter((e) => e && (!e.status || e.status === 'Đã ghi sổ cái') && e.sourceModule !== 'general_ledger_close')
-      .filter((e) => {
-        const d = String(e.entryDate || '').slice(0, 10);
-        return d >= fromDate && d <= toDate;
-      });
-
-    const sums = { rev511: 0, ded521: 0, fin515: 0, oth711: 0, cogs632: 0, fin635: 0, sell641: 0, admin642: 0, oth811: 0 };
-    for (const e of glEntries) {
-      const lines = Array.isArray(e.lines) && e.lines.length
-        ? e.lines
-        : [
-          ...(e.debitAccount ? [{ account: e.debitAccount, debit: Number(e.amount || 0), credit: 0 }] : []),
-          ...(e.creditAccount ? [{ account: e.creditAccount, debit: 0, credit: Number(e.amount || 0) }] : []),
-        ];
-      for (const l of lines) {
-        const code = String(l.account || '').replace(/^TK\s*/i, '').trim();
-        const dr = Number(l.debit || 0);
-        const cr = Number(l.credit || 0);
-        if (code.startsWith('511')) sums.rev511 += cr - dr;
-        else if (code.startsWith('521')) sums.ded521 += dr - cr;
-        else if (code.startsWith('515')) sums.fin515 += cr - dr;
-        else if (code.startsWith('711')) sums.oth711 += cr - dr;
-        else if (code.startsWith('632')) sums.cogs632 += dr - cr;
-        else if (code.startsWith('635')) sums.fin635 += dr - cr;
-        else if (code.startsWith('641')) sums.sell641 += dr - cr;
-        else if (code.startsWith('642')) sums.admin642 += dr - cr;
-        else if (code.startsWith('811')) sums.oth811 += dr - cr;
-      }
-    }
-
-    const salesRevenue = Math.max(0, Math.round(sums.rev511 - sums.ded521));
-    const financialRevenue = Math.max(0, Math.round(sums.fin515));
-    const otherIncome = Math.max(0, Math.round(sums.oth711));
-    const cogs = Math.max(0, Math.round(sums.cogs632));
-    const financialExpenses = Math.max(0, Math.round(sums.fin635));
-    const sellingExpenses = Math.max(0, Math.round(sums.sell641));
-    const adminExpenses = Math.max(0, Math.round(sums.admin642));
-    const otherExpenses = Math.max(0, Math.round(sums.oth811));
-    const accountingProfitBeforeTax = (salesRevenue + financialRevenue + otherIncome) - (cogs + financialExpenses + sellingExpenses + adminExpenses + otherExpenses);
+    const glEntries = await loadCitLedger();
+    const { glEntryCount, accountingBreakdown, glPreTaxProfit: accountingProfitBeforeTax } =
+      citLedgerTotals(glEntries, fromDate, toDate);
+    const { netAccountingRevenue: salesRevenue, financialIncome515: financialRevenue, otherIncome711: otherIncome,
+      cogs632: cogs, financialExpenses635: financialExpenses, sellingExpenses641: sellingExpenses,
+      adminExpenses642: adminExpenses, otherExpenses811: otherExpenses } = accountingBreakdown;
 
     const nonDeductibleExpenses = Math.round(nonDeductibleItems.reduce((s, it) => s + Math.max(0, Number(it.amount || 0)), 0));
     const totalIncreaseAdjustments = nonDeductibleExpenses;
@@ -11944,7 +11880,7 @@ export async function handleTaxHubRequest({
       };
     });
 
-    const prevRevInfo = await resolvePreviousYearRevenue(Number(yearStr), '', activePol);
+    const prevRevInfo = await resolvePreviousYearRevenue(Number(yearStr), glEntries, activePol);
     const taxableBase = Math.max(0, positiveIncome - lossCarryforwardUsed);
     const citCalc = calculateCitProjection({
       taxYear: Number(yearStr),
@@ -11964,7 +11900,7 @@ export async function handleTaxHubRequest({
       year: yearStr,
       fromDate,
       toDate,
-      glEntryCount: glEntries.length,
+      glEntryCount,
       appendix03_1A: {
         salesRevenue,
         financialRevenue,
@@ -12009,6 +11945,7 @@ export async function handleTaxHubRequest({
         provisionalTaxPaid,
         salesRevenue,
         financialRevenue,
+        financialExpenses,
         cogs,
         sellingExpenses,
         adminExpenses,

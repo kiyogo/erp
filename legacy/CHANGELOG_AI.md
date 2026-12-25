@@ -596,3 +596,7 @@ Chuyển cảnh báo ngày lập sang rà soát, loại chứng từ không đ�
 ## 2026-12-25 - Chống trùng nháp trong xử lý chênh lệch
 
 Đối chiếu cùng chứng từ ở cảnh báo, danh sách và lúc ghi. Tách theo dõi bản thay thế đang chờ khỏi trạng thái hiệu lực của hóa đơn. Kiểm tra lịch sử điều chỉnh, giữ nguồn và môi trường phát hành, cập nhật đồng thời số tiền và chi tiết nháp đơn giản. Thực hiện ghi và nhật ký trong giao dịch, làm mới cảnh báo sau khi hoàn tất. Kiểm thử hai yêu cầu đồng thời trên SQLite và PostgreSQL, phiếu thu khác sao kê, phiếu đã hủy, số tiền cũ và bản đã điều chỉnh.
+
+## 2026-12-25 - Đối chiếu TNDN cùng kỳ
+
+Thống nhất cách tính lợi nhuận của ước tính thuế, báo cáo và quyết toán theo tài khoản của báo cáo kết quả kinh doanh. Không cộng nguồn sự kiện trùng doanh thu sổ. Kiểm thử HTTP và XML với bút toán hoàn nhập, chi phí tài chính, chi phí sản xuất chưa chuyển, ngày sai, bút toán đảo kết chuyển và doanh thu kỳ trước vượt ngưỡng 3 tỷ một đồng.

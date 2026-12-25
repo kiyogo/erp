@@ -148,28 +148,137 @@ export function citRate({
   };
 }
 
-// Lợi nhuận kế toán trước thuế từ các bút toán sổ cái: doanh thu (5), thu nhập khác (7) trừ chi phí (6), chi phí khác (8).
-// Tài khoản 821 (chi phí thuế TNDN) và bút toán kết chuyển 911 không tính. Chưa điều chỉnh chi phí không được trừ khi tính thuế.
-export function ledgerProfit(entries, startDate, endDate) {
-  let revenue = 0;
-  let expense = 0;
-  const digits = (account) => String(account || '').replace(/^TK\s*/i, '').replace(/\D.*$/, '');
-  for (const entry of entries) {
-    if (entry.status !== 'Đã ghi sổ cái' || entry.sourceModule === 'general_ledger_close') continue;
-    if (!(entry.entryDate >= startDate && entry.entryDate <= endDate)) continue;
+// Cùng phạm vi tài khoản với chỉ tiêu lợi nhuận trước thuế của báo cáo kết quả kinh doanh.
+export function citLedgerTotals(ledgerEntries, periodFrom, periodTo) {
+  let revenue511 = 0;
+  let revenueDeductions521 = 0;
+  let financialIncome515 = 0;
+  let cogs632 = 0;
+  let financialExpenses635 = 0;
+  let sellingExpenses641 = 0;
+  let adminExpenses642 = 0;
+  let directLaborAndOverhead62x = 0;
+  let otherIncome711 = 0;
+  let otherExpenses811 = 0;
+  let depreciationMemo214 = 0;
+  let prepaidAmortizationMemo242 = 0;
+  let payrollPayableMemo334 = 0;
+  let postedEntryCount = 0;
+  let hasRevenueAccount = false;
+  let hasExpenseAccount = false;
+
+  let glEntryCount = 0;
+  const excludedKeys = new Set(ledgerEntries.filter(entry =>
+    entry?.sourceModule === 'general_ledger_close' || entry?.sourceModule === 'opening_balance'
+  ).map(entry => entry.key).filter(Boolean));
+  for (const entry of ledgerEntries) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (entry.status !== 'Đã ghi sổ cái') continue;
+    if (entry.sourceModule === 'general_ledger_close' || entry.sourceModule === 'opening_balance'
+      || excludedKeys.has(entry.reversesEntryKey)) continue;
+    const entryDate = String(entry.entryDate || '').slice(0, 10);
+    const date = parseIso(entryDate);
+    if (!Number.isFinite(date.getTime()) || formatIso(date) !== entryDate) continue;
+    if ((periodFrom && entryDate < periodFrom) || (periodTo && entryDate > periodTo)) continue;
+    glEntryCount += 1;
+
     const lines = Array.isArray(entry.lines) && entry.lines.length
-      ? entry.lines.map(line => ({ account: digits(line.account), debit: Number(line.debit) || 0, credit: Number(line.credit) || 0 }))
+      ? entry.lines
       : [
-        { account: digits(entry.debitAccount), debit: Number(entry.amount) || 0, credit: 0 },
-        { account: digits(entry.creditAccount), debit: 0, credit: Number(entry.amount) || 0 },
-      ];
+          { account: entry.debitAccount, debit: entry.debitAccount ? Number(entry.amount || 0) : 0, credit: 0 },
+          { account: entry.creditAccount, debit: 0, credit: entry.creditAccount ? Number(entry.amount || 0) : 0 },
+        ];
+
+    let entryTouchedPl = false;
     for (const line of lines) {
-      if (line.account.startsWith('821')) continue;
-      if (line.account[0] === '5' || line.account[0] === '7') revenue += line.credit - line.debit;
-      else if (line.account[0] === '6' || line.account[0] === '8') expense += line.debit - line.credit;
+      const acc = /(?:TK\s*)?(\d{3,6})/i.exec(String(line?.account || ''))?.[1] || '';
+      if (!acc || acc.startsWith('911') || acc.startsWith('821')) continue;
+      const debit = Number(line?.debit || 0);
+      const credit = Number(line?.credit || 0);
+
+      if (acc.startsWith('511')) {
+        revenue511 += credit - debit;
+        hasRevenueAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('521')) {
+        revenueDeductions521 += debit - credit;
+        hasRevenueAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('515')) {
+        financialIncome515 += credit - debit;
+        hasRevenueAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('632')) {
+        cogs632 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('635')) {
+        financialExpenses635 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('641')) {
+        sellingExpenses641 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('642')) {
+        adminExpenses642 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('622') || acc.startsWith('627')) {
+        // Chi phí sản xuất chưa chuyển vào giá vốn không phải chi phí trên báo cáo kết quả kinh doanh.
+        directLaborAndOverhead62x += debit - credit;
+      } else if (acc.startsWith('711')) {
+        otherIncome711 += credit - debit;
+        hasRevenueAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('811')) {
+        otherExpenses811 += debit - credit;
+        hasExpenseAccount = true;
+        entryTouchedPl = true;
+      } else if (acc.startsWith('214')) {
+        depreciationMemo214 += credit - debit;
+      } else if (acc.startsWith('242')) {
+        prepaidAmortizationMemo242 += credit;
+      } else if (acc.startsWith('334')) {
+        payrollPayableMemo334 += credit;
+      }
     }
+    if (entryTouchedPl) postedEntryCount += 1;
   }
-  return { revenue, expense, profit: revenue - expense };
+
+  const netAccountingRevenue = Math.round(revenue511 - revenueDeductions521);
+  const totalAccountingIncome = Math.round(netAccountingRevenue + financialIncome515 + otherIncome711);
+  const operatingExpenses = Math.round(sellingExpenses641 + adminExpenses642 + financialExpenses635);
+  const totalAccountingExpenses = Math.round(cogs632 + operatingExpenses + otherExpenses811);
+  const glPreTaxProfit = totalAccountingIncome - totalAccountingExpenses;
+
+  return {
+    glEntryCount, postedEntryCount, hasRevenueAccount, hasExpenseAccount, glPreTaxProfit,
+    accountingBreakdown: {
+      revenue511: Math.round(revenue511),
+      revenueDeductions521: Math.round(revenueDeductions521),
+      netAccountingRevenue,
+      financialIncome515: Math.round(financialIncome515),
+      cogs632: Math.round(cogs632),
+      financialExpenses635: Math.round(financialExpenses635),
+      sellingExpenses641: Math.round(sellingExpenses641),
+      adminExpenses642: Math.round(adminExpenses642),
+      directLaborAndOverhead62x: Math.round(directLaborAndOverhead62x),
+      operatingExpenses,
+      otherIncome711: Math.round(otherIncome711),
+      otherExpenses811: Math.round(otherExpenses811),
+      totalAccountingIncome,
+      totalAccountingExpenses,
+      depreciationMemo214: Math.round(depreciationMemo214),
+      prepaidAmortizationMemo242: Math.round(prepaidAmortizationMemo242),
+      payrollPayableMemo334: Math.round(payrollPayableMemo334),
+    },
+  };
+}
+
+export function ledgerProfit(entries, startDate, endDate) {
+  const { accountingBreakdown, glPreTaxProfit } = citLedgerTotals(entries, startDate, endDate);
+  return { revenue: accountingBreakdown.totalAccountingIncome, expense: accountingBreakdown.totalAccountingExpenses, profit: glPreTaxProfit };
 }
 
 export function vatNonCashThreshold(isoDate) {

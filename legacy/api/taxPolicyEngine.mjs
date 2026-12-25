@@ -1,4 +1,4 @@
-import { annualCitReduction } from './taxRules.mjs';
+import { annualCitReduction, citLedgerTotals } from './taxRules.mjs';
 // Bo quy tac thue dong cho he sinh thai KIYOVN: tat ca tham so luat thue 2025-2026 deu co the chinh sua qua UI va luu phien ban.
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1233,106 +1233,19 @@ export function calculateGlBackedCit({
   taxAdjustments = {},
   registrationDate = '',
 } = {}, policy = activePolicy) {
-  let revenue511 = 0;
-  let revenueDeductions521 = 0;
-  let financialIncome515 = 0;
-  let cogs632 = 0;
-  let financialExpenses635 = 0;
-  let sellingExpenses641 = 0;
-  let adminExpenses642 = 0;
-  let directLaborAndOverhead62x = 0;
-  let otherIncome711 = 0;
-  let otherExpenses811 = 0;
-  let depreciationMemo214 = 0;
-  let prepaidAmortizationMemo242 = 0;
-  let payrollPayableMemo334 = 0;
-  let postedEntryCount = 0;
-  let hasRevenueAccount = false;
-  let hasExpenseAccount = false;
-
-  for (const entry of ledgerEntries) {
-    if (!entry || typeof entry !== 'object') continue;
-    if (entry.status && entry.status !== 'Đã ghi sổ cái') continue;
-    if (entry.sourceModule === 'general_ledger_close') continue;
-    const entryDate = String(entry.entryDate || '').slice(0, 10);
-    if (periodFrom && entryDate && entryDate < periodFrom) continue;
-    if (periodTo && entryDate && entryDate > periodTo) continue;
-
-    const lines = Array.isArray(entry.lines) && entry.lines.length
-      ? entry.lines
-      : [
-          { account: entry.debitAccount, debit: entry.debitAccount ? Number(entry.amount || 0) : 0, credit: 0 },
-          { account: entry.creditAccount, debit: 0, credit: entry.creditAccount ? Number(entry.amount || 0) : 0 },
-        ];
-
-    let entryTouchedPl = false;
-    for (const line of lines) {
-      const acc = /(?:TK\s*)?(\d{3,6})/i.exec(String(line?.account || ''))?.[1] || '';
-      if (!acc || acc.startsWith('911') || acc.startsWith('821')) continue;
-      const debit = Number(line?.debit || 0);
-      const credit = Number(line?.credit || 0);
-
-      if (acc.startsWith('511')) {
-        revenue511 += credit - debit;
-        hasRevenueAccount = true;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('521')) {
-        revenueDeductions521 += debit - credit;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('515')) {
-        financialIncome515 += credit - debit;
-        hasRevenueAccount = true;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('632')) {
-        cogs632 += debit - credit;
-        hasExpenseAccount = true;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('635')) {
-        financialExpenses635 += debit - credit;
-        hasExpenseAccount = true;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('641')) {
-        sellingExpenses641 += debit - credit;
-        hasExpenseAccount = true;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('642')) {
-        adminExpenses642 += debit - credit;
-        hasExpenseAccount = true;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('622') || acc.startsWith('627')) {
-        directLaborAndOverhead62x += debit - credit;
-        hasExpenseAccount = true;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('711')) {
-        otherIncome711 += credit - debit;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('811')) {
-        otherExpenses811 += debit - credit;
-        hasExpenseAccount = true;
-        entryTouchedPl = true;
-      } else if (acc.startsWith('214')) {
-        depreciationMemo214 += credit - debit;
-      } else if (acc.startsWith('242')) {
-        prepaidAmortizationMemo242 += credit;
-      } else if (acc.startsWith('334')) {
-        payrollPayableMemo334 += credit;
-      }
-    }
-    if (entryTouchedPl) postedEntryCount += 1;
-  }
-
-  const netAccountingRevenue = Math.round(revenue511 - revenueDeductions521);
-  const totalAccountingIncome = Math.round(netAccountingRevenue + financialIncome515 + otherIncome711);
-  const operatingExpenses = Math.round(sellingExpenses641 + adminExpenses642 + financialExpenses635 + directLaborAndOverhead62x);
-  const totalAccountingExpenses = Math.round(cogs632 + operatingExpenses + otherExpenses811);
-  const glPreTaxProfit = totalAccountingIncome - totalAccountingExpenses;
-
+  const { postedEntryCount, hasRevenueAccount, hasExpenseAccount, glPreTaxProfit, accountingBreakdown } =
+    citLedgerTotals(ledgerEntries, periodFrom, periodTo);
+  const { netAccountingRevenue, totalAccountingIncome, depreciationMemo214, prepaidAmortizationMemo242,
+    payrollPayableMemo334, directLaborAndOverhead62x } = accountingBreakdown;
   const missingAccountingData = [];
   if (appCode) {
     missingAccountingData.push(`Đang lọc theo ứng dụng ${appCode}: thuế TNDN phải quyết toán ở cấp pháp nhân toàn công ty, không tính theo từng ứng dụng.`);
   }
+  if (directLaborAndOverhead62x) {
+    missingAccountingData.push('Kiểm tra phân bổ chi phí sản xuất TK 622, 627. Số chưa kết chuyển không tự cộng vào giá vốn.');
+  }
   if (!hasRevenueAccount) {
-    missingAccountingData.push('Thiếu bút toán doanh thu đã ghi sổ cái (TK 511 / TK 515) trong kỳ.');
+    missingAccountingData.push('Thiếu bút toán doanh thu đã ghi sổ cái (TK 511 / TK 515 / TK 711) trong kỳ.');
   }
   if (!hasExpenseAccount) {
     missingAccountingData.push('Thiếu bút toán giá vốn và chi phí hoạt động đã ghi sổ cái (TK 632 / 641 / 642 / 635) trong kỳ.');
@@ -1388,25 +1301,7 @@ export function calculateGlBackedCit({
     taxableIncome,
     warning: warningParts.join(' '),
     missingAccountingData,
-    accountingBreakdown: {
-      revenue511: Math.round(revenue511),
-      revenueDeductions521: Math.round(revenueDeductions521),
-      netAccountingRevenue,
-      financialIncome515: Math.round(financialIncome515),
-      cogs632: Math.round(cogs632),
-      financialExpenses635: Math.round(financialExpenses635),
-      sellingExpenses641: Math.round(sellingExpenses641),
-      adminExpenses642: Math.round(adminExpenses642),
-      directLaborAndOverhead62x: Math.round(directLaborAndOverhead62x),
-      operatingExpenses,
-      otherIncome711: Math.round(otherIncome711),
-      otherExpenses811: Math.round(otherExpenses811),
-      totalAccountingIncome,
-      totalAccountingExpenses,
-      depreciationMemo214: Math.round(depreciationMemo214),
-      prepaidAmortizationMemo242: Math.round(prepaidAmortizationMemo242),
-      payrollPayableMemo334: Math.round(payrollPayableMemo334),
-    },
+    accountingBreakdown,
     taxAdjustments: {
       nonDeductibleExpenses,
       taxExemptIncome,
@@ -2499,14 +2394,15 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
     const e1 = Math.max(0, Math.round(Number(payload.provisionalTaxPaid ?? 0)));
     const g1 = c9 - e1;
 
-    const revSales = Math.max(0, Math.round(Number(payload.salesRevenue ?? 0)));
-    const revFin = Math.max(0, Math.round(Number(payload.financialRevenue ?? 0)));
-    const cogs = Math.max(0, Math.round(Number(payload.cogs ?? 0)));
-    const sellExp = Math.max(0, Math.round(Number(payload.sellingExpenses ?? 0)));
-    const adminExp = Math.max(0, Math.round(Number(payload.adminExpenses ?? 0)));
-    const otherIncome = Math.max(0, Math.round(Number(payload.otherIncome ?? 0)));
-    const otherExp = Math.max(0, Math.round(Number(payload.otherExpenses ?? 0)));
+    const revSales = Math.round(Number(payload.salesRevenue ?? 0));
+    const revFin = Math.round(Number(payload.financialRevenue ?? 0));
+    const cogs = Math.round(Number(payload.cogs ?? 0));
+    const sellExp = Math.round(Number(payload.sellingExpenses ?? 0));
+    const adminExp = Math.round(Number(payload.adminExpenses ?? 0));
+    const otherIncome = Math.round(Number(payload.otherIncome ?? 0));
+    const otherExp = Math.round(Number(payload.otherExpenses ?? 0));
 
+    const financeExp = Math.round(Number(payload.financialExpenses ?? 0));
     const lossRows = Array.isArray(payload.lossCarryforwards) ? payload.lossCarryforwards : [];
     const lossXml = lossRows.map((l, idx) => `        <ChiTietChuyenLo id="${idx + 1}">
           <namPhatSinhLo>${xmlEscape(String(l.year || ''))}</namPhatSinhLo>
@@ -2553,6 +2449,7 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
         <ct01_DoanhThuBanHang>${revSales}</ct01_DoanhThuBanHang>
         <ct04_DoanhThuTaiChinh>${revFin}</ct04_DoanhThuTaiChinh>
         <ct06_GiaVonHangBan>${cogs}</ct06_GiaVonHangBan>
+        <ct07_ChiPhiTaiChinh>${financeExp}</ct07_ChiPhiTaiChinh>
         <ct08_ChiPhiBanHang>${sellExp}</ct08_ChiPhiBanHang>
         <ct09_ChiPhiQuanLyDN>${adminExp}</ct09_ChiPhiQuanLyDN>
         <ct16_ThuNhapKhac>${otherIncome}</ct16_ThuNhapKhac>

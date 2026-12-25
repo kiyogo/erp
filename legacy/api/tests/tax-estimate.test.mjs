@@ -57,3 +57,49 @@ test('ước tính thuế GTGT và TNDN theo kỳ từ chứng từ và sổ cá
   const staff = await server.makeUser('nvthue');
   assert.equal((await call(staff, '/finance/tax/estimate?taxType=' + encodeURIComponent('Thuế GTGT') + '&filingMethod=' + encodeURIComponent('Tháng') + '&periodStart=2026-10-01&periodEnd=2026-10-31')).status, 403);
 });
+
+test('TNDN cùng kỳ khớp sổ, tạm tính, quyết toán và XML khi hoàn nhập và còn chi phí sản xuất dở dang', async () => {
+  const db = new DatabaseSync(dbPath);
+  try {
+    const owner = db.prepare('SELECT id FROM users LIMIT 1').get().id;
+    const insert = db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'finance_general_ledger', ?, ?, ?, '2026-12-01', '2026-12-01')`);
+    function post(key, debitAccount, creditAccount, amount, extra = {}) {
+      insert.run(key, key, owner, JSON.stringify({ key, status: 'Đã ghi sổ cái', entryDate: '2026-12-01', debitAccount, creditAccount, amount, ...extra }));
+    }
+    post('interest', '635', '112', 900);
+    post('refund', '112', '641', 7);
+    post('unfinished', '622', '334', 1500);
+    post('allocation', '627', '214', 1800);
+    post('opening', '112', '511', 200, { sourceModule: 'opening_balance' });
+    post('closed', '511', '911', 5000, { sourceModule: 'general_ledger_close' });
+    post('undo-close', '911', '511', 5000, { sourceModule: 'journal_reversal', reversesEntryKey: 'closed' });
+    post('invalid-date', '511', '112', 100, { entryDate: '2026-02-30' });
+    post('undated', '511', '112', 120, { entryDate: '' });
+    post('prior-sale', '112', '511', 2900000000, { entryDate: '2025-04-12' });
+    post('prior-interest', '112', '515', 100000000, { entryDate: '2025-04-12' });
+    post('prior-other', '112', '711', 1, { entryDate: '2025-04-12' });
+    db.prepare(`INSERT INTO tax_hub_events (id, app_code, external_id, idempotency_key, event_type, business_nature, subtotal_amount, occurred_at, created_at, updated_at)
+      VALUES ('prior-sale', 'erp', 'prior-sale', 'prior-sale', 'payment', 'service_sale', 2900000000, '2025-04-12', '2025-04-12', '2025-04-12')`).run();
+  } finally {
+    db.close();
+  }
+  const annual = 'from=2026-01-01&to=2026-12-31';
+  const summary = (await call(admin, '/tax-hub/reports/summary?' + annual)).body.citProjection;
+  const final = (await call(admin, '/tax-hub/cit-finalization?year=2026')).body;
+  const estimate = (await call(admin, '/finance/tax/estimate?taxType=' + encodeURIComponent('Quyết toán thuế TNDN') + '&periodStart=2026-01-01&periodEnd=2026-12-31')).body.data;
+  assert.equal(summary.previousYearRevenue, 3000000001);
+  assert.equal(summary.previousYearRevenueSource, 'computed_ledger');
+  assert.equal(summary.baseRate, 0.17);
+  assert.equal(summary.preTaxAccountingProfit, 1499999107);
+  assert.equal(estimate.cit.profit, summary.preTaxAccountingProfit);
+  assert.equal(final.summary.A1_accountingProfitBeforeTax, summary.preTaxAccountingProfit);
+  assert.equal(final.summary.C9_citPayable, summary.payableCit);
+  assert.equal(final.appendix03_1A.sellingExpenses, -7);
+  const response = await fetch(server.base + '/tax-hub/htkk-export?form=03_TNDN&period=2026&' + annual, { headers: admin.headers });
+  const xml = await response.text();
+  assert.equal(response.status, 200, xml.slice(0, 280));
+  assert.match(xml, /<A1>1499999107<\/A1>/);
+  assert.match(xml, /<ct07_ChiPhiTaiChinh>900</);
+  assert.match(xml, /<ct08_ChiPhiBanHang>-7</);
+});

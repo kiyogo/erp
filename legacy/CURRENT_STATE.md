@@ -165,3 +165,7 @@ Trong Cảnh báo, kiểm tra ngày lập hoặc sai lệch thuế. Mở danh s�
 ## 2026-12-25 - Theo dõi nháp thay thế
 
 Tại Cảnh báo, chọn hóa đơn lệch số tiền và đối chiếu số tiền với chứng từ. Khi sao kê và phiếu thu chi mâu thuẫn, mở chi tiết kiểm tra nguồn trước. Chỉ ghi nhận chênh lệch làm tròn khi có giải trình. Việc lập nháp giữ nguyên bản gốc và không gán ngày phát hành cho nháp. Cảnh báo hóa đơn thay thế chưa phát hành hiển thị mã và trạng thái để tiếp tục rà soát. Thao tác này không cấp thêm quyền, không xóa chứng từ, không thay đổi bút toán hay tự nộp dữ liệu. Luồng xử lý nhanh không tự đổi từ điều chỉnh sang thay thế. Xem thêm khoản 6 Điều 10 Thông tư 91/2026/TT-BTC, trang 21.
+
+## 2026-12-25 - Đối chiếu lợi nhuận trước thuế
+
+Trong Thuế, Khai thuế và HTKK, so sánh cùng năm và toàn bộ ứng dụng với Quyết toán 03/TNDN. Doanh thu gồm 511 trừ 521, cộng 515 và 711. Chi phí gồm 632, 635, 641, 642 và 811. Số chưa phân bổ của 622 và 627 chỉ để kiểm tra, không cộng thẳng vào giá vốn. Chênh lệch giữa khoảng ngày lẻ và cả năm không tự chứng minh sai sổ. Doanh thu suy từ sổ hoặc sự kiện vẫn cần kiểm tra với phụ lục quyết toán và thời gian hoạt động theo [Điều 11 Nghị định 320/2025/NĐ-CP](https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/12/320-ndcp.signed.pdf#page=41).

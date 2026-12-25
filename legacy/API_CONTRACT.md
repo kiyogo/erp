@@ -442,3 +442,7 @@ GET /alerts/:id/prefill trả navigate_invoice_review khi cảnh báo ngày lậ
 EINVOICE_REPLACEMENT_PENDING liệt kê nháp thay thế, bản chờ gửi, đang xử lý hoặc phát hành lỗi. GET /alerts/:id/prefill dùng navigate_invoice_review để mở danh sách khi không có mục đủ điều kiện sửa nhanh. EINVOICE_AMOUNT_MISMATCH đối chiếu cả sao kê và phiếu thu chi chưa hủy. Không đề xuất lập trùng nháp trong lúc chờ.
 
 POST /alerts/:id/quick-resolve với fix_einvoice_amount_mismatch yêu cầu mã hóa đơn và actionMode. create_replacement_draft chỉ lập nháp cho hóa đơn đã phát hành đủ điều kiện, sync_draft_amount chỉ cập nhật nháp chưa cấp mã, mark_verified_rounding cần ghi chú giải trình. Nếu gửi correctTotalAmount cho một hóa đơn thì phải khớp chứng từ hiện tại. Trả 409 khi dữ liệu mâu thuẫn, hết chênh lệch, có bản thay thế đang xử lý hoặc đã phát hành. Kiểm tra lại từng hóa đơn trong giao dịch. Không tự phát hành hay tạo giao dịch thuế cho nháp.
+
+## 2026-12-25 - Lợi nhuận tính thuế từ Sổ Cái
+
+GET /finance/tax/estimate, /tax-hub/reports/summary và /tax-hub/cit-finalization dùng chung phát sinh kết quả kinh doanh. Chỉ sử dụng bút toán đã ghi sổ có ngày thực trong kỳ, loại số dư đầu kỳ, kết chuyển và dòng đảo của các bút toán này. Giữ dấu hoàn nhập. Doanh thu kỳ trước của Tax Hub ưu tiên cấu hình rồi đến sổ có phát sinh doanh thu, dùng sự kiện nếu thiếu nguồn sổ. xmlPayload bổ sung financialExpenses. Phụ lục XML nội bộ bổ sung chi phí tài chính, chưa kiểm định nhập HTKK.
