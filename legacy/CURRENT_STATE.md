@@ -191,3 +191,7 @@ Trong Khai thuế và HTKK, chọn Thêm kỳ kê khai thuế rồi điền lo�
 ## 2026-12-26 - Trừ thu nhập miễn thuế trước khi chuyển lỗ
 
 Tại Quyết toán 03/TNDN, nhập thu nhập được miễn theo chứng từ ở C2, không cộng lại vào điều chỉnh giảm B8. Lưu để tính lại số lỗ được dùng và thuế. Không dùng lỗ cũ khi C1 trừ C2 không dương. C4 âm hiển thị số lỗ của năm để đối chiếu, không tự ghi vào năm sau. Phạm vi là hoạt động kinh doanh thông thường. Tham khảo [Điều 7 Nghị định 320/2025/NĐ-CP](https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/12/320-ndcp.signed.pdf#page=17) và [hướng dẫn chuyển lỗ của MISA AMIS](https://helpact.misa.vn/kb/huong-dan-ke-khai-phu-luc-chuyen-lo-03-2a-tndn/).
+
+## 2026-12-26 - Một tiến trình API trên cổng phục vụ
+
+Lỗi cổng đang được sử dụng làm tiến trình mới thoát với mã khác 0. Kiểm tra cổng và tiến trình thực tế khi khởi động lại, vì chỉ kiểm tra đường dẫn sức khỏe có thể nhận phản hồi từ bản cũ. Kiểm soát này không thay thế cơ chế phân công tác vụ giữa các máy khác nhau.

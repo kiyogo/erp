@@ -468,3 +468,7 @@ GET /finance/tax/estimate với thuế TNDN chỉ nhận mỗi tham số previou
 ## 2026-12-26 - Thu nhập miễn thuế khi quyết toán
 
 PUT /tax-hub/cit-finalization/adjustments nhận thêm exemptIncome, số nguyên không âm theo đồng. Nếu không gửi thì giữ số đã lưu, năm chưa nhập mặc định 0. Dùng giá trị 0 để xóa số cũ. GET /tax-hub/cit-finalization trả summary.C2_exemptIncome. C1 và C4 giữ dấu, C3 chỉ dùng trong giới hạn phần dương của C1 trừ C2. XML nội bộ có thêm C2, đối chiếu C4 bằng C1 trừ C2 và C3. Thuế chỉ tính trên phần dương.
+
+## 2026-12-26 - Khởi động dịch vụ API
+
+Không đổi hợp đồng HTTP. Tiến trình phải mở thành công địa chỉ và cổng đã cấu hình trước khi bắt đầu lịch báo cáo, nhắc hạn và chuyển cấp phê duyệt. Nếu không mở được cổng, tiến trình khởi động thất bại.

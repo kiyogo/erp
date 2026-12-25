@@ -620,3 +620,7 @@ Theo dõi đầu vào ước tính qua biểu mẫu có sẵn. Hủy nhận kế
 ## 2026-12-26 - Tính chuyển lỗ sau thu nhập miễn thuế
 
 Bổ sung C2 vào quyết toán, kiểm tra dữ liệu, công thức và XML nội bộ. Kiểm thử trường hợp có lỗ nhiều năm, có khoản miễn thuế, kết quả âm, thay đổi chỉ tiêu XML và máy khách cũ không gửi C2.
+
+## 2026-12-26 - Dừng tiến trình không mở được cổng
+
+Đợi sự kiện lắng nghe thành công trước khi khởi chạy các lịch nền. Kiểm tra cổng bị chiếm với máy chủ tạm, đồng thời kiểm tra đăng nhập, sức khỏe và tính thuế khi khởi động bình thường.

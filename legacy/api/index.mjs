@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { postLedgerReversal } from './ledgerReversal.mjs';
 import { payrollIncomeInPeriod, payslipGross } from './pitPayroll.mjs';
 import { reconcileBooks } from './bookReconciliation.mjs';
@@ -25494,6 +25495,10 @@ const server = createServer((request, response) => {
   });
 });
 
+// Chỉ tiến trình mở được cổng mới chạy lịch báo cáo, nhắc hạn và chuyển cấp phê duyệt.
+await once(server.listen(PORT, HOST), 'listening');
+console.log(`KIYOVN API listening on http://${HOST}:${PORT}`);
+
 let runningReports = false;
 setInterval(async () => {
   if (runningReports) return;
@@ -25509,10 +25514,6 @@ void processOverdueWorkflowEscalations();
 const expiryReminderTimer = setInterval(() => { void processExpiryReminders(); }, REMINDER_INTERVAL_MS);
 expiryReminderTimer.unref();
 setTimeout(() => { void processExpiryReminders(); }, 15_000).unref();
-
-server.listen(PORT, HOST, () => {
-  console.log(`KIYOVN API listening on http://${HOST}:${PORT}`);
-});
 
 process.on('uncaughtException', (err) => {
   console.error('[Server Uncaught Exception]', err);
