@@ -672,3 +672,7 @@ Kiểm thử thực tế phát hiện các mã nguồn khác nhau tạo lựa ch
 ## 2026-12-26 - Chặn nhầm tiền khách thanh toán với phí sàn
 
 Dùng thông tin kênh, nền tảng, dòng dịch vụ và số tiền gốc để kiểm tra nháp ngân hàng và chứng từ bán hàng KiShop, cả lúc đồng bộ, xem trước, phát hành lẻ và theo lô. Kiểm thử chặn trước khi đổi nguồn, trước khi gửi nhà cung cấp và khi xác nhận bỏ qua cảnh báo. Tách nạp ngân hàng kiểu cũ đã cộng đủ số dư khỏi khoản chưa xác định.
+
+## 2026-12-26 - Tiền đã nhận qua người chuyển hộ
+
+Mở rộng API Chuyển tiền nội bộ cho lệnh có chứng cứ từ sao kê. Dùng chung kiểm tra quản trị, PIN, khóa kỳ và khóa đồng thời. Kiểm tra mã đơn, người chuyển hộ, dòng sao kê duy nhất, đúng tiền vào, tiền tệ, ngày, đơn vị và tài khoản. Chống trùng theo đơn và giao dịch ngân hàng. Kiểm thử riêng việc ghi nhận, gửi lại, hủy và gửi đồng thời trên PostgreSQL.

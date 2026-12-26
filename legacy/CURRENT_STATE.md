@@ -243,3 +243,7 @@ Bộ lọc nạp ví theo kênh ngân hàng hoặc thẻ áp dụng cho cả hai
 ## 2026-12-26 - Kiểm tra phí sàn KiShop
 
 Đối chiếu bảng quyết toán của người bán trước khi lập chứng từ phí sàn riêng. Với nguồn KiShop có loại sàn thương mại điện tử và nền tảng shop.kiyo.vn, toàn bộ số tiền vào ngân hàng không được dùng trực tiếp làm phí sàn. Kiểm tra trước khi phát hành hiển thị lý do chặn. Nháp cũ vẫn được lưu để đối chiếu. Khoản nạp ngân hàng KiShop cũ chỉ được phân vào nạp ví khi loại giao dịch, trạng thái, phương thức và chênh lệch số dư phù hợp.
+
+## 2026-12-26 - Lệnh chuyển hộ theo sao kê
+
+Trong Chuyển tiền nội bộ, phương thức Đối chiếu sao kê dành cho giao dịch đã nhận qua người chuyển hộ. Mỗi lệnh liên kết một đơn rút với một dòng tiền vào duy nhất theo mã tham chiếu, ngày, số tiền và tài khoản đích. Chỉ ghi nhận trên danh sách lệnh, không tạo thêm phiếu thu chi, bút toán hay hóa đơn. Kiểm tra riêng chứng từ và số dư trung gian trước khi xử lý kế toán. Hủy lệnh loại này chỉ hủy bản ghi đối chiếu.

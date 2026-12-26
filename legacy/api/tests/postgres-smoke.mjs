@@ -616,6 +616,21 @@ try {
   assert.equal((await missingTransferPin.json()).code, 'SECURITY_PIN_REQUIRED');
   const invalidTransferPin = await fetch(`${base}/finance/internal-transfers`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Security-Pin': '000000' }, body: JSON.stringify(transferInput) });
   assert.equal(invalidTransferPin.status, 403);
+  const receiptInput = { ...transferInput, requestId: randomUUID(), transferMethod: 'Đối chiếu sao kê',
+    sourceReference: 'SOURCE-PG-1', bankReference: 'BANK-PG-1', intermediary: 'Người chuyển hộ kiểm thử' };
+  await testDatabase.query(`INSERT INTO tax_hub_bank_transactions
+    (id, provider, provider_tx_id, bank_account_id, account_number, transaction_date, transfer_type, amount, reference_code, created_at, updated_at)
+    VALUES ($1, 'bank', $1, $2, $3, $4, 'in', $5, $6, '', '')`,
+    [randomUUID(), destination.key, destination.accountNumber, receiptInput.transferDate + ' 09:10:21', receiptInput.amount, receiptInput.bankReference]);
+  const receiptRequests = await Promise.all([1, 2].map(() => fetch(base + '/finance/internal-transfers', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Security-Pin': securityPin },
+    body: JSON.stringify({ ...receiptInput, requestId: randomUUID() }),
+  })));
+  assert.deepEqual(receiptRequests.map(r => r.status).sort(), [201, 409]);
+  const receiptOrder = (await receiptRequests.find(r => r.ok).json()).transfer;
+  assert.equal(receiptOrder.ledgerRecorded, false);
+  await request('/finance/internal-transfers/' + receiptOrder.key + '/cancel', 'POST', { reason: 'Kiểm thử đối chiếu' });
+  completed++;
   const transfer = await request('/finance/internal-transfers', 'POST', transferInput, 201);
   assert.equal((await request('/finance/internal-transfers', 'POST', transferInput)).replayed, true);
   const cancelRoute = `/finance/internal-transfers/${transfer.transfer.key}/cancel`;

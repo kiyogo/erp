@@ -276,3 +276,47 @@ test('historical transfers stay readable; generic mutation cannot forge or erase
   await request('/finance/internal-transfers/historical-transfer/cancel', 'POST', { reason: 'Unlinked historical entry' }, 409);
   assert.equal((await request('/finance/internal-transfers')).data.find(item => item.key === 'historical-transfer').amount, 200);
 });
+
+test('Lệnh đã nhận qua người chuyển hộ kiểm tra sao kê, không ghi lại tiền, cho hủy riêng', async () => {
+  const source = await bank(0);
+  const target = await bank(0);
+  const route = '/finance/internal-transfers';
+  const input = payload(source, target, {
+    transferMethod: 'Đối chiếu sao kê', sourceReference: 'SRC-OUT-1', bankReference: 'BANK-IN-1',
+    intermediary: 'Người chuyển hộ kiểm thử', transferDate: '2026-01-15',
+  });
+  const insert = storage.prepare(`INSERT INTO tax_hub_bank_transactions
+    (id, provider, provider_tx_id, bank_account_id, account_number, transaction_date, transfer_type, amount, reference_code, created_at, updated_at)
+    VALUES (?, 'bank', ?, ?, ?, ?, ?, ?, ?, '', '')`);
+  for (const [ref, direction] of [['BANK-IN-1', 'in'], ['BANK-IN-2', 'in'], ['BANK-OUT', 'out']]) {
+    insert.run(ref, ref, target.key, target.accountNumber, input.transferDate + ' 18:02:19', direction, input.amount, ref);
+  }
+  const counts = () => [
+    storage.prepare('SELECT COUNT(*) n FROM finance_cash_transactions').get().n,
+    storage.prepare("SELECT COUNT(*) n FROM collection_records WHERE scope = 'finance_general_ledger'").get().n,
+    storage.prepare('SELECT COUNT(*) n FROM tax_hub_einvoices').get().n,
+  ];
+  const before = counts();
+  for (const invalid of [{ fee: 1 }, { amount: 1001 }, { transferDate: '2026-01-16' }, { sourceReference: '' },
+    { intermediary: '  ' }, { bankReference: 'BANK-OUT' }, { bankReference: 'unknown' },
+    { transferMethod: 'Ghi sổ nội bộ' }, { destinationAccountId: (await bank(0)).key }]) {
+    await request(route, 'POST', { ...input, ...invalid }, 422);
+  }
+  await request(route, 'POST', input, 428, { 'X-Security-Pin': '' });
+  const { transfer } = await request(route, 'POST', input, 201);
+  assert.equal(transfer.status, 'Đã nhận theo sao kê');
+  assert.equal(transfer.time, '18:02:19');
+  assert.equal(transfer.bankTxId, 'BANK-IN-1');
+  assert.equal(transfer.ledgerRecorded, false);
+  assert.deepEqual(transfer.transactionIds, []);
+  assert.equal((await request(route, 'POST', input)).replayed, true);
+  await request(route, 'POST', { ...input, intermediary: 'Thay đổi' }, 409);
+  await request(route, 'POST', { ...input, requestId: randomUUID(), sourceReference: 'SRC-OUT-2' }, 409);
+  await request(route, 'POST', { ...input, requestId: randomUUID(), bankReference: 'BANK-IN-2' }, 409);
+  const cancel = await request(route + '/' + transfer.key + '/cancel', 'POST', { reason: 'Kiểm thử hủy riêng' });
+  assert.equal(cancel.transfer.status, 'Đã hủy');
+  await request(route, 'POST', { ...input, requestId: randomUUID() }, 201);
+  assert.deepEqual(counts(), before);
+  assert.equal(await balance(source.key), 0);
+  assert.equal(await balance(target.key), 0);
+});

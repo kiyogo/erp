@@ -1966,6 +1966,37 @@ async function lockTransferLedger() {
   if (db.pool) await db.exec('LOCK TABLE finance_cash_transactions IN SHARE ROW EXCLUSIVE MODE');
 }
 
+// Tiền đã vào ngân hàng. Lệnh này lưu tuyến chuyển hộ, không sinh thêm dòng tiền.
+async function verifyTransferReceipt(source, destination, statement, transferDate, amount) {
+  if (source.source !== 'bank' || destination.source !== 'bank') {
+    throw new HttpError(422, 'Đối chiếu sao kê cần hai tài khoản đã đăng ký.');
+  }
+  const rows = await db.prepare(`SELECT b.id, b.transaction_date, b.amount, b.transfer_type, b.account_number,
+      b.company_id, b.matched_event_id, b.reconcile_status, d.account_number AS dest_number,
+      d.company_id AS dest_company, s.company_id AS src_company
+    FROM tax_hub_bank_transactions b
+    JOIN finance_bank_accounts d ON d.id = b.bank_account_id
+    JOIN finance_bank_accounts s ON s.id = ?
+    WHERE b.bank_account_id = ? AND UPPER(TRIM(b.reference_code)) = ? LIMIT 2`)
+    .all(source.key, destination.key, statement.bankReference);
+  if (rows.length !== 1) throw new HttpError(422, 'Mã tham chiếu phải khớp duy nhất một dòng sao kê tài khoản đích.');
+  const row = rows[0];
+  if (row.transfer_type !== 'in' || Number(row.amount) !== amount || row.transaction_date.slice(0, 10) !== transferDate
+    || String(row.account_number).trim() !== String(decryptField(row.dest_number, 'finance')).trim()
+    || (row.src_company || '') !== (row.dest_company || '') || (row.company_id || '') !== (row.dest_company || '')) {
+    throw new HttpError(422, 'Sai đơn vị, tài khoản, ngày nhận hoặc số tiền thực nhận trên sao kê.');
+  }
+  if (row.matched_event_id || row.reconcile_status === 'ignored') {
+    throw new HttpError(409, 'Sao kê đã gắn giao dịch khác hoặc bị loại khỏi đối chiếu.');
+  }
+  const duplicate = await db.prepare(`SELECT id FROM collection_records WHERE scope = 'finance_internal_transfers'
+    AND json_extract(payload_json, '$.status') <> 'Đã hủy'
+    AND (json_extract(payload_json, '$.bankTxId') = ? OR (json_extract(payload_json, '$.sourceAccountId') = ?
+      AND json_extract(payload_json, '$.sourceReference') = ?)) LIMIT 1`).get(row.id, source.key, statement.sourceReference);
+  if (duplicate) throw new HttpError(409, 'Mã đơn nguồn hoặc dòng sao kê đã có lệnh chuyển tiền.');
+  return { bankTxId: row.id, time: row.transaction_date.slice(11, 19) };
+}
+
 const CRM_CONTACT_ROLES = ['customer', 'supplier', 'partner'];
 
 function decryptCrmContactDetails(row) {
@@ -20033,8 +20064,17 @@ async function handleRequest(request, response) {
     const transferDate = requiredIsoDate(input.transferDate, 'Ngày điều chuyển');
     if (new Date(`${transferDate}T00:00:00.000Z`).toISOString().slice(0, 10) !== transferDate) throw new HttpError(422, 'Ngày điều chuyển không tồn tại.');
     if (transferDate > now().slice(0, 10)) throw new HttpError(422, 'Chỉ ghi sổ giao dịch đã thực hiện, không ghi ngày tương lai.');
-    const transferMethod = oneOf(input.transferMethod || 'Ghi sổ nội bộ', 'Phương thức', ['Ghi sổ nội bộ', 'Napas 247', 'CITAD Liên Ngân Hàng', 'Rút séc / Nộp tiền mặt két']);
-    const fingerprint = JSON.stringify({ sourceId, destinationId, amount, fee, purpose, transferDate, transferMethod });
+    const transferMethod = oneOf(input.transferMethod || 'Ghi sổ nội bộ', 'Phương thức', ['Ghi sổ nội bộ', 'Napas 247', 'CITAD Liên Ngân Hàng', 'Rút séc / Nộp tiền mặt két', 'Đối chiếu sao kê']);
+    const statement = transferMethod === 'Đối chiếu sao kê' ? {
+      sourceReference: requiredText(input.sourceReference, 'Mã đơn nguồn', 100).toUpperCase(),
+      bankReference: requiredText(input.bankReference, 'Mã tham chiếu sao kê', 160).toUpperCase(),
+      intermediary: requiredText(input.intermediary, 'Người chuyển hộ', 200),
+    } : undefined;
+    if (statement && fee) throw new HttpError(422, 'Lệnh theo sao kê chỉ ghi số thực nhận. Đối chiếu phí bằng chứng từ riêng.');
+    if (!statement && (input.bankReference || input.sourceReference || input.intermediary)) {
+      throw new HttpError(422, 'Chọn đối chiếu sao kê khi nhập thông tin chuyển hộ.');
+    }
+    const fingerprint = JSON.stringify({ sourceId, destinationId, amount, fee, purpose, transferDate, transferMethod, statement });
     const key = `request-${actor.id}-${requestId}`;
     let transfer;
     let replayed = false;
@@ -20055,10 +20095,27 @@ async function handleRequest(request, response) {
       if ([source, destination].some(item => item.status !== 'Đang hoạt động')) throw new HttpError(422, 'Tài khoản điều chuyển phải đang hoạt động.');
       if ((source.currency || 'VND') !== (destination.currency || 'VND')) throw new HttpError(422, 'Chỉ chuyển tiền giữa các tài khoản cùng loại tiền.');
       if ((source.currency || 'VND') !== 'VND') throw new HttpError(422, 'Chuyển tiền hiện chỉ hỗ trợ tài khoản VND.');
-      if (!Number.isSafeInteger(source.balance) || source.balance < amount + fee) throw new HttpError(422, 'Số dư tài khoản nguồn không đủ cho số tiền và phí điều chuyển.');
       const id = randomUUID();
       const timestamp = now();
       const code = `TRF-${id}`;
+      if (statement) {
+        const receipt = await verifyTransferReceipt(source, destination, statement, transferDate, amount);
+        transfer = {
+          key, transferCode: code, sourceAccountId: sourceId, destinationAccountId: destinationId,
+          sourceAccount: source.name, destinationAccount: destination.name, sourceType: source.source, destinationType: destination.source,
+          amount, fee, purpose, transferDate, transferMethod, ...statement, ...receipt,
+          executor: actor.name, executorId: actor.id, approver: '', status: 'Đã nhận theo sao kê',
+          ledgerRecorded: false, executionStatus: 'statement_received', ledgerEntryKeys: [], transactionIds: [],
+          requestFingerprint: fingerprint, createdAt: timestamp, updatedAt: timestamp,
+        };
+        await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_internal_transfers', ?, ?, ?, ?, ?)`)
+          .run(id, key, actor.id, JSON.stringify(transfer), timestamp, timestamp);
+        await recordAuditEvent(actor.id, 'record_internal_transfer', 'finance_internal_transfers', key,
+          { amount, sourceId, destinationId, bankTxId: receipt.bankTxId, executionStatus: transfer.executionStatus });
+        return;
+      }
+      if (!Number.isSafeInteger(source.balance) || source.balance < amount + fee) throw new HttpError(422, 'Số dư tài khoản nguồn không đủ cho số tiền và phí điều chuyển.');
       const transactionIds = [randomUUID(), randomUUID(), ...(fee > 0 ? [randomUUID()] : [])];
       const insert = db.prepare(`INSERT INTO finance_cash_transactions (
         id, code, transaction_type, source, category, amount, transaction_date, counterparty,
@@ -20148,6 +20205,15 @@ async function handleRequest(request, response) {
       const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_internal_transfers' AND record_key = ? ORDER BY created_at LIMIT 1").get(key);
       if (!row) throw new HttpError(404, 'Không tìm thấy lệnh điều chuyển.');
       transfer = publicCollectionRecord(row);
+      if (transfer.executionStatus === 'statement_received') {
+        if (transfer.status === 'Đã hủy') return;
+        await requireOpenLedgerPeriod(transfer.transferDate, profile);
+        const timestamp = now();
+        transfer = { ...transfer, status: 'Đã hủy', canceledBy: actor.name, canceledById: actor.id, canceledAt: timestamp, cancelReason: reason, updatedAt: timestamp };
+        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), timestamp, row.id);
+        await recordAuditEvent(actor.id, 'cancel_internal_transfer', 'finance_internal_transfers', key, { reason, bankTxId: transfer.bankTxId });
+        return;
+      }
       if (!Array.isArray(transfer.transactionIds) || !transfer.transactionIds.length) throw new HttpError(409, 'Lệnh cũ chưa có chứng từ liên kết, cần đối chiếu trước khi hủy.');
       if (transfer.status === 'Đã hủy') return;
       await requireOpenLedgerPeriod(transfer.transferDate || now().slice(0, 10), profile);

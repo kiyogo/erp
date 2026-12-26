@@ -506,3 +506,7 @@ Mỗi nguồn trong GET /tax-hub/reports/sources trả thêm name để giao di�
 ## 2026-12-26 - Kiểm tra bằng chứng phí sàn
 
 POST /tax-hub/einvoices/pre-issue-check trả blockingCode tương ứng lý do đầu tiên. PLATFORM_FEE_EVIDENCE_REQUIRED chặn dùng cả tiền vào KiShop làm phí sàn. Tạo từ ngân hàng, chứng từ bán hàng hoặc phát hành khi gặp lỗi trả 422, confirmWarnings không cho phép bỏ qua. POST /tax-hub/einvoices/sync-drafts-from-cash trả thêm skippedFeeEvidenceCount.
+
+## 2026-12-26 - Đối chiếu sao kê trong chuyển tiền nội bộ
+
+POST /finance/internal-transfers với transferMethod là Đối chiếu sao kê nhận thêm sourceReference (mã đơn nguồn), bankReference (tham chiếu sao kê tiền vào) và intermediary (người chuyển hộ). Phí bằng 0, amount là số tiền đến đích. Giữ yêu cầu requestId, ngày nhận, tài khoản nguồn và đích, nội dung, quyền ADMIN và mã PIN khi đã thiết lập. Trả 422 nếu không khớp sao kê, 409 nếu dùng lại chứng từ. Lệnh trả về có status Đã nhận theo sao kê, executionStatus statement_received, ledgerRecorded false và bankTxId. Hủy qua API hiện tại không đảo phiếu hoặc bút toán của sao kê.
