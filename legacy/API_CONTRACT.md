@@ -492,3 +492,7 @@ POST /tax-hub/bank-transactions/post-to-cash nhận một trong hai danh sách i
 ## 2026-12-26 - Kiểm tra tài khoản đối ứng từ quy tắc
 
 GET /tax-hub/bank-transactions/unposted-preview giữ mã đã cấu hình và trả legalOk false cùng legalErrors khi mã không phải tài khoản chi tiết đang sử dụng. POST /tax-hub/bank-transactions/post-to-cash không ghi dòng lỗi, trả 422. Có thể gửi items với debitAccount và creditAccount hợp lệ sau khi đối chiếu. Không thay đổi dữ liệu lịch sử.
+
+## 2026-12-26 - Sự kiện ví dịch vụ
+
+POST /tax-hub/events nhận wallet.topup_paid như wallet.topup nếu không chỉ định bản chất khác. Với service_prepayment lập hóa đơn lúc hoàn thành, requestEinvoice không tạo hóa đơn khi thu. Gửi service.consumption cho phần đã thực hiện. GET /tax-hub/reports/summary phân biệt cơ sở GTGT taxableRevenue và doanh thu thực hiện realizedRevenue dùng để dự báo TNDN khi thiếu Sổ Cái.

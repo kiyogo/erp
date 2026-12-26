@@ -4219,14 +4219,8 @@ async function resolvePreviousYearRevenue(taxYear, ledger, policy) {
     const nature = ev.business_nature || inferBusinessNature(ev);
     if (['internal_test', 'intermediary_settlement', 'promotion_bonus', 'compensation', 'escrow_collection'].includes(nature)) continue;
     const sub = Number(ev.subtotal_amount || 0);
-    const vat = Number(ev.vat_amount || 0);
-    if (nature === 'service_consumption') {
-      if (vat > 0) {
-        taxHubPriorRevenue += sub;
-        hasTaxHubData = true;
-      }
-      continue;
-    }
+    // Dùng doanh thu đã thực hiện, kể cả khi GTGT đã kê khai từ kỳ thu trước.
+    if (nature === 'service_prepayment' || nature === 'admin_real_payment') continue;
     const sign = nature === 'refund' ? -1 : 1;
     taxHubPriorRevenue += sign * sub;
     hasTaxHubData = true;
@@ -4346,12 +4340,17 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       continue;
     }
 
+    const appEntry = byApp.get(ev.app_code) || { appCode: ev.app_code, count: 0, grossAmount: 0, subtotalAmount: 0, vatAmount: 0, gatewayFee: 0, passthroughAmount: 0, marketplaceTax: 0 };
     if (nature === 'service_consumption') {
       // Ket chuyen doanh thu thuc hien (3387 -> 5113). Khong cong trung doanh thu tinh GTGT neu da khai khi thu tien.
       realizedRevenue += sub;
-      if (vat > 0) {
+      if (vat > 0 || (ev.invoice_timing === 'on_completion' && !ev.tax_excluded_reason)) {
         taxableRevenue += sub;
         addEventVat(ev, vat);
+        appEntry.count += 1;
+        appEntry.subtotalAmount += sub;
+        appEntry.vatAmount += vat;
+        byApp.set(ev.app_code, appEntry);
         const rateKey = Number(ev.vat_rate || 0);
         const rEntry = byVatRate.get(rateKey) || { rate: rateKey, base: 0, vat: 0, count: 0 };
         rEntry.base += sub;
@@ -4382,8 +4381,10 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       grossRevenue += sign * gross;
       taxableRevenue += sign * sub;
       if (nature === 'service_prepayment' || nature === 'admin_real_payment') {
-        deferredRevenue += sign * sub;
-      } else if (nature === 'service_sale') {
+        deferredRevenue += ev.invoice_timing === 'on_completion' && sub === 0 ? gross : sub;
+      } else if (nature === 'refund') {
+        realizedRevenue -= sub;
+      } else {
         realizedRevenue += sign * sub;
       }
       addEventVat(ev, sign * vat);
@@ -4397,7 +4398,6 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
       else missingInvoiceGatewayFees += sign * fee;
     }
 
-    const appEntry = byApp.get(ev.app_code) || { appCode: ev.app_code, count: 0, grossAmount: 0, subtotalAmount: 0, vatAmount: 0, gatewayFee: 0, passthroughAmount: 0, marketplaceTax: 0 };
     appEntry.count += 1;
     if (nature === 'escrow_collection') {
       appEntry.passthroughAmount += escrowAmt;
@@ -4670,6 +4670,7 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
     appCode,
     ledgerEntries: glEntries,
     fallbackTaxableRevenue: taxableRevenue,
+    fallbackRealizedRevenue: realizedRevenue,
     fallbackPurchaseBase: deductiblePurchaseBase,
     previousYearRevenue: prevRevInfo.amount,
     previousYearRevenueSource: prevRevInfo.source,

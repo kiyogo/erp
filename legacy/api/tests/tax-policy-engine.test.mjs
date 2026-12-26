@@ -482,3 +482,26 @@ test('TNDN phân biệt doanh thu kỳ trước, dự kiến năm đầu, quyế
   assert.equal(calc({ currentYearRevenue: 50000000, provisional: true }).baseRate, 0.17);
   assert.equal(calc({ currentYearRevenue: 5000000001, provisional: true }).baseRate, 0.20);
 });
+
+test('Nạp ví KiyoMC và trừ phí chỉ tính GTGT một lần theo thời điểm đã chọn', () => {
+  const topup = { eventType: 'wallet.topup_paid', serviceCode: 'CLOUD_SERVER', grossAmount: 110000, date: '2027-02-01' };
+  assert.equal(inferBusinessNature(topup), 'service_prepayment');
+  assert.equal(inferBusinessNature({ ...topup, businessNature: 'escrow_collection' }), 'escrow_collection');
+  assert.equal(inferBusinessNature({ ...topup, eventType: 'hosting.order_paid' }), 'service_sale');
+  for (const timing of ['on_payment', 'on_completion']) {
+    const policy = defaultTaxPolicy();
+    policy.invoiceTimingPolicy.rules.service_prepayment = timing;
+    const payment = evaluateAccountingTreatment({ ...topup, gatewayFee: 2000 }, policy);
+    const consumption = evaluateAccountingTreatment({ ...topup, eventType: 'service.consumption', paymentChannel: 'internal' }, policy);
+    assert.equal(payment.journalBalanced && consumption.journalBalanced, true);
+    assert.equal(payment.netReceivable, 108000);
+    assert.equal(payment.customerCreditAmount, 110000);
+    assert.equal(payment.vatAmount + consumption.vatAmount, 10000);
+    assert.equal(payment.invoiceTotalAmount + consumption.invoiceTotalAmount, 110000);
+    assert.equal(payment.shouldCreateEinvoice, timing === 'on_payment');
+    assert.equal(consumption.shouldCreateEinvoice, timing === 'on_completion');
+    assert.equal(payment.journalLines.find(line => line.account === '3387').credit,
+      consumption.journalLines.find(line => line.account === '3387').debit);
+    assert.equal(consumption.journalLines.find(line => line.account === '5113').credit, 100000);
+  }
+});

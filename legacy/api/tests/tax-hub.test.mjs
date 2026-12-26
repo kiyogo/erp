@@ -1814,3 +1814,34 @@ test('Pre-issue compliance check blocks generic IT item name without confirmatio
     await new Promise((resolve) => mockServer.close(resolve));
   }
 });
+
+test('Kỳ nạp ví, kỳ cung cấp dịch vụ và doanh thu năm trước được tách riêng', async () => {
+  const summary = year => req(`/tax-hub/reports/summary?appCode=kiyomc&from=${year}-01-01&to=${year}-12-31`);
+  const send = (year, eventType, amount) => req('/tax-hub/events', 'POST', {
+    sourceApp: 'kiyomc', eventType, externalId: 'TOPUP-TIMING-' + year,
+    occurredAt: year + '-05-10T09:00:00+07:00', paymentChannel: eventType === 'service.consumption' ? 'internal' : 'sepay',
+    serviceCode: 'HOSTING_SERVER', grossAmount: amount, requestEinvoice: true,
+  }, 201);
+  const { policy } = await req('/tax-hub/policy');
+  try {
+    for (const [year, timing] of [[2030, 'on_payment'], [2033, 'on_completion']]) {
+      const next = structuredClone(policy);
+      next.invoiceTimingPolicy.rules.service_prepayment = timing;
+      await req('/tax-hub/policy', 'PUT', { policy: next, note: 'Kiểm tra thời điểm thu ví' });
+      const paid = await send(year, 'wallet.topup_paid', 220000);
+      const used = await send(year + 1, 'service.consumption', 110000);
+      assert.equal(Boolean(paid.event.einvoiceId), timing === 'on_payment');
+      assert.equal(Boolean(used.event.einvoiceId), timing === 'on_completion');
+      const first = await summary(year);
+      const second = await summary(year + 1);
+      assert.equal(first.totals.deferredRevenue, timing === 'on_payment' ? 200000 : 220000);
+      assert.equal(first.totals.taxableRevenue, timing === 'on_payment' ? 200000 : 0);
+      assert.equal(first.citProjection.preTaxAccountingProfit, 0);
+      assert.equal(second.totals.taxableRevenue, timing === 'on_payment' ? 0 : 100000);
+      assert.equal(second.citProjection.preTaxAccountingProfit, 100000);
+      assert.equal((await summary(year + 2)).citProjection.previousYearRevenue, 100000);
+    }
+  } finally {
+    await req('/tax-hub/policy', 'PUT', { policy, note: 'Khôi phục chính sách kiểm thử' });
+  }
+});

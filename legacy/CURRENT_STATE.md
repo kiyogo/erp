@@ -223,3 +223,7 @@ Trong Thu chi, chọn đúng tài khoản và dòng sao kê, kiểm tra ngày, s
 ## 2026-12-26 - Tài khoản đối ứng khi ghi từ sao kê
 
 Thu chi giữ mã tài khoản của quy tắc khi xem trước. Nếu danh mục chỉ cho phép ghi tài khoản chi tiết, dòng có tài khoản tổng hợp sẽ báo lỗi. Đối chiếu chứng từ, chọn lại TK Nợ hoặc TK Có đang dùng trong danh sách rồi mới ghi. Không suy ra loại cổ phiếu hay thặng dư vốn từ nội dung chuyển khoản. Phiếu đã ghi sổ phải được đối chiếu riêng.
+
+## 2026-12-26 - Thời điểm thu ví và thực hiện dịch vụ
+
+Tax Hub phân biệt nạp ví và trừ phí. Kiểm tra chính sách hóa đơn theo từng dịch vụ trước khi tích hợp. Với chính sách lập khi thu, lần sử dụng chỉ kết chuyển doanh thu. Với chính sách lập lúc hoàn thành, khoản thu trước chờ tính thuế đến lần sử dụng. Dự báo TNDN tách doanh thu thực hiện khỏi cơ sở GTGT. Không đổi chính sách đang dùng hoặc tính lại chứng từ cũ.

@@ -652,3 +652,7 @@ Dùng chung chỉ mục phiếu theo sao kê cho cảnh báo, xem trước, đ�
 ## 2026-12-26 - Dừng thay tài khoản đối ứng theo ba chữ số đầu
 
 Bỏ việc lấy tài khoản cùng tiền tố hoặc chuyển sang công nợ khi tài khoản đối ứng cấu hình không thể ghi trực tiếp. Kiểm thử quy tắc vốn góp 4111 trong danh mục có 41111, 41112 và 4112. Ghi tự động bị chặn, kế toán có thể chọn tài khoản chi tiết khi đã đối chiếu hồ sơ. Giữ trường hợp 4111 là tài khoản chi tiết trong danh mục khác.
+
+## 2026-12-26 - Tách thời điểm nạp ví và tiêu dùng
+
+Sửa nhận diện wallet.topup_paid, tránh lập hai hóa đơn và cộng GTGT hai lần khi cấu hình on_completion. Dự báo TNDN và doanh thu năm trước từ sự kiện dùng phần đã thực hiện. Bổ sung kiểm thử nạp ví, phí trung gian, trừ một phần ở năm sau và đối chiếu bút toán.

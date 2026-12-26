@@ -1205,6 +1205,7 @@ export function calculateGlBackedCit({
   appCode = '',
   ledgerEntries = [],
   fallbackTaxableRevenue = 0,
+  fallbackRealizedRevenue = fallbackTaxableRevenue,
   fallbackPurchaseBase = 0,
   previousYearRevenue = undefined,
   previousYearRevenueSource = '',
@@ -1242,7 +1243,7 @@ export function calculateGlBackedCit({
   const calculationMode = hasCoreGlData ? 'gl_backed' : 'forecast';
   const preTaxAccountingProfit = hasCoreGlData
     ? glPreTaxProfit
-    : Math.round((Number(fallbackTaxableRevenue) || 0) - (Number(fallbackPurchaseBase) || 0));
+    : Math.round((Number(fallbackRealizedRevenue) || 0) - (Number(fallbackPurchaseBase) || 0));
 
   const nonDeductibleExpenses = Math.max(0, Math.round(Number(taxAdjustments?.nonDeductibleExpenses || 0)));
   const taxExemptIncome = Math.max(0, Math.round(Number(taxAdjustments?.taxExemptIncome || 0)));
@@ -1465,7 +1466,7 @@ export function inferBusinessNature(input = {}) {
   if (eventType === 'wallet.compensation' || eventType === 'service.compensation') return 'compensation';
   if (eventType === 'internal.test' || eventType === 'test') return 'internal_test';
   if (paymentChannel === 'admin_manual') return 'admin_real_payment';
-  if (eventType === 'wallet.topup' || eventType === 'card.topup' || serviceCode === 'WALLET_TOPUP') return 'service_prepayment';
+  if (['wallet.topup', 'wallet.topup_paid', 'card.topup'].includes(eventType) || serviceCode === 'WALLET_TOPUP') return 'service_prepayment';
   return 'service_sale';
 }
 
@@ -1564,12 +1565,17 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
     if (!hasExplicitCustomerCredit && (businessNature === 'service_prepayment' || businessNature === 'admin_real_payment')) {
       customerCreditAmount = totalPayment;
     }
-    taxable = true;
-    subtotalAmount = split.subtotal;
-    vatRate = vatInfo.vatRate;
-    vatAmount = split.vatAmount;
-    invoiceTotalAmount = totalPayment;
-    shouldCreateEinvoice = totalPayment > 0 && ['on_payment', 'on_completion', 'on_delivery'].includes(timingInfo.timing) && (vatInfo.service ? Boolean(vatInfo.service.autoIssueEinvoice) : true);
+    const waitForCompletion = businessNature === 'service_prepayment' && timingInfo.timing === 'on_completion';
+    if (waitForCompletion) {
+      taxExcludedReason = 'Khoản trả trước chờ hoàn thành dịch vụ theo chính sách lập hóa đơn đã cấu hình.';
+    } else {
+      taxable = true;
+      subtotalAmount = split.subtotal;
+      vatRate = vatInfo.vatRate;
+      vatAmount = split.vatAmount;
+      invoiceTotalAmount = totalPayment;
+      shouldCreateEinvoice = totalPayment > 0 && ['on_payment', 'on_completion', 'on_delivery'].includes(timingInfo.timing) && (vatInfo.service ? Boolean(vatInfo.service.autoIssueEinvoice) : true);
+    }
 
     if (totalPayment > 0) {
       if (netReceivable > 0) {
@@ -1588,11 +1594,12 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
           note: 'Chi phí dịch vụ trung gian thanh toán theo đối soát thực tế',
         });
       }
-      if (subtotalAmount > 0) {
+      const creditAmount = waitForCompletion ? totalPayment : subtotalAmount;
+      if (creditAmount > 0) {
         journalLines.push({
           account: revAccount,
           debit: 0,
-          credit: subtotalAmount,
+          credit: creditAmount,
           note: revAccount === '3387' ? 'Doanh thu chưa thực hiện (khách trả trước)' : 'Doanh thu cung cấp dịch vụ',
         });
       }
@@ -1606,9 +1613,9 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
       }
     }
   } else if (businessNature === 'service_consumption') {
-    const prepaymentInvoicedOnPayment = (effective.invoiceTimingPolicy?.rules?.service_prepayment || 'on_payment') === 'on_payment';
+    const deferredUntilCompletion = effective.invoiceTimingPolicy.rules.service_prepayment === 'on_completion';
     const split = splitVatInclusive(inputAmount, numericVatRate, priceIncludesVat);
-    if (prepaymentInvoicedOnPayment) {
+    if (!deferredUntilCompletion) {
       // Da ghi nhan GTGT va lap HDDT luc thu tien tra truoc: gio chi ket chuyen 3387 -> 5113, KHONG tinh GTGT/lap HD lan 2.
       taxable = false;
       subtotalAmount = split.subtotal;
@@ -1628,7 +1635,7 @@ export function evaluateAccountingTreatment(input = {}, policy = activePolicy) {
       vatRate = vatInfo.vatRate;
       vatAmount = split.vatAmount;
       invoiceTotalAmount = split.total;
-      shouldCreateEinvoice = split.total > 0 && timingInfo.timing !== 'not_applicable';
+      shouldCreateEinvoice = split.total > 0 && timingInfo.timing !== 'not_applicable' && (!vatInfo.service || Boolean(vatInfo.service.autoIssueEinvoice));
       if (split.total > 0) {
         journalLines.push({ account: '3387', debit: split.total, credit: 0, note: 'Kết chuyển doanh thu trả trước khi hoàn thành dịch vụ' });
         if (subtotalAmount > 0) journalLines.push({ account: '5113', debit: 0, credit: subtotalAmount, note: 'Doanh thu cung cấp dịch vụ' });
