@@ -2385,11 +2385,21 @@ function validateBankCashItemLaw(bankRow, item, accountingCtx, options = {}) {
   } else {
     if (debitAccount === creditAccount) errors.push('TK Nợ và TK Có không được trùng nhau.');
     if (accountingCtx?.validCodeSet) {
+      const describeInvalidPostingAccount = (sideLabel, code) => {
+        const childHints = (accountingCtx.validPostingOptions || [])
+          .filter((o) => String(o.code || '').startsWith(code) && String(o.code || '') !== code)
+          .slice(0, 4)
+          .map((o) => `${o.code} - ${o.name}`);
+        if (childHints.length > 0) {
+          return `${sideLabel} ${code} là tài khoản tổng hợp, hãy chọn tài khoản chi tiết: ${childHints.join('; ')}.`;
+        }
+        return `${sideLabel} ${code} không phải tài khoản chi tiết đang dùng. Hãy đối chiếu chứng từ và chọn lại tài khoản.`;
+      };
       if (!accountingCtx.validCodeSet.has(debitAccount)) {
-        errors.push(`TK Nợ ${debitAccount} không phải tài khoản chi tiết đang dùng. Hãy đối chiếu chứng từ và chọn lại tài khoản.`);
+        errors.push(describeInvalidPostingAccount('TK Nợ', debitAccount));
       }
       if (!accountingCtx.validCodeSet.has(creditAccount)) {
-        errors.push(`TK Có ${creditAccount} không phải tài khoản chi tiết đang dùng. Hãy đối chiếu chứng từ và chọn lại tài khoản.`);
+        errors.push(describeInvalidPostingAccount('TK Có', creditAccount));
       }
     }
     const cashPrefix = accountingCtx?.regime === 'TT132' ? '1112' : '112';

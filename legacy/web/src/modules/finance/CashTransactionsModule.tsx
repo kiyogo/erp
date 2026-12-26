@@ -1778,7 +1778,18 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
   ): { ok: boolean; errors: string[] } => {
     const errors: string[] = [];
     const regime = ctx?.regime || 'TT99';
-    const validSet = new Set((ctx?.validPostingOptions || []).map((o) => o.code.toUpperCase()));
+    const validOptionsList = ctx?.validPostingOptions || [];
+    const validSet = new Set(validOptionsList.map((o) => o.code.toUpperCase()));
+    const describeInvalidLeaf = (sideLabel: string, code: string) => {
+      const childHints = validOptionsList
+        .filter((o) => String(o.code || '').toUpperCase().startsWith(code) && String(o.code || '').toUpperCase() !== code)
+        .slice(0, 4)
+        .map((o) => `${o.code} - ${o.name}`);
+      if (childHints.length > 0) {
+        return `${sideLabel} ${code} là tài khoản tổng hợp, hãy chọn tài khoản chi tiết: ${childHints.join('; ')}.`;
+      }
+      return `${sideLabel} ${code} không thuộc tài khoản chi tiết ${regime}.`;
+    };
     const cashPrefix = regime === 'TT132' ? '1112' : '112';
     const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     if (!item.date || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) errors.push('Ngày hạch toán phải đúng định dạng.');
@@ -1793,8 +1804,8 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
     } else {
       if (debit === credit) errors.push('TK Nợ và TK Có không được trùng nhau.');
       if (validSet.size > 0) {
-        if (!validSet.has(debit)) errors.push(`TK Nợ ${debit} không thuộc tài khoản chi tiết ${regime}.`);
-        if (!validSet.has(credit)) errors.push(`TK Có ${credit} không thuộc tài khoản chi tiết ${regime}.`);
+        if (!validSet.has(debit)) errors.push(describeInvalidLeaf('TK Nợ', debit));
+        if (!validSet.has(credit)) errors.push(describeInvalidLeaf('TK Có', credit));
       }
       if (item.voucherType === 'Thu' && !debit.startsWith(cashPrefix)) {
         errors.push(`Phiếu Thu bắt buộc hạch toán TK Nợ nhóm ${cashPrefix}.`);
@@ -2404,7 +2415,17 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
             .filter((r): r is TaxHubUnpostedBankCashItem => Boolean(r));
           const selectedInSum = selectedItems.filter((r) => r.voucherType === 'Thu').reduce((s, r) => s + Number(r.amount || 0), 0);
           const selectedOutSum = selectedItems.filter((r) => r.voucherType === 'Chi').reduce((s, r) => s + Number(r.amount || 0), 0);
-          const invalidSelectedCount = selectedItems.filter((r) => !r.legalOk).length;
+          const invalidSelectedItems = selectedItems.filter((r) => !r.legalOk);
+          const invalidSelectedCount = invalidSelectedItems.length;
+          const firstInvalidError = invalidSelectedItems[0]?.legalErrors?.[0] || '';
+          const childCodesHint = (code: string, opts: Array<{ value: string; label: string }>) => {
+            const clean = String(code || '').trim().toUpperCase();
+            if (!clean || opts.some((o) => String(o.value).toUpperCase() === clean)) return '';
+            const matches = opts.filter((o) => String(o.value).toUpperCase().startsWith(clean)).slice(0, 3).map((o) => o.value);
+            return matches.length > 0
+              ? `TK ${clean} cần chọn chi tiết: ${matches.join(' / ')}`
+              : `TK ${clean} chưa hợp lệ, hãy chọn lại`;
+          };
 
           const currentPageStart = (batchPage - 1) * batchPageSize;
           const currentPageRows = displayedBatchRows;
@@ -2637,33 +2658,47 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
               title: 'TK Nợ',
               key: 'debitAccount',
               width: 175,
-              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
-                <Select
-                  aria-label={`TK Nợ dòng ${row.bankTxId}`}
-                  showSearch
-                  optionFilterProp="label"
-                  value={row.debitAccount || undefined}
-                  placeholder="TK Nợ"
-                  onChange={(val: string) => updateBatchPreviewRow(row.bankTxId, { debitAccount: String(val || '') })}
-                  options={debitOptionsForRow(row)}
-                />
-              ),
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => {
+                const opts = debitOptionsForRow(row);
+                const hint = childCodesHint(row.debitAccount, opts);
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <Select
+                      aria-label={`TK Nợ dòng ${row.bankTxId}`}
+                      showSearch
+                      optionFilterProp="label"
+                      value={row.debitAccount || undefined}
+                      placeholder="TK Nợ"
+                      onChange={(val: string) => updateBatchPreviewRow(row.bankTxId, { debitAccount: String(val || '') })}
+                      options={opts}
+                    />
+                    {hint && <span style={{ fontSize: 11.5, color: '#DC2626', lineHeight: 1.3 }}>{hint}</span>}
+                  </div>
+                );
+              },
             },
             {
               title: 'TK Có',
               key: 'creditAccount',
               width: 175,
-              render: (_: any, row: TaxHubUnpostedBankCashItem) => (
-                <Select
-                  aria-label={`TK Có dòng ${row.bankTxId}`}
-                  showSearch
-                  optionFilterProp="label"
-                  value={row.creditAccount || undefined}
-                  placeholder="TK Có"
-                  onChange={(val: string) => updateBatchPreviewRow(row.bankTxId, { creditAccount: String(val || '') })}
-                  options={creditOptionsForRow(row)}
-                />
-              ),
+              render: (_: any, row: TaxHubUnpostedBankCashItem) => {
+                const opts = creditOptionsForRow(row);
+                const hint = childCodesHint(row.creditAccount, opts);
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <Select
+                      aria-label={`TK Có dòng ${row.bankTxId}`}
+                      showSearch
+                      optionFilterProp="label"
+                      value={row.creditAccount || undefined}
+                      placeholder="TK Có"
+                      onChange={(val: string) => updateBatchPreviewRow(row.bankTxId, { creditAccount: String(val || '') })}
+                      options={opts}
+                    />
+                    {hint && <span style={{ fontSize: 11.5, color: '#DC2626', lineHeight: 1.3 }}>{hint}</span>}
+                  </div>
+                );
+              },
             },
             ...(batchFilters.transferType === 'in' ? [{
               title: 'Sản phẩm',
@@ -3138,7 +3173,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
                   type="error"
                   showIcon
                   message={`Có ${invalidSelectedCount} dòng đã chọn thiếu hoặc sai thông tin hạch toán`}
-                  description="Vui lòng sửa lại TK Nợ, TK Có, loại phiếu hoặc bỏ chọn các dòng lỗi trước khi ghi sổ."
+                  description={firstInvalidError || 'Vui lòng sửa lại TK Nợ, TK Có, loại phiếu hoặc bỏ chọn các dòng lỗi trước khi ghi sổ.'}
                 />
               )}
 
