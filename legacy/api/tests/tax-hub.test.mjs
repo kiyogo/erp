@@ -3,7 +3,7 @@ import { withCardChannel } from './helpers/intermediary.mjs';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1844,4 +1844,52 @@ test('Kỳ nạp ví, kỳ cung cấp dịch vụ và doanh thu năm trước đ
   } finally {
     await req('/tax-hub/policy', 'PUT', { policy, note: 'Khôi phục chính sách kiểm thử' });
   }
+});
+
+test('Đối chiếu nguồn chỉ dành cho quản trị, tách kỳ, tiền vào MAM và thay tổng giờ khi chạy lại', async () => {
+  const route = '/tax-hub/reports/sources?from=2037-07-01&to=2037-07-02';
+  await req(route, 'GET', undefined, 401, {});
+  await req('/tax-hub/reports/sources?from=2037-02-29&to=2037-03-02', 'GET', undefined, 422);
+  await req('/tax-hub/reports/sources?from=2037-07-02&to=2037-07-01', 'GET', undefined, 422);
+  const sql = new DatabaseSync(env.KIYOVN_DB_PATH);
+  try {
+    const insert = sql.prepare(`INSERT INTO tax_hub_bank_transactions
+      (id,provider,provider_tx_id,transaction_date,transfer_type,amount,reference_code,payment_code,content,created_at,updated_at)
+      VALUES (?, 'bank', ?, ?, ?, ?, 'MAM123', 'MAM456', ?, '', '')`);
+    for (const [id, day, direction, amount, content] of [
+      ['a', '01', 'in', 20000, ' mam123456 thêm chữ'],
+      ['b', '02', 'in', 15000, 'MAM123ABC'],
+      ['c', '02', 'in', 25000, 'KMCNAPABCMAM'],
+      ['d', '02', 'out', 5000, 'MAM123ABC'],
+      ['e', '03', 'in', 6000, 'MAM123ABC'],
+      ['f', '01', 'in', 7000, 'Nội dung khác'],
+    ]) insert.run('src-' + id, 'src-' + id, '2037-07-' + day + ' 23:59:59', direction, amount, content);
+  } finally {
+    sql.close();
+  }
+  const snapshot = (source, rows, asOf = new Date().toISOString()) => {
+    const dir = path.join(directory, 'tax-sources', source);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'snapshot.json'), JSON.stringify({ source, asOf, rows }));
+  };
+  const hourly = { kind: 'hourly_charge', day: '2037-07-02', count: 2, amount: 125 };
+  snapshot('kiyomc', [hourly, { ...hourly, day: '2037-06-30' }, { ...hourly, day: '2037-07-01', amount: 100 },
+    { ...hourly, kind: 'monthly_purchase' }, { ...hourly, kind: 'monthly_switch' }, { ...hourly, kind: 'monthly_refund', amount: -50 }]);
+  const { sources: [mc, shop, mam] } = await req(route);
+  assert.equal(shop.status, 'missing');
+  assert.deepEqual(mc.rows.map(r => [r.kind, r.count, r.amount]), [
+    ['monthly_purchase', 2, 125], ['monthly_switch', 2, 125], ['monthly_refund', 2, -50], ['hourly_charge', 4, 225],
+  ]);
+  assert.deepEqual(mam.rows.map(r => [r.kind, r.count, r.amount]), [['hourly_charge', 2, 35000]]);
+  assert.equal(JSON.stringify(mam).includes('MAM123ABC'), false);
+  snapshot('kiyomc', [{ ...hourly, amount: 145 }], '2020-01-01T00:00:00.000Z');
+  snapshot('kishop', [hourly]);
+  const { sources } = await req(route);
+  assert.equal(sources[0].status, 'stale');
+  assert.equal(sources[0].rows[0].amount, 145);
+  assert.equal(sources[1].status, 'invalid');
+  assert.equal(sources[1].rows.length, 0);
+  const report = await req('/tax-hub/reports/summary?from=2037-07-01&to=2037-07-02');
+  assert.equal(report.totals.taxableRevenue, 0);
+  assert.equal(report.totals.outputVat, 0);
 });

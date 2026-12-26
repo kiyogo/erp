@@ -227,3 +227,9 @@ Thu chi giữ mã tài khoản của quy tắc khi xem trước. Nếu danh mụ
 ## 2026-12-26 - Thời điểm thu ví và thực hiện dịch vụ
 
 Tax Hub phân biệt nạp ví và trừ phí. Kiểm tra chính sách hóa đơn theo từng dịch vụ trước khi tích hợp. Với chính sách lập khi thu, lần sử dụng chỉ kết chuyển doanh thu. Với chính sách lập lúc hoàn thành, khoản thu trước chờ tính thuế đến lần sử dụng. Dự báo TNDN tách doanh thu thực hiện khỏi cơ sở GTGT. Không đổi chính sách đang dùng hoặc tính lại chứng từ cũ.
+
+## 2026-12-26 - Đối chiếu phát sinh máy chủ và sàn
+
+Dữ liệu theo ngày được đọc từ từng ứng dụng bằng tài khoản chạy ứng dụng đó. Tổng ngày KiyoMC dùng giờ Việt Nam của nguồn, KiShop đổi giờ UTC của Prisma sang giờ Việt Nam. Chạy Node với --env-file=.env từ thư mục ứng dụng, truyền đường dẫn tuyệt đối tới legacy/api/scripts/export-tax-source.mjs, tên nguồn kiyomc hoặc kishop và thư mục riêng của nguồn trong KIYOVN_TAX_SOURCE_DIR. Chỉ cấp cho ERP quyền đọc snapshot.json. Chạy lại định kỳ 5 phút. Nếu lỗi đọc nguồn, giữ bản thành công gần nhất và kiểm tra thời điểm cập nhật. Dừng lịch và gỡ cấu hình thư mục khi ngừng tích hợp.
+
+Phí thuê tháng gồm mua ngay và chuyển gói, trừ phần hoàn. Phí giờ là tổng các dòng tính phí, số dòng không đại diện cho số giờ sử dụng. Nạp ví lấy từ giao dịch nạp đã trả tiền, không cộng lại lịch sử khôi phục số dư. Đối soát sàn dùng biến động ví đã ghi và chỉ nhận phí của đơn hoàn thành khớp phần người bán. MAM dùng tiền vào có nội dung bắt đầu bằng MAM sau khi bỏ khoảng trắng đầu dòng.

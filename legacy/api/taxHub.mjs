@@ -1,3 +1,4 @@
+import { taxSourceReport } from './taxSourceReport.mjs';
 import { allocateCitLosses, citLedgerTotals } from './taxRules.mjs';
 import { postLedgerReversal } from './ledgerReversal.mjs';
 import { getPeriodLocksMap, evaluatePeriodLockStatus } from './accountingPeriodLockAndAudit.mjs';
@@ -6323,6 +6324,12 @@ export async function handleTaxHubRequest({
 
   // ==================== ADMIN-ONLY ENDPOINTS BELOW ====================
   const actor = await requireAdmin(request);
+
+  if (method === 'GET' && resource === '/tax-hub/reports/sources') {
+    const report = await taxSourceReport(db, url.searchParams.get('from'), url.searchParams.get('to'));
+    sendJson(response, 200, report);
+    return true;
+  }
 
   // Policy CRUD
   if (method === 'GET' && resource === '/tax-hub/policy') {

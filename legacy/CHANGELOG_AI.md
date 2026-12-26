@@ -656,3 +656,7 @@ Bỏ việc lấy tài khoản cùng tiền tố hoặc chuyển sang công nợ
 ## 2026-12-26 - Tách thời điểm nạp ví và tiêu dùng
 
 Sửa nhận diện wallet.topup_paid, tránh lập hai hóa đơn và cộng GTGT hai lần khi cấu hình on_completion. Dự báo TNDN và doanh thu năm trước từ sự kiện dùng phần đã thực hiện. Bổ sung kiểm thử nạp ví, phí trung gian, trừ một phần ở năm sau và đối chiếu bút toán.
+
+## 2026-12-26 - Nguồn đối chiếu KiyoMC, KiShop và MAM
+
+Thêm truy vấn chỉ đọc chạy tại ứng dụng nguồn, thay toàn bộ tổng theo ngày bằng đổi tên nguyên tử để không cộng dồn hai lần khi phí giờ được cập nhật. Tách phần hoàn, tiền đặt đơn, nạp ví và phí sàn. Bổ sung API quản trị kiểm tra kỳ, trạng thái nguồn, tính hợp lệ của tổng và tiền vào theo đầu nội dung sao kê. Thử trực tiếp truy vấn MySQL và PostgreSQL chỉ đọc, kiểm thử API cô lập và đối chiếu không làm thay đổi GTGT.

@@ -496,3 +496,7 @@ GET /tax-hub/bank-transactions/unposted-preview giữ mã đã cấu hình và t
 ## 2026-12-26 - Sự kiện ví dịch vụ
 
 POST /tax-hub/events nhận wallet.topup_paid như wallet.topup nếu không chỉ định bản chất khác. Với service_prepayment lập hóa đơn lúc hoàn thành, requestEinvoice không tạo hóa đơn khi thu. Gửi service.consumption cho phần đã thực hiện. GET /tax-hub/reports/summary phân biệt cơ sở GTGT taxableRevenue và doanh thu thực hiện realizedRevenue dùng để dự báo TNDN khi thiếu Sổ Cái.
+
+## 2026-12-26 - Đối chiếu nguồn máy chủ và sàn
+
+GET /tax-hub/reports/sources chỉ dành cho quản trị bằng phiên ERP. Bắt buộc from và to dạng YYYY-MM-DD, gồm cả hai ngày theo giờ Việt Nam. Trả 422 nếu sai kỳ. Mỗi phần tử sources có source, status (ok, stale quá 15 phút, missing hoặc invalid), asOf khi đọc được và rows tổng hợp theo kind, label, count, amount bằng đồng. Dòng phí sàn trả thêm gross và seller. Khoản hoàn ghi âm. Với MAM, asOf là lúc truy vấn sao kê ERP. Không trả thông tin người mua hay người bán, không lập hóa đơn, tạo bút toán hoặc cộng vào tờ khai.
