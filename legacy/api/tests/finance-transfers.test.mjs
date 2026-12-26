@@ -385,4 +385,42 @@ test('Xác nhận giờ rút và phí tại nguồn một lần, không ghi đú
   line(source, input.sourceReference + '-FEE', '10:00:00', withdrawal.fee, 'out');
   assert.deepEqual((await wallet()).statementWithdrawals, []);
   assert.equal((await wallet()).currentBalance, 3000);
+
+  // Batch confirm/update withdrawals in a single atomic request
+  const batchTarget = await bank(0);
+  const b1 = payload(source, batchTarget, {
+    transferMethod: 'Đối chiếu sao kê', sourceReference: 'W-BATCH-1', bankReference: 'IN-BATCH-1',
+    intermediary: 'Chuyển hộ 1', transferDate: '2026-01-15', amount: 1000,
+  });
+  const b2 = payload(source, batchTarget, {
+    transferMethod: 'Đối chiếu sao kê', sourceReference: 'W-BATCH-2', bankReference: 'IN-BATCH-2',
+    intermediary: 'Chuyển hộ 2', transferDate: '2026-01-15', amount: 1200,
+  });
+  line(batchTarget, b1.bankReference, '14:00:00', b1.amount);
+  line(batchTarget, b2.bankReference, '15:00:00', b2.amount);
+  const t1 = (await request(route, 'POST', b1, 201)).transfer;
+  const t2 = (await request(route, 'POST', b2, 201)).transfer;
+  await request(route + '/withdrawals/batch', 'POST', {
+    items: [
+      { key: t1.key, withdrawnAt: '2026-01-15T13:05', fee: 200 },
+      { key: t2.key, withdrawnAt: '2026-01-15T13:10', fee: 99999 },
+    ],
+  }, 422);
+  assert.equal((await wallet()).currentBalance, 3000);
+  const batchRes = await request(route + '/withdrawals/batch', 'POST', {
+    items: [
+      { key: t1.key, withdrawnAt: '2026-01-15T13:05', fee: 100 },
+      { key: t2.key, withdrawnAt: '2026-01-15T13:10', fee: 150 },
+    ],
+  });
+  assert.equal(batchRes.transfers.length, 2);
+  assert.equal((await wallet()).currentBalance, 550);
+  const batchUpdated = await request(route + '/withdrawals/batch', 'POST', {
+    items: [
+      { key: t1.key, withdrawnAt: '2026-01-15T13:05', fee: 200 },
+      { key: t2.key, withdrawnAt: '2026-01-15T13:10', fee: 200 },
+    ],
+  });
+  assert.equal(batchUpdated.transfers[0].fee, 200);
+  assert.equal((await wallet()).currentBalance, 400);
 });

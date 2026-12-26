@@ -86,6 +86,18 @@ export const InternalTransferModule: React.FC = () => {
   const [withdrawalModalOpen, setWithdrawalModalOpen] = useState(false);
   const [withdrawalTarget, setWithdrawalTarget] = useState<EnterpriseInternalTransferRecord | null>(null);
   const [withdrawalForm] = Form.useForm();
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchCommonFee, setBatchCommonFee] = useState('');
+  const [batchRows, setBatchRows] = useState<Array<{
+    key: string;
+    sourceReference: string;
+    sourceAccount: string;
+    amount: number;
+    transferDate: string;
+    time: string;
+    withdrawnAt: string;
+    fee: string;
+  }>>([]);
 
   const totalTransferred = data.filter((d) => d.ledgerRecorded && d.status === 'Thành công').reduce((sum, item) => sum + item.amount, 0);
   const totalFees = data.filter(d => (d.ledgerRecorded || Boolean(d.withdrawnAt)) && d.status !== 'Đã hủy').reduce((sum, item) => sum + Number(item.fee || 0), 0);
@@ -128,6 +140,69 @@ export const InternalTransferModule: React.FC = () => {
       message.success(`Đã cập nhật thông tin rút tiền và phí ${(Number(updated.fee || 0)).toLocaleString('vi-VN')} ₫ khỏi tài khoản nguồn.`);
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể xác nhận thông tin rút tiền.');
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  };
+
+  const openBatchWithdrawalModal = (targets: EnterpriseInternalTransferRecord[]) => {
+    setBatchCommonFee('');
+    setBatchRows(targets.map((item) => ({
+      key: item.key,
+      sourceReference: item.sourceReference || item.transferCode,
+      sourceAccount: item.sourceAccount,
+      amount: Number(item.amount || 0),
+      transferDate: item.transferDate,
+      time: String(item.time || '23:59').slice(0, 5),
+      withdrawnAt: suggestWithdrawnAt(item),
+      fee: item.fee > 0 ? String(item.fee) : (item.withdrawnAt ? '0' : ''),
+    })));
+    setBatchModalOpen(true);
+  };
+
+  const applyCommonFeeToBatch = () => {
+    const clean = batchCommonFee.trim();
+    if (!clean) {
+      message.warning('Nhập số tiền phí muốn áp dụng cho tất cả lệnh.');
+      return;
+    }
+    const feeNum = Number(clean);
+    if (!Number.isSafeInteger(feeNum) || feeNum < 0) {
+      message.error('Phí rút tiền phải là số nguyên không âm.');
+      return;
+    }
+    setBatchRows((prev) => prev.map((row) => ({ ...row, fee: String(feeNum) })));
+  };
+
+  const handleBatchSaveWithdrawals = async () => {
+    if (pending.current || !batchRows.length) return;
+    const payloadItems: Array<{ key: string; withdrawnAt: string; fee: number }> = [];
+    for (const row of batchRows) {
+      const withdrawnAt = String(row.withdrawnAt || '').trim();
+      const feeText = String(row.fee ?? '').trim();
+      const fee = Number(feeText);
+      if (!withdrawnAt) {
+        message.error(`Vui lòng chọn thời điểm rút tiền cho lệnh ${row.sourceReference}.`);
+        return;
+      }
+      if (feeText === '' || !Number.isSafeInteger(fee) || fee < 0) {
+        message.error(`Phí rút tiền của lệnh ${row.sourceReference} phải là số nguyên không âm.`);
+        return;
+      }
+      payloadItems.push({ key: row.key, withdrawnAt, fee });
+    }
+    pending.current = true;
+    setSaving(true);
+    try {
+      const response = await financeTransfersApi.batchUpdateWithdrawals(payloadItems);
+      setBatchModalOpen(false);
+      await loadData();
+      emitLocalDomainInvalidation(['bank', 'cash', 'overviews']);
+      const totalFeesUpdated = (response.data.transfers || []).reduce((s, t) => s + Number(t.fee || 0), 0);
+      message.success(`Đã cập nhật đồng thời ${payloadItems.length} lệnh (tổng phí ${totalFeesUpdated.toLocaleString('vi-VN')} ₫).`);
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không thể cập nhật hàng loạt thông tin rút tiền.');
     } finally {
       pending.current = false;
       setSaving(false);
@@ -255,7 +330,6 @@ export const InternalTransferModule: React.FC = () => {
   });
   const receipts = filteredData.filter(item => isReceipt(item) && item.status !== 'Đã hủy');
   const unconfirmedReceipts = receipts.filter(item => !item.withdrawnAt);
-  const zeroFeeConfirmedReceipts = receipts.filter(item => Boolean(item.withdrawnAt) && Number(item.fee || 0) === 0);
 
   const columns = [
     {
@@ -482,23 +556,24 @@ export const InternalTransferModule: React.FC = () => {
               ? `Đã nhận theo sao kê trong danh sách này: ${receipts.length} lệnh, tổng ${receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫. Còn ${unconfirmedReceipts.length} lệnh chưa xác nhận thời điểm rút và phí nên số dư tài khoản nguồn chưa trừ.`
               : `Đã nhận theo sao kê trong danh sách này: ${receipts.length} lệnh, tổng ${receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫ (đã trừ số dư nguồn kèm ${receipts.reduce((sum, item) => sum + Number(item.fee || 0), 0).toLocaleString('vi-VN')} ₫ phí).`}
           </span>
-          {unconfirmedReceipts.length > 0 ? (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {unconfirmedReceipts.length > 0 && (
+              <Button
+                type="primary"
+                style={{ backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
+                onClick={() => openBatchWithdrawalModal(receipts)}
+              >
+                {`Xác nhận tất cả (${receipts.length} lệnh)`}
+              </Button>
+            )}
             <Button
-              type="primary"
-              style={{ backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
-              onClick={() => openWithdrawalModal(unconfirmedReceipts[0])}
+              type={unconfirmedReceipts.length === 0 ? 'primary' : 'default'}
+              style={unconfirmedReceipts.length === 0 ? { backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' } : { whiteSpace: 'nowrap' }}
+              onClick={() => openBatchWithdrawalModal(receipts)}
             >
-              Xác nhận rút tiền ({unconfirmedReceipts.length} lệnh chờ)
+              {`Sửa giờ rút và phí tất cả (${receipts.length} lệnh)`}
             </Button>
-          ) : zeroFeeConfirmedReceipts.length > 0 ? (
-            <Button
-              type="primary"
-              style={{ backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
-              onClick={() => openWithdrawalModal(zeroFeeConfirmedReceipts[0])}
-            >
-              Cập nhật phí rút ({zeroFeeConfirmedReceipts.length} lệnh đang 0 ₫)
-            </Button>
-          ) : null}
+          </div>
         </div>
       )}
       <div className="transparent-table-card">
@@ -766,6 +841,79 @@ export const InternalTransferModule: React.FC = () => {
             </div>
           </Form>
         )}
+      </Modal>
+      <Modal
+        title="Sửa giờ rút và phí tất cả lệnh theo sao kê"
+        open={batchModalOpen}
+        onCancel={() => !saving && setBatchModalOpen(false)}
+        footer={null}
+        width={820}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Phí rút áp dụng chung:</span>
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              placeholder="5500"
+              value={batchCommonFee}
+              onChange={(e) => setBatchCommonFee(e.target.value)}
+              style={{ width: 160 }}
+            />
+            <Button onClick={applyCommonFeeToBatch}>
+              {`Áp dụng cho tất cả ${batchRows.length} lệnh`}
+            </Button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.1fr 0.9fr', gap: 10, fontSize: 12.5, color: 'var(--text-muted, #64748B)', padding: '0 2px' }}>
+              <span>Mã đơn và Số tiền</span>
+              <span>Thời điểm rút tiền tại nguồn</span>
+              <span>Phí rút tiền</span>
+            </div>
+            {batchRows.map((row) => (
+              <div key={row.key} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.1fr 0.9fr', gap: 10, alignItems: 'center' }}>
+                <div>
+                  <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{row.sourceReference}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                    {`${row.sourceAccount} - ${row.amount.toLocaleString('vi-VN')} ₫`}
+                  </div>
+                </div>
+                <Input
+                  type="datetime-local"
+                  value={row.withdrawnAt}
+                  max={`${row.transferDate}T${row.time}`}
+                  onChange={(e) => setBatchRows((prev) => prev.map((r) => (r.key === row.key ? { ...r, withdrawnAt: e.target.value } : r)))}
+                />
+                <Input
+                  type="number"
+                  min={0}
+                  step={1}
+                  placeholder="5500"
+                  value={row.fee}
+                  onChange={(e) => setBatchRows((prev) => prev.map((r) => (r.key === row.key ? { ...r, fee: e.target.value } : r)))}
+                />
+              </div>
+            ))}
+          </div>
+
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+            Hệ thống yêu cầu nhập mã PIN bảo mật một lần và cập nhật đồng thời tất cả các lệnh trên.
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={saving} onClick={() => setBatchModalOpen(false)}>Hủy</Button>
+            <Button
+              type="primary"
+              loading={saving}
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => void handleBatchSaveWithdrawals()}
+            >
+              {`Lưu tất cả (${batchRows.length} lệnh)`}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

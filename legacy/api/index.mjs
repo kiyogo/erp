@@ -20301,6 +20301,80 @@ async function handleRequest(request, response) {
     return;
   }
 
+  if (request.method === 'POST' && resource === '/finance/internal-transfers/withdrawals/batch') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    await requireSecurityPin(request, actor);
+    const input = await readJson(request, 64 * 1024);
+    const rawItems = Array.isArray(input.items) ? input.items : [];
+    if (!rawItems.length || rawItems.length > 200) {
+      throw new HttpError(422, 'Danh sách cập nhật rút tiền phải có từ 1 đến 200 lệnh.');
+    }
+    const seenKeys = new Set();
+    const normalizedItems = rawItems.map((entry) => {
+      const key = requiredText(entry?.key, 'Mã lệnh', 160);
+      if (seenKeys.has(key)) throw new HttpError(422, `Trùng mã lệnh trong danh sách: ${key}.`);
+      seenKeys.add(key);
+      return {
+        key,
+        withdrawnAt: withdrawalTime(entry?.withdrawnAt),
+        fee: optionalAmount(entry?.fee, 'Phí rút tiền'),
+      };
+    });
+    const updatedTransfers = [];
+    await db.transaction(async () => {
+      await lockTransferLedger();
+      const accounts = await internalTransferAccounts();
+      const existingActive = await activeWithdrawals();
+      const activeByKey = new Map(existingActive.map((t) => [t.key, t]));
+      const pendingWrites = [];
+      for (const item of normalizedItems) {
+        const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_internal_transfers' AND record_key = ?").get(item.key);
+        if (!row) throw new HttpError(404, `Không tìm thấy lệnh điều chuyển ${item.key}.`);
+        const transfer = publicCollectionRecord(row);
+        if (transfer.executionStatus !== 'statement_received' || transfer.status !== 'Đã nhận theo sao kê') {
+          throw new HttpError(409, `Lệnh ${transfer.sourceReference || item.key} không ở trạng thái đối chiếu sao kê còn hiệu lực.`);
+        }
+        if (item.withdrawnAt > `${transfer.transferDate} ${transfer.time}`) {
+          throw new HttpError(422, `Thời điểm rút tiền của lệnh ${transfer.sourceReference || item.key} không được sau thời điểm nhận tiền.`);
+        }
+        await requireOpenLedgerPeriod(transfer.transferDate, profile);
+        await requireOpenLedgerPeriod(item.withdrawnAt.slice(0, 10), profile);
+        if (transfer.withdrawnAt) await requireOpenLedgerPeriod(transfer.withdrawnAt.slice(0, 10), profile);
+        const source = accounts.find((a) => a.key === transfer.sourceAccountId);
+        const destination = accounts.find((a) => a.key === transfer.destinationAccountId);
+        if (![source, destination].every((a) => a?.status === 'Đang hoạt động' && a.currency === 'VND')) {
+          throw new HttpError(422, `Tài khoản điều chuyển của lệnh ${transfer.sourceReference || item.key} không hợp lệ.`);
+        }
+        const receipt = await verifyTransferReceipt(source, destination, transfer, transfer.transferDate, transfer.amount, item.key);
+        if (receipt.bankTxId !== transfer.bankTxId || receipt.time !== transfer.time) {
+          throw new HttpError(409, `Sao kê đích của lệnh ${transfer.sourceReference || item.key} đã thay đổi.`);
+        }
+        const hadWithdrawal = Boolean(transfer.withdrawnAt);
+        const unchanged = hadWithdrawal && transfer.withdrawnAt === item.withdrawnAt && Number(transfer.fee || 0) === item.fee;
+        const updated = unchanged ? transfer : { ...transfer, withdrawnAt: item.withdrawnAt, fee: item.fee, updatedAt: now() };
+        activeByKey.set(updated.key, updated);
+        updatedTransfers.push(updated);
+        if (!unchanged) {
+          pendingWrites.push({ rowId: row.id, key: item.key, hadWithdrawal, updated });
+        }
+      }
+      await withdrawalBalances([...activeByKey.values()], { withdrawnAt: '' });
+      for (const pw of pendingWrites) {
+        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify(pw.updated), pw.updated.updatedAt, pw.rowId);
+        await recordAuditEvent(actor.id, pw.hadWithdrawal ? 'update_transfer_withdrawal' : 'confirm_transfer_withdrawal', 'finance_internal_transfers', pw.key, {
+          withdrawnAt: pw.updated.withdrawnAt,
+          fee: pw.updated.fee,
+          amount: pw.updated.amount,
+          batch: true,
+        });
+      }
+    });
+    sendJson(response, 200, { transfers: updatedTransfers });
+    return;
+  }
+
   const withdrawalMatch = /^\/finance\/internal-transfers\/([^/]+)\/withdrawal$/.exec(resource);
   if (withdrawalMatch && (request.method === 'POST' || request.method === 'PATCH')) {
     const isPatch = request.method === 'PATCH';

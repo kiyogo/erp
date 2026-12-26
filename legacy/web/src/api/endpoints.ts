@@ -1071,6 +1071,7 @@ export const financeTransfersApi = {
   create: (data: CreateFinanceInternalTransfer) => api.post<{ transfer: FinanceInternalTransfer; replayed: boolean }>('/finance/internal-transfers', data),
   confirmWithdrawal: (key: string, data: { withdrawnAt: string; fee?: number }) => api.post<{ transfer: FinanceInternalTransfer }>(`/finance/internal-transfers/${encodeURIComponent(key)}/withdrawal`, data),
   updateWithdrawal: (key: string, data: { withdrawnAt: string; fee?: number }) => api.patch<{ transfer: FinanceInternalTransfer }>(`/finance/internal-transfers/${encodeURIComponent(key)}/withdrawal`, data),
+  batchUpdateWithdrawals: (items: Array<{ key: string; withdrawnAt: string; fee: number }>) => api.post<{ transfers: FinanceInternalTransfer[] }>('/finance/internal-transfers/withdrawals/batch', { items }),
   cancel: (key: string, reason: string) => api.post<{ transfer: FinanceInternalTransfer }>(`/finance/internal-transfers/${encodeURIComponent(key)}/cancel`, { reason }),
 };
 
