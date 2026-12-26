@@ -123,4 +123,13 @@ test('internal transfer & non-sales helpers exclude interest, owner capital, and
     }, transferIndex),
     false,
   );
+  assert.equal(
+    isNonSalesOrInternalCash({
+      category: 'Thu tiền gửi ngân hàng',
+      counterparty: 'Khách hàng chuyển khoản',
+      note: 'HUYNH VAN PHUC chuyen tien',
+      source_document: 'bank-tx:bank-phuc',
+    }, transferIndex),
+    false,
+  );
 });

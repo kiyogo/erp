@@ -22,7 +22,7 @@ import {
 export const ALERT_SEVERITIES = Object.freeze(['info', 'warning', 'error', 'blocker']);
 export const ALERT_STATUSES = Object.freeze(['open', 'auto_closed', 'resolved', 'dismissed', 'excepted']);
 
-const NON_SALES_CASH_CATEGORY_RE = /\b(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy|chuyen tien|rut tien|hoan tien|hoan thue|ky quy|dat coc|bu tru cong no|xac nhan lien ket|xac nhan ky hop dong)\b/;
+const NON_SALES_CASH_CATEGORY_RE = /\b(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy|chuyen tien noi bo|chuyen khoan noi bo|rut tien|hoan tien|hoan thue|ky quy|dat coc|bu tru cong no|xac nhan lien ket|xac nhan ky hop dong)\b/;
 const NON_SALES_BANK_CONTENT_RE = /\b(gop von|von gop|lai tien gui|bankapinotify|thanh toan trung gian (nap )?the cao|thanh toan the cao|chuyen khoan noi bo|chuyen tien noi bo|nop tam|xac nhan lien ket)\b/;
 
 export function buildInternalTransferIndex(internalTransferRows = []) {
