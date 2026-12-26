@@ -1876,6 +1876,7 @@ test('Đối chiếu nguồn chỉ dành cho quản trị, tách kỳ, tiền v�
   snapshot('kiyomc', [hourly, { ...hourly, day: '2037-06-30' }, { ...hourly, day: '2037-07-01', amount: 100 },
     { ...hourly, kind: 'monthly_purchase' }, { ...hourly, kind: 'monthly_switch' }, { ...hourly, kind: 'monthly_refund', amount: -50 }]);
   const { sources: [mc, shop, mam] } = await req(route);
+  assert.deepEqual([mc.name, shop.name, mam.name], ['KiyoMC', 'KiShop', 'MAM']);
   assert.equal(shop.status, 'missing');
   assert.deepEqual(mc.rows.map(r => [r.kind, r.count, r.amount]), [
     ['monthly_purchase', 2, 125], ['monthly_switch', 2, 125], ['monthly_refund', 2, -50], ['hourly_charge', 4, 225],

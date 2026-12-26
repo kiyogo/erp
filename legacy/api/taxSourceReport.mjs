@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+const sourceNames = { kiyomc: 'KiyoMC', kishop: 'KiShop', mam: 'MAM' };
+
 const operations = {
   kiyomc: {
     monthly_purchase: 'Mua ngay gói thuê tháng',
@@ -99,5 +101,5 @@ export async function taxSourceReport(db, from, to) {
   const mam = deposits.filter(row => /^MAM/i.test(String(row.content || '').trimStart()) && calendarDay(row.day))
     .map(row => ({ day: row.day, kind: 'hourly_charge', count: 1, amount: integer(row.amount) }));
   sources.push({ source: 'mam', status: 'ok', asOf: new Date().toISOString(), rows: summarize('mam', mam, from, to) });
-  return { from, to, sources };
+  return { from, to, sources: sources.map(item => ({ ...item, name: sourceNames[item.source] })) };
 }

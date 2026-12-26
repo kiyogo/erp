@@ -2327,6 +2327,28 @@ export interface TaxHubApp {
   updatedAt: string;
 }
 
+export interface TaxSourceRow {
+  source: string;
+  kind: string;
+  label: string;
+  count: number;
+  amount: number;
+  gross?: number;
+  seller?: number;
+}
+
+export interface TaxSourceReport {
+  from: string;
+  to: string;
+  sources: Array<{
+    source: string;
+    name: string;
+    status: 'ok' | 'stale' | 'missing' | 'invalid';
+    asOf?: string;
+    rows: TaxSourceRow[];
+  }>;
+}
+
 export interface TaxHubEvent {
   id: string;
   appCode: string;
@@ -2699,6 +2721,7 @@ export const taxHubApi = {
   resetPolicy: () => api.post<{ policy: TaxHubPolicy }>('/tax-hub/policy/reset', {}),
   restorePolicyVersion: (version: number) => api.post<{ policy: TaxHubPolicy }>(`/tax-hub/policy/versions/${version}/restore`, {}),
   quote: (payload: Record<string, unknown>) => api.post<{ quote: any }>('/tax-hub/quote', payload),
+  getSourceReport: (params: { from: string; to: string }) => api.get<TaxSourceReport>('/tax-hub/reports/sources', { params }),
   getSummary: (params?: { from?: string; to?: string; appCode?: string }) => api.get<any>('/tax-hub/reports/summary', { params }),
   getMarketplaceReport: (params?: { from?: string; to?: string }) => api.get<any>('/tax-hub/reports/marketplace-withholding', { params }),
   getReconciliation: () => api.get<any>('/tax-hub/reconciliation'),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling } from './taxWorkflowRules.ts';
+import { clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling, filterTaxSourceRows } from './taxWorkflowRules.ts';
 
 const validFiling = {
   code: 'TAX-2026-Q3',
@@ -36,4 +36,18 @@ test('đổi kỳ, chu kỳ hoặc doanh thu làm mất hiệu lực ước tín
   const filled = { amountPayable: 200, deadline: '2026-10-31', filingDeadline: '2026-10-31' };
   assert.deepEqual(clearAutoFilledTaxFields({ ...filled, amountPayable: 190, filingDeadline: '2026-11-02' }, filled), { deadline: '' });
   assert.deepEqual(clearAutoFilledTaxFields(filled, {}), {});
+});
+
+test('Lọc tháng gồm mua ngay, chuyển gói và hoàn, lọc giờ chỉ gồm phát sinh theo giờ', () => {
+  const rows = [
+    { kind: 'monthly_purchase', amount: 200 }, { kind: 'monthly_switch', amount: 100 },
+    { kind: 'monthly_refund', amount: -80 }, { kind: 'hourly_charge', amount: 22 },
+    { kind: 'topup_bank', amount: 500 }, { kind: 'platform_fee', amount: 9 },
+  ];
+  assert.equal(filterTaxSourceRows(rows, 'monthly').reduce((sum, row) => sum + row.amount, 0), 220);
+  assert.deepEqual(filterTaxSourceRows(rows, 'hourly_charge'), [rows[3]]);
+  assert.deepEqual(filterTaxSourceRows(rows, 'monthly_purchase'), [rows[0]]);
+  assert.deepEqual(filterTaxSourceRows(rows, 'platform_fee'), [rows[5]]);
+  assert.deepEqual(filterTaxSourceRows(rows, 'unknown'), []);
+  assert.equal(filterTaxSourceRows(rows, 'all').length, rows.length);
 });

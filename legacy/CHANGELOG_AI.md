@@ -660,3 +660,7 @@ Sửa nhận diện wallet.topup_paid, tránh lập hai hóa đơn và cộng GT
 ## 2026-12-26 - Nguồn đối chiếu KiyoMC, KiShop và MAM
 
 Thêm truy vấn chỉ đọc chạy tại ứng dụng nguồn, thay toàn bộ tổng theo ngày bằng đổi tên nguyên tử để không cộng dồn hai lần khi phí giờ được cập nhật. Tách phần hoàn, tiền đặt đơn, nạp ví và phí sàn. Bổ sung API quản trị kiểm tra kỳ, trạng thái nguồn, tính hợp lệ của tổng và tiền vào theo đầu nội dung sao kê. Thử trực tiếp truy vấn MySQL và PostgreSQL chỉ đọc, kiểm thử API cô lập và đối chiếu không làm thay đổi GTGT.
+
+## 2026-12-26 - Bộ lọc đối chiếu trong Khai thuế
+
+Mở rộng bảng trên trang có sẵn, lấy tên nguồn và nhãn nghiệp vụ từ API. Hiển thị khoản hoàn âm, tổng thuê tháng sau hoàn tiền, phí theo giờ và các cột tổng đơn, phí sàn, người bán nhận. Báo rõ lỗi nguồn và thời điểm đồng bộ. Bỏ qua phản hồi cũ khi đổi kỳ nhanh. Kiểm thử phân nhóm và loại trừ các khoản nạp khỏi phí dịch vụ.

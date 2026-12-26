@@ -1,3 +1,4 @@
+import { filterTaxSourceRows } from './taxWorkflowRules';
 import { CoaAccountSelect } from './FinanceMasterSelects';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -30,6 +31,8 @@ import {
   type CompanyProfile,
   type TaxHubBankTx,
   type TaxHubEvent,
+  type TaxSourceReport,
+  type TaxSourceRow,
   type TaxHubPolicy,
 } from '../../api/endpoints';
 import { downloadFile } from '../../utils/fileExporter';
@@ -640,6 +643,85 @@ export const TaxPolicyEditorPanel: React.FC = () => {
   );
 };
 
+function SourceReconciliation({ report }: { report: TaxSourceReport }) {
+  const [source, setSource] = useState('all');
+  const names = new Map(report.sources.map(item => [item.source, item.name]));
+  const [kind, setKind] = useState('all');
+  const sources = report.sources.filter(item => source === 'all' || source === item.source);
+  const rows = sources.flatMap(item => item.rows);
+  const kinds = new Map(rows.map(row => [row.kind, row.label]));
+  const hasMonthly = filterTaxSourceRows(rows, 'monthly').length > 0;
+  const selected = kinds.has(kind) || (kind === 'monthly' && hasMonthly) ? kind : 'all';
+  const visible = filterTaxSourceRows(rows, selected);
+  const showSettlement = visible.some(row => row.gross !== undefined);
+  const formatTime = (v: string) => new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const hasUnavailableSource = sources.some(item => item.status === 'missing' || item.status === 'invalid');
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 16 }}>Đối chiếu theo nguồn</span>
+        <Select
+          aria-label="Nguồn đối chiếu"
+          value={source}
+          style={{ width: 170, maxWidth: '100%' }}
+          options={[{ value: 'all', label: 'Tất cả nguồn' }, ...report.sources.map(item => ({ value: item.source, label: item.name }))]}
+          onChange={(value: string) => { setSource(value); setKind('all'); }}
+        />
+        <Select
+          aria-label="Loại phát sinh"
+          value={selected}
+          style={{ width: 288, maxWidth: '100%' }}
+          options={[
+            { value: 'all', label: 'Tất cả loại phát sinh' },
+            ...(hasMonthly ? [{ value: 'monthly', label: 'Thuê tháng sau hoàn tiền' }] : []),
+            ...Array.from(kinds, ([value, label]) => ({ value, label })),
+          ]}
+          onChange={setKind}
+        />
+        {selected !== 'all' && visible.length > 0 && !hasUnavailableSource && (
+          <span>Tổng đã lọc {money(visible.reduce((sum, row) => sum + row.amount, 0))}</span>
+        )}
+      </div>
+      <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
+        Kỳ {report.from} đến {report.to}. Bộ lọc này chỉ áp dụng cho bảng đối chiếu. Các khoản đã thu, trừ ví và hoàn tiền không tự cộng vào tờ khai hoặc Sổ Cái.
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
+        {sources.map(item => (
+          <span key={item.source} style={{ color: item.status === 'ok' ? 'var(--text-muted, #64748B)' : '#B45309' }}>
+            {item.name} {item.status === 'missing' ? 'chưa đồng bộ' : item.status === 'invalid' ? 'cần kiểm tra dữ liệu nguồn'
+              : item.status === 'stale' ? 'chậm cập nhật từ' : item.source === 'mam' ? 'đọc sao kê lúc' : 'cập nhật lúc'} {item.asOf && formatTime(item.asOf)}
+          </span>
+        ))}
+      </div>
+      {visible.length ? (
+        <div className="transparent-table-card">
+          <KTable<TaxSourceRow>
+            key={source + '-' + selected}
+            viewKeyPrefix="tax-source-reconciliation"
+            rowKey={row => row.source + '-' + row.kind}
+            dataSource={visible}
+            pagination={visible.length > 8 ? { pageSize: 8 } : false}
+            scroll={{ x: showSettlement ? 880 : 580 }}
+            columns={[
+              { title: 'Nguồn', key: 'source', dataIndex: 'source', width: 110, render: (v: string) => names.get(v) || v },
+              { title: 'Loại phát sinh', key: 'label', dataIndex: 'label', width: 275 },
+              { title: 'Số dòng', key: 'count', dataIndex: 'count', width: 95, align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
+              { title: 'Số tiền', key: 'amount', dataIndex: 'amount', width: 145, align: 'right', render: money },
+              ...(showSettlement ? [
+                { title: 'Tổng đơn', key: 'gross', dataIndex: 'gross', width: 145, align: 'right' as const, render: (v?: number) => v == null ? '-' : money(v) },
+                { title: 'Người bán nhận', key: 'seller', dataIndex: 'seller', width: 150, align: 'right' as const, render: (v?: number) => v == null ? '-' : money(v) },
+              ] : []),
+            ]}
+          />
+        </div>
+      ) : (
+        <span>{hasUnavailableSource ? 'Chưa đủ dữ liệu đối chiếu. Kiểm tra nguồn và bấm Lọc để tải lại.' : 'Không có phát sinh trong kỳ. Chọn khoảng ngày khác và bấm Lọc.'}</span>
+      )}
+    </div>
+  );
+}
+
 // 2. Dung trong Tai chinh -> Thue -> Khai thue (/admin/finance/tax/declaration)
 export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [fromDate, setFromDate] = useState(monthStartIso());
@@ -658,6 +740,10 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [citExemptIncome, setCitExemptIncome] = useState(0);
   const [citDecreaseAdj, setCitDecreaseAdj] = useState<number>(0);
   const [summary, setSummary] = useState<any>(null);
+  const [sourceReport, setSourceReport] = useState<TaxSourceReport | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [sourceError, setSourceError] = useState(false);
+  const loadId = React.useRef(0);
   const [events, setEvents] = useState<TaxHubEvent[]>([]);
   const [showEvents, setShowEvents] = useState(false);
   const [policy, setPolicy] = useState<TaxHubPolicy | null>(null);
@@ -685,19 +771,27 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [reclassForm] = Form.useForm();
 
   const load = async (from = fromDate, to = toDate, targetApp = appFilter) => {
-    if (from && to && from > to) {
-      message.error('Ngày bắt đầu không được sau ngày kết thúc.');
+    if (!from || !to || from > to) {
+      message.error('Chọn đủ hai ngày và bảo đảm ngày bắt đầu không sau ngày kết thúc.');
       return;
     }
+    const id = ++loadId.current;
+    setLoadError(false);
+    setSourceReport(null);
+    setSourceError(false);
     try {
       const scopedApp = targetApp && targetApp !== 'all' ? targetApp : undefined;
-      const [sumRes, evRes, polRes, appsRes, locksRes] = await Promise.all([
+      const [sumRes, evRes, polRes, appsRes, locksRes, sourcesRes] = await Promise.all([
         taxHubApi.getSummary({ from, to, appCode: scopedApp }),
         taxHubApi.listEvents({ from, to, appCode: scopedApp, limit: 150 }),
         taxHubApi.getPolicy(),
         taxHubApi.listApps().catch(() => ({ data: { data: [] } })),
         taxHubApi.listTaxReturnLocks().catch(() => ({ data: { locks: [] } })),
+        scopedApp ? null : taxHubApi.getSourceReport({ from, to }).catch(() => null),
       ]);
+      if (id !== loadId.current) return;
+      setSourceError(!scopedApp && !sourcesRes);
+      setSourceReport(sourcesRes?.data || null);
       setSummary(sumRes.data);
       const evList = evRes.data.data || [];
       setEvents(evList);
@@ -716,7 +810,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       }
       setAppOptions(Array.from(seenCodes.entries()).map(([value, label]) => ({ value, label })));
     } catch {
-      // keep existing declaration view working even for non-admin users
+      if (id === loadId.current) setLoadError(true);
     }
   };
 
@@ -774,7 +868,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
     [policy]
   );
 
-  if (!summary) return null;
+  if (!summary) return loadError ? <Alert type="warning" message="Không tải được báo cáo thuế. Kiểm tra quyền quản trị và tải lại trang." /> : null;
 
   const activeAppParam = appFilter !== 'all' ? appFilter : undefined;
   const currentPeriodKey = htkkForm === '03_TNDN' || htkkForm === '05_QTT_TNCN' ? (fromDate || todayIso()).slice(0, 4) : (fromDate || todayIso()).slice(0, 7);
@@ -1063,6 +1157,15 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {loadError ? (
+        <Alert type="warning" message="Không tải được kỳ mới. Số liệu trên vẫn thuộc lần tải trước." />
+      ) : appFilter === 'all' && (
+        sourceReport && sourceReport.from === fromDate && sourceReport.to === toDate
+          ? <SourceReconciliation report={sourceReport} />
+          : sourceError ? <Alert type="warning" message="Không tải được đối chiếu theo nguồn. Bấm Lọc để thử lại." />
+          : <span>Chọn đủ khoảng ngày và bấm Lọc để tải đối chiếu theo nguồn.</span>
+      )}
 
       {Array.isArray(summary.inputVatAnalysis?.reasonSummary) && summary.inputVatAnalysis.reasonSummary.length > 0 && (
         <Alert

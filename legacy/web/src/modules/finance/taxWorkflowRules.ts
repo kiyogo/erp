@@ -67,3 +67,11 @@ export function clearAutoFilledTaxFields(values: Partial<TaxFilingInput>, filled
   }
   return clear;
 }
+
+export function filterTaxSourceRows<T extends { kind: string }>(rows: T[], kind: string) {
+  if (kind === 'all') return rows;
+  if (kind === 'monthly') {
+    return rows.filter(row => ['monthly_purchase', 'monthly_switch', 'monthly_refund'].includes(row.kind));
+  }
+  return rows.filter(row => row.kind === kind);
+}
