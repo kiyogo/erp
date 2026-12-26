@@ -1,16 +1,19 @@
-# Cổng Nhân Viên — Ứng Dụng iPhone Native (Swift / SwiftUI Liquid Glass)
+# Cổng Nhân Viên — iOS Native App (`xtool` + SwiftUI Liquid Glass)
 
-Ứng dụng iPhone native chuẩn Apple 100%, biên dịch bằng **Xcode 26 trên GitHub Actions (`macos-26`)**, sử dụng **hoàn toàn các framework mặc định của Apple** (không dùng bất kỳ thư viện bên thứ ba nào).
+Ứng dụng iPhone native chuẩn Apple 100% (hiệu ứng kính mờ **Apple Liquid Glass iOS 26 / iOS 27**, 0 thư viện ngoài), được cấu trúc chuẩn **`xtool` (`xtool-org/xtool`)** với `Package.swift`, `xtool.yml`, `Info.plist` và `Sources/KiyoEmployee`.
 
-## Công nghệ Apple Native 100%
-- **Swift & SwiftUI (iOS 26 / iOS 27 Liquid Glass)**:
-  - `GlassEffectContainer`, `.glassEffect(.regular.interactive(), in: ...)`, `.buttonStyle(.glassProminent)`, `.buttonStyle(.glass)`, `.tabBarMinimizeBehavior(.onScrollDown)`
-  - Tự động tương thích mượt trên iOS 17/18 qua `.ultraThinMaterial` của Apple
-- **100% Apple Frameworks**: `SwiftUI`, `Observation`, `Foundation` (`URLSession` async/await), `Security` (Keychain), `LocalAuthentication` (Face ID / Touch ID), `PDFKit` & `UIGraphicsPDFRenderer`, `PhotosUI` (`PhotosPicker`), `UniformTypeIdentifiers` (`fileImporter`), `UIKit` Haptics.
+## Cấu trúc chuẩn `xtool`
+- `Package.swift`: Swift Package Manager manifest (`platforms: [.iOS(.v17)]`, `.library(name: "KiyoEmployee", targets: ["KiyoEmployee"])`).
+- `xtool.yml`: Cấu hình ứng dụng iOS (`bundleID: vn.kiyo.employee`, `product: KiyoEmployee`, `infoPath: Info.plist`).
+- `Info.plist`: Quyền Face ID, Thư viện ảnh, Camera, `UIDesignRequiresCompatibility = false` (bật full Liquid Glass iOS 26/27).
+- `Sources/KiyoEmployee/`: Toàn bộ 20 tệp Swift / SwiftUI (100% framework mặc định của Apple).
 
-## Build bằng Xcode 26 trên GitHub Actions
-Workflow có sẵn tại [.github/workflows/xcode-ios-build.yml](.github/workflows/xcode-ios-build.yml):
-1. Tự chạy trên runner **`macos-26`** (Apple Silicon + **Xcode 26**).
-2. Sinh dự án Xcode từ `project.yml` bằng `XcodeGen`.
-3. Biên dịch kiểm chứng cho iOS Simulator (`arm64`) và iPhone thật (`iphoneos` Release).
-4. Đóng gói và tải lên artifact **`KiyoEmployee-iOS-IPA`** (`KiyoEmployee-iOS-v2.0.0-unsigned.ipa`) để cài trực tiếp lên iPhone qua AltStore / SideStore / Sideloadly hoặc ký chứng chỉ Apple Developer lên TestFlight / App Store.
+## Chạy và cài trực tiếp lên iPhone bằng `xtool`
+```bash
+cd ios
+xtool setup   # Thiết lập Darwin SDK & tài khoản Apple Developer (lần đầu)
+xtool dev     # Biên dịch, ký và cài trực tiếp lên iPhone đang cắm cáp USB
+```
+- Chạy trên iOS Simulator (macOS): `xtool dev --simulator`
+- Trên **Windows**: chạy qua WSL2 (Ubuntu) + `usbipd-win` + `usbmuxd`.
+- Trên **GitHub Actions**: workflow [.github/workflows/xcode-ios-build.yml](../.github/workflows/xcode-ios-build.yml) chạy tự động trên `macos-26` (cài `xtool` + Xcode 26) và xuất file **`KiyoEmployee-iOS-v2.0.0-unsigned.ipa`**.

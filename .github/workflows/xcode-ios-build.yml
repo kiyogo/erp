@@ -1,4 +1,4 @@
-name: Build iOS App with Xcode 26 (Liquid Glass)
+name: Build iOS App with xtool & Xcode 26 (Liquid Glass)
 
 on:
   push:
@@ -15,7 +15,7 @@ on:
 
 jobs:
   build-ios:
-    name: Xcode 26 iOS Native Build & IPA Export
+    name: xtool + Xcode 26 iOS Native Build & IPA Export
     runs-on: macos-26
     defaults:
       run:
@@ -25,25 +25,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Inspect available Xcode versions
+      - name: Inspect Xcode 26 & Swift Toolchain
         run: |
-          ls -la /Applications/ | grep Xcode || true
           xcodebuild -version
+          swift --version
           xcodebuild -showsdks
 
-      - name: Install XcodeGen
+      - name: Install xtool (xtool-org/xtool) & Validate SwiftPM Manifest
         run: |
+          brew install xtool-org/tap/xtool || true
+          which xtool && xtool --version || echo "xtool binary unavailable via brew, continuing with SwiftPM & Xcode 26"
+          swift package dump-package > /dev/null
+          test -f xtool.yml && cat xtool.yml
+
+      - name: Build with xtool (if available) or Xcode 26 Release Device IPA
+        run: |
+          mkdir -p build
+
+          # 1. Try xtool native build directly first (when supported headless)
+          if command -v xtool &> /dev/null; then
+            echo "=== Running xtool dev build ==="
+            xtool dev build --help || true
+            xtool dev build -c release || echo "xtool dev build exited non-zero (often requires Apple signing credentials in headless CI); falling back to unsigned Xcode 26 IPA export."
+          fi
+
+          # 2. Always verify & produce unsigned arm64 iPhone IPA with Xcode 26 SDK
           if ! command -v xcodegen &> /dev/null; then
             brew install xcodegen
           fi
-          xcodegen --version
-
-      - name: Generate Xcode Project (.xcodeproj)
-        run: |
           xcodegen generate --spec project.yml
 
-      - name: Compile & Verify for iOS Simulator (arm64)
-        run: |
           xcodebuild \
             -project KiyoEmployee.xcodeproj \
             -scheme KiyoEmployee \
@@ -53,8 +64,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Build Release Device Binary (iPhone arm64) & Package Unsigned IPA
-        run: |
           xcodebuild \
             -project KiyoEmployee.xcodeproj \
             -scheme KiyoEmployee \
