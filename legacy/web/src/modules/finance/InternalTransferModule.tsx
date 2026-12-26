@@ -177,7 +177,6 @@ export const InternalTransferModule: React.FC = () => {
       transferMethod: record.transferMethod,
       sourceReference: record.sourceReference || '',
       bankReference: record.bankReference || '',
-      intermediary: record.intermediary || '',
       fee: record.fee ?? 0,
       withdrawnAt: record.withdrawnAt ? String(record.withdrawnAt).slice(0, 16).replace(' ', 'T') : '',
       purpose: record.purpose || '',
@@ -221,7 +220,6 @@ export const InternalTransferModule: React.FC = () => {
           ...(statementMode ? {
             sourceReference: values.sourceReference,
             bankReference: values.bankReference,
-            intermediary: values.intermediary,
             withdrawnAt: withdrawnAtInput,
           } : {}),
           purpose: values.purpose,
@@ -240,7 +238,6 @@ export const InternalTransferModule: React.FC = () => {
           ...(statementMode ? {
             sourceReference: values.sourceReference,
             bankReference: values.bankReference,
-            intermediary: values.intermediary,
             ...(withdrawnAtInput ? { withdrawnAt: withdrawnAtInput } : {}),
           } : {}),
           purpose: values.purpose,
@@ -570,7 +567,7 @@ export const InternalTransferModule: React.FC = () => {
               style={unconfirmedReceipts.length === 0 ? { backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' } : { whiteSpace: 'nowrap' }}
               onClick={() => openBatchWithdrawalModal(receipts)}
             >
-              {`Sửa giờ rút và phí tất cả (${receipts.length} lệnh)`}
+              {`Sửa tất cả (${receipts.length} lệnh)`}
             </Button>
           </div>
         </div>
@@ -646,25 +643,22 @@ export const InternalTransferModule: React.FC = () => {
                 </Form.Item>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                <Form.Item name="intermediary" label="Người chuyển hộ" rules={[{ required: true }]}>
-                  <Input maxLength={200} />
+                <Form.Item name="withdrawnAt" label="Thời điểm rút tiền">
+                  <Input type="datetime-local" />
                 </Form.Item>
-                <Form.Item name="fee" label="Phí rút tiền tại nguồn">
+                <Form.Item name="fee" label="Phí chuyển">
                   <Input type="number" min={0} step={1} placeholder="5500" />
                 </Form.Item>
               </div>
-              <Form.Item name="withdrawnAt" label="Thời điểm rút tiền tại nguồn">
-                <Input type="datetime-local" />
-              </Form.Item>
             </>
           ) : (
-          <Form.Item name="fee" label="Phí giao dịch thực tế">
+          <Form.Item name="fee" label="Phí chuyển">
             <Input type="number" min={0} step={1} placeholder="Số tiền VNĐ" disabled={Boolean(editingTransfer)} />
           </Form.Item>
           )}
 
-          <Form.Item name="purpose" label="Mục đích điều chuyển vốn chi tiết" rules={[{ required: true }]}>
-            <Input.TextArea rows={2} placeholder="Ví dụ: Cân đối số dư thanh toán hợp đồng IDC hoặc Bổ sung quỹ két..." />
+          <Form.Item name="purpose" label="Ghi chú" rules={[{ required: true }]}>
+            <Input.TextArea rows={2} placeholder="Ghi chú nội dung điều chuyển, người chuyển hộ hoặc mục đích..." />
           </Form.Item>
 
           <Form.Item name="transferDate" label="Ngày thực hiện giao dịch" rules={[{ required: true }]}>
@@ -820,7 +814,7 @@ export const InternalTransferModule: React.FC = () => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Phí rút áp dụng chung:</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Phí chuyển:</span>
             <Input
               type="number"
               min={0}
@@ -838,8 +832,8 @@ export const InternalTransferModule: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.1fr 0.9fr', gap: 10, fontSize: 12.5, color: 'var(--text-muted, #64748B)', padding: '0 2px' }}>
               <span>Mã đơn và Số tiền</span>
-              <span>Thời điểm rút tiền tại nguồn</span>
-              <span>Phí rút tiền</span>
+              <span>Thời điểm rút tiền</span>
+              <span>Phí chuyển</span>
             </div>
             {batchRows.map((row) => (
               <div key={row.key} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.1fr 0.9fr', gap: 10, alignItems: 'center' }}>

@@ -20172,7 +20172,7 @@ async function handleRequest(request, response) {
     const statement = transferMethod === 'Đối chiếu sao kê' ? {
       sourceReference: requiredText(input.sourceReference, 'Mã đơn nguồn', 100).toUpperCase(),
       bankReference: requiredText(input.bankReference, 'Mã tham chiếu sao kê', 160).toUpperCase(),
-      intermediary: requiredText(input.intermediary, 'Người chuyển hộ', 200),
+      intermediary: input.intermediary === undefined ? '' : requiredText(input.intermediary, 'Người chuyển hộ', 200),
       ...(input.withdrawnAt ? { withdrawnAt: withdrawalTime(input.withdrawnAt) } : {}),
     } : undefined;
     if (statement && fee && !statement.withdrawnAt) throw new HttpError(422, 'Cần ngày giờ rút tiền để trừ phí tại nguồn.');
@@ -20545,7 +20545,7 @@ async function handleRequest(request, response) {
       const statement = {
         sourceReference: requiredText(input.sourceReference ?? transfer.sourceReference, 'Mã đơn nguồn', 100).toUpperCase(),
         bankReference: requiredText(input.bankReference ?? transfer.bankReference, 'Mã tham chiếu sao kê', 160).toUpperCase(),
-        intermediary: requiredText(input.intermediary ?? transfer.intermediary, 'Người chuyển hộ', 200),
+        intermediary: input.intermediary === undefined ? String(transfer.intermediary || '') : String(input.intermediary || '').trim().slice(0, 200),
       };
       const rawWithdrawn = input.withdrawnAt === undefined ? transfer.withdrawnAt : input.withdrawnAt;
       const withdrawnAt = rawWithdrawn ? withdrawalTime(rawWithdrawn) : '';
