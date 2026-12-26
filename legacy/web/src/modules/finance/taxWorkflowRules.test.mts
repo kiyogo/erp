@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling, filterTaxSourceRows } from './taxWorkflowRules.ts';
+import { clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling, filterTaxSourceRows, taxSourceFilterKind } from './taxWorkflowRules.ts';
 
 const validFiling = {
   code: 'TAX-2026-Q3',
@@ -50,4 +50,13 @@ test('Lọc tháng gồm mua ngay, chuyển gói và hoàn, lọc giờ chỉ g�
   assert.deepEqual(filterTaxSourceRows(rows, 'platform_fee'), [rows[5]]);
   assert.deepEqual(filterTaxSourceRows(rows, 'unknown'), []);
   assert.equal(filterTaxSourceRows(rows, 'all').length, rows.length);
+});
+
+test('Hai nguồn dùng chung lựa chọn nạp theo kênh, không lẫn đơn thanh toán và hoàn ví', () => {
+  const rows = ['topup_bank', 'wallet_deposit', 'topup_card', 'deposit_card', 'checkout_payment', 'late_refund']
+    .map(kind => ({ kind }));
+  assert.equal(new Set(rows.map(row => taxSourceFilterKind(row.kind))).size, 4);
+  assert.deepEqual(filterTaxSourceRows(rows, 'topup_bank'), rows.slice(0, 2));
+  assert.deepEqual(filterTaxSourceRows(rows, 'topup_card'), rows.slice(2, 4));
+  assert.deepEqual(filterTaxSourceRows(rows.slice(1), 'topup_bank'), [rows[1]]);
 });

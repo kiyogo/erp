@@ -1,4 +1,4 @@
-import { filterTaxSourceRows } from './taxWorkflowRules';
+import { filterTaxSourceRows, taxSourceFilterKind } from './taxWorkflowRules';
 import { CoaAccountSelect } from './FinanceMasterSelects';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -649,7 +649,7 @@ function SourceReconciliation({ report }: { report: TaxSourceReport }) {
   const [kind, setKind] = useState('all');
   const sources = report.sources.filter(item => source === 'all' || source === item.source);
   const rows = sources.flatMap(item => item.rows);
-  const kinds = new Map(rows.map(row => [row.kind, row.label]));
+  const kinds = new Map(rows.map(row => [taxSourceFilterKind(row.kind), row.label]));
   const hasMonthly = filterTaxSourceRows(rows, 'monthly').length > 0;
   const selected = kinds.has(kind) || (kind === 'monthly' && hasMonthly) ? kind : 'all';
   const visible = filterTaxSourceRows(rows, selected);

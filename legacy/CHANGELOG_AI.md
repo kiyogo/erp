@@ -664,3 +664,7 @@ Thêm truy vấn chỉ đọc chạy tại ứng dụng nguồn, thay toàn bộ
 ## 2026-12-26 - Bộ lọc đối chiếu trong Khai thuế
 
 Mở rộng bảng trên trang có sẵn, lấy tên nguồn và nhãn nghiệp vụ từ API. Hiển thị khoản hoàn âm, tổng thuê tháng sau hoàn tiền, phí theo giờ và các cột tổng đơn, phí sàn, người bán nhận. Báo rõ lỗi nguồn và thời điểm đồng bộ. Bỏ qua phản hồi cũ khi đổi kỳ nhanh. Kiểm thử phân nhóm và loại trừ các khoản nạp khỏi phí dịch vụ.
+
+## 2026-12-26 - Hợp nhất lựa chọn nạp ví theo kênh
+
+Kiểm thử thực tế phát hiện các mã nguồn khác nhau tạo lựa chọn trùng nhãn. Chuẩn hóa khóa lọc cho hai kênh nạp ngân hàng và thẻ, giữ nguyên mã nghiệp vụ gốc và từng dòng theo nguồn. Thêm kiểm thử chọn một và nhiều nguồn.
