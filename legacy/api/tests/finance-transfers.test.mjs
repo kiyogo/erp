@@ -357,7 +357,15 @@ test('Xác nhận giờ rút và phí tại nguồn một lần, không ghi đú
   assert.equal(result.transfer.withdrawnAt, '2026-01-15 10:00:00');
   await request(confirm, 'POST', withdrawal);
   await request(confirm, 'POST', { ...withdrawal, fee: 100 }, 409);
+  await request(confirm, 'PATCH', { ...withdrawal, fee: 6000 }, 422);
+  const patched = await request(confirm, 'PATCH', { withdrawnAt: '2026-01-15T10:05', fee: 5000 });
+  assert.equal(patched.transfer.fee, 5000);
+  assert.equal(patched.transfer.withdrawnAt, '2026-01-15 10:05:00');
+  assert.equal((await wallet()).currentBalance, 3500);
+  await request(confirm, 'PATCH', withdrawal);
+  assert.equal((await wallet()).currentBalance, 3000);
   assert.equal(storage.prepare("SELECT COUNT(*) n FROM audit_events WHERE action = 'confirm_transfer_withdrawal' AND resource_id = ?").get(transfer.key).n, 1);
+  assert.equal(storage.prepare("SELECT COUNT(*) n FROM audit_events WHERE action = 'update_transfer_withdrawal' AND resource_id = ?").get(transfer.key).n, 2);
   assert.deepEqual(counts(), before);
   assert.equal((await wallet()).currentBalance, 3000);
   assert.equal((await wallet()).statementWithdrawals[0].amount, 23500);

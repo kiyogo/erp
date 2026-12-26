@@ -95,7 +95,7 @@ export const InternalTransferModule: React.FC = () => {
     setWithdrawalTarget(record);
     withdrawalForm.setFieldsValue({
       withdrawnAt: suggestWithdrawnAt(record),
-      fee: record.fee > 0 ? record.fee : 0,
+      fee: record.fee > 0 ? record.fee : (record.withdrawnAt ? 0 : ''),
     });
     setWithdrawalModalOpen(true);
   };
@@ -115,7 +115,9 @@ export const InternalTransferModule: React.FC = () => {
     pending.current = true;
     setSaving(true);
     try {
-      const response = await financeTransfersApi.confirmWithdrawal(withdrawalTarget.key, { withdrawnAt, fee });
+      const response = withdrawalTarget.withdrawnAt
+        ? await financeTransfersApi.updateWithdrawal(withdrawalTarget.key, { withdrawnAt, fee })
+        : await financeTransfersApi.confirmWithdrawal(withdrawalTarget.key, { withdrawnAt, fee });
       const updated = response.data.transfer;
       if (selectedTransfer?.key === updated.key) setSelectedTransfer(updated);
       setWithdrawalModalOpen(false);
@@ -123,7 +125,7 @@ export const InternalTransferModule: React.FC = () => {
       withdrawalForm.resetFields();
       await loadData();
       emitLocalDomainInvalidation(['bank', 'cash', 'overviews']);
-      message.success(`Đã xác nhận rút tiền và phí ${(Number(updated.fee || 0)).toLocaleString('vi-VN')} ₫ khỏi tài khoản nguồn.`);
+      message.success(`Đã cập nhật thông tin rút tiền và phí ${(Number(updated.fee || 0)).toLocaleString('vi-VN')} ₫ khỏi tài khoản nguồn.`);
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể xác nhận thông tin rút tiền.');
     } finally {
@@ -253,6 +255,7 @@ export const InternalTransferModule: React.FC = () => {
   });
   const receipts = filteredData.filter(item => isReceipt(item) && item.status !== 'Đã hủy');
   const unconfirmedReceipts = receipts.filter(item => !item.withdrawnAt);
+  const zeroFeeConfirmedReceipts = receipts.filter(item => Boolean(item.withdrawnAt) && Number(item.fee || 0) === 0);
 
   const columns = [
     {
@@ -350,13 +353,13 @@ export const InternalTransferModule: React.FC = () => {
       width: 245,
       render: (_: any, record: EnterpriseInternalTransferRecord) => (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', whiteSpace: 'nowrap', alignItems: 'center' }}>
-          {isReceipt(record) && !record.withdrawnAt && record.status !== 'Đã hủy' && (
+          {isReceipt(record) && record.status !== 'Đã hủy' && (
             <Button
-              type="primary"
-              style={{ backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
+              type={record.withdrawnAt ? 'default' : 'primary'}
+              style={record.withdrawnAt ? { whiteSpace: 'nowrap' } : { backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
               onClick={() => openWithdrawalModal(record)}
             >
-              Xác nhận rút tiền
+              {record.withdrawnAt ? 'Sửa giờ rút và phí' : 'Xác nhận rút tiền'}
             </Button>
           )}
           <Button
@@ -479,7 +482,7 @@ export const InternalTransferModule: React.FC = () => {
               ? `Đã nhận theo sao kê trong danh sách này: ${receipts.length} lệnh, tổng ${receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫. Còn ${unconfirmedReceipts.length} lệnh chưa xác nhận thời điểm rút và phí nên số dư tài khoản nguồn chưa trừ.`
               : `Đã nhận theo sao kê trong danh sách này: ${receipts.length} lệnh, tổng ${receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫ (đã trừ số dư nguồn kèm ${receipts.reduce((sum, item) => sum + Number(item.fee || 0), 0).toLocaleString('vi-VN')} ₫ phí).`}
           </span>
-          {unconfirmedReceipts.length > 0 && (
+          {unconfirmedReceipts.length > 0 ? (
             <Button
               type="primary"
               style={{ backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
@@ -487,7 +490,15 @@ export const InternalTransferModule: React.FC = () => {
             >
               Xác nhận rút tiền ({unconfirmedReceipts.length} lệnh chờ)
             </Button>
-          )}
+          ) : zeroFeeConfirmedReceipts.length > 0 ? (
+            <Button
+              type="primary"
+              style={{ backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
+              onClick={() => openWithdrawalModal(zeroFeeConfirmedReceipts[0])}
+            >
+              Cập nhật phí rút ({zeroFeeConfirmedReceipts.length} lệnh đang 0 ₫)
+            </Button>
+          ) : null}
         </div>
       )}
       <div className="transparent-table-card">
@@ -649,14 +660,14 @@ export const InternalTransferModule: React.FC = () => {
                   </div>
                 )}
                 <div style={{ color: 'var(--text-muted, #64748B)' }}>Lệnh này không tạo thêm phiếu thu, phiếu chi hoặc bút toán trùng trên sổ quỹ.</div>
-                {!selectedTransfer.withdrawnAt && selectedTransfer.status !== 'Đã hủy' && (
+                {selectedTransfer.status !== 'Đã hủy' && (
                   <div style={{ marginTop: 4 }}>
                     <Button
-                      type="primary"
-                      style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                      type={selectedTransfer.withdrawnAt ? 'default' : 'primary'}
+                      style={selectedTransfer.withdrawnAt ? undefined : { backgroundColor: '#009688', borderColor: '#009688' }}
                       onClick={() => openWithdrawalModal(selectedTransfer)}
                     >
-                      Xác nhận rút tiền và phí
+                      {selectedTransfer.withdrawnAt ? 'Sửa giờ rút và phí' : 'Xác nhận rút tiền và phí'}
                     </Button>
                   </div>
                 )}
@@ -714,7 +725,7 @@ export const InternalTransferModule: React.FC = () => {
         </div>
       </Modal>
       <Modal
-        title="Xác nhận rút tiền tại tài khoản nguồn"
+        title={withdrawalTarget?.withdrawnAt ? 'Cập nhật giờ rút và phí tại tài khoản nguồn' : 'Xác nhận rút tiền tại tài khoản nguồn'}
         open={withdrawalModalOpen}
         onCancel={() => {
           setWithdrawalModalOpen(false);
@@ -737,7 +748,11 @@ export const InternalTransferModule: React.FC = () => {
             >
               <Input type="datetime-local" max={`${withdrawalTarget.transferDate}T${String(withdrawalTarget.time || '23:59').slice(0, 5)}`} />
             </Form.Item>
-            <Form.Item name="fee" label="Phí rút tiền tại nguồn">
+            <Form.Item
+              name="fee"
+              label="Phí rút tiền tại nguồn"
+              rules={[{ required: true, message: 'Nhập phí rút tiền (nhập 0 nếu không mất phí).' }]}
+            >
               <Input type="number" min={0} step={1} placeholder="5500" />
             </Form.Item>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 14 }}>

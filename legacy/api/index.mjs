@@ -2095,7 +2095,7 @@ async function validateWithdrawal(transfer, profile) {
     throw new HttpError(422, 'Thời điểm rút tiền không được sau thời điểm nhận tiền.');
   }
   await requireOpenLedgerPeriod(transfer.withdrawnAt.slice(0, 10), profile);
-  const others = (await activeWithdrawals()).filter(t => t.sourceAccountId === transfer.sourceAccountId);
+  const others = (await activeWithdrawals()).filter(t => t.sourceAccountId === transfer.sourceAccountId && t.key !== transfer.key);
   await withdrawalBalances([...others, transfer], transfer);
 }
 
@@ -20302,7 +20302,8 @@ async function handleRequest(request, response) {
   }
 
   const withdrawalMatch = /^\/finance\/internal-transfers\/([^/]+)\/withdrawal$/.exec(resource);
-  if (withdrawalMatch && request.method === 'POST') {
+  if (withdrawalMatch && (request.method === 'POST' || request.method === 'PATCH')) {
+    const isPatch = request.method === 'PATCH';
     const actor = await requireAdmin(request);
     const profile = await requireAccountingProfile();
     await requireSecurityPin(request, actor);
@@ -20319,7 +20320,11 @@ async function handleRequest(request, response) {
       if (transfer.executionStatus !== 'statement_received' || transfer.status !== 'Đã nhận theo sao kê') {
         throw new HttpError(409, 'Chỉ xác nhận rút tiền cho lệnh đã nhận theo sao kê còn hiệu lực.');
       }
-      if (transfer.withdrawnAt) {
+      if (isPatch) {
+        if (!transfer.withdrawnAt) throw new HttpError(409, 'Lệnh chưa xác nhận rút tiền để chỉnh sửa.');
+        if (transfer.withdrawnAt === withdrawnAt && transfer.fee === fee) return;
+        await requireOpenLedgerPeriod(transfer.withdrawnAt.slice(0, 10), profile);
+      } else if (transfer.withdrawnAt) {
         if (transfer.withdrawnAt !== withdrawnAt || transfer.fee !== fee) throw new HttpError(409, 'Lệnh đã xác nhận thông tin rút tiền khác.');
         return;
       }
@@ -20333,7 +20338,7 @@ async function handleRequest(request, response) {
       transfer = { ...transfer, withdrawnAt, fee, updatedAt: now() };
       await validateWithdrawal(transfer, profile);
       await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), transfer.updatedAt, row.id);
-      await recordAuditEvent(actor.id, 'confirm_transfer_withdrawal', 'finance_internal_transfers', key, { withdrawnAt, fee, amount: transfer.amount });
+      await recordAuditEvent(actor.id, isPatch ? 'update_transfer_withdrawal' : 'confirm_transfer_withdrawal', 'finance_internal_transfers', key, { withdrawnAt, fee, amount: transfer.amount });
     });
     sendJson(response, 200, { transfer });
     return;

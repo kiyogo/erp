@@ -167,6 +167,7 @@ const ACTION_LABELS = {
   cancel_finance_document: 'Hủy chứng từ mua bán hoặc hóa đơn',
   record_internal_transfer: 'Chuyển tiền nội bộ',
   confirm_transfer_withdrawal: 'Xác nhận rút tiền điều chuyển nội bộ',
+  update_transfer_withdrawal: 'Cập nhật giờ rút và phí điều chuyển nội bộ',
   cancel_internal_transfer: 'Hủy chuyển tiền nội bộ',
   reverse_ledger_entry: 'Đảo bút toán Sổ Cái',
   reopen_ledger_period: 'Mở khóa kỳ kế toán',
