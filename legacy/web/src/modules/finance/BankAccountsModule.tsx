@@ -28,6 +28,7 @@ import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '.
 import { collectionsApi, financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi, taxHubApi, usersApi } from '../../api/endpoints';
 import { formatStandardCode } from '../../utils/systemCode';
 import { dataService } from '../../services/dataService';
+import { emitLocalDomainInvalidation, useDomainEventInvalidation } from '../../services/domainEvents';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFileWithErrors, StatementImportErrorRow } from './bankStatementImport';
 import { BANK_STATEMENT_CLASSIFICATIONS, BankStatementClassification, BankStatementMatchEvent, getActiveBankStatementMatches, getBankStatementMatchCandidates, statementCounterAccounts, STATEMENT_POSTING_RULES, summarizeBankStatementReconciliation } from './bankStatementReconciliation';
@@ -335,6 +336,10 @@ export const BankAccountsModule: React.FC = () => {
     void loadReferenceDirectory();
   }, []);
 
+  useDomainEventInvalidation(['bank', 'cash'], () => {
+    void loadData();
+  });
+
   const targetStatementAccount = useMemo(
     () => (statementTargetAccountId ? data.find((acc) => acc.key === statementTargetAccountId) || null : null),
     [data, statementTargetAccountId],
@@ -379,7 +384,7 @@ export const BankAccountsModule: React.FC = () => {
     if (!isAccountStatement) return [];
     const rows: Array<{
       key: string;
-      sourceType: 'gateway' | 'file';
+      sourceType: 'gateway' | 'file' | 'transfer';
       sourceLabel: string;
       transactionDate: string;
       direction: 'Thu' | 'Chi';
@@ -459,6 +464,30 @@ export const BankAccountsModule: React.FC = () => {
       }
     }
 
+    for (const w of targetStatementAccount?.statementWithdrawals || []) {
+      const feeNum = Number(w.fee || 0);
+      const totalOut = Number(w.amount || 0);
+      const principal = Math.max(0, totalOut - feeNum);
+      rows.push({
+        key: `transfer:${w.key}`,
+        sourceType: 'transfer',
+        sourceLabel: 'Chuyển tiền nội bộ',
+        transactionDate: String(w.withdrawnAt || ''),
+        direction: 'Chi',
+        amount: totalOut,
+        balance: null,
+        counterparty: w.intermediary ? `Qua ${w.intermediary}` : 'Điều chuyển nội bộ',
+        counterpartySub: '',
+        description: feeNum > 0
+          ? `Rút tiền điều chuyển nội bộ (tiền chuyển ${principal.toLocaleString('vi-VN')} ₫ + phí ${feeNum.toLocaleString('vi-VN')} ₫)`
+          : 'Rút tiền điều chuyển nội bộ',
+        paymentCode: '',
+        reference: String(w.sourceReference || ''),
+        postedCashCode: '',
+        reconcileStatus: 'matched',
+      });
+    }
+
     rows.sort((a, b) => String(b.transactionDate || '').localeCompare(String(a.transactionDate || '')));
     // Compute chronological running balance (oldest -> newest) starting from account opening balance
     let running = Number(targetStatementAccount?.balance || 0);
@@ -472,7 +501,7 @@ export const BankAccountsModule: React.FC = () => {
       }
     }
     return rows;
-  }, [isAccountStatement, targetStatementAccount?.balance, gatewayStatementTxs, statementImports, statementTargetAccountId, activeStatementMatchState]);
+  }, [isAccountStatement, targetStatementAccount?.balance, targetStatementAccount?.statementWithdrawals, gatewayStatementTxs, statementImports, statementTargetAccountId, activeStatementMatchState]);
 
   const completedBankTransactions = transactions.filter((item) => item.status === 'Đã hoàn thành');
   const ledgerBalance = completedBankTransactions.reduce((sum, item) => sum + (item.type === 'Thu' ? item.amount : -item.amount), 0);
@@ -698,6 +727,7 @@ export const BankAccountsModule: React.FC = () => {
       setTransferModalOpen(false);
       transferForm.resetFields();
       await loadData();
+      emitLocalDomainInvalidation(['bank', 'cash', 'overviews']);
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể thực hiện chuyển tiền nội bộ.');
     } finally {
@@ -1817,6 +1847,7 @@ export const BankAccountsModule: React.FC = () => {
                   { value: 'all', label: 'Mọi nguồn sao kê' },
                   { value: 'gateway', label: 'Api Banking' },
                   { value: 'file', label: 'Nhập từ tệp' },
+                  { value: 'transfer', label: 'Chuyển tiền nội bộ' },
                 ]}
               />
             </div>
@@ -1902,7 +1933,9 @@ export const BankAccountsModule: React.FC = () => {
                         <div style={{ fontSize: 12.5, color: 'var(--text-primary, #0F172A)' }}>{v || '-'}</div>
                         {r.postedCashCode
                           ? <Tag color="success" style={{ marginTop: 4 }}>{r.postedCashCode}</Tag>
-                          : <Tag color="default" style={{ marginTop: 4 }}>Chưa ghi Thu, chi</Tag>}
+                          : r.sourceType === 'transfer'
+                            ? <Tag color="processing" style={{ marginTop: 4 }}>Chuyển tiền nội bộ</Tag>
+                            : <Tag color="default" style={{ marginTop: 4 }}>Chưa ghi Thu, chi</Tag>}
                       </div>
                     ),
                   },
@@ -1910,8 +1943,8 @@ export const BankAccountsModule: React.FC = () => {
                     title: 'Nguồn',
                     dataIndex: 'sourceLabel',
                     key: 'sourceLabel',
-                    width: 120,
-                    render: (v: string, r: any) => <Tag color={r.sourceType === 'gateway' ? 'cyan' : 'default'}>{v}</Tag>,
+                    width: 140,
+                    render: (v: string, r: any) => <Tag color={r.sourceType === 'gateway' ? 'cyan' : r.sourceType === 'transfer' ? 'blue' : 'default'}>{v}</Tag>,
                   },
                   {
                     title: 'Hành động',

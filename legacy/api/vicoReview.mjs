@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { debtRowsSql, debtCountSql } from './overviewDocuments.mjs';
 import { decryptField } from './crypto.mjs';
+import { statementWithdrawals } from './statementWithdrawals.mjs';
 import { computeElevenPointAuditReport } from './misaGapP1Engine.mjs';
 
 export const VIETNAM_TZ = 'Asia/Ho_Chi_Minh';
@@ -971,7 +972,7 @@ export async function findAssetCandidatesFromFinance(db, { dateFrom = '', dateTo
 
 export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query = '', dateFrom = '', dateTo = '', periodPreset = '', deadlineMs = 0, overrides = null } = {}) {
   const range = resolveVietnamDateRange({ dateFrom, dateTo, periodPreset });
-  const [accRes, stmtRes, cashRes] = await Promise.all([
+  const [accRes, stmtRes, cashRes, transferRes] = await Promise.all([
     safeQueryAll(
       db,
       'finance_bank_accounts',
@@ -988,7 +989,7 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
       {
         maxRows: 60000,
         deadlineMs,
-        keysetBaseSql: 'SELECT id, bank_account_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, content, reconcile_status, raw_json FROM tax_hub_bank_transactions',
+        keysetBaseSql: 'SELECT id, bank_account_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, provider_tx_id, content, reconcile_status, raw_json FROM tax_hub_bank_transactions',
         keysetIdColumn: 'id',
         countSql: 'SELECT COUNT(*) AS cnt FROM tax_hub_bank_transactions',
       },
@@ -1008,9 +1009,10 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
       },
       overrides,
     ),
+    safeCollectionAll(db, 'finance_internal_transfers', { deadlineMs }, overrides),
   ]);
 
-  const errors = [accRes, stmtRes, cashRes].filter((r) => !r.ok).map((r) => ({ source: r.sourceName, error: r.error }));
+  const errors = [accRes, stmtRes, cashRes, transferRes].filter((r) => !r.ok).map((r) => ({ source: r.sourceName, error: r.error }));
   const normQ = normalizeVnText(query);
   const accounts = accRes.rows.map((a) => ({
     ...a,
@@ -1028,9 +1030,13 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
     const accStmts = stmtRes.rows
       .filter((s) => (
         s.bank_account_id === acc.id
-        || (acc.plainAccountNumber && s.account_number === acc.plainAccountNumber)
+        || (!s.bank_account_id && acc.plainAccountNumber && s.account_number === acc.plainAccountNumber)
       ))
       .sort((a, b) => String(a.transaction_date || '').localeCompare(String(b.transaction_date || '')));
+    for (const w of statementWithdrawals(transferRes.rows, acc.id, accStmts)) {
+      accStmts.push({ transaction_date: w.withdrawnAt, transfer_type: 'out', amount: w.amount,
+        raw_json: { fee: w.fee, feeAlreadyDeducted: true } });
+    }
     const accCash = cashRes.rows.filter((c) => c.source_account_id === acc.id);
 
     // Separate transactions before range vs within range for exact running opening balance
@@ -1146,7 +1152,7 @@ export async function verifyWalletOrBankBalance(db, { bankAccountId = '', query 
     checkedAt: new Date().toISOString(),
     periodApplied: range,
     errors,
-    truncated: stmtRes.truncated || cashRes.truncated,
+    truncated: stmtRes.truncated || cashRes.truncated || transferRes.truncated,
     accountCount: results.length,
     accounts: results,
     totalVarianceVnd: results.reduce((s, r) => s + r.varianceVnd, 0),

@@ -915,12 +915,22 @@ export type FinanceBankAccount = {
   notes?: string;
   balance: number;
   currentBalance?: number;
+  statementWithdrawals?: FinanceStatementWithdrawal[];
   status: string;
   createdAt: string;
   updatedAt: string;
 };
 
-export type CreateFinanceBankAccount = Omit<FinanceBankAccount, 'key' | 'createdAt' | 'updatedAt' | 'currentBalance'>;
+export type FinanceStatementWithdrawal = {
+  key: string;
+  sourceReference: string;
+  withdrawnAt: string;
+  intermediary?: string;
+  amount: number;
+  fee: number;
+};
+
+export type CreateFinanceBankAccount = Omit<FinanceBankAccount, 'key' | 'createdAt' | 'updatedAt' | 'currentBalance' | 'statementWithdrawals'>;
 
 export const financeBankAccountsApi = {
   getAll: () => api.get<{ data: FinanceBankAccount[] }>('/finance/bank-accounts'),
@@ -1025,6 +1035,7 @@ export type FinanceInternalTransfer = TransferReceipt & {
   amount: number;
   fee: number;
   transferDate: string;
+  withdrawnAt?: string;
   time: string;
   executor: string;
   approver: string;
@@ -1047,6 +1058,7 @@ export type CreateFinanceInternalTransfer = TransferReceipt & {
   amount: number;
   fee?: number;
   transferDate: string;
+  withdrawnAt?: string;
   purpose: string;
   transferMethod?: string;
 };
@@ -1054,6 +1066,7 @@ export type CreateFinanceInternalTransfer = TransferReceipt & {
 export const financeTransfersApi = {
   getAll: () => api.get<{ data: FinanceInternalTransfer[]; accounts: FinanceTransferAccount[] }>('/finance/internal-transfers'),
   create: (data: CreateFinanceInternalTransfer) => api.post<{ transfer: FinanceInternalTransfer; replayed: boolean }>('/finance/internal-transfers', data),
+  confirmWithdrawal: (key: string, data: { withdrawnAt: string; fee?: number }) => api.post<{ transfer: FinanceInternalTransfer }>(`/finance/internal-transfers/${encodeURIComponent(key)}/withdrawal`, data),
   cancel: (key: string, reason: string) => api.post<{ transfer: FinanceInternalTransfer }>(`/finance/internal-transfers/${encodeURIComponent(key)}/cancel`, { reason }),
 };
 

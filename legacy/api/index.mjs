@@ -168,6 +168,7 @@ import { disposalFigures, disposalFinalProblem, disposalJournal, disposalWarning
 import { TAX_FILING_TYPES, annualCitReduction, citLedgerTotals, citRate, ledgerProfit, taxFilingDeadline, vatSummary } from './taxRules.mjs';
 import { OVERTIME_HOUR_FIELDS, REGIONS, calculatePayslip, countActiveDependents, normalizePeriod, payrollParameters, workdayPay } from './payrollRules.mjs';
 import { getStoredPolicy, handleTaxHubRequest, loadTaxHubPolicyOnBoot } from './taxHub.mjs';
+import { statementWithdrawals } from './statementWithdrawals.mjs';
 import { handleAiAgentRequest } from './aiAgent.mjs';
 import { handleGenOfficeSlidesRequest } from './genofficeSlides.mjs';
 import { handleCashIntegrationsRequest } from './cashIntegrations.mjs';
@@ -1967,7 +1968,7 @@ async function lockTransferLedger() {
 }
 
 // Tiền đã vào ngân hàng. Lệnh này lưu tuyến chuyển hộ, không sinh thêm dòng tiền.
-async function verifyTransferReceipt(source, destination, statement, transferDate, amount) {
+async function verifyTransferReceipt(source, destination, statement, transferDate, amount, excludeKey = '') {
   if (source.source !== 'bank' || destination.source !== 'bank') {
     throw new HttpError(422, 'Đối chiếu sao kê cần hai tài khoản đã đăng ký.');
   }
@@ -1990,11 +1991,64 @@ async function verifyTransferReceipt(source, destination, statement, transferDat
     throw new HttpError(409, 'Sao kê đã gắn giao dịch khác hoặc bị loại khỏi đối chiếu.');
   }
   const duplicate = await db.prepare(`SELECT id FROM collection_records WHERE scope = 'finance_internal_transfers'
-    AND json_extract(payload_json, '$.status') <> 'Đã hủy'
+    AND record_key <> ? AND json_extract(payload_json, '$.status') <> 'Đã hủy'
     AND (json_extract(payload_json, '$.bankTxId') = ? OR (json_extract(payload_json, '$.sourceAccountId') = ?
-      AND json_extract(payload_json, '$.sourceReference') = ?)) LIMIT 1`).get(row.id, source.key, statement.sourceReference);
+      AND json_extract(payload_json, '$.sourceReference') = ?)) LIMIT 1`).get(excludeKey, row.id, source.key, statement.sourceReference);
   if (duplicate) throw new HttpError(409, 'Mã đơn nguồn hoặc dòng sao kê đã có lệnh chuyển tiền.');
   return { bankTxId: row.id, time: row.transaction_date.slice(11, 19) };
+}
+
+function withdrawalTime(value) {
+  const time = requiredText(value, 'Ngày giờ rút tiền', 19).replace('T', ' ');
+  requiredIsoDate(time.slice(0, 10), 'Ngày rút tiền');
+  if (!/^\d{4}-\d\d-\d\d ([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time)) {
+    throw new HttpError(422, 'Ngày giờ rút tiền không hợp lệ.');
+  }
+  return time.length === 16 ? time + ':00' : time;
+}
+
+async function activeWithdrawals() {
+  const rows = await db.prepare(`SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'
+    AND json_extract(payload_json, '$.withdrawnAt') IS NOT NULL
+    AND json_extract(payload_json, '$.status') = 'Đã nhận theo sao kê'`).all();
+  return rows.map(row => JSON.parse(row.payload_json));
+}
+
+// Số dư theo sao kê tách biệt với số dư đã ghi sổ. Chỉ tính lệnh phía nguồn.
+async function withdrawalBalances(transfers, validate = null) {
+  const balances = new Map();
+  const ids = new Set(transfers.filter(t => t.withdrawnAt && t.status === 'Đã nhận theo sao kê').map(t => t.sourceAccountId));
+  for (const id of ids) {
+    const bank = publicBankAccount(await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id));
+    if (!bank) throw new HttpError(422, 'Không tìm thấy tài khoản rút tiền.');
+    const transactions = await db.prepare(`SELECT transaction_date, transfer_type, amount, reference_code, provider_tx_id
+      FROM tax_hub_bank_transactions WHERE bank_account_id = ? OR
+      (COALESCE(bank_account_id, '') = '' AND LOWER(TRIM(account_number)) = LOWER(TRIM(?)))`).all(id, bank.accountNumber);
+    const withdrawals = statementWithdrawals(transfers, id, transactions);
+    const changes = transactions.map(t => ({
+      time: t.transaction_date, delta: t.transfer_type === 'in' ? Number(t.amount) : -Number(t.amount),
+    }));
+    for (const w of withdrawals) changes.push({ time: w.withdrawnAt, delta: -w.amount, withdrawal: true });
+    if (validate) changes.sort((a, b) => a.time.localeCompare(b.time));
+    let currentBalance = Number(bank.balance);
+    for (const change of changes) {
+      currentBalance += change.delta;
+      if (validate && change.time >= validate.withdrawnAt && (change.withdrawal || change.delta < 0) && currentBalance < 0) {
+        throw new HttpError(422, 'Số dư theo sao kê nguồn không đủ cho tiền rút và phí tại thời điểm giao dịch.');
+      }
+    }
+    balances.set(id, { currentBalance, statementWithdrawals: withdrawals });
+  }
+  return balances;
+}
+
+async function validateWithdrawal(transfer, profile) {
+  if (transfer.withdrawnAt > transfer.transferDate + ' ' + transfer.time) {
+    throw new HttpError(422, 'Thời điểm rút tiền không được sau thời điểm nhận tiền.');
+  }
+  await requireOpenLedgerPeriod(transfer.withdrawnAt.slice(0, 10), profile);
+  const others = (await activeWithdrawals()).filter(t => t.sourceAccountId === transfer.sourceAccountId);
+  await withdrawalBalances([...others, transfer], transfer);
 }
 
 const CRM_CONTACT_ROLES = ['customer', 'supplier', 'partner'];
@@ -20044,7 +20098,11 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/internal-transfers') {
     await requireAdmin(request);
     const rows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_internal_transfers' ORDER BY created_at DESC, record_key").all();
-    sendJson(response, 200, { data: rows.map(publicCollectionRecord).filter(Boolean), accounts: await internalTransferAccounts() });
+    const data = rows.map(publicCollectionRecord).filter(Boolean);
+    const balances = await withdrawalBalances(data);
+    const accounts = await internalTransferAccounts();
+    for (const account of accounts) account.currentBalance = balances.get(account.key)?.currentBalance;
+    sendJson(response, 200, { data, accounts });
     return;
   }
 
@@ -20069,9 +20127,10 @@ async function handleRequest(request, response) {
       sourceReference: requiredText(input.sourceReference, 'Mã đơn nguồn', 100).toUpperCase(),
       bankReference: requiredText(input.bankReference, 'Mã tham chiếu sao kê', 160).toUpperCase(),
       intermediary: requiredText(input.intermediary, 'Người chuyển hộ', 200),
+      ...(input.withdrawnAt ? { withdrawnAt: withdrawalTime(input.withdrawnAt) } : {}),
     } : undefined;
-    if (statement && fee) throw new HttpError(422, 'Lệnh theo sao kê chỉ ghi số thực nhận. Đối chiếu phí bằng chứng từ riêng.');
-    if (!statement && (input.bankReference || input.sourceReference || input.intermediary)) {
+    if (statement && fee && !statement.withdrawnAt) throw new HttpError(422, 'Cần ngày giờ rút tiền để trừ phí tại nguồn.');
+    if (!statement && (input.bankReference || input.sourceReference || input.intermediary || input.withdrawnAt)) {
       throw new HttpError(422, 'Chọn đối chiếu sao kê khi nhập thông tin chuyển hộ.');
     }
     const fingerprint = JSON.stringify({ sourceId, destinationId, amount, fee, purpose, transferDate, transferMethod, statement });
@@ -20108,14 +20167,18 @@ async function handleRequest(request, response) {
           ledgerRecorded: false, executionStatus: 'statement_received', ledgerEntryKeys: [], transactionIds: [],
           requestFingerprint: fingerprint, createdAt: timestamp, updatedAt: timestamp,
         };
+        if (transfer.withdrawnAt) await validateWithdrawal(transfer, profile);
         await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
           VALUES (?, 'finance_internal_transfers', ?, ?, ?, ?, ?)`)
           .run(id, key, actor.id, JSON.stringify(transfer), timestamp, timestamp);
         await recordAuditEvent(actor.id, 'record_internal_transfer', 'finance_internal_transfers', key,
-          { amount, sourceId, destinationId, bankTxId: receipt.bankTxId, executionStatus: transfer.executionStatus });
+          { amount, fee, withdrawnAt: transfer.withdrawnAt, sourceId, destinationId, bankTxId: receipt.bankTxId, executionStatus: transfer.executionStatus });
         return;
       }
       if (!Number.isSafeInteger(source.balance) || source.balance < amount + fee) throw new HttpError(422, 'Số dư tài khoản nguồn không đủ cho số tiền và phí điều chuyển.');
+      const withdrawals = (await activeWithdrawals()).filter(t => t.sourceAccountId === sourceId);
+      const available = (await withdrawalBalances(withdrawals)).get(sourceId)?.currentBalance;
+      if (available !== undefined && available < amount + fee) throw new HttpError(422, 'Số dư theo sao kê nguồn không đủ cho số tiền và phí điều chuyển.');
       const transactionIds = [randomUUID(), randomUUID(), ...(fee > 0 ? [randomUUID()] : [])];
       const insert = db.prepare(`INSERT INTO finance_cash_transactions (
         id, code, transaction_type, source, category, amount, transaction_date, counterparty,
@@ -20192,6 +20255,44 @@ async function handleRequest(request, response) {
     return;
   }
 
+  const withdrawalMatch = /^\/finance\/internal-transfers\/([^/]+)\/withdrawal$/.exec(resource);
+  if (withdrawalMatch && request.method === 'POST') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    await requireSecurityPin(request, actor);
+    const key = requiredText(decodeURIComponent(withdrawalMatch[1]), 'Mã lệnh', 160);
+    const input = await readJson(request, 4096);
+    const withdrawnAt = withdrawalTime(input.withdrawnAt);
+    const fee = optionalAmount(input.fee, 'Phí rút tiền');
+    let transfer;
+    await db.transaction(async () => {
+      await lockTransferLedger();
+      const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_internal_transfers' AND record_key = ?").get(key);
+      if (!row) throw new HttpError(404, 'Không tìm thấy lệnh điều chuyển.');
+      transfer = publicCollectionRecord(row);
+      if (transfer.executionStatus !== 'statement_received' || transfer.status !== 'Đã nhận theo sao kê') {
+        throw new HttpError(409, 'Chỉ xác nhận rút tiền cho lệnh đã nhận theo sao kê còn hiệu lực.');
+      }
+      if (transfer.withdrawnAt) {
+        if (transfer.withdrawnAt !== withdrawnAt || transfer.fee !== fee) throw new HttpError(409, 'Lệnh đã xác nhận thông tin rút tiền khác.');
+        return;
+      }
+      await requireOpenLedgerPeriod(transfer.transferDate, profile);
+      const accounts = await internalTransferAccounts();
+      const source = accounts.find(a => a.key === transfer.sourceAccountId);
+      const destination = accounts.find(a => a.key === transfer.destinationAccountId);
+      if (![source, destination].every(a => a?.status === 'Đang hoạt động' && a.currency === 'VND')) throw new HttpError(422, 'Tài khoản điều chuyển không hợp lệ.');
+      const receipt = await verifyTransferReceipt(source, destination, transfer, transfer.transferDate, transfer.amount, key);
+      if (receipt.bankTxId !== transfer.bankTxId || receipt.time !== transfer.time) throw new HttpError(409, 'Sao kê đích đã thay đổi.');
+      transfer = { ...transfer, withdrawnAt, fee, updatedAt: now() };
+      await validateWithdrawal(transfer, profile);
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), transfer.updatedAt, row.id);
+      await recordAuditEvent(actor.id, 'confirm_transfer_withdrawal', 'finance_internal_transfers', key, { withdrawnAt, fee, amount: transfer.amount });
+    });
+    sendJson(response, 200, { transfer });
+    return;
+  }
+
   const transferCancelMatch = /^\/finance\/internal-transfers\/([^/]+)\/cancel$/.exec(resource);
   if (transferCancelMatch && request.method === 'POST') {
     const actor = await requireAdmin(request);
@@ -20208,6 +20309,7 @@ async function handleRequest(request, response) {
       if (transfer.executionStatus === 'statement_received') {
         if (transfer.status === 'Đã hủy') return;
         await requireOpenLedgerPeriod(transfer.transferDate, profile);
+        if (transfer.withdrawnAt) await requireOpenLedgerPeriod(transfer.withdrawnAt.slice(0, 10), profile);
         const timestamp = now();
         transfer = { ...transfer, status: 'Đã hủy', canceledBy: actor.name, canceledById: actor.id, canceledAt: timestamp, cancelReason: reason, updatedAt: timestamp };
         await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), timestamp, row.id);
@@ -21853,6 +21955,7 @@ async function handleRequest(request, response) {
     await requireAdmin(request);
     const rows = await db.prepare('SELECT * FROM finance_bank_accounts ORDER BY created_at DESC').all();
     const balances = new Map((await internalTransferAccounts()).map(account => [account.key, account.balance]));
+    const withdrawals = await withdrawalBalances(await activeWithdrawals());
     const gwByAccountId = new Map();
     const gwLegacyByKey = new Map();
     const normalizeAccKey = (val) => String(val || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -21888,7 +21991,7 @@ async function handleRequest(request, response) {
         const currentBalance = hasGw
           ? (Number(pub.balance || 0) + gwNet)
           : (balances.get(row.id) ?? Number(pub.balance || 0));
-        return { ...pub, currentBalance };
+        return { ...pub, currentBalance, ...withdrawals.get(row.id) };
       }),
     });
     return;
@@ -21983,7 +22086,8 @@ async function handleRequest(request, response) {
     });
     const balances = new Map((await internalTransferAccounts()).map(account => [account.key, account.balance]));
     const updatedRow = await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id);
-    sendJson(response, 200, { account: { ...publicBankAccount(updatedRow, actor), currentBalance: balances.get(id) } });
+    const withdrawals = await withdrawalBalances((await activeWithdrawals()).filter(t => t.sourceAccountId === id));
+    sendJson(response, 200, { account: { ...publicBankAccount(updatedRow, actor), currentBalance: balances.get(id), ...withdrawals.get(id) } });
     return;
   }
 

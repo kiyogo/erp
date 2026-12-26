@@ -629,7 +629,15 @@ try {
   assert.deepEqual(receiptRequests.map(r => r.status).sort(), [201, 409]);
   const receiptOrder = (await receiptRequests.find(r => r.ok).json()).transfer;
   assert.equal(receiptOrder.ledgerRecorded, false);
+  const withdrawalRoute = '/finance/internal-transfers/' + receiptOrder.key + '/withdrawal';
+  const withdrawal = { withdrawnAt: receiptInput.transferDate + 'T08:30', fee: 500 };
+  await Promise.all([request(withdrawalRoute, 'POST', withdrawal), request(withdrawalRoute, 'POST', withdrawal)]);
+  const sourceStatement = (await request('/finance/bank-accounts')).data.find(a => a.key === source.key);
+  assert.equal(sourceStatement.currentBalance, 98500);
+  assert.equal(sourceStatement.statementWithdrawals.length, 1);
+  assert.equal((await testDatabase.query("SELECT COUNT(*) AS n FROM audit_events WHERE action='confirm_transfer_withdrawal' AND resource_id=$1", [receiptOrder.key])).rows[0].n.toString(), '1');
   await request('/finance/internal-transfers/' + receiptOrder.key + '/cancel', 'POST', { reason: 'Kiểm thử đối chiếu' });
+  assert.equal((await request('/finance/bank-accounts')).data.find(a => a.key === source.key).currentBalance, 100000);
   completed++;
   const transfer = await request('/finance/internal-transfers', 'POST', transferInput, 201);
   assert.equal((await request('/finance/internal-transfers', 'POST', transferInput)).replayed, true);

@@ -320,3 +320,61 @@ test('Lệnh đã nhận qua người chuyển hộ kiểm tra sao kê, không g
   assert.equal(await balance(source.key), 0);
   assert.equal(await balance(target.key), 0);
 });
+
+test('Xác nhận giờ rút và phí tại nguồn một lần, không ghi đúp sao kê hay sổ quỹ', async () => {
+  const source = await bank(0);
+  const target = await bank(0);
+  const route = '/finance/internal-transfers';
+  const input = payload(source, target, {
+    transferMethod: 'Đối chiếu sao kê', sourceReference: 'W-FEE-A', bankReference: 'IN-FEE-A',
+    intermediary: 'Người chuyển hộ kiểm thử', transferDate: '2026-01-15', amount: 18000,
+  });
+  const insert = storage.prepare(`INSERT INTO tax_hub_bank_transactions
+    (id, provider, provider_tx_id, bank_account_id, account_number, transaction_date, transfer_type, amount, reference_code, created_at, updated_at)
+    VALUES (?, 'bank', ?, ?, ?, ?, ?, ?, ?, '', '')`);
+  const line = (account, ref, time, amount, type = 'in') =>
+    insert.run(randomUUID(), ref, account.key, account.accountNumber, '2026-01-15 ' + time, type, amount, ref);
+  line(source, 'FUND-WALLET-A', '09:00:00', 23500);
+  line(source, 'FUND-WALLET-B', '13:00:00', 3000);
+  line(target, input.bankReference, '12:05:00', input.amount);
+  const accounts = async () => (await request('/finance/bank-accounts')).data;
+  const wallet = async () => (await accounts()).find(a => a.key === source.key);
+  const counts = () => ['finance_cash_transactions', 'tax_hub_bank_transactions', 'tax_hub_einvoices'].map(table =>
+    storage.prepare('SELECT COUNT(*) n FROM ' + table).get().n);
+  const before = counts();
+  const { transfer } = await request(route, 'POST', input, 201);
+  const confirm = route + '/' + transfer.key + '/withdrawal';
+  const withdrawal = { withdrawnAt: '2026-01-15T10:00', fee: 5500 };
+  await request(confirm, 'POST', withdrawal, 428, { 'X-Security-Pin': '' });
+  for (const bad of [{ fee: -1 }, { fee: 5501 }, { fee: 0.5 }, { withdrawnAt: '2026-01-15T08:00' },
+    { withdrawnAt: '2026-01-15T12:06' }, { withdrawnAt: '2026-01-15T24:00' }, { withdrawnAt: '2026-02-30T11:11' }]) {
+    await request(confirm, 'POST', { ...withdrawal, ...bad }, 422);
+  }
+  assert.equal((await wallet()).currentBalance, 26500);
+  const result = await request(confirm, 'POST', withdrawal);
+  assert.equal(result.transfer.fee, 5500);
+  assert.equal(result.transfer.key, transfer.key);
+  assert.equal(result.transfer.withdrawnAt, '2026-01-15 10:00:00');
+  await request(confirm, 'POST', withdrawal);
+  await request(confirm, 'POST', { ...withdrawal, fee: 100 }, 409);
+  assert.equal(storage.prepare("SELECT COUNT(*) n FROM audit_events WHERE action = 'confirm_transfer_withdrawal' AND resource_id = ?").get(transfer.key).n, 1);
+  assert.deepEqual(counts(), before);
+  assert.equal((await wallet()).currentBalance, 3000);
+  assert.equal((await wallet()).statementWithdrawals[0].amount, 23500);
+  assert.equal((await request(route)).accounts.find(a => a.key === source.key).currentBalance, 3000);
+  assert.equal((await accounts()).find(a => a.key === target.key).currentBalance, input.amount);
+  assert.equal(await balance(source.key), 0);
+  await request(route + '/' + transfer.key + '/cancel', 'POST', { reason: 'Kiểm thử hoàn tác' });
+  await request(confirm, 'POST', withdrawal, 409);
+  assert.equal((await wallet()).currentBalance, 26500);
+  const direct = { ...input, ...withdrawal, requestId: randomUUID() };
+  await request(route, 'POST', direct, 201);
+  assert.equal((await request(route, 'POST', direct)).replayed, true);
+  assert.equal((await wallet()).currentBalance, 3000);
+  line(source, input.sourceReference, '10:00:00', input.amount, 'out');
+  assert.equal((await wallet()).statementWithdrawals[0].amount, withdrawal.fee);
+  assert.equal((await wallet()).currentBalance, 3000);
+  line(source, input.sourceReference + '-FEE', '10:00:00', withdrawal.fee, 'out');
+  assert.deepEqual((await wallet()).statementWithdrawals, []);
+  assert.equal((await wallet()).currentBalance, 3000);
+});
