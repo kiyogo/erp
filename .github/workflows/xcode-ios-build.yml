@@ -1,0 +1,83 @@
+name: Build iOS App with Xcode 26 (Liquid Glass)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/xcode-ios-build.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/xcode-ios-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    name: Xcode 26 iOS Native Build & IPA Export
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: ios
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect available Xcode versions
+        run: |
+          ls -la /Applications/ | grep Xcode || true
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen &> /dev/null; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode Project (.xcodeproj)
+        run: |
+          xcodegen generate --spec project.yml
+
+      - name: Compile & Verify for iOS Simulator (arm64)
+        run: |
+          xcodebuild \
+            -project KiyoEmployee.xcodeproj \
+            -scheme KiyoEmployee \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Build Release Device Binary (iPhone arm64) & Package Unsigned IPA
+        run: |
+          xcodebuild \
+            -project KiyoEmployee.xcodeproj \
+            -scheme KiyoEmployee \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/KiyoEmployee.app"
+          test -d "$APP_PATH"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../KiyoEmployee-iOS-v2.0.0-unsigned.ipa Payload
+          ls -lh ../KiyoEmployee-iOS-v2.0.0-unsigned.ipa
+
+      - name: Upload Unsigned iPhone IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KiyoEmployee-iOS-IPA
+          path: ios/build/KiyoEmployee-iOS-v2.0.0-unsigned.ipa
+          retention-days: 30
