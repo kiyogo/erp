@@ -1166,14 +1166,14 @@ export async function getStoredPolicy() {
   }
   if (!base.companyTaxProfile.bankAccountNumber) {
     try {
-      const bankRow = await db.prepare(
-        "SELECT payload_json FROM app_collections WHERE scope = 'finance_bank_accounts' ORDER BY updated_at DESC LIMIT 5"
+      const bankRows = await db.prepare(
+        "SELECT bank_name, account_number, status FROM finance_bank_accounts WHERE COALESCE(status, '') <> 'Ngừng hoạt động' ORDER BY updated_at DESC LIMIT 5"
       ).all();
-      for (const br of bankRow) {
-        const b = safeJsonParse(br.payload_json, {});
-        if (b && b.status !== 'Ngừng hoạt động' && (b.accountNumber || b.accountNo)) {
-          base.companyTaxProfile.bankAccountNumber = String(b.accountNumber || b.accountNo);
-          base.companyTaxProfile.bankName = String(b.bankName || b.bank || '');
+      for (const br of bankRows) {
+        const accNum = decryptField(br.account_number, 'finance');
+        if (accNum) {
+          base.companyTaxProfile.bankAccountNumber = String(accNum);
+          base.companyTaxProfile.bankName = String(br.bank_name || '');
           break;
         }
       }
