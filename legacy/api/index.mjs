@@ -22004,10 +22004,26 @@ async function handleRequest(request, response) {
     const balances = new Map((await internalTransferAccounts()).map(account => [account.key, account.balance]));
     const gwMap = await gatewayBalances(pubs);
     const withdrawals = await withdrawalBalances(await activeWithdrawals());
+    const pendingRows = await db.prepare(`SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'
+      AND json_extract(payload_json, '$.withdrawnAt') IS NULL
+      AND json_extract(payload_json, '$.status') = 'Đã nhận theo sao kê'`).all();
+    const pendingByAccount = new Map();
+    for (const r of pendingRows) {
+      const t = publicCollectionRecord(r);
+      if (!t || t.executionStatus !== 'statement_received') continue;
+      const prev = pendingByAccount.get(t.sourceAccountId) || { count: 0, amount: 0 };
+      pendingByAccount.set(t.sourceAccountId, { count: prev.count + 1, amount: prev.amount + Number(t.amount || 0) });
+    }
     sendJson(response, 200, {
       data: pubs.map((pub) => {
         const currentBalance = gwMap.has(pub.key) ? gwMap.get(pub.key) : (balances.get(pub.key) ?? Number(pub.balance || 0));
-        return { ...pub, currentBalance, ...withdrawals.get(pub.key) };
+        const pendingW = pendingByAccount.get(pub.key);
+        return {
+          ...pub,
+          currentBalance,
+          ...withdrawals.get(pub.key),
+          ...(pendingW ? { pendingWithdrawalCount: pendingW.count, pendingWithdrawalAmount: pendingW.amount } : {}),
+        };
       }),
     });
     return;

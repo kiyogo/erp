@@ -473,10 +473,21 @@ export const InternalTransferModule: React.FC = () => {
 
       {/* Main Table */}
       {receipts.length > 0 && (
-        <div style={{ marginBottom: 14, fontSize: 13.5, color: unconfirmedReceipts.length > 0 ? '#B45309' : '#00796B' }}>
-          {unconfirmedReceipts.length > 0
-            ? `Đã nhận theo sao kê trong danh sách này: ${receipts.length} lệnh, tổng ${receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫. Còn ${unconfirmedReceipts.length} lệnh chưa xác nhận thời điểm rút và phí nên số dư tài khoản nguồn chưa trừ.`
-            : `Đã nhận theo sao kê trong danh sách này: ${receipts.length} lệnh, tổng ${receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫ (đã trừ số dư nguồn kèm ${receipts.reduce((sum, item) => sum + Number(item.fee || 0), 0).toLocaleString('vi-VN')} ₫ phí).`}
+        <div style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <span style={{ fontSize: 13.5, color: unconfirmedReceipts.length > 0 ? '#B45309' : '#00796B' }}>
+            {unconfirmedReceipts.length > 0
+              ? `Đã nhận theo sao kê trong danh sách này: ${receipts.length} lệnh, tổng ${receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫. Còn ${unconfirmedReceipts.length} lệnh chưa xác nhận thời điểm rút và phí nên số dư tài khoản nguồn chưa trừ.`
+              : `Đã nhận theo sao kê trong danh sách này: ${receipts.length} lệnh, tổng ${receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫ (đã trừ số dư nguồn kèm ${receipts.reduce((sum, item) => sum + Number(item.fee || 0), 0).toLocaleString('vi-VN')} ₫ phí).`}
+          </span>
+          {unconfirmedReceipts.length > 0 && (
+            <Button
+              type="primary"
+              style={{ backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
+              onClick={() => openWithdrawalModal(unconfirmedReceipts[0])}
+            >
+              Xác nhận rút tiền ({unconfirmedReceipts.length} lệnh chờ)
+            </Button>
+          )}
         </div>
       )}
       <div className="transparent-table-card">

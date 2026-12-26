@@ -1107,9 +1107,16 @@ export const BankAccountsModule: React.FC = () => {
       dataIndex: 'balance',
       key: 'balance',
       render: (val: number, record: FinanceBankAccount) => (
-        <span style={{ fontSize: 14.5, color: '#2E7D32' }}>
-          {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: record.currency || 'VND' }).format(record.currentBalance ?? val)}
-        </span>
+        <div>
+          <span style={{ fontSize: 14.5, color: '#2E7D32' }}>
+            {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: record.currency || 'VND' }).format(record.currentBalance ?? val)}
+          </span>
+          {Number(record.pendingWithdrawalCount || 0) > 0 && (
+            <div style={{ fontSize: 12, color: '#B45309', marginTop: 2 }}>
+              Chờ xác nhận rút nguồn: {record.pendingWithdrawalCount} lệnh ({(Number(record.pendingWithdrawalAmount) || 0).toLocaleString('vi-VN')} ₫)
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -1619,9 +1626,23 @@ export const BankAccountsModule: React.FC = () => {
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {[...totalBalanceByCurrency].map(([currency, amount]) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)).join(' - ')}
           </div>
+          {data.some((acc) => Number(acc.pendingWithdrawalCount || 0) > 0) && (
+            <div style={{ fontSize: 12.5, color: '#B45309', marginTop: 4 }}>
+              Còn {data.reduce((s, a) => s + Number(a.pendingWithdrawalCount || 0), 0)} lệnh chuyển nội bộ theo sao kê chưa xác nhận giờ rút và phí tại nguồn nên số dư nguồn chưa trừ.
+            </div>
+          )}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <HelpGuideButton guideKey="bank_accounts" />
+          {data.some((acc) => Number(acc.pendingWithdrawalCount || 0) > 0) && (
+            <Button
+              type="primary"
+              style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+              onClick={() => navigate('/admin/finance/cash/transfer')}
+            >
+              Xác nhận rút tiền
+            </Button>
+          )}
           <Button icon={<SwapOutlined />} onClick={() => {
             transferForm.resetFields();
             transferRequestId.current = crypto.randomUUID();

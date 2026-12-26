@@ -916,6 +916,8 @@ export type FinanceBankAccount = {
   balance: number;
   currentBalance?: number;
   statementWithdrawals?: FinanceStatementWithdrawal[];
+  pendingWithdrawalCount?: number;
+  pendingWithdrawalAmount?: number;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -930,7 +932,7 @@ export type FinanceStatementWithdrawal = {
   fee: number;
 };
 
-export type CreateFinanceBankAccount = Omit<FinanceBankAccount, 'key' | 'createdAt' | 'updatedAt' | 'currentBalance' | 'statementWithdrawals'>;
+export type CreateFinanceBankAccount = Omit<FinanceBankAccount, 'key' | 'createdAt' | 'updatedAt' | 'currentBalance' | 'statementWithdrawals' | 'pendingWithdrawalCount' | 'pendingWithdrawalAmount'>;
 
 export const financeBankAccountsApi = {
   getAll: () => api.get<{ data: FinanceBankAccount[] }>('/finance/bank-accounts'),
