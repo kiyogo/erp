@@ -676,3 +676,5 @@ Dùng thông tin kênh, nền tảng, dòng dịch vụ và số tiền gốc đ
 ## 2026-12-26 - Tiền đã nhận qua người chuyển hộ
 
 Mở rộng API Chuyển tiền nội bộ cho lệnh có chứng cứ từ sao kê. Dùng chung kiểm tra quản trị, PIN, khóa kỳ và khóa đồng thời. Kiểm tra mã đơn, người chuyển hộ, dòng sao kê duy nhất, đúng tiền vào, tiền tệ, ngày, đơn vị và tài khoản. Chống trùng theo đơn và giao dịch ngân hàng. Kiểm thử riêng việc ghi nhận, gửi lại, hủy và gửi đồng thời trên PostgreSQL.
+
+Giao diện Chuyển tiền nội bộ hỗ trợ nhập thông tin chuyển hộ, tìm kiếm theo mã đơn và người chuyển hộ, lọc và cộng riêng tiền đã nhận theo sao kê. Tách trạng thái đối chiếu khỏi ghi sổ trên danh sách, chi tiết, bản in và tệp xuất. Sửa liên kết từ sơ đồ quy trình kế toán về trang chuyển tiền hiện có.

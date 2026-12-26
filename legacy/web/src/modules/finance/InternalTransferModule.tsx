@@ -21,6 +21,13 @@ import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 
 export type EnterpriseInternalTransferRecord = FinanceInternalTransfer;
 
+const statementMethod = 'Đối chiếu sao kê';
+const isReceipt = (item: FinanceInternalTransfer) => item.executionStatus === 'statement_received';
+const transferStatus = (item: FinanceInternalTransfer) => {
+  if (item.status === 'Đã hủy' || isReceipt(item)) return item.status;
+  return item.ledgerRecorded ? 'Đã ghi sổ nội bộ' : 'Chưa đối chiếu sổ quỹ';
+};
+
 const INITIAL_TRANSFERS: EnterpriseInternalTransferRecord[] = [];
 
 export const InternalTransferModule: React.FC = () => {
@@ -51,6 +58,7 @@ export const InternalTransferModule: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
+  const [statementMode, setStatementMode] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
@@ -70,7 +78,11 @@ export const InternalTransferModule: React.FC = () => {
       return;
     }
     const amount = Number(values.amount);
-    const fee = Number(values.fee || 0);
+    if (statementMode !== (values.transferMethod === statementMethod)) {
+      message.error('Chọn lại phương thức chuyển tiền trước khi lưu.');
+      return;
+    }
+    const fee = statementMode ? 0 : Number(values.fee || 0);
     if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(fee) || fee < 0) {
       message.error('Số tiền phải là số nguyên dương và phí phải là số nguyên không âm.');
       return;
@@ -86,14 +98,19 @@ export const InternalTransferModule: React.FC = () => {
         amount, fee,
         transferDate: values.transferDate,
         transferMethod: values.transferMethod,
+        ...(statementMode ? {
+          sourceReference: values.sourceReference,
+          bankReference: values.bankReference,
+          intermediary: values.intermediary,
+        } : {}),
         purpose: values.purpose,
       });
-      message.success(`Đã ghi sổ điều chuyển nội bộ: ${response.data.transfer.transferCode}`);
+      message.success(isReceipt(response.data.transfer) ? 'Đã lưu lệnh theo sao kê, không ghi thêm phiếu thu chi.' : `Đã ghi sổ điều chuyển nội bộ: ${response.data.transfer.transferCode}`);
       setModalOpen(false);
       form.resetFields();
       await loadData();
     } catch (error: any) {
-      message.error(error?.response?.data?.message || 'Không thể ghi sổ điều chuyển.');
+      message.error(error?.response?.data?.message || 'Không thể lưu lệnh điều chuyển.');
     } finally {
       pending.current = false;
       setSaving(false);
@@ -110,7 +127,7 @@ export const InternalTransferModule: React.FC = () => {
       setSelectedTransfer(response.data.transfer);
       setCancelModalOpen(false);
       await loadData();
-      message.success('Đã hủy đồng thời các chứng từ của lệnh điều chuyển.');
+      message.success(isReceipt(selectedTransfer) ? 'Đã hủy lệnh đối chiếu. Giữ nguyên sao kê và chứng từ gốc.' : 'Đã hủy đồng thời các chứng từ của lệnh điều chuyển.');
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể hủy lệnh điều chuyển.');
     } finally {
@@ -125,16 +142,21 @@ export const InternalTransferModule: React.FC = () => {
     if (!popup) { message.error('Trình duyệt đã chặn cửa sổ in. Vui lòng cho phép mở cửa sổ.'); return; }
     popup.document.write('<!doctype html><html lang="vi"><head><meta charset="UTF-8"><title>Phiếu điều chuyển nội bộ</title><style>@page{size:A5;margin:12mm}body{font-family:Arial,sans-serif;font-size:12px;line-height:1.6}h1{font-size:18px}</style></head><body></body></html>');
     const heading = popup.document.createElement('h1');
-    heading.textContent = 'PHIẾU GHI SỔ ĐIỀU CHUYỂN NỘI BỘ';
+    heading.textContent = isReceipt(selectedTransfer) ? 'LỆNH ĐIỀU CHUYỂN THEO SAO KÊ' : 'PHIẾU GHI SỔ ĐIỀU CHUYỂN NỘI BỘ';
     popup.document.body.appendChild(heading);
     for (const text of [
       `Mã: ${selectedTransfer.transferCode}`, `Ngày: ${selectedTransfer.transferDate} ${selectedTransfer.time || ''}`,
-      `Nguồn: ${selectedTransfer.sourceAccount}`, `Đích: ${selectedTransfer.destinationAccount}`,
+      `Nguồn: ${selectedTransfer.sourceAccount}`,
+      ...(isReceipt(selectedTransfer) ? [
+        `Mã đơn nguồn: ${selectedTransfer.sourceReference}`, `Người chuyển hộ: ${selectedTransfer.intermediary}`,
+        `Tham chiếu sao kê: ${selectedTransfer.bankReference}`,
+      ] : []),
+      `Đích: ${selectedTransfer.destinationAccount}`,
       `Số tiền: ${(Number(selectedTransfer.amount) || 0).toLocaleString('vi-VN')} ₫; Phí thực tế: ${(selectedTransfer.fee || 0).toLocaleString('vi-VN')} ₫`,
-      `Nội dung: ${selectedTransfer.purpose}`, `Người ghi sổ: ${selectedTransfer.executor || 'Chưa xác minh'}`,
-      `Trạng thái: ${selectedTransfer.status === 'Đã hủy' ? 'Đã hủy' : selectedTransfer.ledgerRecorded ? 'Đã ghi sổ nội bộ' : 'Lệnh cũ chưa đối chiếu'}`,
+      `Nội dung: ${selectedTransfer.purpose}`, `Người lập: ${selectedTransfer.executor || 'Chưa xác minh'}`,
+      `Trạng thái: ${transferStatus(selectedTransfer)}`,
       ...(selectedTransfer.canceledAt ? [`Người hủy: ${selectedTransfer.canceledBy}; ${selectedTransfer.canceledAt}`, `Lý do: ${selectedTransfer.cancelReason}`] : []),
-      'Phiếu ghi nhận sổ quỹ nội bộ. Xác nhận giao dịch ngân hàng cần đối chiếu chứng từ ngân hàng.',
+      isReceipt(selectedTransfer) ? 'Chỉ dùng để đối chiếu. Lệnh này không sinh bút toán hay yêu cầu thanh toán.' : 'Phiếu ghi nhận sổ quỹ nội bộ. Xác nhận giao dịch ngân hàng cần đối chiếu chứng từ ngân hàng.',
     ]) {
       const paragraph = popup.document.createElement('p');
       paragraph.textContent = text;
@@ -148,6 +170,7 @@ export const InternalTransferModule: React.FC = () => {
   const filteredData = data.filter((item) => {
     const matchStatus = statusFilter === 'all' || item.status === statusFilter;
     const matchSearch =
+      [item.sourceReference, item.bankReference, item.intermediary].some(value => value?.toLowerCase().includes(searchText.toLowerCase())) ||
       (item.transferCode || '').toLowerCase().includes(searchText.toLowerCase()) ||
       (item.sourceAccount || '').toLowerCase().includes(searchText.toLowerCase()) ||
       (item.destinationAccount || '').toLowerCase().includes(searchText.toLowerCase()) ||
@@ -155,6 +178,7 @@ export const InternalTransferModule: React.FC = () => {
 
     return matchStatus && matchSearch;
   });
+  const receipts = filteredData.filter(item => isReceipt(item) && item.status !== 'Đã hủy');
 
   const columns = [
     {
@@ -163,7 +187,7 @@ export const InternalTransferModule: React.FC = () => {
       render: (_: any, record: EnterpriseInternalTransferRecord) => (
         <div>
           <div style={{ color: '#009688', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <SwapOutlined /> {record.transferCode}
+            <SwapOutlined /> <span style={{ overflowWrap: 'anywhere' }}>{record.sourceReference || record.transferCode}</span>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             {record.transferDate} ({record.time}) - {record.transferMethod}
@@ -180,6 +204,7 @@ export const InternalTransferModule: React.FC = () => {
             {getBankLogoUrl(record.sourceAccount) ? <BankLogoBadge name={record.sourceAccount} width={26} height={17} /> : <BankOutlined />}
             <span>{record.sourceAccount}</span>
           </div>
+          {record.intermediary && <div style={{ fontSize: 12.5, marginTop: 4 }}>Qua {record.intermediary}</div>}
           <div style={{ color: '#16A34A', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, marginTop: 4 }}>
             <ArrowRightOutlined style={{ color: 'var(--text-muted, #64748B)', fontSize: 11 }} />
             {getBankLogoUrl(record.destinationAccount) && <BankLogoBadge name={record.destinationAccount} width={26} height={17} />}
@@ -217,9 +242,9 @@ export const InternalTransferModule: React.FC = () => {
       render: (st: string, record: EnterpriseInternalTransferRecord) => {
         let color = 'default';
         if (st === 'Thành công') color = 'success';
-        if (st === 'Đang chuyển') color = 'processing';
+        if (st === 'Đang chuyển' || isReceipt(record)) color = 'processing';
         if (st === 'Đã hủy') color = 'error';
-        return <Tag color={color}>{st === 'Đã hủy' ? st : record.ledgerRecorded ? 'Đã ghi sổ nội bộ' : 'Chưa đối chiếu sổ quỹ'}</Tag>;
+        return <Tag color={color}>{transferStatus(record)}</Tag>;
       },
     },
     {
@@ -234,7 +259,7 @@ export const InternalTransferModule: React.FC = () => {
             setDrawerOpen(true);
           }}
         >
-          Lệnh UNC
+          {isReceipt(record) ? 'Xem lệnh' : 'Lệnh UNC'}
         </Button>
       ),
     },
@@ -252,7 +277,7 @@ export const InternalTransferModule: React.FC = () => {
         </div>
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px' }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Số lệnh chuyển tiền hoàn tất</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Số lệnh chuyển tiền đã ghi sổ</div>
           <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
             {data.filter((d) => d.ledgerRecorded && d.status === 'Thành công').length} Lệnh giao dịch
           </div>
@@ -278,6 +303,7 @@ export const InternalTransferModule: React.FC = () => {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
             { key: 'all', label: 'Tất cả lệnh chuyển' },
+            { key: 'Đã nhận theo sao kê', label: 'Đã nhận theo sao kê' },
             { key: 'Thành công', label: 'Thành công', icon: <CheckCircleOutlined style={{ color: '#10B981' }} /> },
             { key: 'Đang chuyển', label: 'Đang điều chuyển', icon: <ClockCircleOutlined style={{ color: '#F59E0B' }} /> },
           ].map((tab) => (
@@ -295,7 +321,7 @@ export const InternalTransferModule: React.FC = () => {
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Input
             prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
             placeholder="Tìm theo mã lệnh, tài khoản nguồn/đích, nội dung..."
@@ -306,8 +332,8 @@ export const InternalTransferModule: React.FC = () => {
           />
 
           <Button icon={<DownloadOutlined />} onClick={() => downloadFile('So_dieu_chuyen_noi_bo.xlsx', generateValidXlsxBlob([
-            ['Mã lệnh', 'Ngày', 'Tài khoản nguồn', 'Tài khoản đích', 'Số tiền', 'Phí thực tế', 'Nội dung', 'Người lập', 'Trạng thái'],
-            ...filteredData.map(item => [item.transferCode, item.transferDate, item.sourceAccount, item.destinationAccount, item.amount, item.fee || 0, item.purpose, item.executor || '', item.status === 'Đã hủy' ? 'Đã hủy' : item.ledgerRecorded ? 'Đã ghi sổ nội bộ' : 'Chưa đối chiếu sổ quỹ']),
+            ['Mã lệnh', 'Mã đơn nguồn', 'Tham chiếu sao kê', 'Ngày', 'Tài khoản nguồn', 'Người chuyển hộ', 'Tài khoản đích', 'Số tiền', 'Phí thực tế', 'Nội dung', 'Người lập', 'Trạng thái'],
+            ...filteredData.map(item => [item.transferCode, item.sourceReference || '', item.bankReference || '', item.transferDate, item.sourceAccount, item.intermediary || '', item.destinationAccount, item.amount, item.fee || 0, item.purpose, item.executor || '', transferStatus(item)]),
           ]))}>
             Xuất Sao Kê
           </Button>
@@ -316,6 +342,7 @@ export const InternalTransferModule: React.FC = () => {
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
+              setStatementMode(false);
               form.resetFields();
               requestId.current = crypto.randomUUID();
               const active = accounts.filter(account => account.status === 'Đang hoạt động');
@@ -336,6 +363,11 @@ export const InternalTransferModule: React.FC = () => {
       </div>
 
       {/* Main Table */}
+      {receipts.length > 0 && (
+        <div style={{ marginBottom: 14, fontSize: 14 }}>
+          Đã nhận theo sao kê trong danh sách này: {receipts.length} lệnh, tổng {receipts.reduce((sum, item) => sum + item.amount, 0).toLocaleString('vi-VN')} ₫. Chưa ghi sổ từ các lệnh này.
+        </div>
+      )}
       <div className="transparent-table-card">
         <KTable dataSource={filteredData} columns={columns} loading={loading} pagination={{ pageSize: 8 }} />
       </div>
@@ -349,7 +381,7 @@ export const InternalTransferModule: React.FC = () => {
         width={640}
       >
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="sourceAccount" label="Tài khoản nguồn" rules={[{ required: true }]}>
               <Select
                 showSearch
@@ -366,13 +398,15 @@ export const InternalTransferModule: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="amount" label="Số tiền điều chuyển" rules={[{ required: true }]}>
               <Input type="number" min={1} step={1} placeholder="Số tiền VNĐ" />
             </Form.Item>
             <Form.Item name="transferMethod" label="Phương thức chuyển tiền" rules={[{ required: true }]}>
               <Select
+                onChange={(value: string) => setStatementMode(value === statementMethod)}
                 options={[
+                  { label: statementMethod, value: statementMethod },
                   { label: 'Ghi sổ điều chuyển nội bộ', value: 'Ghi sổ nội bộ' },
                   { label: 'Napas 247', value: 'Napas 247' },
                   { label: 'CITAD Liên Ngân Hàng', value: 'CITAD Liên Ngân Hàng' },
@@ -382,9 +416,26 @@ export const InternalTransferModule: React.FC = () => {
             </Form.Item>
           </div>
 
+          {statementMode ? (
+            <>
+              <div style={{ fontSize: 13, marginBottom: 14 }}>Dùng ngày và số tiền thực nhận. Lệnh chỉ liên kết sao kê, không chuyển tiền hoặc ghi thêm vào sổ quỹ.</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <Form.Item name="sourceReference" label="Mã đơn nguồn" rules={[{ required: true }]}>
+                  <Input maxLength={100} />
+                </Form.Item>
+                <Form.Item name="bankReference" label="Mã tham chiếu sao kê" rules={[{ required: true }]}>
+                  <Input maxLength={160} />
+                </Form.Item>
+              </div>
+              <Form.Item name="intermediary" label="Người chuyển hộ" rules={[{ required: true }]}>
+                <Input maxLength={200} />
+              </Form.Item>
+            </>
+          ) : (
           <Form.Item name="fee" label="Phí giao dịch thực tế">
             <Input type="number" min={0} step={1} placeholder="Số tiền VNĐ" />
           </Form.Item>
+          )}
 
           <Form.Item name="purpose" label="Mục đích điều chuyển vốn chi tiết" rules={[{ required: true }]}>
             <Input.TextArea rows={2} placeholder="Ví dụ: Cân đối số dư thanh toán hợp đồng IDC hoặc Bổ sung quỹ két..." />
@@ -394,10 +445,10 @@ export const InternalTransferModule: React.FC = () => {
             <Input type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())} />
           </Form.Item>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <Button onClick={() => setModalOpen(false)}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              Xác nhận ghi sổ điều chuyển
+              {statementMode ? 'Lưu lệnh theo sao kê' : 'Xác nhận ghi sổ điều chuyển'}
             </Button>
           </div>
         </Form>
@@ -421,7 +472,7 @@ export const InternalTransferModule: React.FC = () => {
                   </div>
                 </div>
                 <Tag color={selectedTransfer.status === 'Thành công' ? 'success' : 'processing'}>
-                  {selectedTransfer.status === 'Đã hủy' ? 'Đã hủy' : selectedTransfer.ledgerRecorded ? 'Đã ghi sổ nội bộ' : 'Chưa đối chiếu sổ quỹ'}
+                  {transferStatus(selectedTransfer)}
                 </Tag>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 4 }}>
@@ -439,6 +490,7 @@ export const InternalTransferModule: React.FC = () => {
                   <div style={{ fontSize: 11, color: '#991B1B' }}>TÀI KHOẢN NGUỒN:</div>
                   <div style={{ color: '#DC2626' }}>{selectedTransfer.sourceAccount}</div>
                 </div>
+                {selectedTransfer.intermediary && <div>Qua {selectedTransfer.intermediary}</div>}
                 <div style={{ background: '#F0FDF4', padding: '10px 12px', borderRadius: 6, border: '1px solid #BBF7D0' }}>
                   <div style={{ fontSize: 11, color: '#166534' }}>TÀI KHOẢN ĐÍCH:</div>
                   <div style={{ color: '#16A34A' }}>{selectedTransfer.destinationAccount}</div>
@@ -449,7 +501,13 @@ export const InternalTransferModule: React.FC = () => {
               </div>
             </div>
 
-            {/* Accounting Debit / Credit */}
+            {isReceipt(selectedTransfer) ? (
+              <div style={{ display: 'grid', gap: 6, overflowWrap: 'anywhere' }}>
+                <div>Mã đơn nguồn {selectedTransfer.sourceReference}</div>
+                <div>Tham chiếu sao kê {selectedTransfer.bankReference}</div>
+                <div>Lệnh này không tạo thêm phiếu thu, phiếu chi hoặc bút toán. Đối chiếu sổ quỹ và chứng từ gốc trước khi hạch toán.</div>
+              </div>
+            ) : (
             <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14, background: 'var(--color-accent-soft, #E0F2F1)' }}>
               <div style={{ fontSize: 13, color: '#009688', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AuditOutlined /> Đối ứng sổ quỹ nội bộ:
@@ -462,6 +520,8 @@ export const InternalTransferModule: React.FC = () => {
               </div>
             </div>
 
+            )}
+
             {/* Signatures */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, textAlign: 'center', fontSize: 12, padding: 12, borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)' }}>
               <div>
@@ -472,7 +532,7 @@ export const InternalTransferModule: React.FC = () => {
               <div>
                 <div>Xác nhận ngân hàng / phê duyệt</div>
                 <div style={{ color: 'var(--text-muted, #64748B)', marginTop: 12 }}>Cần đối chiếu chứng từ thực tế</div>
-                <div style={{ color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{selectedTransfer.ledgerRecorded ? 'Người ghi sổ được xác thực từ phiên đăng nhập.' : 'Thông tin người lập lệnh cũ chưa được xác minh.'}</div>
+                <div style={{ color: 'var(--text-muted, #64748B)', marginTop: 2 }}>{isReceipt(selectedTransfer) ? 'Người lập đã được xác thực.' : selectedTransfer.ledgerRecorded ? 'Người ghi sổ được xác thực từ phiên đăng nhập.' : 'Thông tin người lập lệnh cũ chưa được xác minh.'}</div>
               </div>
             </div>
 
@@ -484,15 +544,15 @@ export const InternalTransferModule: React.FC = () => {
             >
               In Phiếu Điều Chuyển Vốn (A5)
             </Button>
-            {selectedTransfer.ledgerRecorded && selectedTransfer.status !== 'Đã hủy' && (
-              <Button danger onClick={() => { setCancelReason(''); setCancelModalOpen(true); }}>Hủy lệnh và hoàn lại số dư sổ quỹ</Button>
+            {(selectedTransfer.ledgerRecorded || isReceipt(selectedTransfer)) && selectedTransfer.status !== 'Đã hủy' && (
+              <Button danger onClick={() => { setCancelReason(''); setCancelModalOpen(true); }}>{isReceipt(selectedTransfer) ? 'Hủy lệnh đối chiếu' : 'Hủy lệnh và hoàn lại số dư sổ quỹ'}</Button>
             )}
             {selectedTransfer.canceledAt && <p>Đã hủy bởi {selectedTransfer.canceledBy} lúc {selectedTransfer.canceledAt}. Lý do: {selectedTransfer.cancelReason}</p>}
           </div>
         )}
       </Drawer>
       <Modal title="Hủy lệnh điều chuyển nội bộ" open={cancelModalOpen} onCancel={() => setCancelModalOpen(false)} footer={null}>
-        <p style={{ marginTop: 0 }}>Hủy chứng từ thu, chi và phí liên kết.</p>
+        <p style={{ marginTop: 0 }}>{selectedTransfer && isReceipt(selectedTransfer) ? 'Chỉ hủy lệnh đối chiếu. Sao kê và các phiếu đã ghi được giữ nguyên.' : 'Hủy chứng từ thu, chi và phí liên kết.'}</p>
         <Input.TextArea aria-label="Lý do hủy lệnh" value={cancelReason} onChange={event => setCancelReason(event.target.value)} rows={3} />
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
           <Button onClick={() => setCancelModalOpen(false)}>Đóng</Button>

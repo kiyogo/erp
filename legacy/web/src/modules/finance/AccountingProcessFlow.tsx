@@ -113,7 +113,7 @@ const QUICK_GROUPS: Array<{ group: string; items: Array<{ label: string; path: s
     group: 'Tiền mặt và Ngân hàng',
     items: [
       { label: 'Lập phiếu thu, chi tiền', path: '/admin/finance/cash/transactions' },
-      { label: 'Chuyển tiền nội bộ', path: '/admin/finance/cash/bank/transfer' },
+      { label: 'Chuyển tiền nội bộ', path: '/admin/finance/cash/transfer' },
       { label: 'Kiểm kê quỹ', path: '/admin/finance/cash/audit' },
       { label: 'Đối chiếu sao kê ngân hàng', path: '/admin/finance/cash/bank/reconcile' },
     ],

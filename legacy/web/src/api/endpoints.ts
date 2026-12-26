@@ -1007,7 +1007,13 @@ export type FinanceTransferAccount = {
   status: string;
 };
 
-export type FinanceInternalTransfer = {
+type TransferReceipt = {
+  sourceReference?: string;
+  bankReference?: string;
+  intermediary?: string;
+};
+
+export type FinanceInternalTransfer = TransferReceipt & {
   key: string;
   transferCode: string;
   sourceAccount: string;
@@ -1024,16 +1030,17 @@ export type FinanceInternalTransfer = {
   approver: string;
   purpose: string;
   transferMethod: string;
-  status: 'Thành công' | 'Đang chuyển' | 'Đã hủy';
+  status: 'Thành công' | 'Đang chuyển' | 'Đã hủy' | 'Đã nhận theo sao kê';
   ledgerRecorded?: boolean;
-  executionStatus?: 'ledger_only';
+  executionStatus?: 'ledger_only' | 'posted_to_gl' | 'cash_only' | 'statement_received';
+  bankTxId?: string;
   transactionIds?: string[];
   canceledBy?: string;
   canceledAt?: string;
   cancelReason?: string;
 };
 
-export type CreateFinanceInternalTransfer = {
+export type CreateFinanceInternalTransfer = TransferReceipt & {
   requestId: string;
   sourceAccountId: string;
   destinationAccountId: string;
