@@ -437,3 +437,84 @@ test(`Đối chiếu sao kê theo phiếu còn hiệu lực ở cả hai chiều
     assert.deepEqual(res.data.results.map(r => r.code).sort(), reserved.map(r => r.cash).sort());
   }
 });
+
+test(`Ghi sao kê đồng thời, khóa kỳ và hoàn tác khi ghi Sổ Cái lỗi (${DB_MODE})`, async () => {
+  const addInflow = async date => {
+    const id = randomUUID();
+    await rawRun(`INSERT INTO tax_hub_bank_transactions
+      (id, provider, provider_tx_id, transaction_date, transfer_type, amount, reference_code, content, company_id, created_at, updated_at)
+      VALUES (?, 'sepay', ?, ?, 'in', 72000, ?, 'Thu chuyển khoản', 'unit-post', ?, ?)`,
+    [id, id, date, id, nowIso, nowIso]);
+    return id;
+  };
+  const post = selection => apiJson('/tax-hub/bank-transactions/post-to-cash', {
+    method: 'POST', token: adminToken, body: { ...selection, skipAutoDraftEInvoice: true },
+  });
+  const countCash = async id => Number((await rawOne(
+    "SELECT COUNT(*) AS n FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy'", ['bank-tx:' + id],
+  )).n);
+  const id = await addInflow('2026-12-14');
+  for (const selection of [{}, { ids: [] }, { items: [] }, { ids: [id, id] }, { ids: [id, randomUUID()] },
+    { items: [{ bankTxId: id, date: '2026-02-30' }] }, { items: [{ bankTxId: id, status: 'Đã hủy' }] }]) {
+    const invalid = await post(selection);
+    assert.equal(invalid.status, 422, JSON.stringify(invalid.data));
+  }
+  assert.equal(await countCash(id), 0);
+  const lockedId = await addInflow('2026-08-14');
+  const key = 'finance_period_locks_v1';
+  const prior = await rawOne('SELECT setting_value FROM system_settings WHERE setting_key = ?', [key]);
+  await rawRun(`INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+  [key, JSON.stringify({ '2026-08': { level: 'hard' } }), nowIso]);
+  try {
+    const locked = await post({ ids: [lockedId] });
+    assert.equal(locked.status, 422);
+    assert.match(locked.data.message, /khóa cứng/);
+    const preview = await apiJson('/tax-hub/bank-transactions/unposted-preview?limit=100', { token: adminToken });
+    assert.equal(preview.data.items.find(r => r.bankTxId === lockedId).legalOk, false);
+    const alertList = await apiJson('/alerts?status=open&refresh=1', { token: adminToken });
+    const alert = alertList.data.alerts.find(a => a.alertCode === 'BANK_INFLOW_UNCLASSIFIED' && a.entityId === id);
+    assert.ok(alert);
+    const quick = await apiJson('/alerts/' + alert.id + '/quick-resolve', {
+      method: 'POST', token: adminToken,
+      body: { dialogKind: 'create_cash_voucher', selectedItemIds: [id, lockedId].map(x => 'bank_transaction:' + x) },
+    });
+    assert.equal(quick.status, 422, JSON.stringify(quick.data));
+    assert.equal(await countCash(id), 0);
+    assert.equal(await countCash(lockedId), 0);
+  } finally {
+    if (prior) await rawRun('UPDATE system_settings SET setting_value = ? WHERE setting_key = ?', [prior.setting_value, key]);
+    else await rawRun('DELETE FROM system_settings WHERE setting_key = ?', [key]);
+  }
+
+  // Ép lỗi tại DB sau khi chèn phiếu, trước khi giao dịch được xác nhận.
+  if (DB_MODE === 'postgres') {
+    await rawRun(`CREATE FUNCTION reject_test_posting() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'test posting failure'; END; $$ LANGUAGE plpgsql`);
+    await rawRun(`CREATE TRIGGER reject_test_posting BEFORE INSERT ON collection_records
+      FOR EACH ROW WHEN (NEW.scope = 'finance_general_ledger') EXECUTE FUNCTION reject_test_posting()`);
+  } else {
+    await rawRun(`CREATE TRIGGER reject_test_posting BEFORE INSERT ON collection_records
+      WHEN NEW.scope = 'finance_general_ledger' BEGIN SELECT RAISE(ABORT, 'test posting failure'); END`);
+  }
+  try {
+    const failed = await post({ ids: [id] });
+    assert.ok(failed.status >= 400, JSON.stringify(failed.data));
+    assert.equal(await countCash(id), 0);
+    assert.equal(await rawOne('SELECT id FROM document_links WHERE source_id = ?', [id]), null);
+  } finally {
+    await rawRun('DROP TRIGGER reject_test_posting' + (DB_MODE === 'postgres' ? ' ON collection_records' : ''));
+    if (DB_MODE === 'postgres') await rawRun('DROP FUNCTION reject_test_posting()');
+  }
+  const results = await Promise.all([post({ ids: [id] }), post({ items: [{ bankTxId: id }] })]);
+  for (const r of results) assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(results.reduce((sum, r) => sum + r.data.postedCount, 0), 1);
+  assert.equal(results.reduce((sum, r) => sum + r.data.skippedCount, 0), 1);
+  assert.equal(await countCash(id), 1);
+  const cash = await rawOne('SELECT id, company_id FROM finance_cash_transactions WHERE source_document = ?', ['bank-tx:' + id]);
+  assert.equal(cash.company_id, 'unit-post');
+  const ledger = await rawOne("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = ?", ['cash-voucher:' + cash.id + ':1']);
+  assert.equal(JSON.parse(ledger.payload_json).amount, 72000);
+  const link = await rawOne("SELECT target_id FROM document_links WHERE link_type = 'bank_to_cash_sync' AND source_id = ?", [id]);
+  assert.equal(link.target_id, cash.id);
+});

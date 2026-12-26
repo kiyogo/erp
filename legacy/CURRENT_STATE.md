@@ -215,3 +215,7 @@ Trong Tài chính, mở cảnh báo rà soát chi tiền mặt và chọn các p
 ## 2026-12-26 - Đối chiếu sao kê với phiếu thu chi
 
 Trong Tài chính, mở Thu chi và xem trước giao dịch ngân hàng chưa ghi. Mỗi giao dịch đã có phiếu hoàn thành hoặc chờ duyệt được loại khỏi danh sách theo mã nguồn sao kê hoặc liên kết đã xác nhận theo cả hai chiều. Phiếu đã hủy, liên kết đã gỡ, gợi ý hoặc liên kết thiếu phiếu không giữ chỗ. Đối chiếu mã tham chiếu trước khi ghi, nhất là khi nhiều giao dịch trùng ngày và số tiền. Quyền truy cập và các trường nhập giữ nguyên.
+
+## 2026-12-26 - Ghi phiếu ngân hàng và Sổ Cái
+
+Trong Thu chi, chọn đúng tài khoản và dòng sao kê, kiểm tra ngày, số tiền, người nộp hoặc nhận, diễn giải và tài khoản Nợ, Có trước khi ghi. Phiếu chờ duyệt chưa sinh bút toán. Khi hoàn thành, phiếu, bút toán và liên kết bắt buộc được lưu trong cùng giao dịch cho từng dòng. Lỗi tạo nháp hóa đơn được báo riêng. Từ cảnh báo tiền vào, xử lý nhanh dùng giao dịch gốc của cùng đơn vị và không tự lập nháp hóa đơn. Không tự sửa hoặc xóa lịch sử đã ghi.

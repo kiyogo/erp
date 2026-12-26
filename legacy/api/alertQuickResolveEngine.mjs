@@ -2,6 +2,7 @@ import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
+import { postBankTransactionToCashLedger } from './taxHub.mjs';
 import { isEncrypted, tryDecryptSecret } from './crypto.mjs';
 import {
   createLinkError,
@@ -233,7 +234,7 @@ async function insertDocLink(dbConn, {
     now,
     now,
     now,
-  ).catch(() => {});
+  );
 }
 
 async function detectDominantRealItem(dbConn) {
@@ -4151,8 +4152,13 @@ export async function executeAlertQuickResolve(dbConn = db, options = {}) {
   if (['fix_einvoice_future_date', 'navigate_invoice_review'].includes(options.dialogKind)) {
     throw createLinkError(409, 'Mở danh sách hóa đơn để đối chiếu. Không sửa trực tiếp hóa đơn đã phát hành.');
   }
-  const apply = () => applyAlertResolution(dbConn, options);
-  const result = ['fix_einvoice_vat_math', 'fix_einvoice_amount_mismatch', 'fix_noncash_threshold_risk'].includes(options.dialogKind)
+  const apply = async () => {
+    if (options.dialogKind === 'create_cash_voucher' && dbConn.pool) {
+      await dbConn.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
+    }
+    return applyAlertResolution(dbConn, options);
+  };
+  const result = ['create_cash_voucher', 'fix_einvoice_vat_math', 'fix_einvoice_amount_mismatch', 'fix_noncash_threshold_risk'].includes(options.dialogKind)
     ? await dbConn.transaction(apply) : await apply();
   return refreshResolvedAlert(dbConn, result);
 }
@@ -4953,6 +4959,7 @@ async function applyAlertResolution(dbConn, {
           ? `Đã đính kèm bằng chứng và lập ${isSale ? 'Chứng từ bán hàng' : 'Hồ sơ mua hàng'} ${lastCode}.`
           : `Các mục đã chọn đều đã được liên kết chứng từ trước đó (${skippedDuplicateCount} mục).`;
   } else if (dialogKind === 'create_cash_voucher') {
+    const bankAlert = alertRow.alert_code === 'BANK_INFLOW_UNCLASSIFIED';
     const itemsToProcess = batchIds.length > 0 ? batchIds : [null];
     let createdCount = 0;
     let skippedDuplicateCount = 0;
@@ -4963,7 +4970,7 @@ async function applyAlertResolution(dbConn, {
       || paymentMethodVal === 'Ví trung gian / Phí sàn'
       || paymentMethodVal === 'Bù trừ công nợ';
     const isBank = paymentMethodVal !== 'Tiền mặt' && !isNonBankSettlement;
-    const bankAccRows = isBank
+    const bankAccRows = isBank && !bankAlert
       ? await dbConn.prepare('SELECT id, bank_name, account_number, ledger_account_code, currency FROM finance_bank_accounts').all().catch(() => [])
       : [];
     const decryptedBanks = bankAccRows.map((ba) => {
@@ -5009,32 +5016,47 @@ async function applyAlertResolution(dbConn, {
       let shopIdVal = normalizeText(values.shopId);
       let descVal = normalizeText(values.description);
       let refCode = normalizeText(values.reference);
-      let matchedBank = isBank ? findMatchedBank(normalizeText(values.bankAccountId), '') : null;
 
       if (itemKey && itemKey.includes(':')) {
         const sep = itemKey.indexOf(':');
         srcType = itemKey.slice(0, sep);
         srcId = itemKey.slice(sep + 1);
-        if (srcType === 'bank_transaction') {
-          const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
-          if (!b) continue;
-          if ((await loadBankCashVouchers(dbConn, srcId)).has(srcId)) {
-            skippedDuplicateCount += 1;
-            continue;
-          }
-          txType = String(b.transfer_type || 'in').toLowerCase() === 'out' ? 'Chi' : 'Thu';
-          txDate = String(b.transaction_date || todayIsoVn()).slice(0, 10);
-          amount = Math.max(1, toVndInt(b.amount));
-          counterparty = txType === 'Thu'
-            ? sanitizeIntermediaryBuyerForPrefill(b.counterparty_name || values.counterparty || DEFAULT_CONSUMER_BUYER_NAME)
-            : normalizeText(b.counterparty_name || values.counterparty || 'Đối tác nhận tiền');
-          shopIdVal = normalizeText(values.shopId) || b.shop_id || shopIdVal;
-          descVal = normalizeText(b.content || `Thu chi từ sao kê ${b.reference_code || ''}`);
-          refCode = normalizeText(b.payment_code || b.reference_code || b.provider_tx_id || '');
-          if (isBank) {
-            matchedBank = findMatchedBank(b.bank_account_id, b.account_number) || matchedBank;
-          }
-        } else if (srcType === 'tax_hub_einvoice') {
+      } else if (bankAlert) {
+        srcType ||= 'bank_transaction';
+        srcId = itemKey || srcId || alertRow.entity_id;
+      }
+      if (bankAlert || srcType === 'bank_transaction') {
+        if (!bankAlert || srcType !== 'bank_transaction' || !isBank || !srcId) {
+          throw createLinkError(422, 'Cần chọn đúng giao dịch tiền vào và phương thức chuyển khoản.');
+        }
+        const bank = await dbConn.prepare(`
+          SELECT b.* FROM tax_hub_bank_transactions b
+          WHERE b.id = ? AND b.transfer_type = 'in' AND COALESCE(b.matched_event_id, '') = ''
+            AND COALESCE(b.company_id, '') = ? AND EXISTS (
+              SELECT 1 FROM contextual_alerts a WHERE a.entity_id = b.id AND a.entity_type = 'bank_transaction'
+              AND a.alert_code = 'BANK_INFLOW_UNCLASSIFIED' AND a.status = 'open'
+            )
+        `).get(srcId, alertRow.company_id || '');
+        if (!bank) throw createLinkError(409, 'Giao dịch không còn chờ ghi thu hoặc thuộc đơn vị khác.');
+        const preferredBankAccountId = normalizeText(values.bankAccountId);
+        const posted = await postBankTransactionToCashLedger(bank, actorId, {
+          actorName, preferredBankAccountId, autoCreateDraftEInvoice: false,
+          itemOverride: {
+            status: 'Đã hoàn thành',
+            recipientOrPayer: sanitizeIntermediaryBuyerForPrefill(counterparty),
+            ...(shopIdVal ? { shopId: shopIdVal } : {}),
+          },
+        });
+        if (!posted.ok) throw createLinkError(422, posted.errors?.join(' ') || 'Không thể ghi thu từ giao dịch này.');
+        if (posted.skipped) skippedDuplicateCount += 1;
+        else {
+          createdCount += 1;
+          lastSummary = `phiếu Thu ${posted.code} (${posted.amount.toLocaleString('vi-VN')} đ)`;
+        }
+        continue;
+      }
+      if (itemKey && itemKey.includes(':')) {
+        if (srcType === 'tax_hub_einvoice') {
           const e = await dbConn.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
           if (!e) continue;
           const buyer = safeJsonParse(e.buyer_json, {});
@@ -5057,19 +5079,8 @@ async function applyAlertResolution(dbConn, {
           descVal = `${txType === 'Chi' ? 'Chi thanh toán' : 'Thu công nợ'} chứng từ ${d.code}`;
           refCode = normalizeText(d.code || '');
         }
-      } else if (srcType === 'bank_transaction' && srcId) {
-        if ((await loadBankCashVouchers(dbConn, srcId)).has(srcId)) {
-          skippedDuplicateCount += 1;
-          continue;
-        }
-        const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
-        if (b) {
-          refCode = refCode || normalizeText(b.payment_code || b.reference_code || b.provider_tx_id || '');
-          if (isBank && !matchedBank) {
-            matchedBank = findMatchedBank(b.bank_account_id, b.account_number);
-          }
-        }
       }
+      await requireOpenCashPeriod({ company_id: alertRow.company_id, transaction_date: txDate }, actor);
       if (txType === 'Chi') {
         shopIdVal = '';
       }
@@ -5077,6 +5088,7 @@ async function applyAlertResolution(dbConn, {
         throw createLinkError(422, `Cảnh báo đỏ: Không ghi tên ví điện tử hoặc đơn vị trung gian thanh toán ("${counterparty}") làm đối tượng nộp tiền trên Phiếu thu. Hãy đổi thành "${DEFAULT_CONSUMER_BUYER_NAME}" hoặc tên khách hàng thực tế.`);
       }
 
+      const matchedBank = isBank ? findMatchedBank(normalizeText(values.bankAccountId), '') : null;
       const cashAccountCode = isBank
         ? (matchedBank?.ledgerAccountCode || (accountingRegime === 'TT132' ? '1112' : '112'))
         : isNonBankSettlement
@@ -5092,11 +5104,9 @@ async function applyAlertResolution(dbConn, {
           ? paymentMethodVal
           : 'Tiền mặt tại quỹ';
       const sourceAccountId = isBank ? (matchedBank?.id || null) : null;
-      const resolvedSourceDoc = srcType === 'bank_transaction' && srcId
-        ? `bank-tx:${srcId}`
-        : isNonBankSettlement
-          ? (paymentMethodVal === 'Bù trừ công nợ' ? 'non-bank-settlement:debt_offset' : 'non-bank-settlement:platform_or_intermediary')
-          : '';
+      const resolvedSourceDoc = isNonBankSettlement
+        ? (paymentMethodVal === 'Bù trừ công nợ' ? 'non-bank-settlement:debt_offset' : 'non-bank-settlement:platform_or_intermediary')
+        : '';
       const journalLines = [{
         description: descVal || `${categoryLabel} - ${counterparty}`,
         debitAccount,
@@ -5159,7 +5169,7 @@ async function applyAlertResolution(dbConn, {
       await dbConn.prepare(`
         INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
         VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)
-      `).run(randomUUID(), ledgerKey, actorId, JSON.stringify(glEntry), now, now).catch(() => {});
+      `).run(randomUUID(), ledgerKey, actorId, JSON.stringify(glEntry), now, now);
 
       if (srcType && srcId) {
         await insertDocLink(dbConn, {
@@ -5169,28 +5179,19 @@ async function applyAlertResolution(dbConn, {
           sourceId: txId,
           targetType: srcType,
           targetId: srcId,
-          linkType: srcType === 'bank_transaction' ? 'bank_to_cash_sync' : 'payment_settlement',
+          linkType: 'payment_settlement',
           allocatedAmount: amount,
           note: `Tạo từ xử lý cảnh báo (${txCode})`,
           actorId,
           now,
         });
-        if (srcType === 'bank_transaction') {
-          if (shopIdVal) {
-            await dbConn.prepare(
-              "UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND (shop_id IS NULL OR shop_id = '')",
-            ).run(shopIdVal, now, srcId).catch(() => {});
-          }
-          await dbConn.prepare(
-            "UPDATE tax_hub_einvoices SET cash_transaction_id = ?, updated_at = ? WHERE bank_tx_id = ? AND (cash_transaction_id IS NULL OR cash_transaction_id = '')",
-          ).run(txId, now, srcId).catch(() => {});
-        } else if (srcType === 'tax_hub_einvoice') {
+        if (srcType === 'tax_hub_einvoice') {
           await dbConn.prepare(
             "UPDATE tax_hub_einvoices SET cash_transaction_id = ?, updated_at = ? WHERE id = ? AND (cash_transaction_id IS NULL OR cash_transaction_id = '')",
-          ).run(txId, now, srcId).catch(() => {});
+          ).run(txId, now, srcId);
         } else if (srcType === 'finance_document') {
           await dbConn.prepare('UPDATE finance_documents SET paid_amount = COALESCE(paid_amount, 0) + ?, updated_at = ? WHERE id = ?')
-            .run(amount, now, srcId).catch(() => {});
+            .run(amount, now, srcId);
         }
       }
       createdCount += 1;

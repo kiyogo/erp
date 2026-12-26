@@ -644,3 +644,7 @@ Bỏ lựa chọn tự động phương thức xử lý và tài khoản ngân h
 ## 2026-12-26 - Thống nhất liên kết ngân hàng với phiếu thu chi
 
 Dùng chung chỉ mục phiếu theo sao kê cho cảnh báo, xem trước, đồng bộ, hóa đơn và xử lý nhanh. Không ghép lại phiếu đã có nguồn khi dò sao kê khác theo nội dung. Kiểm thử SQLite và PostgreSQL với liên kết xuôi, ngược, đã gỡ, chưa xác nhận, phiếu thiếu, chờ duyệt, đã hủy và nguồn trực tiếp.
+
+## 2026-12-26 - Chống ghi trùng và thiếu Sổ Cái khi đồng bộ ngân hàng
+
+Đọc lại sao kê, kiểm tra khóa tháng và quý khi ghi, dùng khóa giao dịch chung của Sổ Cái và bỏ cơ chế thử lại bản ghi thiếu trường. Dùng chung luồng ghi thu từ cảnh báo và Thu chi. Đồng bộ mã phiếu trong danh sách và số lượng trên tổng quan. Kiểm thử hai yêu cầu đồng thời, ngày sai, lựa chọn rỗng hoặc trùng, lỗi ghi Sổ Cái và hủy cả lô xử lý nhanh khi gặp kỳ khóa trên SQLite và PostgreSQL tạm.

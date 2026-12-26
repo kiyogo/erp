@@ -484,3 +484,7 @@ POST /alerts/:id/quick-resolve với dialogKind fix_noncash_threshold_risk yêu 
 ## 2026-12-26 - Nhận diện giao dịch ngân hàng đã có phiếu
 
 GET /tax-hub/bank-transactions/unposted-preview và POST /tax-hub/bank-transactions/post-to-cash dùng chung điều kiện nhận diện phiếu còn hiệu lực. Nguồn bank-tx hoặc liên kết bank_to_cash_sync có status active và certainty confirmed theo hai chiều đều được tính. Với cả ids và items, giao dịch đã có phiếu được tính vào skippedCount. Giữ nguyên quyền và cấu trúc phản hồi.
+
+## 2026-12-26 - Kiểm soát ghi sổ ngân hàng
+
+POST /tax-hub/bank-transactions/post-to-cash nhận một trong hai danh sách ids hoặc items từ 1 đến 10.000 mã phân biệt. Khi không truyền danh sách phải xác định duy nhất tài khoản đang hoạt động bằng bankAccountId hoặc accountNumber. Không dùng danh sách trống để ghi tất cả. Ngày, trạng thái và tài khoản không hợp lệ trả 422. Lỗi kiểm tra trước khi ghi items trả violations. Nếu có dòng bị từ chối trong lúc ghi, phản hồi 422 kèm postedCount, skippedCount và results để đối chiếu những dòng đã xử lý. Từng phiếu và bút toán phải lưu cùng nhau. POST /alerts/:id/quick-resolve với create_cash_voucher xử lý cả lô trong một giao dịch, chỉ nhận sao kê còn cảnh báo tiền vào cùng đơn vị và phương thức chuyển khoản khi xử lý BANK_INFLOW_UNCLASSIFIED.
