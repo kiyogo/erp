@@ -20497,6 +20497,101 @@ async function handleRequest(request, response) {
     return;
   }
 
+  const transferItemMatch = /^\/finance\/internal-transfers\/([^/]+)$/.exec(resource);
+  if (transferItemMatch && request.method === 'PATCH') {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    await requireSecurityPin(request, actor);
+    const key = requiredText(decodeURIComponent(transferItemMatch[1]), 'Mã lệnh', 160);
+    const input = await readJson(request, 16 * 1024);
+    let transfer;
+    await db.transaction(async () => {
+      await lockTransferLedger();
+      const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_internal_transfers' AND record_key = ? LIMIT 1").get(key);
+      if (!row) throw new HttpError(404, 'Không tìm thấy lệnh điều chuyển.');
+      transfer = publicCollectionRecord(row);
+      if (transfer.status === 'Đã hủy') throw new HttpError(409, 'Không thể sửa lệnh đã hủy.');
+      const purpose = requiredText(input.purpose, 'Nội dung điều chuyển', 1000);
+      if (transfer.executionStatus !== 'statement_received') {
+        if (!transfer.ledgerRecorded && (!Array.isArray(transfer.transactionIds) || !transfer.transactionIds.length)) {
+          throw new HttpError(409, 'Lệnh cũ chưa có chứng từ liên kết, không thể sửa trực tiếp.');
+        }
+        const changedProtected =
+          (input.sourceAccountId !== undefined && input.sourceAccountId !== transfer.sourceAccountId) ||
+          (input.destinationAccountId !== undefined && input.destinationAccountId !== transfer.destinationAccountId) ||
+          (input.amount !== undefined && Number(input.amount) !== Number(transfer.amount)) ||
+          (input.fee !== undefined && Number(input.fee) !== Number(transfer.fee || 0)) ||
+          (input.transferDate !== undefined && input.transferDate !== transfer.transferDate) ||
+          (input.transferMethod !== undefined && input.transferMethod !== transfer.transferMethod);
+        if (changedProtected) {
+          throw new HttpError(409, 'Lệnh đã ghi sổ quỹ và Sổ Cái chỉ cho phép sửa nội dung; nếu đổi số tiền, ngày hoặc tài khoản vui lòng hủy lệnh và lập lại.');
+        }
+        await requireOpenLedgerPeriod(transfer.transferDate || now().slice(0, 10), profile);
+        const timestamp = now();
+        transfer = { ...transfer, purpose, updatedAt: timestamp };
+        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), timestamp, row.id);
+        await recordAuditEvent(actor.id, 'update_internal_transfer', 'finance_internal_transfers', key, { purpose });
+        return;
+      }
+      const sourceId = requiredText(input.sourceAccountId ?? transfer.sourceAccountId, 'Tài khoản nguồn', 200);
+      const destinationId = requiredText(input.destinationAccountId ?? transfer.destinationAccountId, 'Tài khoản đích', 200);
+      if (sourceId === destinationId) throw new HttpError(422, 'Tài khoản nguồn và đích phải khác nhau.');
+      const amount = requiredAmount(input.amount ?? transfer.amount, 'Số tiền điều chuyển');
+      const fee = optionalAmount(input.fee ?? transfer.fee ?? 0, 'Phí rút tiền');
+      const transferDate = requiredIsoDate(input.transferDate ?? transfer.transferDate, 'Ngày điều chuyển');
+      if (new Date(`${transferDate}T00:00:00.000Z`).toISOString().slice(0, 10) !== transferDate) throw new HttpError(422, 'Ngày điều chuyển không tồn tại.');
+      if (transferDate > now().slice(0, 10)) throw new HttpError(422, 'Chỉ ghi sổ giao dịch đã thực hiện, không ghi ngày tương lai.');
+      const transferMethod = oneOf(input.transferMethod || transfer.transferMethod || 'Đối chiếu sao kê', 'Phương thức', ['Đối chiếu sao kê']);
+      const statement = {
+        sourceReference: requiredText(input.sourceReference ?? transfer.sourceReference, 'Mã đơn nguồn', 100).toUpperCase(),
+        bankReference: requiredText(input.bankReference ?? transfer.bankReference, 'Mã tham chiếu sao kê', 160).toUpperCase(),
+        intermediary: requiredText(input.intermediary ?? transfer.intermediary, 'Người chuyển hộ', 200),
+      };
+      const rawWithdrawn = input.withdrawnAt === undefined ? transfer.withdrawnAt : input.withdrawnAt;
+      const withdrawnAt = rawWithdrawn ? withdrawalTime(rawWithdrawn) : '';
+      if (fee && !withdrawnAt) throw new HttpError(422, 'Cần ngày giờ rút tiền để trừ phí tại nguồn.');
+      await requireOpenLedgerPeriod(transfer.transferDate, profile);
+      await requireOpenLedgerPeriod(transferDate, profile);
+      if (transfer.withdrawnAt) await requireOpenLedgerPeriod(transfer.withdrawnAt.slice(0, 10), profile);
+      if (withdrawnAt) await requireOpenLedgerPeriod(withdrawnAt.slice(0, 10), profile);
+      const accounts = await internalTransferAccounts();
+      const source = accounts.find(a => a.key === sourceId);
+      const destination = accounts.find(a => a.key === destinationId);
+      if (![source, destination].every(a => a?.status === 'Đang hoạt động' && a.currency === 'VND')) throw new HttpError(422, 'Tài khoản điều chuyển không hợp lệ.');
+      const receipt = await verifyTransferReceipt(source, destination, statement, transferDate, amount, key);
+      const timestamp = now();
+      transfer = {
+        ...transfer,
+        sourceAccountId: sourceId,
+        destinationAccountId: destinationId,
+        sourceAccount: source.name,
+        destinationAccount: destination.name,
+        sourceType: source.source,
+        destinationType: destination.source,
+        amount,
+        fee,
+        purpose,
+        transferDate,
+        transferMethod,
+        ...statement,
+        ...receipt,
+        updatedAt: timestamp,
+      };
+      if (withdrawnAt) {
+        transfer.withdrawnAt = withdrawnAt;
+        await validateWithdrawal(transfer, profile);
+      } else {
+        delete transfer.withdrawnAt;
+      }
+      await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), timestamp, row.id);
+      await recordAuditEvent(actor.id, 'update_internal_transfer', 'finance_internal_transfers', key, {
+        amount, fee, withdrawnAt: transfer.withdrawnAt || null, sourceId, destinationId, bankTxId: receipt.bankTxId,
+      });
+    });
+    sendJson(response, 200, { transfer });
+    return;
+  }
+
   const inventoryShipmentStatus = /^\/finance\/inventory\/transactions\/([^/]+)\/shipment-status$/.exec(resource);
   if (request.method === 'POST' && inventoryShipmentStatus) {
     const actor = await requireAdmin(request);

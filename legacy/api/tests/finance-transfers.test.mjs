@@ -423,4 +423,21 @@ test('Xác nhận giờ rút và phí tại nguồn một lần, không ghi đú
   });
   assert.equal(batchUpdated.transfers[0].fee, 200);
   assert.equal((await wallet()).currentBalance, 400);
+  const fullPatched = await request(route + '/' + t1.key, 'PATCH', {
+    sourceAccountId: source.key,
+    destinationAccountId: batchTarget.key,
+    amount: b1.amount,
+    fee: 50,
+    transferDate: b1.transferDate,
+    transferMethod: 'Đối chiếu sao kê',
+    sourceReference: 'W-BATCH-1-EDITED',
+    bankReference: b1.bankReference,
+    intermediary: 'Chuyển hộ cập nhật',
+    withdrawnAt: '2026-01-15T13:06',
+    purpose: 'Cập nhật toàn bộ lệnh đối chiếu',
+  });
+  assert.equal(fullPatched.transfer.sourceReference, 'W-BATCH-1-EDITED');
+  assert.equal(fullPatched.transfer.fee, 50);
+  assert.equal((await wallet()).currentBalance, 550);
+  assert.equal(storage.prepare("SELECT COUNT(*) n FROM audit_events WHERE action = 'update_internal_transfer' AND resource_id = ?").get(t1.key).n, 1);
 });

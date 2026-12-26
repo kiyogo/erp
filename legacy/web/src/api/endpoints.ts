@@ -1069,6 +1069,7 @@ export type CreateFinanceInternalTransfer = TransferReceipt & {
 export const financeTransfersApi = {
   getAll: () => api.get<{ data: FinanceInternalTransfer[]; accounts: FinanceTransferAccount[] }>('/finance/internal-transfers'),
   create: (data: CreateFinanceInternalTransfer) => api.post<{ transfer: FinanceInternalTransfer; replayed: boolean }>('/finance/internal-transfers', data),
+  update: (key: string, data: Omit<CreateFinanceInternalTransfer, 'requestId'>) => api.patch<{ transfer: FinanceInternalTransfer }>(`/finance/internal-transfers/${encodeURIComponent(key)}`, data),
   confirmWithdrawal: (key: string, data: { withdrawnAt: string; fee?: number }) => api.post<{ transfer: FinanceInternalTransfer }>(`/finance/internal-transfers/${encodeURIComponent(key)}/withdrawal`, data),
   updateWithdrawal: (key: string, data: { withdrawnAt: string; fee?: number }) => api.patch<{ transfer: FinanceInternalTransfer }>(`/finance/internal-transfers/${encodeURIComponent(key)}/withdrawal`, data),
   batchUpdateWithdrawals: (items: Array<{ key: string; withdrawnAt: string; fee: number }>) => api.post<{ transfers: FinanceInternalTransfer[] }>('/finance/internal-transfers/withdrawals/batch', { items }),

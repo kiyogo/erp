@@ -12,6 +12,7 @@ import {
   PrinterOutlined,
   DollarOutlined,
   ClockCircleOutlined,
+  EditOutlined,
 } from '@ant-design/icons';
 import { BankLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
@@ -77,15 +78,13 @@ export const InternalTransferModule: React.FC = () => {
 
   const [statementMode, setStatementMode] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingTransfer, setEditingTransfer] = useState<EnterpriseInternalTransferRecord | null>(null);
   const [form] = Form.useForm();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedTransfer, setSelectedTransfer] = useState<EnterpriseInternalTransferRecord | null>(null);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-  const [withdrawalModalOpen, setWithdrawalModalOpen] = useState(false);
-  const [withdrawalTarget, setWithdrawalTarget] = useState<EnterpriseInternalTransferRecord | null>(null);
-  const [withdrawalForm] = Form.useForm();
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchCommonFee, setBatchCommonFee] = useState('');
   const [batchRows, setBatchRows] = useState<Array<{
@@ -102,49 +101,6 @@ export const InternalTransferModule: React.FC = () => {
   const totalTransferred = data.filter((d) => d.ledgerRecorded && d.status === 'Thành công').reduce((sum, item) => sum + item.amount, 0);
   const totalFees = data.filter(d => (d.ledgerRecorded || Boolean(d.withdrawnAt)) && d.status !== 'Đã hủy').reduce((sum, item) => sum + Number(item.fee || 0), 0);
   const pendingCount = data.filter((d) => d.status === 'Đang chuyển').length;
-
-  const openWithdrawalModal = (record: EnterpriseInternalTransferRecord) => {
-    setWithdrawalTarget(record);
-    withdrawalForm.setFieldsValue({
-      withdrawnAt: suggestWithdrawnAt(record),
-      fee: record.fee > 0 ? record.fee : (record.withdrawnAt ? 0 : ''),
-    });
-    setWithdrawalModalOpen(true);
-  };
-
-  const handleConfirmWithdrawal = async (values: any) => {
-    if (!withdrawalTarget || pending.current) return;
-    const withdrawnAt = String(values.withdrawnAt || '').trim();
-    const fee = values.fee === '' || values.fee === undefined || values.fee === null ? 0 : Number(values.fee);
-    if (!withdrawnAt) {
-      message.error('Vui lòng chọn ngày giờ rút tiền tại tài khoản nguồn.');
-      return;
-    }
-    if (!Number.isSafeInteger(fee) || fee < 0) {
-      message.error('Phí rút tiền phải là số nguyên không âm.');
-      return;
-    }
-    pending.current = true;
-    setSaving(true);
-    try {
-      const response = withdrawalTarget.withdrawnAt
-        ? await financeTransfersApi.updateWithdrawal(withdrawalTarget.key, { withdrawnAt, fee })
-        : await financeTransfersApi.confirmWithdrawal(withdrawalTarget.key, { withdrawnAt, fee });
-      const updated = response.data.transfer;
-      if (selectedTransfer?.key === updated.key) setSelectedTransfer(updated);
-      setWithdrawalModalOpen(false);
-      setWithdrawalTarget(null);
-      withdrawalForm.resetFields();
-      await loadData();
-      emitLocalDomainInvalidation(['bank', 'cash', 'overviews']);
-      message.success(`Đã cập nhật thông tin rút tiền và phí ${(Number(updated.fee || 0)).toLocaleString('vi-VN')} ₫ khỏi tài khoản nguồn.`);
-    } catch (error: any) {
-      message.error(error?.response?.data?.message || 'Không thể xác nhận thông tin rút tiền.');
-    } finally {
-      pending.current = false;
-      setSaving(false);
-    }
-  };
 
   const openBatchWithdrawalModal = (targets: EnterpriseInternalTransferRecord[]) => {
     setBatchCommonFee('');
@@ -209,7 +165,28 @@ export const InternalTransferModule: React.FC = () => {
     }
   };
 
-  const handleCreate = async (values: any) => {
+  const openEditTransferModal = (record: EnterpriseInternalTransferRecord) => {
+    setEditingTransfer(record);
+    const receiptMode = isReceipt(record);
+    setStatementMode(receiptMode);
+    form.resetFields();
+    form.setFieldsValue({
+      sourceAccount: record.sourceAccountId,
+      destinationAccount: record.destinationAccountId,
+      amount: record.amount,
+      transferMethod: record.transferMethod,
+      sourceReference: record.sourceReference || '',
+      bankReference: record.bankReference || '',
+      intermediary: record.intermediary || '',
+      fee: record.fee ?? 0,
+      withdrawnAt: record.withdrawnAt ? String(record.withdrawnAt).slice(0, 16).replace(' ', 'T') : '',
+      purpose: record.purpose || '',
+      transferDate: record.transferDate || '',
+    });
+    setModalOpen(true);
+  };
+
+  const handleSaveTransfer = async (values: any) => {
     if (pending.current) return;
     if (values.sourceAccount === values.destinationAccount) {
       message.error('Tài khoản nguồn và tài khoản đích không được trùng nhau!');
@@ -233,24 +210,45 @@ export const InternalTransferModule: React.FC = () => {
     pending.current = true;
     setSaving(true);
     try {
-      requestId.current ||= crypto.randomUUID();
-      const response = await financeTransfersApi.create({
-        requestId: requestId.current,
-        sourceAccountId: values.sourceAccount,
-        destinationAccountId: values.destinationAccount,
-        amount, fee,
-        transferDate: values.transferDate,
-        transferMethod: values.transferMethod,
-        ...(statementMode ? {
-          sourceReference: values.sourceReference,
-          bankReference: values.bankReference,
-          intermediary: values.intermediary,
-          ...(withdrawnAtInput ? { withdrawnAt: withdrawnAtInput } : {}),
-        } : {}),
-        purpose: values.purpose,
-      });
-      message.success(isReceipt(response.data.transfer) ? 'Đã lưu lệnh theo sao kê, không ghi thêm phiếu thu chi.' : `Đã ghi sổ điều chuyển nội bộ: ${response.data.transfer.transferCode}`);
+      if (editingTransfer) {
+        const response = await financeTransfersApi.update(editingTransfer.key, {
+          sourceAccountId: values.sourceAccount,
+          destinationAccountId: values.destinationAccount,
+          amount,
+          fee,
+          transferDate: values.transferDate,
+          transferMethod: values.transferMethod,
+          ...(statementMode ? {
+            sourceReference: values.sourceReference,
+            bankReference: values.bankReference,
+            intermediary: values.intermediary,
+            withdrawnAt: withdrawnAtInput,
+          } : {}),
+          purpose: values.purpose,
+        });
+        if (selectedTransfer?.key === editingTransfer.key) setSelectedTransfer(response.data.transfer);
+        message.success(`Đã cập nhật lệnh ${response.data.transfer.sourceReference || response.data.transfer.transferCode}.`);
+      } else {
+        requestId.current ||= crypto.randomUUID();
+        const response = await financeTransfersApi.create({
+          requestId: requestId.current,
+          sourceAccountId: values.sourceAccount,
+          destinationAccountId: values.destinationAccount,
+          amount, fee,
+          transferDate: values.transferDate,
+          transferMethod: values.transferMethod,
+          ...(statementMode ? {
+            sourceReference: values.sourceReference,
+            bankReference: values.bankReference,
+            intermediary: values.intermediary,
+            ...(withdrawnAtInput ? { withdrawnAt: withdrawnAtInput } : {}),
+          } : {}),
+          purpose: values.purpose,
+        });
+        message.success(isReceipt(response.data.transfer) ? 'Đã lưu lệnh theo sao kê, không ghi thêm phiếu thu chi.' : `Đã ghi sổ điều chuyển nội bộ: ${response.data.transfer.transferCode}`);
+      }
       setModalOpen(false);
+      setEditingTransfer(null);
       form.resetFields();
       await loadData();
       emitLocalDomainInvalidation(['bank', 'cash', 'overviews']);
@@ -424,16 +422,16 @@ export const InternalTransferModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 245,
+      width: 195,
       render: (_: any, record: EnterpriseInternalTransferRecord) => (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', whiteSpace: 'nowrap', alignItems: 'center' }}>
-          {isReceipt(record) && record.status !== 'Đã hủy' && (
+          {record.status !== 'Đã hủy' && (
             <Button
-              type={record.withdrawnAt ? 'default' : 'primary'}
-              style={record.withdrawnAt ? { whiteSpace: 'nowrap' } : { backgroundColor: '#009688', borderColor: '#009688', whiteSpace: 'nowrap' }}
-              onClick={() => openWithdrawalModal(record)}
+              icon={<EditOutlined />}
+              style={{ whiteSpace: 'nowrap' }}
+              onClick={() => openEditTransferModal(record)}
             >
-              {record.withdrawnAt ? 'Sửa giờ rút và phí' : 'Xác nhận rút tiền'}
+              Sửa
             </Button>
           )}
           <Button
@@ -528,6 +526,7 @@ export const InternalTransferModule: React.FC = () => {
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
+              setEditingTransfer(null);
               setStatementMode(false);
               form.resetFields();
               requestId.current = crypto.randomUUID();
@@ -580,38 +579,49 @@ export const InternalTransferModule: React.FC = () => {
         <KTable dataSource={filteredData} columns={columns} loading={loading} pagination={{ pageSize: 8 }} />
       </div>
 
-      {/* MODAL: Lập Lệnh Chuyển Tiền Nội Bộ */}
+      {/* MODAL: Lập / Sửa Lệnh Chuyển Tiền Nội Bộ */}
       <Modal
-        title="Lập lệnh chuyển tiền và điều phối vốn nội bộ"
+        title={editingTransfer ? 'Sửa lệnh chuyển tiền và điều phối vốn nội bộ' : 'Lập lệnh chuyển tiền và điều phối vốn nội bộ'}
         open={modalOpen}
-        onCancel={() => setModalOpen(false)}
+        onCancel={() => {
+          setModalOpen(false);
+          setEditingTransfer(null);
+        }}
         footer={null}
         width={640}
       >
-        <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
+        <Form form={form} layout="vertical" onFinish={handleSaveTransfer} style={{ marginTop: 14 }}>
+          {editingTransfer && !isReceipt(editingTransfer) && (
+            <div style={{ fontSize: 13, color: '#B45309', marginBottom: 14 }}>
+              Lệnh đã ghi sổ quỹ và Sổ Cái chỉ cho phép sửa nội dung điều chuyển; nếu cần đổi tài khoản, số tiền hoặc ngày giao dịch vui lòng hủy lệnh và lập lại.
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="sourceAccount" label="Tài khoản nguồn" rules={[{ required: true }]}>
               <Select
                 showSearch
+                disabled={Boolean(editingTransfer && !isReceipt(editingTransfer))}
                 placeholder="Tìm và chọn tài khoản hoặc quỹ nguồn"
-                options={accounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ label: `${account.name} - ${(Number(account.currentBalance ?? account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
+                options={accounts.filter(account => account.status === 'Đang hoạt động' || account.key === editingTransfer?.sourceAccountId).map(account => ({ label: `${account.name} - ${(Number(account.currentBalance ?? account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
               />
             </Form.Item>
             <Form.Item name="destinationAccount" label="Tài khoản đích" rules={[{ required: true }]}>
               <Select
                 showSearch
+                disabled={Boolean(editingTransfer && !isReceipt(editingTransfer))}
                 placeholder="Tìm và chọn tài khoản hoặc quỹ đích"
-                options={accounts.filter(account => account.status === 'Đang hoạt động').map(account => ({ label: `${account.name} - ${(Number(account.currentBalance ?? account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
+                options={accounts.filter(account => account.status === 'Đang hoạt động' || account.key === editingTransfer?.destinationAccountId).map(account => ({ label: `${account.name} - ${(Number(account.currentBalance ?? account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
               />
             </Form.Item>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="amount" label="Số tiền điều chuyển" rules={[{ required: true }]}>
-              <Input type="number" min={1} step={1} placeholder="Số tiền VNĐ" />
+              <Input type="number" min={1} step={1} placeholder="Số tiền VNĐ" disabled={Boolean(editingTransfer && !isReceipt(editingTransfer))} />
             </Form.Item>
             <Form.Item name="transferMethod" label="Phương thức chuyển tiền" rules={[{ required: true }]}>
               <Select
+                disabled={Boolean(editingTransfer)}
                 onChange={(value: string) => setStatementMode(value === statementMethod)}
                 options={[
                   { label: statementMethod, value: statementMethod },
@@ -649,7 +659,7 @@ export const InternalTransferModule: React.FC = () => {
             </>
           ) : (
           <Form.Item name="fee" label="Phí giao dịch thực tế">
-            <Input type="number" min={0} step={1} placeholder="Số tiền VNĐ" />
+            <Input type="number" min={0} step={1} placeholder="Số tiền VNĐ" disabled={Boolean(editingTransfer)} />
           </Form.Item>
           )}
 
@@ -658,13 +668,13 @@ export const InternalTransferModule: React.FC = () => {
           </Form.Item>
 
           <Form.Item name="transferDate" label="Ngày thực hiện giao dịch" rules={[{ required: true }]}>
-            <Input type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())} />
+            <Input type="date" disabled={Boolean(editingTransfer && !isReceipt(editingTransfer))} max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())} />
           </Form.Item>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
+            <Button onClick={() => { setModalOpen(false); setEditingTransfer(null); }}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-              {statementMode ? 'Lưu lệnh theo sao kê' : 'Xác nhận ghi sổ điều chuyển'}
+              {editingTransfer ? 'Lưu thay đổi' : (statementMode ? 'Lưu lệnh theo sao kê' : 'Xác nhận ghi sổ điều chuyển')}
             </Button>
           </div>
         </Form>
@@ -738,11 +748,13 @@ export const InternalTransferModule: React.FC = () => {
                 {selectedTransfer.status !== 'Đã hủy' && (
                   <div style={{ marginTop: 4 }}>
                     <Button
-                      type={selectedTransfer.withdrawnAt ? 'default' : 'primary'}
-                      style={selectedTransfer.withdrawnAt ? undefined : { backgroundColor: '#009688', borderColor: '#009688' }}
-                      onClick={() => openWithdrawalModal(selectedTransfer)}
+                      icon={<EditOutlined />}
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        openEditTransferModal(selectedTransfer);
+                      }}
                     >
-                      {selectedTransfer.withdrawnAt ? 'Sửa giờ rút và phí' : 'Xác nhận rút tiền và phí'}
+                      Sửa lệnh
                     </Button>
                   </div>
                 )}
@@ -798,49 +810,6 @@ export const InternalTransferModule: React.FC = () => {
           <Button onClick={() => setCancelModalOpen(false)}>Đóng</Button>
           <Button danger loading={saving} onClick={handleCancel}>Xác nhận hủy lệnh</Button>
         </div>
-      </Modal>
-      <Modal
-        title={withdrawalTarget?.withdrawnAt ? 'Cập nhật giờ rút và phí tại tài khoản nguồn' : 'Xác nhận rút tiền tại tài khoản nguồn'}
-        open={withdrawalModalOpen}
-        onCancel={() => {
-          setWithdrawalModalOpen(false);
-          setWithdrawalTarget(null);
-        }}
-        footer={null}
-        width={480}
-      >
-        {withdrawalTarget && (
-          <Form form={withdrawalForm} layout="vertical" onFinish={handleConfirmWithdrawal} style={{ marginTop: 14 }}>
-            <div style={{ display: 'grid', gap: 6, marginBottom: 14, fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
-              <div>Mã đơn nguồn: {withdrawalTarget.sourceReference || withdrawalTarget.transferCode}</div>
-              <div>Tài khoản nguồn: {withdrawalTarget.sourceAccount}</div>
-              <div>Số tiền thực nhận tại đích: {(Number(withdrawalTarget.amount) || 0).toLocaleString('vi-VN')} ₫</div>
-            </div>
-            <Form.Item
-              name="withdrawnAt"
-              label="Thời điểm rút tiền tại nguồn"
-              rules={[{ required: true, message: 'Vui lòng chọn thời điểm rút tiền.' }]}
-            >
-              <Input type="datetime-local" max={`${withdrawalTarget.transferDate}T${String(withdrawalTarget.time || '23:59').slice(0, 5)}`} />
-            </Form.Item>
-            <Form.Item
-              name="fee"
-              label="Phí rút tiền tại nguồn"
-              rules={[{ required: true, message: 'Nhập phí rút tiền (nhập 0 nếu không mất phí).' }]}
-            >
-              <Input type="number" min={0} step={1} placeholder="5500" />
-            </Form.Item>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 14 }}>
-              Hệ thống sẽ yêu cầu nhập mã PIN bảo mật để xác nhận trừ số tiền rút và phí vào số dư tài khoản nguồn.
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button onClick={() => { setWithdrawalModalOpen(false); setWithdrawalTarget(null); }}>Hủy</Button>
-              <Button type="primary" htmlType="submit" loading={saving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
-                Xác nhận trừ nguồn
-              </Button>
-            </div>
-          </Form>
-        )}
       </Modal>
       <Modal
         title="Sửa giờ rút và phí tất cả lệnh theo sao kê"

@@ -166,6 +166,7 @@ const ACTION_LABELS = {
   update_finance_document: 'Cập nhật chứng từ mua bán hoặc hóa đơn',
   cancel_finance_document: 'Hủy chứng từ mua bán hoặc hóa đơn',
   record_internal_transfer: 'Chuyển tiền nội bộ',
+  update_internal_transfer: 'Cập nhật lệnh điều chuyển nội bộ',
   confirm_transfer_withdrawal: 'Xác nhận rút tiền điều chuyển nội bộ',
   update_transfer_withdrawal: 'Cập nhật giờ rút và phí điều chuyển nội bộ',
   cancel_internal_transfer: 'Hủy chuyển tiền nội bộ',
