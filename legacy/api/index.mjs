@@ -10097,6 +10097,10 @@ async function handleRequest(request, response) {
     requireUser,
     requireAdmin,
     readJson,
+    requireOpenCashPeriod: async (row, actor) => {
+      const profile = await getCompanyProfile(row.company_id);
+      await requireOpenLedgerPeriod(row.transaction_date, profile, actor);
+    },
     recordAuditEvent,
   });
   if (alertsHandled) return;

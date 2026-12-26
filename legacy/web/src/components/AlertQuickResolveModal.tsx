@@ -218,22 +218,23 @@ function buildLiveTransformPreview(
   }
 
   if (kind === 'fix_noncash_threshold_risk') {
-    const mode = String(v.actionMode || 'mark_non_deductible');
+    const mode = String(v.actionMode || '');
+    if (!mode) return null;
     const afterLabel = mode === 'switch_to_bank'
-      ? 'Nguồn Tài khoản ngân hàng (TK 112 - hợp lệ GTGT)'
+      ? 'Chuyển nguồn sang ngân hàng trên phiếu chờ duyệt'
       : mode === 'cancel_voucher'
-        ? 'Đã hủy phiếu chi lập sai'
-        : 'Giữ tiền mặt (đánh dấu không khấu trừ GTGT / loại TNDN)';
+        ? 'Hủy phiếu chi đang chờ duyệt'
+        : 'Giữ tiền mặt và đánh dấu không khấu trừ GTGT trên phiếu';
     return {
       beforeTitle: 'Hiện tại',
       beforeRows: [
         { label: 'Chứng từ', value: `${docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
-        { label: 'Nguồn chi', value: 'Tiền mặt từ 5 triệu (vi phạm Luật Thuế GTGT 48/2024)', isError: true },
+        { label: 'Nguồn chi', value: sampleItem?.issueText || 'Tiền mặt cần đối chiếu', isError: true },
       ],
       afterTitle: 'Sau khi xử lý',
       afterRows: [
         { label: 'Chứng từ', value: docCode, isSuccess: false },
-        { label: 'Trạng thái thuế', value: afterLabel, isSuccess: true },
+        { label: 'Thao tác', value: afterLabel, isSuccess: true },
       ],
     };
   }
@@ -1126,6 +1127,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     ].includes(kind);
     const hasShopSelectField = fields.some((f) => f.type === 'shop_select');
     return fields.filter((field) => {
+      if (kind === 'fix_noncash_threshold_risk' && field.name === 'bankAccountId') {
+        return (watchedFormValues.actionMode ?? metaValues.actionMode) === 'switch_to_bank';
+      }
       if (isBatchSharedPerItem && PER_ITEM_UNIQUE_FIELD_NAMES.has(field.name)) {
         return false;
       }

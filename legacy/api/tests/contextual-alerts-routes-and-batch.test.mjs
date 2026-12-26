@@ -1307,3 +1307,65 @@ test('Phiếu chi thuê dịch vụ không bị nhầm với nộp thuế, ngư�
   assert.equal(purchase.totalAffectedCount, purchase.affectedItems.length);
   assert.equal(missing.varianceAmount, purchase.affectedItems.reduce((sum, it) => sum + it.amount, 0));
 });
+
+test('Xử lý cảnh báo tiền mặt tôn trọng khóa kỳ, trạng thái, định khoản và hoàn tác cả lô', async () => {
+  const now = new Date().toISOString();
+  const bankId = randomUUID();
+  sqliteConn.prepare(`INSERT INTO finance_bank_accounts (
+    id, bank_name, account_number, account_holder, ledger_account_code, created_by, created_at, updated_at
+  ) VALUES (?, 'Ngân hàng kiểm thử', '0934056789', 'Đơn vị thử', '1121', ?, ?, ?)`).run(bankId, adminId, now, now);
+  const insert = sqliteConn.prepare(`INSERT INTO finance_cash_transactions (
+    id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+    status, note, purchase_purpose, journal_lines_json, created_by, created_at, updated_at
+  ) VALUES (?, ?, 'Chi', 'petty', 'Mua hàng', 6500000, '2026-07-01', 'Đối tác', 'Quỹ', ?, 'Mua hàng', 'resale', ?, ?, ?, ?)`);
+  const journal = JSON.stringify([{ debitAccount: '156', creditAccount: '1111', amount: 6500000 }]);
+  const pending = 'a-' + randomUUID();
+  const posted = 'b-' + randomUUID();
+  const cancel = 'c-' + randomUUID();
+  insert.run(pending, 'PC-CHO-NH', 'Chờ duyệt', journal, adminId, now, now);
+  insert.run(posted, 'PC-HOAN-TAT', 'Đã hoàn thành', journal, adminId, now, now);
+  insert.run(cancel, 'PC-CHO-HUY', 'Chờ duyệt', journal, adminId, now, now);
+  const get = id => sqliteConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?').get(id);
+  const alerts = (await apiJson('/alerts?status=open&refresh=1', { token })).data.alerts;
+  const alert = alerts.find(a => a.alertCode === 'INPUT_VAT_NONCASH_RISK' && a.entityId === posted);
+  assert.ok(alert);
+  const prefill = (await apiJson(`/alerts/${alert.id}/prefill`, { token })).data;
+  assert.equal(prefill.initialValues.actionMode, '');
+  assert.equal(prefill.initialValues.bankAccountId, '');
+  assert.ok(prefill.fields.find(f => f.name === 'bankAccountId').options.some(o => o.value === bankId));
+  const apply = (actionMode, ids, bankAccountId) => apiJson(`/alerts/${alert.id}/quick-resolve`, {
+    method: 'POST', token, body: { dialogKind: 'fix_noncash_threshold_risk', values: { actionMode, bankAccountId },
+      selectedItemIds: ids.map(id => 'cash_transaction:' + id) },
+  });
+  const before = get(pending);
+  assert.equal((await apply('', [pending])).status, 422);
+  assert.equal((await apply('switch_to_bank', [pending])).status, 422);
+  assert.equal((await apply('switch_to_bank', [pending], randomUUID())).status, 422);
+  assert.equal((await apply('cancel_voucher', [pending, posted])).status, 409);
+  assert.equal((await apply('switch_to_bank', [pending, posted], bankId)).status, 409);
+  assert.equal((await apply('mark_non_deductible', [pending, 'z-missing'])).status, 409);
+  assert.deepEqual(get(pending), before);
+  assert.equal(get(posted).status, 'Đã hoàn thành');
+  sqliteConn.prepare(`INSERT INTO system_settings(setting_key,setting_value,updated_at)
+    VALUES ('finance_period_locks_v1',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value`)
+    .run(JSON.stringify({ '2026-07': { level: 'hard' } }), now);
+  try {
+    const locked = await apply('mark_non_deductible', [pending]);
+    assert.equal(locked.status, 409);
+    assert.match(locked.data.message, /khóa cứng/);
+    assert.deepEqual(get(pending), before);
+  } finally {
+    sqliteConn.prepare("DELETE FROM system_settings WHERE setting_key = 'finance_period_locks_v1'").run();
+  }
+  assert.equal((await apply('switch_to_bank', [pending], bankId)).status, 200);
+  assert.equal(get(pending).source_account_id, bankId);
+  assert.equal(get(pending).status, 'Chờ duyệt');
+  assert.equal(JSON.parse(get(pending).journal_lines_json)[0].creditAccount, '1121');
+  assert.equal((await apply('cancel_voucher', [pending])).status, 409);
+  assert.equal((await apply('cancel_voucher', [cancel])).status, 200);
+  assert.equal(get(cancel).status, 'Đã hủy');
+  assert.equal((await apply('mark_non_deductible', [posted])).status, 200);
+  assert.match(get(posted).note, /Không khấu trừ GTGT/);
+  assert.equal(get(posted).purchase_purpose, 'resale');
+  assert.equal((await apply('mark_non_deductible', [posted])).status, 409);
+});

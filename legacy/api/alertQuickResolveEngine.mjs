@@ -2,7 +2,7 @@ import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
-import { tryDecryptSecret } from './crypto.mjs';
+import { isEncrypted, tryDecryptSecret } from './crypto.mjs';
 import {
   createLinkError,
   emitDomainEvent,
@@ -1768,15 +1768,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   // 6B. Rà soát rủi ro thanh toán tiền mặt theo ngày phiếu chi.
   if (code === 'INPUT_VAT_NONCASH_RISK') {
     const [cashRows, bankAccounts] = await Promise.all([
-      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND source = 'petty' AND status <> 'Đã hủy' ORDER BY transaction_date DESC").all().catch(() => []),
-      dbConn.prepare("SELECT id, bank_name, account_number, account_holder FROM finance_bank_accounts WHERE status = 'active' ORDER BY bank_name ASC").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND source = 'petty' AND status <> 'Đã hủy' AND COALESCE(company_id, '') = ? ORDER BY transaction_date DESC").all(alertRow.company_id || ''),
+      dbConn.prepare("SELECT id, bank_name, account_number FROM finance_bank_accounts WHERE status = 'Đang hoạt động' ORDER BY bank_name ASC").all(),
     ]);
     const offenders = cashRows.map(c => ({ c, risk: cashVatRisk(c) })).filter(item => item.risk);
     const totalAffectedCount = offenders.length;
-    const bankOpts = bankAccounts.map((b) => ({
-      value: b.id,
-      label: `${b.bank_name} (${b.account_number})${b.account_holder ? ` - ${b.account_holder}` : ''}`,
-    }));
+    const bankOpts = bankAccounts.map(b => ({ value: b.id, label: cashBankLabel(b) }));
     const affectedItems = offenders.slice(0, 500).map(({ c, risk }) => {
       const amt = toVndInt(c.amount);
       const txDate = String(c.transaction_date || '').slice(0, 10);
@@ -1797,8 +1794,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         values: {
           sourceEntityType: 'cash_transaction',
           sourceEntityId: c.id,
-          actionMode: bankOpts.length > 0 ? 'switch_to_bank' : 'mark_non_deductible',
-          bankAccountId: bankOpts[0]?.value || '',
+          actionMode: '',
+          bankAccountId: '',
           note: '',
         },
       };
@@ -1815,8 +1812,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       initialValues: affectedItems[0]?.values || {
         sourceEntityType: 'cash_transaction',
         sourceEntityId: alertRow.entity_id,
-        actionMode: 'mark_non_deductible',
-        bankAccountId: bankOpts[0]?.value || '',
+        actionMode: '',
+        bankAccountId: '',
         note: '',
       },
       fields: [
@@ -1827,15 +1824,16 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           required: true,
           span: 2,
           options: [
-            { value: 'switch_to_bank', label: 'Thực tế đã chuyển khoản - chuyển nguồn sang Tài khoản ngân hàng (TK 112)' },
-            { value: 'mark_non_deductible', label: 'Thực tế trả tiền mặt - ghi nhận không khấu trừ thuế GTGT và loại trừ TNDN' },
-            { value: 'cancel_voucher', label: 'Hủy phiếu chi lập sai' },
+            ...(bankOpts.length ? [{ value: 'switch_to_bank', label: 'Đổi phiếu chờ duyệt sang ngân hàng theo chứng từ chuyển khoản' }] : []),
+            { value: 'mark_non_deductible', label: 'Giữ tiền mặt và đánh dấu không khấu trừ GTGT trên phiếu chi' },
+            { value: 'cancel_voucher', label: 'Hủy phiếu chi lập sai đang chờ duyệt' },
           ],
         },
         ...(bankOpts.length > 0 ? [{
           name: 'bankAccountId',
           label: 'Tài khoản ngân hàng đã chuyển tiền',
           type: 'select',
+          required: true,
           options: bankOpts,
         }] : []),
         { name: 'note', label: 'Ghi chú giải trình', type: 'text', placeholder: 'Ghi chú căn cứ chuyển khoản hoặc lý do chi tiền mặt' },
@@ -4163,12 +4161,17 @@ export async function buildAlertPrefillByCode(dbConn = db, alertCode) {
   return buildAlertPrefill(dbConn, row.id);
 }
 
+function cashBankLabel(bank) {
+  const number = isEncrypted(bank.account_number) ? tryDecryptSecret(bank.account_number, 'finance')?.value : bank.account_number;
+  return number ? `${bank.bank_name} (${number})` : bank.bank_name;
+}
+
 export async function executeAlertQuickResolve(dbConn = db, options = {}) {
   if (['fix_einvoice_future_date', 'navigate_invoice_review'].includes(options.dialogKind)) {
     throw createLinkError(409, 'Mở danh sách hóa đơn để đối chiếu. Không sửa trực tiếp hóa đơn đã phát hành.');
   }
   const apply = () => applyAlertResolution(dbConn, options);
-  const result = ['fix_einvoice_vat_math', 'fix_einvoice_amount_mismatch'].includes(options.dialogKind)
+  const result = ['fix_einvoice_vat_math', 'fix_einvoice_amount_mismatch', 'fix_noncash_threshold_risk'].includes(options.dialogKind)
     ? await dbConn.transaction(apply) : await apply();
   return refreshResolvedAlert(dbConn, result);
 }
@@ -4183,6 +4186,7 @@ async function applyAlertResolution(dbConn, {
   evidenceDocumentNumber = '',
   evidenceNote = '',
   actor = { id: 'system', name: 'Admin' },
+  requireOpenCashPeriod,
   recordAuditEvent,
 } = {}) {
   const cleanId = normalizeText(alertId);
@@ -4190,6 +4194,10 @@ async function applyAlertResolution(dbConn, {
   const alertRow = await dbConn.prepare('SELECT * FROM contextual_alerts WHERE id = ? LIMIT 1').get(cleanId);
   if (!alertRow) throw createLinkError(404, 'Không tìm thấy cảnh báo.');
 
+  const cashRiskAlert = alertRow.alert_code === 'INPUT_VAT_NONCASH_RISK';
+  if ((dialogKind === 'fix_noncash_threshold_risk') !== cashRiskAlert || (cashRiskAlert && alertRow.status !== 'open')) {
+    throw createLinkError(409, 'Cảnh báo không phù hợp hoặc đã được xử lý. Vui lòng tải lại danh sách.');
+  }
   if ((dialogKind === 'fix_einvoice_vat_math' && alertRow.alert_code !== 'EINVOICE_VAT_MATH_MISMATCH')
     || (dialogKind === 'fix_einvoice_amount_mismatch' && alertRow.alert_code !== 'EINVOICE_AMOUNT_MISMATCH')) {
     throw createLinkError(422, 'Thao tác không phù hợp với cảnh báo hóa đơn.');
@@ -4622,37 +4630,52 @@ async function applyAlertResolution(dbConn, {
     affectedModules = ['alerts', 'cash', 'purchasing', 'assets', 'inventory', 'ledger', 'overviews'];
     resultMessage = `Đã phân loại mục đích chi "${purposeMeta.label}" cho ${updatedCount || 1} phiếu chi.`;
   } else if (dialogKind === 'fix_noncash_threshold_risk') {
-    const itemsToProcess = batchIds.length > 0 ? batchIds : [normalizeText(values.sourceEntityId || alertRow.entity_id)];
-    const actionMode = normalizeText(values.actionMode) || 'mark_non_deductible';
-    const bankAccountId = normalizeText(values.bankAccountId);
+    const actionMode = normalizeText(values.actionMode);
+    if (!['switch_to_bank', 'cancel_voucher', 'mark_non_deductible'].includes(actionMode)) {
+      throw createLinkError(422, 'Chọn cách xử lý phiếu chi.');
+    }
+    const keys = batchIds.length ? batchIds : [normalizeText(values.sourceEntityId || alertRow.entity_id)];
+    const targetIds = [...new Set(keys.map(key => key.replace(/^cash_transaction:/, '')))].sort();
+    if (targetIds.some(id => !id || id.includes(':'))) throw createLinkError(422, 'Danh sách phiếu chi không hợp lệ.');
     const extraNote = normalizeText(values.note);
     let bankRow = null;
     if (actionMode === 'switch_to_bank') {
-      bankRow = bankAccountId
-        ? await dbConn.prepare('SELECT id, bank_name, account_number FROM finance_bank_accounts WHERE id = ? LIMIT 1').get(bankAccountId).catch(() => null)
-        : await dbConn.prepare("SELECT id, bank_name, account_number FROM finance_bank_accounts WHERE status = 'active' LIMIT 1").get().catch(() => null);
-      if (!bankRow) {
-        throw createLinkError(422, 'Chưa có tài khoản ngân hàng đang hoạt động để chuyển nguồn thanh toán.');
-      }
+      const bankAccountId = normalizeText(values.bankAccountId);
+      if (!bankAccountId) throw createLinkError(422, 'Chọn tài khoản đã thực hiện chuyển khoản.');
+      bankRow = await dbConn.prepare("SELECT * FROM finance_bank_accounts WHERE id = ? AND status = 'Đang hoạt động'" + (dbConn.pool ? ' FOR UPDATE' : '')).get(bankAccountId);
+      if (!bankRow) throw createLinkError(422, 'Tài khoản ngân hàng không tồn tại hoặc đã ngừng hoạt động.');
     }
-    let updatedCount = 0;
-    for (const rawKey of itemsToProcess) {
-      const targetId = rawKey && rawKey.includes(':') ? rawKey.slice(rawKey.indexOf(':') + 1) : normalizeText(rawKey);
-      if (!targetId) continue;
-      const cRow = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(targetId).catch(() => null);
-      if (!cRow) continue;
-      if (actionMode === 'switch_to_bank' && bankRow) {
-        const bankLabel = `${bankRow.bank_name} (${bankRow.account_number})`;
-        const nextNote = extraNote ? `${cRow.note ? `${cRow.note} - ` : ''}${extraNote}` : cRow.note;
+    for (const targetId of targetIds) {
+      const cRow = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ?' + (dbConn.pool ? ' FOR UPDATE' : '')).get(targetId);
+      if (!cRow || !cashVatRisk(cRow) || (cRow.company_id || '') !== (alertRow.company_id || '')) {
+        throw createLinkError(409, 'Phiếu chi không còn thuộc danh sách cần rà soát. Vui lòng tải lại.');
+      }
+      await requireOpenCashPeriod(cRow, actor);
+      if (actionMode !== 'mark_non_deductible') {
+        if (cRow.status !== 'Chờ duyệt') throw createLinkError(409, 'Phiếu đã ghi sổ. Hãy lập chứng từ đảo hoặc điều chỉnh theo chứng từ gốc.');
+        const linked = await dbConn.prepare(`SELECT id FROM collection_records WHERE
+          (scope = 'finance_payments' AND json_extract(payload_json, '$.financeTransactionId') = ?)
+          OR (scope = 'finance_loan_events' AND json_extract(payload_json, '$.cashTransactionId') = ?) LIMIT 1`).get(targetId, targetId);
+        if (linked || /^(AUTO|TRF)-/.test(cRow.code) || cRow.source_document) {
+          throw createLinkError(409, 'Phiếu có chứng từ nguồn. Hãy điều chỉnh tại nghiệp vụ gốc.');
+        }
+      }
+      if (actionMode === 'switch_to_bank') {
+        if ((bankRow.currency || 'VND') !== (cRow.currency || 'VND')) throw createLinkError(422, 'Loại tiền của phiếu và tài khoản phải trùng nhau.');
+        const lines = safeJsonParse(cRow.journal_lines_json || '[]', null);
+        const creditAccount = String(bankRow.ledger_account_code || '112').replace(/^TK\s*/i, '').trim();
+        if (!Array.isArray(lines) || !/^112\d{0,3}(?:\.\d{1,4})?$/.test(creditAccount)
+          || lines.some(line => !/^(?:TK\s*)?111\d{0,3}(?:\.\d{1,4})?$/i.test(line?.creditAccount)
+            || String(line.debitAccount).replace(/^TK\s*/i, '') === creditAccount)) {
+          throw createLinkError(409, 'Kiểm tra lại các dòng hạch toán trên phiếu chi trước khi đổi nguồn.');
+        }
+        const journal = lines.map(line => ({ ...line, creditAccount }));
+        const nextNote = [cRow.note, extraNote].filter(Boolean).join(' - ');
         await dbConn.prepare(`
           UPDATE finance_cash_transactions
-          SET source = 'bank',
-              source_account_id = ?,
-              account_name = ?,
-              note = ?,
-              updated_at = ?
+          SET source = 'bank', source_account_id = ?, account_name = ?, journal_lines_json = ?, note = ?, updated_at = ?
           WHERE id = ?
-        `).run(bankRow.id, bankLabel, nextNote, now, targetId);
+        `).run(bankRow.id, cashBankLabel(bankRow), JSON.stringify(journal), nextNote, now, targetId);
       } else if (actionMode === 'cancel_voucher') {
         const nextNote = `${cRow.note ? `${cRow.note} - ` : ''}[Hủy phiếu chi lập sai${extraNote ? `: ${extraNote}` : ''}]`;
         await dbConn.prepare(`
@@ -4670,20 +4693,20 @@ async function applyAlertResolution(dbConn, {
           : `${baseNote ? `${baseNote} ` : ''}${tag}${extraNote ? ` ${extraNote}` : ''}`;
         await dbConn.prepare(`
           UPDATE finance_cash_transactions
-          SET purchase_purpose = 'non_deductible_cash',
-              note = ?,
-              updated_at = ?
+          SET note = ?, updated_at = ?
           WHERE id = ?
         `).run(nextNote, now, targetId);
       }
-      updatedCount += 1;
+      await recordAuditEvent?.(actorId, 'cash.resolve_noncash_risk', 'finance_cash_transactions', targetId, {
+        actionMode, previousSource: cRow.source, previousStatus: cRow.status, bankAccountId: bankRow?.id, alertId: cleanId,
+      });
     }
     affectedModules = ['alerts', 'cash', 'tax', 'ledger', 'overviews'];
     resultMessage = actionMode === 'switch_to_bank'
-      ? `Đã chuyển ${updatedCount || 1} phiếu chi sang nguồn Ngân hàng (TK 112).`
+      ? `Đã chuyển ${targetIds.length} phiếu chi chờ duyệt sang nguồn ngân hàng.`
       : actionMode === 'cancel_voucher'
-        ? `Đã hủy ${updatedCount || 1} phiếu chi tiền mặt lập sai.`
-        : `Đã đánh dấu không khấu trừ thuế GTGT và loại trừ TNDN cho ${updatedCount || 1} phiếu chi tiền mặt.`;
+        ? `Đã hủy ${targetIds.length} phiếu chi chờ duyệt.`
+        : `Đã đánh dấu không khấu trừ GTGT trên ${targetIds.length} phiếu chi. Đối chiếu riêng hóa đơn đầu vào và quyết toán TNDN.`;
   } else if (dialogKind === 'create_sales_order' || dialogKind === 'create_purchase_order') {
     const isSale = dialogKind === 'create_sales_order';
     const itemsToProcess = batchIds.length > 0 ? batchIds : [null];

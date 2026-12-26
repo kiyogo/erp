@@ -358,3 +358,30 @@ test(`Wave 2 Cross-Web Alert Evaluation, Auto-Close, Platform 1k Variance, Excep
   const crossShopAlertReq = await apiJson(`/alerts?shopId=${kishopId}`, { token: empLogin.data.token });
   assert.equal(crossShopAlertReq.status, 403);
 });
+
+test(`Cảnh báo chi tiền mặt không cho hủy phiếu khác đơn vị và hoàn tác cả lô (${DB_MODE})`, async () => {
+  const ids = ['a-', 'b-'].map(prefix => prefix + randomUUID());
+  for (const [i, id] of ids.entries()) {
+    await rawRun(`INSERT INTO finance_cash_transactions
+      (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, company_id, created_by, created_at, updated_at)
+      VALUES (?, ?, 'Chi', 'petty', 'Chi dịch vụ', 5000000, '2026-12-14', 'Đối tác', 'Quỹ', 'Chờ duyệt', 'Thuê văn phòng', ?, ?, ?, ?)`,
+    [id, 'PC-RENT-' + i, 'unit-' + i, adminId, nowIso, nowIso]);
+  }
+  const list = await apiJson('/alerts?status=open&refresh=1', { token: adminToken });
+  const alert = list.data.alerts.find(a => a.alertCode === 'INPUT_VAT_NONCASH_RISK' && a.entityId === ids[0]);
+  assert.ok(alert);
+  const prefill = await apiJson(`/alerts/${alert.id}/prefill`, { token: adminToken });
+  assert.deepEqual(prefill.data.affectedItems.map(item => item.entityId), [ids[0]]);
+  const cancel = selected => apiJson(`/alerts/${alert.id}/quick-resolve`, {
+    method: 'POST', token: adminToken,
+    body: { dialogKind: 'fix_noncash_threshold_risk', values: { actionMode: 'cancel_voucher' }, selectedItemIds: selected },
+  });
+  const readStatus = async id => (await rawOne('SELECT status FROM finance_cash_transactions WHERE id = ?', [id])).status;
+  const batch = await cancel(ids);
+  assert.equal(batch.status, 409, batch.data.message);
+  assert.equal(await readStatus(ids[0]), 'Chờ duyệt');
+  assert.equal(await readStatus(ids[1]), 'Chờ duyệt');
+  const single = await cancel([ids[0]]);
+  assert.equal(single.status, 200, single.data.message);
+  assert.equal(await readStatus(ids[0]), 'Đã hủy');
+});

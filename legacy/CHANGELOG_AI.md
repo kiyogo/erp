@@ -636,3 +636,7 @@ Chờ số liệu tổng hợp hiển thị trước khi nhấn nút thêm kỳ,
 ## 2026-12-26 - Cảnh báo tiền thuê và ngưỡng thanh toán
 
 Dùng chung bộ lọc chứng từ mua hàng và rủi ro tiền mặt giữa cảnh báo và hộp xử lý. Bỏ mốc cố định cho kỳ trước 01/07/2025. Kiểm thử ranh giới 20 triệu và 5 triệu, diễn giải không dấu, Unicode tổ hợp, tiền thuê, thuế và lương.
+
+## 2026-12-26 - Kiểm soát sửa và hủy phiếu từ cảnh báo GTGT
+
+Bỏ lựa chọn tự động phương thức xử lý và tài khoản ngân hàng. Kiểm tra trạng thái, đơn vị, khóa sổ và nguồn liên kết trước khi xử lý. Hủy cả giao dịch nếu có lỗi giữa lô. Đồng bộ tài khoản Có của phiếu chờ duyệt khi chuyển từ tiền mặt sang ngân hàng. Bổ sung kiểm thử SQLite và PostgreSQL, kể cả hai phiếu khác đơn vị.

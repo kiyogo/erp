@@ -79,6 +79,7 @@ export async function handleContextualAlertsRequest({
   requireUser,
   requireAdmin,
   readJson,
+  requireOpenCashPeriod,
   recordAuditEvent,
 }) {
   if (!resource.startsWith('/alerts')) return false;
@@ -230,6 +231,7 @@ export async function handleContextualAlertsRequest({
       const alertId = decodeURIComponent(quickResolveMatch[1]);
       const body = await readJson(request).catch(() => ({}));
       const result = await executeAlertQuickResolve(db, {
+        requireOpenCashPeriod,
         alertId,
         dialogKind: body?.dialogKind || '',
         values: body?.values || {},

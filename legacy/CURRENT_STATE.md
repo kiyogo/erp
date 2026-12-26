@@ -207,3 +207,7 @@ Sau khi build web, chạy `USE_SQLITE=true node tests/cit-finalization-browser.m
 ## 2026-12-26 - Rà soát chứng từ phiếu chi
 
 Cảnh báo khi nhập, danh sách cần kiểm tra và hộp xử lý lấy ngưỡng thanh toán từ chính sách GTGT theo ngày phiếu. Vẫn rà soát chứng từ mua hàng dưới ngưỡng. Tách nội dung khoản mục và diễn giải để phân biệt tiền thuê, nộp thuế và trả lương. Cảnh báo phục vụ đối chiếu, không xác nhận tính hợp lệ của hóa đơn hay tự thay đổi sổ.
+
+## 2026-12-26 - Xử lý nhanh cảnh báo chi tiền mặt
+
+Trong Tài chính, mở cảnh báo rà soát chi tiền mặt và chọn các phiếu của cùng đơn vị. Quản trị viên phải chọn cách xử lý. Tài khoản đang hoạt động và cùng loại tiền là bắt buộc khi chuyển nguồn. Chỉ đổi nguồn hoặc hủy phiếu chờ duyệt không gắn chứng từ nguồn. Phiếu đã hoàn thành cần đảo hoặc điều chỉnh qua nghiệp vụ gốc. Ghi chú là tùy chọn. Đánh dấu không khấu trừ GTGT trên phiếu giữ nguyên mục đích chi, không tự sửa hóa đơn hoặc quyết toán TNDN.
