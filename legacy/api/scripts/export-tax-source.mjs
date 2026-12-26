@@ -48,7 +48,7 @@ async function kishop() {
     const { rows } = await db.query(`
       WITH movements AS (
         SELECT to_char(t.created + interval '7 hours', 'YYYY-MM-DD') AS day, t.type, t.amount,
-          t.data, p.data->>'payment_flow' AS flow, p.data->>'refunded_to_wallet' AS returned,
+          t.data->>'method' AS method, t.after - t.before AS credited, p.data->>'payment_flow' AS flow, p.data->>'refunded_to_wallet' AS returned,
           o.status AS order_status, count(*) OVER (PARTITION BY t.type, t.data->>'order_code') AS occurrences,
           (t.data->>'gross_amount')::numeric AS gross, (t.data->>'fee_amount')::numeric AS fee,
           (t.data->>'net_amount')::numeric AS seller
@@ -65,6 +65,7 @@ async function kishop() {
             ELSE 'settlement_review' END
           WHEN type = 'deposit-bank-refund' OR returned = 'true' THEN 'late_refund'
           WHEN type = 'deposit-bank' AND flow IN ('wallet_deposit','checkout_payment') THEN flow
+          WHEN type = 'deposit' AND method = 'bank' AND credited = amount AND amount > 0 THEN 'wallet_deposit'
           WHEN type = 'deposit-card' THEN 'deposit_card'
           WHEN type IN ('purchase','order_cancel_refund','refund') THEN type
           ELSE 'unclassified' END AS kind

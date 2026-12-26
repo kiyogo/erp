@@ -1728,6 +1728,24 @@ test('Pre-issue compliance check blocks generic IT item name without confirmatio
     const draftBeforeShopLookup = await req('/tax-hub/einvoices/unified?search=FT26350999992&page=1&pageSize=10');
     assert.equal(draftBeforeShopLookup.data.find((d) => d.referenceCode === 'KIYO-ERP-FT26350999992'), undefined);
 
+    const market = (await req('/shop-sources', 'POST', {
+      code: 'SHOP-FEE-TEST', name: 'Nguồn đối chiếu sàn', channelType: 'marketplace',
+      platform: 'shop.kiyo.vn', defaultItemName: 'Phí sàn', defaultVatRate: 10,
+    }, 201)).shop;
+    const bankBlock = await req('/tax-hub/einvoices/create-from-bank', 'POST', {
+      bankTxId: bankCand.bankTxId, shopId: market.id, itemName: 'Phí sàn', confirmWarnings: true,
+    }, 422);
+    assert.equal(bankBlock.code, 'PLATFORM_FEE_EVIDENCE_REQUIRED');
+    const isolated = new DatabaseSync(env.KIYOVN_DB_PATH);
+    const assign = isolated.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ? WHERE id = ?');
+    const originalShop = isolated.prepare('SELECT shop_id FROM tax_hub_bank_transactions WHERE id = ?').get(bankCand.bankTxId);
+    assert.ok(!originalShop.shop_id);
+    assign.run(market.id, bankCand.bankTxId);
+    const syncFees = await req('/tax-hub/einvoices/sync-drafts-from-cash', 'POST', { dateFrom: '2026-12-15', dateTo: '2026-12-15' });
+    assert.ok(syncFees.skippedFeeEvidenceCount >= 1);
+    assert.equal(isolated.prepare('SELECT count(*) n FROM tax_hub_einvoices WHERE bank_tx_id = ?').get(bankCand.bankTxId).n, 0);
+    assign.run(originalShop.shop_id, bankCand.bankTxId);
+
     // Attach active Nguồn thu with generic placeholder item so pre-issue scan & normalize flow are verified
     const genericShopRes = await req('/shop-sources', 'POST', {
       code: 'SHOP-GENERIC-01',
@@ -1754,6 +1772,25 @@ test('Pre-issue compliance check blocks generic IT item name without confirmatio
     assert.equal(draftRow.primaryItemName, 'Dịch vụ công nghệ thông tin');
     assert.ok(draftLookup.warningSummary.draftGenericItemCount >= 1);
     assert.equal(draftLookup.warningSummary.dominantSpecificItem.itemName, 'Dịch vụ cho thuê máy chủ đám mây (Cloud Server) KiyoMC');
+
+    // Nháp cũ lấy nguyên tiền đơn làm phí sàn phải bị chặn kể cả khi xác nhận cảnh báo.
+    const original = isolated.prepare('SELECT shop_id, items_json FROM tax_hub_einvoices WHERE id = ?').get(draftRow.id);
+    const changeDraft = isolated.prepare('UPDATE tax_hub_einvoices SET shop_id = ?, items_json = ? WHERE id = ?');
+    try {
+      changeDraft.run(market.id, JSON.stringify([{ name: 'Phí sàn thương mại điện tử' }]), draftRow.id);
+      const scanFee = await req('/tax-hub/einvoices/pre-issue-check', 'POST', { ids: [draftRow.id] });
+      assert.equal(scanFee.canIssue, false);
+      assert.equal(scanFee.blockingCode, 'PLATFORM_FEE_EVIDENCE_REQUIRED');
+      for (const route of ['/tax-hub/einvoices/batch-issue', `/tax-hub/einvoices/${draftRow.id}/issue`]) {
+        const issue = await req(route, 'POST', { ids: [draftRow.id], confirmWarnings: true }, 422);
+        assert.equal(issue.cannotBypass, true);
+        assert.equal(issue.warningCode, scanFee.blockingCode);
+      }
+      assert.equal(createdPayloads.length, 0);
+    } finally {
+      changeDraft.run(original.shop_id, original.items_json, draftRow.id);
+      isolated.close();
+    }
 
     // Pre-issue scan reports generic item + historical VAT difference
     const scan = await req('/tax-hub/einvoices/pre-issue-check', 'POST', { ids: [draftRow.id] });

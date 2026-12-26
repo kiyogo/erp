@@ -502,3 +502,7 @@ POST /tax-hub/events nhận wallet.topup_paid như wallet.topup nếu không ch�
 GET /tax-hub/reports/sources chỉ dành cho quản trị bằng phiên ERP. Bắt buộc from và to dạng YYYY-MM-DD, gồm cả hai ngày theo giờ Việt Nam. Trả 422 nếu sai kỳ. Mỗi phần tử sources có source, status (ok, stale quá 15 phút, missing hoặc invalid), asOf khi đọc được và rows tổng hợp theo kind, label, count, amount bằng đồng. Dòng phí sàn trả thêm gross và seller. Khoản hoàn ghi âm. Với MAM, asOf là lúc truy vấn sao kê ERP. Không trả thông tin người mua hay người bán, không lập hóa đơn, tạo bút toán hoặc cộng vào tờ khai.
 
 Mỗi nguồn trong GET /tax-hub/reports/sources trả thêm name để giao diện dùng tên hiển thị do máy chủ cung cấp, kể cả khi nguồn đang thiếu dữ liệu.
+
+## 2026-12-26 - Kiểm tra bằng chứng phí sàn
+
+POST /tax-hub/einvoices/pre-issue-check trả blockingCode tương ứng lý do đầu tiên. PLATFORM_FEE_EVIDENCE_REQUIRED chặn dùng cả tiền vào KiShop làm phí sàn. Tạo từ ngân hàng, chứng từ bán hàng hoặc phát hành khi gặp lỗi trả 422, confirmWarnings không cho phép bỏ qua. POST /tax-hub/einvoices/sync-drafts-from-cash trả thêm skippedFeeEvidenceCount.

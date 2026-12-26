@@ -239,3 +239,7 @@ Phí thuê tháng gồm mua ngay và chuyển gói, trừ phần hoàn. Phí gi�
 Quản trị viên vào Tài chính, Thuế, Khai thuế và HTKK. Giữ Tất cả ứng dụng, chọn đủ ngày đầu và cuối rồi bấm Lọc. Tại Đối chiếu theo nguồn, chọn nguồn và loại phát sinh nếu cần. Lọc Thuê tháng sau hoàn tiền để xem tổng ròng hoặc chọn riêng mua ngay, chuyển gói và hoàn. Lọc Phí máy chủ theo giờ để xem riêng từng nguồn hoặc cả hai. Kiểm tra thời điểm cập nhật và khoản chưa rõ luồng. Chỉ số tiền cùng loại được cộng. Hai bộ lọc đối chiếu không đổi phạm vi xuất XML, ghi sổ, hóa đơn hay dữ liệu gốc.
 
 Bộ lọc nạp ví theo kênh ngân hàng hoặc thẻ áp dụng cho cả hai ứng dụng khi chọn Tất cả nguồn. Mỗi nguồn giữ một dòng để so sánh. Tiền thanh toán đơn, tiền chuyển muộn hoàn vào ví và khoản chưa rõ luồng được tách riêng.
+
+## 2026-12-26 - Kiểm tra phí sàn KiShop
+
+Đối chiếu bảng quyết toán của người bán trước khi lập chứng từ phí sàn riêng. Với nguồn KiShop có loại sàn thương mại điện tử và nền tảng shop.kiyo.vn, toàn bộ số tiền vào ngân hàng không được dùng trực tiếp làm phí sàn. Kiểm tra trước khi phát hành hiển thị lý do chặn. Nháp cũ vẫn được lưu để đối chiếu. Khoản nạp ngân hàng KiShop cũ chỉ được phân vào nạp ví khi loại giao dịch, trạng thái, phương thức và chênh lệch số dư phù hợp.

@@ -668,3 +668,7 @@ Mở rộng bảng trên trang có sẵn, lấy tên nguồn và nhãn nghiệp 
 ## 2026-12-26 - Hợp nhất lựa chọn nạp ví theo kênh
 
 Kiểm thử thực tế phát hiện các mã nguồn khác nhau tạo lựa chọn trùng nhãn. Chuẩn hóa khóa lọc cho hai kênh nạp ngân hàng và thẻ, giữ nguyên mã nghiệp vụ gốc và từng dòng theo nguồn. Thêm kiểm thử chọn một và nhiều nguồn.
+
+## 2026-12-26 - Chặn nhầm tiền khách thanh toán với phí sàn
+
+Dùng thông tin kênh, nền tảng, dòng dịch vụ và số tiền gốc để kiểm tra nháp ngân hàng và chứng từ bán hàng KiShop, cả lúc đồng bộ, xem trước, phát hành lẻ và theo lô. Kiểm thử chặn trước khi đổi nguồn, trước khi gửi nhà cung cấp và khi xác nhận bỏ qua cảnh báo. Tách nạp ngân hàng kiểu cũ đã cộng đủ số dư khỏi khoản chưa xác định.

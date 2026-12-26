@@ -90,6 +90,7 @@ import {
 } from './cashIntegrationsEngine.mjs';
 import {
   extractShopPaymentCodeMatch,
+  inferProductItemTypeFromName,
   resolveBestShopProductForShopTx,
 } from './shopSourcesEngine.mjs';
 
@@ -429,7 +430,7 @@ async function buildInvoiceBankCashContext() {
     getDecryptedBankAccounts(),
     db.prepare('SELECT id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, payment_code, content, matched_event_id, reconcile_status, shop_id FROM tax_hub_bank_transactions').all(),
     db.prepare("SELECT id, code, status, transaction_type, amount, transaction_date, source_account_id, account_name, reference, source_document, shop_id FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all(),
-    db.prepare('SELECT id, code, name, company_id, status, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email FROM shop_sources ORDER BY created_at ASC').all().catch(() => []),
+    db.prepare('SELECT id, code, name, company_id, status, platform, channel_type, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email FROM shop_sources ORDER BY created_at ASC').all().catch(() => []),
     db.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
     db.prepare("SELECT id, code, document_type, subtype, partner_name, description, amount, paid_amount, document_date, status, tax_code, vat_rate, vat_amount, shop_id, bank_tx_id FROM finance_documents WHERE document_type IN ('sale', 'invoice') AND status <> 'Đã hủy'").all().catch(() => []),
     db.prepare("SELECT source_type, source_id, target_type, target_id, link_type, shop_id, status, certainty FROM document_links WHERE status = 'active' AND link_type IN ('sales_order_settlement', 'order_to_invoice', 'payment_settlement', 'bank_to_cash_sync')").all(),
@@ -517,6 +518,15 @@ async function buildInvoiceBankCashContext() {
     cashToBankMap,
     cashByRef,
   };
+}
+
+const FEE_EVIDENCE_REQUIRED = 'Cần đối chiếu phí sàn của đơn đã hoàn thành. Không thể dùng toàn bộ khoản tiền ngân hàng của khách làm phí sàn. Hãy lập chứng từ riêng theo bảng quyết toán.';
+
+function missingPlatformFeeEvidence(shop, bank, total, items) {
+  if (shop?.channel_type !== 'marketplace' || String(shop.platform || '').trim().toLowerCase() !== 'shop.kiyo.vn') return false;
+  if (bank?.transfer_type !== 'in' || Number(bank.amount) !== Number(total) || !(Number(total) > 0)) return false;
+  return Array.isArray(items) && items.some(item =>
+    inferProductItemTypeFromName(item?.item_name || item?.name || '') === 'platform_fee');
 }
 
 function resolveInvoiceBankAndCashLink(invRow, evRow, ctx) {
@@ -619,7 +629,9 @@ function resolveInvoiceBankAndCashLink(invRow, evRow, ctx) {
     && (!cashTx || cashTx.status === 'Đã hoàn thành'),
   );
   const hasValidSourceDoc = hasBankAndCash || hasValidSalesDoc;
-  const readyToIssue = hasValidSourceDoc && shopActive;
+  const feeEvidenceRequired = missingPlatformFeeEvidence(shopObj, bankTx,
+    invRow.total_amount ?? invRow.totalAmount, invRow.items ?? safeJsonParse(invRow.items_json, []));
+  const readyToIssue = hasValidSourceDoc && shopActive && !feeEvidenceRequired;
 
   return {
     bankTx,
@@ -649,6 +661,7 @@ function resolveInvoiceBankAndCashLink(invRow, evRow, ctx) {
     hasBankAndCash,
     hasValidSalesDoc,
     hasValidSourceDoc,
+    feeEvidenceRequired,
     readyToIssue,
   };
 }
@@ -2614,7 +2627,7 @@ async function resolveActiveShopSourceForEInvoice(shopIdCandidate = '', productI
   const sid = String(shopIdCandidate || '').trim();
   const pid = String(productIdCandidate || '').trim();
   const appCode = String(appCodeCandidate || '').trim().toLowerCase();
-  const shopCols = 'id, company_id, code, name, status, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email, buyer_name_template, item_name_template';
+  const shopCols = 'id, company_id, code, name, status, platform, channel_type, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email, buyer_name_template, item_name_template';
   let shop = null;
   if (sid) {
     shop = await db.prepare(`SELECT ${shopCols} FROM shop_sources WHERE id = ? LIMIT 1`).get(sid).catch(() => null);
@@ -2962,6 +2975,9 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
   const itemCode = String(defaultShopProduct?.code || linkedShop?.default_item_code || '').trim();
   const renderedTplItemName = linkedShop?.item_name_template ? renderInvoiceTemplate(linkedShop.item_name_template, templateVars) : '';
   const itemName = String(renderedTplItemName || defaultShopProduct?.name || linkedShop?.default_item_name || '').trim();
+  if (missingPlatformFeeEvidence(linkedShop, bankRow, totalAmount, [{ name: itemName }])) {
+    return { created: false, skipped: true, reason: 'platform_fee_evidence_required' };
+  }
   const itemUnit = String(defaultShopProduct?.unit || linkedShop?.default_unit || 'Lần').trim() || 'Lần';
 
   const items = [{
@@ -3120,6 +3136,7 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
 
   let createdCount = 0;
   let relinkedIssuedCount = 0;
+  let skippedFeeEvidenceCount = 0;
   let skippedNonRevenueCount = 0;
   let skippedMissingShopCount = 0;
   let skippedExistingCount = 0;
@@ -3138,6 +3155,7 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
     });
     if (res.created) createdCount += 1;
     else if (res.relinked) relinkedIssuedCount += 1;
+    else if (res.reason === 'platform_fee_evidence_required') skippedFeeEvidenceCount += 1;
     else if (res.reason === 'non_revenue') skippedNonRevenueCount += 1;
     else if (res.reason === 'missing_revenue_source') skippedMissingShopCount += 1;
     else skippedExistingCount += 1;
@@ -3147,6 +3165,7 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
     totalScanned: cashRows.length,
     createdCount,
     relinkedIssuedCount,
+    skippedFeeEvidenceCount,
     skippedNonRevenueCount,
     skippedMissingShopCount,
     skippedExistingCount,
@@ -8908,6 +8927,9 @@ export async function handleTaxHubRequest({
       evRow = await db.prepare('SELECT id, bank_tx_id, shop_id FROM tax_hub_events WHERE id = ?').get(row.event_id);
     }
     const link = resolveInvoiceBankAndCashLink(row, evRow, ctx);
+    if (link.feeEvidenceRequired) {
+      return { ok: false, status: 422, code: 'PLATFORM_FEE_EVIDENCE_REQUIRED', error: FEE_EVIDENCE_REQUIRED, link };
+    }
     if (!link.hasValidSourceDoc) {
       if (link.bankTxId && !link.cashTx) {
         return {
@@ -9525,6 +9547,10 @@ export async function handleTaxHubRequest({
       const totalAmt = Math.round(Number(r.total_amount || 0));
       const rowBlockingReasons = [];
 
+      if (link.feeEvidenceRequired) {
+        rowBlockingReasons.push(FEE_EVIDENCE_REQUIRED);
+        blockingReasonsMap.set('PLATFORM_FEE_EVIDENCE_REQUIRED', FEE_EVIDENCE_REQUIRED);
+      }
       if (!link.hasValidSourceDoc) {
         missingSourceDocCount += 1;
         const msg = link.bankTxId && !link.cashTx
@@ -9619,6 +9645,7 @@ export async function handleTaxHubRequest({
       missingSourceDocCount,
       emptyItemNameCount,
       amountMismatchCount,
+      blockingCode: blockingReasonsMap.keys().next().value || null,
       blockingReasons: [...blockingReasonsMap.values()],
       genericItemCount,
       vatMismatchCount,
@@ -9676,17 +9703,10 @@ export async function handleTaxHubRequest({
     if (issuableRows.length > 0) {
       const scan = await runPreIssueComplianceScan({ rowsOverride: issuableRows, linkCtx });
       if (scan.blockingCount > 0) {
-        const blockCode = scan.missingShopSourceCount > 0
-          ? 'MISSING_REVENUE_SOURCE'
-          : scan.missingSourceDocCount > 0
-            ? 'MISSING_SOURCE_DOCUMENT'
-            : scan.emptyItemNameCount > 0
-              ? 'MISSING_ITEM_NAME'
-              : 'AMOUNT_MISMATCH_SALES_DOC';
         sendJson(response, 422, {
           cannotBypass: true,
           requiresConfirmation: false,
-          warningCode: blockCode,
+          warningCode: scan.blockingCode,
           message: scan.blockingReasons[0] || `Có ${scan.blockingCount}/${issuableRows.length} hóa đơn chưa đủ điều kiện Nguồn thu hoặc chứng từ nguồn để xuất hóa đơn.`,
           preIssueCheck: scan,
         });
@@ -10506,13 +10526,6 @@ export async function handleTaxHubRequest({
     }
 
     const ts = nowIso();
-    if (effectiveShopId !== String(bankRow.shop_id || '').trim() && (body.shopId || !String(bankRow.shop_id || '').trim())) {
-      await db.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, bankRow.id).catch(() => {});
-    }
-    if (effectiveShopId !== String(cashTx.shop_id || '').trim() && (body.shopId || !String(cashTx.shop_id || '').trim())) {
-      await db.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, cashTx.id).catch(() => {});
-    }
-
     const cfg = await getSePayConfigInternal();
     const bankAmt = Math.round(Number(bankRow.amount || 0));
     const defaultItemCode = String(shopProduct?.code || linkedShop.default_item_code || cfg.einvoiceDefaultItemCode || '').trim();
@@ -10566,6 +10579,17 @@ export async function handleTaxHubRequest({
       return true;
     }
     const totalAmount = subtotal + vatAmount;
+    if (missingPlatformFeeEvidence(linkedShop, bankRow, totalAmount, normalizedItems)) {
+      sendJson(response, 422, { code: 'PLATFORM_FEE_EVIDENCE_REQUIRED', cannotBypass: true, message: FEE_EVIDENCE_REQUIRED });
+      return true;
+    }
+    if (effectiveShopId !== String(bankRow.shop_id || '').trim() && (body.shopId || !String(bankRow.shop_id || '').trim())) {
+      await db.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, bankRow.id).catch(() => {});
+    }
+    if (effectiveShopId !== String(cashTx.shop_id || '').trim() && (body.shopId || !String(cashTx.shop_id || '').trim())) {
+      await db.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, cashTx.id).catch(() => {});
+    }
+
     const vatRate = normalizedItems.length > 0 ? Number(normalizedItems[0].tax_rate || 0) : defaultVat;
 
     const rawBuyer = body.buyer && typeof body.buyer === 'object' ? { ...body.buyer } : {};
@@ -10741,10 +10765,6 @@ export async function handleTaxHubRequest({
     }
 
     const ts = nowIso();
-    if (effectiveShopId !== String(docRow.shop_id || '').trim() && (body.shopId || !String(docRow.shop_id || '').trim())) {
-      await db.prepare('UPDATE finance_documents SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, docRow.id).catch(() => {});
-    }
-
     const ctx = await buildInvoiceBankCashContext();
     const existingLinkRow = await db.prepare(
       "SELECT target_id FROM document_links WHERE status = 'active' AND source_type = 'finance_document' AND source_id = ? AND target_type = 'tax_hub_einvoice' LIMIT 1",
@@ -10768,13 +10788,6 @@ export async function handleTaxHubRequest({
       return true;
     }
     const linkedBankTxId = String(docRow.bank_tx_id || (String(linkedCash?.source_document || '').startsWith('bank-tx:') ? String(linkedCash.source_document).slice('bank-tx:'.length) : '') || '').trim();
-    if (linkedCash && effectiveShopId && !String(linkedCash.shop_id || '').trim()) {
-      await db.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, linkedCash.id).catch(() => {});
-    }
-    if (linkedBankTxId && effectiveShopId) {
-      await db.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND (shop_id IS NULL OR shop_id = '')").run(effectiveShopId, ts, linkedBankTxId).catch(() => {});
-    }
-
     const termsRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(docRow.id).catch(() => null);
     const termsMeta = termsRow ? safeJsonParse(termsRow.payload_json, {}) : {};
     const docLines = Array.isArray(termsMeta.lines) && termsMeta.lines.length > 0 ? termsMeta.lines : [];
@@ -10862,6 +10875,21 @@ export async function handleTaxHubRequest({
       sendJson(response, 422, { message: `Tổng tiền hóa đơn (${totalAmount.toLocaleString('vi-VN')} đ) phải khớp số tiền Chứng từ bán hàng (${docTotal.toLocaleString('vi-VN')} đ).` });
       return true;
     }
+    if (missingPlatformFeeEvidence(linkedShop, ctx.bankTxById.get(linkedBankTxId), totalAmount, normalizedItems)) {
+      sendJson(response, 422, { code: 'PLATFORM_FEE_EVIDENCE_REQUIRED', cannotBypass: true, message: FEE_EVIDENCE_REQUIRED });
+      return true;
+    }
+    if (effectiveShopId !== String(docRow.shop_id || '').trim() && (body.shopId || !String(docRow.shop_id || '').trim())) {
+      await db.prepare('UPDATE finance_documents SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, docRow.id).catch(() => {});
+    }
+
+    if (linkedCash && effectiveShopId && !String(linkedCash.shop_id || '').trim()) {
+      await db.prepare('UPDATE finance_cash_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(effectiveShopId, ts, linkedCash.id).catch(() => {});
+    }
+    if (linkedBankTxId && effectiveShopId) {
+      await db.prepare("UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ? AND (shop_id IS NULL OR shop_id = '')").run(effectiveShopId, ts, linkedBankTxId).catch(() => {});
+    }
+
     const vatRate = normalizedItems.length > 0 ? Number(normalizedItems[0].tax_rate ?? explicitVat) : explicitVat;
 
     const rawBuyerInput = body.buyer && typeof body.buyer === 'object' ? { ...body.buyer } : {};
@@ -11316,7 +11344,7 @@ export async function handleTaxHubRequest({
           sendJson(response, gate.status || 422, {
             message: gate.error,
             cannotBypass: true,
-            ...(gate.warningCode ? { warningCode: gate.warningCode } : {}),
+            warningCode: gate.code,
           });
           return true;
         }
