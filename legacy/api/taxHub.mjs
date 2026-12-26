@@ -2265,18 +2265,6 @@ export async function loadCashPostingAccountingContext(policy, bankAccounts = nu
   };
 }
 
-function pickValidLedgerCode(validCodeSet, candidates, fallback) {
-  if (validCodeSet && validCodeSet.size > 0) {
-    for (const c of candidates) {
-      if (validCodeSet.has(c)) return c;
-    }
-    const prefix = String(candidates[0] || '').slice(0, 3);
-    const byPrefix = prefix ? [...validCodeSet].find((code) => code.startsWith(prefix)) : '';
-    if (byPrefix) return byPrefix;
-  }
-  return fallback;
-}
-
 function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, linkedEinvoice = null, automationCtx = null) {
   const isIn = bankRow.transfer_type === 'in';
   const txType = isIn ? 'Thu' : 'Chi';
@@ -2300,9 +2288,7 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
     ? detectedCounterparty
     : (isIn ? DEFAULT_CONSUMER_BUYER_NAME : 'Đối tác nhận tiền');
   const fallbackCategory = isIn ? 'Thu tiền gửi ngân hàng' : 'Chi tiền gửi ngân hàng';
-  const fallbackCounterCode = isIn
-    ? pickValidLedgerCode(validSet, ['131', '1311', '511', '91111'], '131')
-    : pickValidLedgerCode(validSet, ['331', '6427', '6422', '3318'], '331');
+  const fallbackCounterCode = isIn ? '131' : '331';
 
   const txDate = String(bankRow.transaction_date || todayVietnamIso()).slice(0, 10);
   const debitAccount = isIn ? bankLedgerCode : fallbackCounterCode;
@@ -2384,12 +2370,12 @@ function validateBankCashItemLaw(bankRow, item, accountingCtx, options = {}) {
     errors.push('TK Nợ và TK Có phải là mã tài khoản hợp lệ (3 đến 6 chữ số).');
   } else {
     if (debitAccount === creditAccount) errors.push('TK Nợ và TK Có không được trùng nhau.');
-    if (accountingCtx?.validCodeSet?.size) {
+    if (accountingCtx?.validCodeSet) {
       if (!accountingCtx.validCodeSet.has(debitAccount)) {
-        errors.push(`TK Nợ ${debitAccount} không thuộc tài khoản chi tiết đang sử dụng của chế độ ${accountingCtx.regime}.`);
+        errors.push(`TK Nợ ${debitAccount} không phải tài khoản chi tiết đang dùng. Hãy đối chiếu chứng từ và chọn lại tài khoản.`);
       }
       if (!accountingCtx.validCodeSet.has(creditAccount)) {
-        errors.push(`TK Có ${creditAccount} không thuộc tài khoản chi tiết đang sử dụng của chế độ ${accountingCtx.regime}.`);
+        errors.push(`TK Có ${creditAccount} không phải tài khoản chi tiết đang dùng. Hãy đối chiếu chứng từ và chọn lại tài khoản.`);
       }
     }
     const cashPrefix = accountingCtx?.regime === 'TT132' ? '1112' : '112';

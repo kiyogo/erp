@@ -488,3 +488,7 @@ GET /tax-hub/bank-transactions/unposted-preview và POST /tax-hub/bank-transacti
 ## 2026-12-26 - Kiểm soát ghi sổ ngân hàng
 
 POST /tax-hub/bank-transactions/post-to-cash nhận một trong hai danh sách ids hoặc items từ 1 đến 10.000 mã phân biệt. Khi không truyền danh sách phải xác định duy nhất tài khoản đang hoạt động bằng bankAccountId hoặc accountNumber. Không dùng danh sách trống để ghi tất cả. Ngày, trạng thái và tài khoản không hợp lệ trả 422. Lỗi kiểm tra trước khi ghi items trả violations. Nếu có dòng bị từ chối trong lúc ghi, phản hồi 422 kèm postedCount, skippedCount và results để đối chiếu những dòng đã xử lý. Từng phiếu và bút toán phải lưu cùng nhau. POST /alerts/:id/quick-resolve với create_cash_voucher xử lý cả lô trong một giao dịch, chỉ nhận sao kê còn cảnh báo tiền vào cùng đơn vị và phương thức chuyển khoản khi xử lý BANK_INFLOW_UNCLASSIFIED.
+
+## 2026-12-26 - Kiểm tra tài khoản đối ứng từ quy tắc
+
+GET /tax-hub/bank-transactions/unposted-preview giữ mã đã cấu hình và trả legalOk false cùng legalErrors khi mã không phải tài khoản chi tiết đang sử dụng. POST /tax-hub/bank-transactions/post-to-cash không ghi dòng lỗi, trả 422. Có thể gửi items với debitAccount và creditAccount hợp lệ sau khi đối chiếu. Không thay đổi dữ liệu lịch sử.

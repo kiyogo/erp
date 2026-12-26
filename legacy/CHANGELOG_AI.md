@@ -648,3 +648,7 @@ Dùng chung chỉ mục phiếu theo sao kê cho cảnh báo, xem trước, đ�
 ## 2026-12-26 - Chống ghi trùng và thiếu Sổ Cái khi đồng bộ ngân hàng
 
 Đọc lại sao kê, kiểm tra khóa tháng và quý khi ghi, dùng khóa giao dịch chung của Sổ Cái và bỏ cơ chế thử lại bản ghi thiếu trường. Dùng chung luồng ghi thu từ cảnh báo và Thu chi. Đồng bộ mã phiếu trong danh sách và số lượng trên tổng quan. Kiểm thử hai yêu cầu đồng thời, ngày sai, lựa chọn rỗng hoặc trùng, lỗi ghi Sổ Cái và hủy cả lô xử lý nhanh khi gặp kỳ khóa trên SQLite và PostgreSQL tạm.
+
+## 2026-12-26 - Dừng thay tài khoản đối ứng theo ba chữ số đầu
+
+Bỏ việc lấy tài khoản cùng tiền tố hoặc chuyển sang công nợ khi tài khoản đối ứng cấu hình không thể ghi trực tiếp. Kiểm thử quy tắc vốn góp 4111 trong danh mục có 41111, 41112 và 4112. Ghi tự động bị chặn, kế toán có thể chọn tài khoản chi tiết khi đã đối chiếu hồ sơ. Giữ trường hợp 4111 là tài khoản chi tiết trong danh mục khác.

@@ -219,3 +219,7 @@ Trong Tài chính, mở Thu chi và xem trước giao dịch ngân hàng chưa g
 ## 2026-12-26 - Ghi phiếu ngân hàng và Sổ Cái
 
 Trong Thu chi, chọn đúng tài khoản và dòng sao kê, kiểm tra ngày, số tiền, người nộp hoặc nhận, diễn giải và tài khoản Nợ, Có trước khi ghi. Phiếu chờ duyệt chưa sinh bút toán. Khi hoàn thành, phiếu, bút toán và liên kết bắt buộc được lưu trong cùng giao dịch cho từng dòng. Lỗi tạo nháp hóa đơn được báo riêng. Từ cảnh báo tiền vào, xử lý nhanh dùng giao dịch gốc của cùng đơn vị và không tự lập nháp hóa đơn. Không tự sửa hoặc xóa lịch sử đã ghi.
+
+## 2026-12-26 - Tài khoản đối ứng khi ghi từ sao kê
+
+Thu chi giữ mã tài khoản của quy tắc khi xem trước. Nếu danh mục chỉ cho phép ghi tài khoản chi tiết, dòng có tài khoản tổng hợp sẽ báo lỗi. Đối chiếu chứng từ, chọn lại TK Nợ hoặc TK Có đang dùng trong danh sách rồi mới ghi. Không suy ra loại cổ phiếu hay thặng dư vốn từ nội dung chuyển khoản. Phiếu đã ghi sổ phải được đối chiếu riêng.

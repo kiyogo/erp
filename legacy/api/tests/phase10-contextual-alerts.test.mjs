@@ -518,3 +518,39 @@ test(`Ghi sao kê đồng thời, khóa kỳ và hoàn tác khi ghi Sổ Cái l�
   const link = await rawOne("SELECT target_id FROM document_links WHERE link_type = 'bank_to_cash_sync' AND source_id = ?", [id]);
   assert.equal(link.target_id, cash.id);
 });
+
+test(`Không đổi vốn góp 4111 thành thặng dư vốn 4112 hoặc tự chọn loại cổ phiếu (${DB_MODE})`, async () => {
+  const id = randomUUID();
+  const rule = randomUUID();
+  const key = 'company_profile';
+  const old = await rawOne('SELECT setting_value FROM system_settings WHERE setting_key = ?', [key]);
+  const profile = JSON.parse(old?.setting_value || '{}');
+  await rawRun(`INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+  [key, JSON.stringify({ ...profile, accountingRegime: 'TT99' }), nowIso]);
+  try {
+    await rawRun(`INSERT INTO finance_cash_auto_rules
+      (id, name, keywords, category, counter_account_code, priority, skip_einvoice_draft, created_at, updated_at)
+      VALUES (?, 'Thu vốn', 'vontest', 'Nhận vốn góp', '4111', 1, 1, ?, ?)`, [rule, nowIso, nowIso]);
+    await rawRun(`INSERT INTO tax_hub_bank_transactions
+      (id, provider, provider_tx_id, transaction_date, transfer_type, amount, reference_code, content, created_at, updated_at)
+      VALUES (?, 'sepay', ?, '2026-12-14', 'in', 75000, ?, 'vontest', ?, ?)`, [id, id, id, nowIso, nowIso]);
+    const preview = await apiJson('/tax-hub/bank-transactions/unposted-preview?limit=100', { token: adminToken });
+    const item = preview.data.items.find(row => row.bankTxId === id);
+    assert.equal(item.creditAccount, '4111');
+    assert.equal(item.legalOk, false);
+    assert.match(item.legalErrors.join(' '), /4111/);
+    const post = body => apiJson('/tax-hub/bank-transactions/post-to-cash', { method: 'POST', token: adminToken, body });
+    const rejected = await post({ ids: [id] });
+    assert.equal(rejected.status, 422, JSON.stringify(rejected.data));
+    assert.equal(await rawOne('SELECT id FROM finance_cash_transactions WHERE source_document = ?', ['bank-tx:' + id]), null);
+    const manual = await post({ items: [{ ...item, creditAccount: '41112' }] });
+    assert.equal(manual.status, 200, JSON.stringify(manual.data));
+    assert.equal(manual.data.results[0].creditAccount, '41112');
+    assert.equal(manual.data.draftEInvoiceCreatedCount, 0);
+    assert.equal(manual.data.salesDocCreatedCount, 0);
+  } finally {
+    if (old) await rawRun('UPDATE system_settings SET setting_value = ? WHERE setting_key = ?', [old.setting_value, key]);
+    else await rawRun('DELETE FROM system_settings WHERE setting_key = ?', [key]);
+  }
+});

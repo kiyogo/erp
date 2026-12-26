@@ -54,23 +54,6 @@ function accountsCompatible(extAccNumber, bankAccNumber) {
   return false;
 }
 
-function pickValidCode(validCodeSet, candidates, fallback) {
-  if (validCodeSet && validCodeSet.size > 0) {
-    for (const c of candidates) {
-      const code = String(c || '').trim();
-      if (!code) continue;
-      if (validCodeSet.has(code)) return code;
-      const prefix = code.slice(0, 3);
-      if (prefix.length === 3) {
-        if (validCodeSet.has(prefix)) return prefix;
-        const byPrefix = [...validCodeSet].find((item) => item.startsWith(prefix));
-        if (byPrefix) return byPrefix;
-      }
-    }
-  }
-  return fallback;
-}
-
 export function formatBankProviderLabel(raw) {
   const key = String(raw || '').trim().toLowerCase();
   if (!key || key === 'bank') return 'Ngân hàng';
@@ -642,9 +625,14 @@ export function matchCashAutoRule(bankRow, counterparty, matchedBank, matchedInt
 export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, accountingCtx, automationCtx, linkedEinvoice = null) {
   if (!baseDraft || !bankRow) return baseDraft;
   const isIn = bankRow.transfer_type === 'in';
-  const validSet = accountingCtx?.validCodeSet;
-  const bankLedgerCode = isIn ? baseDraft.debitAccount : baseDraft.creditAccount;
   const defaults = automationCtx?.draftDefaults || DEFAULT_CASH_DRAFT_SETTINGS;
+  // Giữ mã đối ứng đã cấu hình để kiểm tra khi xem trước và ghi sổ.
+  // Không chọn tài khoản cùng ba chữ số đầu, ví dụ 4112 thay cho 4111.
+  const incomeAccount = accountingCtx?.regime === 'TT132' && defaults.incomeCreditAccount === '131'
+    ? '1311' : defaults.incomeCreditAccount || '131';
+  const expenseAccount = defaults.expenseDebitAccount || '331';
+  const defaultCounter = isIn ? incomeAccount : expenseAccount;
+  const bankLedgerCode = isIn ? baseDraft.debitAccount : baseDraft.creditAccount;
   const bankName = String(matchedBank?.bankName || bankRow.bank_brand || 'Ngân hàng thanh toán').trim();
   const providerName = formatBankProviderLabel(bankRow.provider);
 
@@ -747,12 +735,8 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       ? renderCashDescriptionTemplate(bizTpl, { ...tplVars, counterparty: nextRecipient })
       : draft.business;
 
-    let nextDebit = draft.debitAccount;
-    let nextCredit = draft.creditAccount;
-    const customDebit = pick(ruleV.debitAccountCode, intV.debitAccountCode, '');
-    const customCredit = pick(ruleV.creditAccountCode, intV.creditAccountCode, '');
-    if (customDebit) nextDebit = pickValidCode(validSet, [customDebit, nextDebit], nextDebit);
-    if (customCredit) nextCredit = pickValidCode(validSet, [customCredit, nextCredit], nextCredit);
+    const nextDebit = pick(ruleV.debitAccountCode, intV.debitAccountCode, draft.debitAccount);
+    const nextCredit = pick(ruleV.creditAccountCode, intV.creditAccountCode, draft.creditAccount);
     const nextShopId = pick(
       ruleV.shopId,
       intV.shopId,
@@ -811,10 +795,9 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       || (isIn ? defaults.incomeCategory : defaults.expenseCategory),
     ).trim();
 
-    const defaultCounter = isIn
-      ? (matchedRule?.counter_account_code || integration?.default_income_credit_account || defaults.incomeCreditAccount)
-      : (matchedRule?.counter_account_code || integration?.default_expense_debit_account || defaults.expenseDebitAccount);
-    const counterCode = pickValidCode(validSet, [defaultCounter, isIn ? defaults.incomeCreditAccount : defaults.expenseDebitAccount, isIn ? '131' : '331'], isIn ? '131' : '331');
+    const counterCode = matchedRule?.counter_account_code
+      || (isIn ? integration?.default_income_credit_account : integration?.default_expense_debit_account)
+      || defaultCounter;
 
     const tpl = matchedRule?.description_template
       || integration?.description_template
@@ -877,7 +860,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     const matchedShopObj = shopMatch.shop;
     const category = 'Thu tiền bán hàng';
     const customerName = String(matchedShopObj.default_buyer_name || '').trim() || resolvedBaseCounterparty;
-    const counterCode = pickValidCode(validSet, [matchedShopObj.default_receivable_account || '131', defaults.incomeCreditAccount, '131', '511'], '131');
+    const counterCode = matchedShopObj.default_receivable_account || incomeAccount;
     const productLabel = matchedProduct?.name || matchedShopObj.default_item_name || matchedShopObj.name;
     const tplVars = {
       category,
@@ -927,7 +910,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
   // Priority 3: Intermediary settlement (configurable category & counter account in defaults)
   if (isIn && bankRow.reconcile_status === 'intermediary_settlement') {
     const category = defaults.intermediaryCategory;
-    const counterCode = pickValidCode(validSet, [defaults.intermediaryCreditAccount, '1388', '131'], '1388');
+    const counterCode = defaults.intermediaryCreditAccount || '1388';
     const tplVars = {
       category,
       counterparty: resolvedBaseCounterparty,
@@ -977,9 +960,7 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
         provider: providerName,
       })
       : resolvedBaseCounterparty;
-    const counterCode = matchedRule.counter_account_code
-      ? pickValidCode(validSet, [matchedRule.counter_account_code, isIn ? defaults.incomeCreditAccount : defaults.expenseDebitAccount, isIn ? '131' : '331'], isIn ? '131' : '331')
-      : pickValidCode(validSet, [isIn ? defaults.incomeCreditAccount : defaults.expenseDebitAccount, isIn ? '131' : '331'], isIn ? '131' : '331');
+    const counterCode = matchedRule.counter_account_code || defaultCounter;
     const tplVars = {
       category,
       counterparty,
@@ -1022,9 +1003,6 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
 
   // Priority 4: User-configurable default fallback settings (zero hidden hardcoded keyword guesses)
   const fallbackCategory = isIn ? defaults.incomeCategory : defaults.expenseCategory;
-  const fallbackCounter = isIn
-    ? pickValidCode(validSet, [defaults.incomeCreditAccount, '131', '1311', '511', '91111'], '131')
-    : pickValidCode(validSet, [defaults.expenseDebitAccount, '331', '6427', '6422', '3318'], '331');
   const fallbackTpl = isIn ? defaults.incomeDescriptionTemplate : defaults.expenseDescriptionTemplate;
   const fallbackVars = {
     category: fallbackCategory,
@@ -1046,8 +1024,8 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
     payerName: resolvedBaseCounterparty,
     description: fallbackDesc,
     business: buildDefaultBusiness(fallbackCategory, fallbackVars),
-    debitAccount: isIn ? bankLedgerCode : fallbackCounter,
-    creditAccount: isIn ? fallbackCounter : bankLedgerCode,
+    debitAccount: isIn ? bankLedgerCode : defaultCounter,
+    creditAccount: isIn ? defaultCounter : bankLedgerCode,
     skipAutoDraftEInvoice: false,
     autoPostToCash: false,
     matchedBy: 'default',
