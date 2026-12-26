@@ -22,6 +22,51 @@ import {
 export const ALERT_SEVERITIES = Object.freeze(['info', 'warning', 'error', 'blocker']);
 export const ALERT_STATUSES = Object.freeze(['open', 'auto_closed', 'resolved', 'dismissed', 'excepted']);
 
+const NON_SALES_CASH_CATEGORY_RE = /\b(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy|chuyen tien|rut tien|hoan tien|hoan thue|ky quy|dat coc|bu tru cong no|xac nhan lien ket|xac nhan ky hop dong)\b/;
+const NON_SALES_BANK_CONTENT_RE = /\b(gop von|von gop|lai tien gui|bankapinotify|thanh toan trung gian (nap )?the cao|thanh toan the cao|chuyen khoan noi bo|chuyen tien noi bo|nop tam|xac nhan lien ket)\b/;
+
+export function buildInternalTransferIndex(internalTransferRows = []) {
+  const bankTxIds = new Set();
+  const refs = new Set();
+  for (const r of internalTransferRows || []) {
+    const p = safeJsonParse(r?.payload_json ?? r, {});
+    if (!p || String(p.status || '').trim() === 'Đã hủy') continue;
+    const bankTxId = String(p.bankTxId || '').trim();
+    if (bankTxId) bankTxIds.add(bankTxId);
+    const bankRef = String(p.bankReference || '').trim().toUpperCase();
+    if (bankRef) refs.add(bankRef);
+  }
+  return { bankTxIds, refs };
+}
+
+export function isNonSalesOrInternalCash(c = {}, transferIndex = null) {
+  const desc = foldPlainAscii(`${c.category || ''} ${c.note || ''}`);
+  if (NON_SALES_CASH_CATEGORY_RE.test(desc)) return true;
+  if (NON_SALES_BANK_CONTENT_RE.test(desc)) return true;
+  const sd = String(c.source_document || '').trim();
+  if (NON_BANK_STATEMENT_PREFIXES.some((px) => sd.toLowerCase().startsWith(px))) return true;
+  if (transferIndex) {
+    if (sd.startsWith('bank-tx:') && transferIndex.bankTxIds.has(sd.slice('bank-tx:'.length).trim())) return true;
+    const refUpper = String(c.reference || '').trim().toUpperCase();
+    if (refUpper && transferIndex.refs.has(refUpper)) return true;
+  }
+  return false;
+}
+
+export function isNonSalesOrInternalBank(b = {}, cashByBankTxId = new Map(), transferIndex = null) {
+  if (!b || String(b.transfer_type || '').toLowerCase() !== 'in') return true;
+  const refUpper = String(b.reference_code || b.provider_tx_id || '').trim().toUpperCase();
+  if (transferIndex) {
+    if (transferIndex.bankTxIds.has(b.id)) return true;
+    if (refUpper && transferIndex.refs.has(refUpper)) return true;
+  }
+  const linkedCash = cashByBankTxId instanceof Map ? cashByBankTxId.get(b.id) : null;
+  if (linkedCash && linkedCash.status !== 'Đã hủy' && isNonSalesOrInternalCash(linkedCash, transferIndex)) return true;
+  const contentFold = foldPlainAscii(`${b.content || ''} ${b.reference_code || ''}`);
+  if (NON_SALES_BANK_CONTENT_RE.test(contentFold)) return true;
+  return false;
+}
+
 function isGenericItemNamePlain(name) {
   const norm = String(name || '')
     .normalize('NFD')
@@ -664,6 +709,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     orgUnitRows,
     taxObligationRows,
     evidenceAttachmentRows,
+    internalTransferRows,
     existingAlerts,
   ] = await Promise.all([
     dbConn.prepare('SELECT * FROM finance_documents').all(),
@@ -705,8 +751,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []),
     dbConn.prepare('SELECT id, alert_code, entity_type, entity_id, evidence_type, document_number, file_name FROM alert_evidence_attachments').all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
   ]);
+  const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
 
   const evidenceByEntity = new Map();
   for (const ev of evidenceAttachmentRows || []) {
@@ -835,9 +883,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
     }
   }
 
-  // C. Bank inflow unknown classification (not synced to cash and no confirmed settlement link)
+  // C. Bank inflow unknown classification (not synced to cash, not internal transfer, and no confirmed settlement link)
   for (const b of bankRows) {
     if (b.transfer_type !== 'in') continue;
+    if (isNonSalesOrInternalBank(b, cashByBankTxId, internalTransferIndex)) continue;
     const linkedCash = cashByBankTxId.get(b.id);
     const outLinks = (linksBySource.get(`bank_transaction:${b.id}`) || []).filter((l) => l.certainty === 'confirmed' && ['payment_settlement', 'marketplace_netting'].includes(l.link_type));
     if (!linkedCash && outLinks.length === 0 && !b.matched_event_id) {
@@ -1079,13 +1128,15 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
 
   for (const c of contracts) {
-    if (c.status === 'Đã hủy' || c.status === 'Hết hạn') continue;
+    const stLower = String(c.status || '').toLowerCase();
+    if (stLower.includes('hủy') || stLower.includes('hết hạn') || stLower.includes('thanh lý') || stLower.includes('chấm dứt')) continue;
     const endDate = String(c.end_date || '').trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
       const daysLeft = Math.round((Date.parse(endDate) - Date.parse(today)) / (1000 * 60 * 60 * 24));
       if (daysLeft >= 0 && daysLeft <= 30) {
         const endDateVn = formatDateVn(endDate);
         const partnerLabel = c.party_b_name || c.employee_name || 'đối tác';
+        const isLaborCat = ['labor', 'probation', 'equity', 'nda'].includes(String(c.contract_category || '').toLowerCase());
         addDetected({
           ruleKey: `CONTRACT_EXPIRING_SOON:contract:${c.id}`,
           alertCode: 'CONTRACT_EXPIRING_SOON',
@@ -1099,7 +1150,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
           title: `Hợp đồng với ${partnerLabel} hết hạn sau ${daysLeft} ngày (${endDateVn})`,
           message: `${c.code} - ${c.name}`,
           actionType: 'open_module',
-          actionPayload: { route: '/admin/hr/contracts', contractId: c.id },
+          actionPayload: { route: isLaborCat ? '/admin/hr/contracts' : '/admin/documents/contracts', contractId: c.id },
           expectedAmount: toVndInt(c.contract_value),
           actualAmount: 0,
           varianceAmount: 0,
@@ -1128,11 +1179,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
   // Per NĐ 123/2020/NĐ-CP & Luật Kế toán 88/2015/QH13: B2C retail receipts already backed by a CQT E-Invoice (< 20M) do NOT require fabricating an individual Sales Order.
   const cashInMissingSales = cashRows.filter((c) => {
     if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Thu') return false;
-    const desc = foldPlainAscii(`${c.category || ''} ${c.note || ''}`);
-    if (/(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy|chuyen tien|rut tien|hoan tien|hoan thue|ky quy|dat coc|bu tru cong no|xac nhan lien ket|xac nhan ky hop dong)/.test(desc)) return false;
+    if (isNonSalesOrInternalCash(c, internalTransferIndex)) return false;
     if (hasUploadedEvidence('cash_transaction', c.id)) return false;
     const sd = String(c.source_document || '');
-    if (NON_BANK_STATEMENT_PREFIXES.some((px) => sd.toLowerCase().startsWith(px))) return false;
     const bankIdFromSrc = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length) : '';
     const hasSrcSale = Boolean(sd && !sd.startsWith('bank-tx:') && !sd.startsWith('einvoice:'));
     const hasSaleLink = hasSrcSale || hasLinkedDoc('cash_transaction', c.id, saleDocIds);
@@ -1474,7 +1523,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
       });
     }
 
-    const bankInNoShop = bankRows.filter((b) => String(b.transfer_type || '').toLowerCase() === 'in' && !String(b.shop_id || '').trim());
+    const bankInNoShop = bankRows.filter((b) => String(b.transfer_type || '').toLowerCase() === 'in'
+      && !String(b.shop_id || '').trim()
+      && !isNonSalesOrInternalBank(b, cashByBankTxId, internalTransferIndex));
     if (bankInNoShop.length > 0) {
       addDetected({
         ruleKey: 'BANK_TX_MISSING_REVENUE_SOURCE:bank',
@@ -1496,7 +1547,11 @@ export async function evaluateContextualAlerts(dbConn = db, {
       });
     }
 
-    const cashNoShop = cashRows.filter((c) => c.transaction_type === 'Thu' && c.status !== 'Đã hủy' && !String(c.shop_id || '').trim() && (!c.allocations_json || c.allocations_json === '[]'));
+    const cashNoShop = cashRows.filter((c) => c.transaction_type === 'Thu'
+      && c.status !== 'Đã hủy'
+      && !String(c.shop_id || '').trim()
+      && (!c.allocations_json || c.allocations_json === '[]')
+      && !isNonSalesOrInternalCash(c, internalTransferIndex));
     if (cashNoShop.length > 0) {
       addDetected({
         ruleKey: 'CASH_TX_MISSING_REVENUE_SOURCE:cash',
@@ -3011,6 +3066,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
   // J16. RED ALERT: Cash Receipts (Phiếu thu doanh thu) with Payment Intermediary / E-Wallet as Counterparty/Buyer
   const intermediaryCashReceipts = cashRows.filter((c) => {
     if (c.status === 'Đã hủy' || c.transaction_type !== 'Thu') return false;
+    if (isNonSalesOrInternalCash(c, internalTransferIndex)) return false;
     return detectPaymentIntermediaryBuyer(c.counterparty || '').isIntermediary;
   });
   if (intermediaryCashReceipts.length > 0) {

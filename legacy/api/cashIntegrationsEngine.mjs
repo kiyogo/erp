@@ -262,7 +262,7 @@ export const DEFAULT_STARTER_CASH_AUTO_RULES = Object.freeze([
     transferType: 'in',
     matchField: 'content',
     matchMode: 'contains',
-    keywords: 'chuyen khoan noi bo, nop tam',
+    keywords: 'chuyen khoan noi bo, chuyen tien noi bo, nop tam, thanh toan trung gian nap the cao, thanh toan trung gian the cao, thanh toan the cao',
     category: 'Thu chuyển khoản nội bộ hoặc chủ sở hữu nộp tạm',
     counterAccountCode: '3388',
     counterpartyTemplate: '',

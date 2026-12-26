@@ -17,7 +17,7 @@ import {
 import { BankLogoBadge, getBankLogoUrl } from '../../components/BrandLogo';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer, Card, Tooltip } from '../../custom-ui';
-import { financeTransfersApi, type FinanceInternalTransfer, type FinanceTransferAccount } from '../../api/endpoints';
+import { financeTransfersApi, taxHubApi, type FinanceInternalTransfer, type FinanceTransferAccount, type TaxHubBankTx } from '../../api/endpoints';
 import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 
@@ -51,6 +51,7 @@ const INITIAL_TRANSFERS: EnterpriseInternalTransferRecord[] = [];
 export const InternalTransferModule: React.FC = () => {
   const [data, setData] = useState<EnterpriseInternalTransferRecord[]>(INITIAL_TRANSFERS);
   const [accounts, setAccounts] = useState<FinanceTransferAccount[]>([]);
+  const [incomingBankTxs, setIncomingBankTxs] = useState<TaxHubBankTx[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const requestId = useRef('');
@@ -59,9 +60,13 @@ export const InternalTransferModule: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const response = await financeTransfersApi.getAll();
+      const [response, bankRes] = await Promise.all([
+        financeTransfersApi.getAll(),
+        taxHubApi.listBankTransactions({ transferType: 'in', limit: 500 }).catch(() => ({ data: { data: [] as TaxHubBankTx[] } })),
+      ]);
       setData(response.data.data);
       setAccounts(response.data.accounts);
+      setIncomingBankTxs(Array.isArray(bankRes.data?.data) ? bankRes.data.data : []);
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không tải được sổ điều chuyển nội bộ.');
     } finally {
@@ -80,6 +85,71 @@ export const InternalTransferModule: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState<EnterpriseInternalTransferRecord | null>(null);
   const [form] = Form.useForm();
+  const [selectedDestAccount, setSelectedDestAccount] = useState('');
+  const [selectedBankRef, setSelectedBankRef] = useState('');
+
+  const usedBankTxIdMap = new Map<string, string>();
+  const usedBankRefMap = new Map<string, string>();
+  for (const item of data) {
+    if (item.status === 'Đã hủy' || (editingTransfer && item.key === editingTransfer.key)) continue;
+    if (item.bankTxId) usedBankTxIdMap.set(item.bankTxId, item.sourceReference || item.transferCode);
+    if (item.bankReference) usedBankRefMap.set(item.bankReference.trim().toUpperCase(), item.sourceReference || item.transferCode);
+  }
+
+  const accountNameById = new Map(accounts.map((a) => [a.key, a.name]));
+
+  const bankStatementOptions = [...incomingBankTxs]
+    .sort((a, b) => {
+      const aDestMatch = selectedDestAccount && String((a as any).bankAccountId || '') === selectedDestAccount ? 0 : 1;
+      const bDestMatch = selectedDestAccount && String((b as any).bankAccountId || '') === selectedDestAccount ? 0 : 1;
+      if (aDestMatch !== bDestMatch) return aDestMatch - bDestMatch;
+      return String(b.transactionDate || '').localeCompare(String(a.transactionDate || ''));
+    })
+    .map((tx) => {
+      const ref = String(tx.referenceCode || '').trim();
+      const refUpper = ref.toUpperCase();
+      const txAccId = String((tx as any).bankAccountId || '').trim();
+      const txAccName = accountNameById.get(txAccId) || String((tx as any).bankBrand || '').trim();
+      const usedBy = usedBankTxIdMap.get(tx.id) || usedBankRefMap.get(refUpper);
+      const isAlreadyMatchedEvent = Boolean(tx.matchedEventId) || tx.reconcileStatus === 'ignored';
+      const dateStr = String(tx.transactionDate || '').slice(0, 10);
+      const amtStr = `${Math.round(Number(tx.amount || 0)).toLocaleString('vi-VN')} đ`;
+      const contentStr = String(tx.content || '').trim();
+      const tagText = usedBy ? ` [Đã gắn ${usedBy}]` : isAlreadyMatchedEvent ? ' [Đã đối soát đơn hàng]' : '';
+      return {
+        value: ref,
+        disabled: Boolean(usedBy) || isAlreadyMatchedEvent,
+        label: `${ref} | ${dateStr} | ${amtStr}${txAccName ? ` | ${txAccName}` : ''}${contentStr ? ` | ${contentStr}` : ''}${tagText}`,
+        searchText: `${ref} ${dateStr} ${Math.round(Number(tx.amount || 0))} ${txAccName} ${contentStr}`,
+        tx,
+      };
+    });
+
+  const handleSelectBankStatement = (refCode: string) => {
+    const picked = incomingBankTxs.find((tx) => String(tx.referenceCode || '').trim().toUpperCase() === String(refCode || '').trim().toUpperCase());
+    if (!picked) return;
+    const pickedAccId = String((picked as any).bankAccountId || '').trim();
+    const nextBankRef = String(picked.referenceCode || '').trim().toUpperCase();
+    const nextPatch: Record<string, any> = {
+      bankReference: nextBankRef,
+      amount: Math.round(Number(picked.amount || 0)),
+      transferDate: String(picked.transactionDate || '').slice(0, 10),
+    };
+    setSelectedBankRef(nextBankRef);
+    if (pickedAccId && accounts.some((a) => a.key === pickedAccId && a.status === 'Đang hoạt động')) {
+      nextPatch.destinationAccount = pickedAccId;
+      setSelectedDestAccount(pickedAccId);
+      if (form.getFieldValue('sourceAccount') === pickedAccId) {
+        const altSource = accounts.find((a) => a.status === 'Đang hoạt động' && a.key !== pickedAccId);
+        if (altSource) nextPatch.sourceAccount = altSource.key;
+      }
+    }
+    const currentPurpose = String(form.getFieldValue('purpose') || '').trim();
+    if (!currentPurpose && picked.content) {
+      nextPatch.purpose = String(picked.content).trim();
+    }
+    form.setFieldsValue(nextPatch);
+  };
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedTransfer, setSelectedTransfer] = useState<EnterpriseInternalTransferRecord | null>(null);
@@ -169,6 +239,8 @@ export const InternalTransferModule: React.FC = () => {
     setEditingTransfer(record);
     const receiptMode = isReceipt(record);
     setStatementMode(receiptMode);
+    setSelectedDestAccount(record.destinationAccountId || '');
+    setSelectedBankRef(record.bankReference || '');
     form.resetFields();
     form.setFieldsValue({
       sourceAccount: record.sourceAccountId,
@@ -528,6 +600,8 @@ export const InternalTransferModule: React.FC = () => {
               form.resetFields();
               requestId.current = crypto.randomUUID();
               const active = accounts.filter(account => account.status === 'Đang hoạt động');
+              setSelectedDestAccount(active[1]?.key || '');
+              setSelectedBankRef('');
               form.setFieldsValue({
                 sourceAccount: active[0]?.key,
                 destinationAccount: active[1]?.key,
@@ -607,6 +681,7 @@ export const InternalTransferModule: React.FC = () => {
                 showSearch
                 disabled={Boolean(editingTransfer && !isReceipt(editingTransfer))}
                 placeholder="Tìm và chọn tài khoản hoặc quỹ đích"
+                onChange={(value: string) => setSelectedDestAccount(String(value || ''))}
                 options={accounts.filter(account => account.status === 'Đang hoạt động' || account.key === editingTransfer?.destinationAccountId).map(account => ({ label: `${account.name} - ${(Number(account.currentBalance ?? account.balance) || 0).toLocaleString('vi-VN')} ₫`, value: account.key }))}
               />
             </Form.Item>
@@ -634,12 +709,36 @@ export const InternalTransferModule: React.FC = () => {
           {statementMode ? (
             <>
               <div style={{ fontSize: 13, marginBottom: 14 }}>Dùng ngày và số tiền thực nhận. Nhập thời điểm rút và phí nếu muốn trừ số dư tài khoản nguồn ngay, hoặc xác nhận bổ sung sau.</div>
+              <Form.Item label="Chọn dòng sao kê tiền vào ngân hàng">
+                <Select
+                  showSearch
+                  allowClear
+                  value={selectedBankRef || undefined}
+                  placeholder="Tìm mã FT, nội dung (như NAP THE CAO) hoặc số tiền..."
+                  onChange={(value) => {
+                    if (value) handleSelectBankStatement(String(value));
+                    else {
+                      setSelectedBankRef('');
+                      form.setFieldsValue({ bankReference: '' });
+                    }
+                  }}
+                  filterOption={(input, option) =>
+                    String((option as any)?.searchText || (option as any)?.label || '')
+                      .toLowerCase()
+                      .includes(String(input || '').trim().toLowerCase())
+                  }
+                  options={bankStatementOptions}
+                />
+              </Form.Item>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                 <Form.Item name="sourceReference" label="Mã đơn nguồn" rules={[{ required: true }]}>
                   <Input maxLength={100} />
                 </Form.Item>
                 <Form.Item name="bankReference" label="Mã tham chiếu sao kê" rules={[{ required: true }]}>
-                  <Input maxLength={160} />
+                  <Input
+                    maxLength={160}
+                    onChange={(e) => setSelectedBankRef(String(e.target.value || '').trim().toUpperCase())}
+                  />
                 </Form.Item>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>

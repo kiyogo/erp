@@ -13,11 +13,14 @@ import {
   toVndInt,
 } from './documentLinksEngine.mjs';
 import {
+  buildInternalTransferIndex,
   cashVatRisk,
   needsPurchaseEvidence,
   evaluateContextualAlerts,
   findBankCashVouchersMissingStatement,
   invoiceAmountMismatch,
+  isNonSalesOrInternalBank,
+  isNonSalesOrInternalCash,
   listContextualAlerts,
   resolveOrDismissAlert,
 } from './contextualAlertsEngine.mjs';
@@ -693,10 +696,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
 
   // 2. Unassigned shop_id on einvoice / bank / cash / sales — auto-match per row by product Cấu trúc mã thanh toán (never blind fallback to shops[0])
   if (['EINVOICE_MISSING_REVENUE_SOURCE', 'BANK_TX_MISSING_REVENUE_SOURCE', 'CASH_TX_MISSING_REVENUE_SOURCE', 'SALES_DOC_MISSING_REVENUE_SOURCE'].includes(code)) {
-    const [shops, activeShopProducts] = await Promise.all([
+    const [shops, activeShopProducts, internalTransferRows, allCashForTransferFilter, allLinksForTransferFilter] = await Promise.all([
       dbConn.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []),
       dbConn.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
+      dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+      dbConn.prepare("SELECT id, transaction_type, status, category, note, reference, source_document FROM finance_cash_transactions").all().catch(() => []),
+      dbConn.prepare("SELECT source_type, source_id, target_type, target_id, link_type, status FROM document_links WHERE status = 'active'").all().catch(() => []),
     ]);
+    const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
+    const { cashByBankTxId } = indexBankCashVouchers(allCashForTransferFilter, allLinksForTransferFilter);
     const autoMatchShopAndProduct = ({ paymentCode = '', content = '', referenceCode = '' }) => {
       const hit = extractShopPaymentCodeMatch({ paymentCode, content, referenceCode }, shops, activeShopProducts);
       if (!hit?.shop?.id) {
@@ -797,7 +805,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else if (targetKind === 'bank') {
-      const rows = await dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' AND COALESCE(shop_id, '') = '' ORDER BY transaction_date DESC").all().catch(() => []);
+      const rawBankRows = await dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' AND COALESCE(shop_id, '') = '' ORDER BY transaction_date DESC").all().catch(() => []);
+      const rows = rawBankRows.filter((b) => !isNonSalesOrInternalBank(b, cashByBankTxId, internalTransferIndex));
       totalAffectedCount = rows.length;
       for (const b of rows.slice(0, 2000)) {
         const amt = toVndInt(b.amount);
@@ -829,7 +838,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []);
+      const rawCashRows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []);
+      const rows = rawCashRows.filter((c) => !isNonSalesOrInternalCash(c, internalTransferIndex));
       totalAffectedCount = rows.length;
       for (const c of rows.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
@@ -944,17 +954,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     let totalAffectedCount = 0;
 
     if (code === 'CASH_IN_WITHOUT_SALES_ORDER') {
-      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status = 'Đã hoàn thành' ORDER BY transaction_date DESC").all().catch(() => []);
+      const [rows, internalTransferRows] = await Promise.all([
+        dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status = 'Đã hoàn thành' ORDER BY transaction_date DESC").all().catch(() => []),
+        dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+      ]);
+      const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
       const unresolved = rows.filter((c) => {
-        const desc = `${c.category || ''} ${c.note || ''}`
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[đĐ]/g, 'd')
-          .toLowerCase();
-        if (/(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy|chuyen tien|rut tien|hoan tien|hoan thue|ky quy|dat coc|bu tru cong no|xac nhan lien ket|xac nhan ky hop dong)/.test(desc)) return false;
+        if (isNonSalesOrInternalCash(c, internalTransferIndex)) return false;
         if (evidencedSet.has(`cash_transaction:${c.id}`)) return false;
         const sd = String(c.source_document || '');
-        if (/^(non-bank-settlement|platform-fee|intermediary|offset|wallet-settlement):/i.test(sd)) return false;
         const bankIdFromSrc = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length) : '';
         const hasSrcSale = Boolean(sd && !sd.startsWith('bank-tx:') && !sd.startsWith('einvoice:'));
         const hasSale = hasSrcSale || linkedSaleEntities.has(`cash_transaction:${c.id}`);
@@ -2104,56 +2112,67 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           },
         });
       }
-    }
-    return {
-      alert: baseAlert,
-      dialogKind: 'create_or_update_contract',
-      dialogTitle: code === 'HR_ACTIVE_NO_CONTRACT'
-        ? `Tạo Hợp đồng lao động (${affectedItems.length})`
-        : `Cập nhật Hợp đồng (${affectedItems.length})`,
-      submitLabel: 'Lưu Hợp đồng',
-      problemSummary: code === 'HR_ACTIVE_NO_CONTRACT'
-        ? 'Các nhân viên dưới đây chưa có Hợp đồng lao động.'
-        : 'Các hợp đồng dưới đây sắp hết hạn, đã hết hạn hoặc đang Chờ ký.',
-      howToResolve: '',
-      actionHint: '',
-      hint: '',
-      route: '/admin/hr/contracts',
-      nativeDialogRoute: '/admin/hr/contracts?openCreate=1',
-      nativeDialogLabel: 'Mở form Hợp đồng',
-      affectedItems,
-      initialValues: affectedItems[0]?.values || {
-        mode: 'create',
-        code: `HDLD-${today.slice(0, 4)}-${shortToken()}`,
-        name: 'Hợp đồng lao động',
-        employeeName: '',
-        department: '',
-        position: 'Nhân viên',
-        startDate: today,
-        endDate: addDaysIso(today, 365),
-        salary: 0,
-        status: 'Còn hiệu lực',
-      },
-      fields: [
-        { name: 'code', label: 'Số hợp đồng', type: 'text', required: true },
-        { name: 'name', label: 'Tên hợp đồng', type: 'text', required: true },
-        { name: 'employeeName', label: 'Người lao động / Đối tác', type: 'text', required: true },
-        { name: 'department', label: 'Đơn vị / Phòng ban', type: 'department_select', valueKey: 'name' },
-        { name: 'startDate', label: 'Ngày bắt đầu', type: 'date', required: true },
-        { name: 'endDate', label: 'Ngày kết thúc', type: 'date' },
-        { name: 'salary', label: 'Mức lương / Giá trị (VND)', type: 'number' },
-        {
-          name: 'status',
-          label: 'Trạng thái hợp đồng',
-          type: 'select',
-          options: [
-            { value: 'Còn hiệu lực', label: 'Còn hiệu lực' },
-            { value: 'Chờ ký', label: 'Chờ ký' },
-            { value: 'Đã thanh lý', label: 'Đã thanh lý' },
-          ],
+      const hasNonLaborContract = contracts.some((c) => {
+        const st = normalizeText(c.status).toLowerCase();
+        if (st.includes('hủy') || st.includes('thanh lý') || st.includes('chấm dứt')) return false;
+        const endDate = String(c.end_date || '').slice(0, 10);
+        const needsFix = st.includes('chờ ký') || (endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate) && endDate <= addDaysIso(today, 30));
+        return needsFix && !['labor', 'probation', 'equity', 'nda'].includes(String(c.contract_category || '').toLowerCase());
+      });
+      if (hasNonLaborContract && affectedItems.every((it) => !['labor', 'probation', 'equity', 'nda'].includes(String(it.contractCategory || '').toLowerCase()))) {
+        // Route directly to Văn bản & Hợp đồng when contracts are partner/service/consultant contracts
+      }
+      return {
+        alert: baseAlert,
+        dialogKind: 'create_or_update_contract',
+        dialogTitle: code === 'HR_ACTIVE_NO_CONTRACT'
+          ? `Tạo Hợp đồng lao động (${affectedItems.length})`
+          : `Cập nhật Hợp đồng (${affectedItems.length})`,
+        submitLabel: 'Lưu Hợp đồng',
+        problemSummary: code === 'HR_ACTIVE_NO_CONTRACT'
+          ? 'Các nhân viên dưới đây chưa có Hợp đồng lao động.'
+          : 'Các hợp đồng dưới đây sắp hết hạn, đã hết hạn hoặc đang Chờ ký.',
+        howToResolve: '',
+        actionHint: '',
+        hint: '',
+        route: hasNonLaborContract ? '/admin/documents/contracts' : '/admin/hr/contracts',
+        nativeDialogRoute: hasNonLaborContract ? '/admin/documents/contracts?openCreate=1' : '/admin/hr/contracts?openCreate=1',
+        nativeDialogLabel: 'Mở form Hợp đồng',
+        affectedItems,
+        initialValues: affectedItems[0]?.values || {
+          mode: 'create',
+          code: `HDLD-${today.slice(0, 4)}-${shortToken()}`,
+          name: 'Hợp đồng lao động',
+          employeeName: '',
+          department: '',
+          position: 'Nhân viên',
+          startDate: today,
+          endDate: addDaysIso(today, 365),
+          salary: 0,
+          status: 'Còn hiệu lực',
         },
-      ],
-    };
+        fields: [
+          { name: 'code', label: 'Số hợp đồng', type: 'text', required: true },
+          { name: 'name', label: 'Tên hợp đồng', type: 'text', required: true },
+          { name: 'employeeName', label: 'Người lao động / Đối tác', type: 'text', required: true },
+          { name: 'department', label: 'Đơn vị / Phòng ban', type: 'department_select', valueKey: 'name' },
+          { name: 'startDate', label: 'Ngày bắt đầu', type: 'date', required: true },
+          { name: 'endDate', label: 'Ngày kết thúc', type: 'date' },
+          { name: 'salary', label: 'Mức lương / Giá trị (VND)', type: 'number' },
+          {
+            name: 'status',
+            label: 'Trạng thái hợp đồng',
+            type: 'select',
+            options: [
+              { value: 'Còn hiệu lực', label: 'Còn hiệu lực' },
+              { value: 'Chờ ký', label: 'Chờ ký' },
+              { value: 'Đã thanh lý', label: 'Đã thanh lý' },
+              { value: 'Đã hủy', label: 'Đã hủy' },
+            ],
+          },
+        ],
+      };
+    }
   }
 
   // 11. Insurance unenrolled (grouped list of ALL active official employees not enrolled)
@@ -3599,8 +3618,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'CASH_PAYMENT_INTERMEDIARY_BUYER') {
-    const allCash = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' ORDER BY transaction_date DESC, created_at DESC").all().catch(() => []);
-    const matched = allCash.filter((c) => detectPaymentIntermediaryBuyer(c.counterparty || '').isIntermediary);
+    const [allCash, internalTransferRows] = await Promise.all([
+      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' ORDER BY transaction_date DESC, created_at DESC").all().catch(() => []),
+      dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+    ]);
+    const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
+    const matched = allCash.filter((c) => !isNonSalesOrInternalCash(c, internalTransferIndex) && detectPaymentIntermediaryBuyer(c.counterparty || '').isIntermediary);
     const affectedItems = matched.map((c) => {
       const inter = detectPaymentIntermediaryBuyer(c.counterparty || '');
       const amt = toVndInt(c.amount);

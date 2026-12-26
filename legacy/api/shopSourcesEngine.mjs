@@ -78,6 +78,27 @@ function matchPaymentPatternToken(searchPool, patternRow) {
   return hit && hit[1] ? String(hit[1]).toUpperCase() : '';
 }
 
+const NON_PREFIX_EXCLUDED_TOKEN_RE = /^(FT|MB|VCB|TCB|ACB|TPB|BIDV|VPB|AGRI|MBCT|ACSP|TC|SEP|INV|PTNH|PCNH|DBH|HD|TRF|SYS|QR|CK)[A-Z0-9]*$|^BANKAPINOTIFY$/i;
+
+function matchPrefixlessSingleToken(rawCandidates = [], patternRow) {
+  const from = Math.max(6, Math.min(20, Math.floor(Number(patternRow?.payment_code_suffix_from ?? 8) || 8)));
+  const to = Math.max(from, Math.min(20, Math.floor(Number(patternRow?.payment_code_suffix_to ?? 12) || 12)));
+  const suffixType = PAYMENT_CODE_SUFFIX_TYPES.includes(patternRow?.payment_code_suffix_type)
+    ? patternRow.payment_code_suffix_type
+    : 'digits';
+  if (suffixType === 'digits') return '';
+  const tokenRe = suffixType === 'letters'
+    ? new RegExp(`^[A-Z]{${from},${to}}$`, 'i')
+    : new RegExp(`^(?=.*[A-Z])[A-Z0-9]{${from},${to}}$`, 'i');
+  for (const raw of rawCandidates) {
+    const clean = String(raw || '').trim();
+    if (!clean || /\s/.test(clean)) continue;
+    if (NON_PREFIX_EXCLUDED_TOKEN_RE.test(clean)) continue;
+    if (tokenRe.test(clean)) return clean.toUpperCase();
+  }
+  return '';
+}
+
 export function extractShopPaymentCodeMatch({ paymentCode = '', content = '', referenceCode = '' } = {}, shopRows = [], productRows = []) {
   const searchPool = [paymentCode, content, referenceCode]
     .map((x) => String(x || '').trim().toUpperCase())
@@ -124,6 +145,23 @@ export function extractShopPaymentCodeMatch({ paymentCode = '', content = '', re
         product: null,
         paymentCode: matchedCode,
         matchedLevel: 'shop',
+      };
+    }
+  }
+
+  // 3. Prefixless single-token buyer deposit codes (e.g. KiShop 8-10 char alphanumeric codes like mqv9z2tcj)
+  const prefixlessProducts = (Array.isArray(productRows) ? productRows : [])
+    .filter((p) => p && p.status !== 'inactive' && !String(p.payment_code_prefix || '').trim() && p.payment_code_suffix_type !== 'digits');
+  for (const prod of prefixlessProducts) {
+    const parentShop = shopById.get(prod.shop_id) || null;
+    if (shopList.length > 0 && (!parentShop || parentShop.status === 'inactive')) continue;
+    const matchedCode = matchPrefixlessSingleToken([paymentCode, content], prod);
+    if (matchedCode) {
+      return {
+        shop: parentShop || { id: prod.shop_id, code: '', name: '', status: 'active' },
+        product: prod,
+        paymentCode: matchedCode,
+        matchedLevel: 'product',
       };
     }
   }
