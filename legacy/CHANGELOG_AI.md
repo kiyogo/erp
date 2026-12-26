@@ -640,3 +640,7 @@ Dùng chung bộ lọc chứng từ mua hàng và rủi ro tiền mặt giữa c
 ## 2026-12-26 - Kiểm soát sửa và hủy phiếu từ cảnh báo GTGT
 
 Bỏ lựa chọn tự động phương thức xử lý và tài khoản ngân hàng. Kiểm tra trạng thái, đơn vị, khóa sổ và nguồn liên kết trước khi xử lý. Hủy cả giao dịch nếu có lỗi giữa lô. Đồng bộ tài khoản Có của phiếu chờ duyệt khi chuyển từ tiền mặt sang ngân hàng. Bổ sung kiểm thử SQLite và PostgreSQL, kể cả hai phiếu khác đơn vị.
+
+## 2026-12-26 - Thống nhất liên kết ngân hàng với phiếu thu chi
+
+Dùng chung chỉ mục phiếu theo sao kê cho cảnh báo, xem trước, đồng bộ, hóa đơn và xử lý nhanh. Không ghép lại phiếu đã có nguồn khi dò sao kê khác theo nội dung. Kiểm thử SQLite và PostgreSQL với liên kết xuôi, ngược, đã gỡ, chưa xác nhận, phiếu thiếu, chờ duyệt, đã hủy và nguồn trực tiếp.

@@ -385,3 +385,55 @@ test(`Cảnh báo chi tiền mặt không cho hủy phiếu khác đơn vị và
   assert.equal(single.status, 200, single.data.message);
   assert.equal(await readStatus(ids[0]), 'Đã hủy');
 });
+
+test(`Đối chiếu sao kê theo phiếu còn hiệu lực ở cả hai chiều liên kết (${DB_MODE})`, async () => {
+  const fixtures = [
+    { reverse: true, reserved: true },
+    { reserved: true, status: 'Chờ duyệt' },
+    { status: 'Đã hủy' },
+    { missing: true },
+    { certainty: 'suggested' },
+    { linkStatus: 'unlinked' },
+    { direct: true, reserved: true },
+  ];
+  for (const item of fixtures) {
+    item.bank = randomUUID();
+    item.cash = randomUUID();
+    await rawRun(`INSERT INTO tax_hub_bank_transactions
+      (id, provider, provider_tx_id, transaction_date, transfer_type, amount, reference_code, content, created_at, updated_at)
+      VALUES (?, 'sepay', ?, '2026-12-14', 'in', 65000, ?, 'Đối chiếu sao kê', ?, ?)`,
+    [item.bank, item.bank, item.bank, nowIso, nowIso]);
+    if (!item.missing) {
+      await rawRun(`INSERT INTO finance_cash_transactions
+        (id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+         status, source_document, created_by, created_at, updated_at)
+        VALUES (?, ?, 'Thu', 'bank', 'Thu tiền', 65000, '2026-12-14', 'Khách hàng', 'TGNH', ?, ?, ?, ?, ?)`,
+      [item.cash, item.cash, item.status || 'Đã hoàn thành', item.direct ? 'bank-tx:' + item.bank : '', adminId, nowIso, nowIso]);
+    }
+    if (item.direct) continue;
+    const bank = ['bank_transaction', item.bank];
+    const cash = ['cash_transaction', item.cash];
+    await rawRun(`INSERT INTO document_links
+      (id, direction, source_type, source_id, target_type, target_id, link_type, allocated_amount, certainty, status, created_at, updated_at)
+      VALUES (?, 'in', ?, ?, ?, ?, 'bank_to_cash_sync', 65000, ?, ?, ?, ?)`,
+    [randomUUID(), ...(item.reverse ? [...cash, ...bank] : [...bank, ...cash]), item.certainty || 'confirmed', item.linkStatus || 'active', nowIso, nowIso]);
+  }
+  const alerts = await apiJson('/alerts?status=open&refresh=1', { token: adminToken });
+  const preview = await apiJson('/tax-hub/bank-transactions/unposted-preview?limit=100', { token: adminToken });
+  assert.equal(alerts.status, 200);
+  assert.equal(preview.status, 200, preview.data.message);
+  for (const item of fixtures) {
+    assert.equal(alerts.data.alerts.some(a => a.alertCode === 'BANK_INFLOW_UNCLASSIFIED' && a.entityId === item.bank), !item.reserved);
+    assert.equal(preview.data.items.some(row => row.bankTxId === item.bank), !item.reserved);
+  }
+  const reserved = fixtures.filter(item => item.reserved);
+  for (const selection of [{ ids: reserved.map(row => row.bank) }, { items: reserved.map(row => ({ bankTxId: row.bank })) }]) {
+    const res = await apiJson('/tax-hub/bank-transactions/post-to-cash', {
+      method: 'POST', token: adminToken, body: { ...selection, skipAutoDraftEInvoice: true },
+    });
+    assert.equal(res.status, 200, res.data.message);
+    assert.equal(res.data.skippedCount, reserved.length);
+    assert.equal(res.data.postedCount, 0);
+    assert.deepEqual(res.data.results.map(r => r.code).sort(), reserved.map(r => r.cash).sort());
+  }
+});

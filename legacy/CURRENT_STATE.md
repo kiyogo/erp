@@ -211,3 +211,7 @@ Cảnh báo khi nhập, danh sách cần kiểm tra và hộp xử lý lấy ng�
 ## 2026-12-26 - Xử lý nhanh cảnh báo chi tiền mặt
 
 Trong Tài chính, mở cảnh báo rà soát chi tiền mặt và chọn các phiếu của cùng đơn vị. Quản trị viên phải chọn cách xử lý. Tài khoản đang hoạt động và cùng loại tiền là bắt buộc khi chuyển nguồn. Chỉ đổi nguồn hoặc hủy phiếu chờ duyệt không gắn chứng từ nguồn. Phiếu đã hoàn thành cần đảo hoặc điều chỉnh qua nghiệp vụ gốc. Ghi chú là tùy chọn. Đánh dấu không khấu trừ GTGT trên phiếu giữ nguyên mục đích chi, không tự sửa hóa đơn hoặc quyết toán TNDN.
+
+## 2026-12-26 - Đối chiếu sao kê với phiếu thu chi
+
+Trong Tài chính, mở Thu chi và xem trước giao dịch ngân hàng chưa ghi. Mỗi giao dịch đã có phiếu hoàn thành hoặc chờ duyệt được loại khỏi danh sách theo mã nguồn sao kê hoặc liên kết đã xác nhận theo cả hai chiều. Phiếu đã hủy, liên kết đã gỡ, gợi ý hoặc liên kết thiếu phiếu không giữ chỗ. Đối chiếu mã tham chiếu trước khi ghi, nhất là khi nhiều giao dịch trùng ngày và số tiền. Quyền truy cập và các trường nhập giữ nguyên.

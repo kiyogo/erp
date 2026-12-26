@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
 import {
   computeDeduplicatedSettledVnd,
+  indexBankCashVouchers,
   createLinkError,
   emitDomainEvent,
   safeJsonParse,
@@ -716,26 +717,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
   const hasUploadedEvidence = (entityType, entityId) => (evidenceByEntity.get(`${entityType}:${entityId}`) || []).length > 0;
 
-  const cashToBankMap = new Map();
-  const cashByBankTxId = new Map();
-  for (const c of cashRows) {
-    if (c.status === 'Đã hủy') continue;
-    const sd = String(c.source_document || '');
-    if (sd.startsWith('bank-tx:')) {
-      const bId = sd.slice('bank-tx:'.length);
-      cashToBankMap.set(c.id, bId);
-      cashByBankTxId.set(bId, c);
-    }
-  }
-  for (const dl of allLinks) {
-    if (dl.link_type === 'bank_to_cash_sync') {
-      if (dl.source_type === 'bank_transaction' && dl.target_type === 'cash_transaction') {
-        cashToBankMap.set(dl.target_id, dl.source_id);
-      } else if (dl.source_type === 'cash_transaction' && dl.target_type === 'bank_transaction') {
-        cashToBankMap.set(dl.source_id, dl.target_id);
-      }
-    }
-  }
+  const { cashToBankMap, cashByBankTxId } = indexBankCashVouchers(cashRows, allLinks);
 
   const linksByTarget = new Map();
   const linksBySource = new Map();
@@ -857,7 +839,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
   for (const b of bankRows) {
     if (b.transfer_type !== 'in') continue;
     const linkedCash = cashByBankTxId.get(b.id);
-    const outLinks = (linksBySource.get(`bank_transaction:${b.id}`) || []).filter((l) => ['payment_settlement', 'bank_to_cash_sync', 'marketplace_netting'].includes(l.link_type));
+    const outLinks = (linksBySource.get(`bank_transaction:${b.id}`) || []).filter((l) => l.certainty === 'confirmed' && ['payment_settlement', 'marketplace_netting'].includes(l.link_type));
     if (!linkedCash && outLinks.length === 0 && !b.matched_event_id) {
       const txDateVn = formatDateVn(b.transaction_date);
       const shortNote = summarizeNoteForUser(b.content, b.reference_code || b.provider_tx_id);

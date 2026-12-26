@@ -5,6 +5,8 @@ import db from './db.mjs';
 import { isEncrypted, tryDecryptSecret } from './crypto.mjs';
 import {
   createLinkError,
+  indexBankCashVouchers,
+  loadBankCashVouchers,
   emitDomainEvent,
   safeJsonParse,
   toVndInt,
@@ -930,16 +932,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const evidencedSet = new Set(existingEvidenceRows.map((ev) => `${ev.entity_type}:${ev.entity_id}`));
     const linkedSaleEntities = new Set();
     const linkedEinvEntities = new Set();
-    const linkedCashBankIds = new Set();
     for (const l of activeLinks) {
       if (saleDocIdSet.has(l.source_id)) linkedSaleEntities.add(`${l.target_type}:${l.target_id}`);
       if (saleDocIdSet.has(l.target_id)) linkedSaleEntities.add(`${l.source_type}:${l.source_id}`);
       if (issuedEinvIdSet.has(l.source_id)) linkedEinvEntities.add(`${l.target_type}:${l.target_id}`);
       if (issuedEinvIdSet.has(l.target_id)) linkedEinvEntities.add(`${l.source_type}:${l.source_id}`);
-      if (l.link_type === 'bank_to_cash_sync') {
-        if (l.source_type === 'bank_transaction') linkedCashBankIds.add(l.source_id);
-        if (l.target_type === 'bank_transaction') linkedCashBankIds.add(l.target_id);
-      }
     }
 
     const affectedItems = [];
@@ -1080,10 +1077,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else if (code === 'BANK_IN_WITHOUT_CASH_OR_ORDER') {
-      const cashWithBank = await dbConn.prepare("SELECT source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND source_document LIKE 'bank-tx:%'").all().catch(() => []);
-      for (const c of cashWithBank) {
-        linkedCashBankIds.add(String(c.source_document || '').slice('bank-tx:'.length));
-      }
+      const linkedCashBankIds = await loadBankCashVouchers(dbConn);
       const rows = await dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' ORDER BY transaction_date DESC").all().catch(() => []);
       const unresolved = rows.filter((b) => !linkedCashBankIds.has(b.id) && !b.matched_event_id && !evidencedSet.has(`bank_transaction:${b.id}`));
       totalAffectedCount = unresolved.length;
@@ -1618,15 +1612,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       sourceEntityType: alertRow.entity_type,
       sourceEntityId: alertRow.entity_id,
     };
-    const [recentBankTxs, linkedCashBankRows, linkedBankDocLinks] = await Promise.all([
-      dbConn.prepare("SELECT id, reference_code, transaction_date, transfer_type, amount, content FROM tax_hub_bank_transactions ORDER BY transaction_date DESC LIMIT 100").all().catch(() => []),
-      dbConn.prepare("SELECT source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND source_document LIKE 'bank-tx:%'").all().catch(() => []),
-      dbConn.prepare("SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active' AND (source_type = 'bank_transaction' OR target_type = 'bank_transaction')").all().catch(() => []),
+    const [recentBankTxs, bankCash, linkedBankDocLinks] = await Promise.all([
+      dbConn.prepare("SELECT id, reference_code, transaction_date, transfer_type, amount, content FROM tax_hub_bank_transactions ORDER BY transaction_date DESC LIMIT 100").all(),
+      loadBankCashVouchers(dbConn),
+      dbConn.prepare("SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active' AND link_type <> 'bank_to_cash_sync' AND (source_type = 'bank_transaction' OR target_type = 'bank_transaction')").all(),
     ]);
-    const usedBankIdsInCash = new Set();
-    for (const r of linkedCashBankRows) {
-      usedBankIdsInCash.add(String(r.source_document || '').slice('bank-tx:'.length).trim());
-    }
+    const usedBankIdsInCash = new Set(bankCash.keys());
     for (const dl of linkedBankDocLinks) {
       if (dl.source_type === 'bank_transaction') usedBankIdsInCash.add(dl.source_id);
       if (dl.target_type === 'bank_transaction') usedBankIdsInCash.add(dl.target_id);
@@ -3901,15 +3892,14 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           ORDER BY transaction_date DESC, created_at DESC
         `).all().catch(() => []),
         dbConn.prepare(`
-          SELECT id, source_document FROM finance_cash_transactions
-          WHERE status <> 'Đã hủy' AND source_document LIKE 'bank-tx:%'
-        `).all().catch(() => []),
+          SELECT id, status, source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy'
+        `).all(),
         dbConn.prepare(`
           SELECT id, bank_account_id, bank_brand, account_number, transaction_date, transfer_type, amount, reference_code, payment_code, content
           FROM tax_hub_bank_transactions
           ORDER BY transaction_date DESC
         `).all().catch(() => []),
-        dbConn.prepare("SELECT source_type, source_id, target_type, target_id, link_type FROM document_links WHERE status = 'active'").all().catch(() => []),
+        dbConn.prepare("SELECT source_type, source_id, target_type, target_id, link_type, status, certainty FROM document_links WHERE status = 'active'").all(),
         dbConn.prepare("SELECT entity_id FROM alert_evidence_attachments WHERE entity_type = 'cash_transaction'").all().catch(() => []),
         dbConn.prepare("SELECT id, invoice_number, reference_code, bank_tx_id, shop_id, total_amount, status, items_json FROM tax_hub_einvoices WHERE status NOT IN ('cancelled', 'voided')").all().catch(() => []),
         dbConn.prepare("SELECT id, code, document_type, partner_name, amount, paid_amount, shop_id, status FROM finance_documents WHERE status <> 'Đã hủy'").all().catch(() => []),
@@ -3927,24 +3917,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         prodsByShopId.get(p.shop_id).push(p);
       }
 
-      const cashToBankMap = new Map();
-      const usedBankTxIds = new Set();
-      for (const c of allActiveCashBankSources) {
-        const sd = String(c.source_document || '').trim();
-        if (sd.startsWith('bank-tx:')) {
-          const bid = sd.slice('bank-tx:'.length).trim();
-          if (bid) {
-            cashToBankMap.set(c.id, bid);
-            usedBankTxIds.add(bid);
-          }
-        }
-      }
+      const { cashToBankMap, cashByBankTxId } = indexBankCashVouchers(allActiveCashBankSources, allLinks);
+      const usedBankTxIds = new Set(cashByBankTxId.keys());
       const cashToDocMap = new Map();
       const cashToEinvMap = new Map();
       for (const dl of allLinks) {
+        if (dl.link_type === 'bank_to_cash_sync') continue;
         if (dl.source_type === 'bank_transaction') usedBankTxIds.add(dl.source_id);
         if (dl.target_type === 'bank_transaction') usedBankTxIds.add(dl.target_id);
-        if (dl.link_type === 'bank_to_cash_sync' || dl.link_type === 'payment_settlement') {
+        if (dl.link_type === 'payment_settlement') {
           if (dl.source_type === 'cash_transaction' && dl.target_type === 'bank_transaction') cashToBankMap.set(dl.source_id, dl.target_id);
           if (dl.target_type === 'cash_transaction' && dl.source_type === 'bank_transaction') cashToBankMap.set(dl.target_id, dl.source_id);
         }
@@ -5037,10 +5018,7 @@ async function applyAlertResolution(dbConn, {
         if (srcType === 'bank_transaction') {
           const b = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
           if (!b) continue;
-          const dupCash = await dbConn.prepare(
-            "SELECT id FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' LIMIT 1",
-          ).get(`bank-tx:${srcId}`).catch(() => null);
-          if (dupCash) {
+          if ((await loadBankCashVouchers(dbConn, srcId)).has(srcId)) {
             skippedDuplicateCount += 1;
             continue;
           }
@@ -5080,10 +5058,7 @@ async function applyAlertResolution(dbConn, {
           refCode = normalizeText(d.code || '');
         }
       } else if (srcType === 'bank_transaction' && srcId) {
-        const dupCash = await dbConn.prepare(
-          "SELECT id FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' LIMIT 1",
-        ).get(`bank-tx:${srcId}`).catch(() => null);
-        if (dupCash) {
+        if ((await loadBankCashVouchers(dbConn, srcId)).has(srcId)) {
           skippedDuplicateCount += 1;
           continue;
         }
@@ -6201,10 +6176,8 @@ async function applyAlertResolution(dbConn, {
         if (toVndInt(b.amount) !== toVndInt(cashRow.amount)) {
           throw createLinkError(422, `Số tiền sao kê (${toVndInt(b.amount).toLocaleString('vi-VN')} đ) không khớp số tiền phiếu (${toVndInt(cashRow.amount).toLocaleString('vi-VN')} đ). Không được gắn sai số tiền.`);
         }
-        const alreadyCash = await dbConn.prepare("SELECT id, code FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' AND id <> ? LIMIT 1")
-          .get(`bank-tx:${b.id}`, cid)
-          .catch(() => null);
-        if (alreadyCash) {
+        const alreadyCash = (await loadBankCashVouchers(dbConn, b.id)).get(b.id);
+        if (alreadyCash && alreadyCash.id !== cid) {
           throw createLinkError(422, `Sao kê này đã được gắn cho phiếu ${alreadyCash.code || alreadyCash.id}. Không được gắn trùng.`);
         }
         const alreadyEinv = await dbConn.prepare("SELECT id, invoice_number FROM tax_hub_einvoices WHERE bank_tx_id = ? AND status NOT IN ('cancelled', 'voided') LIMIT 1")

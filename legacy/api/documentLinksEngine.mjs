@@ -656,35 +656,62 @@ export async function loadEntitySnapshot(dbConn = db, entityType, entityId) {
   };
 }
 
+// Một phiếu chờ duyệt vẫn giữ chỗ cho giao dịch. Phiếu đã hủy không giữ chỗ.
+export function indexBankCashVouchers(cashRows, links) {
+  const cashById = new Map(cashRows.filter(c => c.status !== 'Đã hủy').map(c => [c.id, c]));
+  const cashByBankTxId = new Map();
+  const cashToBankMap = new Map();
+  function add(bankId, cashId) {
+    const cash = cashById.get(cashId);
+    if (!bankId || !cash) return;
+    const previous = cashByBankTxId.get(bankId);
+    if (!previous || (previous.status !== 'Đã hoàn thành' && cash.status === 'Đã hoàn thành')) {
+      cashByBankTxId.set(bankId, cash);
+    }
+    if (!cashToBankMap.has(cashId)) cashToBankMap.set(cashId, bankId);
+  }
+  for (const c of cashById.values()) {
+    const source = String(c.source_document || '').trim();
+    if (source.startsWith('bank-tx:')) add(source.slice('bank-tx:'.length), c.id);
+  }
+  for (const link of links) {
+    if (link.link_type !== 'bank_to_cash_sync' || link.status !== 'active' || link.certainty !== 'confirmed') continue;
+    if (link.source_type === 'bank_transaction' && link.target_type === 'cash_transaction') add(link.source_id, link.target_id);
+    if (link.target_type === 'bank_transaction' && link.source_type === 'cash_transaction') add(link.target_id, link.source_id);
+  }
+  return { cashByBankTxId, cashToBankMap };
+}
+
+export async function loadBankCashVouchers(dbConn, bankId = '') {
+  const links = await dbConn.prepare(`
+    SELECT source_type, source_id, target_type, target_id, link_type, status, certainty
+    FROM document_links WHERE link_type = 'bank_to_cash_sync' AND status = 'active' AND certainty = 'confirmed'
+    ${bankId ? "AND ((source_type = 'bank_transaction' AND source_id = ?) OR (target_type = 'bank_transaction' AND target_id = ?))" : ''}
+  `).all(...(bankId ? [bankId, bankId] : []));
+  const cashIds = bankId ? links.map(l => l.source_type === 'cash_transaction' ? l.source_id : l.target_id) : [];
+  const linked = cashIds.length ? ` OR id IN (${cashIds.map(() => '?').join(', ')})` : '';
+  const rows = await dbConn.prepare(`
+    SELECT id, code, status, source_document, transaction_type, amount, transaction_date, category, counterparty
+    FROM finance_cash_transactions WHERE status <> 'Đã hủy'
+    ${bankId ? `AND (TRIM(source_document) = ?${linked})` : ''}
+  `).all(...(bankId ? [`bank-tx:${bankId}`, ...cashIds] : []));
+  return indexBankCashVouchers(rows, links).cashByBankTxId;
+}
+
 async function loadCashToBankMap(dbConn = db, cashIds = []) {
   const cleanIds = Array.from(new Set(cashIds.filter(Boolean)));
-  const cashToBankMap = new Map();
-  if (cleanIds.length > 0) {
-    const placeholders = cleanIds.map(() => '?').join(', ');
-    const cashRows = await dbConn.prepare(
-      `SELECT id, source_document FROM finance_cash_transactions WHERE id IN (${placeholders})`,
-    ).all(...cleanIds);
-    for (const c of cashRows) {
-      const sd = String(c.source_document || '');
-      if (sd.startsWith('bank-tx:')) {
-        cashToBankMap.set(c.id, sd.slice('bank-tx:'.length));
-      }
-    }
-    const syncLinks = await dbConn.prepare(
-      `SELECT source_type, source_id, target_type, target_id FROM document_links
-       WHERE status = 'active' AND link_type = 'bank_to_cash_sync'
-         AND ((source_type = 'bank_transaction' AND target_type = 'cash_transaction' AND target_id IN (${placeholders}))
-           OR (source_type = 'cash_transaction' AND target_type = 'bank_transaction' AND source_id IN (${placeholders})))`,
-    ).all(...cleanIds, ...cleanIds);
-    for (const l of syncLinks) {
-      if (l.source_type === 'bank_transaction' && l.target_type === 'cash_transaction') {
-        cashToBankMap.set(l.target_id, l.source_id);
-      } else if (l.source_type === 'cash_transaction' && l.target_type === 'bank_transaction') {
-        cashToBankMap.set(l.source_id, l.target_id);
-      }
-    }
-  }
-  return cashToBankMap;
+  if (!cleanIds.length) return new Map();
+  const placeholders = cleanIds.map(() => '?').join(', ');
+  const cashRows = await dbConn.prepare(
+    `SELECT id, status, source_document FROM finance_cash_transactions WHERE id IN (${placeholders})`,
+  ).all(...cleanIds);
+  const syncLinks = await dbConn.prepare(
+    `SELECT source_type, source_id, target_type, target_id, status, link_type, certainty FROM document_links
+     WHERE status = 'active' AND link_type = 'bank_to_cash_sync'
+       AND ((source_type = 'bank_transaction' AND target_type = 'cash_transaction' AND target_id IN (${placeholders}))
+         OR (source_type = 'cash_transaction' AND target_type = 'bank_transaction' AND source_id IN (${placeholders})))`,
+  ).all(...cleanIds, ...cleanIds);
+  return indexBankCashVouchers(cashRows, syncLinks).cashToBankMap;
 }
 
 export async function confirmLink(dbConn = db, {

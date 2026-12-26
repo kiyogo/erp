@@ -480,3 +480,7 @@ Giữ nguyên cấu trúc của /alerts/validate-inline, /alerts/evaluate và /a
 ## 2026-12-26 - Xử lý INPUT_VAT_NONCASH_RISK
 
 POST /alerts/:id/quick-resolve với dialogKind fix_noncash_threshold_risk yêu cầu chọn values.actionMode gồm mark_non_deductible, switch_to_bank hoặc cancel_voucher. Tài khoản values.bankAccountId bắt buộc khi đổi nguồn. Trả 422 khi thiếu lựa chọn hoặc sai tài khoản, 409 nếu kỳ khóa, chứng từ ngoài đơn vị, không còn đủ điều kiện hoặc đã ghi sổ mà yêu cầu hủy hay đổi nguồn. Giao dịch thất bại hoàn tác cả lô. Quyền quản trị và định dạng selectedItemIds giữ nguyên.
+
+## 2026-12-26 - Nhận diện giao dịch ngân hàng đã có phiếu
+
+GET /tax-hub/bank-transactions/unposted-preview và POST /tax-hub/bank-transactions/post-to-cash dùng chung điều kiện nhận diện phiếu còn hiệu lực. Nguồn bank-tx hoặc liên kết bank_to_cash_sync có status active và certainty confirmed theo hai chiều đều được tính. Với cả ids và items, giao dịch đã có phiếu được tính vào skippedCount. Giữ nguyên quyền và cấu trúc phản hồi.

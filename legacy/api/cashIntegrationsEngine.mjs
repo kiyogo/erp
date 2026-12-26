@@ -1,6 +1,7 @@
 // Dong co quy tac tu dong dien dien giai, thiet lap mac dinh thu chi, doi chieu web tich hop va canh bao sao ke ngan hang.
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
+import { loadBankCashVouchers } from './documentLinksEngine.mjs';
 import {
   extractShopPaymentCodeMatch,
   pickBestShopProductInList,
@@ -1091,8 +1092,7 @@ export async function reconcileExternalTransactions({
 
   const allBankRows = await db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date ASC, created_at ASC').all();
   const bankRowById = new Map(allBankRows.map((b) => [b.id, b]));
-  const postedCashRows = await db.prepare("SELECT id, code, source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all();
-  const cashByBankTxId = new Map(postedCashRows.map((c) => [String(c.source_document || '').replace(/^bank-tx:/, ''), c]));
+  const cashByBankTxId = await loadBankCashVouchers(db);
 
   const allPrefixes = [];
   for (const integ of integrationMap.values()) {

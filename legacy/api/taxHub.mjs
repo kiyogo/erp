@@ -25,6 +25,8 @@ import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
 import { getChartOfAccountsTemplate } from './chartOfAccountsTemplates.mjs';
 import {
   computeDeduplicatedSettledVnd,
+  indexBankCashVouchers,
+  loadBankCashVouchers,
   eventPostingKey,
   invoicePostingReferences,
   indexInvoicePostings,
@@ -429,7 +431,7 @@ async function buildInvoiceBankCashContext() {
     db.prepare('SELECT id, code, name, company_id, status, default_item_name, default_item_code, default_unit, default_vat_rate, default_buyer_name, default_buyer_tax_code, default_buyer_address, default_buyer_email FROM shop_sources ORDER BY created_at ASC').all().catch(() => []),
     db.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
     db.prepare("SELECT id, code, document_type, subtype, partner_name, description, amount, paid_amount, document_date, status, tax_code, vat_rate, vat_amount, shop_id, bank_tx_id FROM finance_documents WHERE document_type IN ('sale', 'invoice') AND status <> 'Đã hủy'").all().catch(() => []),
-    db.prepare("SELECT source_type, source_id, target_type, target_id, link_type, shop_id FROM document_links WHERE status = 'active' AND link_type IN ('sales_order_settlement', 'order_to_invoice', 'payment_settlement')").all().catch(() => []),
+    db.prepare("SELECT source_type, source_id, target_type, target_id, link_type, shop_id, status, certainty FROM document_links WHERE status = 'active' AND link_type IN ('sales_order_settlement', 'order_to_invoice', 'payment_settlement', 'bank_to_cash_sync')").all(),
   ]);
 
   const bankAccountById = new Map(bankAccounts.map((b) => [b.id, b]));
@@ -478,7 +480,7 @@ async function buildInvoiceBankCashContext() {
   }
 
   const cashById = new Map();
-  const cashByBankTxId = new Map();
+  const { cashByBankTxId, cashToBankMap } = indexBankCashVouchers(cashRows, docLinkRows);
   const cashByRef = new Map();
   const preferCash = (prev, next) => {
     if (!prev) return next;
@@ -488,10 +490,6 @@ async function buildInvoiceBankCashContext() {
   for (const c of cashRows) {
     cashById.set(c.id, c);
     const srcDoc = String(c.source_document || '').trim();
-    if (srcDoc.startsWith('bank-tx:')) {
-      const bId = srcDoc.slice('bank-tx:'.length);
-      cashByBankTxId.set(bId, preferCash(cashByBankTxId.get(bId), c));
-    }
     const refLower = String(c.reference || '').trim().toLowerCase();
     if (refLower) cashByRef.set(refLower, preferCash(cashByRef.get(refLower), c));
     if (srcDoc && !srcDoc.startsWith('bank-tx:')) {
@@ -515,6 +513,7 @@ async function buildInvoiceBankCashContext() {
     bankTxByRef,
     cashById,
     cashByBankTxId,
+    cashToBankMap,
     cashByRef,
   };
 }
@@ -3158,8 +3157,8 @@ async function syncEInvoiceDraftsFromBankCash({ dateFrom = '', dateTo = '', poli
 export async function postBankTransactionToCashLedger(bankRow, actorId = '', options = {}) {
   if (!bankRow || Number(bankRow.amount || 0) <= 0) return { ok: false, reason: 'invalid_amount' };
   const sourceDoc = `bank-tx:${bankRow.id}`;
-  const existing = await db.prepare('SELECT id, code, status, source_account_id, transaction_type, amount, transaction_date, category, counterparty FROM finance_cash_transactions WHERE source_document = ?').get(sourceDoc);
-  if (existing && existing.status !== 'Đã hủy') {
+  const existing = (await loadBankCashVouchers(db, bankRow.id)).get(bankRow.id);
+  if (existing) {
     return {
       ok: true,
       skipped: true,
@@ -6852,16 +6851,15 @@ export async function handleTaxHubRequest({
       : null;
 
     const accountingCtx = await loadCashPostingAccountingContext(policy, bankAccounts);
-    const [allBankRows, postedCashRows, allInvoices, automationCtx, allShopsRows] = await Promise.all([
+    const [allBankRows, postedVouchers, allInvoices, automationCtx, allShopsRows] = await Promise.all([
       db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date ASC, created_at ASC').all(),
-      db.prepare("SELECT source_document FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all(),
+      loadBankCashVouchers(db),
       db.prepare('SELECT id, reference_code, invoice_number, cqt_code, status, bank_tx_id, cash_transaction_id, shop_id FROM tax_hub_einvoices').all().catch(() => []),
       loadCashAutomationContext(),
       db.prepare('SELECT id, code, name FROM shop_sources').all().catch(() => []),
     ]);
     const shopById = new Map((allShopsRows || []).map((s) => [String(s.id), s]));
 
-    const postedIds = new Set(postedCashRows.map((c) => String(c.source_document || '').replace(/^bank-tx:/, '')));
     const invoiceByBankTxId = new Map();
     const invoiceByPayCode = new Map();
     for (const inv of allInvoices) {
@@ -6915,7 +6913,7 @@ export async function handleTaxHubRequest({
 
     for (const row of allBankRows) {
       if (selectedBank && !bankTxBelongsToAccount(row, selectedBank)) continue;
-      if (postedIds.has(row.id)) continue;
+      if (postedVouchers.has(row.id)) continue;
 
       const payTok = String(row.payment_code || '').trim().toUpperCase();
       const linkedEinvoice = invoiceByBankTxId.get(row.id) || (payTok ? invoiceByPayCode.get(payTok) : null) || null;
@@ -7142,8 +7140,7 @@ export async function handleTaxHubRequest({
       }
       const bankRows = await db.prepare('SELECT * FROM tax_hub_bank_transactions ORDER BY transaction_date ASC, created_at ASC').all();
       const bankRowById = new Map(bankRows.map((r) => [r.id, r]));
-      const existingCashRows = await db.prepare("SELECT source_document, status, id, code FROM finance_cash_transactions WHERE source_document LIKE 'bank-tx:%' AND status <> 'Đã hủy'").all();
-      const existingByBankTxId = new Map(existingCashRows.map((c) => [String(c.source_document || '').replace(/^bank-tx:/, ''), c]));
+      const existingByBankTxId = await loadBankCashVouchers(db);
 
       const itemByTxId = new Map(customItems.map((it) => [String(it.bankTxId || '').trim(), it]));
       const orderedWork = [];
@@ -7355,7 +7352,8 @@ export async function handleTaxHubRequest({
       return true;
     }
 
-    const [allBankTxs, cashRows] = await Promise.all([
+    const [syncLinks, allBankTxs, cashRows] = await Promise.all([
+      db.prepare("SELECT * FROM document_links WHERE status = 'active' AND link_type = 'bank_to_cash_sync'").all(),
       db.prepare('SELECT * FROM tax_hub_bank_transactions').all(),
       db.prepare("SELECT id, code, transaction_type, amount, transaction_date, reference, source_document, source_account_id, note, status FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all(),
     ]);
@@ -7375,14 +7373,11 @@ export async function handleTaxHubRequest({
       bankByDateTypeAmt.set(bucketKey, bucket);
     }
 
-    const cashByBankTxId = new Map();
+    const { cashByBankTxId, cashToBankMap } = indexBankCashVouchers(cashRows, syncLinks);
     const cashByRefTypeAmt = new Map();
     const cashByDateTypeAmt = new Map();
     for (const c of cashRows) {
-      const srcDoc = String(c.source_document || '');
-      if (srcDoc.startsWith('bank-tx:')) {
-        cashByBankTxId.set(srcDoc.slice('bank-tx:'.length), c);
-      }
+      if (cashToBankMap.has(c.id)) continue;
       if (c.source_account_id && c.source_account_id !== selectedBank.id) continue;
       const amt = Math.round(Math.abs(Number(c.amount || 0)));
       const cRefNorm = normalizeBankRef(c.reference);
@@ -8287,25 +8282,8 @@ export async function handleTaxHubRequest({
 
     const docLinksByTarget = new Map();
     const docLinksByEntity = new Map();
-    const cashToBankFromLinks = new Map();
-    for (const [cashId, bTx] of bankCashCtx.cashByBankTxId.entries ? [] : []) {
-      void cashId;
-      void bTx;
-    }
-    for (const c of bankCashCtx.cashById.values()) {
-      const sd = String(c.source_document || '').trim();
-      if (sd.startsWith('bank-tx:')) {
-        cashToBankFromLinks.set(c.id, sd.slice('bank-tx:'.length));
-      }
-    }
+    const cashToBankFromLinks = bankCashCtx.cashToBankMap;
     for (const dl of docLinkRows) {
-      if (dl.link_type === 'bank_to_cash_sync') {
-        if (dl.source_type === 'bank_transaction' && dl.target_type === 'cash_transaction') {
-          cashToBankFromLinks.set(dl.target_id, dl.source_id);
-        } else if (dl.source_type === 'cash_transaction' && dl.target_type === 'bank_transaction') {
-          cashToBankFromLinks.set(dl.source_id, dl.target_id);
-        }
-      }
       const tKey = `${dl.target_type}:${dl.target_id}`;
       const sKey = `${dl.source_type}:${dl.source_id}`;
       const tArr = docLinksByTarget.get(tKey) || [];
