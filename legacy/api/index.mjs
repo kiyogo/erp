@@ -1963,6 +1963,54 @@ async function internalTransferAccounts() {
   return accounts;
 }
 
+async function gatewayBalances(banks) {
+  const gwByAccountId = new Map();
+  const gwLegacyByKey = new Map();
+  const normalizeAccKey = (val) => String(val || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  try {
+    const gwRows = await db.prepare(`
+      SELECT bank_account_id, account_number,
+             COUNT(*) AS tx_count,
+             COALESCE(SUM(CASE WHEN transfer_type = 'in' THEN amount ELSE -amount END), 0) AS net_amount
+      FROM tax_hub_bank_transactions
+      GROUP BY bank_account_id, account_number
+    `).all();
+    for (const g of gwRows) {
+      if (Number(g.tx_count || 0) <= 0) continue;
+      const net = Number(g.net_amount || 0);
+      const bid = String(g.bank_account_id || '').trim();
+      if (bid) {
+        gwByAccountId.set(bid, (gwByAccountId.get(bid) || 0) + net);
+      } else {
+        const normKey = normalizeAccKey(g.account_number);
+        if (normKey) gwLegacyByKey.set(normKey, (gwLegacyByKey.get(normKey) || 0) + net);
+      }
+    }
+  } catch {
+    // Table may not exist on fresh DB
+  }
+  const result = new Map();
+  for (const bank of banks) {
+    const id = bank.key || bank.id;
+    const normKey = normalizeAccKey(bank.accountNumber);
+    if (gwByAccountId.has(id) || (Boolean(normKey) && gwLegacyByKey.has(normKey))) {
+      const gwNet = (gwByAccountId.get(id) || 0) + (normKey ? (gwLegacyByKey.get(normKey) || 0) : 0);
+      result.set(id, Number(bank.balance ?? bank.opening_balance ?? 0) + gwNet);
+    }
+  }
+  return result;
+}
+
+async function enrichAccountsWithCurrentBalance(accounts, transfers = null) {
+  const withdrawals = await withdrawalBalances(transfers || await activeWithdrawals());
+  const bankRows = (await db.prepare('SELECT * FROM finance_bank_accounts ORDER BY bank_name, id').all()).map(row => publicBankAccount(row));
+  const gwMap = await gatewayBalances(bankRows);
+  for (const account of accounts) {
+    account.currentBalance = withdrawals.get(account.key)?.currentBalance ?? gwMap.get(account.key) ?? account.balance;
+  }
+  return accounts;
+}
+
 async function lockTransferLedger() {
   if (db.pool) await db.exec('LOCK TABLE finance_cash_transactions IN SHARE ROW EXCLUSIVE MODE');
 }
@@ -18809,7 +18857,7 @@ async function handleRequest(request, response) {
 
   if (request.method === 'GET' && resource === '/finance/payment-accounts') {
     await requireAdmin(request);
-    const accounts = (await internalTransferAccounts()).filter(account => account.status === 'Đang hoạt động');
+    const accounts = await enrichAccountsWithCurrentBalance((await internalTransferAccounts()).filter(account => account.status === 'Đang hoạt động'));
     sendJson(response, 200, { accounts });
     return;
   }
@@ -20099,9 +20147,7 @@ async function handleRequest(request, response) {
     await requireAdmin(request);
     const rows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_internal_transfers' ORDER BY created_at DESC, record_key").all();
     const data = rows.map(publicCollectionRecord).filter(Boolean);
-    const balances = await withdrawalBalances(data);
-    const accounts = await internalTransferAccounts();
-    for (const account of accounts) account.currentBalance = balances.get(account.key)?.currentBalance;
+    const accounts = await enrichAccountsWithCurrentBalance(await internalTransferAccounts(), data);
     sendJson(response, 200, { data, accounts });
     return;
   }
@@ -21954,44 +22000,14 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/bank-accounts') {
     await requireAdmin(request);
     const rows = await db.prepare('SELECT * FROM finance_bank_accounts ORDER BY created_at DESC').all();
+    const pubs = rows.map(row => publicBankAccount(row));
     const balances = new Map((await internalTransferAccounts()).map(account => [account.key, account.balance]));
+    const gwMap = await gatewayBalances(pubs);
     const withdrawals = await withdrawalBalances(await activeWithdrawals());
-    const gwByAccountId = new Map();
-    const gwLegacyByKey = new Map();
-    const normalizeAccKey = (val) => String(val || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-    try {
-      const gwRows = await db.prepare(`
-        SELECT bank_account_id, account_number,
-               COUNT(*) AS tx_count,
-               COALESCE(SUM(CASE WHEN transfer_type = 'in' THEN amount ELSE -amount END), 0) AS net_amount
-        FROM tax_hub_bank_transactions
-        GROUP BY bank_account_id, account_number
-      `).all();
-      for (const g of gwRows) {
-        const cnt = Number(g.tx_count || 0);
-        if (cnt <= 0) continue;
-        const net = Number(g.net_amount || 0);
-        const bid = String(g.bank_account_id || '').trim();
-        if (bid) {
-          gwByAccountId.set(bid, (gwByAccountId.get(bid) || 0) + net);
-        } else {
-          const normKey = normalizeAccKey(g.account_number);
-          if (normKey) gwLegacyByKey.set(normKey, (gwLegacyByKey.get(normKey) || 0) + net);
-        }
-      }
-    } catch {
-      // Table may not exist on fresh DB
-    }
     sendJson(response, 200, {
-      data: rows.map(row => {
-        const pub = publicBankAccount(row);
-        const normKey = normalizeAccKey(pub.accountNumber);
-        const hasGw = gwByAccountId.has(row.id) || (Boolean(normKey) && gwLegacyByKey.has(normKey));
-        const gwNet = (gwByAccountId.get(row.id) || 0) + (normKey ? (gwLegacyByKey.get(normKey) || 0) : 0);
-        const currentBalance = hasGw
-          ? (Number(pub.balance || 0) + gwNet)
-          : (balances.get(row.id) ?? Number(pub.balance || 0));
-        return { ...pub, currentBalance, ...withdrawals.get(row.id) };
+      data: pubs.map((pub) => {
+        const currentBalance = gwMap.has(pub.key) ? gwMap.get(pub.key) : (balances.get(pub.key) ?? Number(pub.balance || 0));
+        return { ...pub, currentBalance, ...withdrawals.get(pub.key) };
       }),
     });
     return;
@@ -22086,8 +22102,11 @@ async function handleRequest(request, response) {
     });
     const balances = new Map((await internalTransferAccounts()).map(account => [account.key, account.balance]));
     const updatedRow = await db.prepare('SELECT * FROM finance_bank_accounts WHERE id = ?').get(id);
+    const updatedPub = publicBankAccount(updatedRow, actor);
+    const gwMap = await gatewayBalances([publicBankAccount(updatedRow)]);
     const withdrawals = await withdrawalBalances((await activeWithdrawals()).filter(t => t.sourceAccountId === id));
-    sendJson(response, 200, { account: { ...publicBankAccount(updatedRow, actor), currentBalance: balances.get(id), ...withdrawals.get(id) } });
+    const currentBalance = gwMap.has(id) ? gwMap.get(id) : (balances.get(id) ?? Number(updatedPub.balance || 0));
+    sendJson(response, 200, { account: { ...updatedPub, currentBalance, ...withdrawals.get(id) } });
     return;
   }
 

@@ -94,8 +94,8 @@ export const FinanceOverviewModule: React.FC = () => {
   const overdueReceivable = Number(summary.documents.overdueReceivable) || 0;
   const outstandingPayable = Number(summary.documents.payable) || 0;
   const overduePayable = Number(summary.documents.overduePayable) || 0;
-  const cashBalance = paymentAccounts.filter((account) => account.source === 'petty').reduce((sum, account) => sum + (Number(account.balance) || 0), 0);
-  const bankBalance = paymentAccounts.filter((account) => account.source === 'bank').reduce((sum, account) => sum + (Number(account.balance) || 0), 0);
+  const cashBalance = paymentAccounts.filter((account) => account.source === 'petty').reduce((sum, account) => sum + (Number(account.currentBalance ?? account.balance) || 0), 0);
+  const bankBalance = paymentAccounts.filter((account) => account.source === 'bank').reduce((sum, account) => sum + (Number(account.currentBalance ?? account.balance) || 0), 0);
   const salesTotal = Number(summary.documents.sales) || 0;
   const purchaseTotal = Number(summary.documents.purchases) || 0;
   const monthlyCash = summary.cash.monthly.slice(-12).map(item => ({ ...item, label: item.month }));

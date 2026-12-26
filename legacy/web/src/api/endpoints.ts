@@ -542,7 +542,7 @@ export type FinanceCashAttachment = { id: string; name: string; size: number; mi
 export type CreateFinanceCashTransaction = Omit<FinanceCashTransaction, 'id' | 'key' | 'code' | 'createdAt' | 'updatedAt'> & { code?: string };
 export type UpdateFinanceCashTransaction = Partial<Omit<CreateFinanceCashTransaction, 'code'>>;
 
-export type FinancePaymentAccount = { key: string; name: string; source: 'bank' | 'petty'; balance: number; status: string };
+export type FinancePaymentAccount = { key: string; name: string; source: 'bank' | 'petty'; balance: number; currentBalance?: number; status: string };
 
 export type FinanceLoanEvent = {
   key: string;
@@ -1014,6 +1014,7 @@ export type FinanceTransferAccount = {
   name: string;
   source: 'bank' | 'petty';
   balance: number;
+  currentBalance?: number;
   status: string;
 };
 
