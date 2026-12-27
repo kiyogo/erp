@@ -1931,3 +1931,105 @@ test('Đối chiếu nguồn chỉ dành cho quản trị, tách kỳ, tiền v�
   assert.equal(report.totals.taxableRevenue, 0);
   assert.equal(report.totals.outputVat, 0);
 });
+
+test('Issuing an unissued replacement draft invokes SePay replaceInvoice and marks parent replaced', async () => {
+  const { default: http } = await import('node:http');
+  const replaceCalls = [];
+  const createCalls = [];
+  const mockServer = http.createServer(async (reqStream, resStream) => {
+    const chunks = [];
+    for await (const ch of reqStream) chunks.push(ch);
+    const parsedBody = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+    const urlPath = (reqStream.url || '').split('?')[0];
+    resStream.setHeader('Content-Type', 'application/json');
+    if (urlPath === '/v1/token') {
+      resStream.end(JSON.stringify({ success: true, data: { access_token: 'mock_tok_rep', expires_in: 3600 } }));
+      return;
+    }
+    if (urlPath === '/v1/provider-accounts') {
+      resStream.end(JSON.stringify({
+        success: true,
+        data: [{ id: 'acc_rep_1', provider: 'MatBao', active: true }],
+      }));
+      return;
+    }
+    if (urlPath === '/v1/provider-accounts/acc_rep_1') {
+      resStream.end(JSON.stringify({
+        success: true,
+        data: {
+          id: 'acc_rep_1',
+          provider: 'MatBao',
+          templates: [{ template_code: '1', invoice_series: 'C26TKN', active: true }],
+        },
+      }));
+      return;
+    }
+    if (urlPath === '/v1/invoices/replace') {
+      replaceCalls.push(parsedBody);
+      resStream.end(JSON.stringify({ success: true, data: { tracking_code: 'TRK_REP_7650' } }));
+      return;
+    }
+    if (urlPath === '/v1/invoices/create') {
+      createCalls.push(parsedBody);
+      resStream.end(JSON.stringify({ success: true, data: { tracking_code: 'TRK_CREATE_BAD' } }));
+      return;
+    }
+    resStream.statusCode = 404;
+    resStream.end(JSON.stringify({ success: false, message: 'Not found' }));
+  });
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const addr = mockServer.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  const sql = new DatabaseSync(env.KIYOVN_DB_PATH);
+  const nowStr = new Date().toISOString();
+  const shopId = 'shop-rep-draft-1';
+  const bankId = 'bank-rep-draft-1';
+  const cashId = 'cash-rep-draft-1';
+  const parentId = 'einv-parent-rep-1';
+  const draftId = 'einv-child-rep-draft-1';
+  try {
+    await req('/integrations/sepay/config', 'PUT', {
+      enabled: true,
+      webhookAuthMode: 'none',
+      einvoiceEnabled: true,
+      einvoiceEnvironment: 'production',
+      einvoiceClientId: 'mock_id',
+      einvoiceClientSecret: 'mock_secret',
+      einvoiceBaseUrl: baseUrl,
+      einvoiceProviderAccountId: 'acc_rep_1',
+      einvoiceTemplateCode: '1',
+      einvoiceSeries: 'C26TKN',
+    });
+    sql.prepare(`INSERT INTO shop_sources (id, code, name, platform, channel_type, default_item_name, default_item_code, default_unit, default_vat_rate, status, created_at, updated_at)
+      VALUES (?, 'KIYOMC_REP', 'Nguon Rep', 'website', 'web', 'Dịch vụ máy chủ KiyoMC', 'CLOUD', 'Lần', 10, 'active', ?, ?)`)
+      .run(shopId, nowStr, nowStr);
+    sql.prepare(`INSERT INTO tax_hub_bank_transactions (id, provider, provider_tx_id, transaction_date, transfer_type, amount, reference_code, payment_code, content, shop_id, created_at, updated_at)
+      VALUES (?, 'statement_import', 'KMCNAPREP7650', ?, 'in', 7650, 'KMCNAPREP7650', 'KMCNAPREP7650', 'Nap the KMCNAPREP7650', ?, ?, ?)`)
+      .run(bankId, nowStr.slice(0, 10) + ' 10:00:00', shopId, nowStr, nowStr);
+    const adminId = sql.prepare('SELECT id FROM users LIMIT 1').get().id;
+    sql.prepare(`INSERT INTO finance_cash_transactions (id, code, status, transaction_type, source, amount, transaction_date, category, counterparty, source_account_id, account_name, source_document, shop_id, created_by, created_at, updated_at)
+      VALUES (?, 'PTNH-REP-7650', 'Đã hoàn thành', 'Thu', 'bank', 7650, ?, 'Thu tiền bán hàng', 'Bán cho người tiêu dùng', 'acc-1', 'MBBank', ?, ?, ?, ?, ?)`)
+      .run(cashId, nowStr.slice(0, 10), 'bank-tx:' + bankId, shopId, adminId, nowStr, nowStr);
+    sql.prepare(`INSERT INTO tax_hub_einvoices (id, bank_tx_id, cash_transaction_id, shop_id, app_code, external_id, reference_code, provider, environment, template_code, invoice_series, invoice_number, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'kiyomc', 'KMCNAPREP7650', 'KIYO-REP-ORIG-55', 'sepay', 'production', '1', 'C26TKN', '55', ?, 'VND', 18182, 10, 1818, 20000, '{"name":"Bán cho người tiêu dùng","type":"individual"}', '[{"item_code":"DV1","item_name":"Dịch vụ máy chủ KiyoMC","unit":"Lần","quantity":1,"unit_price":18182,"tax_rate":10,"total_amount":20000}]', 'issued', ?, ?)`)
+      .run(parentId, bankId, cashId, shopId, nowStr.slice(0, 10) + ' 10:00:00', nowStr, nowStr);
+    sql.prepare(`INSERT INTO tax_hub_einvoices (id, bank_tx_id, cash_transaction_id, shop_id, app_code, external_id, reference_code, provider, environment, template_code, invoice_series, invoice_number, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, parent_einvoice_id, adjustment_type, tracking_code, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'kiyomc', 'KMCNAPREP7650-TT', 'KIYO-REP-ORIG-55-TT', 'sepay', 'production', '1', 'C26TKN', '', ?, 'VND', 6955, 10, 695, 7650, '{"name":"Bán cho người tiêu dùng","type":"individual"}', '[{"item_code":"DV1","item_name":"Dịch vụ máy chủ KiyoMC","unit":"Lần","quantity":1,"unit_price":6954.55,"amount":6955,"tax_rate":10,"tax_amount":695,"total_amount":7650}]', 'draft', ?, 'replace', 'TT-55-MOCK', ?, ?)`)
+      .run(draftId, bankId, cashId, shopId, nowStr.slice(0, 10) + ' 10:00:00', parentId, nowStr, nowStr);
+
+    const issued = await req(`/tax-hub/einvoices/${draftId}/issue`, 'POST', {}, 200);
+    assert.equal(issued.invoice.status, 'processing');
+    assert.equal(createCalls.length, 0);
+    assert.equal(replaceCalls.length, 1);
+    assert.equal(replaceCalls[0].original_invoice_reference_code, 'KIYO-REP-ORIG-55');
+    assert.equal(replaceCalls[0].reference_code, 'KIYO-REP-ORIG-55-TT');
+    assert.equal(replaceCalls[0].total_amount, 7650);
+
+    const updatedParent = sql.prepare('SELECT status, adjustment_type FROM tax_hub_einvoices WHERE id = ?').get(parentId);
+    assert.equal(updatedParent.status, 'replaced');
+    assert.equal(updatedParent.adjustment_type, 'replace');
+  } finally {
+    sql.close();
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
+});

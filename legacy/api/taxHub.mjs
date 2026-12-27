@@ -9145,14 +9145,71 @@ export async function handleTaxHubRequest({
         };
       }),
     };
+    const isReplacementIssue = !isDraft && String(row.adjustment_type || '').trim() === 'replace' && Boolean(String(row.parent_einvoice_id || '').trim());
+    let parentRow = null;
+    if (isReplacementIssue) {
+      parentRow = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.parent_einvoice_id);
+      if (!parentRow) {
+        return { ok: false, status: 404, error: 'Không tìm thấy hóa đơn gốc để phát hành hóa đơn thay thế.' };
+      }
+      if (!['issued', 'adjusted'].includes(String(parentRow.status || '').toLowerCase())) {
+        return { ok: false, status: 409, error: `Hóa đơn gốc ${parentRow.reference_code} đang ở trạng thái ${parentRow.status}, không thể phát hành hóa đơn thay thế.` };
+      }
+    }
     try {
-      const res = await client.createInvoice(apiPayload);
-      const trackingCode = res?.data?.tracking_code || '';
+      const replaceTotalAmt = Math.round(Number(row.total_amount || 0));
+      const replaceReason = `Thay thế hóa đơn số ${parentRow?.invoice_number || ''} ký hiệu ${parentRow?.invoice_series || ''} theo NĐ 254/2026/NĐ-CP và thuế suất ${Number(row.vat_rate ?? 10)}%`.trim().slice(0, 255);
+      const res = isReplacementIssue
+        ? await client.replaceInvoice({
+          provider_account_id: providerAccountId,
+          original_invoice_reference_code: parentRow.reference_code,
+          reference_code: row.reference_code,
+          issued_date: apiPayload.issued_date,
+          currency: row.currency || 'VND',
+          payment_method: 'TM/CK',
+          is_draft: false,
+          notes: replaceReason,
+          total_amount: replaceTotalAmt,
+          buyer: apiPayload.buyer,
+          items: items.map((item, idx) => {
+            const qty = Math.max(0.0001, Number(item.quantity || 1));
+            const rate = Number(item.tax_rate ?? row.vat_rate ?? 8);
+            const lineTotal = items.length === 1 && replaceTotalAmt > 0 ? replaceTotalAmt : Math.round(Number(item.total_amount ?? 0));
+            const lineCalc = exactPreTaxLine(lineTotal, qty, rate);
+            return {
+              line_number: idx + 1,
+              line_type: 1,
+              item_code: String(item.item_code || item.code || `DV${idx + 1}`),
+              item_name: String(item.item_name || item.name || 'Dịch vụ số'),
+              unit: item.unit || 'Lần',
+              quantity: Number(item.quantity || 1),
+              unit_price: lineCalc.unitPrice,
+              tax_rate: rate,
+              tax_amount: Math.round(Number(item.tax_amount ?? lineCalc.vatAmount)),
+            };
+          }),
+        })
+        : await client.createInvoice(apiPayload);
+      const trackingCode = res?.data?.tracking_code || (isReplacementIssue ? (row.tracking_code || row.reference_code) : '');
       const nextStatus = isDraft ? 'draft' : 'processing';
       const issueEnv = 'production';
+      if (isReplacementIssue && parentRow) {
+        await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
+          .run('replaced', 'replace', ts, parentRow.id);
+      }
       await db.prepare('UPDATE tax_hub_einvoices SET status = ?, environment = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, issued_date = ?, buyer_json = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
         .run(nextStatus, issueEnv, trackingCode, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, apiPayload.issued_date, JSON.stringify(buyer), '', JSON.stringify(res), ts, row.id);
       const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
+      if (isReplacementIssue && parentRow) {
+        await syncEInvoicesToGeneralLedger({ policy }).catch(error => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
+        const updatedParent = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(parentRow.id);
+        await notifyOwningApp(row.app_code, 'invoice.adjusted', {
+          ...serializeEInvoiceRow(updatedParent),
+          replacementInvoice: serializeEInvoiceRow(updated),
+          action: 'replace',
+          reason: replaceReason,
+        });
+      }
       return { ok: true, invoice: serializeEInvoiceRow(updated), providerResponse: res };
     } catch (err) {
       if (String(err?.message || '').includes('HTTP 409')) {
@@ -9166,6 +9223,10 @@ export async function handleTaxHubRequest({
           if (!cqt && xml) cqt = await fetchCqtCodeFromSignedXml(xml);
           const realEnv = inferRealEInvoiceEnvironment(row.environment, cfg?.einvoiceEnvironment, pdf, xml);
           const resolvedStatus = (invNo || cqt || detail.status === 'issued' || detail.status === 'completed') ? 'issued' : 'processing';
+          if (isReplacementIssue && parentRow) {
+            await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
+              .run('replaced', 'replace', ts, parentRow.id);
+          }
           await db.prepare('UPDATE tax_hub_einvoices SET status = ?, environment = ?, tracking_code = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, invoice_number = ?, cqt_code = ?, pdf_url = ?, xml_url = ?, last_error = ?, provider_response_json = ?, updated_at = ? WHERE id = ?')
             .run(resolvedStatus, realEnv, detail.tracking_code || row.reference_code, providerAccountId, apiPayload.template_code, apiPayload.invoice_series, invNo, cqt, pdf, xml, '', JSON.stringify(existing || {}), ts, row.id);
           const updated = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
@@ -9795,10 +9856,11 @@ export async function handleTaxHubRequest({
     if (cfg?.einvoiceEnvironment === 'production' && realRowEnv !== 'production' && !row.cqt_code) {
       return { ok: false, skipped: true, error: `Hóa đơn ${row.reference_code} (${row.invoice_series}) thuộc môi trường thử nghiệm Sandbox cũ, bỏ qua trên Production.` };
     }
-    const existingChild = await db.prepare("SELECT id, reference_code FROM tax_hub_einvoices WHERE parent_einvoice_id = ? AND adjustment_type = 'replace' LIMIT 1").get(row.id);
-    if (existingChild) {
+    const existingChild = await db.prepare("SELECT id, reference_code, status, total_amount FROM tax_hub_einvoices WHERE parent_einvoice_id = ? AND adjustment_type = 'replace' AND status NOT IN ('cancelled', 'voided_draft') ORDER BY created_at DESC LIMIT 1").get(row.id);
+    if (existingChild && ['issued', 'processing', 'adjusted', 'replaced', 'queued'].includes(String(existingChild.status || '').toLowerCase())) {
       return { ok: false, error: `Hóa đơn ${row.reference_code} đã có hóa đơn thay thế (${existingChild.reference_code}), không tạo trùng.` };
     }
+    const reusableDraftChild = existingChild && ['draft', 'failed'].includes(String(existingChild.status || '').toLowerCase()) ? existingChild : null;
     const existingBuyer = safeJsonParse(row.buyer_json, {});
     const forceConsumer = Boolean(resetBuyerToConsumer || detectPaymentIntermediaryBuyer(existingBuyer?.name).isIntermediary);
     const rawBuyer = forceConsumer
@@ -9874,7 +9936,7 @@ export async function handleTaxHubRequest({
       };
     });
     const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
-    const childRef = `${row.reference_code}-TT1`;
+    const childRef = reusableDraftChild?.reference_code || `${row.reference_code}-TT1`;
     const cleanReason = String(reason || `Thay thế hóa đơn số ${row.invoice_number || ''} ký hiệu ${row.invoice_series || ''} theo NĐ 254/2026/NĐ-CP và thuế suất ${nextVatRate}%`).trim().slice(0, 255);
     const apiPayload = {
       provider_account_id: settings.providerAccountId,
@@ -9909,30 +9971,47 @@ export async function handleTaxHubRequest({
     try {
       const res = await client.replaceInvoice(apiPayload);
       const trackingCode = res?.data?.tracking_code || childRef;
-      const childId = randomUUID();
+      const childId = reusableDraftChild?.id || randomUUID();
       const childEnv = 'production';
       // Giữ nguyên XML/PDF/mã CQT của hóa đơn gốc; đánh dấu đã thay thế và kế thừa đầy đủ nguồn thu, sao kê, phiếu thu sang hóa đơn thay thế mới.
       await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
         .run('replaced', 'replace', ts, row.id);
-      await db.prepare(`INSERT INTO tax_hub_einvoices (
-        id, event_id, bank_tx_id, cash_transaction_id, company_id, shop_id,
-        app_code, external_id, reference_code, provider, environment, provider_account_id,
-        template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
-        subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
-        tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
-        provider_response_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'processing', ?, '', '', ?, 'replace', '', ?, ?, ?)`)
-        .run(
-          childId, row.event_id, row.bank_tx_id || '', row.cash_transaction_id || '', row.company_id || '', inheritedShopId,
-          row.app_code, `${row.external_id}-TT1`, childRef,
-          childEnv, settings.providerAccountId,
-          settings.resolvedTemplateCode || row.template_code || '1',
-          settings.resolvedInvoiceSeries || row.invoice_series || 'C26TKN',
-          vnNow, row.currency || 'VND',
-          nextSubtotal, nextVatRate, nextVatAmount, totalAmt,
-          JSON.stringify(buyer), JSON.stringify(nextItems),
-          trackingCode, row.id, JSON.stringify(res || {}), ts, ts,
-        );
+      if (reusableDraftChild) {
+        await db.prepare(`UPDATE tax_hub_einvoices SET
+          environment = ?, provider_account_id = ?, template_code = ?, invoice_series = ?, issued_date = ?, currency = ?,
+          subtotal_amount = ?, vat_rate = ?, vat_amount = ?, total_amount = ?, buyer_json = ?, items_json = ?,
+          status = 'processing', tracking_code = ?, last_error = '', provider_response_json = ?, updated_at = ?
+          WHERE id = ?`)
+          .run(
+            childEnv, settings.providerAccountId,
+            settings.resolvedTemplateCode || row.template_code || '1',
+            settings.resolvedInvoiceSeries || row.invoice_series || 'C26TKN',
+            vnNow, row.currency || 'VND',
+            nextSubtotal, nextVatRate, nextVatAmount, totalAmt,
+            JSON.stringify(buyer), JSON.stringify(nextItems),
+            trackingCode, JSON.stringify(res || {}), ts, childId,
+          );
+      } else {
+        await db.prepare(`INSERT INTO tax_hub_einvoices (
+          id, event_id, bank_tx_id, cash_transaction_id, company_id, shop_id,
+          app_code, external_id, reference_code, provider, environment, provider_account_id,
+          template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
+          subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
+          tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
+          provider_response_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'sepay', ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, 'processing', ?, '', '', ?, 'replace', '', ?, ?, ?)`)
+          .run(
+            childId, row.event_id, row.bank_tx_id || '', row.cash_transaction_id || '', row.company_id || '', inheritedShopId,
+            row.app_code, `${row.external_id}-TT1`, childRef,
+            childEnv, settings.providerAccountId,
+            settings.resolvedTemplateCode || row.template_code || '1',
+            settings.resolvedInvoiceSeries || row.invoice_series || 'C26TKN',
+            vnNow, row.currency || 'VND',
+            nextSubtotal, nextVatRate, nextVatAmount, totalAmt,
+            JSON.stringify(buyer), JSON.stringify(nextItems),
+            trackingCode, row.id, JSON.stringify(res || {}), ts, ts,
+          );
+      }
       await syncEInvoicesToGeneralLedger({ policy }).catch(error => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
       const updatedParent = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
       const childRow = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(childId);
