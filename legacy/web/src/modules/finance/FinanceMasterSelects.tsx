@@ -19,6 +19,15 @@ import { ContactSelect } from '../crm/ContactSelect';
 
 const safeTrim = (v: unknown) => String(v ?? '').trim();
 
+export function formatShopSourceLabel(shopCode?: string | null, shopName?: string | null): string {
+  const code = safeTrim(shopCode);
+  const name = safeTrim(shopName);
+  if (code && name) {
+    return /^SYS-/i.test(code) ? name : `${code} - ${name}`;
+  }
+  return name || code;
+}
+
 const normalizeSearchText = (value: unknown): string =>
   String(value ?? '')
     .normalize('NFD')

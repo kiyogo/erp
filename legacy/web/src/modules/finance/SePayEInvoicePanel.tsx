@@ -22,7 +22,8 @@ import {
   message,
 } from '../../custom-ui';
 import api from '../../api/axios';
-import { ShopSourceSelect } from './FinanceMasterSelects';
+import { ShopSourceSelect, formatShopSourceLabel } from './FinanceMasterSelects';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 import { shopSourcesApi, taxHubApi, type ShopSourceRecord, type TaxHubEInvoice } from '../../api/endpoints';
 
 async function openStoredEInvoiceFile(invoiceId: string, format: 'pdf' | 'xml') {
@@ -309,6 +310,10 @@ export const SyncedEInvoiceQueue: React.FC<{
     setStatusFilter(initialStatusFilter);
     setPage(1);
   }, [initialStatusFilter]);
+
+  useDomainEventInvalidation(['einvoices', 'cash', 'bank', 'shops'], () => {
+    void load(page, pageSize, statusFilter, searchQuery, appFilter, shopFilter);
+  });
 
   const load = async (
     targetPage = page,
@@ -733,7 +738,7 @@ export const SyncedEInvoiceQueue: React.FC<{
               render: (_: unknown, r: TaxHubEInvoice) => (
                 r.hasShopSource && (r.shopCode || r.shopName) ? (
                   <Tag color={r.shopActive === false ? 'error' : 'cyan'}>
-                    {`${r.shopCode ? `${r.shopCode}${r.shopName ? ` - ${r.shopName}` : ''}` : r.shopName}${r.shopActive === false ? ' (Ngừng)' : ''}`}
+                    {`${formatShopSourceLabel(r.shopCode, r.shopName)}${r.shopActive === false ? ' (Ngừng)' : ''}`}
                   </Tag>
                 ) : (
                   <Tag color="error">Chưa có Nguồn thu</Tag>

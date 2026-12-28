@@ -8,6 +8,7 @@ import {
 } from 'react-router-dom';
 import {
   PlusOutlined,
+  ReloadOutlined,
   SearchOutlined,
   DownloadOutlined,
   BankOutlined,
@@ -336,7 +337,7 @@ export const BankAccountsModule: React.FC = () => {
     void loadReferenceDirectory();
   }, []);
 
-  useDomainEventInvalidation(['bank', 'cash'], () => {
+  useDomainEventInvalidation(['bank', 'cash', 'overviews', 'alerts'], () => {
     void loadData();
   });
 
@@ -1634,6 +1635,9 @@ export const BankAccountsModule: React.FC = () => {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <HelpGuideButton guideKey="bank_accounts" />
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => { void loadData(); }}>
+            Làm mới
+          </Button>
           {data.some((acc) => Number(acc.pendingWithdrawalCount || 0) > 0) && (
             <Button
               type="primary"

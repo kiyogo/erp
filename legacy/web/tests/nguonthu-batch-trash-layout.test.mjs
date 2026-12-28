@@ -54,6 +54,9 @@ test('SalesModule, EInvoiceModule, SePayEInvoicePanel, and CashTransactionsModul
 
   const cashMod = readSrc('modules/finance/CashTransactionsModule.tsx');
   assert.ok(cashMod.includes('UnifiedShopProductSelect'), 'CashTransactionsModule must use single UnifiedShopProductSelect');
+  assert.ok(cashMod.includes('formatShopSourceLabel'), 'CashTransactionsModule must format Nguồn thu labels without leaking SYS- prefixes');
+  assert.ok(salesMod.includes('formatShopSourceLabel') && einvMod.includes('formatShopSourceLabel') && sepayPanel.includes('formatShopSourceLabel'), 'All finance modules must share formatShopSourceLabel');
+  assert.ok(salesMod.includes('useDomainEventInvalidation') && sepayPanel.includes('useDomainEventInvalidation'), 'SalesModule and SePayEInvoicePanel must live-refresh on domain events');
   assert.ok(!cashMod.includes('Thu và Chi ngân hàng'), 'Bank Sync dropdown must ONLY offer Thu and Chi (no combined option)');
   assert.ok(!cashMod.includes('tạo nháp HĐĐT khi ghi thu'), 'Bank Sync must not show verbose e-invoice helper sentences');
   assert.ok(!cashMod.includes('Tự động nhận diện nội dung:'), 'Bank Sync must not show verbose automation summary banner');

@@ -59,7 +59,7 @@ import {
 import { dataService } from '../../services/dataService';
 import { FinanceOverviewPeriod, getFinanceOverviewDateRange } from './financeOverviewRules';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
-import { BankAccountSelect, DepartmentSelect, ShopSourceSelect, UnifiedShopProductSelect } from './FinanceMasterSelects';
+import { BankAccountSelect, DepartmentSelect, ShopSourceSelect, UnifiedShopProductSelect, formatShopSourceLabel } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
 import { printCashVoucher } from './cashVoucherPrint';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
@@ -818,9 +818,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       key: 'shopId',
       width: 210,
       render: (_: any, record: EnterpriseCashTransaction) => {
-        const label = record.shopCode && record.shopName
-          ? (record.shopCode.startsWith('SYS-') ? record.shopName : `${record.shopCode} - ${record.shopName}`)
-          : (record.shopName || record.shopCode || '');
+        const label = formatShopSourceLabel(record.shopCode, record.shopName);
         if (record.type === 'Chi') {
           if (record.shopWarning) {
             return (
@@ -1632,9 +1630,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                     <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                       {(selectedTransaction.shopName || selectedTransaction.shopCode) && (
                         <Tag color={selectedTransaction.shopWarningLevel === 'error' ? 'error' : 'cyan'}>
-                          {selectedTransaction.shopCode && selectedTransaction.shopName
-                            ? (selectedTransaction.shopCode.startsWith('SYS-') ? selectedTransaction.shopName : `${selectedTransaction.shopCode} - ${selectedTransaction.shopName}`)
-                            : (selectedTransaction.shopName || selectedTransaction.shopCode)}
+                          {formatShopSourceLabel(selectedTransaction.shopCode, selectedTransaction.shopName)}
                         </Tag>
                       )}
                       {selectedTransaction.shopWarning && (
@@ -2321,7 +2317,7 @@ export const BankCashSyncModal: React.FC<BankCashSyncModalProps> = ({
       item.debitAccount,
       item.creditAccount,
       Number(item.amount || 0),
-      item.shopCode ? `${item.shopCode} - ${item.shopName || ''}` : (item.shopName || item.shopId || ''),
+      formatShopSourceLabel(item.shopCode, item.shopName) || item.shopId || '',
       item.business,
       item.sourceDocument,
       item.invoiceNumber ? `${item.invoiceNumber} (${item.invoiceRef})` : '',

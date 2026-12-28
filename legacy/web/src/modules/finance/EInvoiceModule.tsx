@@ -31,7 +31,7 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, Segmented, Checkbox } from '../../custom-ui';
 import api from '../../api/axios';
 import { ContactSelect } from '../crm/ContactSelect';
-import { UnifiedShopProductSelect } from './FinanceMasterSelects';
+import { UnifiedShopProductSelect, formatShopSourceLabel } from './FinanceMasterSelects';
 import { collectionsApi, crmContactsApi, shopSourcesApi, taxHubApi, type CrmContact, type ShopSourceRecord, type TaxHubEInvoice, type TaxHubEInvoiceBankCandidate, type TaxHubEInvoiceSyncSchedule, type TaxHubEInvoiceItemSuggestion, type TaxHubPreIssueCheckResponse } from '../../api/endpoints';
 import { parseSePayExportFile, type ParsedSePayImportSummary } from './eInvoiceSepayImport';
 import { useAuth } from '../../context/AuthContext';
@@ -2256,7 +2256,7 @@ export const EInvoiceModule: React.FC = () => {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                         {row.hasShopSource && (row.shopCode || row.shopName) ? (
                           <Tag color={row.shopActive === false ? 'error' : 'cyan'}>
-                            {`${row.shopCode ? `${row.shopCode}${row.shopName ? ` - ${row.shopName}` : ''}` : row.shopName}${row.shopActive === false ? ' (Ngừng)' : ''}`}
+                            {`${formatShopSourceLabel(row.shopCode, row.shopName)}${row.shopActive === false ? ' (Ngừng)' : ''}`}
                           </Tag>
                         ) : (
                           <Tag color="error">Chưa có Nguồn thu</Tag>
@@ -3297,7 +3297,7 @@ export const EInvoiceModule: React.FC = () => {
                   <Tag color="warning">Chưa có phiếu thu chi hoàn thành</Tag>
                 )}
                 {bankSelectedShopId || selectedBankCandidate.shopId ? (
-                  <Tag color="success">{`Nguồn thu: ${selectedBankCandidate.shopCode || selectedBankCandidate.shopName || 'Đã chọn'}`}</Tag>
+                  <Tag color="success">{`Nguồn thu: ${formatShopSourceLabel(selectedBankCandidate.shopCode, selectedBankCandidate.shopName) || 'Đã chọn'}`}</Tag>
                 ) : (
                   <Tag color="error">Chưa gắn Nguồn thu</Tag>
                 )}

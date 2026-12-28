@@ -25,11 +25,11 @@ import { EcommerceChannelsPanel } from './EcommerceChannelsPanel';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { LiveTransformSvgPreview } from '../../components/common/HelpVisualScene';
-import { emitLocalDomainInvalidation } from '../../services/domainEvents';
+import { emitLocalDomainInvalidation, useDomainEventInvalidation } from '../../services/domainEvents';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
 import { LedgerPostingModal, isLedgerPosted, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
-import { BankAccountSelect, UnifiedShopProductSelect, type FinanceInventoryRecord } from './FinanceMasterSelects';
+import { BankAccountSelect, UnifiedShopProductSelect, formatShopSourceLabel, type FinanceInventoryRecord } from './FinanceMasterSelects';
 import { dataService } from '../../services/dataService';
 import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentModal';
 import type { FinanceDocument as PayableDocument, FinancePaymentAccount } from '../../api/endpoints';
@@ -95,6 +95,7 @@ const SalesDocumentsModule: React.FC = () => {
   }, [currentPath]);
 
   const { data, loading, error, loadData } = useTradeDocuments('sale', viewMode === 'debt');
+  useDomainEventInvalidation(['sales', 'einvoices', 'cash', 'alerts', 'shops'], () => { void loadData(); });
   const [saving, setSaving] = useState(false);
   const [customers, setCustomers] = useState<CrmContact[]>([]);
   const [promotions, setPromotions] = useState<CrmPromotion[]>([]);
@@ -563,7 +564,7 @@ const SalesDocumentsModule: React.FC = () => {
       width: 185,
       render: (_: unknown, record: FinanceDocument) => {
         if (record.shopCode || record.shopName) {
-          return <Tag color="cyan">{record.shopCode ? `${record.shopCode}${record.shopName ? ` - ${record.shopName}` : ''}` : record.shopName}</Tag>;
+          return <Tag color="cyan">{formatShopSourceLabel(record.shopCode, record.shopName)}</Tag>;
         }
         if (record.status !== 'Đã hủy' && record.subtype !== 'Báo giá') {
           return <Tag color="warning">Chưa chọn Nguồn thu</Tag>;
@@ -799,7 +800,7 @@ const SalesDocumentsModule: React.FC = () => {
             getMatrix={() => ({
               headers: ['Số CT', 'Phân loại', 'Nguồn thu', 'Ngày CT', 'Khách hàng', 'MST', 'Nội dung', 'Thuế suất (%)', 'Tiền thuế', 'Tổng cộng', 'Đã thu', 'Trạng thái'],
               rows: filteredData.map((d) => [
-                d.code, d.subtype, d.shopCode ? `${d.shopCode}${d.shopName ? ` - ${d.shopName}` : ''}` : (d.shopName || ''), d.documentDate, d.partnerName, d.taxCode || '', d.description || '',
+                d.code, d.subtype, formatShopSourceLabel(d.shopCode, d.shopName), d.documentDate, d.partnerName, d.taxCode || '', d.description || '',
                 d.vatRate || 0, d.vatAmount || 0, d.amount || 0, d.paidAmount || 0, d.status,
               ]),
             })}
