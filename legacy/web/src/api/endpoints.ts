@@ -587,7 +587,12 @@ export const financeCashApi = {
   getPage: (params: { page: number; limit: number; q?: string; searchBy?: 'all' | 'code' | 'description' | 'party'; type?: FinanceCashTransaction['type']; status?: FinanceCashTransaction['status']; source?: FinanceCashTransaction['source']; accountId?: string; counterpartyId?: string; employeeCode?: string; department?: string; shopId?: string; dateFrom?: string; dateTo?: string }) => api.get<{
     data: FinanceCashTransaction[];
     pagination: { page: number; limit: number; total: number; totalPages: number };
-    summary: { totalIncome: number; totalExpense: number; pendingCount: number };
+    summary: {
+      totalIncome: number;
+      totalExpense: number;
+      pendingCount: number;
+      accountBreakdown?: Array<{ key: string; name: string; source: 'bank' | 'petty'; income: number; expense: number; net: number }>;
+    };
   }>('/finance/cash-transactions', { params, timeout: 60000 }),
   getCategories: (type: FinanceCashTransaction['type']) => api.get<{ data: string[] }>('/finance/cash-categories', { params: { type } }),
   addCategory: (type: FinanceCashTransaction['type'], name: string) => api.post<{ category: { key: string; type: FinanceCashTransaction['type']; name: string; createdAt: string } }>('/finance/cash-categories', { type, name }),

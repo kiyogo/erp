@@ -57,6 +57,7 @@ import {
   cashIntegrationsApi,
 } from '../../api/endpoints';
 import { dataService } from '../../services/dataService';
+import { FinanceOverviewPeriod, getFinanceOverviewDateRange } from './financeOverviewRules';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import { BankAccountSelect, DepartmentSelect, ShopSourceSelect, UnifiedShopProductSelect } from './FinanceMasterSelects';
 import { CRMContactsModule } from '../crm/CRMContactsModule';
@@ -138,12 +139,18 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [shopFilter, setShopFilter] = useState('');
+  const [periodPreset, setPeriodPreset] = useState<FinanceOverviewPeriod>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [totalRows, setTotalRows] = useState(0);
-  const [cashSummary, setCashSummary] = useState({ totalIncome: 0, totalExpense: 0, pendingCount: 0 });
+  const [cashSummary, setCashSummary] = useState<{
+    totalIncome: number;
+    totalExpense: number;
+    pendingCount: number;
+    accountBreakdown?: Array<{ key: string; name: string; source: 'bank' | 'petty'; income: number; expense: number; net: number }>;
+  }>({ totalIncome: 0, totalExpense: 0, pendingCount: 0, accountBreakdown: [] });
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
   const [reviewCategory, setReviewCategory] = useState('');
@@ -812,7 +819,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       width: 210,
       render: (_: any, record: EnterpriseCashTransaction) => {
         const label = record.shopCode && record.shopName
-          ? `${record.shopCode} - ${record.shopName}`
+          ? (record.shopCode.startsWith('SYS-') ? record.shopName : `${record.shopCode} - ${record.shopName}`)
           : (record.shopName || record.shopCode || '');
         if (record.type === 'Chi') {
           if (record.shopWarning) {
@@ -951,14 +958,31 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       <div style={{ marginBottom: 12 }}>
         <ContextualAlertBanner moduleKey="cash" />
       </div>
+      {(() => {
+      const activeAccLabel = accountFilter
+        ? (cashAccounts.find((a) => a.key === accountFilter)?.name || '1 tài khoản')
+        : (listSourceFilter === 'bank' ? 'Tất cả ngân hàng' : listSourceFilter === 'petty' ? 'Quỹ tiền mặt' : 'Tất cả tài khoản');
+      const fmtDate = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d);
+      const activeRangeLabel = dateFrom && dateTo
+        ? `${fmtDate(dateFrom)} - ${fmtDate(dateTo)}`
+        : dateFrom
+          ? `từ ${fmtDate(dateFrom)}`
+          : dateTo
+            ? `đến ${fmtDate(dateTo)}`
+            : 'toàn bộ thời gian';
+      const scopeHint = `${activeAccLabel}, ${activeRangeLabel}`;
+      const breakdownItems = Array.isArray(cashSummary.accountBreakdown) ? cashSummary.accountBreakdown : [];
+      return (
+      <>
       {/* 4 KPI Metric Cards Top Header */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: breakdownItems.length > 1 ? 10 : 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng tiền thực thu</div>
             <div style={{ fontSize: 24, color: '#16A34A', marginTop: 4 }}>
               +{(Number(totalIncome) || 0).toLocaleString('vi-VN')} ₫
             </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)', marginTop: 2 }}>{scopeHint}</div>
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(22, 163, 74, 0.1)', color: '#16A34A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
             <ArrowDownOutlined />
@@ -971,6 +995,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <div style={{ fontSize: 24, color: '#DC2626', marginTop: 4 }}>
               -{(Number(totalExpense) || 0).toLocaleString('vi-VN')} ₫
             </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)', marginTop: 2 }}>{scopeHint}</div>
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(220, 38, 38, 0.1)', color: '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
             <ArrowUpOutlined />
@@ -983,6 +1008,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <div style={{ fontSize: 24, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
               {netCashFlow >= 0 ? '+' : ''}{(Number(netCashFlow) || 0).toLocaleString('vi-VN')} ₫
             </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)', marginTop: 2 }}>{scopeHint}</div>
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(0, 150, 136, 0.1)', color: '#009688', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
             <BankOutlined />
@@ -995,12 +1021,47 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             <div style={{ fontSize: 24, color: '#D97706', marginTop: 4 }}>
               {pendingCount} Chứng từ
             </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)', marginTop: 2 }}>{scopeHint}</div>
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(217, 119, 6, 0.1)', color: '#D97706', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
             <ClockCircleOutlined />
           </span>
         </div>
       </div>
+
+      {breakdownItems.length > 1 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14, alignItems: 'center' }}>
+          <Button
+            onClick={() => { setAccountFilter(''); setCurrentPage(1); }}
+            style={{
+              backgroundColor: !accountFilter ? '#E0F2F1' : '#FFFFFF',
+              borderColor: !accountFilter ? '#009688' : '#CBD5E1',
+              color: !accountFilter ? '#00796B' : '#475569',
+            }}
+          >
+            {`Tất cả (${breakdownItems.reduce((s, x) => s + x.net, 0).toLocaleString('vi-VN')} ₫)`}
+          </Button>
+          {breakdownItems.map((acc) => {
+            const active = Boolean(accountFilter && accountFilter === acc.key);
+            return (
+              <Button
+                key={acc.key || acc.name}
+                onClick={() => { if (acc.key) { setAccountFilter(active ? '' : acc.key); setCurrentPage(1); } }}
+                style={{
+                  backgroundColor: active ? '#E0F2F1' : '#FFFFFF',
+                  borderColor: active ? '#009688' : '#CBD5E1',
+                  color: active ? '#00796B' : '#475569',
+                }}
+              >
+                {`${acc.name}: ${acc.net >= 0 ? '' : '-'}${Math.abs(acc.net).toLocaleString('vi-VN')} ₫`}
+              </Button>
+            );
+          })}
+        </div>
+      )}
+      </>
+      );
+      })()}
 
       {/* Filter Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
@@ -1083,8 +1144,33 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <DatePicker aria-label="Từ ngày" placeholder="Từ ngày" value={dateFrom} onChange={(dateStr) => { setDateFrom(dateStr); setCurrentPage(1); }} style={{ width: 160 }} />
-        <DatePicker aria-label="Đến ngày" placeholder="Đến ngày" value={dateTo} onChange={(dateStr) => { setDateTo(dateStr); setCurrentPage(1); }} style={{ width: 160 }} />
+        <Select
+          aria-label="Kỳ thời gian"
+          value={periodPreset}
+          onChange={(val) => {
+            const next = val as FinanceOverviewPeriod;
+            setPeriodPreset(next);
+            if (next !== 'custom') {
+              const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+              const r = getFinanceOverviewDateRange(next, todayIso);
+              setDateFrom(r.dateFrom);
+              setDateTo(r.dateTo);
+              setCurrentPage(1);
+            }
+          }}
+          style={{ width: 165 }}
+          options={[
+            { label: 'Toàn bộ thời gian', value: 'all' },
+            { label: 'Hôm nay', value: 'day' },
+            { label: 'Tuần này', value: 'week' },
+            { label: 'Tháng này', value: 'month' },
+            { label: 'Quý này', value: 'quarter' },
+            { label: 'Năm nay', value: 'year' },
+            { label: 'Tùy chọn', value: 'custom' },
+          ]}
+        />
+        <DatePicker aria-label="Từ ngày" placeholder="Từ ngày" value={dateFrom} onChange={(dateStr) => { setPeriodPreset('custom'); setDateFrom(dateStr); setCurrentPage(1); }} style={{ width: 155 }} />
+        <DatePicker aria-label="Đến ngày" placeholder="Đến ngày" value={dateTo} onChange={(dateStr) => { setPeriodPreset('custom'); setDateTo(dateStr); setCurrentPage(1); }} style={{ width: 155 }} />
         <Select aria-label="Trạng thái chứng từ" value={statusFilter} onChange={value => { setStatusFilter(value as typeof statusFilter); setCurrentPage(1); }} style={{ width: 180 }} options={[
           { label: 'Mọi trạng thái', value: 'all' },
           { label: 'Chờ duyệt', value: 'Chờ duyệt' },
@@ -1110,7 +1196,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             />
           </div>
         )}
-        <Button onClick={() => { setListSourceFilter('all'); setAccountFilter(''); setCounterpartyFilter(''); setEmployeeFilter(''); setDepartmentFilter(''); setShopFilter(''); setDateFrom(''); setDateTo(''); setStatusFilter('all'); setCurrentPage(1); }}>Xóa bộ lọc</Button>
+        <Button onClick={() => { setPeriodPreset('all'); setListSourceFilter('all'); setAccountFilter(''); setCounterpartyFilter(''); setEmployeeFilter(''); setDepartmentFilter(''); setShopFilter(''); setDateFrom(''); setDateTo(''); setStatusFilter('all'); setCurrentPage(1); }}>Xóa bộ lọc</Button>
       </div>
 
       {/* Main Table */}
@@ -1547,7 +1633,7 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
                       {(selectedTransaction.shopName || selectedTransaction.shopCode) && (
                         <Tag color={selectedTransaction.shopWarningLevel === 'error' ? 'error' : 'cyan'}>
                           {selectedTransaction.shopCode && selectedTransaction.shopName
-                            ? `${selectedTransaction.shopCode} - ${selectedTransaction.shopName}`
+                            ? (selectedTransaction.shopCode.startsWith('SYS-') ? selectedTransaction.shopName : `${selectedTransaction.shopCode} - ${selectedTransaction.shopName}`)
                             : (selectedTransaction.shopName || selectedTransaction.shopCode)}
                         </Tag>
                       )}

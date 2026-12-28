@@ -462,4 +462,8 @@ test('Xác nhận giờ rút và phí tại nguồn một lần, không ghi đú
   assert.equal(srcAccRow.internalNet, -2200, 'Source account internalNet must exclude fees and show principal transferred out (-1000 - 1200)');
   assert.equal(sumOverviewAccounts, sumBankBalances);
   assert.ok(cashSum.totalExpense >= 250 + 50 + 200, 'statement withdrawal fees must appear in cashbook totalExpense');
+  const filteredCashEmpty = (await request('/finance/cash-transactions?page=1&limit=20&dateFrom=2099-01-01&dateTo=2099-12-31')).summary;
+  assert.equal(filteredCashEmpty.totalIncome, 0, 'Cashbook KPI summary must respect dateFrom/dateTo filters');
+  assert.equal(filteredCashEmpty.totalExpense, 0, 'Cashbook KPI summary must not add out-of-range withdrawal fees');
+  assert.ok(Array.isArray(cashSum.accountBreakdown), 'Cashbook KPI summary must expose accountBreakdown array');
 });

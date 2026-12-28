@@ -19907,14 +19907,55 @@ async function handleRequest(request, response) {
       const total = Number((await db.prepare(`SELECT COUNT(*) AS total FROM finance_cash_transactions ${clause}`).get(...params)).total) || 0;
       const rows = await db.prepare(`SELECT * FROM finance_cash_transactions ${clause} ORDER BY transaction_date DESC, created_at DESC LIMIT ? OFFSET ?`)
         .all(...params, limit, (page - 1) * limit);
-      const cashSumTransferAdj = await summarizeStatementTransferAdjustments({ source: source || '' });
-      const aggWhereParts = ["COALESCE(source_document, '') NOT LIKE 'non-bank-settlement:%'"];
-      const aggParams = [];
-      if (source) {
-        aggWhereParts.push('source = ?');
-        aggParams.push(source);
+      const cashSumTransferAdj = await summarizeStatementTransferAdjustments({
+        dateFrom,
+        dateTo,
+        source: source || '',
+      });
+      const scopeWhereParts = ["COALESCE(source_document, '') NOT LIKE 'non-bank-settlement:%'"];
+      const scopeParams = [];
+      if (source) { scopeWhereParts.push('source = ?'); scopeParams.push(source); }
+      if (counterpartyId) { scopeWhereParts.push('counterparty_contact_id = ?'); scopeParams.push(counterpartyId); }
+      if (employeeCode) { scopeWhereParts.push('(employee_code = ? OR staff_employee_code = ?)'); scopeParams.push(employeeCode, employeeCode); }
+      if (department) { scopeWhereParts.push('department = ?'); scopeParams.push(department); }
+      if (shopIdParam) {
+        scopeWhereParts.push('(shop_id = ? OR allocations_json LIKE ?)');
+        scopeParams.push(shopIdParam, `%"shopId":"${shopIdParam}"%`);
       }
-      if (source !== 'petty') {
+      if (allowedShops instanceof Set) {
+        const list = Array.from(allowedShops);
+        if (list.length === 0) {
+          scopeWhereParts.push('1 = 0');
+        } else {
+          scopeWhereParts.push(`(shop_id = '' OR shop_id IN (${list.map(() => '?').join(',')}))`);
+          scopeParams.push(...list);
+        }
+      }
+      if (dateFrom) { scopeWhereParts.push('transaction_date >= ?'); scopeParams.push(dateFrom); }
+      if (dateTo) { scopeWhereParts.push('transaction_date <= ?'); scopeParams.push(dateTo); }
+      if (query) {
+        const pattern = `%${query}%`;
+        const searchFields = {
+          code: 'code',
+          description: "COALESCE(NULLIF(note, ''), category)",
+          party: 'counterparty',
+          all: 'code',
+        };
+        if (searchBy === 'all') {
+          scopeWhereParts.push("(LOWER(code) LIKE LOWER(?) OR LOWER(category) LIKE LOWER(?) OR LOWER(counterparty) LIKE LOWER(?) OR LOWER(account_name) LIKE LOWER(?))");
+          scopeParams.push(pattern, pattern, pattern, pattern);
+        } else {
+          scopeWhereParts.push(`LOWER(${searchFields[searchBy]}) LIKE LOWER(?)`);
+          scopeParams.push(pattern);
+        }
+      }
+      const aggWhereParts = [...scopeWhereParts];
+      const aggParams = [...scopeParams];
+      if (accountId) {
+        aggWhereParts.push('source_account_id = ?');
+        aggParams.push(accountId);
+      }
+      if (!accountId && source !== 'petty') {
         aggWhereParts.push("COALESCE(category, '') <> 'Chuyển tiền nội bộ'");
         if (cashSumTransferAdj.matchedBankSourceDocs.length > 0) {
           aggWhereParts.push(`COALESCE(source_document, '') NOT IN (${cashSumTransferAdj.matchedBankSourceDocs.map(() => '?').join(', ')})`);
@@ -19927,14 +19968,52 @@ async function handleRequest(request, response) {
         COALESCE(SUM(CASE WHEN transaction_type = 'Chi' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS total_expense,
         COALESCE(SUM(CASE WHEN status = 'Chờ duyệt' THEN 1 ELSE 0 END), 0) AS pending_count
         FROM finance_cash_transactions ${aggregateWhere}`).get(...aggParams);
+      const feeForSummary = accountId
+        ? (cashSumTransferAdj.withdrawalByAccount.get(accountId)?.periodFee || 0)
+        : (query || counterpartyId || employeeCode || department || shopIdParam ? 0 : cashSumTransferAdj.unrecordedFeeTotal);
+      let accountBreakdown = [];
+      if (!query && !counterpartyId && !employeeCode && !department && !shopIdParam) {
+        const bdRows = await db.prepare(`SELECT
+          source_account_id AS account_id,
+          source,
+          account_name,
+          COALESCE(SUM(CASE WHEN transaction_type = 'Thu' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS income,
+          COALESCE(SUM(CASE WHEN transaction_type = 'Chi' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS expense
+          FROM finance_cash_transactions WHERE ${scopeWhereParts.join(' AND ')}
+          GROUP BY source_account_id, source, account_name`).all(...scopeParams);
+        const bdMap = new Map();
+        for (const r of bdRows) {
+          const idKey = String(r.account_id || '').trim() || `name:${r.account_name || r.source}`;
+          const prev = bdMap.get(idKey) || { key: String(r.account_id || '').trim(), name: r.account_name || 'Chưa rõ', source: r.source, income: 0, expense: 0, internalOut: 0, fee: 0 };
+          prev.income += Number(r.income) || 0;
+          prev.expense += Number(r.expense) || 0;
+          bdMap.set(idKey, prev);
+        }
+        for (const [accKey, adj] of cashSumTransferAdj.withdrawalByAccount.entries()) {
+          const existing = bdMap.get(accKey);
+          if (existing) {
+            existing.internalOut += Number(adj.periodOut || 0);
+            existing.fee += Number(adj.periodFee || 0);
+          }
+        }
+        accountBreakdown = [...bdMap.values()].map((item) => ({
+          key: item.key,
+          name: item.name,
+          source: item.source,
+          income: item.income,
+          expense: item.expense + item.fee,
+          net: item.income - item.expense - item.fee - item.internalOut,
+        })).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
+      }
       const enrichedData = await enrichCashTransactionsWithShopMeta(rows);
       sendJson(response, 200, {
         data: enrichedData,
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
         summary: {
           totalIncome: Number(summary?.total_income ?? summary?.totalIncome) || 0,
-          totalExpense: (Number(summary?.total_expense ?? summary?.totalExpense) || 0) + cashSumTransferAdj.unrecordedFeeTotal,
+          totalExpense: (Number(summary?.total_expense ?? summary?.totalExpense) || 0) + feeForSummary,
           pendingCount: Number(summary?.pending_count ?? summary?.pendingCount) || 0,
+          accountBreakdown,
         },
       });
       return;
