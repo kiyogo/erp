@@ -1423,4 +1423,32 @@ test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL i
   const sepayItem = cashOutPrefill.affectedItems.find((it) => it.entityId === chiSePayId);
   assert.ok(sepayItem, 'Expected unlinked SePay SaaS invoice Chi voucher in prefill');
   assert.doesNotMatch(sepayItem.warningTag || '', /Ghi nhầm|ví thanh toán/i, 'Genuine SePay SaaS vendor Chi must NOT warn about wallet name');
+
+  // Balanced multi-line p.lines GL entry must NOT trigger false UNBALANCED_GL
+  const glKey = `input-einv:${inputInvId}`;
+  sqliteConn.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+    VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(
+    randomUUID(),
+    glKey,
+    adminId,
+    JSON.stringify({
+      key: glKey,
+      voucherCode: 'HDMV-TEST-01',
+      entryDate: '2026-12-03',
+      description: 'Tách VAT đầu vào',
+      amount: 98880,
+      lines: [
+        { account: '1331', debit: 98880, credit: 0 },
+        { account: '242', debit: 0, credit: 98880 },
+      ],
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'input_einvoice',
+      sourceReference: `input_einvoice:${inputInvId}`,
+    }),
+    now,
+    now,
+  );
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const afterGlAlerts = (await apiJson('/alerts?status=open', { token })).data.alerts;
+  assert.equal(afterGlAlerts.some((a) => a.alertCode === 'UNBALANCED_GL'), false, 'Balanced multi-line p.lines GL entry must NOT trigger UNBALANCED_GL');
 });

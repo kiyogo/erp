@@ -1431,9 +1431,23 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G7. General Ledger invalid / self-offsetting entries
+  // G7. General Ledger invalid / self-offsetting entries (supports both legacy debitAccount/creditAccount and multi-line p.lines)
   const invalidGlEntries = glRows.filter((gr) => {
     const p = safeJsonParse(gr.payload_json, {});
+    if (Array.isArray(p.lines) && p.lines.length > 0) {
+      let totalDebit = 0;
+      let totalCredit = 0;
+      for (const ln of p.lines) {
+        const acc = String(ln?.account || '').trim();
+        const d = Number(ln?.debit || 0);
+        const c = Number(ln?.credit || 0);
+        if (!acc || !Number.isFinite(d) || !Number.isFinite(c) || d < 0 || c < 0) return true;
+        if (d === 0 && c === 0) return true;
+        totalDebit += d;
+        totalCredit += c;
+      }
+      return totalDebit <= 0 || Math.round(totalDebit) !== Math.round(totalCredit);
+    }
     const debit = String(p.debitAccount || '').trim();
     const credit = String(p.creditAccount || '').trim();
     const amt = Number(p.amount || 0);
