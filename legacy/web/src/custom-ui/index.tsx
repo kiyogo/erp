@@ -2063,7 +2063,17 @@ export const Select: React.FC<SelectProps> = ({
       bottom = Math.max(6, bounds.bottom - rect.top + 4);
     }
 
-    const dropWidth = Math.max(rect.width, className.includes('ant-pagination-size-changer') ? 144 : rect.width);
+    const longestLabelLen = displayedOptions.reduce((maxLen, opt) => {
+      const txt = typeof opt.label === 'string' ? opt.label : String(opt.value ?? '');
+      return Math.max(maxLen, txt.length);
+    }, 0);
+    const autoExpandMinWidth = longestLabelLen > 14
+      ? Math.min(Math.max(rect.width, longestLabelLen * 8 + 44), Math.min(540, bounds.width - 12))
+      : rect.width;
+    const dropWidth = Math.max(
+      rect.width,
+      className.includes('ant-pagination-size-changer') ? 144 : autoExpandMinWidth,
+    );
 
     setDropdownCoords({
       top,

@@ -240,16 +240,31 @@ function buildLiveTransformPreview(
   }
 
   if (kind === 'assign_shop_source') {
+    const hasCls = Array.isArray(prefill.classificationOptions) && prefill.classificationOptions.length > 0;
+    if (hasCls) {
+      return {
+        beforeTitle: 'Hiện tại',
+        beforeRows: [
+          { label: 'Phân loại', value: 'Chưa xác định', isError: true },
+          { label: 'Chứng từ và hạch toán', value: 'Chưa biết là bán hàng hay chuyển nhầm / thu hộ', isError: true },
+        ],
+        afterTitle: 'Sau khi lưu',
+        afterRows: [
+          { label: 'Phân loại', value: 'Theo lựa chọn từng dòng (bán hàng, chuyển nhầm, thu hộ...)', isSuccess: true },
+          { label: 'Chứng từ và hạch toán', value: 'Đúng tài khoản tương ứng, không ép lập HĐĐT nếu phi doanh thu', isSuccess: true },
+        ],
+      };
+    }
     return {
       beforeTitle: 'Hiện tại',
       beforeRows: [
         { label: 'Nguồn thu', value: 'Chưa xác định', isError: true },
-        { label: 'Sản phẩm và HĐĐT', value: 'Chưa lập nháp HĐĐT', isError: true },
+        { label: 'Sản phẩm và HĐĐT', value: 'Chưa gắn nguồn thu', isError: true },
       ],
       afterTitle: 'Sau khi gắn',
       afterRows: [
         { label: 'Nguồn thu', value: v.shopId ? 'Đã chọn Nguồn thu' : 'Chọn Nguồn thu bên dưới', isSuccess: true },
-        { label: 'Sản phẩm và HĐĐT', value: v.productId ? 'Theo SP đã chọn + Nháp HĐĐT' : 'Tự tạo Đơn bán và Nháp HĐĐT', isSuccess: true },
+        { label: 'Sản phẩm và HĐĐT', value: v.productId ? 'Theo SP đã chọn' : 'Đồng bộ đúng sản phẩm và nguồn thu', isSuccess: true },
       ],
     };
   }
@@ -315,16 +330,17 @@ function buildLiveTransformPreview(
   if (kind === 'declare_foreign_contractor_tax') {
     const mode = String(v.actionMode || 'create_fct_record');
     const isSelf = mode === 'foreign_vendor_self_declared';
+    const isNotFct = mode === 'not_foreign_fct';
     return {
       beforeTitle: 'Hiện tại',
       beforeRows: [
         { label: 'Khoản chi nước ngoài', value: `${v.contractorName || sampleItem?.party || docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
-        { label: 'Thuế nhà thầu (01/NTNN)', value: 'Chưa ghi sổ hoặc lưu Invoice quốc tế', isError: true },
+        { label: 'Thuế nhà thầu (01/NTNN)', value: 'Chưa xác định hồ sơ thuế', isError: true },
       ],
       afterTitle: 'Sau khi xử lý',
       afterRows: [
         { label: 'Nhà cung cấp', value: String(v.contractorName || sampleItem?.party || 'NCC nước ngoài'), isSuccess: false },
-        { label: 'Hồ sơ thuế', value: isSelf ? `Đã lưu Invoice quốc tế ${v.contractNo || ''}`.trim() : 'Đã ghi sổ Thuế nhà thầu 01/NTNN', isSuccess: true },
+        { label: 'Hồ sơ thuế', value: isNotFct ? 'Không thuộc diện Thuế nhà thầu' : isSelf ? `Đã lưu Invoice quốc tế ${v.contractNo || ''}`.trim() : 'Đã ghi sổ Thuế nhà thầu 01/NTNN', isSuccess: true },
       ],
     };
   }
@@ -436,7 +452,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [nativeModalQueue, setNativeModalQueue] = useState<AlertPrefillAffectedItem[]>([]);
   const [debtOffsetModalOpen, setDebtOffsetModalOpen] = useState(false);
   const [extraDebtOffsetOptions, setExtraDebtOffsetOptions] = useState<Array<{ value: string; label: string }>>([]);
-  const [rowShopAssignments, setRowShopAssignments] = useState<Record<string, { shopId: string; productId: string }>>({});
+  const [rowShopAssignments, setRowShopAssignments] = useState<Record<string, { classification: string; shopId: string; productId: string }>>({});
   const [inlineSavingIds, setInlineSavingIds] = useState<string[]>([]);
 
   const resetEvidenceState = () => {
@@ -473,14 +489,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     setNativeModalQueue([]);
     setInlineSavingIds([]);
     resetEvidenceState();
-    const initialAssignments: Record<string, { shopId: string; productId: string }> = {};
+    const initialAssignments: Record<string, { classification: string; shopId: string; productId: string }> = {};
     const autoMatchedIds: string[] = [];
     for (const it of (data.affectedItems || [])) {
       const id = String(it?.id || '');
       if (!id) continue;
       const sid = String(it?.values?.shopId || '').trim();
       const pid = String(it?.values?.productId || '').trim();
-      initialAssignments[id] = { shopId: sid, productId: pid };
+      const hasClsOpts = Array.isArray(data.classificationOptions) && data.classificationOptions.length > 0;
+      const rawCls = it?.values?.classification !== undefined ? String(it.values.classification || '').trim() : (hasClsOpts ? (sid ? 'sale' : '') : 'sale');
+      initialAssignments[id] = { classification: rawCls, shopId: sid, productId: pid };
       if (sid) autoMatchedIds.push(id);
     }
     setRowShopAssignments(initialAssignments);
@@ -553,9 +571,12 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const existingEvidenceOptions = prefill?.existingEvidenceOptions || [];
   const isNavOnly = isInvoiceReview(prefill?.dialogKind);
   const isInlineShopAssignMode = prefill?.dialogKind === 'assign_shop_source';
+  const classificationOptions = prefill?.classificationOptions || [];
+  const hasClassificationColumn = classificationOptions.length > 0;
   const showInlineShopColumn = prefill?.dialogKind === 'assign_shop_source'
     || prefill?.dialogKind === 'create_sales_order'
-    || prefill?.dialogKind === 'create_cash_voucher';
+    || prefill?.dialogKind === 'create_cash_voucher'
+    || hasClassificationColumn;
   // Strictly per-item resolution across the entire ERP (no blind batch apply-all popup dialogs)
   const isSharedBulk = false;
   const hasListMode = affectedItems.length > 0;
@@ -611,20 +632,38 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const saveInlineShopAssignments = async (itemsToSave: AlertPrefillAffectedItem[]) => {
     const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
     if (!resolvedId || !prefill || itemsToSave.length === 0) return;
-    const missing = itemsToSave.filter((it) => !String(rowShopAssignments[it.id]?.shopId || it.values?.shopId || '').trim());
-    if (missing.length > 0) {
-      message.warning(`Còn ${missing.length} dòng đã chọn chưa chọn Nguồn thu. Hãy chọn trực tiếp ở cột Nguồn thu cho từng dòng.`);
-      return;
-    }
-    const perItemAssignments: Record<string, { shopId: string; productId: string }> = {};
+    const perItemAssignments: Record<string, { classification: string; shopId: string; productId: string }> = {};
     const selectedIds: string[] = [];
+    let missingCount = 0;
     for (const it of itemsToSave) {
-      const assigned = rowShopAssignments[it.id] || { shopId: String(it.values?.shopId || ''), productId: String(it.values?.productId || '') };
+      const cur = rowShopAssignments[it.id] || {
+        classification: String(it.values?.classification || (hasClassificationColumn ? '' : 'sale')),
+        shopId: String(it.values?.shopId || ''),
+        productId: String(it.values?.productId || ''),
+      };
+      const clsVal = hasClassificationColumn ? String(cur.classification || '').trim() : 'sale';
+      if (hasClassificationColumn && !clsVal) {
+        missingCount += 1;
+        continue;
+      }
+      if ((!hasClassificationColumn || clsVal === 'sale') && !String(cur.shopId || '').trim()) {
+        missingCount += 1;
+        continue;
+      }
       perItemAssignments[it.id] = {
-        shopId: String(assigned.shopId || '').trim(),
-        productId: String(assigned.productId || '').trim(),
+        classification: clsVal || 'sale',
+        shopId: clsVal === 'sale' || !hasClassificationColumn ? String(cur.shopId || '').trim() : '',
+        productId: clsVal === 'sale' || !hasClassificationColumn ? String(cur.productId || '').trim() : '',
       };
       selectedIds.push(it.id);
+    }
+    if (missingCount > 0 || selectedIds.length === 0) {
+      message.warning(
+        hasClassificationColumn
+          ? `Còn ${missingCount || itemsToSave.length} dòng đã chọn chưa chọn phân loại xử lý (hoặc chưa chọn Sản phẩm cho doanh thu bán hàng).`
+          : `Còn ${missingCount || itemsToSave.length} dòng đã chọn chưa chọn Nguồn thu.`,
+      );
+      return;
     }
     setSaving(true);
     setInlineSavingIds(selectedIds);
@@ -637,9 +676,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         },
         selectedItemIds: selectedIds,
       });
-      message.success(data?.message || `Đã gắn Nguồn thu cho ${selectedIds.length} mục.`);
+      message.success(data?.message || `Đã lưu xử lý cho ${selectedIds.length} mục.`);
       void dataService.refreshNotifications();
-      emitLocalDomainInvalidation(['alerts', 'shops', 'einvoices', 'cash', 'bank', 'sales', 'overviews']);
+      emitLocalDomainInvalidation(['alerts', 'shops', 'einvoices', 'cash', 'bank', 'sales', 'ledger', 'overviews']);
       onResolved();
       const doneSet = new Set(selectedIds);
       const remaining = affectedItems.filter((it) => !doneSet.has(it.id));
@@ -653,7 +692,50 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         onClose();
       }
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không thể lưu Nguồn thu cho các mục đã chọn.');
+      message.error(err?.response?.data?.message || 'Không thể lưu phân loại cho các mục đã chọn.');
+    } finally {
+      setSaving(false);
+      setInlineSavingIds([]);
+    }
+  };
+
+  const saveInlineReclassifications = async (itemsToSave: AlertPrefillAffectedItem[]): Promise<boolean> => {
+    const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
+    if (!resolvedId || !prefill || itemsToSave.length === 0) return false;
+    const perItemAssignments: Record<string, { classification: string }> = {};
+    const selectedIds: string[] = [];
+    for (const it of itemsToSave) {
+      const clsVal = String(rowShopAssignments[it.id]?.classification || it.values?.classification || '').trim();
+      if (!clsVal || clsVal === 'sale' || clsVal === 'purchase_invoice') continue;
+      perItemAssignments[it.id] = { classification: clsVal };
+      selectedIds.push(it.id);
+    }
+    if (selectedIds.length === 0) return false;
+    setSaving(true);
+    setInlineSavingIds(selectedIds);
+    try {
+      const { data } = await alertsApi.quickResolve(resolvedId, {
+        dialogKind: 'reclassify_cash_flow',
+        values: { perItemAssignments },
+        selectedItemIds: selectedIds,
+      });
+      message.success(data?.message || `Đã phân loại lại ${selectedIds.length} chứng từ.`);
+      void dataService.refreshNotifications();
+      emitLocalDomainInvalidation(['alerts', 'cash', 'bank', 'sales', 'purchasing', 'shops', 'ledger', 'overviews']);
+      onResolved();
+      const doneSet = new Set(selectedIds);
+      const remaining = affectedItems.filter((it) => !doneSet.has(it.id));
+      setPrefill((prev) => prev ? {
+        ...prev,
+        affectedItems: remaining,
+        totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - selectedIds.length),
+      } : prev);
+      setCheckedItemIds((prev) => prev.filter((id) => !doneSet.has(id)));
+      if (remaining.length === 0) onClose();
+      return true;
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể lưu phân loại chứng từ.');
+      return false;
     } finally {
       setSaving(false);
       setInlineSavingIds([]);
@@ -800,10 +882,31 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       return;
     }
 
-    // Inline Nguồn thu assignment saves directly from table without any second apply-all dialog
+    // Inline Nguồn thu / Phân loại xử lý saves directly from table without any second apply-all dialog
     if (isInlineShopAssignMode) {
       void saveInlineShopAssignments(itemsToProcess);
       return;
+    }
+
+    // If rows in create_sales_order / create_purchase_order were classified as non-sales / non-purchase (e.g. Chuyển nhầm, Thu hộ, Hoàn tiền...)
+    if (hasClassificationColumn) {
+      const reclassifyItems = itemsToProcess.filter((it) => {
+        const clsVal = String(rowShopAssignments[it.id]?.classification || it.values?.classification || '').trim();
+        return Boolean(clsVal && clsVal !== 'sale' && clsVal !== 'purchase_invoice');
+      });
+      if (reclassifyItems.length > 0 && reclassifyItems.length === itemsToProcess.length) {
+        void saveInlineReclassifications(reclassifyItems);
+        return;
+      }
+      if (reclassifyItems.length > 0) {
+        void saveInlineReclassifications(reclassifyItems).then((ok) => {
+          if (!ok) return;
+          const doneIds = new Set(reclassifyItems.map((x) => x.id));
+          const left = itemsToProcess.filter((it) => !doneIds.has(it.id));
+          if (left.length > 0) openNativeDialogForItem(left[0], left.slice(1));
+        });
+        return;
+      }
     }
 
     // Direct 1-click cleanup for Chi vouchers/bank txs erroneously carrying Nguồn thu
@@ -1175,7 +1278,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       }
       if (kind === 'declare_foreign_contractor_tax') {
         const mode = String(watchedFormValues.actionMode ?? metaValues.actionMode ?? 'create_fct_record');
+        if (mode === 'not_foreign_fct' && ['country', 'businessType', 'amount', 'priceIncludesTax', 'vatApplicable', 'filingMode', 'paymentDate'].includes(field.name)) {
+          return false;
+        }
         if (mode === 'foreign_vendor_self_declared' && ['country', 'businessType', 'amount', 'priceIncludesTax', 'vatApplicable', 'filingMode'].includes(field.name)) {
+          return false;
+        }
+      }
+      if (kind === 'create_or_update_contract') {
+        const mode = String(watchedFormValues.actionMode ?? metaValues.actionMode ?? 'create_labor_contract');
+        if (mode !== 'create_labor_contract' && ['code', 'name', 'department', 'startDate', 'endDate', 'salary', 'status'].includes(field.name)) {
           return false;
         }
       }
@@ -1520,13 +1632,27 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const displayTitle = prefill?.dialogTitle || alert?.title || 'Xử lý cảnh báo';
   const selectedCount = checkedItemIds.length;
 
+  const selectedReclassifyCount = useMemo(() => {
+    if (!hasClassificationColumn) return 0;
+    const idSet = new Set(checkedItemIds);
+    return affectedItems.filter((it) => {
+      if (!idSet.has(it.id)) return false;
+      const clsVal = String(rowShopAssignments[it.id]?.classification || it.values?.classification || '').trim();
+      return Boolean(clsVal && clsVal !== 'sale' && clsVal !== 'purchase_invoice');
+    }).length;
+  }, [hasClassificationColumn, checkedItemIds, affectedItems, rowShopAssignments]);
+
   const listPrimaryLabel = isNavOnly
     ? (prefill?.submitLabel || 'Mở danh sách')
     : isInlineShopAssignMode
       ? (selectedCount > 0 ? `Lưu (${selectedCount})` : 'Lưu')
-      : selectedCount > 1
-        ? `Sửa từng mục (${selectedCount})`
-        : (prefill?.submitLabel || 'Sửa');
+      : selectedReclassifyCount > 0 && selectedReclassifyCount === selectedCount
+        ? `Lưu phân loại (${selectedCount})`
+        : selectedReclassifyCount > 0
+          ? `Xử lý (${selectedCount})`
+          : selectedCount > 1
+            ? `Sửa từng mục (${selectedCount})`
+            : (prefill?.submitLabel || 'Sửa');
 
   const baseActionTitle = displayTitle.replace(/\s*\([^)]*\)\s*$/, '').trim() || displayTitle;
   const actionDialogTitle = actionQueue.length > 1
@@ -1649,17 +1775,73 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       ),
     }] : []),
     ...(showInlineShopColumn ? [{
-      title: 'Sản phẩm',
+      title: hasClassificationColumn ? 'Phân loại xử lý' : 'Sản phẩm',
       key: 'inlineShopSource',
-      width: 220,
+      width: hasClassificationColumn ? 255 : 220,
       render: (_: any, row: AlertPrefillAffectedItem) => {
-        if (row.values?.type === 'Chi' || row.values?.voucherType === 'Chi') {
-          return <span style={{ color: '#94A3B8' }}>-</span>;
-        }
         const curAssign = rowShopAssignments[row.id] || {
+          classification: String(row.values?.classification || (hasClassificationColumn ? '' : 'sale')),
           shopId: String(row.values?.shopId || ''),
           productId: String(row.values?.productId || ''),
         };
+        if (hasClassificationColumn) {
+          const isSaleSelected = curAssign.classification === 'sale';
+          return (
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 225 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Select
+                allowClear
+                value={curAssign.classification || undefined}
+                placeholder="Chọn phân loại xử lý"
+                style={{ width: '100%' }}
+                options={classificationOptions.map((opt) => ({ value: opt.value, label: opt.label }))}
+                onChange={(nextCls: string) => {
+                  const cleanCls = String(nextCls || '').trim();
+                  setRowShopAssignments((prev) => ({
+                    ...prev,
+                    [row.id]: {
+                      classification: cleanCls,
+                      shopId: cleanCls === 'sale' ? (prev[row.id]?.shopId || curAssign.shopId || '') : '',
+                      productId: cleanCls === 'sale' ? (prev[row.id]?.productId || curAssign.productId || '') : '',
+                    },
+                  }));
+                  if (cleanCls && cleanCls !== 'sale') {
+                    setCheckedItemIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
+                  } else if (!cleanCls) {
+                    setCheckedItemIds((prev) => prev.filter((id) => id !== row.id));
+                  } else if (curAssign.shopId) {
+                    setCheckedItemIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
+                  }
+                }}
+              />
+              {isSaleSelected && prefill?.dialogKind !== 'create_purchase_order' && (
+                <UnifiedShopProductSelect
+                  shopId={curAssign.shopId || ''}
+                  productId={curAssign.productId || ''}
+                  placeholder="Chọn sản phẩm"
+                  onChange={(nextProdId, nextShopId) => {
+                    const cleanShop = String(nextShopId || '').trim();
+                    const cleanProd = String(nextProdId || '').trim();
+                    setRowShopAssignments((prev) => ({
+                      ...prev,
+                      [row.id]: { classification: 'sale', shopId: cleanShop, productId: cleanProd },
+                    }));
+                    if (cleanShop) {
+                      setCheckedItemIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
+                    } else if (isInlineShopAssignMode) {
+                      setCheckedItemIds((prev) => prev.filter((id) => id !== row.id));
+                    }
+                  }}
+                />
+              )}
+            </div>
+          );
+        }
+        if (row.values?.type === 'Chi' || row.values?.voucherType === 'Chi') {
+          return <span style={{ color: '#94A3B8' }}>-</span>;
+        }
         return (
           <div
             style={{ minWidth: 195 }}
@@ -1674,7 +1856,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 const cleanProd = String(nextProdId || '').trim();
                 setRowShopAssignments((prev) => ({
                   ...prev,
-                  [row.id]: { shopId: cleanShop, productId: cleanProd },
+                  [row.id]: { classification: 'sale', shopId: cleanShop, productId: cleanProd },
                 }));
                 if (cleanShop) {
                   setCheckedItemIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
@@ -1693,6 +1875,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       width: 148,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const rowBusy = inlineSavingIds.includes(row.id);
+        const curCls = String(rowShopAssignments[row.id]?.classification || row.values?.classification || '').trim();
+        const isRowNonPrimarySave = isInlineShopAssignMode || Boolean(hasClassificationColumn && curCls && curCls !== 'sale' && curCls !== 'purchase_invoice');
         return (
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, whiteSpace: 'nowrap' }}>
             <Button
@@ -1708,14 +1892,14 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               <Button
                 type="primary"
                 loading={rowBusy}
-                icon={isInlineShopAssignMode ? <SaveOutlined /> : <FormOutlined />}
+                icon={isRowNonPrimarySave ? <SaveOutlined /> : <FormOutlined />}
                 style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                 onClick={(e: any) => {
                   e?.stopPropagation?.();
                   openActionDialogForItems([row]);
                 }}
               >
-                {isInlineShopAssignMode ? 'Lưu' : 'Sửa'}
+                {isRowNonPrimarySave ? 'Lưu' : 'Sửa'}
               </Button>
             )}
           </div>
@@ -1849,7 +2033,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   dataSource={pagedItems}
                   columns={tableColumns}
                   pagination={false}
-                  scroll={{ x: showInlineShopColumn ? 880 : 680 }}
+                  scroll={{ x: hasClassificationColumn ? 940 : showInlineShopColumn ? 880 : 680 }}
                   enableFloatingActionBar={false}
                   enableExport={false}
                   rowSelection={{

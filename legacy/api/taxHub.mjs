@@ -2593,7 +2593,7 @@ const NON_REVENUE_CASH_IN_KEYWORDS = [
   'giu ho',
 ];
 
-const NON_REVENUE_CREDIT_PREFIXES = ['411', '515', '341', '112', '111', '141', '333', '3388', '3386', '1388'];
+const NON_REVENUE_CREDIT_PREFIXES = ['411', '515', '341', '112', '111', '141', '333', '3388', '3386', '1388', '344', '711', '331'];
 
 function normalizePlainVi(str) {
   return String(str || '')

@@ -40,6 +40,102 @@ import {
 } from './alertComplianceGuide.mjs';
 import { extractShopPaymentCodeMatch, resolveBestShopProductForShopTx } from './shopSourcesEngine.mjs';
 
+export const INFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
+  { value: 'sale', label: 'Doanh thu bán hàng (chọn Sản phẩm)', category: 'Thu tiền bán hàng', creditAccount: '' },
+  { value: 'wrong_transfer', label: 'Chuyển nhầm (chờ hoàn trả)', category: 'Thu chuyển nhầm chờ hoàn trả', creditAccount: '3388' },
+  { value: 'collection_on_behalf', label: 'Thu hộ / Tiền giữ hộ', category: 'Thu hộ / Tiền giữ hộ', creditAccount: '3388' },
+  { value: 'customer_deposit', label: 'Nhận đặt cọc / Ký quỹ', category: 'Nhận đặt cọc / Ký quỹ', creditAccount: '344' },
+  { value: 'capital_contribution', label: 'Vốn góp của chủ sở hữu', category: 'Nhận vốn góp của chủ sở hữu', creditAccount: '41111' },
+  { value: 'refund_or_advance_return', label: 'Hoàn tiền / Hoàn ứng', category: 'Hoàn tiền / Hoàn ứng', creditAccount: '1388' },
+  { value: 'debt_collection', label: 'Thu công nợ cũ / Trả trước', category: 'Thu công nợ khách hàng', creditAccount: '131' },
+  { value: 'loan_received', label: 'Nhận tiền vay / Mượn', category: 'Nhận tiền vay', creditAccount: '341' },
+  { value: 'bank_interest', label: 'Lãi tiền gửi ngân hàng', category: 'Thu lãi tiền gửi ngân hàng', creditAccount: '515' },
+  { value: 'internal_transfer', label: 'Chuyển tiền nội bộ / Rút ví', category: 'Chuyển tiền nội bộ', creditAccount: '112' },
+  { value: 'other_income', label: 'Thu nhập khác (bồi thường, thưởng)', category: 'Thu nhập khác', creditAccount: '711' },
+  { value: 'unidentified_pending', label: 'Chưa rõ (chờ đối chiếu sau)', category: 'Tiền chưa rõ nội dung chờ đối chiếu', creditAccount: '3388' },
+]);
+
+export const OUTFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
+  { value: 'purchase_invoice', label: 'Mua hàng / dịch vụ có hóa đơn', category: 'Chi mua hàng hóa, dịch vụ', debitAccount: '' },
+  { value: 'wrong_transfer_refund', label: 'Hoàn trả tiền chuyển nhầm', category: 'Chi hoàn trả tiền chuyển nhầm', debitAccount: '3388' },
+  { value: 'customer_refund', label: 'Hoàn tiền cho khách hàng', category: 'Chi hoàn tiền khách hàng', debitAccount: '3388' },
+  { value: 'deposit_escrow', label: 'Đặt cọc / Ký quỹ', category: 'Chi đặt cọc / Ký quỹ', debitAccount: '244' },
+  { value: 'employee_advance', label: 'Tạm ứng nhân viên', category: 'Chi tạm ứng nhân viên', debitAccount: '141' },
+  { value: 'internal_transfer', label: 'Chuyển tiền nội bộ / Nộp quỹ', category: 'Chuyển tiền nội bộ', debitAccount: '112' },
+  { value: 'loan_or_interest_repayment', label: 'Trả nợ vay / Trả lãi vay', category: 'Chi trả nợ vay / Lãi vay', debitAccount: '341' },
+  { value: 'payroll_tax_insurance', label: 'Chi lương / BHXH / Nộp thuế', category: 'Chi lương, bảo hiểm, thuế', debitAccount: '334' },
+  { value: 'bank_or_platform_fee', label: 'Phí ngân hàng / Phí sàn / Giao dịch', category: 'Phí ngân hàng và phí giao dịch', debitAccount: '642' },
+  { value: 'non_deductible_expense', label: 'Chi không phục vụ SXKD (loại TNDN)', category: 'Chi không được trừ thuế TNDN', debitAccount: '811' },
+]);
+
+const INFLOW_CLASS_MAP = new Map(INFLOW_CLASSIFICATION_OPTIONS.map((o) => [o.value, o]));
+const OUTFLOW_CLASS_MAP = new Map(OUTFLOW_CLASSIFICATION_OPTIONS.map((o) => [o.value, o]));
+
+async function syncCashReclassificationAndGl(dbConn, {
+  cashRow,
+  category,
+  nextDebit = '',
+  nextCredit = '',
+  clearShop = true,
+  noteAppend = '',
+  now,
+}) {
+  let nextJournalJson = cashRow.journal_lines_json || '[]';
+  const lines = safeJsonParse(cashRow.journal_lines_json, []);
+  if (Array.isArray(lines) && lines.length > 0) {
+    const mapped = lines.map((ln) => {
+      const copy = { ...ln };
+      if (nextDebit && copy.debitAccount) copy.debitAccount = nextDebit;
+      if (nextCredit && copy.creditAccount) copy.creditAccount = nextCredit;
+      return copy;
+    });
+    nextJournalJson = JSON.stringify(mapped);
+  } else {
+    const cashAcc = cashRow.source === 'petty' ? '111' : '112';
+    const dAcc = cashRow.transaction_type === 'Thu' ? cashAcc : (nextDebit || '642');
+    const cAcc = cashRow.transaction_type === 'Thu' ? (nextCredit || '3388') : cashAcc;
+    nextJournalJson = JSON.stringify([{ debitAccount: dAcc, creditAccount: cAcc, amount: toVndInt(cashRow.amount), description: category }]);
+  }
+  const baseNote = String(cashRow.note || '').trim();
+  const nextNote = noteAppend && !baseNote.includes(noteAppend)
+    ? `${baseNote ? `${baseNote} - ` : ''}${noteAppend}`
+    : baseNote;
+  await dbConn.prepare(`
+    UPDATE finance_cash_transactions
+    SET category = ?,
+        shop_id = ${clearShop ? "''" : 'shop_id'},
+        allocations_json = ${clearShop ? "'[]'" : 'allocations_json'},
+        journal_lines_json = ?,
+        note = ?,
+        updated_at = ?
+    WHERE id = ?
+  `).run(category, nextJournalJson, nextNote, now, cashRow.id);
+
+  if (cashRow.status === 'Đã hoàn thành') {
+    const glRows = await dbConn.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
+      .all(`cash-voucher:${cashRow.id}%`).catch(() => []);
+    for (const gl of glRows) {
+      try {
+        const p = JSON.parse(gl.payload_json || '{}');
+        if (nextDebit && p.debitAccount) p.debitAccount = nextDebit;
+        if (nextCredit && p.creditAccount) p.creditAccount = nextCredit;
+        if (Array.isArray(p.lines)) {
+          p.lines = p.lines.map((ln) => {
+            if (!ln || typeof ln !== 'object') return ln;
+            const copy = { ...ln };
+            if (nextDebit && copy.debitAccount) copy.debitAccount = nextDebit;
+            if (nextCredit && copy.creditAccount) copy.creditAccount = nextCredit;
+            return copy;
+          });
+        }
+        p.category = category;
+        await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify(p), now, gl.id);
+      } catch {}
+    }
+  }
+}
+
 function invoiceReview(alert, dialogTitle, affectedItems) {
   return {
     alert, dialogKind: 'navigate_invoice_review', dialogTitle, affectedItems,
@@ -837,7 +933,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { label: 'Người chuyển', value: b.counterparty_name || 'Không ghi tên trên sao kê' },
             { label: 'Nội dung chuyển khoản', value: b.content || '-' },
           ],
-          values: { shopId: m.shopId, productId: m.productId, autoMatchedCode: m.autoMatchedCode, targetKind: 'bank' },
+          values: {
+            classification: m.shopId ? 'sale' : '',
+            shopId: m.shopId,
+            productId: m.productId,
+            autoMatchedCode: m.autoMatchedCode,
+            targetKind: 'bank',
+          },
         });
       }
     } else {
@@ -872,7 +974,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { label: 'Mục thu', value: c.category || '-' },
             { label: 'Nội dung', value: c.note || '-' },
           ],
-          values: { shopId: m.shopId, productId: m.productId, autoMatchedCode: m.autoMatchedCode, targetKind: 'cash' },
+          values: {
+            classification: m.shopId ? 'sale' : '',
+            shopId: m.shopId,
+            productId: m.productId,
+            autoMatchedCode: m.autoMatchedCode,
+            targetKind: 'cash',
+          },
         });
       }
     }
@@ -886,22 +994,25 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       });
     }
 
+    const isCashOrBank = targetKind === 'cash' || targetKind === 'bank';
     return {
       alert: baseAlert,
       dialogKind: 'assign_shop_source',
       dialogTitle: targetKind === 'einvoices'
         ? `Chọn sản phẩm cho hóa đơn (${totalAffectedCount})`
         : targetKind === 'bank'
-          ? `Chọn sản phẩm cho sao kê thu (${totalAffectedCount})`
+          ? `Phân loại tiền vào ngân hàng (${totalAffectedCount})`
           : targetKind === 'sales'
             ? `Chọn sản phẩm cho chứng từ bán hàng (${totalAffectedCount})`
-            : `Chọn sản phẩm cho phiếu thu (${totalAffectedCount})`,
+            : `Phân loại khoản thu (${totalAffectedCount})`,
       submitLabel: 'Lưu',
-      problemSummary: '',
+      problemSummary: isCashOrBank
+        ? 'Chọn đúng bản chất khoản thu cho từng dòng: doanh thu bán hàng, chuyển nhầm, thu hộ, đặt cọc, góp vốn, hoàn tiền hoặc chờ đối chiếu.'
+        : '',
       howToResolve: '',
       actionHint: '',
       hint: '',
-      route: '/admin/finance/cash/settings?tab=shops',
+      route: isCashOrBank ? '/admin/finance/cash/transactions' : '/admin/finance/cash/settings?tab=shops',
       nativeDialogRoute: targetKind === 'bank'
         ? '/admin/finance/cash/transactions?openBankSync=1&transferType=in'
         : targetKind === 'cash'
@@ -918,6 +1029,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             : 'Mở danh sách Hóa đơn',
       affectedItems,
       totalAffectedCount,
+      classificationOptions: isCashOrBank ? INFLOW_CLASSIFICATION_OPTIONS : undefined,
       existingEvidenceOptions,
       initialValues: {
         shopId: '',
@@ -1147,6 +1259,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           values: {
             sourceEntityType: 'cash_transaction',
             sourceEntityId: c.id,
+            classification: c.shop_id ? 'sale' : '',
             code: `DBH-${String(c.transaction_date || today).slice(0, 10).replace(/-/g, '')}-${shortToken()}`,
             docDate: String(c.transaction_date || today).slice(0, 10),
             partnerName: safeParty,
@@ -1308,12 +1421,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       shopId: '',
       description: alertRow.title,
     };
+    const isCashOrBankInflow = code === 'CASH_IN_WITHOUT_SALES_ORDER' || code === 'BANK_IN_WITHOUT_CASH_OR_ORDER';
     return {
       alert: baseAlert,
       dialogKind: 'create_sales_order',
-      dialogTitle: `Tạo Đơn bán hàng (${totalAffectedCount})`,
-      submitLabel: 'Tạo Đơn bán hàng',
-      problemSummary: 'Các khoản thu dưới đây chưa có hóa đơn hoặc đơn bán hàng.',
+      dialogTitle: isCashOrBankInflow ? `Xử lý khoản thu chưa có chứng từ (${totalAffectedCount})` : `Tạo Đơn bán hàng (${totalAffectedCount})`,
+      submitLabel: isCashOrBankInflow ? 'Lưu xử lý' : 'Tạo Đơn bán hàng',
+      problemSummary: isCashOrBankInflow
+        ? 'Các khoản thu này chưa có hóa đơn hoặc đơn bán. Bạn có thể phân loại lại (chuyển nhầm, thu hộ, góp vốn, hoàn tiền, đặt cọc...) hoặc lập Đơn bán hàng.'
+        : 'Các khoản thu dưới đây chưa có hóa đơn hoặc đơn bán hàng.',
       howToResolve: '',
       actionHint: '',
       hint: '',
@@ -1322,6 +1438,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       nativeDialogLabel: 'Mở form Chứng từ bán hàng',
       affectedItems,
       totalAffectedCount,
+      classificationOptions: isCashOrBankInflow ? INFLOW_CLASSIFICATION_OPTIONS : undefined,
       existingEvidenceOptions,
       initialValues: affectedItems[0]?.values || fallbackVals,
       fields: [
@@ -1551,6 +1668,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           values: {
             sourceEntityType: 'cash_transaction',
             sourceEntityId: c.id,
+            classification: 'purchase_invoice',
             code: `DMH-${String(c.transaction_date || today).slice(0, 10).replace(/-/g, '')}-${shortToken()}`,
             docDate: String(c.transaction_date || today).slice(0, 10),
             partnerName: cleanSupplier,
@@ -1581,11 +1699,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       dialogKind: 'create_purchase_order',
       dialogTitle: code === 'PURCHASE_REQUEST_WITHOUT_PO'
         ? `Lập Đơn mua hàng từ Đề nghị mua sắm (${totalAffectedCount})`
-        : `Bổ sung Hóa đơn mua hàng (${totalAffectedCount})`,
-      submitLabel: 'Lưu hóa đơn',
+        : `Xử lý khoản chi chưa có chứng từ (${totalAffectedCount})`,
+      submitLabel: code === 'PURCHASE_REQUEST_WITHOUT_PO' ? 'Lưu đơn mua hàng' : 'Lưu xử lý',
       problemSummary: code === 'PURCHASE_REQUEST_WITHOUT_PO'
         ? 'Các đề nghị mua sắm dưới đây đã duyệt nhưng chưa lập đơn mua hàng.'
-        : 'Các phiếu chi dưới đây chưa liên kết chứng từ mua hàng. Đối chiếu với hồ sơ thực tế trước khi bổ sung hóa đơn.',
+        : 'Các khoản chi này chưa gắn hóa đơn mua hàng. Bạn có thể bổ sung hóa đơn thật hoặc phân loại lại (hoàn trả chuyển nhầm, hoàn tiền khách, đặt cọc, tạm ứng, nội bộ, trả nợ vay, phí ngân hàng...).',
       howToResolve: '',
       actionHint: '',
       hint: '',
@@ -1594,6 +1712,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       nativeDialogLabel: 'Mở form Hồ sơ mua hàng',
       affectedItems,
       totalAffectedCount,
+      classificationOptions: code === 'CASH_OUT_WITHOUT_PURCHASE_DOC' ? OUTFLOW_CLASSIFICATION_OPTIONS : undefined,
       existingEvidenceOptions,
       initialValues: affectedItems[0]?.values || {
         sourceEntityType: alertRow.entity_type,
@@ -1754,6 +1873,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           options: [
             { value: 'create_fct_record', label: 'Ghi sổ Thuế nhà thầu 01/NTNN (doanh nghiệp khấu trừ, nộp thay)' },
             { value: 'foreign_vendor_self_declared', label: 'NCC nước ngoài đã tự khai thuế tại VN (lưu số Invoice quốc tế)' },
+            { value: 'not_foreign_fct', label: 'Không thuộc diện Thuế nhà thầu (nội địa / hoàn hủy / giao dịch khác)' },
           ],
         },
         { name: 'contractorName', label: 'Tên nhà cung cấp nước ngoài', type: 'text', required: true },
@@ -2364,6 +2484,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       for (const u of users) {
         if (hasContractUserIds.has(String(u.id)) || hasContractNames.has(normalizeText(u.name).toLowerCase())) continue;
         const p = pMap.get(String(u.id)) || {};
+        const empSt = String(p.employment_status || '').toLowerCase();
+        if (/(cổ đông|thành viên góp vốn|không thuộc diện hđlđ|nghỉ việc|resign|shareholder)/.test(empSt)) continue;
         affectedItems.push({
           id: String(u.id),
           code: u.employee_code || 'NV',
@@ -2384,6 +2506,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           ],
           values: {
             mode: 'create',
+            actionMode: 'create_labor_contract',
             userId: String(u.id),
             code: `HDLD-${today.slice(0, 4)}-${String(u.employee_code || shortToken()).replace(/[^A-Z0-9]/gi, '').toUpperCase()}`,
             name: 'Hợp đồng lao động xác định thời hạn',
@@ -2476,6 +2599,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       totalAffectedCount: affectedItems.length,
       initialValues: affectedItems[0]?.values || {
         mode: 'create',
+        actionMode: 'create_labor_contract',
         code: `HDLD-${today.slice(0, 4)}-${shortToken()}`,
         name: 'Hợp đồng lao động',
         employeeName: '',
@@ -2487,6 +2611,21 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         status: 'Còn hiệu lực',
       },
       fields: [
+        ...(code === 'HR_ACTIVE_NO_CONTRACT'
+          ? [{
+              name: 'actionMode',
+              label: 'Cách xử lý hồ sơ',
+              type: 'select',
+              required: true,
+              span: 2,
+              options: [
+                { value: 'create_labor_contract', label: 'Tạo Hợp đồng lao động mới' },
+                { value: 'mark_shareholder', label: 'Cổ đông / Thành viên góp vốn (không thuộc diện HĐLĐ)' },
+                { value: 'mark_collaborator', label: 'Cộng tác viên / Freelancer (không thuộc diện HĐLĐ)' },
+                { value: 'mark_resigned', label: 'Đã nghỉ việc (tắt tài khoản và cập nhật hồ sơ)' },
+              ],
+            }]
+          : []),
         { name: 'code', label: 'Số hợp đồng', type: 'text', required: true },
         { name: 'name', label: 'Tên hợp đồng', type: 'text', required: true },
         { name: 'employeeName', label: 'Người lao động / Đối tác', type: 'text', required: true },
@@ -4738,6 +4877,7 @@ async function applyAlertResolution(dbConn, {
           const itemKey = normalizeText(entry?.id || entry?.itemId);
           if (itemKey) {
             perItemMap.set(itemKey, {
+              classification: normalizeText(entry?.classification),
               shopId: normalizeText(entry?.shopId),
               productId: normalizeText(entry?.productId),
             });
@@ -4748,6 +4888,7 @@ async function applyAlertResolution(dbConn, {
           const itemKey = normalizeText(k);
           if (itemKey && entry && typeof entry === 'object') {
             perItemMap.set(itemKey, {
+              classification: normalizeText(entry.classification),
               shopId: normalizeText(entry.shopId),
               productId: normalizeText(entry.productId),
             });
@@ -4757,7 +4898,7 @@ async function applyAlertResolution(dbConn, {
     }
 
     if (batchIds.length === 0) {
-      throw createLinkError(422, 'Vui lòng tích chọn ít nhất 1 chứng từ cụ thể trong danh sách cần gắn Nguồn thu.');
+      throw createLinkError(422, 'Vui lòng tích chọn ít nhất 1 chứng từ cụ thể trong danh sách cần xử lý.');
     }
 
     const [allActiveShops, allActiveShopProds] = await Promise.all([
@@ -4770,15 +4911,23 @@ async function applyAlertResolution(dbConn, {
       if (!defaultProdByShopId.has(p.shop_id)) defaultProdByShopId.set(p.shop_id, p);
     }
 
-    // Validate EVERY selected item has a valid active shopId BEFORE mutating anything
+    // Validate EVERY selected item: either non-sales classification OR valid active shopId
     const resolvedAssignments = [];
+    const reclassifiedInflows = [];
     for (const key of batchIds) {
       if (!key.includes(':')) continue;
       const override = perItemMap.get(key);
+      const clsKey = normalizeText(override?.classification || values.classification || '');
+      if (clsKey && clsKey !== 'sale') {
+        const clsMeta = INFLOW_CLASS_MAP.get(clsKey);
+        if (!clsMeta) throw createLinkError(422, `Phân loại "${clsKey}" không hợp lệ.`);
+        reclassifiedInflows.push({ key, clsMeta });
+        continue;
+      }
       const sid = normalizeText(override?.shopId || fallbackSid);
       const prodId = normalizeText(override?.productId || fallbackProductId);
       if (!sid) {
-        throw createLinkError(422, 'Có dòng đã chọn chưa chọn Nguồn thu. Hãy chọn Nguồn thu trực tiếp cho từng dòng trước khi lưu.');
+        throw createLinkError(422, 'Có dòng đã chọn chưa chọn phân loại hoặc Nguồn thu. Hãy chọn trực tiếp cho từng dòng trước khi lưu.');
       }
       const shopRow = activeShopById.get(sid);
       if (!shopRow) {
@@ -4786,8 +4935,60 @@ async function applyAlertResolution(dbConn, {
       }
       resolvedAssignments.push({ key, sid, prodId, shopRow, defaultProd: defaultProdByShopId.get(sid) || null });
     }
-    if (resolvedAssignments.length === 0) {
-      throw createLinkError(422, 'Vui lòng tích chọn ít nhất 1 chứng từ cụ thể trong danh sách cần gắn Nguồn thu.');
+    if (resolvedAssignments.length === 0 && reclassifiedInflows.length === 0) {
+      throw createLinkError(422, 'Vui lòng tích chọn ít nhất 1 chứng từ cụ thể trong danh sách cần xử lý.');
+    }
+
+    let reclassifiedCount = 0;
+    for (const { key, clsMeta } of reclassifiedInflows) {
+      const sep = key.indexOf(':');
+      const eType = key.slice(0, sep);
+      const eId = key.slice(sep + 1);
+      if (eType === 'cash_transaction') {
+        const cRow = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
+        if (!cRow || cRow.transaction_type !== 'Thu') continue;
+        const sd = String(cRow.source_document || '');
+        const bId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+        const issuedInv = await dbConn.prepare("SELECT id, invoice_number FROM tax_hub_einvoices WHERE (cash_transaction_id = ? OR (? <> '' AND bank_tx_id = ?)) AND status IN ('issued', 'adjusted') LIMIT 1")
+          .get(cRow.id, bId, bId).catch(() => null);
+        if (issuedInv) {
+          throw createLinkError(422, `Phiếu thu ${cRow.code} đã có hóa đơn điện tử #${issuedInv.invoice_number || issuedInv.id} đã phát hành. Hãy xử lý Mẫu 04/SS-HĐĐT hoặc điều chỉnh hóa đơn trước khi chuyển sang "${clsMeta.category}".`);
+        }
+        await syncCashReclassificationAndGl(dbConn, {
+          cashRow: cRow,
+          category: clsMeta.category,
+          nextCredit: clsMeta.creditAccount,
+          clearShop: true,
+          noteAppend: `[Phân loại: ${clsMeta.category}]`,
+          now,
+        });
+        if (bId) {
+          await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = '', updated_at = ? WHERE id = ?").run(now, bId).catch(() => {});
+        }
+        reclassifiedCount += 1;
+      } else if (eType === 'bank_transaction') {
+        const bRow = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
+        if (!bRow || String(bRow.transfer_type || '').toLowerCase() !== 'in') continue;
+        const issuedInv = await dbConn.prepare("SELECT id, invoice_number FROM tax_hub_einvoices WHERE bank_tx_id = ? AND status IN ('issued', 'adjusted') LIMIT 1")
+          .get(bRow.id).catch(() => null);
+        if (issuedInv) {
+          throw createLinkError(422, `Sao kê ${bRow.reference_code || bRow.id} đã có hóa đơn điện tử #${issuedInv.invoice_number || issuedInv.id} đã phát hành. Hãy xử lý Mẫu 04/SS-HĐĐT trước.`);
+        }
+        await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = '', updated_at = ? WHERE id = ?").run(now, bRow.id);
+        const linkedCash = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' LIMIT 1")
+          .get(`bank-tx:${bRow.id}`).catch(() => null);
+        if (linkedCash && linkedCash.transaction_type === 'Thu') {
+          await syncCashReclassificationAndGl(dbConn, {
+            cashRow: linkedCash,
+            category: clsMeta.category,
+            nextCredit: clsMeta.creditAccount,
+            clearShop: true,
+            noteAppend: `[Phân loại: ${clsMeta.category}]`,
+            now,
+          });
+        }
+        reclassifiedCount += 1;
+      }
     }
 
     const hydrateEInvoiceShopAndDraftDefaults = async (einvId, shopRow, defaultProd, preferredProductId, { onlyIfEmptyShop = false } = {}) => {
@@ -4974,8 +5175,102 @@ async function applyAlertResolution(dbConn, {
         }
       }
     }
-    affectedModules = ['alerts', 'shops', 'einvoices', 'bank', 'cash', 'sales', 'overviews'];
-    resultMessage = `Đã gắn Nguồn thu cho ${updatedCount} chứng từ theo từng dòng.`;
+    affectedModules = ['alerts', 'shops', 'einvoices', 'bank', 'cash', 'sales', 'ledger', 'overviews'];
+    resultMessage = reclassifiedCount > 0 && updatedCount > 0
+      ? `Đã gắn Nguồn thu cho ${updatedCount} mục và phân loại phi doanh thu cho ${reclassifiedCount} mục.`
+      : reclassifiedCount > 0
+        ? `Đã phân loại ${reclassifiedCount} khoản thu (không phải doanh thu bán hàng).`
+        : `Đã gắn Nguồn thu cho ${updatedCount} chứng từ theo từng dòng.`;
+  } else if (dialogKind === 'reclassify_cash_flow') {
+    const perItemMap = new Map();
+    if (values.perItemAssignments && typeof values.perItemAssignments === 'object') {
+      for (const [k, entry] of Object.entries(values.perItemAssignments)) {
+        const itemKey = normalizeText(k);
+        if (itemKey && entry && typeof entry === 'object') {
+          perItemMap.set(itemKey, {
+            classification: normalizeText(entry.classification),
+            note: normalizeText(entry.note),
+          });
+        }
+      }
+    }
+    const keys = batchIds.length > 0 ? batchIds : (normalizeText(values.sourceEntityId) ? [`${normalizeText(values.sourceEntityType || 'cash_transaction')}:${normalizeText(values.sourceEntityId)}`] : []);
+    if (keys.length === 0) {
+      throw createLinkError(422, 'Vui lòng chọn ít nhất 1 dòng cần phân loại.');
+    }
+    let updatedCount = 0;
+    for (const key of keys) {
+      const sep = key.indexOf(':');
+      const eType = sep > 0 ? key.slice(0, sep) : 'cash_transaction';
+      const eId = sep > 0 ? key.slice(sep + 1) : key;
+      const override = perItemMap.get(key);
+      const clsKey = normalizeText(override?.classification || values.classification);
+      const extraNote = normalizeText(override?.note || values.note);
+      if (!clsKey) throw createLinkError(422, 'Vui lòng chọn phân loại xử lý cho từng dòng đã chọn.');
+      if (eType === 'cash_transaction') {
+        const cRow = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
+        if (!cRow) continue;
+        if (cRow.transaction_type === 'Thu') {
+          const clsMeta = INFLOW_CLASS_MAP.get(clsKey);
+          if (!clsMeta || clsKey === 'sale') throw createLinkError(422, `Phân loại "${clsKey}" không hợp lệ cho khoản thu.`);
+          const sd = String(cRow.source_document || '');
+          const bId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+          const issuedInv = await dbConn.prepare("SELECT id, invoice_number FROM tax_hub_einvoices WHERE (cash_transaction_id = ? OR (? <> '' AND bank_tx_id = ?)) AND status IN ('issued', 'adjusted') LIMIT 1")
+            .get(cRow.id, bId, bId).catch(() => null);
+          if (issuedInv) {
+            throw createLinkError(422, `Phiếu thu ${cRow.code} đã có hóa đơn điện tử #${issuedInv.invoice_number || issuedInv.id} đã phát hành. Hãy xử lý Mẫu 04/SS-HĐĐT hoặc điều chỉnh hóa đơn trước.`);
+          }
+          await syncCashReclassificationAndGl(dbConn, {
+            cashRow: cRow,
+            category: clsMeta.category,
+            nextCredit: clsMeta.creditAccount,
+            clearShop: true,
+            noteAppend: extraNote || `[Phân loại: ${clsMeta.category}]`,
+            now,
+          });
+          if (bId) {
+            await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = '', updated_at = ? WHERE id = ?").run(now, bId).catch(() => {});
+          }
+        } else {
+          const clsMeta = OUTFLOW_CLASS_MAP.get(clsKey);
+          if (!clsMeta || clsKey === 'purchase_invoice') throw createLinkError(422, `Phân loại "${clsKey}" không hợp lệ cho khoản chi.`);
+          await syncCashReclassificationAndGl(dbConn, {
+            cashRow: cRow,
+            category: clsMeta.category,
+            nextDebit: clsMeta.debitAccount,
+            clearShop: true,
+            noteAppend: extraNote || `[Phân loại: ${clsMeta.category}]`,
+            now,
+          });
+        }
+        updatedCount += 1;
+      } else if (eType === 'bank_transaction') {
+        const bRow = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
+        if (!bRow) continue;
+        const isIn = String(bRow.transfer_type || '').toLowerCase() === 'in';
+        const clsMeta = isIn ? INFLOW_CLASS_MAP.get(clsKey) : OUTFLOW_CLASS_MAP.get(clsKey);
+        if (!clsMeta || clsKey === 'sale' || clsKey === 'purchase_invoice') {
+          throw createLinkError(422, `Phân loại "${clsKey}" không hợp lệ cho giao dịch ngân hàng.`);
+        }
+        await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = '', updated_at = ? WHERE id = ?").run(now, bRow.id);
+        const linkedCash = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' LIMIT 1")
+          .get(`bank-tx:${bRow.id}`).catch(() => null);
+        if (linkedCash) {
+          await syncCashReclassificationAndGl(dbConn, {
+            cashRow: linkedCash,
+            category: clsMeta.category,
+            nextDebit: isIn ? '' : clsMeta.debitAccount,
+            nextCredit: isIn ? clsMeta.creditAccount : '',
+            clearShop: true,
+            noteAppend: extraNote || `[Phân loại: ${clsMeta.category}]`,
+            now,
+          });
+        }
+        updatedCount += 1;
+      }
+    }
+    affectedModules = ['alerts', 'cash', 'bank', 'sales', 'purchasing', 'shops', 'ledger', 'overviews'];
+    resultMessage = `Đã phân loại và cập nhật hạch toán cho ${updatedCount} chứng từ.`;
   } else if (dialogKind === 'classify_purchase_purpose') {
     const itemsToProcess = batchIds.length > 0 ? batchIds : [normalizeText(values.sourceEntityId || alertRow.entity_id)];
     const purposeVal = normalizeText(values.purpose);
@@ -5802,7 +6097,30 @@ async function applyAlertResolution(dbConn, {
     affectedModules = ['alerts', 'hr', 'payroll', 'overviews'];
     resultMessage = `Đã gắn phòng ban "${dept}" cho ${targetUserIds.length} nhân sự.`;
   } else if (dialogKind === 'create_or_update_contract') {
-    if (values.mode === 'update') {
+    const actionMode = normalizeText(values.actionMode || 'create_labor_contract');
+    if (values.mode !== 'update' && ['mark_shareholder', 'mark_collaborator', 'mark_resigned'].includes(actionMode)) {
+      const targetUIds = batchIds.length > 0 ? batchIds : (normalizeText(values.userId) ? [normalizeText(values.userId)] : []);
+      if (targetUIds.length === 0) throw createLinkError(422, 'Cần chọn nhân sự cần cập nhật.');
+      const nextStatus = actionMode === 'mark_shareholder'
+        ? 'Cổ đông / Thành viên góp vốn'
+        : actionMode === 'mark_collaborator'
+          ? 'Cộng tác viên (không thuộc diện HĐLĐ)'
+          : 'Đã nghỉ việc';
+      for (const uid of targetUIds) {
+        const ep = await dbConn.prepare('SELECT user_id FROM employee_profiles WHERE user_id = ? LIMIT 1').get(uid);
+        if (ep?.user_id) {
+          await dbConn.prepare('UPDATE employee_profiles SET employment_status = ?, updated_at = ? WHERE user_id = ?').run(nextStatus, now, uid);
+        } else {
+          await dbConn.prepare('INSERT INTO employee_profiles (user_id, employment_status, created_at, updated_at) VALUES (?, ?, ?, ?)')
+            .run(uid, nextStatus, now, now);
+        }
+        if (actionMode === 'mark_resigned') {
+          await dbConn.prepare('UPDATE users SET is_active = 0, updated_at = ? WHERE id = ?').run(now, uid);
+        }
+      }
+      affectedModules = ['alerts', 'hr', 'contracts', 'overviews'];
+      resultMessage = `Đã cập nhật trạng thái "${nextStatus}" cho ${targetUIds.length} hồ sơ.`;
+    } else if (values.mode === 'update') {
       const targetCIds = batchIds.length > 0 ? batchIds : (normalizeText(values.contractId) ? [normalizeText(values.contractId)] : []);
       if (targetCIds.length === 0) throw createLinkError(422, 'Cần chọn hợp đồng cần cập nhật.');
       for (const cid of targetCIds) {
@@ -6846,7 +7164,27 @@ async function applyAlertResolution(dbConn, {
     const contractNo = normalizeText(values.contractNo || cashRow.code);
     if (!contractorName) throw createLinkError(422, 'Vui lòng nhập tên nhà cung cấp nước ngoài.');
     if (!contractNo) throw createLinkError(422, 'Vui lòng nhập số hợp đồng hoặc số Invoice quốc tế.');
-    if (mode === 'foreign_vendor_self_declared') {
+    if (mode === 'not_foreign_fct') {
+      const noteText = normalizeText(values.note) || `Đã xác nhận khoản chi ${contractorName || cashRow.code} không thuộc diện Thuế nhà thầu (nội địa / hoàn hủy thẻ).`;
+      await dbConn.prepare(`
+        INSERT INTO alert_evidence_attachments (
+          id, alert_id, alert_code, entity_type, entity_id, evidence_type, document_number,
+          file_name, stored_path, mime_type, file_size, note, created_by, created_at
+        ) VALUES (?, ?, ?, 'cash_transaction', ?, 'non_fct_verified', ?, ?, '', 'text/plain', 0, ?, ?, ?)
+      `).run(
+        randomUUID(),
+        cleanId,
+        alertRow.alert_code,
+        cashRow.id,
+        contractNo,
+        `Xac-nhan-khong-NTNN-${cashRow.code || cashRow.id.slice(0, 8)}`,
+        noteText,
+        actorId,
+        now,
+      );
+      affectedModules = ['alerts', 'tax', 'cash', 'overviews'];
+      resultMessage = `Đã xác nhận khoản chi ${cashRow.code} không thuộc diện Thuế nhà thầu 01/NTNN.`;
+    } else if (mode === 'foreign_vendor_self_declared') {
       const noteText = normalizeText(values.note) || `NCC nước ngoài ${contractorName} đã tự đăng ký nộp thuế tại VN - Invoice ${contractNo}`;
       await dbConn.prepare(`
         INSERT INTO alert_evidence_attachments (

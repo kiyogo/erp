@@ -22,8 +22,8 @@ import {
 export const ALERT_SEVERITIES = Object.freeze(['info', 'warning', 'error', 'blocker']);
 export const ALERT_STATUSES = Object.freeze(['open', 'auto_closed', 'resolved', 'dismissed', 'excepted']);
 
-const NON_SALES_CASH_CATEGORY_RE = /\b(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy|chuyen tien noi bo|chuyen khoan noi bo|rut tien|hoan tien|hoan thue|ky quy|dat coc|bu tru cong no|xac nhan lien ket|xac nhan ky hop dong)\b/;
-const NON_SALES_BANK_CONTENT_RE = /\b(gop von|von gop|lai tien gui|bankapinotify|thanh toan trung gian (nap )?the cao|thanh toan the cao|chuyen khoan noi bo|chuyen tien noi bo|nop tam|xac nhan lien ket)\b/;
+const NON_SALES_CASH_CATEGORY_RE = /\b(von gop|gop von|vay|lai tien gui|hoan ung|thu ho|noi bo|chuyen quy|chuyen tien noi bo|chuyen khoan noi bo|rut tien|hoan tien|hoan thue|hoan tra|tra lai tien|chuyen nham|nop nham|tra nham|cho hoan tra|tien giu ho|tam giu|chua ro noi dung|chua xac dinh|cho doi chieu|ky quy|dat coc|bu tru cong no|xac nhan lien ket|xac nhan ky hop dong|thu nhap khac|boi thuong|nop thua)\b/;
+const NON_SALES_BANK_CONTENT_RE = /\b(gop von|von gop|lai tien gui|bankapinotify|thanh toan trung gian (nap )?the cao|thanh toan the cao|chuyen khoan noi bo|chuyen tien noi bo|nop tam|chuyen nham|nop nham|cho hoan tra|xac nhan lien ket)\b/;
 
 export function buildInternalTransferIndex(internalTransferRows = []) {
   const bankTxIds = new Set();
@@ -105,7 +105,7 @@ function isNonPurchasePayment(text) {
   // Không đồng nhất tiền thuê với tiền thuế khi tìm kiếm không dấu.
   if (/(?:^|[^\p{L}])(nộp|đóng) (tiền )?thuế(?!\p{L})/u.test(memo)) return true;
   if (!memo.includes('thuê') && /\b((nop|dong) (tien )?thue|thue (gtgt|vat|tndn|tncn|mon bai|xnk|nhap khau|xuat khau|thu nhap)|thue$)\b/.test(desc)) return true;
-  return /\b(luong|bhxh|bao hiem|nsnn|noi bo|chuyen quy|tam ung|phi ngan hang|phi chuyen khoan|phi san|phi giao dich|phi cong thanh toan|chiet khau the|khau tru san|hoan tien|tra no vay|tra lai vay|rut tien|nop tien(?! thue)|co tuc|chia loi nhuan|ky quy|dat coc|bu tru cong no)\b/.test(desc);
+  return /\b(luong|bhxh|bao hiem|nsnn|noi bo|chuyen quy|tam ung|phi ngan hang|phi chuyen khoan|phi san|phi giao dich|phi cong thanh toan|chiet khau the|khau tru san|hoan tien|hoan tra|tra lai tien|chuyen nham|chi ho|tien gui ho|khong phuc vu sxkd|loai tru tndn|khong duoc tru|tra no vay|tra lai vay|rut tien|nop tien(?! thue)|co tuc|chia loi nhuan|ky quy|dat coc|bu tru cong no)\b/.test(desc);
 }
 
 export function needsPurchaseEvidence(c) {
@@ -260,20 +260,20 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   NO_REVENUE_SOURCE_CONFIGURED: 'Thêm Nguồn thu',
   REVENUE_SOURCE_MISSING_ITEM: 'Thêm tên hàng hóa',
   EINVOICE_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
-  BANK_TX_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
-  CASH_TX_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
+  BANK_TX_MISSING_REVENUE_SOURCE: 'Phân loại',
+  CASH_TX_MISSING_REVENUE_SOURCE: 'Phân loại',
   SALES_DOC_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
   CASH_OUT_HAS_REVENUE_SOURCE: 'Gỡ Nguồn thu',
   REVENUE_SOURCE_INVALID_OR_MISMATCH: 'Sửa Nguồn thu',
-  CASH_IN_WITHOUT_SALES_ORDER: 'Tạo Đơn bán hàng',
+  CASH_IN_WITHOUT_SALES_ORDER: 'Xử lý khoản thu',
   EINVOICE_WITHOUT_SALES_ORDER: 'Lập Đơn bán từ HĐĐT',
   EINVOICE_NON_SALES_INTERNAL: 'Xử lý Mẫu 04/SS',
   EINVOICE_DRAFT_PENDING_ISSUE: 'Phát hành HĐĐT',
   EINVOICE_REPLACEMENT_PENDING: 'Xem HĐ thay thế',
-  BANK_IN_WITHOUT_CASH_OR_ORDER: 'Ghi Thu tiền',
+  BANK_IN_WITHOUT_CASH_OR_ORDER: 'Xử lý tiền vào',
   STOCK_MOVEMENT_WITHOUT_ORDER: 'Gắn Đơn hàng',
-  CASH_OUT_WITHOUT_PURCHASE_DOC: 'Thêm Hóa đơn mua hàng',
-  CASH_OUT_FOREIGN_FCT_REQUIRED: 'Kê khai 01/NTNN',
+  CASH_OUT_WITHOUT_PURCHASE_DOC: 'Xử lý khoản chi',
+  CASH_OUT_FOREIGN_FCT_REQUIRED: 'Xử lý chi nước ngoài',
   PURCHASE_REQUEST_WITHOUT_PO: 'Tạo Đơn mua hàng',
   PURCHASE_PURPOSE_MISSING: 'Chọn mục đích chi',
   BANK_INFLOW_UNCLASSIFIED: 'Mở Thu chi',
@@ -293,7 +293,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   UNBALANCED_GL: 'Sửa Sổ cái',
   NEGATIVE_CASH_BALANCE: 'Bổ sung tiền mặt',
   HR_EMPLOYEE_MISSING_DEPARTMENT: 'Gắn Phòng ban',
-  HR_ACTIVE_NO_CONTRACT: 'Tạo Hợp đồng',
+  HR_ACTIVE_NO_CONTRACT: 'Xử lý hồ sơ',
   HR_CONTRACT_EXPIRED_OR_UNSIGNED: 'Gia hạn Hợp đồng',
   CONTRACT_EXPIRING_SOON: 'Gia hạn Hợp đồng',
   BHXH_UNENROLLED_ACTIVE: 'Đăng ký BHXH',
@@ -319,7 +319,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   INVENTORY_LOW_OR_NEGATIVE: 'Nhập thêm kho',
   ORG_UNITS_MISSING: 'Thêm Phòng ban',
   TAX_DECLARATION_UNFILED: 'Ghi nhận Nộp thuế',
-  USER_ACCOUNT_INACTIVE_PENDING: 'Kích hoạt Tài khoản',
+  USER_ACCOUNT_INACTIVE_PENDING: 'Cập nhật trạng thái',
   EINVOICE_VAT_MATH_MISMATCH: 'Rà soát tiền thuế hóa đơn',
   EINVOICE_AMOUNT_MISMATCH: 'Xử lý lệch tiền hóa đơn',
   EINVOICE_FUTURE_DATE: 'Rà soát ngày hóa đơn',
@@ -1281,7 +1281,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cash_in_no_sales:cash',
       severity: 'warning',
       surfaceLevel: 'banner',
-      title: `${cashInMissingSales.length} khoản thu chưa có hóa đơn hoặc đơn bán (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      title: `${cashInMissingSales.length} khoản thu chưa rõ chứng từ hoặc mục đích (${totalAmt.toLocaleString('vi-VN')} đ)`,
       message: `Ví dụ: ${sample}`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/sales/orders' },
@@ -1390,7 +1390,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'cash_out_no_purchase:cash',
       severity: atLimitRows.length > 0 ? 'error' : 'warning',
       surfaceLevel: 'banner',
-      title: `${cashOutMissingPurchase.length} khoản chi cần đối chiếu chứng từ mua hàng (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      title: `${cashOutMissingPurchase.length} khoản chi chưa có chứng từ hoặc phân loại (${totalAmt.toLocaleString('vi-VN')} đ)`,
       message: `${humanSamples}${cashOutMissingPurchase.length > 2 ? ` và ${cashOutMissingPurchase.length - 2} khoản khác` : ''}${thresholdNote}`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/purchasing/orders' },
@@ -1709,7 +1709,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'bank_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${bankInNoShop.length} khoản tiền vào ngân hàng chưa chọn Nguồn thu${totalAmt > 0 ? ` (${totalAmt.toLocaleString('vi-VN')} đ)` : ''}`,
+        title: `${bankInNoShop.length} khoản tiền vào ngân hàng chưa phân loại (${totalAmt.toLocaleString('vi-VN')} đ)`,
         message: `${sampleBanks}${bankInNoShop.length > 2 ? ` và ${bankInNoShop.length - 2} giao dịch khác` : ''}`,
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
@@ -1740,7 +1740,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'cash_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${cashNoShop.length} phiếu thu chưa chọn Nguồn thu${totalAmt > 0 ? ` (${totalAmt.toLocaleString('vi-VN')} đ)` : ''}`,
+        title: `${cashNoShop.length} phiếu thu chưa phân loại (${totalAmt.toLocaleString('vi-VN')} đ)`,
         message: `${sampleCash}${cashNoShop.length > 2 ? ` và ${cashNoShop.length - 2} phiếu khác` : ''}`,
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
@@ -2419,10 +2419,14 @@ export async function evaluateContextualAlerts(dbConn = db, {
   });
   const contractUserIdSet = new Set(activeContractsForHr.map((c) => String(c.employee_user_id || '').trim()).filter(Boolean));
   const contractNamesSet = new Set(activeContractsForHr.map((c) => String(c.employee_name || c.party_b_name || '').trim().toLowerCase()).filter(Boolean));
-  const activeNoContract = users.filter((u) => Number(u.is_active) === 1
-    && String(u.role || '').toUpperCase() !== 'ADMIN'
-    && !contractUserIdSet.has(String(u.id))
-    && !contractNamesSet.has(String(u.name || '').trim().toLowerCase()));
+  const activeNoContract = users.filter((u) => {
+    if (Number(u.is_active) !== 1 || String(u.role || '').toUpperCase() === 'ADMIN') return false;
+    if (contractUserIdSet.has(String(u.id)) || contractNamesSet.has(String(u.name || '').trim().toLowerCase())) return false;
+    const ep = profileByUserId.get(String(u.id));
+    const empSt = String(ep?.employment_status || '').toLowerCase();
+    if (/(cổ đông|thành viên góp vốn|không thuộc diện hđlđ|nghỉ việc|resign|shareholder)/.test(empSt)) return false;
+    return true;
+  });
   if (activeNoContract.length > 0) {
     const sampleStaff = activeNoContract.slice(0, 3).map((u) => u.name || u.email).join(', ');
     addDetected({

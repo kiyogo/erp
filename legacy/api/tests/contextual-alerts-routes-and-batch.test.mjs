@@ -1693,3 +1693,149 @@ test('HR_ACTIVE_NO_CONTRACT prefill works, foreign outflows separate to CASH_OUT
   assert.ok(bankNoShopAlert.message.length > 0, 'BANK_TX_MISSING_REVENUE_SOURCE must have descriptive non-empty message');
   assert.ok(bankNoShopAlert.varianceAmount >= 200000, 'BANK_TX_MISSING_REVENUE_SOURCE must report total VND varianceAmount');
 });
+
+test('Universal multi-case classification handles wrong transfers, refunds, deposits, shareholders, and non-FCT items cleanly', async () => {
+  const now = new Date().toISOString();
+
+  // 1. Unmatched bank+cash inflow -> assign_shop_source prefill exposes classificationOptions & wrong_transfer reclassifies to CR 3388 + closes ALL 3 alerts!
+  const bWrongId = randomUUID();
+  const cWrongId = randomUUID();
+  const glWrongId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
+    ) VALUES (?, 'sepay', 'SEPAY-WRONG-TR-1', 'FT-WRONG-TR-1', '2026-12-21', 'in', 200000, 'KHACH A chuyen tien', '', ?, ?)
+  `).run(bWrongId, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+      status, note, source_document, shop_id, journal_lines_json, created_by, created_at, updated_at
+    ) VALUES (?, 'PT-WRONG-TR-1', 'Thu', 'bank', 'Thu tiền gửi ngân hàng', 200000, '2026-12-21', 'Khách A', 'MBBank',
+      'Đã hoàn thành', 'KHACH A chuyen tien', ?, '', ?, ?, ?, ?)
+  `).run(cWrongId, `bank-tx:${bWrongId}`, JSON.stringify([{ debitAccount: '112', creditAccount: '131', amount: 200000 }]), adminId, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+    VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)
+  `).run(glWrongId, `cash-voucher:${cWrongId}:1`, adminId, JSON.stringify({ debitAccount: '112', creditAccount: '131', amount: 200000 }), now, now);
+
+  // 2. Outgoing refund of wrong transfer -> CASH_OUT_WITHOUT_PURCHASE_DOC exposes OUTFLOW_CLASSIFICATION_OPTIONS & reclassify_cash_flow updates DR 3388 + GL!
+  const cRefundOutId = randomUUID();
+  const glRefundOutId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+      status, note, journal_lines_json, created_by, created_at, updated_at
+    ) VALUES (?, 'PC-TRA-LAI-1', 'Chi', 'bank', 'Chi tiền gửi ngân hàng', 200000, '2026-12-22', 'Khách A', 'MBBank',
+      'Đã hoàn thành', 'Gui tra Khach A 200k', ?, ?, ?, ?)
+  `).run(cRefundOutId, JSON.stringify([{ debitAccount: '331', creditAccount: '112', amount: 200000 }]), adminId, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+    VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)
+  `).run(glRefundOutId, `cash-voucher:${cRefundOutId}:1`, adminId, JSON.stringify({ debitAccount: '331', creditAccount: '112', amount: 200000 }), now, now);
+
+  // 3. Shareholder without labor contract -> HR_ACTIVE_NO_CONTRACT supports mark_shareholder
+  const shId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO users (id, employee_code, name, email, password_hash, role, is_active, created_at, updated_at)
+    VALUES (?, 'CD-01', 'Co Dong Khong HDLD', 'codong1@example.test', 'hash', 'USER', 1, ?, ?)
+  `).run(shId, now, now);
+
+  // 4. Foreign card charge flagged FCT -> not_foreign_fct closes cleanly without fake 01/NTNN
+  const nonFctChiId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+      status, note, created_by, created_at, updated_at
+    ) VALUES (?, 'PC-NON-FCT-1', 'Chi', 'bank', 'Chi phí phần mềm dịch vụ nước ngoài', 99000, '2026-12-26', 'Layer Test', 'MBBank',
+      'Đã hoàn thành', 'RetailVISADN-0001-4-USD-LAYER', ?, ?, ?)
+  `).run(nonFctChiId, adminId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const list1 = (await apiJson('/alerts?status=open', { token })).data.alerts;
+
+  // Test inflow reclassification via assign_shop_source (wrong_transfer)
+  const cashShopAlert = list1.find((a) => a.alertCode === 'CASH_TX_MISSING_REVENUE_SOURCE');
+  assert.ok(cashShopAlert, 'Expected CASH_TX_MISSING_REVENUE_SOURCE');
+  const cashShopPf = (await apiJson(`/alerts/${cashShopAlert.id}/prefill`, { token })).data;
+  assert.ok(Array.isArray(cashShopPf.classificationOptions) && cashShopPf.classificationOptions.some((o) => o.value === 'wrong_transfer'), 'Cash prefill must expose wrong_transfer classification');
+  const wrongItem = cashShopPf.affectedItems.find((it) => it.entityId === cWrongId);
+  assert.ok(wrongItem && wrongItem.values.classification === '', 'Unmatched cash inflow must NOT default to sale');
+  const reclassInRes = await apiJson(`/alerts/${cashShopAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'assign_shop_source',
+      values: { perItemAssignments: { [`cash_transaction:${cWrongId}`]: { classification: 'wrong_transfer', shopId: '', productId: '' } } },
+      selectedItemIds: [`cash_transaction:${cWrongId}`],
+    },
+  });
+  assert.equal(reclassInRes.status, 200);
+  const cWrongAfter = sqliteConn.prepare('SELECT category, shop_id, journal_lines_json FROM finance_cash_transactions WHERE id = ?').get(cWrongId);
+  assert.equal(cWrongAfter.category, 'Thu chuyển nhầm chờ hoàn trả');
+  assert.equal(cWrongAfter.shop_id, '');
+  assert.equal(JSON.parse(cWrongAfter.journal_lines_json)[0].creditAccount, '3388');
+  const glWrongAfter = JSON.parse(sqliteConn.prepare('SELECT payload_json FROM collection_records WHERE id = ?').get(glWrongId).payload_json);
+  assert.equal(glWrongAfter.creditAccount, '3388', 'GL creditAccount must sync to 3388');
+
+  // Test outflow reclassification via reclassify_cash_flow (wrong_transfer_refund)
+  const outAlert = list1.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
+  assert.ok(outAlert);
+  const outPf = (await apiJson(`/alerts/${outAlert.id}/prefill`, { token })).data;
+  assert.ok(Array.isArray(outPf.classificationOptions) && outPf.classificationOptions.some((o) => o.value === 'wrong_transfer_refund'));
+  const reclassOutRes = await apiJson(`/alerts/${outAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'reclassify_cash_flow',
+      values: { perItemAssignments: { [`cash_transaction:${cRefundOutId}`]: { classification: 'wrong_transfer_refund' } } },
+      selectedItemIds: [`cash_transaction:${cRefundOutId}`],
+    },
+  });
+  assert.equal(reclassOutRes.status, 200);
+  const glRefundAfter = JSON.parse(sqliteConn.prepare('SELECT payload_json FROM collection_records WHERE id = ?').get(glRefundOutId).payload_json);
+  assert.equal(glRefundAfter.debitAccount, '3388', 'GL debitAccount must sync to 3388 for wrong-transfer refund');
+
+  // Test HR_ACTIVE_NO_CONTRACT mark_shareholder
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const list2 = (await apiJson('/alerts?status=open', { token })).data.alerts;
+  const hrAlert = list2.find((a) => a.alertCode === 'HR_ACTIVE_NO_CONTRACT');
+  assert.ok(hrAlert);
+  const shRes = await apiJson(`/alerts/${hrAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: { dialogKind: 'create_or_update_contract', values: { actionMode: 'mark_shareholder' }, selectedItemIds: [shId] },
+  });
+  assert.equal(shRes.status, 200);
+
+  // Test CASH_OUT_FOREIGN_FCT_REQUIRED not_foreign_fct
+  const fctAlert = list2.find((a) => a.alertCode === 'CASH_OUT_FOREIGN_FCT_REQUIRED');
+  assert.ok(fctAlert);
+  const nonFctRes = await apiJson(`/alerts/${fctAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'declare_foreign_contractor_tax',
+      values: { actionMode: 'not_foreign_fct', cashTransactionId: nonFctChiId, contractorName: 'Layer Test', contractNo: 'REF-1', note: 'Giao dịch hoàn hủy thẻ' },
+      selectedItemIds: [`cash_transaction:${nonFctChiId}`],
+    },
+  });
+  assert.equal(nonFctRes.status, 200);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const list3 = (await apiJson('/alerts?status=open', { token })).data.alerts;
+  const cashShopAfter = list3.find((a) => a.alertCode === 'CASH_TX_MISSING_REVENUE_SOURCE');
+  if (cashShopAfter) {
+    const pfAfter = (await apiJson(`/alerts/${cashShopAfter.id}/prefill`, { token })).data;
+    assert.equal(pfAfter.affectedItems.some((it) => it.entityId === cWrongId), false, 'Reclassified wrong transfer must leave CASH_TX_MISSING_REVENUE_SOURCE');
+  }
+  const hrAfter = list3.find((a) => a.alertCode === 'HR_ACTIVE_NO_CONTRACT');
+  if (hrAfter) {
+    const pfAfter = (await apiJson(`/alerts/${hrAfter.id}/prefill`, { token })).data;
+    assert.equal(pfAfter.affectedItems.some((it) => it.id === shId), false, 'Shareholder marked non-HĐLĐ must leave HR_ACTIVE_NO_CONTRACT');
+  }
+  const fctAfter = list3.find((a) => a.alertCode === 'CASH_OUT_FOREIGN_FCT_REQUIRED');
+  if (fctAfter) {
+    const pfAfter = (await apiJson(`/alerts/${fctAfter.id}/prefill`, { token })).data;
+    assert.equal(pfAfter.affectedItems.some((it) => it.entityId === nonFctChiId), false, 'Confirmed non-FCT charge must leave CASH_OUT_FOREIGN_FCT_REQUIRED');
+  }
+});

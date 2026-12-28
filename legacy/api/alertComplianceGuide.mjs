@@ -104,6 +104,17 @@ export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof
   const isConditionalProof = AUTO_BANK_OR_INVOICE_PROOF_KINDS.has(kind);
   const requiresEvidence = EVIDENCE_REQUIRED_DIALOG_KINDS.has(kind) || (isConditionalProof && !hasBuiltInProof);
 
+  if (kind === 'reclassify_cash_flow') {
+    return {
+      requiresEvidence: false,
+      hasBuiltInProof: true,
+      legalBasis: '',
+      evidenceRuleSummary: '',
+      requiredDocuments: [],
+      steps: [],
+    };
+  }
+
   if (['CASH_OUT_WITHOUT_PURCHASE_DOC', 'PURCHASE_REQUEST_WITHOUT_PO'].includes(code)) {
     return {
       requiresEvidence: true,

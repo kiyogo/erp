@@ -3271,6 +3271,7 @@ export interface AlertPrefillResponse {
   affectedItems: AlertPrefillAffectedItem[];
   totalAffectedCount?: number;
   complianceGuide?: AlertComplianceGuide;
+  classificationOptions?: Array<{ value: string; label: string; category?: string; creditAccount?: string; debitAccount?: string }>;
   existingEvidenceOptions?: Array<{ value: string; label: string }>;
 }
 

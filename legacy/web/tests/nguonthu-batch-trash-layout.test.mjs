@@ -11,7 +11,8 @@ test('AlertQuickResolveModal enforces per-item invoice/document resolution, sing
   const modal = readSrc('components/AlertQuickResolveModal.tsx');
   assert.doesNotMatch(modal, /SHARED_BULK_DIALOG_KINDS/, 'AlertQuickResolveModal must not use blind batch apply-all popups');
   assert.doesNotMatch(modal, /Áp dụng cho \$\{actionQueue\.length\} mục/, 'AlertQuickResolveModal must never allow applying 1 invoice/doc form to all items');
-  assert.ok(modal.includes("title: 'Sản phẩm'"), 'AlertQuickResolveModal list table must include inline single Sản phẩm dropdown column');
+  assert.ok(modal.includes("'Phân loại xử lý'") && modal.includes("'Sản phẩm'"), 'AlertQuickResolveModal must render general Phân loại xử lý column for cash/bank and Sản phẩm column for sales/einvoices');
+  assert.ok(modal.includes('reclassify_cash_flow'), 'AlertQuickResolveModal must support universal non-sales / non-purchase reclassification');
   assert.ok(modal.includes('UnifiedShopProductSelect'), 'AlertQuickResolveModal must use single UnifiedShopProductSelect');
   assert.ok(modal.includes('perItemAssignments'), 'Inline Sản phẩm assignment must save per-row assignments directly without a second apply-all popup');
   assert.ok(modal.includes('nativeModalQueue'), 'Multi-item purchase/input-invoice/sales queues must step 1-by-1 through real original module modals');
