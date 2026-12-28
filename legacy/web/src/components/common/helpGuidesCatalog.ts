@@ -400,6 +400,25 @@ export const HELP_GUIDES: Record<string, HelpGuideEntry> = {
       rightActionIcon: 'save',
     },
   },
+  record_einvoice_04ss_evidence: {
+    title: 'Lưu bằng chứng Mẫu 04/SS-HĐĐT hoặc hóa đơn điều chỉnh giảm về 0',
+    summary: 'Hóa đơn đã cấp mã CQT không được xóa trực tiếp. Cần xử lý trên cổng nhà cung cấp HĐĐT hoặc Cổng Thuế điện tử rồi tải tệp xác nhận vào đây.',
+    steps: [
+      'Bấm Mở hóa đơn để đối chiếu đúng số hóa đơn và mã CQT.',
+      'Nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 trên cổng HĐĐT / Cổng Thuế điện tử.',
+      'Tải PDF/XML xác nhận và nhập số thông báo rồi bấm Lưu xác nhận 04/SS.',
+    ],
+    visual: {
+      mode: 'diff_fix',
+      screenTitle: 'Xử lý hóa đơn xuất nhầm giao dịch không phải doanh thu',
+      wrongTitle: 'Cảnh báo chặn',
+      wrongRows: [{ label: 'Hóa đơn đã cấp mã CQT', value: 'Chưa có 04/SS hoặc HĐ điều chỉnh', isError: true }],
+      rightTitle: 'Sau khi lưu bằng chứng',
+      rightRows: [{ label: 'Hóa đơn gốc', value: 'Giữ nguyên dữ liệu CQT, đã đính kèm bằng chứng', isSuccess: true }],
+      rightActionLabel: 'Lưu xác nhận 04/SS',
+      rightActionIcon: 'save',
+    },
+  },
   navigate_invoice_review: {
     title: 'Rà soát hóa đơn điện tử',
     summary: 'Đối chiếu nội dung hóa đơn với chứng từ gốc và dữ liệu của nhà cung cấp trước khi xử lý sai sót.',

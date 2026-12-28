@@ -3202,6 +3202,7 @@ export interface AlertComplianceStep {
 
 export interface AlertComplianceGuide {
   requiresEvidence: boolean;
+  allowOptionalEvidence?: boolean;
   legalBasis: string;
   evidenceRuleSummary: string;
   requiredDocuments: string[];
@@ -3240,6 +3241,7 @@ export interface AlertPrefillAffectedItem {
   evidenceSummary?: string;
   entityType?: string;
   entityId?: string;
+  directRoute?: string;
   details?: Array<{ label: string; value: string }>;
   label: string;
   values: Record<string, any>;

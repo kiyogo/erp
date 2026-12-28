@@ -1413,8 +1413,61 @@ test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL i
     assert.ok(!salesPrefill.affectedItems.some((it) => it.entityId === internalInvId), 'Must NOT offer Lập Đơn bán for internal-transfer e-invoice');
   }
   const wrongPrefill = (await apiJson(`/alerts/${wrongInternalAlert.id}/prefill`, { token })).data;
-  assert.equal(wrongPrefill.dialogKind, 'navigate_invoice_review');
-  assert.ok(wrongPrefill.affectedItems.some((it) => it.entityId === internalInvId));
+  assert.equal(wrongPrefill.dialogKind, 'record_einvoice_04ss_evidence');
+  assert.equal(wrongPrefill.complianceGuide?.requiresEvidence, true);
+  const wrongItem = wrongPrefill.affectedItems.find((it) => it.entityId === internalInvId);
+  assert.ok(wrongItem);
+  assert.match(wrongItem.directRoute || '', /\/admin\/finance\/e-invoice\/list\?search=9999/);
+
+  const unbackedRes = await apiJson(`/alerts/${wrongInternalAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'record_einvoice_04ss_evidence',
+      selectedItemIds: [wrongItem.id],
+      values: { resolutionType: 'einvoice_04ss_notice', documentNumber: 'TB-04SS-9999', resolutionDate: '2026-12-28' },
+    },
+  });
+  assert.equal(unbackedRes.status, 422, '04/SS resolution must require uploaded PDF/XML proof');
+
+  const upload04ss = await apiJson('/alerts/evidence/upload', {
+    method: 'POST',
+    token,
+    body: {
+      alertId: wrongInternalAlert.id,
+      alertCode: 'EINVOICE_NON_SALES_INTERNAL',
+      fileName: 'TB-04SS-9999.pdf',
+      mimeType: 'application/pdf',
+      contentBase64: Buffer.from('%PDF-1.4 test 04ss proof').toString('base64'),
+    },
+  });
+  assert.equal(upload04ss.status, 201);
+  const backedRes = await apiJson(`/alerts/${wrongInternalAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'record_einvoice_04ss_evidence',
+      selectedItemIds: [wrongItem.id],
+      evidenceAttachmentIds: [upload04ss.data.attachment.id],
+      values: {
+        resolutionType: 'einvoice_04ss_notice',
+        documentNumber: 'TB-04SS-9999',
+        resolutionDate: '2026-12-28',
+        note: 'Da gui CQT Mau 04/SS-HDDT',
+      },
+    },
+  });
+  assert.equal(backedRes.status, 200);
+  const stillIssued = sqliteConn.prepare('SELECT status, total_amount FROM tax_hub_einvoices WHERE id = ?').get(internalInvId);
+  assert.equal(stillIssued.status, 'issued', 'Issued CQT invoice status must remain untouched');
+  assert.equal(stillIssued.total_amount, 214950, 'Issued CQT invoice total must remain untouched');
+  const savedEv = sqliteConn.prepare('SELECT evidence_type, document_number, entity_type, entity_id FROM alert_evidence_attachments WHERE id = ?').get(upload04ss.data.attachment.id);
+  assert.equal(savedEv.evidence_type, 'einvoice_04ss_notice');
+  assert.equal(savedEv.document_number, 'TB-04SS-9999');
+  assert.equal(savedEv.entity_type, 'tax_hub_einvoice');
+  assert.equal(savedEv.entity_id, internalInvId);
+  const alertsAfter04ss = (await apiJson('/alerts?status=open', { token })).data.alerts;
+  assert.ok(!alertsAfter04ss.some((a) => a.alertCode === 'EINVOICE_NON_SALES_INTERNAL'), 'EINVOICE_NON_SALES_INTERNAL must auto-close after 04/SS proof is bound');
 
   const cashOutAlert = alerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
   assert.ok(cashOutAlert);

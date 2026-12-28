@@ -387,7 +387,8 @@ export const EInvoiceModule: React.FC = () => {
   }>>([]);
   const [providerTemplatesLoading, setProviderTemplatesLoading] = useState(false);
   const [invoiceLines, setInvoiceLines] = useState<EInvoiceLineDraft[]>(() => [blankInvoiceLine()]);
-  const [searchText, setSearchText] = useState('');
+  const [searchText, setSearchText] = useState<string>(() => new URLSearchParams(location.search).get('search') || '');
+  const lastAppliedUrlSearchRef = React.useRef<string>(location.search);
 
   const loadSyncedData = async (opts?: { page?: number; pageSize?: number; source?: string; legalStatus?: string; appCode?: string; shopId?: string; search?: string }) => {
     const targetPage = opts?.page ?? unifiedPage;
@@ -453,9 +454,17 @@ export const EInvoiceModule: React.FC = () => {
       return;
     }
     if (isList) {
-      const qStatus = new URLSearchParams(location.search).get('status');
-      setLegalStatusFilter(qStatus || 'all');
+      const params = new URLSearchParams(location.search);
+      const qStatus = params.get('status') || 'all';
+      const qSearch = params.get('search') || '';
+      const urlChanged = lastAppliedUrlSearchRef.current !== location.search;
+      lastAppliedUrlSearchRef.current = location.search;
+      setLegalStatusFilter(qStatus);
+      setSearchText(qSearch);
       setUnifiedPage(1);
+      if (urlChanged) {
+        void loadSyncedData({ page: 1, legalStatus: qStatus, search: qSearch });
+      }
     }
   }, [currentPath, location.search, isList]);
 

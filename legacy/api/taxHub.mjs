@@ -8813,6 +8813,7 @@ export async function handleTaxHubRequest({
       if (searchParam) {
         const hay = [
           item.invoiceNumber,
+          `${item.invoiceSeries || ''}${item.invoiceNumber || ''}`,
           item.referenceCode,
           item.externalId,
           item.cqtCode,

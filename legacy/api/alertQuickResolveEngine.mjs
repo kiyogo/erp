@@ -1087,41 +1087,79 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         || (e.bank_tx_id ? cashByBankMap.get(String(e.bank_tx_id).trim()) : null);
       const amt = toVndInt(e.total_amount);
       const invCode = `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code}`;
+      const searchToken = String(e.invoice_number || e.reference_code || '').trim();
+      const directRoute = searchToken
+        ? `/admin/finance/e-invoice/list?search=${encodeURIComponent(searchToken)}`
+        : '/admin/finance/e-invoice/list';
       return {
         id: `tax_hub_einvoice:${e.id}`,
         code: invCode,
         date: String(e.issued_date || today).slice(0, 10),
         party: linkedCash?.category || 'Chuyển tiền nội bộ / Không phải doanh thu',
         summary: `Phát hành nhầm cho ${linkedCash?.code || e.reference_code}`,
+        issueText: 'Không lập Đơn bán; nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 rồi tải PDF xác nhận',
         amount: amt,
         status: 'Đã cấp mã CQT - Cần xử lý 04/SS',
         warningTag: 'Phát hành nhầm cho giao dịch không phải doanh thu',
         severity: 'blocker',
         entityType: 'tax_hub_einvoice',
         entityId: e.id,
+        directRoute,
         label: `${invCode} - ${amt.toLocaleString('vi-VN')} đ - ${linkedCash?.category || 'Chuyển tiền nội bộ'}`,
+        values: {
+          einvoiceId: e.id,
+          invoiceCode: invCode,
+          referenceCode: e.reference_code || '',
+          resolutionType: 'einvoice_04ss_notice',
+          documentNumber: '',
+          resolutionDate: today,
+          note: '',
+        },
         details: [
           { label: 'Số hóa đơn', value: `${invCode} (${e.reference_code})` },
           { label: 'Mã CQT', value: e.cqt_code || 'Đã cấp mã CQT' },
           { label: 'Ngày lập', value: String(e.issued_date || '').slice(0, 19) },
           { label: 'Giao dịch gốc đang gắn', value: `${linkedCash?.code || '-'} (${linkedCash?.category || 'Chuyển tiền nội bộ'})` },
           { label: 'Số tiền hóa đơn', value: `${amt.toLocaleString('vi-VN')} đ (thuế GTGT ${toVndInt(e.vat_amount).toLocaleString('vi-VN')} đ)` },
-          { label: 'Hướng xử lý đúng luật', value: 'KHÔNG lập Đơn bán hàng. Mở cổng nhà cung cấp HĐĐT hoặc Cổng Thuế điện tử để gửi Mẫu 04/SS-HĐĐT hoặc lập Hóa đơn điều chỉnh giảm về 0 (NĐ 123/2020 và NĐ 70/2025).' },
+          { label: 'Hướng xử lý đúng luật', value: 'Không lập Đơn bán hàng. Gửi Mẫu 04/SS-HĐĐT hoặc lập Hóa đơn điều chỉnh giảm về 0 trên cổng nhà cung cấp HĐĐT / Cổng Thuế điện tử, sau đó tải PDF xác nhận để đóng cảnh báo.' },
         ],
       };
     });
     return {
       alert: baseAlert,
-      dialogKind: 'navigate_invoice_review',
+      dialogKind: 'record_einvoice_04ss_evidence',
       dialogTitle: `Hóa đơn xuất nhầm cho giao dịch không phải doanh thu (${affectedItems.length})`,
       affectedItems,
       totalAffectedCount: affectedItems.length,
-      submitLabel: 'Mở danh sách Hóa đơn ĐT',
-      problemSummary: 'Hóa đơn này đã cấp mã CQT nhưng giao dịch gốc là chuyển tiền nội bộ hoặc thu hộ không phải doanh thu bán hàng.',
-      howToResolve: 'Không lập Đơn bán hàng. Lập Mẫu 04/SS-HĐĐT hoặc hóa đơn điều chỉnh giảm về 0 trên cổng nhà cung cấp HĐĐT / Cổng Thuế điện tử rồi đồng bộ lại.',
-      route: '/admin/finance/e-invoice/list',
-      initialValues: {},
-      fields: [],
+      submitLabel: 'Lưu xác nhận 04/SS',
+      problemSummary: 'Hóa đơn đã cấp mã CQT nhưng giao dịch gốc không phải doanh thu bán hàng. Cần nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 rồi tải bằng chứng xác nhận.',
+      howToResolve: 'Mở từng hóa đơn trên cổng HĐĐT / Cổng Thuế điện tử để xử lý, sau đó tải PDF/XML xác nhận và nhập số thông báo tại đây.',
+      route: affectedItems.length === 1 && affectedItems[0].directRoute
+        ? affectedItems[0].directRoute
+        : '/admin/finance/e-invoice/list',
+      initialValues: affectedItems[0]?.values || {
+        resolutionType: 'einvoice_04ss_notice',
+        documentNumber: '',
+        resolutionDate: today,
+        note: '',
+      },
+      fields: [
+        {
+          name: 'resolutionType',
+          label: 'Hình thức đã xử lý trên Cổng Thuế / HĐĐT',
+          type: 'select',
+          required: true,
+          span: 2,
+          options: [
+            { value: 'einvoice_04ss_notice', label: 'Đã gửi Mẫu 04/SS-HĐĐT (thông báo sai sót)' },
+            { value: 'einvoice_adjust_zero', label: 'Đã lập hóa đơn điều chỉnh giảm về 0' },
+            { value: 'einvoice_replace_proof', label: 'Đã lập hóa đơn thay thế hợp lệ' },
+          ],
+        },
+        { name: 'documentNumber', label: 'Số thông báo 04/SS hoặc số HĐ điều chỉnh', type: 'text', required: true, placeholder: 'Ví dụ: TB-04SS-001 hoặc C26TKN1610' },
+        { name: 'resolutionDate', label: 'Ngày nộp / ngày lập', type: 'date', required: true },
+        { name: 'note', label: 'Ghi chú đối chiếu', type: 'text', span: 2 },
+      ],
     };
   }
 
@@ -1162,6 +1200,10 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       const first = Array.isArray(items) && items[0] ? items[0] : {};
       const amt = toVndInt(e.total_amount);
       const itemName = normalizeText(first.item_name || first.name || 'Hàng hóa, dịch vụ');
+      const draftSearchToken = String(e.reference_code || '').trim();
+      const directRoute = draftSearchToken
+        ? `/admin/finance/e-invoice/list?status=draft&search=${encodeURIComponent(draftSearchToken)}`
+        : '/admin/finance/e-invoice/list?status=draft';
       return {
         id: `tax_hub_einvoice:${e.id}`,
         code: e.reference_code || e.id.slice(0, 10),
@@ -1174,6 +1216,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         evidenceSummary: e.bank_tx_id ? 'Đã có sao kê' : 'Đã thu tiền',
         entityType: 'tax_hub_einvoice',
         entityId: e.id,
+        directRoute,
         label: `${e.reference_code} - ${amt.toLocaleString('vi-VN')} đ - ${itemName}`,
         details: [
           { label: 'Mã tham chiếu', value: e.reference_code || '-' },
@@ -7166,6 +7209,45 @@ async function applyAlertResolution(dbConn, {
     }
     affectedModules = ['alerts', 'cash', 'bank', 'purchasing', 'shops', 'overviews'];
     resultMessage = `Đã gỡ Nguồn thu gắn nhầm trên ${clearedCount} khoản Chi.`;
+  } else if (dialogKind === 'record_einvoice_04ss_evidence') {
+    const rawKey = batchIds[0] || '';
+    const einvId = rawKey.startsWith('tax_hub_einvoice:')
+      ? rawKey.slice('tax_hub_einvoice:'.length)
+      : normalizeText(values.einvoiceId);
+    const einvRow = einvId
+      ? await dbConn.prepare('SELECT id, invoice_series, invoice_number, reference_code, status FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(einvId).catch(() => null)
+      : null;
+    if (!einvRow) {
+      throw createLinkError(422, 'Không tìm thấy hóa đơn điện tử cần lưu bằng chứng xử lý.');
+    }
+    const resolutionType = ['einvoice_04ss_notice', 'einvoice_adjust_zero', 'einvoice_replace_proof'].includes(normalizeText(values.resolutionType))
+      ? normalizeText(values.resolutionType)
+      : 'einvoice_04ss_notice';
+    const docNum = normalizeText(values.documentNumber || evidenceDocumentNumber);
+    if (!docNum) {
+      throw createLinkError(422, 'Vui lòng nhập số thông báo 04/SS-HĐĐT hoặc số hóa đơn điều chỉnh.');
+    }
+    if (evidenceCheck.attachmentsCount === 0 && !evidenceCheck.verifiedSystemEvidence) {
+      throw createLinkError(422, 'Cần tải PDF/XML Mẫu 04/SS-HĐĐT đã gửi CQT hoặc hóa đơn điều chỉnh giảm về 0.', 'EVIDENCE_REQUIRED');
+    }
+    const noteParts = [
+      normalizeText(values.resolutionDate) ? `Ngày ${normalizeText(values.resolutionDate)}` : '',
+      normalizeText(values.note || evidenceNote),
+    ].filter(Boolean);
+    const combinedNote = noteParts.join(' - ');
+    const cleanAttIds = Array.isArray(evidenceAttachmentIds)
+      ? [...new Set(evidenceAttachmentIds.map((x) => normalizeText(x)).filter(Boolean))]
+      : [];
+    for (const attId of cleanAttIds) {
+      await dbConn.prepare(`
+        UPDATE alert_evidence_attachments
+        SET evidence_type = ?, document_number = ?, note = COALESCE(NULLIF(?, ''), note)
+        WHERE id = ? AND entity_type = 'tax_hub_einvoice' AND entity_id = ?
+      `).run(resolutionType, docNum, combinedNote, attId, einvRow.id);
+    }
+    const invLabel = `HĐ ${einvRow.invoice_series || ''}${einvRow.invoice_number || einvRow.reference_code}`;
+    affectedModules = ['alerts', 'einvoices', 'tax', 'overviews'];
+    resultMessage = `Đã lưu bằng chứng xử lý (${docNum}) cho ${invLabel}. Giữ nguyên dữ liệu hóa đơn gốc theo đúng quy định CQT.`;
   } else if (dialogKind === 'declare_foreign_contractor_tax') {
     const mode = normalizeText(values.actionMode) || 'create_fct_record';
     const rawKey = batchIds[0] || '';
@@ -7206,22 +7288,35 @@ async function applyAlertResolution(dbConn, {
       resultMessage = `Đã xác nhận khoản chi ${cashRow.code} không thuộc diện Thuế nhà thầu 01/NTNN.`;
     } else if (mode === 'foreign_vendor_self_declared') {
       const noteText = normalizeText(values.note) || `NCC nước ngoài ${contractorName} đã tự đăng ký nộp thuế tại VN - Invoice ${contractNo}`;
-      await dbConn.prepare(`
-        INSERT INTO alert_evidence_attachments (
-          id, alert_id, alert_code, entity_type, entity_id, evidence_type, document_number,
-          file_name, stored_path, mime_type, file_size, note, created_by, created_at
-        ) VALUES (?, ?, ?, 'cash_transaction', ?, 'foreign_vendor_invoice', ?, ?, '', 'text/plain', 0, ?, ?, ?)
-      `).run(
-        randomUUID(),
-        cleanId,
-        alertRow.alert_code,
-        cashRow.id,
-        contractNo,
-        `Invoice-${contractNo}`,
-        noteText,
-        actorId,
-        now,
-      );
+      if (evidenceCheck.attachmentsCount > 0) {
+        const cleanAttIds = Array.isArray(evidenceAttachmentIds)
+          ? [...new Set(evidenceAttachmentIds.map((x) => normalizeText(x)).filter(Boolean))]
+          : [];
+        for (const attId of cleanAttIds) {
+          await dbConn.prepare(`
+            UPDATE alert_evidence_attachments
+            SET evidence_type = 'foreign_vendor_invoice', document_number = ?, note = COALESCE(NULLIF(?, ''), note)
+            WHERE id = ? AND entity_type = 'cash_transaction' AND entity_id = ?
+          `).run(contractNo, noteText, attId, cashRow.id);
+        }
+      } else {
+        await dbConn.prepare(`
+          INSERT INTO alert_evidence_attachments (
+            id, alert_id, alert_code, entity_type, entity_id, evidence_type, document_number,
+            file_name, stored_path, mime_type, file_size, note, created_by, created_at
+          ) VALUES (?, ?, ?, 'cash_transaction', ?, 'foreign_vendor_invoice', ?, ?, '', 'text/plain', 0, ?, ?, ?)
+        `).run(
+          randomUUID(),
+          cleanId,
+          alertRow.alert_code,
+          cashRow.id,
+          contractNo,
+          `Invoice-${contractNo}`,
+          noteText,
+          actorId,
+          now,
+        );
+      }
       affectedModules = ['alerts', 'tax', 'cash', 'overviews'];
       resultMessage = `Đã lưu xác nhận Invoice quốc tế ${contractNo} cho ${contractorName}.`;
     } else {
@@ -7339,6 +7434,7 @@ async function refreshResolvedAlert(dbConn, { alertRow, cleanId, actorId, dialog
     'BANK_IN_WITHOUT_CASH_OR_ORDER',
     'CASH_OUT_WITHOUT_PURCHASE_DOC',
     'CASH_OUT_FOREIGN_FCT_REQUIRED',
+    'EINVOICE_NON_SALES_INTERNAL',
     'EINVOICE_DRAFT_PENDING_ISSUE',
     'HR_MID_MONTH_PRORATION',
     'BANK_INFLOW_UNCLASSIFIED',

@@ -327,6 +327,27 @@ function buildLiveTransformPreview(
     };
   }
 
+  if (kind === 'record_einvoice_04ss_evidence') {
+    const resType = String(v.resolutionType || 'einvoice_04ss_notice');
+    const resLabel = resType === 'einvoice_adjust_zero'
+      ? 'Đã lập hóa đơn điều chỉnh giảm về 0'
+      : resType === 'einvoice_replace_proof'
+        ? 'Đã lập hóa đơn thay thế hợp lệ'
+        : 'Đã gửi Mẫu 04/SS-HĐĐT';
+    return {
+      beforeTitle: 'Hiện tại',
+      beforeRows: [
+        { label: 'Hóa đơn đã phát hành', value: `${v.invoiceCode || docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+        { label: 'Sai sót', value: 'Phát hành nhầm cho giao dịch không phải doanh thu', isError: true },
+      ],
+      afterTitle: 'Sau khi lưu bằng chứng',
+      afterRows: [
+        { label: 'Hóa đơn gốc', value: 'Giữ nguyên dữ liệu CQT', isSuccess: false },
+        { label: 'Hồ sơ xử lý', value: v.documentNumber ? `${resLabel} (${v.documentNumber})` : resLabel, isSuccess: true },
+      ],
+    };
+  }
+
   if (kind === 'declare_foreign_contractor_tax') {
     const mode = String(v.actionMode || 'create_fct_record');
     const isSelf = mode === 'foreign_vendor_self_declared';
@@ -568,8 +589,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const totalAffectedCount = prefill?.totalAffectedCount ?? affectedItems.length;
   const guide = prefill?.complianceGuide;
   const requiresEvidence = Boolean(guide?.requiresEvidence);
+  const allowOptionalEvidence = Boolean(guide?.allowOptionalEvidence);
   const existingEvidenceOptions = prefill?.existingEvidenceOptions || [];
   const isNavOnly = isInvoiceReview(prefill?.dialogKind);
+  const showEvidenceSection = (requiresEvidence || allowOptionalEvidence) && !isNavOnly;
   const isInlineShopAssignMode = prefill?.dialogKind === 'assign_shop_source';
   const classificationOptions = prefill?.classificationOptions || [];
   const hasClassificationColumn = classificationOptions.length > 0;
@@ -1493,12 +1516,18 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           </div>
         )}
 
-        {requiresEvidence && !isNavOnly && (
+        {showEvidenceSection && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, gridColumn: hasSavedEvidenceChoices ? undefined : '1 / -1' }}>
                 <span style={{ fontSize: 13, color: '#334155' }}>
-                  {isPurchaseInvoiceMode ? 'Hóa đơn mua hàng *' : 'Tệp chứng từ *'}
+                  {requiresEvidence
+                    ? (isPurchaseInvoiceMode
+                        ? 'Hóa đơn mua hàng *'
+                        : prefill?.dialogKind === 'record_einvoice_04ss_evidence'
+                          ? 'Tệp Mẫu 04/SS hoặc HĐ điều chỉnh *'
+                          : 'Tệp chứng từ *')
+                    : 'Tệp Invoice / chứng từ (tùy chọn)'}
                 </span>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <input
@@ -1872,7 +1901,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 148,
+      width: isNavOnly ? 168 : 148,
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const rowBusy = inlineSavingIds.includes(row.id);
         const curCls = String(rowShopAssignments[row.id]?.classification || row.values?.classification || '').trim();
@@ -1888,7 +1917,17 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
             >
               Xem
             </Button>
-            {!isNavOnly && (
+            {isNavOnly && row.directRoute ? (
+              <Button
+                icon={<ExportOutlined />}
+                onClick={(e: any) => {
+                  e?.stopPropagation?.();
+                  openRouteTarget(row.directRoute!);
+                }}
+              >
+                Mở HĐ
+              </Button>
+            ) : !isNavOnly && (
               <Button
                 type="primary"
                 loading={rowBusy}
@@ -2117,6 +2156,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   {prefill.nativeDialogLabel || 'Mở giao diện thu chi NH'}
                 </Button>
               )}
+              {currentQueueItem?.directRoute && (
+                <Button disabled={saving} icon={<ExportOutlined />} onClick={() => openRouteTarget(currentQueueItem.directRoute!)}>
+                  Mở hóa đơn
+                </Button>
+              )}
               {isSharedBulk && actionQueue.length > 1 && ['create_cash_voucher', 'create_sales_order', 'create_purchase_order', 'create_or_post_input_invoice'].includes(prefill?.dialogKind || '') && (
                 <Button disabled={saving} onClick={() => { setQueueIndex(0); setStepMode(true); }}>
                   Sửa từng mục
@@ -2188,6 +2232,14 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               )}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
+              {viewingItem?.directRoute && (
+                <Button
+                  icon={<ExportOutlined />}
+                  onClick={() => openRouteTarget(viewingItem.directRoute!)}
+                >
+                  Mở hóa đơn
+                </Button>
+              )}
               {viewingItem && !isNavOnly && (
                 <Button
                   type="primary"

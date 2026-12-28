@@ -29,6 +29,7 @@ export const EVIDENCE_REQUIRED_DIALOG_KINDS = new Set([
   'create_gl_adjustment',
   'create_inventory_receipt',
   'record_tax_payment',
+  'record_einvoice_04ss_evidence',
 ]);
 
 export const AUTO_BANK_OR_INVOICE_PROOF_KINDS = new Set([
@@ -103,6 +104,30 @@ export function getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof
   const kind = String(dialogKind || '').trim();
   const isConditionalProof = AUTO_BANK_OR_INVOICE_PROOF_KINDS.has(kind);
   const requiresEvidence = EVIDENCE_REQUIRED_DIALOG_KINDS.has(kind) || (isConditionalProof && !hasBuiltInProof);
+
+  if (kind === 'record_einvoice_04ss_evidence' || code === 'EINVOICE_NON_SALES_INTERNAL') {
+    return {
+      requiresEvidence: true,
+      allowOptionalEvidence: false,
+      hasBuiltInProof: false,
+      legalBasis: '',
+      evidenceRuleSummary: 'Cần tải PDF/XML Mẫu 04/SS-HĐĐT đã gửi CQT hoặc hóa đơn điều chỉnh giảm về 0.',
+      requiredDocuments: [],
+      steps: [],
+    };
+  }
+
+  if (kind === 'declare_foreign_contractor_tax') {
+    return {
+      requiresEvidence: false,
+      allowOptionalEvidence: true,
+      hasBuiltInProof: true,
+      legalBasis: '',
+      evidenceRuleSummary: 'Tùy chọn: đính kèm Invoice quốc tế PDF để lưu hồ sơ đối chiếu.',
+      requiredDocuments: [],
+      steps: [],
+    };
+  }
 
   if (kind === 'reclassify_cash_flow') {
     return {
@@ -580,6 +605,7 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning', { dial
     evidenceSummary: item.evidenceSummary || '',
     entityType,
     entityId,
+    ...(item.directRoute ? { directRoute: String(item.directRoute).trim() } : {}),
     details,
   };
 }
