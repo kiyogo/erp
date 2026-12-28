@@ -1415,9 +1415,29 @@ test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL i
   const wrongPrefill = (await apiJson(`/alerts/${wrongInternalAlert.id}/prefill`, { token })).data;
   assert.equal(wrongPrefill.dialogKind, 'record_einvoice_04ss_evidence');
   assert.equal(wrongPrefill.complianceGuide?.requiresEvidence, true);
+  assert.ok(!wrongPrefill.fields.some((f) => f.name === 'linkedAdjustmentInvoiceId'), 'Unrelated adjusted/replaced invoices must NOT appear as options');
   const wrongItem = wrongPrefill.affectedItems.find((it) => it.entityId === internalInvId);
   assert.ok(wrongItem);
   assert.match(wrongItem.directRoute || '', /\/admin\/finance\/e-invoice\/list\?search=9999/);
+
+  // Linking an unrelated invoice must be rejected 422 even if sent directly via API
+  const unrelatedInvId = randomUUID();
+  sqliteConn.prepare(`INSERT INTO tax_hub_einvoices (
+    id, app_code, external_id, reference_code, invoice_series, invoice_number, issued_date,
+    subtotal_amount, vat_rate, vat_amount, total_amount, status, created_at, updated_at
+  ) VALUES (?, 'erp', 'FT-UNRELATED', 'KIYO-ERP-FT-UNRELATED', 'C26TKN', '8888', '2026-12-20',
+    10000, 0, 0, 10000, 'adjusted', ?, ?)`).run(unrelatedInvId, now, now);
+  const wrongLinkRes = await apiJson(`/alerts/${wrongInternalAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'record_einvoice_04ss_evidence',
+      selectedItemIds: [wrongItem.id],
+      linkedEvidenceId: `tax_hub_einvoice:${unrelatedInvId}`,
+      values: { resolutionType: 'einvoice_adjust_zero', linkedAdjustmentInvoiceId: unrelatedInvId, resolutionDate: '2026-12-28' },
+    },
+  });
+  assert.equal(wrongLinkRes.status, 422, 'Must reject linking unrelated adjusted invoice');
 
   const unbackedRes = await apiJson(`/alerts/${wrongInternalAlert.id}/quick-resolve`, {
     method: 'POST',

@@ -1168,8 +1168,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     });
     const wrongIdSet = new Set(wrongRows.map((w) => w.id));
     const adjustmentOptions = einvs
-      .filter((inv) => !wrongIdSet.has(inv.id) && (['adjusted', 'replaced', 'cancelled'].includes(String(inv.status || '')) || String(inv.parent_einvoice_id || '').trim()))
-      .slice(0, 100)
+      .filter((inv) => !wrongIdSet.has(inv.id) && wrongIdSet.has(String(inv.parent_einvoice_id || '').trim()))
+      .slice(0, 50)
       .map((inv) => ({
         value: inv.id,
         label: `HĐ ${inv.invoice_series || ''}${inv.invoice_number || inv.reference_code} (${String(inv.issued_date || '').slice(0, 10)} - ${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ)`,
@@ -1189,10 +1189,10 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       },
       ...(adjustmentOptions.length > 0 ? [{
         name: 'linkedAdjustmentInvoiceId',
-        label: 'Chọn hóa đơn điều chỉnh / thay thế có sẵn',
+        label: 'Chọn hóa đơn điều chỉnh của hóa đơn này',
         type: 'select',
         span: 2,
-        placeholder: 'Chọn hóa đơn nếu đã đồng bộ về hệ thống',
+        placeholder: 'Chọn hóa đơn điều chỉnh liên quan',
         options: adjustmentOptions,
       }] : []),
       { name: 'documentNumber', label: 'Số giấy tờ (không bắt buộc)', type: 'text', placeholder: 'Tự lấy theo tệp tải lên nếu để trống' },
@@ -1207,7 +1207,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       totalAffectedCount: affectedItems.length,
       submitLabel: 'Lưu xác nhận',
       problemSummary: 'Hóa đơn đã cấp mã CQT nhưng giao dịch gốc không phải doanh thu bán hàng. Cần nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 rồi tải bằng chứng xác nhận.',
-      howToResolve: 'Tải PDF/XML xác nhận hoặc chọn hóa đơn điều chỉnh đã đồng bộ trên hệ thống rồi bấm Lưu xác nhận.',
+      howToResolve: adjustmentOptions.length > 0
+        ? 'Chọn hóa đơn điều chỉnh của hóa đơn này hoặc tải PDF/XML xác nhận rồi bấm Lưu xác nhận.'
+        : 'Chưa có hóa đơn điều chỉnh giảm về 0 trên hệ thống. Hãy nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 trên SePay / Cổng Thuế điện tử, rồi tải tệp PDF/XML xác nhận tại đây.',
       route: affectedItems.length === 1 && affectedItems[0].directRoute
         ? affectedItems[0].directRoute
         : '/admin/finance/e-invoice/list',
@@ -4836,7 +4838,7 @@ export async function executeAlertQuickResolve(dbConn = db, options = {}) {
     }
     return applyAlertResolution(dbConn, options);
   };
-  const result = ['create_cash_voucher', 'fix_einvoice_vat_math', 'fix_einvoice_amount_mismatch', 'fix_noncash_threshold_risk'].includes(options.dialogKind)
+  const result = ['create_cash_voucher', 'fix_einvoice_vat_math', 'fix_einvoice_amount_mismatch', 'fix_noncash_threshold_risk', 'record_einvoice_04ss_evidence'].includes(options.dialogKind)
     ? await dbConn.transaction(apply) : await apply();
   return refreshResolvedAlert(dbConn, result);
 }
@@ -7286,10 +7288,13 @@ async function applyAlertResolution(dbConn, {
       throw createLinkError(422, 'Không thể chọn chính hóa đơn đang sai sót làm hóa đơn điều chỉnh.');
     }
     const linkedAdjRow = linkedAdjId
-      ? await dbConn.prepare('SELECT id, invoice_series, invoice_number, reference_code FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(linkedAdjId).catch(() => null)
+      ? await dbConn.prepare('SELECT id, invoice_series, invoice_number, reference_code, parent_einvoice_id FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(linkedAdjId).catch(() => null)
       : null;
-    if (evidenceCheck.attachmentsCount === 0 && !evidenceCheck.verifiedSystemEvidence && !linkedAdjRow) {
-      throw createLinkError(422, 'Cần tải PDF/XML xác nhận hoặc chọn hóa đơn điều chỉnh có sẵn trên hệ thống.', 'EVIDENCE_REQUIRED');
+    if (linkedAdjRow && String(linkedAdjRow.parent_einvoice_id || '').trim() !== einvRow.id) {
+      throw createLinkError(422, 'Hóa đơn đã chọn không phải hóa đơn điều chỉnh hoặc thay thế của hóa đơn này.');
+    }
+    if (evidenceCheck.attachmentsCount === 0 && !linkedAdjRow) {
+      throw createLinkError(422, 'Cần tải PDF/XML Mẫu 04/SS-HĐĐT đã gửi CQT hoặc hóa đơn điều chỉnh giảm về 0.', 'EVIDENCE_REQUIRED');
     }
     const cleanAttIds = Array.isArray(evidenceAttachmentIds)
       ? [...new Set(evidenceAttachmentIds.map((x) => normalizeText(x)).filter(Boolean))]
