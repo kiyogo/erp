@@ -2900,7 +2900,7 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
     return { created: false, skipped: true, reason: 'already_exists', einvoiceId: existingById.id, status: existingById.status };
   }
 
-  // Layer 2: Check if an already-issued invoice matches payment_code / reference_code; if so, back-link instead of duplicating
+  // Layer 2: Check if an already-issued unlinked legacy invoice matches payment_code / reference_code; never hijack an invoice already bound to a different bank/cash transfer
   const candidateTokens = [
     bankRow.payment_code,
     bankRow.reference_code,
@@ -2911,6 +2911,8 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
       SELECT id, status, reference_code, bank_tx_id, cash_transaction_id, shop_id
       FROM tax_hub_einvoices
       WHERE status <> 'cancelled'
+        AND (COALESCE(bank_tx_id, '') = '' OR bank_tx_id = ?)
+        AND (COALESCE(cash_transaction_id, '') = '' OR cash_transaction_id = ?)
         AND (
           LOWER(external_id) = LOWER(?)
           OR LOWER(external_id) LIKE LOWER(?)
@@ -2920,7 +2922,7 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
         )
       ORDER BY CASE WHEN status = 'issued' THEN 0 ELSE 1 END, created_at DESC
       LIMIT 1
-    `).get(tok, `${tok}-%`, tok, `KIYO-ERP-${tok}`, `%-${tok}-%`);
+    `).get(bankRow.id, cashRow.id, tok, `${tok}-%`, tok, `KIYO-ERP-${tok}`, `%-${tok}-%`);
     if (matchedExisting) {
       if (!matchedExisting.bank_tx_id || !matchedExisting.cash_transaction_id || (effectiveShopId && !matchedExisting.shop_id)) {
         await db.prepare(`
@@ -2977,9 +2979,21 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
   const subtotalAmount = vatRate > 0 ? Math.round(totalAmount / (1 + vatRate / 100)) : totalAmount;
   const vatAmount = totalAmount - subtotalAmount;
 
-  const externalId = String(bankRow.payment_code || cashRow.reference || bankRow.reference_code || bankRow.provider_tx_id || bankRow.id.slice(0, 12)).trim();
-  const safeExt = externalId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28) || bankRow.id.slice(0, 12).toUpperCase();
-  const referenceCode = `KIYO-ERP-${safeExt}`;
+  const baseExternalId = String(bankRow.payment_code || cashRow.reference || bankRow.reference_code || bankRow.provider_tx_id || bankRow.id.slice(0, 12)).trim();
+  const baseSafeExt = baseExternalId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 28) || bankRow.id.slice(0, 12).toUpperCase();
+  let externalId = baseExternalId;
+  let referenceCode = `KIYO-ERP-${baseSafeExt}`;
+  const existingRefCollision = await db.prepare(
+    "SELECT id FROM tax_hub_einvoices WHERE status <> 'cancelled' AND (LOWER(reference_code) = LOWER(?) OR LOWER(external_id) = LOWER(?)) LIMIT 1"
+  ).get(referenceCode, externalId);
+  if (existingRefCollision) {
+    const disambig = String(bankRow.reference_code || bankRow.id || cashRow.id)
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(-6)
+      .toUpperCase() || randomUUID().slice(0, 6).toUpperCase();
+    externalId = `${baseExternalId}-${disambig}`;
+    referenceCode = `KIYO-ERP-${baseSafeExt.slice(0, 21)}-${disambig}`;
+  }
   const templateVars = {
     buyer_name: '',
     order_code: externalId,

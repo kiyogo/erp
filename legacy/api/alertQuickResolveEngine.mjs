@@ -4723,6 +4723,23 @@ async function applyAlertResolution(dbConn, {
             updated_at = ?
         WHERE id = ?
       `).run(purposeVal, nextDept, nextNote, nextJournalJson, now, targetId);
+      if (cRow.status === 'Đã hoàn thành') {
+        const glRows = await dbConn.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
+          .all(`cash-voucher:${targetId}%`).catch(() => []);
+        for (const gl of glRows) {
+          try {
+            const p = JSON.parse(gl.payload_json || '{}');
+            if (p.debitAccount) p.debitAccount = purposeMeta.debit;
+            if (Array.isArray(p.lines)) {
+              p.lines = p.lines.map((ln) => (
+                ln && ln.debitAccount ? { ...ln, debitAccount: purposeMeta.debit } : ln
+              ));
+            }
+            await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+              .run(JSON.stringify(p), now, gl.id);
+          } catch {}
+        }
+      }
       updatedCount += 1;
     }
     affectedModules = ['alerts', 'cash', 'purchasing', 'assets', 'inventory', 'ledger', 'overviews'];

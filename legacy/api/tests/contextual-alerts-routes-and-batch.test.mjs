@@ -1452,3 +1452,82 @@ test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL i
   const afterGlAlerts = (await apiJson('/alerts?status=open', { token })).data.alerts;
   assert.equal(afterGlAlerts.some((a) => a.alertCode === 'UNBALANCED_GL'), false, 'Balanced multi-line p.lines GL entry must NOT trigger UNBALANCED_GL');
 });
+
+test('Repeat bank transfers reusing the same payment code create distinct draft e-invoices without hijacking, and fix_purchase_purpose syncs GL', async () => {
+  const now = new Date().toISOString();
+  const shopId = randomUUID();
+  const prodId = randomUUID();
+  const bank1Id = randomUUID();
+  const bank2Id = randomUUID();
+  const cash1Id = randomUUID();
+  const cash2Id = randomUUID();
+  const payCode = 'KMCNAPREPEAT99';
+
+  sqliteConn.prepare(`INSERT INTO shop_sources (
+    id, code, name, status, default_buyer_name, default_item_code, default_item_name, default_unit, default_vat_rate, created_at, updated_at
+  ) VALUES (?, 'SHOP-REP', 'Nguồn thu lặp mã', 'active', 'Bán cho người tiêu dùng', 'DV-REP', 'Dịch vụ máy chủ', 'Lần', 10, ?, ?)`).run(shopId, now, now);
+  sqliteConn.prepare(`INSERT INTO shop_source_products (
+    id, shop_id, code, name, unit, vat_rate, payment_code_prefix, is_default, status, created_at, updated_at
+  ) VALUES (?, ?, 'DV-REP', 'Dịch vụ máy chủ', 'Lần', 10, 'KMCNAP', 1, 'active', ?, ?)`).run(prodId, shopId, now, now);
+
+  for (const [bId, cId, ftRef, dt] of [
+    [bank1Id, cash1Id, 'FT26362111111111', '2026-12-20 10:00:00'],
+    [bank2Id, cash2Id, 'FT26362222222222', '2026-12-20 10:05:00'],
+  ]) {
+    sqliteConn.prepare(`INSERT INTO tax_hub_bank_transactions (
+      id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type, amount,
+      reference_code, payment_code, content, reconcile_status, shop_id, created_at, updated_at
+    ) VALUES (?, 'sepay', ?, 'MBBank', '6666662018', ?, 'in', 10000, ?, ?, ?, 'unmatched', ?, ?, ?)`).run(
+      bId, `tx-${ftRef}`, dt, ftRef, payCode, payCode, shopId, now, now,
+    );
+    sqliteConn.prepare(`INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+      status, note, reference, source_document, shop_id, journal_lines_json, created_by, created_at, updated_at
+    ) VALUES (?, ?, 'Thu', 'bank', 'Thu tiền bán hàng', 10000, '2026-12-20', 'Bán cho người tiêu dùng', 'MBBank (6666662018)',
+      'Đã hoàn thành', ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      cId, `PT-${ftRef.slice(-6)}`, payCode, payCode, `bank-tx:${bId}`, shopId,
+      JSON.stringify([{ debitAccount: '112', creditAccount: '131', amount: 10000 }]), adminId, now, now,
+    );
+  }
+
+  const syncRes = await apiJson('/tax-hub/einvoices/sync-drafts-from-cash', { method: 'POST', token, body: { dateFrom: '2026-12-20', dateTo: '2026-12-20' } });
+  assert.equal(syncRes.status, 200);
+  const createdDrafts = sqliteConn.prepare("SELECT id, bank_tx_id, cash_transaction_id, external_id, reference_code FROM tax_hub_einvoices WHERE bank_tx_id IN (?, ?) AND status <> 'cancelled'")
+    .all(bank1Id, bank2Id);
+  assert.equal(createdDrafts.length, 2, 'Both repeat transfers reusing the same payment code must receive distinct draft e-invoices');
+  assert.notEqual(createdDrafts[0].reference_code, createdDrafts[1].reference_code, 'Each repeat draft must have a unique reference_code');
+
+  // Re-running sync must be idempotent (zero duplicates)
+  const syncRes2 = await apiJson('/tax-hub/einvoices/sync-drafts-from-cash', { method: 'POST', token, body: { dateFrom: '2026-12-20', dateTo: '2026-12-20' } });
+  assert.equal(syncRes2.status, 200);
+  const afterResync = sqliteConn.prepare("SELECT id FROM tax_hub_einvoices WHERE bank_tx_id IN (?, ?) AND status <> 'cancelled'").all(bank1Id, bank2Id);
+  assert.equal(afterResync.length, 2);
+
+  // fix_purchase_purpose on a completed Chi voucher must sync matching GL entry
+  const chiId = randomUUID();
+  sqliteConn.prepare(`INSERT INTO finance_cash_transactions (
+    id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+    status, note, journal_lines_json, created_by, created_at, updated_at
+  ) VALUES (?, 'PC-PURPOSE-GL', 'Chi', 'bank', 'Chi mua hàng hóa', 1500000, '2026-12-21', 'NCC Test', 'MBBank',
+    'Đã hoàn thành', 'Mua thiết bị kiểm thử', ?, ?, ?, ?)`).run(
+    chiId, JSON.stringify([{ debitAccount: '331', creditAccount: '112', amount: 1500000 }]), adminId, now, now,
+  );
+  const glId = randomUUID();
+  sqliteConn.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+    VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(
+    glId, `cash-voucher:${chiId}:1`, adminId,
+    JSON.stringify({ key: `cash-voucher:${chiId}:1`, entryDate: '2026-12-21', debitAccount: '331', creditAccount: '112', amount: 1500000 }),
+    now, now,
+  );
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const purposeAlert = (await apiJson('/alerts?status=open', { token })).data.alerts.find(a => a.alertCode === 'PURCHASE_PURPOSE_MISSING');
+  assert.ok(purposeAlert, 'Expected PURCHASE_PURPOSE_MISSING alert');
+  const fixRes = await apiJson(`/alerts/${purposeAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: { dialogKind: 'classify_purchase_purpose', values: { purpose: 'tool_supply' }, selectedItemIds: [`cash_transaction:${chiId}`] },
+  });
+  assert.equal(fixRes.status, 200);
+  const glAfter = JSON.parse(sqliteConn.prepare('SELECT payload_json FROM collection_records WHERE id = ?').get(glId).payload_json);
+  assert.equal(glAfter.debitAccount, '153', 'classify_purchase_purpose must sync debitAccount in finance_general_ledger');
+});

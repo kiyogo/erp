@@ -37,6 +37,22 @@ export function duePeriod(item, now) {
   return { date, from: local.toISOString().slice(0, 10), to };
 }
 
+async function launchReportBrowser(puppeteer) {
+  const noSandboxArgs = ['--no-sandbox', '--disable-setuid-sandbox'];
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
+    return puppeteer.launch({ headless: true, args: noSandboxArgs });
+  }
+  try {
+    return await puppeteer.launch({ headless: true });
+  } catch (error) {
+    const message = String(error?.message || '');
+    if (/sandbox|zygote|user namespace|apparmor/i.test(message)) {
+      return puppeteer.launch({ headless: true, args: noSandboxArgs });
+    }
+    throw error;
+  }
+}
+
 export async function reportAttachment(report, format) {
   const table = [report.headers, ...report.rows];
   let content;
@@ -52,7 +68,7 @@ export async function reportAttachment(report, format) {
     content = await writeExcelFile(table).toBuffer();
   } else if (format === 'pdf') {
     const { default: puppeteer } = await import('puppeteer');
-    const browser = await puppeteer.launch({ headless: true });
+    const browser = await launchReportBrowser(puppeteer);
     try {
       const page = await browser.newPage();
       await page.setJavaScriptEnabled(false);
