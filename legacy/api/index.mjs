@@ -101,6 +101,7 @@ import {
   parseVatRateValue,
   parseVietnameseEInvoiceXml,
 } from './inputEInvoiceRules.mjs';
+import { detectPaymentIntermediaryBuyer } from './invoiceComplianceRules.mjs';
 import {
   computeDebtOffsetCandidates,
   computeFiscalYearRollover,
@@ -7433,11 +7434,19 @@ function validateCashTransaction(input) {
   if (!Number.isSafeInteger(attachmentCount) || attachmentCount < 0 || attachmentCount > 10000) throw new HttpError(422, 'Số lượng chứng từ gốc phải là số nguyên từ 0 đến 10.000.');
   const resolvedContactId = optionalText(input.counterpartyContactId ?? input.contactId, 'Đối tượng liên hệ', 160);
   const txType = oneOf(input.type, 'Loại chứng từ', ['Thu', 'Chi']);
+  const category = requiredText(input.category, 'Nội dung thu chi', 500);
+  const recipientOrPayer = requiredText(input.recipientOrPayer, 'Đối tác hoặc người nhận', 200);
+  if (txType === 'Thu' && /^(thu\s+tiền\s+bán\s+hàng|thu\s+bán\s+hàng|thu\s+nợ\s+khách\s+hàng|doanh\s+thu)/i.test(category)) {
+    const inter = detectPaymentIntermediaryBuyer(recipientOrPayer);
+    if (inter.isIntermediary) {
+      throw new HttpError(422, `Không dùng tên ví điện tử hoặc đơn vị trung gian thanh toán ("${recipientOrPayer}" - ${inter.matchedProvider}) làm đối tượng nộp tiền bán hàng. Vui lòng ghi "Bán cho người tiêu dùng" hoặc tên khách hàng thật.`);
+    }
+  }
   return {
     code: '',
     type: txType,
     source: oneOf(input.source || 'bank', 'Nguồn tiền', ['bank', 'petty']),
-    category: requiredText(input.category, 'Nội dung thu chi', 500),
+    category,
     amount,
     journalLines: normalizedJournalLines,
     attachments: attachmentIds,
@@ -7451,7 +7460,7 @@ function validateCashTransaction(input) {
     counterpartyAddress: optionalText(input.counterpartyAddress, 'Địa chỉ đối tượng', 500),
     attachmentCount,
     sourceDocument: optionalText(input.sourceDocument, 'Chứng từ gốc', 500),
-    recipientOrPayer: requiredText(input.recipientOrPayer, 'Đối tác hoặc người nhận', 200),
+    recipientOrPayer,
     account: requiredText(input.account, 'Tài khoản hoặc quỹ tiền', 200),
     status: oneOf(input.status || 'Chờ duyệt', 'Trạng thái', ['Đã hoàn thành', 'Chờ duyệt', 'Đã hủy']),
     note: optionalText(input.note, 'Ghi chú', 2_000),
@@ -22029,6 +22038,12 @@ async function handleRequest(request, response) {
         partnerName: original ? original.partnerName : customer ? customer.name : supplier ? supplier.name : input.partnerName,
         taxCode: original ? original.taxCode : supplier && !manualTaxCode ? supplier.tax_code : customer && !manualTaxCode ? customer.tax_code : input.taxCode,
       });
+      if (document.documentType === 'sale' && !isAdjustment) {
+        const interSale = detectPaymentIntermediaryBuyer(document.partnerName);
+        if (interSale.isIntermediary) {
+          throw new HttpError(422, `Không dùng tên ví điện tử hoặc đơn vị trung gian thanh toán ("${document.partnerName}" - ${interSale.matchedProvider}) làm khách hàng bán hàng. Vui lòng ghi "Bán cho người tiêu dùng" hoặc tên khách hàng thật.`);
+        }
+      }
       // Dòng hàng (documentLineRules.mjs): mặt hàng chọn từ danh mục kho thì lấy mã, tên, đơn vị tính từ danh mục; tổng thành tiền phải bằng tiền hàng chưa thuế.
       // Chứng từ trả lại hàng: dòng hàng trỏ về dòng của chứng từ gốc, chỉ nhập số lượng trả (không vượt số còn trả được); giảm giá chỉ ghi theo giá trị.
       if (Array.isArray(input.lines) && input.lines.length && original) {

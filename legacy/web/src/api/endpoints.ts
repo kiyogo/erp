@@ -3330,7 +3330,30 @@ export const alertsApi = {
     mimeType?: string;
     contentBase64: string;
     note?: string;
-  }) => api.post<{ attachment: AlertEvidenceAttachmentRecord }>('/alerts/evidence/upload', payload),
+  }) => api.post<{
+    attachment: AlertEvidenceAttachmentRecord;
+    parsedDocument?: {
+      kind?: 'einvoice' | '04ss' | 'pdf';
+      documentNumber?: string;
+      invoiceSeries?: string;
+      invoiceNumber?: string;
+      invoiceDate?: string;
+      resolutionDate?: string;
+      resolutionType?: 'einvoice_04ss_notice' | 'einvoice_adjust_zero' | 'einvoice_replace_proof';
+      cqtCode?: string;
+      sellerName?: string;
+      sellerTaxCode?: string;
+      buyerName?: string;
+      buyerTaxCode?: string;
+      subtotalAmount?: number;
+      vatRate?: number;
+      vatAmount?: number;
+      totalAmount?: number;
+      currency?: string;
+      note?: string;
+      source?: string;
+    } | null;
+  }>('/alerts/evidence/upload', payload),
   listEvidence: (params?: { entityType?: string; entityId?: string; alertCode?: string }) =>
     api.get<{ attachments: AlertEvidenceAttachmentRecord[] }>('/alerts/evidence', { params }),
   deleteEvidence: (id: string) =>

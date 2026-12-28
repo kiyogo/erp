@@ -52,6 +52,7 @@ import { LiveTransformSvgPreview, type LiveTransformSvgPreviewProps } from './co
 import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from './InlineBankCashSyncModal';
 import { dataService } from '../services/dataService';
 import { emitLocalDomainInvalidation } from '../services/domainEvents';
+import { extractInvoiceFieldsFromPdfFile, type ParsedInvoiceDocument } from '../utils/invoicePdfParser';
 
 export interface AlertQuickResolveModalProps {
   open: boolean;
@@ -1000,6 +1001,54 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     openActionDialogForItems(orderedSelected);
   };
 
+  const applyParsedDocumentToForm = (doc: ParsedInvoiceDocument | null | undefined, fileName: string) => {
+    if (!doc || !prefill) return;
+    const fieldNames = new Set((prefill.fields || []).map((f) => f.name));
+    const current = form.getFieldsValue() || {};
+    const patch: Record<string, any> = {};
+    const setIfPresent = (name: string, val: any, overwriteEmptyOnly = true) => {
+      if (!fieldNames.has(name) || val === undefined || val === null || val === '' || val === 0) return;
+      if (overwriteEmptyOnly && current[name] !== undefined && current[name] !== null && String(current[name]).trim() !== '') return;
+      patch[name] = val;
+    };
+    setIfPresent('documentNumber', doc.documentNumber);
+    setIfPresent('invoiceNumber', doc.invoiceNumber || doc.documentNumber);
+    setIfPresent('invoiceSeries', doc.invoiceSeries);
+    setIfPresent('invoiceDate', doc.invoiceDate);
+    setIfPresent('issuedDate', doc.invoiceDate);
+    setIfPresent('resolutionDate', doc.resolutionDate || doc.invoiceDate, false);
+    setIfPresent('paymentDate', doc.invoiceDate);
+    setIfPresent('resolutionType', doc.resolutionType, false);
+    setIfPresent('sellerName', doc.sellerName);
+    setIfPresent('sellerTaxCode', doc.sellerTaxCode);
+    setIfPresent('partnerName', doc.sellerName);
+    setIfPresent('contractorName', doc.sellerName);
+    setIfPresent('contractNo', doc.documentNumber || doc.invoiceNumber);
+    setIfPresent('subtotalAmount', doc.subtotalAmount);
+    setIfPresent('vatRate', doc.vatRate);
+    setIfPresent('vatAmount', doc.vatAmount);
+    setIfPresent('totalAmount', doc.totalAmount);
+    setIfPresent('amount', doc.totalAmount);
+    setIfPresent('note', doc.note);
+    setIfPresent('description', doc.note);
+    if (doc.documentNumber && !evidenceDocumentNumber.trim()) {
+      setEvidenceDocumentNumber(doc.documentNumber);
+    }
+    if (doc.note && !evidenceNote.trim()) {
+      setEvidenceNote(doc.note);
+    }
+    if (Object.keys(patch).length > 0) {
+      form.setFieldsValue(patch);
+      setWatchedFormValues((prev) => ({ ...prev, ...patch }));
+      const summaryParts = [
+        doc.documentNumber ? `Số ${doc.documentNumber}` : '',
+        doc.invoiceDate ? `ngày ${doc.invoiceDate}` : '',
+        doc.totalAmount ? `${Math.round(doc.totalAmount).toLocaleString('vi-VN')} đ` : '',
+      ].filter(Boolean);
+      message.success(`Đã tự đọc từ "${fileName}"${summaryParts.length ? `: ${summaryParts.join(' - ')}` : ''}.`);
+    }
+  };
+
   const handleUploadEvidenceFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = '';
@@ -1007,6 +1056,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     setUploadingEvidence(true);
     try {
       const added: AlertEvidenceAttachmentRecord[] = [];
+      let firstParsed: { doc: ParsedInvoiceDocument; fileName: string } | null = null;
       for (const file of files) {
         if (file.size > 10 * 1024 * 1024) {
           message.error(`Tệp "${file.name}" vượt quá 10 MB.`);
@@ -1023,10 +1073,20 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           note: evidenceNote.trim(),
         });
         if (data?.attachment) added.push(data.attachment);
+        if (!firstParsed && data?.parsedDocument) {
+          firstParsed = { doc: data.parsedDocument, fileName: file.name };
+        } else if (!firstParsed && (file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf')) {
+          const pdfDoc = await extractInvoiceFieldsFromPdfFile(file);
+          if (pdfDoc) firstParsed = { doc: pdfDoc, fileName: file.name };
+        }
       }
       if (added.length > 0) {
         setUploadedAttachments((prev) => [...prev, ...added]);
-        message.success(`Đã tải lên ${added.length} tệp.`);
+        if (firstParsed) {
+          applyParsedDocumentToForm(firstParsed.doc, firstParsed.fileName);
+        } else {
+          message.success(`Đã tải lên ${added.length} tệp.`);
+        }
       }
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Tải tệp thất bại.');
@@ -1114,7 +1174,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       return;
     }
     if (requiresEvidence && !hasValidEvidence) {
-      message.error('Cần tải tệp hóa đơn hoặc chọn hóa đơn đã lưu trước khi lưu.');
+      message.error(
+        prefill.dialogKind === 'record_einvoice_04ss_evidence'
+          ? 'Cần tải tệp PDF/XML Mẫu 04/SS-HĐĐT hoặc hóa đơn điều chỉnh giảm về 0 trước khi lưu.'
+          : 'Cần tải tệp hóa đơn hoặc chọn hóa đơn đã lưu trước khi lưu.',
+      );
       return;
     }
 
@@ -1224,7 +1288,11 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
     if (!resolvedId || !prefill || actionQueue.length === 0) return;
     if (requiresEvidence && !hasValidEvidence) {
-      message.error('Cần tải tệp hóa đơn hoặc chọn hóa đơn đã lưu trước khi lưu.');
+      message.error(
+        prefill.dialogKind === 'record_einvoice_04ss_evidence'
+          ? 'Cần tải tệp PDF/XML Mẫu 04/SS-HĐĐT hoặc hóa đơn điều chỉnh giảm về 0 trước khi lưu.'
+          : 'Cần tải tệp hóa đơn hoặc chọn hóa đơn đã lưu trước khi lưu.',
+      );
       return;
     }
     setSaving(true);

@@ -2869,6 +2869,15 @@ export async function ensureDraftEInvoiceFromBankCashVoucher(bankRow, cashRow, o
   if (isNonRevenueBankCashVoucher(cashRow.category, creditAcc, cashRow.note || bankRow.content)) {
     return { created: false, skipped: true, reason: 'non_revenue' };
   }
+  const internalTransferRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []);
+  const isInternalTransfer = internalTransferRows.some((r) => {
+    const p = safeJsonParse(r.payload_json, {});
+    const ids = [p.bankTxId, p.sourceBankTxId, p.targetBankTxId, p.cashTransactionId, p.inCashId, p.outCashId, p.sourceCashId, p.targetCashId];
+    return ids.some((x) => x && (String(x) === String(bankRow.id) || String(x) === String(cashRow.id)));
+  });
+  if (isInternalTransfer) {
+    return { created: false, skipped: true, reason: 'internal_transfer' };
+  }
 
   const appCode = String(bankRow.probable_app || '').trim().toLowerCase() || 'erp';
   let candidateShopId = String(cashRow.shop_id || bankRow.shop_id || options.shopId || '').trim();
@@ -9601,11 +9610,23 @@ export async function handleTaxHubRequest({
 
   async function runPreIssueComplianceScan({ ids = [], appCode = '', limit = 50, rowsOverride = null, linkCtx = null } = {}) {
     const cfg = await getSePayConfigInternal();
-    const [historicalBaseline, ctx, eventRows] = await Promise.all([
+    const [historicalBaseline, ctx, eventRows, internalTransferRows] = await Promise.all([
       getHistoricalIssuedBaseline(policy, cfg),
       linkCtx ? Promise.resolve(linkCtx) : buildInvoiceBankCashContext(),
       db.prepare('SELECT id, bank_tx_id, shop_id FROM tax_hub_events').all().catch(() => []),
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
     ]);
+    const internalBankIdSet = new Set();
+    const internalCashIdSet = new Set();
+    for (const row of (internalTransferRows || [])) {
+      const p = safeJsonParse(row.payload_json, {});
+      for (const bId of [p.bankTxId, p.sourceBankTxId, p.targetBankTxId]) {
+        if (bId) internalBankIdSet.add(String(bId).trim());
+      }
+      for (const cId of [p.cashTransactionId, p.inCashId, p.outCashId, p.sourceCashId, p.targetCashId]) {
+        if (cId) internalCashIdSet.add(String(cId).trim());
+      }
+    }
     const eventById = new Map((eventRows || []).map((e) => [e.id, e]));
     let rows = rowsOverride;
     if (!rows) {
@@ -9649,6 +9670,17 @@ export async function handleTaxHubRequest({
       if (link.feeEvidenceRequired) {
         rowBlockingReasons.push(FEE_EVIDENCE_REQUIRED);
         blockingReasonsMap.set('PLATFORM_FEE_EVIDENCE_REQUIRED', FEE_EVIDENCE_REQUIRED);
+      }
+      const linkedCashCreditAcc = link.cashTx ? extractCreditAccountFromCashRow(link.cashTx) : '';
+      const isNonSalesInternal = Boolean(
+        (link.cashTx && isNonRevenueBankCashVoucher(link.cashTx.category, linkedCashCreditAcc, link.cashTx.note || ''))
+        || (link.cashTx?.id && internalCashIdSet.has(String(link.cashTx.id).trim()))
+        || (link.bankTxId && internalBankIdSet.has(String(link.bankTxId).trim())),
+      );
+      if (isNonSalesInternal) {
+        const msg = 'Giao dịch gốc là chuyển tiền nội bộ, góp vốn hoặc xác nhận tài khoản ngân hàng (không phải doanh thu). Cấm phát hành hóa đơn điện tử.';
+        rowBlockingReasons.push(msg);
+        blockingReasonsMap.set('NON_SALES_INTERNAL_TRANSFER', msg);
       }
       if (!link.hasValidSourceDoc) {
         missingSourceDocCount += 1;

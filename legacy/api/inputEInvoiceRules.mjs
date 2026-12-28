@@ -163,6 +163,74 @@ export function parseVietnameseEInvoiceXml(xmlText) {
   };
 }
 
+/**
+ * Parses Vietnamese Form 04/SS-HDDT error notice XML (<TBao>/<DLTBao>) per ND 123/2020 & ND 70/2025.
+ */
+export function parseVietnamese04ssXml(xmlText) {
+  const raw = String(xmlText || '').trim();
+  if (!raw || !/<(?:[A-Za-z0-9_]+:)?(?:TBao|DLTBao)\b/i.test(raw)) {
+    return null;
+  }
+  const soTBao = getTagText(raw, 'SoTBao') || getTagText(raw, 'So') || getTagText(raw, 'MSo') || '';
+  const nLap = normalizeIsoDate(getTagText(raw, 'NLap') || getTagText(raw, 'NTBao') || '');
+  const khhDon = getTagText(raw, 'KHHDon') || '';
+  const shDon = getTagText(raw, 'SHDon') || '';
+  const lDo = getTagText(raw, 'LDo') || '';
+  const cqtCode = getTagText(raw, 'MCCQT') || '';
+  const tcTBao = getTagText(raw, 'TCTBao') || '';
+  if (!soTBao && !shDon && !lDo) return null;
+  return {
+    kind: '04ss',
+    documentNumber: soTBao || (shDon ? `${khhDon}${shDon}` : ''),
+    invoiceSeries: khhDon,
+    invoiceNumber: shDon,
+    invoiceDate: nLap,
+    resolutionDate: nLap,
+    cqtCode,
+    note: lDo,
+    resolutionType: tcTBao === '3' || /dieu chinh/i.test(lDo)
+      ? 'einvoice_adjust_zero'
+      : tcTBao === '4' || /thay the/i.test(lDo)
+        ? 'einvoice_replace_proof'
+        : 'einvoice_04ss_notice',
+    source: 'xml_04ss_upload',
+  };
+}
+
+export function parseAnyInvoiceDocumentXml(xmlText) {
+  const raw = String(xmlText || '').trim();
+  if (!raw) return null;
+  try {
+    const parsedInv = parseVietnameseEInvoiceXml(raw);
+    if (parsedInv) {
+      return {
+        kind: 'einvoice',
+        documentNumber: `${parsedInv.invoiceSeries || ''}${parsedInv.invoiceNumber || ''}`.trim(),
+        invoiceSeries: parsedInv.invoiceSeries || '',
+        invoiceNumber: parsedInv.invoiceNumber || '',
+        invoiceDate: parsedInv.invoiceDate || '',
+        resolutionDate: parsedInv.invoiceDate || '',
+        cqtCode: parsedInv.cqtCode || '',
+        sellerName: parsedInv.sellerName || '',
+        sellerTaxCode: parsedInv.sellerTaxCode || '',
+        buyerName: parsedInv.buyerName || '',
+        buyerTaxCode: parsedInv.buyerTaxCode || '',
+        subtotalAmount: parsedInv.subtotalAmount || 0,
+        vatRate: parsedInv.vatRate || 0,
+        vatAmount: parsedInv.vatAmount || 0,
+        totalAmount: parsedInv.totalAmount || 0,
+        currency: parsedInv.currency || 'VND',
+        paymentMethod: parsedInv.paymentMethod || '',
+        note: parsedInv.items?.[0]?.itemName || '',
+        source: 'xml_upload',
+      };
+    }
+  } catch {
+    // Not a standard HDon XML; try 04/SS-HDDT below
+  }
+  return parseVietnamese04ssXml(raw);
+}
+
 export function buildInputEInvoiceDedupKey({ sellerTaxCode, templateCode, invoiceSeries, invoiceNumber }) {
   const mst = String(sellerTaxCode || '').trim().toUpperCase();
   const tpl = String(templateCode || '1').trim().toUpperCase();

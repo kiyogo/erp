@@ -1491,6 +1491,100 @@ test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL i
   const docNumField = wrongPrefill.fields.find((f) => f.name === 'documentNumber');
   assert.ok(docNumField && !docNumField.required, 'documentNumber in 04/SS modal must be optional');
 
+  // Upload XML evidence returns parsedDocument automatically (both TT78 HDon and 04/SS TBao)
+  const sampleXml04ss = `<TBao><DLTBao><SoTBao>TB-04SS-AUTO-1</SoTBao><NLap>2026-12-28</NLap><KHHDon>C26TKN</KHHDon><SHDon>1609</SHDon><LDo>Phat hanh nham noi bo</LDo></DLTBao></TBao>`;
+  const xmlUpRes = await apiJson('/alerts/evidence/upload', {
+    method: 'POST',
+    token,
+    body: {
+      alertId: wrongInternalAlert.id,
+      alertCode: 'EINVOICE_NON_SALES_INTERNAL',
+      fileName: '04ss-1609.xml',
+      mimeType: 'application/xml',
+      contentBase64: Buffer.from(sampleXml04ss, 'utf8').toString('base64'),
+    },
+  });
+  assert.equal(xmlUpRes.status, 201);
+  assert.equal(xmlUpRes.data.parsedDocument?.kind, '04ss');
+  assert.equal(xmlUpRes.data.parsedDocument?.documentNumber, 'TB-04SS-AUTO-1');
+  assert.equal(xmlUpRes.data.parsedDocument?.resolutionDate, '2026-12-28');
+
+  const sampleXmlHDon = `<HDon><DLHDon><TTChung><KHMSHDon>1</KHMSHDon><KHHDon>1C26TAA</KHHDon><SHDon>00001234</SHDon><NLap>2026-12-10</NLap></TTChung><NDHDon><NBan><Ten>Cong ty ABC</Ten><MST>0301234567</MST></NBan><DSHHDVu><HHDVu><THHDVu>May chu ao</THHDVu><SLuong>1</SLuong><DGia>1000000</DGia><ThTien>1000000</ThTien><TSuat>10%</TSuat><TThue>100000</TThue></HHDVu></DSHHDVu><TToan><TgTCThue>1000000</TgTCThue><TgTThue>100000</TgTThue><TgTTTBSo>1100000</TgTTTBSo></TToan></NDHDon></DLHDon></HDon>`;
+  const hdonUpRes = await apiJson('/alerts/evidence/upload', {
+    method: 'POST',
+    token,
+    body: {
+      fileName: 'hd-1234.xml',
+      mimeType: 'application/xml',
+      contentBase64: Buffer.from(sampleXmlHDon, 'utf8').toString('base64'),
+    },
+  });
+  assert.equal(hdonUpRes.status, 201);
+  assert.equal(hdonUpRes.data.parsedDocument?.kind, 'einvoice');
+  assert.equal(hdonUpRes.data.parsedDocument?.documentNumber, '1C26TAA00001234');
+  assert.equal(hdonUpRes.data.parsedDocument?.sellerTaxCode, '0301234567');
+  assert.equal(hdonUpRes.data.parsedDocument?.totalAmount, 1100000);
+
+  // Strict write-path gates: block intermediary wallet on sales cash-in & sales docs
+  const prevCompSetting = sqliteConn.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile'").get();
+  const fullProfile = {
+    companyName: 'Cong ty TNHH Kiem thu ERP',
+    taxCode: '0319999999',
+    address: 'TP HCM',
+    legalForm: 'llc_single',
+    companySize: 'micro',
+    industry: 'Phan mem',
+    accountingRegime: 'TT133',
+    accountingEffectiveDate: '2026-01-01',
+    fiscalYearStartMonth: 1,
+    fiscalYearStartDay: 1,
+    vatMethod: 'deduction',
+    vatFilingPeriod: 'quarter',
+  };
+  sqliteConn.prepare(`
+    INSERT INTO system_settings (setting_key, setting_value, updated_at)
+    VALUES ('company_profile', ?, ?)
+    ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at
+  `).run(JSON.stringify(fullProfile), now);
+  try {
+    const badCashIn = await apiJson('/finance/cash-transactions', {
+      method: 'POST',
+      token,
+      body: {
+        type: 'Thu',
+        source: 'bank',
+        category: 'Thu tiền bán hàng',
+        amount: 50000,
+        date: '2026-12-20',
+        recipientOrPayer: 'Ví MoMo',
+        account: 'MBBank',
+        status: 'Chờ duyệt',
+      },
+    });
+    assert.equal(badCashIn.status, 422, `Must block intermediary wallet counterparty on sales cash-in (got ${badCashIn.status}: ${JSON.stringify(badCashIn.data)})`);
+
+    const badSaleDoc = await apiJson('/finance/documents', {
+      method: 'POST',
+      token,
+      body: {
+        documentType: 'sale',
+        subtype: 'Bán hàng hóa',
+        partnerName: 'CONG TY CO PHAN ZION',
+        description: 'Test sale',
+        amount: 50000,
+        documentDate: '2026-12-20',
+        status: 'Nháp',
+      },
+    });
+    assert.equal(badSaleDoc.status, 422, `Must block intermediary wallet partner on sales doc (got ${badSaleDoc.status}: ${JSON.stringify(badSaleDoc.data)})`);
+  } finally {
+    if (prevCompSetting) {
+      sqliteConn.prepare("UPDATE system_settings SET setting_value = ? WHERE setting_key = 'company_profile'").run(prevCompSetting.setting_value);
+    } else {
+      sqliteConn.prepare("DELETE FROM system_settings WHERE setting_key = 'company_profile'").run();
+    }
+  }
+
   const cashOutAlert = alerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
   assert.ok(cashOutAlert);
   const cashOutPrefill = (await apiJson(`/alerts/${cashOutAlert.id}/prefill`, { token })).data;

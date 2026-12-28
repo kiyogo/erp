@@ -18,6 +18,7 @@ import {
   readAlertEvidenceFile,
   saveAlertEvidenceAttachment,
 } from './alertComplianceGuide.mjs';
+import { parseAnyInvoiceDocumentXml } from './inputEInvoiceRules.mjs';
 
 let lastAutoEvaluatedAt = 0;
 const AUTO_EVAL_TTL_MS = 45_000;
@@ -163,7 +164,19 @@ export async function handleContextualAlertsRequest({
         fileName: attachment.fileName,
         fileSize: attachment.fileSize,
       });
-      sendJson(response, 201, { attachment });
+      let parsedDocument = null;
+      const lowerName = String(body?.fileName || '').toLowerCase();
+      const lowerMime = String(body?.mimeType || '').toLowerCase();
+      if (lowerName.endsWith('.xml') || lowerMime.includes('xml')) {
+        try {
+          const cleanB64 = String(body?.contentBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+          const xmlText = Buffer.from(cleanB64, 'base64').toString('utf8');
+          parsedDocument = parseAnyInvoiceDocumentXml(xmlText);
+        } catch {
+          parsedDocument = null;
+        }
+      }
+      sendJson(response, 201, { attachment, parsedDocument });
       return true;
     }
 
