@@ -131,7 +131,10 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
     void dataService.refreshNotifications().then(setNotifications);
   });
 
-  const groupedSystemAlerts = useMemo(() => groupContextualAlerts(systemAlerts), [systemAlerts]);
+  const groupedSystemAlerts = useMemo(
+    () => groupContextualAlerts(systemAlerts.filter((a) => a.severity !== 'info')),
+    [systemAlerts],
+  );
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => n.unread).length + groupedSystemAlerts.length,
@@ -521,15 +524,16 @@ export const OsTaskbar: React.FC<OsTaskbarProps> = ({ apps }) => {
                     }}
                     style={{
                       width: '100%',
-                      border: `1px solid ${isErr ? '#FECACA' : '#FDE68A'}`,
+                      border: '1px solid var(--os-glass-border)',
+                      borderLeft: `3px solid ${isErr ? '#DC2626' : '#D97706'}`,
                       borderRadius: 6,
-                      padding: '9px 11px',
-                      background: isErr ? '#FEF2F2' : '#FFFBEB',
+                      padding: '8px 10px',
+                      background: 'var(--bg-surface, #FFFFFF)',
                       textAlign: 'left',
                       cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 4,
+                      gap: 2,
                       textDecoration: 'none',
                     }}
                   >

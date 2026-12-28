@@ -1033,13 +1033,13 @@ test('assign_shop_source auto-matches rows by product payment code pattern (incl
   const unmatchedBankId = randomUUID();
   sqliteConn.prepare(`
     INSERT INTO tax_hub_bank_transactions (
-      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
-    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-KMC-1', 'FT-KMC-01', '2026-12-17', 'in', 20000, 'QR KMCNAPCGSQEG- Ma GD ACSP/ KN653118', '', ?, ?)
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, matched_event_id, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-KMC-1', 'FT-KMC-01', '2026-12-17', 'in', 20000, 'QR KMCNAPCGSQEG- Ma GD ACSP/ KN653118', '', 'evt-kmc-1', ?, ?)
   `).run(matchedBankId, now, now);
   sqliteConn.prepare(`
     INSERT INTO tax_hub_bank_transactions (
-      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
-    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-UNM-1', 'FT-UNM-01', '2026-12-17', 'in', 35000, 'Khach chuyen khoan dich vu tu van', '', ?, ?)
+      id, bank_account_id, bank_brand, account_number, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, matched_event_id, created_at, updated_at
+    ) VALUES (?, 'bank-1', 'MBBank', '6666662018', 'sepay', 'SEPAY-UNM-1', 'FT-UNM-01', '2026-12-17', 'in', 35000, 'Khach chuyen khoan dich vu tu van', '', 'evt-unm-1', ?, ?)
   `).run(unmatchedBankId, now, now);
 
   await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
@@ -1606,8 +1606,8 @@ test('HR_ACTIVE_NO_CONTRACT prefill works, foreign outflows separate to CASH_OUT
   const noShopBankId = randomUUID();
   sqliteConn.prepare(`
     INSERT INTO tax_hub_bank_transactions (
-      id, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
-    ) VALUES (?, 'sepay', 'SEPAY-NS-MSG', 'FT-NOSHOP-MSG-1', '2026-12-21', 'in', 200000, 'NGUYEN VAN TEST chuyen tien', '', ?, ?)
+      id, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, matched_event_id, created_at, updated_at
+    ) VALUES (?, 'sepay', 'SEPAY-NS-MSG', 'FT-NOSHOP-MSG-1', '2026-12-21', 'in', 200000, 'NGUYEN VAN TEST chuyen tien', '', 'evt-ns-msg', ?, ?)
   `).run(noShopBankId, now, now);
 
   await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
@@ -1753,9 +1753,19 @@ test('Universal multi-case classification handles wrong transfers, refunds, depo
   await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
   const list1 = (await apiJson('/alerts?status=open', { token })).data.alerts;
 
-  // Test inflow reclassification via assign_shop_source (wrong_transfer)
+  // Test inflow reclassification via assign_shop_source (wrong_transfer) — AND verify single 200k linked bank+cash fires ONLY 1 alert!
   const cashShopAlert = list1.find((a) => a.alertCode === 'CASH_TX_MISSING_REVENUE_SOURCE');
   assert.ok(cashShopAlert, 'Expected CASH_TX_MISSING_REVENUE_SOURCE');
+  const bankDupAlert = list1.find((a) => a.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE');
+  if (bankDupAlert) {
+    const bankDupPf = (await apiJson(`/alerts/${bankDupAlert.id}/prefill`, { token })).data;
+    assert.equal(bankDupPf.affectedItems.some((it) => it.entityId === bWrongId), false, 'Bank tx linked to cash voucher must NOT duplicate under BANK_TX_MISSING_REVENUE_SOURCE');
+  }
+  const cashInDupAlert = list1.find((a) => a.alertCode === 'CASH_IN_WITHOUT_SALES_ORDER');
+  if (cashInDupAlert) {
+    const cashInDupPf = (await apiJson(`/alerts/${cashInDupAlert.id}/prefill`, { token })).data;
+    assert.equal(cashInDupPf.affectedItems.some((it) => it.entityId === cWrongId), false, 'Unclassified cash inflow must NOT duplicate under CASH_IN_WITHOUT_SALES_ORDER');
+  }
   const cashShopPf = (await apiJson(`/alerts/${cashShopAlert.id}/prefill`, { token })).data;
   assert.ok(Array.isArray(cashShopPf.classificationOptions) && cashShopPf.classificationOptions.some((o) => o.value === 'wrong_transfer'), 'Cash prefill must expose wrong_transfer classification');
   const wrongItem = cashShopPf.affectedItems.find((it) => it.entityId === cWrongId);

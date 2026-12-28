@@ -1249,10 +1249,13 @@ export async function evaluateContextualAlerts(dbConn = db, {
 
   // G1. Completed Revenue Cash-In without BOTH E-Invoice and Sales Document (or B2B/large >= 20M without contract/order)
   // Per NĐ 123/2020/NĐ-CP & Luật Kế toán 88/2015/QH13: B2C retail receipts already backed by a CQT E-Invoice (< 20M) do NOT require fabricating an individual Sales Order.
+  // Deduplication: if active shop sources exist and a cash inflow has NOT been classified yet (empty shop_id & allocations), keep it ONLY under CASH_TX_MISSING_REVENUE_SOURCE (1 transaction = 1 alert).
+  const hasActiveShopSources = (shopSourcesRows || []).some((s) => s.status !== 'inactive');
   const cashInMissingSales = cashRows.filter((c) => {
     if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Thu') return false;
     if (isNonSalesOrInternalCash(c, internalTransferIndex)) return false;
     if (hasUploadedEvidence('cash_transaction', c.id)) return false;
+    if (hasActiveShopSources && !String(c.shop_id || '').trim() && (!c.allocations_json || c.allocations_json === '[]')) return false;
     const sd = String(c.source_document || '');
     const bankIdFromSrc = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length) : '';
     const hasSrcSale = Boolean(sd && !sd.startsWith('bank-tx:') && !sd.startsWith('einvoice:'));
@@ -1575,11 +1578,12 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // G8. Issued E-Invoices carrying generic default item names (exclude already replaced/cancelled)
+  // G8. Issued E-Invoices carrying generic default item names (exclude replaced/cancelled and non-sales blocker rows)
   const replacedParentIds = replacedInvoiceIds(einvoices);
   const issuedGenericEinvs = einvoices.filter((inv) => {
     if (!['issued', 'adjusted'].includes(inv.status)) return false;
     if (replacedParentIds.has(String(inv.id || '').trim())) return false;
+    if (isEinvLinkedToInternalOrNonSales(inv).bad) return false;
     const items = safeJsonParse(inv.items_json, []);
     const first = Array.isArray(items) && items[0] ? items[0] : {};
     return isGenericItemNamePlain(first.item_name || first.name || '');
@@ -1663,7 +1667,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
       });
     }
 
-    const einvNoShop = einvoices.filter((e) => ['issued', 'adjusted', 'draft'].includes(e.status) && !replacedParentIds.has(String(e.id || '').trim()) && !String(e.shop_id || '').trim());
+    const einvNoShop = einvoices.filter((e) => ['issued', 'adjusted', 'draft'].includes(e.status) && !replacedParentIds.has(String(e.id || '').trim()) && !isEinvLinkedToInternalOrNonSales(e).bad && !String(e.shop_id || '').trim());
     if (einvNoShop.length > 0) {
       const totalAmt = einvNoShop.reduce((s, e) => s + toVndInt(e.total_amount), 0);
       const sampleEinvs = einvNoShop
@@ -1690,9 +1694,18 @@ export async function evaluateContextualAlerts(dbConn = db, {
       });
     }
 
-    const bankInNoShop = bankRows.filter((b) => String(b.transfer_type || '').toLowerCase() === 'in'
-      && !String(b.shop_id || '').trim()
-      && !isNonSalesOrInternalBank(b, cashByBankTxId, internalTransferIndex));
+    // Deduplication: 1 bank/cash inflow = 1 alert.
+    // - Linked to a cash voucher -> tracked ONCE in CASH_TX_MISSING_REVENUE_SOURCE (syncs both cash & bank on save).
+    // - Unposted with no matched event / confirmed settlement -> tracked ONCE in BANK_INFLOW_UNCLASSIFIED.
+    const bankInNoShop = bankRows.filter((b) => {
+      if (String(b.transfer_type || '').toLowerCase() !== 'in') return false;
+      if (String(b.shop_id || '').trim()) return false;
+      if (isNonSalesOrInternalBank(b, cashByBankTxId, internalTransferIndex)) return false;
+      if (cashByBankTxId.has(b.id)) return false;
+      const outLinks = (linksBySource.get(`bank_transaction:${b.id}`) || []).filter((l) => l.certainty === 'confirmed' && ['payment_settlement', 'marketplace_netting'].includes(l.link_type));
+      if (!b.matched_event_id && outLinks.length === 0) return false;
+      return true;
+    });
     if (bankInNoShop.length > 0) {
       const totalAmt = bankInNoShop.reduce((s, b) => s + toVndInt(b.amount), 0);
       const sampleBanks = bankInNoShop
@@ -1720,7 +1733,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     }
 
     const cashNoShop = cashRows.filter((c) => c.transaction_type === 'Thu'
-      && c.status !== 'Đã hủy'
+      && c.status === 'Đã hoàn thành'
       && !String(c.shop_id || '').trim()
       && (!c.allocations_json || c.allocations_json === '[]')
       && !isNonSalesOrInternalCash(c, internalTransferIndex));

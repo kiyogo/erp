@@ -863,8 +863,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     } else if (targetKind === 'einvoices') {
       const allEinvs = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted', 'draft') AND COALESCE(shop_id, '') = '' ORDER BY issued_date DESC, created_at DESC").all().catch(() => []);
       const parentRows = await dbConn.prepare("SELECT status, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices WHERE COALESCE(parent_einvoice_id, '') <> ''").all().catch(() => []);
+      const cashByIdMap = new Map(allCashForTransferFilter.map((c) => [c.id, c]));
       const replacedParents = replacedInvoiceIds(parentRows);
-      const filtered = allEinvs.filter((e) => !replacedParents.has(normalizeText(e.id)));
+      const filtered = allEinvs.filter((e) => {
+        if (replacedParents.has(normalizeText(e.id))) return false;
+        const linkedCash = cashByIdMap.get(normalizeText(e.cash_transaction_id)) || (e.bank_tx_id ? cashByBankTxId.get(normalizeText(e.bank_tx_id)) : null);
+        if (linkedCash && isNonSalesOrInternalCash(linkedCash, internalTransferIndex)) return false;
+        if (e.bank_tx_id && internalTransferIndex?.bankTxIds?.has(normalizeText(e.bank_tx_id))) return false;
+        return true;
+      });
       totalAffectedCount = filtered.length;
       for (const e of filtered.slice(0, 2000)) {
         const buyer = safeJsonParse(e.buyer_json, {});
@@ -905,7 +912,17 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       }
     } else if (targetKind === 'bank') {
       const rawBankRows = await dbConn.prepare("SELECT * FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'in' AND COALESCE(shop_id, '') = '' ORDER BY transaction_date DESC").all().catch(() => []);
-      const rows = rawBankRows.filter((b) => !isNonSalesOrInternalBank(b, cashByBankTxId, internalTransferIndex));
+      const settledBankIds = new Set(
+        allLinksForTransferFilter
+          .filter((l) => l.source_type === 'bank_transaction' && ['payment_settlement', 'marketplace_netting'].includes(l.link_type))
+          .map((l) => String(l.source_id || '')),
+      );
+      const rows = rawBankRows.filter((b) => {
+        if (isNonSalesOrInternalBank(b, cashByBankTxId, internalTransferIndex)) return false;
+        if (cashByBankTxId.has(b.id)) return false;
+        if (!b.matched_event_id && !settledBankIds.has(b.id)) return false;
+        return true;
+      });
       totalAffectedCount = rows.length;
       for (const b of rows.slice(0, 2000)) {
         const amt = toVndInt(b.amount);
@@ -943,7 +960,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const rawCashRows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status <> 'Đã hủy' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []);
+      const rawCashRows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status = 'Đã hoàn thành' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []);
       const rows = rawCashRows.filter((c) => !isNonSalesOrInternalCash(c, internalTransferIndex));
       totalAffectedCount = rows.length;
       for (const c of rows.slice(0, 2000)) {
@@ -1208,14 +1225,17 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     let totalAffectedCount = 0;
 
     if (code === 'CASH_IN_WITHOUT_SALES_ORDER') {
-      const [rows, internalTransferRows] = await Promise.all([
+      const [rows, internalTransferRows, activeShopsCntRow] = await Promise.all([
         dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status = 'Đã hoàn thành' ORDER BY transaction_date DESC").all().catch(() => []),
         dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+        dbConn.prepare("SELECT COUNT(*) AS cnt FROM shop_sources WHERE status <> 'inactive'").get().catch(() => ({ cnt: 0 })),
       ]);
       const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
+      const hasActiveShopSources = Number(activeShopsCntRow?.cnt || 0) > 0;
       const unresolved = rows.filter((c) => {
         if (isNonSalesOrInternalCash(c, internalTransferIndex)) return false;
         if (evidencedSet.has(`cash_transaction:${c.id}`)) return false;
+        if (hasActiveShopSources && !String(c.shop_id || '').trim() && (!c.allocations_json || c.allocations_json === '[]')) return false;
         const sd = String(c.source_document || '');
         const bankIdFromSrc = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length) : '';
         const hasSrcSale = Boolean(sd && !sd.startsWith('bank-tx:') && !sd.startsWith('einvoice:'));
@@ -2583,9 +2603,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       alert: baseAlert,
       dialogKind: 'create_or_update_contract',
       dialogTitle: code === 'HR_ACTIVE_NO_CONTRACT'
-        ? `Tạo Hợp đồng lao động (${affectedItems.length})`
+        ? `Xử lý hồ sơ nhân sự (${affectedItems.length})`
         : `Cập nhật Hợp đồng (${affectedItems.length})`,
-      submitLabel: 'Lưu Hợp đồng',
+      submitLabel: code === 'HR_ACTIVE_NO_CONTRACT' ? 'Lưu' : 'Lưu Hợp đồng',
       problemSummary: code === 'HR_ACTIVE_NO_CONTRACT'
         ? 'Các nhân viên dưới đây chưa có Hợp đồng lao động.'
         : 'Các hợp đồng dưới đây sắp hết hạn, đã hết hạn hoặc đang Chờ ký.',

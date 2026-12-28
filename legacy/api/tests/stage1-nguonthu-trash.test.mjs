@@ -395,10 +395,20 @@ test('E-Invoice issuance requires active Nguồn thu across Bank->Cash->Invoice 
 
     await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
     const alertsRes = await apiJson('/alerts?status=open', { token });
-    const bankMissingShopAlert = alertsRes.data.alerts.find((a) => a.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE');
-    assert.ok(bankMissingShopAlert, 'Expected BANK_TX_MISSING_REVENUE_SOURCE alert');
+    const cashMissingShopAlert = alertsRes.data.alerts.find((a) => a.alertCode === 'CASH_TX_MISSING_REVENUE_SOURCE');
+    assert.ok(cashMissingShopAlert, 'Expected single CASH_TX_MISSING_REVENUE_SOURCE alert for posted bank->cash voucher');
+    assert.equal(
+      alertsRes.data.alerts.some((a) => a.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE'),
+      false,
+      'Posted bank->cash inflow must NOT emit duplicate BANK_TX_MISSING_REVENUE_SOURCE alert',
+    );
+    assert.equal(
+      alertsRes.data.alerts.some((a) => a.alertCode === 'CASH_IN_WITHOUT_SALES_ORDER'),
+      false,
+      'Unclassified cash inflow must NOT emit duplicate CASH_IN_WITHOUT_SALES_ORDER alert',
+    );
 
-    const resolveBankShop = await apiJson(`/alerts/${encodeURIComponent(bankMissingShopAlert.id)}/quick-resolve`, {
+    const resolveBankShop = await apiJson(`/alerts/${encodeURIComponent(cashMissingShopAlert.id)}/quick-resolve`, {
       method: 'POST',
       token,
       body: {

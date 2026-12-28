@@ -77,7 +77,10 @@ export const NotificationDropdown: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [open]);
 
-  const groupedSystemAlerts = useMemo(() => groupContextualAlerts(systemAlerts), [systemAlerts]);
+  const groupedSystemAlerts = useMemo(
+    () => groupContextualAlerts(systemAlerts.filter((a) => a.severity !== 'info')),
+    [systemAlerts],
+  );
   const unreadCount = notifications.filter((n) => n.unread).length + groupedSystemAlerts.length;
 
   const handleMarkAsRead = (id: string, e?: React.MouseEvent) => {
@@ -261,11 +264,12 @@ export const NotificationDropdown: React.FC = () => {
                       style={{
                         padding: '10px 12px',
                         borderBottom: '1px solid var(--border-color, #E2E8F0)',
+                        borderLeft: `3px solid ${isErr ? '#DC2626' : '#D97706'}`,
                         cursor: 'pointer',
-                        background: isErr ? '#FEF2F2' : '#FFFBEB',
+                        background: '#FFFFFF',
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: 3,
+                        gap: 2,
                         textDecoration: 'none',
                       }}
                     >

@@ -305,7 +305,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     try {
       const res = await alertsApi.list({
         moduleKey: opts?.mod ?? centerModule,
-        status: opts?.status ?? centerStatus,
+        status: (opts?.status ?? centerStatus) === 'info' ? 'open' : (opts?.status ?? centerStatus),
         companyId: companyId || undefined,
         shopId: shopId || undefined,
         refresh: forceRefresh ? '1' : '0',
@@ -413,36 +413,25 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   ]), []);
 
   const openAlerts = useMemo(() => alerts.filter((a) => a.status === 'open'), [alerts]);
-  const allSystemOpenGroups = useMemo(() => groupContextualAlerts(openAlerts), [openAlerts]);
+  const actionableOpenAlerts = useMemo(() => openAlerts.filter((a) => a.severity !== 'info'), [openAlerts]);
+  const allSystemOpenGroups = useMemo(() => groupContextualAlerts(actionableOpenAlerts), [actionableOpenAlerts]);
   const groupedOpenAlerts = useMemo(() => {
-    const dedupeLinkedShopPair = (groups: GroupedContextualAlert[], keepBank: boolean) => {
-      if (keepBank) return groups;
-      const cashShop = groups.find((g) => g.alertCode === 'CASH_TX_MISSING_REVENUE_SOURCE');
-      const bankShop = groups.find((g) => g.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE');
-      if (
-        cashShop
-        && bankShop
-        && cashShop.totalVariance === bankShop.totalVariance
-        && cashShop.representative.message
-        && cashShop.representative.message === bankShop.representative.message
-      ) {
-        return groups.filter((g) => g.alertCode !== 'BANK_TX_MISSING_REVENUE_SOURCE');
-      }
-      return groups;
-    };
-    if (!moduleKey || moduleKey === 'all') return dedupeLinkedShopPair(allSystemOpenGroups, false);
+    if (!moduleKey || moduleKey === 'all') return allSystemOpenGroups;
     if (FINANCE_MODULE_KEYS.has(moduleKey)) {
       const exact = allSystemOpenGroups.filter((g) => g.representative.moduleKey === moduleKey);
       const relatedFinance = allSystemOpenGroups.filter((g) => g.representative.moduleKey !== moduleKey && FINANCE_MODULE_KEYS.has(g.representative.moduleKey));
-      return exact.length > 0
-        ? exact
-        : dedupeLinkedShopPair(relatedFinance, moduleKey === 'bank');
+      return exact.length > 0 ? exact : relatedFinance;
     }
     return allSystemOpenGroups.filter((g) => g.representative.moduleKey === moduleKey);
   }, [allSystemOpenGroups, moduleKey, FINANCE_MODULE_KEYS]);
 
   const centerDisplayRows = useMemo(() => {
-    const sourceRows = centerOpen ? centerAlerts : alerts;
+    const rawRows = centerOpen ? centerAlerts : actionableOpenAlerts;
+    const sourceRows = centerStatus === 'open'
+      ? rawRows.filter((a) => a.severity !== 'info')
+      : centerStatus === 'info'
+        ? rawRows.filter((a) => a.severity === 'info')
+        : rawRows;
     if (centerGrouped === 'detailed') {
       return sourceRows.map((a) => ({
         rowId: a.id,
@@ -464,7 +453,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         variance: g.totalVariance || g.representative.varianceAmount,
       };
     });
-  }, [centerOpen, centerAlerts, alerts, centerGrouped]);
+  }, [centerOpen, centerAlerts, actionableOpenAlerts, centerStatus, centerGrouped]);
 
   const totalOpenGroups = groupedOpenAlerts.length;
   const allSystemOpenGroupCount = allSystemOpenGroups.length;
@@ -473,14 +462,13 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     return null;
   }
 
-  const collapsedLimit = isHostFallback ? 0 : Math.min(2, MAX_COLLAPSED_BANNER_ROWS);
+  const collapsedLimit = 0;
   const visibleGroups = bannerExpanded
     ? groupedOpenAlerts
     : groupedOpenAlerts.slice(0, collapsedLimit);
   const hiddenGroupCount = Math.max(0, groupedOpenAlerts.length - visibleGroups.length);
   const redGroupCount = groupedOpenAlerts.filter((g) => g.highestSeverity === 'error' || g.highestSeverity === 'blocker').length;
   const amberGroupCount = groupedOpenAlerts.filter((g) => g.highestSeverity === 'warning').length;
-  const blueGroupCount = groupedOpenAlerts.filter((g) => g.highestSeverity === 'info').length;
 
   const renderSeverityIcon = (sev: string) => {
     if (sev === 'blocker') {
@@ -506,7 +494,6 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               </span>
               {redGroupCount > 0 && <Tag color="error">Nghiêm trọng: {redGroupCount}</Tag>}
               {amberGroupCount > 0 && <Tag color="warning">Cảnh báo: {amberGroupCount}</Tag>}
-              {blueGroupCount > 0 && <Tag color="processing">Lưu ý: {blueGroupCount}</Tag>}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               {groupedOpenAlerts.length > collapsedLimit && (
@@ -514,15 +501,16 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                   icon={bannerExpanded ? <UpOutlined /> : <DownOutlined />}
                   onClick={() => setBannerExpanded((prev) => !prev)}
                 >
-                  {bannerExpanded ? 'Thu gọn' : (collapsedLimit === 0 ? `Mở rộng (${hiddenGroupCount})` : `Xem thêm ${hiddenGroupCount} nhóm`)}
+                  {bannerExpanded ? 'Thu gọn' : `Xem (${hiddenGroupCount})`}
                 </Button>
               )}
               <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterStatus('open'); setCenterOpen(true); }}>
-                Tất cả cảnh báo ({allSystemOpenGroupCount})
+                Tất cả ({allSystemOpenGroupCount})
               </Button>
             </div>
           </div>
 
+          {visibleGroups.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {visibleGroups.map((group) => {
               const al = group.representative;
@@ -593,6 +581,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               );
             })}
           </div>
+          )}
         </div>
       ) : showCenterButton ? (
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -635,7 +624,8 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               style={{ width: 185 }}
               onChange={(v: string) => setCenterStatus(v)}
               options={[
-                { value: 'open', label: 'Đang mở' },
+                { value: 'open', label: 'Cần xử lý' },
+                { value: 'info', label: 'Lưu ý khác' },
                 { value: 'excepted', label: 'Đã cấp ngoại lệ' },
                 { value: 'auto_closed', label: 'Đã tự đóng' },
                 { value: 'all', label: 'Tất cả trạng thái' },
@@ -657,18 +647,19 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               const displayedInfoCount = centerDisplayRows.filter((r) => r.record.severity === 'info').length;
               return (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <Tag color={displayedErrorCount > 0 ? 'error' : 'default'}>
-                    Nghiêm trọng: {displayedErrorCount}
-                  </Tag>
-                  <Tag color={displayedWarningCount > 0 ? 'warning' : 'default'}>
-                    Cảnh báo: {displayedWarningCount}
-                  </Tag>
-                  <Tag color="processing">
-                    Cần xác nhận: {displayedInfoCount}
-                  </Tag>
-                  {summary && (
-                    <Tag color="success">
-                      Đã tự đóng: {summary.autoClosedCount}
+                  {displayedErrorCount > 0 && (
+                    <Tag color="error">
+                      Nghiêm trọng: {displayedErrorCount}
+                    </Tag>
+                  )}
+                  {displayedWarningCount > 0 && (
+                    <Tag color="warning">
+                      Cảnh báo: {displayedWarningCount}
+                    </Tag>
+                  )}
+                  {displayedInfoCount > 0 && (
+                    <Tag color="processing">
+                      Lưu ý: {displayedInfoCount}
                     </Tag>
                   )}
                 </div>
@@ -733,11 +724,23 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               {
                 title: 'Thao tác',
                 key: 'actions',
-                width: 245,
+                width: 225,
                 render: (_: any, item: { record: ContextualAlertRecord }) => {
                   const row = item.record;
                   return (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, flexWrap: 'nowrap' }}>
+                      {row.status === 'open' && row.severity !== 'blocker' && (
+                        <Button
+                          icon={<SafetyCertificateOutlined />}
+                          onClick={() => {
+                            setExceptionTarget(row);
+                            setExceptionReason('');
+                            setExceptionExpiry('');
+                          }}
+                        >
+                          Ngoại lệ
+                        </Button>
+                      )}
                       {row.status === 'open' && (
                         <Button
                           type="primary"
@@ -745,46 +748,8 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                           style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                           onClick={() => handlePrimaryAlertAction(row)}
                         >
-                          {row.alertCode === 'BANK_INFLOW_UNCLASSIFIED' ? 'Mở Thu chi' : (row.actionLabel || 'Xử lý ngay')}
+                          {row.alertCode === 'BANK_INFLOW_UNCLASSIFIED' ? 'Mở Thu chi' : (row.actionLabel || 'Xử lý')}
                         </Button>
-                      )}
-                      {row.status === 'open' && (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
-                          {row.severity !== 'blocker' && (
-                            <Button
-                              icon={<SafetyCertificateOutlined />}
-                              onClick={() => {
-                                setExceptionTarget(row);
-                                setExceptionReason('');
-                                setExceptionExpiry('');
-                              }}
-                            >
-                              Ngoại lệ
-                            </Button>
-                          )}
-                          <Button
-                            icon={<SyncOutlined />}
-                            disabled={busy}
-                            onClick={async () => {
-                              setBusy(true);
-                              try {
-                                const { data } = await alertsApi.evaluate({ companyId: companyId || undefined, shopId: shopId || undefined });
-                                await reloadAllViews(false);
-                                if (data.autoClosedCount > 0) {
-                                  message.success(`Đã tự động đóng ${data.autoClosedCount} cảnh báo sau khi đối chiếu dữ liệu.`);
-                                } else {
-                                  message.info('Dữ liệu gốc vẫn chưa hoàn tất xử lý. Hãy bấm nút xử lý hoặc cấp ngoại lệ nếu phù hợp.');
-                                }
-                              } catch (err: any) {
-                                message.error(err?.response?.data?.message || 'Không thể kiểm tra lại cảnh báo.');
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                          >
-                            Kiểm tra lại
-                          </Button>
-                        </div>
                       )}
                     </div>
                   );
