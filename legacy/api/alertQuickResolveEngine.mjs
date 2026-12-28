@@ -71,6 +71,47 @@ export const OUTFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
 const INFLOW_CLASS_MAP = new Map(INFLOW_CLASSIFICATION_OPTIONS.map((o) => [o.value, o]));
 const OUTFLOW_CLASS_MAP = new Map(OUTFLOW_CLASSIFICATION_OPTIONS.map((o) => [o.value, o]));
 
+const FOREIGN_COUNTRY_OPTIONS = Object.freeze([
+  { value: 'US', label: 'Mỹ (US)' },
+  { value: 'SG', label: 'Singapore (SG)' },
+  { value: 'IE', label: 'Ireland (IE)' },
+  { value: 'DE', label: 'Đức (DE)' },
+  { value: 'JP', label: 'Nhật Bản (JP)' },
+  { value: 'KR', label: 'Hàn Quốc (KR)' },
+  { value: 'CN', label: 'Trung Quốc (CN)' },
+  { value: 'HK', label: 'Hồng Kông (HK)' },
+  { value: 'GB', label: 'Anh (GB)' },
+  { value: 'NL', label: 'Hà Lan (NL)' },
+  { value: 'AU', label: 'Úc (AU)' },
+  { value: 'FR', label: 'Pháp (FR)' },
+  { value: 'TW', label: 'Đài Loan (TW)' },
+  { value: 'TH', label: 'Thái Lan (TH)' },
+  { value: 'MY', label: 'Malaysia (MY)' },
+  { value: 'OTHER', label: 'Quốc gia khác' },
+]);
+
+const ORG_UNIT_TYPE_OPTIONS = Object.freeze([
+  { value: 'Phòng ban', label: 'Phòng ban' },
+  { value: 'Bộ phận', label: 'Bộ phận' },
+  { value: 'Chi nhánh', label: 'Chi nhánh' },
+  { value: 'Khối', label: 'Khối' },
+  { value: 'Nhóm', label: 'Nhóm' },
+  { value: 'Ban điều hành', label: 'Ban điều hành' },
+]);
+
+function buildMonthOptions(anchorIso = '') {
+  const base = /^\d{4}-\d{2}/.test(String(anchorIso || '')) ? String(anchorIso).slice(0, 7) : todayIsoVn().slice(0, 7);
+  const [y0, m0] = base.split('-').map(Number);
+  const out = [];
+  for (let offset = -6; offset <= 3; offset += 1) {
+    const d = new Date(Date.UTC(y0, (m0 - 1) + offset, 1));
+    const yy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    out.push({ value: `${yy}-${mm}`, label: `Tháng ${mm}/${yy}` });
+  }
+  return out;
+}
+
 async function syncCashReclassificationAndGl(dbConn, {
   cashRow,
   category,
@@ -1125,15 +1166,48 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         ],
       };
     });
+    const wrongIdSet = new Set(wrongRows.map((w) => w.id));
+    const adjustmentOptions = einvs
+      .filter((inv) => !wrongIdSet.has(inv.id) && (['adjusted', 'replaced', 'cancelled'].includes(String(inv.status || '')) || String(inv.parent_einvoice_id || '').trim()))
+      .slice(0, 100)
+      .map((inv) => ({
+        value: inv.id,
+        label: `HĐ ${inv.invoice_series || ''}${inv.invoice_number || inv.reference_code} (${String(inv.issued_date || '').slice(0, 10)} - ${toVndInt(inv.total_amount).toLocaleString('vi-VN')} đ)`,
+      }));
+    const fields04ss = [
+      {
+        name: 'resolutionType',
+        label: 'Đã xử lý bằng cách nào',
+        type: 'select',
+        required: true,
+        span: 2,
+        options: [
+          { value: 'einvoice_04ss_notice', label: 'Đã gửi Mẫu 04/SS-HĐĐT' },
+          { value: 'einvoice_adjust_zero', label: 'Đã xuất hóa đơn điều chỉnh giảm về 0' },
+          { value: 'einvoice_replace_proof', label: 'Đã xuất hóa đơn thay thế' },
+        ],
+      },
+      ...(adjustmentOptions.length > 0 ? [{
+        name: 'linkedAdjustmentInvoiceId',
+        label: 'Chọn hóa đơn điều chỉnh / thay thế có sẵn',
+        type: 'select',
+        span: 2,
+        placeholder: 'Chọn hóa đơn nếu đã đồng bộ về hệ thống',
+        options: adjustmentOptions,
+      }] : []),
+      { name: 'documentNumber', label: 'Số giấy tờ (không bắt buộc)', type: 'text', placeholder: 'Tự lấy theo tệp tải lên nếu để trống' },
+      { name: 'resolutionDate', label: 'Ngày thực hiện', type: 'date', required: true },
+      { name: 'note', label: 'Ghi chú', type: 'text', span: 2 },
+    ];
     return {
       alert: baseAlert,
       dialogKind: 'record_einvoice_04ss_evidence',
       dialogTitle: `Hóa đơn xuất nhầm cho giao dịch không phải doanh thu (${affectedItems.length})`,
       affectedItems,
       totalAffectedCount: affectedItems.length,
-      submitLabel: 'Lưu xác nhận 04/SS',
+      submitLabel: 'Lưu xác nhận',
       problemSummary: 'Hóa đơn đã cấp mã CQT nhưng giao dịch gốc không phải doanh thu bán hàng. Cần nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 rồi tải bằng chứng xác nhận.',
-      howToResolve: 'Mở từng hóa đơn trên cổng HĐĐT / Cổng Thuế điện tử để xử lý, sau đó tải PDF/XML xác nhận và nhập số thông báo tại đây.',
+      howToResolve: 'Tải PDF/XML xác nhận hoặc chọn hóa đơn điều chỉnh đã đồng bộ trên hệ thống rồi bấm Lưu xác nhận.',
       route: affectedItems.length === 1 && affectedItems[0].directRoute
         ? affectedItems[0].directRoute
         : '/admin/finance/e-invoice/list',
@@ -1143,23 +1217,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         resolutionDate: today,
         note: '',
       },
-      fields: [
-        {
-          name: 'resolutionType',
-          label: 'Hình thức đã xử lý trên Cổng Thuế / HĐĐT',
-          type: 'select',
-          required: true,
-          span: 2,
-          options: [
-            { value: 'einvoice_04ss_notice', label: 'Đã gửi Mẫu 04/SS-HĐĐT (thông báo sai sót)' },
-            { value: 'einvoice_adjust_zero', label: 'Đã lập hóa đơn điều chỉnh giảm về 0' },
-            { value: 'einvoice_replace_proof', label: 'Đã lập hóa đơn thay thế hợp lệ' },
-          ],
-        },
-        { name: 'documentNumber', label: 'Số thông báo 04/SS hoặc số HĐ điều chỉnh', type: 'text', required: true, placeholder: 'Ví dụ: TB-04SS-001 hoặc C26TKN1610' },
-        { name: 'resolutionDate', label: 'Ngày nộp / ngày lập', type: 'date', required: true },
-        { name: 'note', label: 'Ghi chú đối chiếu', type: 'text', span: 2 },
-      ],
+      fields: fields04ss,
     };
   }
 
@@ -1940,8 +1998,8 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           ],
         },
         { name: 'contractorName', label: 'Tên nhà cung cấp nước ngoài', type: 'text', required: true },
-        { name: 'country', label: 'Quốc gia', type: 'text', required: true, placeholder: 'US, SG, IE...' },
-        { name: 'contractNo', label: 'Số hợp đồng / Invoice quốc tế', type: 'text', required: true },
+        { name: 'country', label: 'Quốc gia', type: 'select', required: true, options: FOREIGN_COUNTRY_OPTIONS },
+        { name: 'contractNo', label: 'Số Invoice / hợp đồng (không bắt buộc)', type: 'text', placeholder: 'Tự lấy theo mã phiếu nếu để trống' },
         { name: 'paymentDate', label: 'Ngày thanh toán', type: 'date', required: true },
         { name: 'businessType', label: 'Ngành nghề tính thuế NTNN', type: 'select', span: 2, options: businessTypeOptions },
         { name: 'amount', label: 'Số tiền thanh toán (VND)', type: 'number', required: true },
@@ -1972,7 +2030,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { value: 'monthly', label: 'Theo tháng (ngày 20 tháng sau)' },
           ],
         },
-        { name: 'note', label: 'Ghi chú đối chiếu', type: 'text', span: 2 },
+        { name: 'note', label: 'Ghi chú', type: 'text', span: 2 },
       ],
     };
   }
@@ -2832,7 +2890,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       fields: [
         { name: 'employeeName', label: 'Nhân sự đang chọn', type: 'text', disabled: true },
         { name: 'employeeCode', label: 'Mã nhân viên', type: 'text', disabled: true },
-        { name: 'startMonth', label: 'Tháng bắt đầu đóng', type: 'text', required: true, placeholder: 'YYYY-MM' },
+        { name: 'startMonth', label: 'Tháng bắt đầu đóng', type: 'select', required: true, options: buildMonthOptions(today) },
         { name: 'salaryBase', label: 'Mức lương đóng BHXH (VND)', type: 'number', required: true },
         {
           name: 'status',
@@ -3077,7 +3135,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       initialValues: affectedItems[0]?.values || { assetKey: '', assetCode: '', assetName: '', period: today.slice(0, 7), date: today, amount: 0, note: '' },
       fields: [
         { name: 'assetName', label: 'Tên tài sản', type: 'text', required: true, span: 2 },
-        { name: 'period', label: 'Kỳ hạch toán', type: 'text', placeholder: 'YYYY-MM' },
+        { name: 'period', label: 'Kỳ hạch toán', type: 'select', options: buildMonthOptions(today) },
         { name: 'date', label: 'Ngày thực hiện', type: 'date', required: true },
         { name: 'amount', label: code === 'ASSET_MISSING_DEPRECIATION' ? 'Giá trị khấu hao (VND)' : 'Chi phí dự kiến (VND)', type: 'number', required: true },
         { name: 'note', label: 'Nội dung thực hiện', type: 'text', span: 2 },
@@ -3424,7 +3482,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       fields: [
         { name: 'code', label: 'Mã đơn vị', type: 'text', required: true },
         { name: 'name', label: 'Tên đơn vị / Phòng ban', type: 'text', required: true },
-        { name: 'type', label: 'Loại đơn vị', type: 'text' },
+        { name: 'type', label: 'Loại đơn vị', type: 'select', options: ORG_UNIT_TYPE_OPTIONS },
         { name: 'note', label: 'Ghi chú', type: 'text', span: 2 },
       ],
     };
@@ -7223,31 +7281,66 @@ async function applyAlertResolution(dbConn, {
     const resolutionType = ['einvoice_04ss_notice', 'einvoice_adjust_zero', 'einvoice_replace_proof'].includes(normalizeText(values.resolutionType))
       ? normalizeText(values.resolutionType)
       : 'einvoice_04ss_notice';
-    const docNum = normalizeText(values.documentNumber || evidenceDocumentNumber);
-    if (!docNum) {
-      throw createLinkError(422, 'Vui lòng nhập số thông báo 04/SS-HĐĐT hoặc số hóa đơn điều chỉnh.');
+    const linkedAdjId = normalizeText(values.linkedAdjustmentInvoiceId);
+    if (linkedAdjId && linkedAdjId === einvRow.id) {
+      throw createLinkError(422, 'Không thể chọn chính hóa đơn đang sai sót làm hóa đơn điều chỉnh.');
     }
-    if (evidenceCheck.attachmentsCount === 0 && !evidenceCheck.verifiedSystemEvidence) {
-      throw createLinkError(422, 'Cần tải PDF/XML Mẫu 04/SS-HĐĐT đã gửi CQT hoặc hóa đơn điều chỉnh giảm về 0.', 'EVIDENCE_REQUIRED');
+    const linkedAdjRow = linkedAdjId
+      ? await dbConn.prepare('SELECT id, invoice_series, invoice_number, reference_code FROM tax_hub_einvoices WHERE id = ? LIMIT 1').get(linkedAdjId).catch(() => null)
+      : null;
+    if (evidenceCheck.attachmentsCount === 0 && !evidenceCheck.verifiedSystemEvidence && !linkedAdjRow) {
+      throw createLinkError(422, 'Cần tải PDF/XML xác nhận hoặc chọn hóa đơn điều chỉnh có sẵn trên hệ thống.', 'EVIDENCE_REQUIRED');
+    }
+    const cleanAttIds = Array.isArray(evidenceAttachmentIds)
+      ? [...new Set(evidenceAttachmentIds.map((x) => normalizeText(x)).filter(Boolean))]
+      : [];
+    let derivedDocNum = normalizeText(values.documentNumber || evidenceDocumentNumber);
+    if (!derivedDocNum && linkedAdjRow) {
+      derivedDocNum = `${linkedAdjRow.invoice_series || ''}${linkedAdjRow.invoice_number || linkedAdjRow.reference_code}`.trim();
+    }
+    if (!derivedDocNum && cleanAttIds.length > 0) {
+      const firstAtt = await dbConn.prepare('SELECT file_name FROM alert_evidence_attachments WHERE id = ? LIMIT 1').get(cleanAttIds[0]).catch(() => null);
+      derivedDocNum = normalizeText(firstAtt?.file_name);
     }
     const noteParts = [
       normalizeText(values.resolutionDate) ? `Ngày ${normalizeText(values.resolutionDate)}` : '',
       normalizeText(values.note || evidenceNote),
     ].filter(Boolean);
     const combinedNote = noteParts.join(' - ');
-    const cleanAttIds = Array.isArray(evidenceAttachmentIds)
-      ? [...new Set(evidenceAttachmentIds.map((x) => normalizeText(x)).filter(Boolean))]
-      : [];
     for (const attId of cleanAttIds) {
       await dbConn.prepare(`
         UPDATE alert_evidence_attachments
-        SET evidence_type = ?, document_number = ?, note = COALESCE(NULLIF(?, ''), note)
+        SET evidence_type = ?, document_number = COALESCE(NULLIF(?, ''), document_number), note = COALESCE(NULLIF(?, ''), note)
         WHERE id = ? AND entity_type = 'tax_hub_einvoice' AND entity_id = ?
-      `).run(resolutionType, docNum, combinedNote, attId, einvRow.id);
+      `).run(resolutionType, derivedDocNum, combinedNote, attId, einvRow.id);
+    }
+    if (cleanAttIds.length === 0 && linkedAdjRow) {
+      const existsLinkEv = await dbConn.prepare(
+        'SELECT id FROM alert_evidence_attachments WHERE entity_type = ? AND entity_id = ? AND evidence_type = ? AND document_number = ? LIMIT 1',
+      ).get('tax_hub_einvoice', einvRow.id, resolutionType, derivedDocNum || linkedAdjRow.id).catch(() => null);
+      if (!existsLinkEv) {
+        await dbConn.prepare(`
+          INSERT INTO alert_evidence_attachments (
+            id, alert_id, alert_code, entity_type, entity_id, evidence_type, document_number,
+            file_name, stored_path, mime_type, file_size, note, created_by, created_at
+          ) VALUES (?, ?, ?, 'tax_hub_einvoice', ?, ?, ?, ?, '', 'application/json', 0, ?, ?, ?)
+        `).run(
+          randomUUID(),
+          cleanId,
+          alertRow.alert_code,
+          einvRow.id,
+          resolutionType,
+          derivedDocNum || linkedAdjRow.id,
+          derivedDocNum || `HD-${linkedAdjRow.id.slice(0, 8)}`,
+          combinedNote || 'Liên kết hóa đơn điều chỉnh / thay thế trên hệ thống',
+          actorId,
+          now,
+        );
+      }
     }
     const invLabel = `HĐ ${einvRow.invoice_series || ''}${einvRow.invoice_number || einvRow.reference_code}`;
     affectedModules = ['alerts', 'einvoices', 'tax', 'overviews'];
-    resultMessage = `Đã lưu bằng chứng xử lý (${docNum}) cho ${invLabel}. Giữ nguyên dữ liệu hóa đơn gốc theo đúng quy định CQT.`;
+    resultMessage = `Đã lưu bằng chứng xử lý${derivedDocNum ? ` (${derivedDocNum})` : ''} cho ${invLabel}. Giữ nguyên dữ liệu hóa đơn gốc theo đúng quy định CQT.`;
   } else if (dialogKind === 'declare_foreign_contractor_tax') {
     const mode = normalizeText(values.actionMode) || 'create_fct_record';
     const rawKey = batchIds[0] || '';

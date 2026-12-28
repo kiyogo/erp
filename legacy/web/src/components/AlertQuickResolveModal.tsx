@@ -1089,7 +1089,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }
   }, [open, actionDialogOpen, queueIndex, activeAlertId, stepMode]);
 
-  const hasValidEvidence = !requiresEvidence || uploadedAttachments.length > 0 || Boolean(linkedEvidenceId);
+  const hasValidEvidence = !requiresEvidence
+    || uploadedAttachments.length > 0
+    || Boolean(linkedEvidenceId)
+    || (prefill?.dialogKind === 'record_einvoice_04ss_evidence' && Boolean(watchedFormValues.linkedAdjustmentInvoiceId || metaValues.linkedAdjustmentInvoiceId));
 
   const handleSkipCurrentItem = () => {
     if (isSharedBulk) return;
@@ -1131,14 +1134,24 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     setSaving(true);
     try {
       const mergedValues = { ...metaValues, ...formVals };
+      const effectiveLinkedEv = linkedEvidenceId
+        || (prefill.dialogKind === 'record_einvoice_04ss_evidence' && mergedValues.linkedAdjustmentInvoiceId
+          ? `tax_hub_einvoice:${mergedValues.linkedAdjustmentInvoiceId}`
+          : undefined);
+      const effectiveDocNum = evidenceDocumentNumber.trim()
+        || String(mergedValues.documentNumber || mergedValues.invoiceNumber || mergedValues.contractNo || '').trim()
+        || undefined;
+      const effectiveNote = evidenceNote.trim()
+        || String(mergedValues.note || '').trim()
+        || undefined;
       const { data } = await alertsApi.quickResolve(resolvedId, {
         dialogKind: prefill.dialogKind,
         values: mergedValues,
         selectedItemIds: effectiveSelectedIds,
         evidenceAttachmentIds: uploadedAttachments.map((a) => a.id),
-        linkedEvidenceId: linkedEvidenceId || undefined,
-        evidenceDocumentNumber: evidenceDocumentNumber.trim() || undefined,
-        evidenceNote: evidenceNote.trim() || undefined,
+        linkedEvidenceId: effectiveLinkedEv,
+        evidenceDocumentNumber: effectiveDocNum,
+        evidenceNote: effectiveNote,
       });
       const doneMsg = data?.message || 'Đã lưu thành công.';
       message.success(doneMsg);
@@ -1219,14 +1232,24 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       const formVals = await form.validateFields();
       const mergedValues = { ...metaValues, ...formVals };
       const selectedIds = actionQueue.map((it) => it.id);
+      const effectiveLinkedEv = linkedEvidenceId
+        || (prefill.dialogKind === 'record_einvoice_04ss_evidence' && mergedValues.linkedAdjustmentInvoiceId
+          ? `tax_hub_einvoice:${mergedValues.linkedAdjustmentInvoiceId}`
+          : undefined);
+      const effectiveDocNum = evidenceDocumentNumber.trim()
+        || String(mergedValues.documentNumber || mergedValues.invoiceNumber || mergedValues.contractNo || '').trim()
+        || undefined;
+      const effectiveNote = evidenceNote.trim()
+        || String(mergedValues.note || '').trim()
+        || undefined;
       const { data } = await alertsApi.quickResolve(resolvedId, {
         dialogKind: prefill.dialogKind,
         values: mergedValues,
         selectedItemIds: selectedIds,
         evidenceAttachmentIds: uploadedAttachments.map((a) => a.id),
-        linkedEvidenceId: linkedEvidenceId || undefined,
-        evidenceDocumentNumber: evidenceDocumentNumber.trim() || undefined,
-        evidenceNote: evidenceNote.trim() || undefined,
+        linkedEvidenceId: effectiveLinkedEv,
+        evidenceDocumentNumber: effectiveDocNum,
+        evidenceNote: effectiveNote,
       });
       message.success(data?.message || `Đã xử lý xong ${selectedIds.length} mục.`);
       void dataService.refreshNotifications();
@@ -1566,23 +1589,27 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 </div>
               )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Số hóa đơn</span>
-                <Input
-                  value={evidenceDocumentNumber}
-                  placeholder="Nhập số hóa đơn"
-                  onChange={(e) => setEvidenceDocumentNumber(e.target.value)}
-                />
-              </div>
+              {!visibleFields.some((f) => ['documentNumber', 'invoiceNumber', 'contractNo', 'voucherCode', 'code', 'referenceCode'].includes(f.name)) && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Số hóa đơn</span>
+                  <Input
+                    value={evidenceDocumentNumber}
+                    placeholder="Nhập số hóa đơn (nếu có)"
+                    onChange={(e) => setEvidenceDocumentNumber(e.target.value)}
+                  />
+                </div>
+              )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ fontSize: 13, color: '#334155' }}>Ghi chú</span>
-                <Input
-                  value={evidenceNote}
-                  placeholder="Ghi chú"
-                  onChange={(e) => setEvidenceNote(e.target.value)}
-                />
-              </div>
+              {!visibleFields.some((f) => ['note', 'description'].includes(f.name)) && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span style={{ fontSize: 13, color: '#334155' }}>Ghi chú</span>
+                  <Input
+                    value={evidenceNote}
+                    placeholder="Ghi chú"
+                    onChange={(e) => setEvidenceNote(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
 
             {uploadedAttachments.length > 0 && (
@@ -1638,12 +1665,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               {visibleFields.map((field) => {
                 const effectiveLabel = field.type === 'shop_select' ? 'Sản phẩm' : field.label;
+                const isSelectLike = [
+                  'select', 'date', 'shop_select', 'product_select', 'department_select',
+                  'coa_select', 'bank_account_select', 'bank_tx_select', 'debt_offset_select', 'user_select',
+                ].includes(field.type);
                 return (
                   <Form.Item
                     key={field.name}
                     name={field.name}
                     label={effectiveLabel}
-                    rules={field.required ? [{ required: true, message: `Vui lòng chọn ${effectiveLabel.toLowerCase()}` }] : undefined}
+                    rules={field.required ? [{ required: true, message: `${isSelectLike ? 'Vui lòng chọn' : 'Vui lòng nhập'} ${effectiveLabel.toLowerCase()}` }] : undefined}
                     style={field.span === 2 ? { gridColumn: '1 / -1', marginBottom: 0 } : { marginBottom: 0 }}
                   >
                     {renderFieldControl(field)}

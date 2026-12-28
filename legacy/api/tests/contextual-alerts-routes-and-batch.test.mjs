@@ -1451,7 +1451,7 @@ test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL i
       evidenceAttachmentIds: [upload04ss.data.attachment.id],
       values: {
         resolutionType: 'einvoice_04ss_notice',
-        documentNumber: 'TB-04SS-9999',
+        documentNumber: '',
         resolutionDate: '2026-12-28',
         note: 'Da gui CQT Mau 04/SS-HDDT',
       },
@@ -1463,11 +1463,13 @@ test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL i
   assert.equal(stillIssued.total_amount, 214950, 'Issued CQT invoice total must remain untouched');
   const savedEv = sqliteConn.prepare('SELECT evidence_type, document_number, entity_type, entity_id FROM alert_evidence_attachments WHERE id = ?').get(upload04ss.data.attachment.id);
   assert.equal(savedEv.evidence_type, 'einvoice_04ss_notice');
-  assert.equal(savedEv.document_number, 'TB-04SS-9999');
+  assert.equal(savedEv.document_number, 'TB-04SS-9999.pdf', 'Blank documentNumber should truthfully fall back to uploaded filename');
   assert.equal(savedEv.entity_type, 'tax_hub_einvoice');
   assert.equal(savedEv.entity_id, internalInvId);
   const alertsAfter04ss = (await apiJson('/alerts?status=open', { token })).data.alerts;
   assert.ok(!alertsAfter04ss.some((a) => a.alertCode === 'EINVOICE_NON_SALES_INTERNAL'), 'EINVOICE_NON_SALES_INTERNAL must auto-close after 04/SS proof is bound');
+  const docNumField = wrongPrefill.fields.find((f) => f.name === 'documentNumber');
+  assert.ok(docNumField && !docNumField.required, 'documentNumber in 04/SS modal must be optional');
 
   const cashOutAlert = alerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
   assert.ok(cashOutAlert);
