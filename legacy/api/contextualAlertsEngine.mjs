@@ -115,6 +115,46 @@ export function needsPurchaseEvidence(c) {
   return ![c.category, c.note].some(isNonPurchasePayment);
 }
 
+const FOREIGN_CONTRACTOR_OUTFLOW_RE = /(phan mem dich vu nuoc ngoai|nha thau nuoc ngoai|retailvisadn-|\b\d+(?:\.\d+)?-(?:usd|eur|sgd|gbp|aud|jpy)-|\b(?:apple\.com|apple inc|google play|google cloud|google workspace|google claude|anthropic|openai|chatgpt|cloudflare|hetzner|digitalocean|vultr|amazon web services|aws emea|github|vercel|netlify|stripe|layer shopping cart|namecheap|godaddy|microsoft ireland|meta platforms|facebook ads|tiktok pte|adobe systems|figma|slack technologies|atlassian|notion labs|canva pty|zoom video)\b)/i;
+
+export function isForeignContractorOutflow(c = {}, bankById = null) {
+  if (!needsPurchaseEvidence(c)) return false;
+  const sd = String(c.source_document || '').trim();
+  if (sd.startsWith('bank-tx:') && bankById instanceof Map) {
+    const b = bankById.get(sd.slice('bank-tx:'.length).trim());
+    if (b) {
+      const flags = safeJsonParse(b.flags_json, []);
+      if (Array.isArray(flags) && flags.includes('FCT_REQUIRED')) return true;
+      if (FOREIGN_CONTRACTOR_OUTFLOW_RE.test(foldPlainAscii(b.content || ''))) return true;
+    }
+  }
+  const text = foldPlainAscii(`${c.category || ''} ${c.counterparty || ''} ${c.note || ''}`);
+  return FOREIGN_CONTRACTOR_OUTFLOW_RE.test(text);
+}
+
+export function isForeignOutflowCoveredByFct(c = {}, bankById = null, contractorTaxRecords = []) {
+  if (!Array.isArray(contractorTaxRecords) || contractorTaxRecords.length === 0) return false;
+  const cId = String(c.id || '').trim();
+  const cCode = String(c.code || '').trim().toUpperCase();
+  const cDate = String(c.transaction_date || '').slice(0, 10);
+  const cAmt = toVndInt(c.amount);
+  const sd = String(c.source_document || '').trim();
+  const bankId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+  const bankRow = bankId && bankById instanceof Map ? bankById.get(bankId) : null;
+  const bankRef = String(bankRow?.reference_code || '').trim().toUpperCase();
+  return contractorTaxRecords.some((rec) => {
+    if (!rec || typeof rec !== 'object') return false;
+    if (cId && String(rec.cashTransactionId || '').trim() === cId) return true;
+    if (bankId && String(rec.bankTxId || '').trim() === bankId) return true;
+    const cNo = String(rec.contractNo || '').trim().toUpperCase();
+    if (cNo && ((cCode && cNo === cCode) || (bankRef && cNo === bankRef))) return true;
+    const pDate = String(rec.paymentDate || '').slice(0, 10);
+    const pAmt = toVndInt(rec.amount || rec.netPayment || 0);
+    if (cDate && pDate === cDate && cAmt > 0 && pAmt === cAmt) return true;
+    return false;
+  });
+}
+
 export function cashVatRisk(c) {
   if (c.source !== 'petty' || c.transaction_type !== 'Chi' || c.status === 'Đã hủy') return null;
   if (String(c.purchase_purpose || '').trim() === 'non_deductible_cash' || String(c.note || '').includes('[Không khấu trừ GTGT]')) return null;
@@ -199,11 +239,21 @@ function summarizeNoteForUser(note, fallback = '') {
     .replace(/\b(?:DL8|DLC|S22)[A-Z0-9]+\/\d+\b/gi, '')
     .replace(/\bMa\s*GD\s*ACSP\/\s*[A-Z0-9]+/gi, '')
     .replace(/\bFT\d{10,}\b/g, '')
+    .replace(/\(\s*(?:TK\s*nhan|STK|https?:\/\/|Ma\s*giao\s*dich)[^)]*\)?/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
   const text = raw || String(fallback || '').trim();
   if (!text) return '';
-  return text.length > 52 ? `${text.slice(0, 52).trim()}...` : text;
+  if (text.length <= 52) return text;
+  let clipped = text.slice(0, 52).trim();
+  const openCount = (clipped.match(/\(/g) || []).length;
+  const closeCount = (clipped.match(/\)/g) || []).length;
+  if (openCount > closeCount) {
+    const lastOpen = clipped.lastIndexOf('(');
+    if (lastOpen > 8) clipped = clipped.slice(0, lastOpen).trim();
+  }
+  clipped = clipped.replace(/[\s,;:-]+$/, '').trim();
+  return clipped ? `${clipped}...` : `${text.slice(0, 52).trim()}...`;
 }
 
 export const ALERT_ACTION_LABELS = Object.freeze({
@@ -212,14 +262,18 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   EINVOICE_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
   BANK_TX_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
   CASH_TX_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
+  SALES_DOC_MISSING_REVENUE_SOURCE: 'Gắn Nguồn thu',
   CASH_OUT_HAS_REVENUE_SOURCE: 'Gỡ Nguồn thu',
   REVENUE_SOURCE_INVALID_OR_MISMATCH: 'Sửa Nguồn thu',
   CASH_IN_WITHOUT_SALES_ORDER: 'Tạo Đơn bán hàng',
   EINVOICE_WITHOUT_SALES_ORDER: 'Lập Đơn bán từ HĐĐT',
   EINVOICE_NON_SALES_INTERNAL: 'Xử lý Mẫu 04/SS',
+  EINVOICE_DRAFT_PENDING_ISSUE: 'Phát hành HĐĐT',
+  EINVOICE_REPLACEMENT_PENDING: 'Xem HĐ thay thế',
   BANK_IN_WITHOUT_CASH_OR_ORDER: 'Ghi Thu tiền',
   STOCK_MOVEMENT_WITHOUT_ORDER: 'Gắn Đơn hàng',
   CASH_OUT_WITHOUT_PURCHASE_DOC: 'Thêm Hóa đơn mua hàng',
+  CASH_OUT_FOREIGN_FCT_REQUIRED: 'Kê khai 01/NTNN',
   PURCHASE_REQUEST_WITHOUT_PO: 'Tạo Đơn mua hàng',
   PURCHASE_PURPOSE_MISSING: 'Chọn mục đích chi',
   BANK_INFLOW_UNCLASSIFIED: 'Mở Thu chi',
@@ -709,6 +763,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     inventoryRows,
     orgUnitRows,
     taxObligationRows,
+    contractorTaxRows,
     evidenceAttachmentRows,
     internalTransferRows,
     existingAlerts,
@@ -751,11 +806,13 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_inventory'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_contractor_taxes'").all().catch(() => []),
     dbConn.prepare('SELECT id, alert_code, entity_type, entity_id, evidence_type, document_number, file_name FROM alert_evidence_attachments').all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
   ]);
   const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
+  const contractorTaxRecords = (contractorTaxRows || []).map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
 
   const evidenceByEntity = new Map();
   for (const ev of evidenceAttachmentRows || []) {
@@ -1254,7 +1311,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
       severity: 'blocker',
       surfaceLevel: 'banner',
       title: `${einvWrongNonSales.length} hóa đơn đã xuất nhầm cho giao dịch không phải doanh thu (${totalAmt.toLocaleString('vi-VN')} đ)`,
-      message: `${einvWrongNonSales.slice(0, 2).map((e) => `#${e.invoice_number || e.reference_code} (${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ)`).join(', ')} - KHÔNG lập Đơn bán; cần lập Mẫu 04/SS-HĐĐT hoặc Hóa đơn điều chỉnh giảm về 0 trên Mắt Bão/Cổng Thuế.`,
+      message: `${einvWrongNonSales.slice(0, 2).map((e) => `#${e.invoice_number || e.reference_code} (${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ)`).join(', ')} - KHÔNG lập Đơn bán; lập Mẫu 04/SS-HĐĐT hoặc hóa đơn điều chỉnh giảm về 0 trên cổng nhà cung cấp HĐĐT / Cổng Thuế điện tử.`,
       actionType: 'open_quick_resolve',
       actionPayload: { route: '/admin/finance/e-invoice/list' },
       expectedAmount: totalAmt,
@@ -1300,9 +1357,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
   // G3. Unposted Bank Inflows are already raised per-transaction by BANK_INFLOW_UNCLASSIFIED (section C)
   // and grouped cleanly in the UI banner so users never see 2 contradictory alerts for the exact same bank transfers.
 
-  // G4. Rà soát cả phiếu chi mua hàng dưới ngưỡng thanh toán không dùng tiền mặt.
+  // G4. Rà soát phiếu chi mua hàng trong nước (tách riêng khoản chi NCC nước ngoài sang cảnh báo Thuế nhà thầu 01/NTNN)
   const cashOutMissingPurchase = cashRows.filter((c) => {
     if (!needsPurchaseEvidence(c) || hasUploadedEvidence('cash_transaction', c.id)) return false;
+    if (isForeignContractorOutflow(c, bankById)) return false;
     const sd = String(c.source_document || '');
     const bankId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
     if (inputInvCashIds.has(c.id) || (bankId && inputInvBankIds.has(bankId))) return false;
@@ -1312,7 +1370,12 @@ export async function evaluateContextualAlerts(dbConn = db, {
   });
   if (cashOutMissingPurchase.length > 0) {
     const totalAmt = cashOutMissingPurchase.reduce((s, c) => s + toVndInt(c.amount), 0);
-    const atLimitCount = cashOutMissingPurchase.filter(c => toVndInt(c.amount) >= resolveNonCashThreshold(c.transaction_date).amount).length;
+    const atLimitRows = cashOutMissingPurchase.filter((c) => toVndInt(c.amount) >= resolveNonCashThreshold(c.transaction_date).amount);
+    const pettyAtLimitCount = atLimitRows.filter((c) => c.source === 'petty').length;
+    const bankAtLimitCount = atLimitRows.length - pettyAtLimitCount;
+    const thresholdNote = pettyAtLimitCount > 0
+      ? ` (${pettyAtLimitCount} khoản tiền mặt đạt ngưỡng thanh toán không dùng tiền mặt)`
+      : (bankAtLimitCount > 0 ? ` (${bankAtLimitCount} khoản từ 5 triệu cần HĐĐT hợp lệ)` : '');
     const humanSamples = cashOutMissingPurchase
       .slice(0, 2)
       .map((c) => `${summarizeNoteForUser(c.note, c.category) || c.code} (${toVndInt(c.amount).toLocaleString('vi-VN')} đ)`)
@@ -1325,12 +1388,50 @@ export async function evaluateContextualAlerts(dbConn = db, {
       moduleKey: 'cash',
       entityType: 'workflow_summary',
       entityId: 'cash_out_no_purchase:cash',
-      severity: atLimitCount > 0 ? 'error' : 'warning',
+      severity: atLimitRows.length > 0 ? 'error' : 'warning',
       surfaceLevel: 'banner',
       title: `${cashOutMissingPurchase.length} khoản chi cần đối chiếu chứng từ mua hàng (${totalAmt.toLocaleString('vi-VN')} đ)`,
-      message: `${humanSamples}${cashOutMissingPurchase.length > 2 ? ` và ${cashOutMissingPurchase.length - 2} khoản khác` : ''}${atLimitCount > 0 ? ` (${atLimitCount} khoản đạt ngưỡng thanh toán không dùng tiền mặt)` : ''}`,
+      message: `${humanSamples}${cashOutMissingPurchase.length > 2 ? ` và ${cashOutMissingPurchase.length - 2} khoản khác` : ''}${thresholdNote}`,
       actionType: 'open_module',
       actionPayload: { route: '/admin/finance/purchasing/orders' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
+  // G4a. Khoản chi cho nhà cung cấp / dịch vụ nước ngoài cần rà soát Thuế nhà thầu (01/NTNN) hoặc lưu Invoice quốc tế
+  const cashOutForeignMissingFct = cashRows.filter((c) => {
+    if (!isForeignContractorOutflow(c, bankById)) return false;
+    if (hasUploadedEvidence('cash_transaction', c.id)) return false;
+    if (isForeignOutflowCoveredByFct(c, bankById, contractorTaxRecords)) return false;
+    const sd = String(c.source_document || '');
+    const bankId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+    if (inputInvCashIds.has(c.id) || (bankId && inputInvBankIds.has(bankId))) return false;
+    const hasPurchaseLink = hasLinkedDoc('cash_transaction', c.id, purchaseDocIds);
+    const hasInputInvLink = hasLinkedDoc('cash_transaction', c.id, inputInvIds);
+    return !hasPurchaseLink && !hasInputInvLink;
+  });
+  if (cashOutForeignMissingFct.length > 0) {
+    const totalAmt = cashOutForeignMissingFct.reduce((s, c) => s + toVndInt(c.amount), 0);
+    const sampleVendors = cashOutForeignMissingFct
+      .slice(0, 2)
+      .map((c) => `${String(c.counterparty || '').trim() || summarizeNoteForUser(c.note, c.code)} (${toVndInt(c.amount).toLocaleString('vi-VN')} đ)`)
+      .join('; ');
+    addDetected({
+      ruleKey: 'CASH_OUT_FOREIGN_FCT_REQUIRED:tax',
+      alertCode: 'CASH_OUT_FOREIGN_FCT_REQUIRED',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'tax',
+      entityType: 'workflow_summary',
+      entityId: 'cash_out_foreign_fct:tax',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${cashOutForeignMissingFct.length} khoản chi nước ngoài cần kiểm tra Thuế nhà thầu 01/NTNN (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${sampleVendors}${cashOutForeignMissingFct.length > 2 ? ` và ${cashOutForeignMissingFct.length - 2} khoản khác` : ''}`,
+      actionType: 'open_quick_resolve',
+      actionPayload: { route: '/admin/finance/tax/contractor' },
       expectedAmount: totalAmt,
       actualAmount: 0,
       varianceAmount: totalAmt,
@@ -1564,6 +1665,11 @@ export async function evaluateContextualAlerts(dbConn = db, {
 
     const einvNoShop = einvoices.filter((e) => ['issued', 'adjusted', 'draft'].includes(e.status) && !replacedParentIds.has(String(e.id || '').trim()) && !String(e.shop_id || '').trim());
     if (einvNoShop.length > 0) {
+      const totalAmt = einvNoShop.reduce((s, e) => s + toVndInt(e.total_amount), 0);
+      const sampleEinvs = einvNoShop
+        .slice(0, 2)
+        .map((e) => `#${e.invoice_number || e.reference_code} (${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ)`)
+        .join('; ');
       addDetected({
         ruleKey: 'EINVOICE_MISSING_REVENUE_SOURCE:einvoices',
         alertCode: 'EINVOICE_MISSING_REVENUE_SOURCE',
@@ -1574,13 +1680,13 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'einvoices_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${einvNoShop.length} hóa đơn bán ra chưa chọn Nguồn thu`,
-        message: '',
+        title: `${einvNoShop.length} hóa đơn bán ra chưa chọn Nguồn thu${totalAmt > 0 ? ` (${totalAmt.toLocaleString('vi-VN')} đ)` : ''}`,
+        message: `${sampleEinvs}${einvNoShop.length > 2 ? ` và ${einvNoShop.length - 2} hóa đơn khác` : ''}`,
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
-        expectedAmount: 0,
+        expectedAmount: totalAmt,
         actualAmount: 0,
-        varianceAmount: 0,
+        varianceAmount: totalAmt,
       });
     }
 
@@ -1588,6 +1694,11 @@ export async function evaluateContextualAlerts(dbConn = db, {
       && !String(b.shop_id || '').trim()
       && !isNonSalesOrInternalBank(b, cashByBankTxId, internalTransferIndex));
     if (bankInNoShop.length > 0) {
+      const totalAmt = bankInNoShop.reduce((s, b) => s + toVndInt(b.amount), 0);
+      const sampleBanks = bankInNoShop
+        .slice(0, 2)
+        .map((b) => `${toVndInt(b.amount).toLocaleString('vi-VN')} đ ngày ${formatDateVn(b.transaction_date)}${summarizeNoteForUser(b.content) ? ` (${summarizeNoteForUser(b.content)})` : ''}`)
+        .join('; ');
       addDetected({
         ruleKey: 'BANK_TX_MISSING_REVENUE_SOURCE:bank',
         alertCode: 'BANK_TX_MISSING_REVENUE_SOURCE',
@@ -1598,13 +1709,13 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'bank_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${bankInNoShop.length} khoản tiền vào ngân hàng chưa chọn Nguồn thu`,
-        message: '',
+        title: `${bankInNoShop.length} khoản tiền vào ngân hàng chưa chọn Nguồn thu${totalAmt > 0 ? ` (${totalAmt.toLocaleString('vi-VN')} đ)` : ''}`,
+        message: `${sampleBanks}${bankInNoShop.length > 2 ? ` và ${bankInNoShop.length - 2} giao dịch khác` : ''}`,
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
-        expectedAmount: 0,
+        expectedAmount: totalAmt,
         actualAmount: 0,
-        varianceAmount: 0,
+        varianceAmount: totalAmt,
       });
     }
 
@@ -1614,6 +1725,11 @@ export async function evaluateContextualAlerts(dbConn = db, {
       && (!c.allocations_json || c.allocations_json === '[]')
       && !isNonSalesOrInternalCash(c, internalTransferIndex));
     if (cashNoShop.length > 0) {
+      const totalAmt = cashNoShop.reduce((s, c) => s + toVndInt(c.amount), 0);
+      const sampleCash = cashNoShop
+        .slice(0, 2)
+        .map((c) => `${toVndInt(c.amount).toLocaleString('vi-VN')} đ ngày ${formatDateVn(c.transaction_date)}${summarizeNoteForUser(c.note) ? ` (${summarizeNoteForUser(c.note)})` : ''}`)
+        .join('; ');
       addDetected({
         ruleKey: 'CASH_TX_MISSING_REVENUE_SOURCE:cash',
         alertCode: 'CASH_TX_MISSING_REVENUE_SOURCE',
@@ -1624,13 +1740,13 @@ export async function evaluateContextualAlerts(dbConn = db, {
         entityId: 'cash_no_shop',
         severity: 'warning',
         surfaceLevel: 'banner',
-        title: `${cashNoShop.length} phiếu thu chưa chọn Nguồn thu`,
-        message: '',
+        title: `${cashNoShop.length} phiếu thu chưa chọn Nguồn thu${totalAmt > 0 ? ` (${totalAmt.toLocaleString('vi-VN')} đ)` : ''}`,
+        message: `${sampleCash}${cashNoShop.length > 2 ? ` và ${cashNoShop.length - 2} phiếu khác` : ''}`,
         actionType: 'open_module',
         actionPayload: { route: '/admin/finance/cash/settings?tab=shops' },
-        expectedAmount: 0,
+        expectedAmount: totalAmt,
         actualAmount: 0,
-        varianceAmount: 0,
+        varianceAmount: totalAmt,
       });
     }
 
@@ -2683,6 +2799,47 @@ export async function evaluateContextualAlerts(dbConn = db, {
       message: 'Đối chiếu bản gốc và trạng thái bản thay thế trước khi xử lý tiếp. Không lập thêm bản nháp trùng.',
       actionType: 'open_module', actionPayload: { route: '/admin/finance/e-invoice/list' },
       expectedAmount: 0, actualAmount: 0, varianceAmount: 0,
+    });
+  }
+
+  // J1c. Ready-to-issue paid sales draft e-invoices awaiting CQT issuance (ND 123/2020 & ND 70/2025)
+  const readyPaidDrafts = einvoices.filter((e) => {
+    if (e.status !== 'draft' || toVndInt(e.total_amount) <= 0) return false;
+    if (e.parent_einvoice_id) return false;
+    const hasPaidSource = Boolean((e.cash_transaction_id && cashById.has(e.cash_transaction_id)) || (e.bank_tx_id && bankById.has(e.bank_tx_id)));
+    if (!hasPaidSource) return false;
+    if (!String(e.shop_id || '').trim()) return false;
+    if (isEinvLinkedToInternalOrNonSales(e).bad) return false;
+    const buyer = safeJsonParse(e.buyer_json, {});
+    if (detectPaymentIntermediaryBuyer(buyer?.name || '').isIntermediary) return false;
+    const items = safeJsonParse(e.items_json, []);
+    const first = Array.isArray(items) && items[0] ? items[0] : {};
+    if (isGenericItemNamePlain(first.item_name || first.name || '')) return false;
+    return true;
+  });
+  if (readyPaidDrafts.length > 0) {
+    const totalDraftAmt = readyPaidDrafts.reduce((s, e) => s + toVndInt(e.total_amount), 0);
+    const sampleDrafts = readyPaidDrafts
+      .slice(0, 2)
+      .map((e) => `${e.reference_code} (${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ)`)
+      .join('; ');
+    addDetected({
+      ruleKey: 'EINVOICE_DRAFT_PENDING_ISSUE:einvoices',
+      alertCode: 'EINVOICE_DRAFT_PENDING_ISSUE',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einvoice_drafts_pending_issue',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${readyPaidDrafts.length} bản nháp hóa đơn đã thu tiền chưa phát hành (${totalDraftAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${sampleDrafts}${readyPaidDrafts.length > 2 ? ` và ${readyPaidDrafts.length - 2} bản nháp khác` : ''}`,
+      actionType: 'open_quick_resolve',
+      actionPayload: { route: '/admin/finance/e-invoice/list?status=draft' },
+      expectedAmount: totalDraftAmt,
+      actualAmount: 0,
+      varianceAmount: totalDraftAmt,
     });
   }
   const bankCashAmountMismatches = [];

@@ -312,6 +312,23 @@ function buildLiveTransformPreview(
     };
   }
 
+  if (kind === 'declare_foreign_contractor_tax') {
+    const mode = String(v.actionMode || 'create_fct_record');
+    const isSelf = mode === 'foreign_vendor_self_declared';
+    return {
+      beforeTitle: 'Hiện tại',
+      beforeRows: [
+        { label: 'Khoản chi nước ngoài', value: `${v.contractorName || sampleItem?.party || docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
+        { label: 'Thuế nhà thầu (01/NTNN)', value: 'Chưa ghi sổ hoặc lưu Invoice quốc tế', isError: true },
+      ],
+      afterTitle: 'Sau khi xử lý',
+      afterRows: [
+        { label: 'Nhà cung cấp', value: String(v.contractorName || sampleItem?.party || 'NCC nước ngoài'), isSuccess: false },
+        { label: 'Hồ sơ thuế', value: isSelf ? `Đã lưu Invoice quốc tế ${v.contractNo || ''}`.trim() : 'Đã ghi sổ Thuế nhà thầu 01/NTNN', isSuccess: true },
+      ],
+    };
+  }
+
   if (kind === 'create_cash_voucher') {
     const pm = String(v.paymentMethod || 'Chuyển khoản');
     return {
@@ -1155,6 +1172,12 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         if (field.name === 'bankTxId' && mode !== 'link_bank_tx') return false;
         if ((field.name === 'shopId' || field.name === 'productId') && (mode !== 'verify_source_and_product' || vType === 'Chi')) return false;
         if (field.name === 'debtOffsetId' && mode !== 'mark_debt_offset') return false;
+      }
+      if (kind === 'declare_foreign_contractor_tax') {
+        const mode = String(watchedFormValues.actionMode ?? metaValues.actionMode ?? 'create_fct_record');
+        if (mode === 'foreign_vendor_self_declared' && ['country', 'businessType', 'amount', 'priceIncludesTax', 'vatApplicable', 'filingMode'].includes(field.name)) {
+          return false;
+        }
       }
       return true;
     });

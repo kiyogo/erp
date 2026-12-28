@@ -1,8 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BellOutlined,
-  CheckOutlined,
   DownOutlined,
   ExclamationCircleOutlined,
   FormOutlined,
@@ -263,6 +262,8 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [alerts, setAlerts] = useState<ContextualAlertRecord[]>([]);
+  const [centerLoading, setCenterLoading] = useState(false);
+  const [centerAlerts, setCenterAlerts] = useState<ContextualAlertRecord[]>([]);
   const [summary, setSummary] = useState<ContextualAlertSummary | null>(null);
   const [bannerExpanded, setBannerExpanded] = useState(false);
   const [centerOpen, setCenterOpen] = useState(false);
@@ -279,12 +280,12 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   const [exceptionExpiry, setExceptionExpiry] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const loadAlerts = async (forceRefresh = false, opts?: { mod?: string; status?: string }) => {
+  const loadAlerts = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     try {
       const res = await alertsApi.list({
-        moduleKey: centerOpen ? (opts?.mod ?? centerModule) : 'all',
-        status: centerOpen ? (opts?.status ?? centerStatus) : 'open',
+        moduleKey: 'all',
+        status: 'open',
         companyId: companyId || undefined,
         shopId: shopId || undefined,
         refresh: forceRefresh ? '1' : '0',
@@ -297,20 +298,50 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [companyId, shopId]);
+
+  const loadCenterAlerts = useCallback(async (forceRefresh = false, opts?: { mod?: string; status?: string }) => {
+    setCenterLoading(true);
+    try {
+      const res = await alertsApi.list({
+        moduleKey: opts?.mod ?? centerModule,
+        status: opts?.status ?? centerStatus,
+        companyId: companyId || undefined,
+        shopId: shopId || undefined,
+        refresh: forceRefresh ? '1' : '0',
+        limit: 200,
+      });
+      setCenterAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
+      if (res.data?.summary) setSummary(res.data.summary);
+    } catch {
+      // Ignore transient center load error
+    } finally {
+      setCenterLoading(false);
+    }
+  }, [centerModule, centerStatus, companyId, shopId]);
+
+  const reloadAllViews = useCallback(async (forceRefresh = false) => {
+    await loadAlerts(forceRefresh);
+    if (centerOpen) {
+      await loadCenterAlerts(false);
+    }
+  }, [loadAlerts, loadCenterAlerts, centerOpen]);
+
+  const reloadRef = useRef(reloadAllViews);
+  reloadRef.current = reloadAllViews;
 
   useEffect(() => {
     void loadAlerts(false);
-  }, [moduleKey, companyId, shopId]);
+  }, [moduleKey, loadAlerts]);
 
   useEffect(() => {
     if (centerOpen) {
-      void loadAlerts(false, { mod: centerModule, status: centerStatus });
+      void loadCenterAlerts(false, { mod: centerModule, status: centerStatus });
     }
-  }, [centerOpen, centerModule, centerStatus]);
+  }, [centerOpen, centerModule, centerStatus, loadCenterAlerts]);
 
   useDomainEventInvalidation(['alerts', 'einvoices', 'cash', 'bank', 'receivables', 'payables', 'payroll', 'insurance', 'contracts', 'hr'], () => {
-    void loadAlerts(false);
+    void reloadRef.current(false);
   });
 
   const handleEvaluateNow = async () => {
@@ -318,7 +349,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
     try {
       const { data } = await alertsApi.evaluate({ companyId: companyId || undefined, shopId: shopId || undefined });
       message.success(`Đã rà soát lại: phát hiện ${data.totalActiveDetected} cảnh báo, tự đóng ${data.autoClosedCount} mục đã xử lý.`);
-      await loadAlerts(false);
+      await reloadAllViews(false);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể chạy rà soát cảnh báo.');
     } finally {
@@ -346,7 +377,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
       setExceptionTarget(null);
       setExceptionReason('');
       setExceptionExpiry('');
-      await loadAlerts(false);
+      await reloadAllViews(false);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể cấp ngoại lệ.');
     } finally {
@@ -382,21 +413,38 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   ]), []);
 
   const openAlerts = useMemo(() => alerts.filter((a) => a.status === 'open'), [alerts]);
+  const allSystemOpenGroups = useMemo(() => groupContextualAlerts(openAlerts), [openAlerts]);
   const groupedOpenAlerts = useMemo(() => {
-    const grouped = groupContextualAlerts(openAlerts);
-    if (!moduleKey || moduleKey === 'all') return grouped;
+    const dedupeLinkedShopPair = (groups: GroupedContextualAlert[], keepBank: boolean) => {
+      if (keepBank) return groups;
+      const cashShop = groups.find((g) => g.alertCode === 'CASH_TX_MISSING_REVENUE_SOURCE');
+      const bankShop = groups.find((g) => g.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE');
+      if (
+        cashShop
+        && bankShop
+        && cashShop.totalVariance === bankShop.totalVariance
+        && cashShop.representative.message
+        && cashShop.representative.message === bankShop.representative.message
+      ) {
+        return groups.filter((g) => g.alertCode !== 'BANK_TX_MISSING_REVENUE_SOURCE');
+      }
+      return groups;
+    };
+    if (!moduleKey || moduleKey === 'all') return dedupeLinkedShopPair(allSystemOpenGroups, false);
     if (FINANCE_MODULE_KEYS.has(moduleKey)) {
-      const exact = grouped.filter((g) => g.representative.moduleKey === moduleKey);
-      const relatedFinance = grouped.filter((g) => g.representative.moduleKey !== moduleKey && FINANCE_MODULE_KEYS.has(g.representative.moduleKey));
-      return exact.length > 0 ? exact : relatedFinance;
+      const exact = allSystemOpenGroups.filter((g) => g.representative.moduleKey === moduleKey);
+      const relatedFinance = allSystemOpenGroups.filter((g) => g.representative.moduleKey !== moduleKey && FINANCE_MODULE_KEYS.has(g.representative.moduleKey));
+      return exact.length > 0
+        ? exact
+        : dedupeLinkedShopPair(relatedFinance, moduleKey === 'bank');
     }
-    const exact = grouped.filter((g) => g.representative.moduleKey === moduleKey);
-    return exact;
-  }, [openAlerts, moduleKey, FINANCE_MODULE_KEYS]);
+    return allSystemOpenGroups.filter((g) => g.representative.moduleKey === moduleKey);
+  }, [allSystemOpenGroups, moduleKey, FINANCE_MODULE_KEYS]);
 
   const centerDisplayRows = useMemo(() => {
+    const sourceRows = centerOpen ? centerAlerts : alerts;
     if (centerGrouped === 'detailed') {
-      return alerts.map((a) => ({
+      return sourceRows.map((a) => ({
         rowId: a.id,
         record: a,
         displayTitle: a.title,
@@ -405,7 +453,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         variance: a.varianceAmount,
       }));
     }
-    return groupContextualAlerts(alerts).map((g) => {
+    return groupContextualAlerts(sourceRows).map((g) => {
       const disp = formatGroupedAlertDisplay(g);
       return {
         rowId: `${g.alertCode}:${g.representative.id}`,
@@ -416,10 +464,10 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         variance: g.totalVariance || g.representative.varianceAmount,
       };
     });
-  }, [alerts, centerGrouped]);
+  }, [centerOpen, centerAlerts, alerts, centerGrouped]);
 
   const totalOpenGroups = groupedOpenAlerts.length;
-  const totalOpenRaw = summary?.totalOpen || openAlerts.length;
+  const allSystemOpenGroupCount = allSystemOpenGroups.length;
 
   if (totalOpenGroups === 0 && !centerOpen && !showCenterButton) {
     return null;
@@ -469,8 +517,8 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                   {bannerExpanded ? 'Thu gọn' : (collapsedLimit === 0 ? `Mở rộng (${hiddenGroupCount})` : `Xem thêm ${hiddenGroupCount} nhóm`)}
                 </Button>
               )}
-              <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterOpen(true); }}>
-                Tất cả cảnh báo ({totalOpenGroups})
+              <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterStatus('open'); setCenterOpen(true); }}>
+                Tất cả cảnh báo ({allSystemOpenGroupCount})
               </Button>
             </div>
           </div>
@@ -548,8 +596,8 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         </div>
       ) : showCenterButton ? (
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterOpen(true); }}>
-            Trung tâm cảnh báo{summary?.totalOpen ? ` (${summary.totalOpen})` : ''}
+          <Button icon={<BellOutlined />} onClick={() => { setCenterModule('all'); setCenterStatus('open'); setCenterOpen(true); }}>
+            Trung tâm cảnh báo{allSystemOpenGroupCount > 0 ? ` (${allSystemOpenGroupCount})` : ''}
           </Button>
         </div>
       ) : null}
@@ -632,7 +680,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           <KTable
             dataSource={centerDisplayRows}
             rowKey="rowId"
-            loading={loading}
+            loading={centerLoading}
             enableFloatingActionBar={false}
             enableExport={false}
             locale={{ emptyText: 'Không có cảnh báo nào trong bộ lọc hiện tại.' }}
@@ -702,30 +750,39 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
                       )}
                       {row.status === 'open' && (
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
+                          {row.severity !== 'blocker' && (
+                            <Button
+                              icon={<SafetyCertificateOutlined />}
+                              onClick={() => {
+                                setExceptionTarget(row);
+                                setExceptionReason('');
+                                setExceptionExpiry('');
+                              }}
+                            >
+                              Ngoại lệ
+                            </Button>
+                          )}
                           <Button
-                            icon={<SafetyCertificateOutlined />}
-                            onClick={() => {
-                              setExceptionTarget(row);
-                              setExceptionReason('');
-                              setExceptionExpiry('');
-                            }}
-                          >
-                            Ngoại lệ
-                          </Button>
-                          <Button
-                            icon={<CheckOutlined />}
+                            icon={<SyncOutlined />}
                             disabled={busy}
                             onClick={async () => {
                               setBusy(true);
                               try {
-                                await alertsApi.resolve(row.id, 'Đã kiểm tra và xác nhận xử lý');
-                                await loadAlerts(false);
+                                const { data } = await alertsApi.evaluate({ companyId: companyId || undefined, shopId: shopId || undefined });
+                                await reloadAllViews(false);
+                                if (data.autoClosedCount > 0) {
+                                  message.success(`Đã tự động đóng ${data.autoClosedCount} cảnh báo sau khi đối chiếu dữ liệu.`);
+                                } else {
+                                  message.info('Dữ liệu gốc vẫn chưa hoàn tất xử lý. Hãy bấm nút xử lý hoặc cấp ngoại lệ nếu phù hợp.');
+                                }
+                              } catch (err: any) {
+                                message.error(err?.response?.data?.message || 'Không thể kiểm tra lại cảnh báo.');
                               } finally {
                                 setBusy(false);
                               }
                             }}
                           >
-                            Đã xử lý
+                            Kiểm tra lại
                           </Button>
                         </div>
                       )}
@@ -769,7 +826,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         open={Boolean(quickResolveTarget)}
         alert={quickResolveTarget}
         onClose={() => setQuickResolveTarget(null)}
-        onResolved={() => void loadAlerts(false)}
+        onResolved={() => void reloadAllViews(false)}
       />
 
       <InlineBankCashSyncModal
@@ -777,7 +834,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         transferType={bankSyncState.transferType}
         bankAccountId={bankSyncState.bankAccountId}
         onClose={() => setBankSyncState((prev) => ({ ...prev, open: false }))}
-        onPosted={() => void loadAlerts(false)}
+        onPosted={() => void reloadAllViews(false)}
         onOpenSettings={(tab) => {
           setBankSyncState((prev) => ({ ...prev, open: false }));
           navigate(tab ? `/admin/finance/cash/settings?tab=${tab}` : '/admin/finance/cash/settings');

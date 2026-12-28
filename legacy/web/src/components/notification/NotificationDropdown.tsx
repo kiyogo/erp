@@ -13,7 +13,7 @@ import { dataService, AppNotification } from '../../services/dataService';
 import { alertsApi, type ContextualAlertRecord } from '../../api/endpoints';
 import { AlertQuickResolveModal } from '../AlertQuickResolveModal';
 import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from '../InlineBankCashSyncModal';
-import { groupContextualAlerts } from '../ContextualAlertBanner';
+import { formatGroupedAlertDisplay, groupContextualAlerts } from '../ContextualAlertBanner';
 import { useDomainEventInvalidation } from '../../services/domainEvents';
 
 export const NotificationDropdown: React.FC = () => {
@@ -46,8 +46,12 @@ export const NotificationDropdown: React.FC = () => {
     void dataService.refreshNotifications().then(setNotifications);
     void loadSystemAlerts();
     const unsub = dataService.subscribe(loadNotifications);
-    const interval = setInterval(() => void dataService.refreshNotifications().then(setNotifications), 15000);
-    const alertTimer = setInterval(() => void loadSystemAlerts(), 30000);
+    const interval = setInterval(() => {
+      if (!document.hidden) void dataService.refreshNotifications().then(setNotifications);
+    }, 45000);
+    const alertTimer = setInterval(() => {
+      if (!document.hidden) void loadSystemAlerts();
+    }, 60000);
     return () => {
       unsub();
       clearInterval(interval);
@@ -229,6 +233,7 @@ export const NotificationDropdown: React.FC = () => {
               <>
                 {groupedSystemAlerts.slice(0, 20).map((grp) => {
                   const al = grp.representative;
+                  const disp = formatGroupedAlertDisplay(grp);
                   const isErr = grp.highestSeverity === 'error' || grp.highestSeverity === 'blocker';
                   return (
                     <div
@@ -266,13 +271,15 @@ export const NotificationDropdown: React.FC = () => {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <span style={{ fontSize: 13, color: isErr ? '#B91C1C' : '#92400E', textDecoration: 'none' }}>
-                          {grp.count > 1 ? `[${grp.count} mục] ` : ''}{al.title}
+                          {disp.title}
                         </span>
                         <span style={{ fontSize: 12, color: '#009688', whiteSpace: 'nowrap', textDecoration: 'none' }}>
                           {al.actionLabel || 'Xử lý ngay'}
                         </span>
                       </div>
-                      <div style={{ fontSize: 12, color: '#616161', lineHeight: 1.35, textDecoration: 'none' }}>{al.message}</div>
+                      {disp.message && (
+                        <div style={{ fontSize: 12, color: '#616161', lineHeight: 1.35, textDecoration: 'none' }}>{disp.message}</div>
+                      )}
                     </div>
                   );
                 })}

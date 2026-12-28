@@ -1531,3 +1531,165 @@ test('Repeat bank transfers reusing the same payment code create distinct draft 
   const glAfter = JSON.parse(sqliteConn.prepare('SELECT payload_json FROM collection_records WHERE id = ?').get(glId).payload_json);
   assert.equal(glAfter.debitAccount, '153', 'classify_purchase_purpose must sync debitAccount in finance_general_ledger');
 });
+
+test('HR_ACTIVE_NO_CONTRACT prefill works, foreign outflows separate to CASH_OUT_FOREIGN_FCT_REQUIRED, EINVOICE_DRAFT_PENDING_ISSUE fires, and zero provider hardcoding exists', async () => {
+  const now = new Date().toISOString();
+
+  // 1. No hardcoded company-specific e-invoice provider in alert engines
+  for (const fname of ['contextualAlertsEngine.mjs', 'alertQuickResolveEngine.mjs']) {
+    const content = readFileSync(path.join(apiDir, fname), 'utf8');
+    assert.ok(!/Mắt Bão/i.test(content), `${fname} must not hardcode company-specific provider Mắt Bão`);
+  }
+
+  // 2. HR_ACTIVE_NO_CONTRACT must return create_or_update_contract (NEVER generic_resolve) with real affectedItems
+  const empId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO users (id, employee_code, name, email, password_hash, role, is_active, created_at, updated_at)
+    VALUES (?, 'NV-NOHD-1', 'Tran Van Hop Dong', 'nohd1@example.test', 'hash', 'USER', 1, ?, ?)
+  `).run(empId, now, now);
+
+  // 3. Foreign contractor outflow (Apple Inc USD) separates from domestic CASH_OUT_WITHOUT_PURCHASE_DOC -> CASH_OUT_FOREIGN_FCT_REQUIRED
+  const foreignCashId = randomUUID();
+  const domesticFptId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at
+    ) VALUES (?, 'PC-APPLE-USD', 'Chi', 'bank', 'Chi phí phần mềm dịch vụ nước ngoài', 2577957, '2026-12-25', 'Apple Inc', 'MBBank', 'Đã hoàn thành',
+      'RetailVISADN-889299-99-USD-635957712253-APPLE.COM/US-The 1161889290 (Apple Invoice #MD43844699)', ?, ?, ?)
+  `).run(foreignCashId, adminId, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO finance_cash_transactions (
+      id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name, status, note, created_by, created_at, updated_at
+    ) VALUES (?, 'PC-FPT-PAREN', 'Chi', 'bank', 'Chi phí dịch vụ phần mềm và viễn thông', 5500000, '2026-12-24', 'FPT Telecom', 'MBBank', 'Đã hoàn thành',
+      'MBCT Thanh toan mang fpt DLC1ZUF5/727894 (TK nhan: FPT TELECOM Z68682633781234567890)', ?, ?, ?)
+  `).run(domesticFptId, adminId, now, now);
+
+  // 4. HR_MID_MONTH_PRORATION prefill must return confirm_payroll_proration (NEVER generic_resolve)
+  const prKey = `PR-MID-${randomUUID().slice(0, 8)}`;
+  sqliteConn.prepare(`
+    INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+    VALUES (?, 'payroll', ?, ?, ?, ?, ?)
+  `).run(
+    randomUUID(),
+    prKey,
+    adminId,
+    JSON.stringify({ employeeName: 'Tran Van Hop Dong', period: '2026-12', joinDate: '2026-12-15', actualWorkDays: 26, standardWorkDays: 26, netSalary: 12000000 }),
+    now,
+    now,
+  );
+
+  // 5. Paid ready-to-issue draft e-invoice must trigger EINVOICE_DRAFT_PENDING_ISSUE
+  const shopRow = sqliteConn.prepare("SELECT id FROM shop_sources WHERE status = 'active' LIMIT 1").get();
+  const paidBankId = randomUUID();
+  const readyDraftId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
+    ) VALUES (?, 'sepay', 'SEPAY-DR-1', 'FT-READY-DRAFT-1', '2026-12-28', 'in', 50000, 'Thanh toan dich vu', ?, ?, ?)
+  `).run(paidBankId, shopRow.id, now, now);
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_einvoices (
+      id, app_code, reference_code, status, subtotal_amount, vat_rate, vat_amount, total_amount,
+      buyer_json, items_json, issued_date, shop_id, bank_tx_id, created_at, updated_at
+    ) VALUES (?, 'erp', 'REF-READY-DRAFT-1', 'draft', 45455, 10, 4545, 50000, ?, ?, '2026-12-28', ?, ?, ?, ?)
+  `).run(
+    readyDraftId,
+    JSON.stringify({ name: DEFAULT_CONSUMER_BUYER_NAME, type: 'individual', taxCode: '' }),
+    JSON.stringify([{ item_code: 'SV1', item_name: 'Dịch vụ máy chủ tiêu chuẩn', unit: 'Lần', quantity: 1, unit_price: 45455, tax_rate: 10 }]),
+    shopRow.id,
+    paidBankId,
+    now,
+    now,
+  );
+
+  // 6. Bank inflow without shop must have non-empty message & varianceAmount
+  const noShopBankId = randomUUID();
+  sqliteConn.prepare(`
+    INSERT INTO tax_hub_bank_transactions (
+      id, provider, provider_tx_id, reference_code, transaction_date, transfer_type, amount, content, shop_id, created_at, updated_at
+    ) VALUES (?, 'sepay', 'SEPAY-NS-MSG', 'FT-NOSHOP-MSG-1', '2026-12-21', 'in', 200000, 'NGUYEN VAN TEST chuyen tien', '', ?, ?)
+  `).run(noShopBankId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const openAlerts = (await apiJson('/alerts?status=open', { token })).data.alerts;
+
+  // Verify HR_ACTIVE_NO_CONTRACT prefill & quick-resolve
+  const hrNoContract = openAlerts.find((a) => a.alertCode === 'HR_ACTIVE_NO_CONTRACT');
+  assert.ok(hrNoContract, 'Expected HR_ACTIVE_NO_CONTRACT alert');
+  const hrPf = (await apiJson(`/alerts/${hrNoContract.id}/prefill`, { token })).data;
+  assert.equal(hrPf.dialogKind, 'create_or_update_contract', 'HR_ACTIVE_NO_CONTRACT must NEVER fall back to generic_resolve');
+  assert.ok(hrPf.affectedItems.some((it) => it.id === empId), 'Prefill must list the contract-less employee');
+  const createContractRes = await apiJson(`/alerts/${hrNoContract.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'create_or_update_contract',
+      values: { mode: 'create', userId: empId, code: 'HDLD-2026-NOHD1', name: 'HĐLĐ xác định thời hạn', employeeName: 'Tran Van Hop Dong', startDate: '2026-12-01', endDate: '2027-12-01', salary: 10000000, status: 'Còn hiệu lực' },
+      selectedItemIds: [empId],
+    },
+  });
+  assert.equal(createContractRes.status, 200);
+
+  // Verify foreign contractor separation & quick-resolve
+  const fctAlert = openAlerts.find((a) => a.alertCode === 'CASH_OUT_FOREIGN_FCT_REQUIRED');
+  assert.ok(fctAlert, 'Expected CASH_OUT_FOREIGN_FCT_REQUIRED for Apple Inc USD payment');
+  const fctPf = (await apiJson(`/alerts/${fctAlert.id}/prefill`, { token })).data;
+  assert.equal(fctPf.dialogKind, 'declare_foreign_contractor_tax');
+  assert.ok(fctPf.affectedItems.some((it) => it.entityId === foreignCashId));
+  const domAlert = openAlerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
+  assert.ok(domAlert, 'Expected domestic CASH_OUT_WITHOUT_PURCHASE_DOC for FPT');
+  const openParens = (domAlert.message.match(/\(/g) || []).length;
+  const closeParens = (domAlert.message.match(/\)/g) || []).length;
+  assert.equal(openParens, closeParens, `Banner message must have balanced parentheses: ${domAlert.message}`);
+  const domPf = (await apiJson(`/alerts/${domAlert.id}/prefill`, { token })).data;
+  assert.equal(domPf.affectedItems.some((it) => it.entityId === foreignCashId), false, 'Foreign vendor must NOT mix into domestic purchase alert');
+
+  const fctRes = await apiJson(`/alerts/${fctAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'declare_foreign_contractor_tax',
+      values: {
+        actionMode: 'create_fct_record',
+        cashTransactionId: foreignCashId,
+        contractorName: 'Apple Inc',
+        country: 'US',
+        contractNo: 'MD43844699',
+        businessType: 'royalty',
+        amount: 2577957,
+        priceIncludesTax: 'no',
+        vatApplicable: 'no',
+        paymentDate: '2026-12-25',
+        filingMode: 'occurrence',
+      },
+      selectedItemIds: [`cash_transaction:${foreignCashId}`],
+    },
+  });
+  assert.equal(fctRes.status, 200);
+  const fctCount = sqliteConn.prepare("SELECT COUNT(*) AS cnt FROM collection_records WHERE scope = 'finance_contractor_taxes'").get();
+  assert.ok(Number(fctCount.cnt) >= 1, 'declare_foreign_contractor_tax must persist record into finance_contractor_taxes');
+
+  // Verify EINVOICE_DRAFT_PENDING_ISSUE
+  const draftAlert = openAlerts.find((a) => a.alertCode === 'EINVOICE_DRAFT_PENDING_ISSUE');
+  assert.ok(draftAlert, 'Expected EINVOICE_DRAFT_PENDING_ISSUE for paid ready draft');
+  const draftPf = (await apiJson(`/alerts/${draftAlert.id}/prefill`, { token })).data;
+  assert.ok(draftPf.affectedItems.some((it) => it.entityId === readyDraftId));
+
+  // Verify HR_MID_MONTH_PRORATION prefill & quick-resolve
+  const midAlert = openAlerts.find((a) => a.alertCode === 'HR_MID_MONTH_PRORATION');
+  assert.ok(midAlert, 'Expected HR_MID_MONTH_PRORATION');
+  const midPf = (await apiJson(`/alerts/${midAlert.id}/prefill`, { token })).data;
+  assert.equal(midPf.dialogKind, 'confirm_payroll_proration');
+  const midRes = await apiJson(`/alerts/${midAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: { dialogKind: 'confirm_payroll_proration', values: { actualWorkDays: 14, note: 'Đã tính theo ngày vào làm' }, selectedItemIds: [midPf.affectedItems[0].id] },
+  });
+  assert.equal(midRes.status, 200);
+
+  // Verify BANK_TX_MISSING_REVENUE_SOURCE has non-empty message & varianceAmount
+  const bankNoShopAlert = openAlerts.find((a) => a.alertCode === 'BANK_TX_MISSING_REVENUE_SOURCE');
+  assert.ok(bankNoShopAlert);
+  assert.ok(bankNoShopAlert.message.length > 0, 'BANK_TX_MISSING_REVENUE_SOURCE must have descriptive non-empty message');
+  assert.ok(bankNoShopAlert.varianceAmount >= 200000, 'BANK_TX_MISSING_REVENUE_SOURCE must report total VND varianceAmount');
+});

@@ -1,4 +1,5 @@
 import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
+import { calculateContractorTax, CONTRACTOR_BUSINESS_TYPES } from './contractorTaxRules.mjs';
 import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
@@ -16,6 +17,8 @@ import {
   buildInternalTransferIndex,
   cashVatRisk,
   needsPurchaseEvidence,
+  isForeignContractorOutflow,
+  isForeignOutflowCoveredByFct,
   evaluateContextualAlerts,
   findBankCashVouchersMissingStatement,
   invoiceAmountMismatch,
@@ -974,20 +977,94 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           { label: 'Ngày lập', value: String(e.issued_date || '').slice(0, 19) },
           { label: 'Giao dịch gốc đang gắn', value: `${linkedCash?.code || '-'} (${linkedCash?.category || 'Chuyển tiền nội bộ'})` },
           { label: 'Số tiền hóa đơn', value: `${amt.toLocaleString('vi-VN')} đ (thuế GTGT ${toVndInt(e.vat_amount).toLocaleString('vi-VN')} đ)` },
-          { label: 'Hướng xử lý đúng luật', value: 'KHÔNG lập Đơn bán hàng. Kế toán mở Mắt Bão/Cổng Thuế để gửi Thông báo sai sót Mẫu 04/SS-HĐĐT hoặc lập Hóa đơn điều chỉnh giảm về 0 (NĐ 123/2020 & NĐ 70/2025).' },
+          { label: 'Hướng xử lý đúng luật', value: 'KHÔNG lập Đơn bán hàng. Mở cổng nhà cung cấp HĐĐT hoặc Cổng Thuế điện tử để gửi Mẫu 04/SS-HĐĐT hoặc lập Hóa đơn điều chỉnh giảm về 0 (NĐ 123/2020 và NĐ 70/2025).' },
         ],
       };
     });
     return {
       alert: baseAlert,
       dialogKind: 'navigate_invoice_review',
-      dialogTitle: `Hóa đơn xuất nhầm cho Chuyển tiền nội bộ / Giao dịch không thu doanh thu (${affectedItems.length})`,
+      dialogTitle: `Hóa đơn xuất nhầm cho giao dịch không phải doanh thu (${affectedItems.length})`,
       affectedItems,
       totalAffectedCount: affectedItems.length,
       submitLabel: 'Mở danh sách Hóa đơn ĐT',
-      problemSummary: 'Hóa đơn này đã cấp mã CQT nhưng giao dịch gốc là Chuyển tiền nội bộ hoặc thu hộ không phải doanh thu bán hàng.',
-      howToResolve: 'Không lập Đơn bán hàng. Vào Mắt Bão / Cổng Thuế lập Mẫu 04/SS-HĐĐT hủy hoặc xuất hóa đơn điều chỉnh giảm về 0 rồi đồng bộ lại.',
+      problemSummary: 'Hóa đơn này đã cấp mã CQT nhưng giao dịch gốc là chuyển tiền nội bộ hoặc thu hộ không phải doanh thu bán hàng.',
+      howToResolve: 'Không lập Đơn bán hàng. Lập Mẫu 04/SS-HĐĐT hoặc hóa đơn điều chỉnh giảm về 0 trên cổng nhà cung cấp HĐĐT / Cổng Thuế điện tử rồi đồng bộ lại.',
       route: '/admin/finance/e-invoice/list',
+      initialValues: {},
+      fields: [],
+    };
+  }
+
+  if (code === 'EINVOICE_DRAFT_PENDING_ISSUE') {
+    const [einvs, allCashRows, allBankRows, internalTransferRows] = await Promise.all([
+      dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status = 'draft' ORDER BY issued_date DESC, created_at DESC").all().catch(() => []),
+      dbConn.prepare("SELECT id, code, category, note, source_document, reference, status FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all().catch(() => []),
+      dbConn.prepare('SELECT id, reference_code, transaction_date, amount, content FROM tax_hub_bank_transactions').all().catch(() => []),
+      dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+    ]);
+    const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
+    const cashByIdMap = new Map(allCashRows.map((c) => [c.id, c]));
+    const bankByIdMap = new Map(allBankRows.map((b) => [b.id, b]));
+    const cashByBankMap = new Map();
+    for (const c of allCashRows) {
+      const sd = String(c.source_document || '');
+      if (sd.startsWith('bank-tx:')) cashByBankMap.set(sd.slice('bank-tx:'.length).trim(), c);
+    }
+    const readyDrafts = einvs.filter((e) => {
+      if (toVndInt(e.total_amount) <= 0 || e.parent_einvoice_id) return false;
+      const hasPaid = Boolean((e.cash_transaction_id && cashByIdMap.has(e.cash_transaction_id)) || (e.bank_tx_id && bankByIdMap.has(e.bank_tx_id)));
+      if (!hasPaid || !String(e.shop_id || '').trim()) return false;
+      const linkedCash = cashByIdMap.get(String(e.cash_transaction_id || '').trim())
+        || (e.bank_tx_id ? cashByBankMap.get(String(e.bank_tx_id).trim()) : null);
+      if (linkedCash && isNonSalesOrInternalCash(linkedCash, internalTransferIndex)) return false;
+      if (e.bank_tx_id && internalTransferIndex?.bankTxIds?.has(String(e.bank_tx_id).trim())) return false;
+      const buyer = safeJsonParse(e.buyer_json, {});
+      if (detectPaymentIntermediaryBuyer(buyer?.name || '').isIntermediary) return false;
+      const items = safeJsonParse(e.items_json, []);
+      const first = Array.isArray(items) && items[0] ? items[0] : {};
+      const itemNorm = String(first.item_name || first.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
+      if (['', 'dich vu cong nghe thong tin', 'hang hoa, dich vu', 'hang hoa dich vu', 'dich vu so', 'wallet_topup', 'dv01'].includes(itemNorm)) return false;
+      return true;
+    });
+    const affectedItems = readyDrafts.slice(0, 2000).map((e) => {
+      const buyer = safeJsonParse(e.buyer_json, {});
+      const items = safeJsonParse(e.items_json, []);
+      const first = Array.isArray(items) && items[0] ? items[0] : {};
+      const amt = toVndInt(e.total_amount);
+      const itemName = normalizeText(first.item_name || first.name || 'Hàng hóa, dịch vụ');
+      return {
+        id: `tax_hub_einvoice:${e.id}`,
+        code: e.reference_code || e.id.slice(0, 10),
+        docLines: [e.reference_code || e.id.slice(0, 10)],
+        date: String(e.issued_date || e.created_at || today).slice(0, 10),
+        party: normalizeText(buyer?.name || DEFAULT_CONSUMER_BUYER_NAME),
+        summary: itemName,
+        amount: amt,
+        status: 'Bản nháp',
+        evidenceSummary: e.bank_tx_id ? 'Đã có sao kê' : 'Đã thu tiền',
+        entityType: 'tax_hub_einvoice',
+        entityId: e.id,
+        label: `${e.reference_code} - ${amt.toLocaleString('vi-VN')} đ - ${itemName}`,
+        details: [
+          { label: 'Mã tham chiếu', value: e.reference_code || '-' },
+          { label: 'Ngày chứng từ', value: formatDateVn(e.issued_date || e.created_at) },
+          { label: 'Người mua', value: normalizeText(buyer?.name || DEFAULT_CONSUMER_BUYER_NAME) },
+          { label: 'Hàng hóa, dịch vụ', value: `${itemName} (VAT ${Number(e.vat_rate || 0)}%)` },
+          { label: 'Tổng thanh toán', value: `${amt.toLocaleString('vi-VN')} đ (thuế ${toVndInt(e.vat_amount).toLocaleString('vi-VN')} đ)` },
+        ],
+      };
+    });
+    return {
+      alert: baseAlert,
+      dialogKind: 'navigate_invoice_review',
+      dialogTitle: `Bản nháp hóa đơn đã thu tiền chờ phát hành (${readyDrafts.length})`,
+      affectedItems,
+      totalAffectedCount: readyDrafts.length,
+      submitLabel: 'Mở danh sách để phát hành HĐĐT',
+      problemSummary: 'Các bản nháp này đã có tiền vào và đủ thông tin sản phẩm, cần phát hành hóa đơn điện tử kịp thời điểm theo quy định.',
+      howToResolve: 'Mở danh sách Bản nháp hóa đơn để kiểm tra và phát hành gửi cơ quan thuế.',
+      route: '/admin/finance/e-invoice/list?status=draft',
       initialValues: {},
       fields: [],
     };
@@ -1416,9 +1493,14 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else {
-      const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành' AND amount > 0 ORDER BY transaction_date DESC").all().catch(() => []);
+      const [rows, bankRowsAll] = await Promise.all([
+        dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành' AND amount > 0 ORDER BY transaction_date DESC").all().catch(() => []),
+        dbConn.prepare('SELECT id, reference_code, content, flags_json FROM tax_hub_bank_transactions').all().catch(() => []),
+      ]);
+      const bankById = new Map(bankRowsAll.map((b) => [b.id, b]));
       const unresolved = rows.filter((c) => {
         if (!needsPurchaseEvidence(c) || evidencedSet.has(`cash_transaction:${c.id}`) || linkedCashOutIds.has(c.id)) return false;
+        if (isForeignContractorOutflow(c, bankById)) return false;
         const sd = String(c.source_document || '');
         const bId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
         if (directInputCashIds.has(c.id) || (bId && directInputBankIds.has(bId))) return false;
@@ -1430,8 +1512,6 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         const limit = resolveNonCashThreshold(c.transaction_date).amount;
         const atLimit = amt >= limit;
         const cleanSupplier = inferRealSupplierName(c.counterparty, c.note);
-        const catText = `${c.category || ''} ${c.note || ''}`;
-        const isForeignSaasVendor = /phần mềm dịch vụ nước ngoài|apple\.com|google play|google claude|anthropic|layer shopping cart|cloudflare|openai|hetzner|digitalocean|vultr|\d+(\.\d+)?-usd-/i.test(catText);
         const defaultPurpose = c.purchase_purpose
           || (amt >= 30_000_000 && /(thiết bị|máy móc|linh kiện|máy tính|server|máy chủ|xe|dây chuyền)/i.test(String(c.note || ''))
             ? 'fixed_asset'
@@ -1439,6 +1519,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
               ? 'tool_supply'
               : 'business_expense');
         const cashCode = c.code || c.id.slice(0, 10);
+        const atLimitText = c.source === 'petty'
+          ? `Tiền mặt từ ${limit.toLocaleString('vi-VN')} đ - Kiểm tra điều kiện thanh toán không dùng tiền mặt`
+          : `Từ ${limit.toLocaleString('vi-VN')} đ (đã chuyển khoản) - Cần hóa đơn GTGT hợp lệ`;
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
           code: cashCode,
@@ -1446,13 +1529,11 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           date: String(c.transaction_date || today).slice(0, 10),
           party: cleanSupplier || '',
           summary: normalizeText(c.note || c.category || 'Khoản chi mua hàng'),
-          issueText: isForeignSaasVendor
-            ? 'Nhà cung cấp nước ngoài: kiểm tra hóa đơn thương mại và kê khai Thuế nhà thầu (01/NTNN) nếu NCC chưa tự khai trên Cổng Thuế ĐT'
-            : (atLimit ? `Từ ${limit.toLocaleString('vi-VN')} đ - Đối chiếu hóa đơn và chứng từ thanh toán` : ''),
+          issueText: atLimit ? atLimitText : '',
           fixPreview: '',
           amount: amt,
           status: '',
-          warningTag: isForeignSaasVendor ? 'NCC nước ngoài - Cần 01/NTNN hoặc Invoice' : (atLimit ? 'Kiểm tra chứng từ thanh toán' : ''),
+          warningTag: atLimit ? (c.source === 'petty' ? 'Kiểm tra chứng từ thanh toán' : 'Cần HĐĐT hợp lệ') : '',
           severity: atLimit ? 'error' : 'warning',
           evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê' : '',
           entityType: 'cash_transaction',
@@ -1543,6 +1624,172 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           ],
         },
         { name: 'description', label: 'Nội dung', type: 'text', span: 2 },
+      ],
+    };
+  }
+
+  // 4b. Foreign Contractor Outflows -> Declare 01/NTNN or Record Overseas Vendor Tax Registration / Invoice
+  if (code === 'CASH_OUT_FOREIGN_FCT_REQUIRED') {
+    const [rows, bankRowsAll, contractorRows, activeLinks, purchaseDocs, inputEinvs, existingEvidenceRows] = await Promise.all([
+      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành' AND amount > 0 ORDER BY transaction_date DESC").all().catch(() => []),
+      dbConn.prepare('SELECT id, reference_code, content, flags_json FROM tax_hub_bank_transactions').all().catch(() => []),
+      dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_contractor_taxes'").all().catch(() => []),
+      dbConn.prepare("SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active'").all().catch(() => []),
+      dbConn.prepare("SELECT id FROM finance_documents WHERE document_type IN ('purchase', 'bill') AND status <> 'Đã hủy'").all().catch(() => []),
+      dbConn.prepare("SELECT id, cash_transaction_id, bank_tx_id FROM finance_input_einvoices WHERE status <> 'cancelled'").all().catch(() => []),
+      dbConn.prepare('SELECT entity_type, entity_id FROM alert_evidence_attachments').all().catch(() => []),
+    ]);
+    const bankById = new Map(bankRowsAll.map((b) => [b.id, b]));
+    const contractorTaxRecords = contractorRows.map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
+    const purchIdSet = new Set([...purchaseDocs.map((d) => d.id), ...inputEinvs.map((ii) => ii.id)]);
+    const directInputCashIds = new Set(inputEinvs.filter((ii) => ii.cash_transaction_id).map((ii) => String(ii.cash_transaction_id).trim()));
+    const directInputBankIds = new Set(inputEinvs.filter((ii) => ii.bank_tx_id).map((ii) => String(ii.bank_tx_id).trim()));
+    const linkedCashOutIds = new Set();
+    for (const l of activeLinks) {
+      if (purchIdSet.has(l.source_id) && l.target_type === 'cash_transaction') linkedCashOutIds.add(l.target_id);
+      if (purchIdSet.has(l.target_id) && l.source_type === 'cash_transaction') linkedCashOutIds.add(l.source_id);
+    }
+    const evidencedSet = new Set(existingEvidenceRows.map((ev) => `${ev.entity_type}:${ev.entity_id}`));
+    const unresolved = rows.filter((c) => {
+      if (!isForeignContractorOutflow(c, bankById)) return false;
+      if (evidencedSet.has(`cash_transaction:${c.id}`) || linkedCashOutIds.has(c.id)) return false;
+      if (isForeignOutflowCoveredByFct(c, bankById, contractorTaxRecords)) return false;
+      const sd = String(c.source_document || '');
+      const bId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+      if (directInputCashIds.has(c.id) || (bId && directInputBankIds.has(bId))) return false;
+      return true;
+    });
+    const inferForeignVendor = (c, bRow) => {
+      const txt = `${c.counterparty || ''} ${c.note || ''} ${bRow?.content || ''}`.toUpperCase();
+      if (/APPLE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Apple Inc', country: 'US', businessType: 'royalty', vatApplicable: 'no' };
+      if (/CLAUDE|ANTHROPIC/.test(txt)) return { name: normalizeText(c.counterparty) || 'Anthropic / Google', country: 'US', businessType: 'services', vatApplicable: 'yes' };
+      if (/GOOGLE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Google Asia Pacific', country: 'SG', businessType: 'services', vatApplicable: 'yes' };
+      if (/OPENAI|CHATGPT/.test(txt)) return { name: normalizeText(c.counterparty) || 'OpenAI', country: 'US', businessType: 'services', vatApplicable: 'yes' };
+      if (/CLOUDFLARE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Cloudflare Inc', country: 'US', businessType: 'services', vatApplicable: 'yes' };
+      if (/HETZNER/.test(txt)) return { name: normalizeText(c.counterparty) || 'Hetzner Online GmbH', country: 'DE', businessType: 'services', vatApplicable: 'yes' };
+      return { name: normalizeText(c.counterparty) || 'Nhà cung cấp nước ngoài', country: 'US', businessType: 'services', vatApplicable: 'yes' };
+    };
+    const affectedItems = unresolved.slice(0, 500).map((c) => {
+      const amt = toVndInt(c.amount);
+      const cashCode = c.code || c.id.slice(0, 10);
+      const sd = String(c.source_document || '');
+      const bId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+      const bRow = bId ? bankById.get(bId) : null;
+      const vendor = inferForeignVendor(c, bRow);
+      const invMatch = /Invoice\s*#?([A-Z0-9-]+)/i.exec(String(c.note || ''));
+      const contractNo = invMatch ? invMatch[1] : (bRow?.reference_code || cashCode);
+      return {
+        id: `cash_transaction:${c.id}`,
+        code: cashCode,
+        docLines: [cashCode],
+        date: String(c.transaction_date || today).slice(0, 10),
+        party: vendor.name,
+        summary: normalizeText(c.note || c.category || 'Thanh toán dịch vụ nước ngoài'),
+        issueText: 'Kiểm tra kê khai Thuế nhà thầu (01/NTNN) hoặc lưu Invoice quốc tế nếu NCC đã tự khai thuế tại VN',
+        amount: amt,
+        evidenceSummary: bId ? 'Có sao kê' : '',
+        entityType: 'cash_transaction',
+        entityId: c.id,
+        label: `${cashCode} - ${amt.toLocaleString('vi-VN')} đ - ${vendor.name}`,
+        details: [
+          { label: 'Mã phiếu chi', value: cashCode },
+          { label: 'Ngày thanh toán', value: formatDateVn(c.transaction_date) },
+          { label: 'Số tiền quy đổi', value: `${amt.toLocaleString('vi-VN')} đ` },
+          { label: 'Nhà cung cấp nước ngoài', value: vendor.name },
+          { label: 'Nội dung sao kê', value: c.note || '-' },
+        ],
+        values: {
+          actionMode: 'create_fct_record',
+          cashTransactionId: c.id,
+          bankTxId: bId,
+          contractorName: vendor.name,
+          country: vendor.country,
+          contractNo,
+          businessType: vendor.businessType,
+          amount: amt,
+          priceIncludesTax: 'no',
+          vatApplicable: vendor.vatApplicable,
+          paymentDate: String(c.transaction_date || today).slice(0, 10),
+          filingMode: 'occurrence',
+          note: '',
+        },
+      };
+    });
+    const businessTypeOptions = Object.entries(CONTRACTOR_BUSINESS_TYPES).map(([value, t]) => ({
+      value,
+      label: `${t.label} (GTGT ${(t.vat * 100).toLocaleString('vi-VN')}%, TNDN ${(t.cit * 100).toLocaleString('vi-VN')}%)`,
+    }));
+    return {
+      alert: baseAlert,
+      dialogKind: 'declare_foreign_contractor_tax',
+      dialogTitle: `Xử lý khoản chi nhà cung cấp nước ngoài (${unresolved.length})`,
+      submitLabel: 'Lưu kê khai NTNN',
+      problemSummary: 'Các khoản thanh toán cho nhà cung cấp nước ngoài không dùng hóa đơn GTGT nội địa. Ghi sổ Thuế nhà thầu 01/NTNN hoặc lưu hóa đơn quốc tế nếu nhà cung cấp đã tự đăng ký thuế tại Việt Nam.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
+      route: '/admin/finance/tax/contractor',
+      affectedItems,
+      totalAffectedCount: unresolved.length,
+      initialValues: affectedItems[0]?.values || {
+        actionMode: 'create_fct_record',
+        contractorName: '',
+        country: 'US',
+        contractNo: '',
+        businessType: 'services',
+        amount: 0,
+        priceIncludesTax: 'no',
+        vatApplicable: 'yes',
+        paymentDate: today,
+        filingMode: 'occurrence',
+        note: '',
+      },
+      fields: [
+        {
+          name: 'actionMode',
+          label: 'Cách xử lý',
+          type: 'select',
+          required: true,
+          span: 2,
+          options: [
+            { value: 'create_fct_record', label: 'Ghi sổ Thuế nhà thầu 01/NTNN (doanh nghiệp khấu trừ, nộp thay)' },
+            { value: 'foreign_vendor_self_declared', label: 'NCC nước ngoài đã tự khai thuế tại VN (lưu số Invoice quốc tế)' },
+          ],
+        },
+        { name: 'contractorName', label: 'Tên nhà cung cấp nước ngoài', type: 'text', required: true },
+        { name: 'country', label: 'Quốc gia', type: 'text', required: true, placeholder: 'US, SG, IE...' },
+        { name: 'contractNo', label: 'Số hợp đồng / Invoice quốc tế', type: 'text', required: true },
+        { name: 'paymentDate', label: 'Ngày thanh toán', type: 'date', required: true },
+        { name: 'businessType', label: 'Ngành nghề tính thuế NTNN', type: 'select', span: 2, options: businessTypeOptions },
+        { name: 'amount', label: 'Số tiền thanh toán (VND)', type: 'number', required: true },
+        {
+          name: 'priceIncludesTax',
+          label: 'Giá thanh toán',
+          type: 'select',
+          options: [
+            { value: 'no', label: 'Thực trả, chưa gồm thuế nhà thầu' },
+            { value: 'yes', label: 'Đã gồm thuế nhà thầu' },
+          ],
+        },
+        {
+          name: 'vatApplicable',
+          label: 'Thuế GTGT nhà thầu',
+          type: 'select',
+          options: [
+            { value: 'yes', label: 'Chịu thuế GTGT' },
+            { value: 'no', label: 'Không chịu thuế GTGT (phần mềm / bản quyền)' },
+          ],
+        },
+        {
+          name: 'filingMode',
+          label: 'Kỳ kê khai',
+          type: 'select',
+          options: [
+            { value: 'occurrence', label: 'Theo từng lần phát sinh (10 ngày)' },
+            { value: 'monthly', label: 'Theo tháng (ngày 20 tháng sau)' },
+          ],
+        },
+        { name: 'note', label: 'Ghi chú đối chiếu', type: 'text', span: 2 },
       ],
     };
   }
@@ -2102,6 +2349,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   // 10. HR Contracts expired / unsigned / expiring / active employee without contract
   if (['HR_CONTRACT_EXPIRED_OR_UNSIGNED', 'CONTRACT_EXPIRING_SOON', 'HR_ACTIVE_NO_CONTRACT'].includes(code)) {
     const affectedItems = [];
+    let hasNonLaborContract = false;
     if (code === 'HR_ACTIVE_NO_CONTRACT') {
       const users = await dbConn.prepare("SELECT id, name, email, employee_code, role FROM users WHERE is_active = 1 AND role <> 'ADMIN'").all().catch(() => []);
       const contracts = await dbConn.prepare('SELECT employee_user_id, employee_name, party_b_name, status FROM contracts').all().catch(() => []);
@@ -2200,67 +2448,126 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           },
         });
       }
-      const hasNonLaborContract = contracts.some((c) => {
+      hasNonLaborContract = contracts.some((c) => {
         const st = normalizeText(c.status).toLowerCase();
         if (st.includes('hủy') || st.includes('thanh lý') || st.includes('chấm dứt')) return false;
         const endDate = String(c.end_date || '').slice(0, 10);
         const needsFix = st.includes('chờ ký') || (endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate) && endDate <= addDaysIso(today, 30));
         return needsFix && !['labor', 'probation', 'equity', 'nda'].includes(String(c.contract_category || '').toLowerCase());
       });
-      if (hasNonLaborContract && affectedItems.every((it) => !['labor', 'probation', 'equity', 'nda'].includes(String(it.contractCategory || '').toLowerCase()))) {
-        // Route directly to Văn bản & Hợp đồng when contracts are partner/service/consultant contracts
-      }
-      return {
-        alert: baseAlert,
-        dialogKind: 'create_or_update_contract',
-        dialogTitle: code === 'HR_ACTIVE_NO_CONTRACT'
-          ? `Tạo Hợp đồng lao động (${affectedItems.length})`
-          : `Cập nhật Hợp đồng (${affectedItems.length})`,
-        submitLabel: 'Lưu Hợp đồng',
-        problemSummary: code === 'HR_ACTIVE_NO_CONTRACT'
-          ? 'Các nhân viên dưới đây chưa có Hợp đồng lao động.'
-          : 'Các hợp đồng dưới đây sắp hết hạn, đã hết hạn hoặc đang Chờ ký.',
-        howToResolve: '',
-        actionHint: '',
-        hint: '',
-        route: hasNonLaborContract ? '/admin/documents/contracts' : '/admin/hr/contracts',
-        nativeDialogRoute: hasNonLaborContract ? '/admin/documents/contracts?openCreate=1' : '/admin/hr/contracts?openCreate=1',
-        nativeDialogLabel: 'Mở form Hợp đồng',
-        affectedItems,
-        initialValues: affectedItems[0]?.values || {
-          mode: 'create',
-          code: `HDLD-${today.slice(0, 4)}-${shortToken()}`,
-          name: 'Hợp đồng lao động',
-          employeeName: '',
-          department: '',
-          position: 'Nhân viên',
-          startDate: today,
-          endDate: addDaysIso(today, 365),
-          salary: 0,
-          status: 'Còn hiệu lực',
-        },
-        fields: [
-          { name: 'code', label: 'Số hợp đồng', type: 'text', required: true },
-          { name: 'name', label: 'Tên hợp đồng', type: 'text', required: true },
-          { name: 'employeeName', label: 'Người lao động / Đối tác', type: 'text', required: true },
-          { name: 'department', label: 'Đơn vị / Phòng ban', type: 'department_select', valueKey: 'name' },
-          { name: 'startDate', label: 'Ngày bắt đầu', type: 'date', required: true },
-          { name: 'endDate', label: 'Ngày kết thúc', type: 'date' },
-          { name: 'salary', label: 'Mức lương / Giá trị (VND)', type: 'number' },
-          {
-            name: 'status',
-            label: 'Trạng thái hợp đồng',
-            type: 'select',
-            options: [
-              { value: 'Còn hiệu lực', label: 'Còn hiệu lực' },
-              { value: 'Chờ ký', label: 'Chờ ký' },
-              { value: 'Đã thanh lý', label: 'Đã thanh lý' },
-              { value: 'Đã hủy', label: 'Đã hủy' },
-            ],
-          },
-        ],
-      };
     }
+    return {
+      alert: baseAlert,
+      dialogKind: 'create_or_update_contract',
+      dialogTitle: code === 'HR_ACTIVE_NO_CONTRACT'
+        ? `Tạo Hợp đồng lao động (${affectedItems.length})`
+        : `Cập nhật Hợp đồng (${affectedItems.length})`,
+      submitLabel: 'Lưu Hợp đồng',
+      problemSummary: code === 'HR_ACTIVE_NO_CONTRACT'
+        ? 'Các nhân viên dưới đây chưa có Hợp đồng lao động.'
+        : 'Các hợp đồng dưới đây sắp hết hạn, đã hết hạn hoặc đang Chờ ký.',
+      howToResolve: '',
+      actionHint: '',
+      hint: '',
+      route: hasNonLaborContract ? '/admin/documents/contracts' : '/admin/hr/contracts',
+      nativeDialogRoute: hasNonLaborContract ? '/admin/documents/contracts?openCreate=1' : '/admin/hr/contracts?openCreate=1',
+      nativeDialogLabel: 'Mở form Hợp đồng',
+      affectedItems,
+      totalAffectedCount: affectedItems.length,
+      initialValues: affectedItems[0]?.values || {
+        mode: 'create',
+        code: `HDLD-${today.slice(0, 4)}-${shortToken()}`,
+        name: 'Hợp đồng lao động',
+        employeeName: '',
+        department: '',
+        position: 'Nhân viên',
+        startDate: today,
+        endDate: addDaysIso(today, 365),
+        salary: 0,
+        status: 'Còn hiệu lực',
+      },
+      fields: [
+        { name: 'code', label: 'Số hợp đồng', type: 'text', required: true },
+        { name: 'name', label: 'Tên hợp đồng', type: 'text', required: true },
+        { name: 'employeeName', label: 'Người lao động / Đối tác', type: 'text', required: true },
+        { name: 'department', label: 'Đơn vị / Phòng ban', type: 'department_select', valueKey: 'name' },
+        { name: 'startDate', label: 'Ngày bắt đầu', type: 'date', required: true },
+        { name: 'endDate', label: 'Ngày kết thúc', type: 'date' },
+        { name: 'salary', label: 'Mức lương / Giá trị (VND)', type: 'number' },
+        {
+          name: 'status',
+          label: 'Trạng thái hợp đồng',
+          type: 'select',
+          options: [
+            { value: 'Còn hiệu lực', label: 'Còn hiệu lực' },
+            { value: 'Chờ ký', label: 'Chờ ký' },
+            { value: 'Đã thanh lý', label: 'Đã thanh lý' },
+            { value: 'Đã hủy', label: 'Đã hủy' },
+          ],
+        },
+      ],
+    };
+  }
+
+  // 10b. HR Mid-month proration check on payroll records
+  if (code === 'HR_MID_MONTH_PRORATION') {
+    const [payrollRows, empProfiles] = await Promise.all([
+      dbConn.prepare("SELECT id, scope, record_key, payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll_sheets')").all().catch(() => []),
+      dbConn.prepare('SELECT * FROM employee_profiles').all().catch(() => []),
+    ]);
+    const empByUserId = new Map(empProfiles.map((e) => [String(e.user_id), e]));
+    const affectedItems = [];
+    for (const pr of payrollRows) {
+      const p = safeJsonParse(pr.payload_json, {});
+      const uId = String(p.userId || p.employeeId || '');
+      const ep = uId ? empByUserId.get(uId) : null;
+      const period = String(p.period || '').slice(0, 7);
+      const joinDate = String(ep?.join_date || p.joinDate || '').slice(0, 10);
+      if (!period || !joinDate || joinDate.slice(0, 7) !== period || Number(joinDate.slice(8, 10)) <= 1) continue;
+      const actualDays = Number(p.actualWorkDays || 0);
+      const stdDays = Number(p.standardWorkDays || 26);
+      if (actualDays < stdDays || p.prorationConfirmed) continue;
+      const joinDay = Number(joinDate.slice(8, 10));
+      const suggestedDays = Math.max(1, Math.min(stdDays, Math.round(stdDays * Math.max(1, 31 - joinDay) / 30)));
+      affectedItems.push({
+        id: String(pr.id),
+        code: String(pr.record_key || p.employeeCode || period),
+        docLines: [String(pr.record_key || period)],
+        date: joinDate,
+        party: normalizeText(p.employeeName || pr.record_key),
+        summary: `Kỳ ${period}: đang tính ${actualDays}/${stdDays} ngày công (vào làm ${formatDateVn(joinDate)})`,
+        amount: toVndInt(p.netSalary || 0) || undefined,
+        label: `${p.employeeName || pr.record_key} - Kỳ ${period} (${actualDays}/${stdDays} công)`,
+        details: [
+          { label: 'Nhân viên', value: normalizeText(p.employeeName || pr.record_key) },
+          { label: 'Kỳ lương', value: period },
+          { label: 'Ngày vào làm', value: formatDateVn(joinDate) },
+          { label: 'Ngày công đang tính', value: `${actualDays} / ${stdDays} ngày` },
+        ],
+        values: {
+          recordId: String(pr.id),
+          employeeName: normalizeText(p.employeeName || pr.record_key),
+          actualWorkDays: suggestedDays,
+          note: '',
+        },
+      });
+    }
+    return {
+      alert: baseAlert,
+      dialogKind: 'confirm_payroll_proration',
+      dialogTitle: `Kiểm tra ngày công nhân viên vào giữa tháng (${affectedItems.length})`,
+      submitLabel: 'Xác nhận ngày công',
+      problemSummary: 'Nhân viên vào làm giữa tháng nhưng bảng lương đang tính đủ ngày công chuẩn. Điều chỉnh lại số ngày công thực tế hoặc xác nhận giữ nguyên.',
+      route: '/admin/finance/payroll',
+      affectedItems,
+      totalAffectedCount: affectedItems.length,
+      initialValues: affectedItems[0]?.values || { recordId: '', employeeName: '', actualWorkDays: 15, note: '' },
+      fields: [
+        { name: 'employeeName', label: 'Nhân viên', type: 'text', disabled: true },
+        { name: 'actualWorkDays', label: 'Ngày công thực tế', type: 'number', required: true },
+        { name: 'note', label: 'Ghi chú xác nhận', type: 'text', span: 2 },
+      ],
+    };
   }
 
   // 11. Insurance unenrolled (grouped list of ALL active official employees not enrolled)
@@ -5530,7 +5837,7 @@ async function applyAlertResolution(dbConn, {
         let empCode = normalizeText(values.employeeCode);
         let empDept = normalizeText(values.department);
         let empPos = normalizeText(values.position) || 'Nhân viên';
-        let empUserId = normalizeText(values.userId) || actorId;
+        let empUserId = normalizeText(values.userId) || (batchIds.length === 1 ? normalizeText(batchIds[0]) : '') || actorId;
         let cCode = targetUIds.length === 1 && normalizeText(values.code) ? normalizeText(values.code) : `HDLD-${todayIsoVn().slice(0, 4)}-${shortToken()}`;
         if (uid) {
           const u = await dbConn.prepare('SELECT id, name, email, employee_code FROM users WHERE id = ? LIMIT 1').get(uid).catch(() => null);
@@ -6521,6 +6828,100 @@ async function applyAlertResolution(dbConn, {
     }
     affectedModules = ['alerts', 'cash', 'bank', 'purchasing', 'shops', 'overviews'];
     resultMessage = `Đã gỡ Nguồn thu gắn nhầm trên ${clearedCount} khoản Chi.`;
+  } else if (dialogKind === 'declare_foreign_contractor_tax') {
+    const mode = normalizeText(values.actionMode) || 'create_fct_record';
+    const rawKey = batchIds[0] || '';
+    const cashId = rawKey.startsWith('cash_transaction:')
+      ? rawKey.slice('cash_transaction:'.length)
+      : normalizeText(values.cashTransactionId);
+    const cashRow = cashId
+      ? await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(cashId).catch(() => null)
+      : null;
+    if (!cashRow) {
+      throw createLinkError(422, 'Không tìm thấy phiếu chi nước ngoài cần xử lý.');
+    }
+    const sd = String(cashRow.source_document || '');
+    const bankTxId = normalizeText(values.bankTxId) || (sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '');
+    const contractorName = normalizeText(values.contractorName || cashRow.counterparty);
+    const contractNo = normalizeText(values.contractNo || cashRow.code);
+    if (!contractorName) throw createLinkError(422, 'Vui lòng nhập tên nhà cung cấp nước ngoài.');
+    if (!contractNo) throw createLinkError(422, 'Vui lòng nhập số hợp đồng hoặc số Invoice quốc tế.');
+    if (mode === 'foreign_vendor_self_declared') {
+      const noteText = normalizeText(values.note) || `NCC nước ngoài ${contractorName} đã tự đăng ký nộp thuế tại VN - Invoice ${contractNo}`;
+      await dbConn.prepare(`
+        INSERT INTO alert_evidence_attachments (
+          id, alert_id, alert_code, entity_type, entity_id, evidence_type, document_number,
+          file_name, stored_path, mime_type, file_size, note, created_by, created_at
+        ) VALUES (?, ?, ?, 'cash_transaction', ?, 'foreign_vendor_invoice', ?, ?, '', 'text/plain', 0, ?, ?, ?)
+      `).run(
+        randomUUID(),
+        cleanId,
+        alertRow.alert_code,
+        cashRow.id,
+        contractNo,
+        `Invoice-${contractNo}`,
+        noteText,
+        actorId,
+        now,
+      );
+      affectedModules = ['alerts', 'tax', 'cash', 'overviews'];
+      resultMessage = `Đã lưu xác nhận Invoice quốc tế ${contractNo} cho ${contractorName}.`;
+    } else {
+      const country = normalizeText(values.country) || 'US';
+      const businessType = normalizeText(values.businessType) || 'services';
+      const amount = Math.round(Number(values.amount || cashRow.amount || 0));
+      const paymentDate = normalizeText(values.paymentDate) || String(cashRow.transaction_date || todayIsoVn()).slice(0, 10);
+      const filingMode = normalizeText(values.filingMode) === 'monthly' ? 'monthly' : 'occurrence';
+      const priceIncludesTax = values.priceIncludesTax === 'yes' || values.priceIncludesTax === true;
+      const vatApplicable = values.vatApplicable !== 'no' && values.vatApplicable !== false;
+      let calc;
+      try {
+        calc = calculateContractorTax({ businessType, amount, priceIncludesTax, vatApplicable, paymentDate, filingMode });
+      } catch (err) {
+        throw createLinkError(422, err.message || 'Thông số tính Thuế nhà thầu không hợp lệ.');
+      }
+      const key = `NTNN-${paymentDate.replace(/-/g, '')}-${shortToken()}`;
+      const saved = {
+        key,
+        contractorName,
+        country,
+        contractNo,
+        taxIdentification: normalizeText(values.taxIdentification),
+        paymentDate,
+        cashTransactionId: cashRow.id,
+        bankTxId,
+        note: normalizeText(values.note),
+        ...calc,
+        status: 'Chưa nộp thuế',
+        createdBy: actor?.name || 'Admin',
+        createdById: actorId,
+        createdAt: now,
+      };
+      await dbConn.prepare(`
+        INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'finance_contractor_taxes', ?, ?, ?, ?, ?)
+      `).run(randomUUID(), key, actorId, JSON.stringify(saved), now, now);
+      affectedModules = ['alerts', 'tax', 'cash', 'overviews'];
+      resultMessage = `Đã ghi sổ Thuế nhà thầu ${key} cho ${contractorName} (tổng thuế ${toVndInt(saved.totalTax).toLocaleString('vi-VN')} đ, hạn khai ${saved.deadline}).`;
+    }
+  } else if (dialogKind === 'confirm_payroll_proration') {
+    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.recordId) ? [normalizeText(values.recordId)] : []);
+    if (targetIds.length === 0) throw createLinkError(422, 'Cần chọn bản ghi lương cần xác nhận ngày công.');
+    const nextDays = Number(values.actualWorkDays);
+    if (!Number.isFinite(nextDays) || nextDays <= 0) throw createLinkError(422, 'Ngày công thực tế phải lớn hơn 0.');
+    let updatedCount = 0;
+    for (const rid of targetIds) {
+      const row = await dbConn.prepare("SELECT id, payload_json FROM collection_records WHERE id = ? AND scope IN ('payroll', 'finance_payroll_sheets') LIMIT 1").get(rid).catch(() => null);
+      if (!row) continue;
+      const p = safeJsonParse(row.payload_json, {});
+      p.actualWorkDays = nextDays;
+      p.prorationConfirmed = true;
+      if (normalizeText(values.note)) p.prorationNote = normalizeText(values.note);
+      await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(p), now, row.id);
+      updatedCount += 1;
+    }
+    affectedModules = ['alerts', 'payroll', 'hr', 'overviews'];
+    resultMessage = `Đã xác nhận ngày công (${nextDays} ngày) cho ${updatedCount} bảng lương.`;
   } else {
     await resolveOrDismissAlert(dbConn, {
       alertId: cleanId,
@@ -6563,7 +6964,9 @@ async function refreshResolvedAlert(dbConn, { alertRow, cleanId, actorId, dialog
     HR_EMPLOYEE_MISSING_DEPARTMENT: ['HR_EMPLOYEE_MISSING_DEPARTMENT', 'HR_ACTIVE_NO_CONTRACT', 'HR_CONTRACT_EXPIRED_OR_UNSIGNED', 'BHXH_UNENROLLED_ACTIVE'],
     HR_ACTIVE_NO_CONTRACT: ['HR_ACTIVE_NO_CONTRACT', 'HR_CONTRACT_EXPIRED_OR_UNSIGNED', 'BHXH_UNENROLLED_ACTIVE'],
     CASH_IN_WITHOUT_SALES_ORDER: ['CASH_IN_WITHOUT_SALES_ORDER', 'EINVOICE_WITHOUT_SALES_ORDER', 'BANK_INFLOW_UNCLASSIFIED'],
-    CASH_OUT_WITHOUT_PURCHASE_DOC: ['CASH_OUT_WITHOUT_PURCHASE_DOC', 'TAX_INPUT_EINVOICE_UNPOSTED'],
+    CASH_OUT_WITHOUT_PURCHASE_DOC: ['CASH_OUT_WITHOUT_PURCHASE_DOC', 'CASH_OUT_FOREIGN_FCT_REQUIRED', 'TAX_INPUT_EINVOICE_UNPOSTED'],
+    CASH_OUT_FOREIGN_FCT_REQUIRED: ['CASH_OUT_FOREIGN_FCT_REQUIRED', 'CASH_OUT_WITHOUT_PURCHASE_DOC'],
+    EINVOICE_DRAFT_PENDING_ISSUE: ['EINVOICE_DRAFT_PENDING_ISSUE'],
     COMPANY_PROFILE_INCOMPLETE: ['ACCOUNTING_PROFILE_INCOMPLETE', 'NO_REVENUE_SOURCE_CONFIGURED', 'SYSTEM_BACKUP_STALE_OR_MISSING'],
     ACCOUNTING_PROFILE_INCOMPLETE: ['NO_REVENUE_SOURCE_CONFIGURED', 'SYSTEM_BACKUP_STALE_OR_MISSING'],
   };
@@ -6577,6 +6980,9 @@ async function refreshResolvedAlert(dbConn, { alertRow, cleanId, actorId, dialog
     'EINVOICE_WITHOUT_SALES_ORDER',
     'BANK_IN_WITHOUT_CASH_OR_ORDER',
     'CASH_OUT_WITHOUT_PURCHASE_DOC',
+    'CASH_OUT_FOREIGN_FCT_REQUIRED',
+    'EINVOICE_DRAFT_PENDING_ISSUE',
+    'HR_MID_MONTH_PRORATION',
     'BANK_INFLOW_UNCLASSIFIED',
     'EINVOICE_UNDETERMINED_PAYMENT',
     'EINVOICE_GENERIC_ITEM_NAME',
