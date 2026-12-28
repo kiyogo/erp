@@ -1,10 +1,38 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Ensure local .env is loaded before resolving KIYOVN_DATA_DIR / master key even if node was invoked without --env-file=.env.
+if (
+  !process.env.KIYOVN_DATA_DIR
+  && !process.env.JWT_SECRET
+  && !process.env.NODE_TEST_CONTEXT
+  && process.env.NODE_ENV !== 'test'
+) {
+  const envFile = path.join(__dirname, '.env');
+  if (existsSync(envFile)) {
+    for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  }
+}
+
 const DATA_DIR = path.resolve(process.env.KIYOVN_DATA_DIR || path.join(__dirname, '../data'));
 
 const DEFAULT_KEY_VERSION = process.env.KIYOVN_KEY_VERSION || 'v1';
