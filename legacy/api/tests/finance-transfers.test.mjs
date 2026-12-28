@@ -440,4 +440,15 @@ test('Xác nhận giờ rút và phí tại nguồn một lần, không ghi đú
   assert.equal(fullPatched.transfer.fee, 50);
   assert.equal((await wallet()).currentBalance, 550);
   assert.equal(storage.prepare("SELECT COUNT(*) n FROM audit_events WHERE action = 'update_internal_transfer' AND resource_id = ?").get(t1.key).n, 1);
+
+  // Cashbook summary & Overview must reconcile with bank-accounts when statement withdrawals exist
+  const cashSum = (await request('/finance/cash-transactions?page=1&limit=20')).summary;
+  const overview = await request('/finance/overview');
+  const sumBankBalances = (await accounts()).reduce((sum, a) => sum + Number(a.currentBalance ?? a.balance ?? 0), 0);
+  const sumOverviewAccounts = overview.cash.accounts
+    .filter(a => a.source === 'bank')
+    .reduce((sum, a) => sum + Number(a.closingBalance ?? 0), 0);
+  assert.equal(overview.cash.accounts.find(a => a.key === source.key).closingBalance, 550);
+  assert.equal(sumOverviewAccounts, sumBankBalances);
+  assert.ok(cashSum.totalExpense >= 250 + 50 + 200, 'statement withdrawal fees must appear in cashbook totalExpense');
 });

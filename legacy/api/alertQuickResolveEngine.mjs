@@ -6246,7 +6246,7 @@ async function applyAlertResolution(dbConn, {
         } catch {}
         await dbConn.prepare(`
           UPDATE finance_cash_transactions
-          SET shop_id = ?, source_document = ?, account_name = ?, journal_lines_json = ?,
+          SET shop_id = ?, source_document = ?, source_account_id = '', account_name = ?, journal_lines_json = ?,
               note = COALESCE(NULLIF(?, ''), note), updated_at = ?
           WHERE id = ?
         `).run(validatedShop.id, srcTag, nextAccountLabel, JSON.stringify(jLines), noteUpdate, now, cid);

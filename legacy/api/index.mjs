@@ -2099,6 +2099,50 @@ async function validateWithdrawal(transfer, profile) {
   await withdrawalBalances([...others, transfer], transfer);
 }
 
+/**
+ * Computes confirmed statement-matched internal transfer effects so Sổ Thu chi and Tổng quan dòng tiền
+ * match Tài khoản ngân hàng balances without double-counting internal movements or missing fees.
+ */
+async function summarizeStatementTransferAdjustments({ dateFrom = '', dateTo = '', source = '' } = {}) {
+  const transfers = await activeWithdrawals();
+  const matchedBankSourceDocs = [...new Set(
+    transfers
+      .filter((t) => String(t.bankTxId || '').trim())
+      .map((t) => `bank-tx:${String(t.bankTxId).trim()}`),
+  )];
+  const byKey = new Map(transfers.map((t) => [t.key, t]));
+  const inDateRange = (dateStr) => {
+    const d = String(dateStr || '').slice(0, 10);
+    if (dateFrom && d < dateFrom) return false;
+    if (dateTo && d > dateTo) return false;
+    return true;
+  };
+  let unrecordedFeeTotal = 0;
+  const withdrawalByAccount = new Map();
+  if (source !== 'petty') {
+    const wMap = await withdrawalBalances(transfers);
+    for (const [accId, info] of wMap.entries()) {
+      let beforeDelta = 0;
+      let periodDelta = 0;
+      let periodFee = 0;
+      for (const w of info.statementWithdrawals || []) {
+        const wDate = String(w.withdrawnAt || '').slice(0, 10);
+        const wAmount = Number(w.amount || 0);
+        const wFee = Number(w.fee || 0);
+        const t = byKey.get(w.key);
+        if (dateFrom && wDate < dateFrom) beforeDelta += wAmount;
+        if (!dateTo || wDate <= dateTo) periodDelta += wAmount;
+        if (inDateRange(wDate) && (!source || t?.sourceType === source)) {
+          periodFee += wFee;
+          unrecordedFeeTotal += wFee;
+        }
+      }
+      withdrawalByAccount.set(accId, { beforeDelta, periodDelta, periodFee });
+    }
+  }
+  return { matchedBankSourceDocs, unrecordedFeeTotal, withdrawalByAccount };
+}
+
 const CRM_CONTACT_ROLES = ['customer', 'supplier', 'partner'];
 
 function decryptCrmContactDetails(row) {
@@ -19521,7 +19565,12 @@ async function handleRequest(request, response) {
       }
       return [account.key, [...aliases]];
     }));
-    const cashWhere = [];
+    const transferAdj = await summarizeStatementTransferAdjustments({
+      dateFrom,
+      dateTo,
+      source: sourceFilter === 'all' ? '' : sourceFilter,
+    });
+    const cashWhere = ["COALESCE(source_document, '') NOT LIKE 'non-bank-settlement:%'"];
     const cashParams = [];
     if (dateFrom) { cashWhere.push('transaction_date >= ?'); cashParams.push(dateFrom); }
     if (dateTo) { cashWhere.push('transaction_date <= ?'); cashParams.push(dateTo); }
@@ -19534,11 +19583,21 @@ async function handleRequest(request, response) {
     }
     if (counterpartyId) { cashWhere.push('counterparty_contact_id = ?'); cashParams.push(counterpartyId); }
     const cashClause = cashWhere.length ? `WHERE ${cashWhere.join(' AND ')}` : '';
+    const externalCashWhere = [...cashWhere];
+    const externalCashParams = [...cashParams];
+    if (!accountId && sourceFilter !== 'petty') {
+      externalCashWhere.push("COALESCE(category, '') <> 'Chuyển tiền nội bộ'");
+      if (transferAdj.matchedBankSourceDocs.length > 0) {
+        externalCashWhere.push(`COALESCE(source_document, '') NOT IN (${transferAdj.matchedBankSourceDocs.map(() => '?').join(', ')})`);
+        externalCashParams.push(...transferAdj.matchedBankSourceDocs);
+      }
+    }
+    const externalCashClause = `WHERE ${externalCashWhere.join(' AND ')}`;
     const cashTotals = await db.prepare(`SELECT
       COALESCE(SUM(CASE WHEN status = 'Đã hoàn thành' AND transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS income,
       COALESCE(SUM(CASE WHEN status = 'Đã hoàn thành' AND transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS expense,
       COALESCE(SUM(CASE WHEN status = 'Chờ duyệt' THEN 1 ELSE 0 END), 0) AS pending
-      FROM finance_cash_transactions ${cashClause}`).get(...cashParams);
+      FROM finance_cash_transactions ${externalCashClause}`).get(...externalCashParams);
     const completedWhere = [...cashWhere, "status = 'Đã hoàn thành'"];
     const completedClause = `WHERE ${completedWhere.join(' AND ')}`;
     const cashCategories = await db.prepare(`SELECT transaction_type AS type, category, COALESCE(SUM(amount), 0) AS amount
@@ -19552,6 +19611,7 @@ async function handleRequest(request, response) {
       COALESCE(SUM(CASE WHEN transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS income,
       COALESCE(SUM(CASE WHEN transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS expense
       FROM finance_cash_transactions ${completedClause} GROUP BY substr(transaction_date, 1, 7) ORDER BY month`).all(...cashParams);
+    const gwMap = await gatewayBalances(bankRows);
     const accountBalances = [];
     for (const account of cashAccounts) {
       const aliases = aliasesByAccount.get(account.key) || [];
@@ -19562,28 +19622,38 @@ async function handleRequest(request, response) {
         COALESCE(SUM(CASE WHEN ? = '' OR transaction_date <= ? THEN CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END ELSE 0 END), 0) AS "closingNet",
         COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS "periodIncome",
         COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS "periodExpense"
-        FROM finance_cash_transactions WHERE status = 'Đã hoàn thành' AND source = ? AND ${accountClause}`)
+        FROM finance_cash_transactions WHERE status = 'Đã hoàn thành' AND COALESCE(source_document, '') NOT LIKE 'non-bank-settlement:%' AND source = ? AND ${accountClause}`)
         .get(dateFrom, dateFrom, dateTo, dateTo, dateFrom, dateFrom, dateTo, dateTo, dateFrom, dateFrom, dateTo, dateTo, account.source, account.key, ...aliases);
       const allNet = Number(sums?.allNet ?? sums?.allnet ?? 0);
       const beforeNet = Number(sums?.beforeNet ?? sums?.beforenet ?? 0);
       const closingNet = Number(sums?.closingNet ?? sums?.closingnet ?? 0);
       const periodIncome = Number(sums?.periodIncome ?? sums?.periodincome ?? 0);
       const periodExpense = Number(sums?.periodExpense ?? sums?.periodexpense ?? 0);
-      const openingBalance = (Number(account.balance) || 0) - allNet + beforeNet;
-      const closingBalance = (Number(account.balance) || 0) - allNet + closingNet;
+      const wAdj = transferAdj.withdrawalByAccount.get(account.key) || { beforeDelta: 0, periodDelta: 0, periodFee: 0 };
+      const useGwBalance = account.source === 'bank' && !dateFrom && !dateTo && gwMap.has(account.key);
+      const bankObj = bankRows.find(row => row.key === account.key);
+      const openingBalance = useGwBalance
+        ? Number(bankObj?.balance || 0)
+        : (Number(account.balance) || 0) - allNet + beforeNet - wAdj.beforeDelta;
+      const closingBalance = useGwBalance
+        ? Number(gwMap.get(account.key) || 0) - wAdj.periodDelta
+        : (Number(account.balance) || 0) - allNet + closingNet - wAdj.periodDelta;
       const bankCurrency = account.source === 'bank'
-        ? String(bankRows.find(row => row.key === account.key)?.currency || 'VND').trim().toUpperCase() || 'VND'
+        ? String(bankObj?.currency || 'VND').trim().toUpperCase() || 'VND'
         : 'VND';
       accountBalances.push({
         key: account.key, name: account.name, source: account.source, status: account.status, currency: bankCurrency,
-        openingBalance, income: periodIncome, expense: periodExpense, closingBalance,
+        openingBalance, income: periodIncome, expense: periodExpense + wAdj.periodFee, closingBalance,
       });
     }
     const { documentBalances, documentTotals } = await overviewDocuments(db, dateFrom, dateTo);
+    const feeTotalForOverview = typeFilter === 'Thu'
+      ? 0
+      : (accountId ? (transferAdj.withdrawalByAccount.get(accountId)?.periodFee || 0) : transferAdj.unrecordedFeeTotal);
     sendJson(response, 200, {
       cash: {
         income: Number(cashTotals?.income) || 0,
-        expense: Number(cashTotals?.expense) || 0,
+        expense: (Number(cashTotals?.expense) || 0) + feeTotalForOverview,
         pending: Number(cashTotals?.pending) || 0,
         categories: cashCategories.map(row => ({ type: row.type, name: row.category, amount: Number(row.amount) || 0 })),
         flows: accountFlows.map(row => ({ source: row.source, accountId: row.accountId || '', accountName: row.accountName, category: row.category, income: Number(row.income) || 0, expense: Number(row.expense) || 0, voucherCount: Number(row.voucherCount) || 0 })),
@@ -19691,19 +19761,33 @@ async function handleRequest(request, response) {
       const total = Number((await db.prepare(`SELECT COUNT(*) AS total FROM finance_cash_transactions ${clause}`).get(...params)).total) || 0;
       const rows = await db.prepare(`SELECT * FROM finance_cash_transactions ${clause} ORDER BY transaction_date DESC, created_at DESC LIMIT ? OFFSET ?`)
         .all(...params, limit, (page - 1) * limit);
-      const aggregateWhere = source ? 'WHERE source = ?' : '';
+      const cashSumTransferAdj = await summarizeStatementTransferAdjustments({ source: source || '' });
+      const aggWhereParts = ["COALESCE(source_document, '') NOT LIKE 'non-bank-settlement:%'"];
+      const aggParams = [];
+      if (source) {
+        aggWhereParts.push('source = ?');
+        aggParams.push(source);
+      }
+      if (source !== 'petty') {
+        aggWhereParts.push("COALESCE(category, '') <> 'Chuyển tiền nội bộ'");
+        if (cashSumTransferAdj.matchedBankSourceDocs.length > 0) {
+          aggWhereParts.push(`COALESCE(source_document, '') NOT IN (${cashSumTransferAdj.matchedBankSourceDocs.map(() => '?').join(', ')})`);
+          aggParams.push(...cashSumTransferAdj.matchedBankSourceDocs);
+        }
+      }
+      const aggregateWhere = aggWhereParts.length ? `WHERE ${aggWhereParts.join(' AND ')}` : '';
       const summary = await db.prepare(`SELECT
         COALESCE(SUM(CASE WHEN transaction_type = 'Thu' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS total_income,
         COALESCE(SUM(CASE WHEN transaction_type = 'Chi' AND status = 'Đã hoàn thành' THEN amount ELSE 0 END), 0) AS total_expense,
         COALESCE(SUM(CASE WHEN status = 'Chờ duyệt' THEN 1 ELSE 0 END), 0) AS pending_count
-        FROM finance_cash_transactions ${aggregateWhere}`).get(...(source ? [source] : []));
+        FROM finance_cash_transactions ${aggregateWhere}`).get(...aggParams);
       const enrichedData = await enrichCashTransactionsWithShopMeta(rows);
       sendJson(response, 200, {
         data: enrichedData,
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
         summary: {
           totalIncome: Number(summary?.total_income ?? summary?.totalIncome) || 0,
-          totalExpense: Number(summary?.total_expense ?? summary?.totalExpense) || 0,
+          totalExpense: (Number(summary?.total_expense ?? summary?.totalExpense) || 0) + cashSumTransferAdj.unrecordedFeeTotal,
           pendingCount: Number(summary?.pending_count ?? summary?.pendingCount) || 0,
         },
       });
