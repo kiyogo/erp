@@ -448,7 +448,18 @@ test('Xác nhận giờ rút và phí tại nguồn một lần, không ghi đú
   const sumOverviewAccounts = overview.cash.accounts
     .filter(a => a.source === 'bank')
     .reduce((sum, a) => sum + Number(a.closingBalance ?? 0), 0);
-  assert.equal(overview.cash.accounts.find(a => a.key === source.key).closingBalance, 550);
+  const sumOverviewIncome = overview.cash.accounts.reduce((sum, a) => sum + Number(a.income ?? 0), 0);
+  const sumOverviewExpense = overview.cash.accounts.reduce((sum, a) => sum + Number(a.expense ?? 0), 0);
+  const sumFlowsIncome = overview.cash.flows.reduce((sum, f) => sum + Number(f.income ?? 0), 0);
+  const sumFlowsExpense = overview.cash.flows.reduce((sum, f) => sum + Number(f.expense ?? 0), 0);
+  assert.equal(sumOverviewIncome, overview.cash.income, 'Top card income must equal sum of account income');
+  assert.equal(sumOverviewExpense, overview.cash.expense, 'Top card expense must equal sum of account expense');
+  assert.equal(sumFlowsIncome, overview.cash.income, 'Flow table income must equal top card income');
+  assert.equal(sumFlowsExpense, overview.cash.expense, 'Flow table expense must equal top card expense');
+  const srcAccRow = overview.cash.accounts.find(a => a.key === source.key);
+  assert.equal(srcAccRow.closingBalance, 550);
+  assert.equal(srcAccRow.expense, 250, 'Source account expense must include exact withdrawal fees (50 + 200) without double-counting');
+  assert.equal(srcAccRow.internalNet, -2200, 'Source account internalNet must exclude fees and show principal transferred out (-1000 - 1200)');
   assert.equal(sumOverviewAccounts, sumBankBalances);
   assert.ok(cashSum.totalExpense >= 250 + 50 + 200, 'statement withdrawal fees must appear in cashbook totalExpense');
 });

@@ -2309,7 +2309,9 @@ function buildDefaultCashDraftFromBankTx(bankRow, matchedBank, accountingCtx, li
   const fallbackCounterparty = (detectedCounterparty && !isTelecomCardCarrier)
     ? detectedCounterparty
     : (isIn ? DEFAULT_CONSUMER_BUYER_NAME : 'Đối tác nhận tiền');
-  const fallbackCategory = isIn ? 'Thu tiền gửi ngân hàng' : 'Chi tiền gửi ngân hàng';
+  const fallbackCategory = isIn
+    ? (String(bankRow.shop_id || linkedEinvoice?.shop_id || matchedBank?.defaultShopId || '').trim() ? 'Thu tiền bán hàng' : 'Thu tiền gửi ngân hàng')
+    : 'Chi tiền gửi ngân hàng';
   const fallbackCounterCode = isIn ? '131' : '331';
 
   const txDate = String(bankRow.transaction_date || todayVietnamIso()).slice(0, 10);
@@ -3270,9 +3272,9 @@ async function saveBankCashVoucher(bankRow, actorId, options) {
     || (matchedBank && matchedBank.status !== 'Đang hoạt động')) {
     return { ok: false, reason: 'validation_failed', errors: ['Tài khoản ngân hàng không tồn tại hoặc đã ngừng hoạt động.'] };
   }
-  const accountName = matchedBank
+  const accountName = matchedBank && matchedBank.accountNumber
     ? matchedBank.displayName
-    : `${bankRow.bank_brand || 'Ngân hàng'} (${bankRow.account_number || 'Chưa rõ'})`;
+    : `${matchedBank?.bankName || bankRow.bank_brand || 'Ngân hàng'} (${bankRow.account_number || matchedBank?.accountHolder || matchedBank?.id || 'Chưa rõ'})`;
   const sourceAccountId = matchedBank?.id || null;
 
   const accountingCtx = options.accountingCtx

@@ -2117,6 +2117,7 @@ async function summarizeStatementTransferAdjustments({ dateFrom = '', dateTo = '
     if (dateTo && d > dateTo) return false;
     return true;
   };
+  const unrecordedFeeRows = [];
   let unrecordedFeeTotal = 0;
   const withdrawalByAccount = new Map();
   if (source !== 'petty') {
@@ -2124,7 +2125,9 @@ async function summarizeStatementTransferAdjustments({ dateFrom = '', dateTo = '
     for (const [accId, info] of wMap.entries()) {
       let beforeDelta = 0;
       let periodDelta = 0;
+      let periodOut = 0;
       let periodFee = 0;
+      let periodFeeCount = 0;
       for (const w of info.statementWithdrawals || []) {
         const wDate = String(w.withdrawnAt || '').slice(0, 10);
         const wAmount = Number(w.amount || 0);
@@ -2133,14 +2136,19 @@ async function summarizeStatementTransferAdjustments({ dateFrom = '', dateTo = '
         if (dateFrom && wDate < dateFrom) beforeDelta += wAmount;
         if (!dateTo || wDate <= dateTo) periodDelta += wAmount;
         if (inDateRange(wDate) && (!source || t?.sourceType === source)) {
+          periodOut += Math.max(0, wAmount - wFee);
           periodFee += wFee;
+          if (wFee > 0) periodFeeCount += 1;
           unrecordedFeeTotal += wFee;
         }
       }
-      withdrawalByAccount.set(accId, { beforeDelta, periodDelta, periodFee });
+      if (periodFee > 0) {
+        unrecordedFeeRows.push({ accountId: accId, fee: periodFee, count: periodFeeCount });
+      }
+      withdrawalByAccount.set(accId, { beforeDelta, periodDelta, periodOut, periodFee, periodFeeCount });
     }
   }
-  return { matchedBankSourceDocs, unrecordedFeeTotal, withdrawalByAccount };
+  return { matchedBankSourceDocs, unrecordedFeeTotal, unrecordedFeeRows, withdrawalByAccount };
 }
 
 const CRM_CONTACT_ROLES = ['customer', 'supplier', 'partner'];
@@ -19664,36 +19672,55 @@ async function handleRequest(request, response) {
       FROM finance_cash_transactions ${externalCashClause}`).get(...externalCashParams);
     const completedWhere = [...cashWhere, "status = 'Đã hoàn thành'"];
     const completedClause = `WHERE ${completedWhere.join(' AND ')}`;
+    const completedExternalWhere = [...externalCashWhere, "status = 'Đã hoàn thành'"];
+    const completedExternalClause = `WHERE ${completedExternalWhere.join(' AND ')}`;
     const cashCategories = await db.prepare(`SELECT transaction_type AS type, category, COALESCE(SUM(amount), 0) AS amount
-      FROM finance_cash_transactions ${completedClause} GROUP BY transaction_type, category`).all(...cashParams);
+      FROM finance_cash_transactions ${completedExternalClause} GROUP BY transaction_type, category`).all(...externalCashParams);
     const accountFlows = await db.prepare(`SELECT source, source_account_id AS "accountId", account_name AS "accountName", category,
       COALESCE(SUM(CASE WHEN transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS income,
       COALESCE(SUM(CASE WHEN transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS expense,
       COUNT(*) AS "voucherCount"
-      FROM finance_cash_transactions ${completedClause} GROUP BY source, source_account_id, account_name, category`).all(...cashParams);
+      FROM finance_cash_transactions ${completedExternalClause} GROUP BY source, source_account_id, account_name, category`).all(...externalCashParams);
     const monthlyCash = await db.prepare(`SELECT substr(transaction_date, 1, 7) AS month,
       COALESCE(SUM(CASE WHEN transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS income,
       COALESCE(SUM(CASE WHEN transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS expense
-      FROM finance_cash_transactions ${completedClause} GROUP BY substr(transaction_date, 1, 7) ORDER BY month`).all(...cashParams);
+      FROM finance_cash_transactions ${completedExternalClause} GROUP BY substr(transaction_date, 1, 7) ORDER BY month`).all(...externalCashParams);
     const gwMap = await gatewayBalances(bankRows);
+    const canonicalAccountByKey = new Map(cashAccounts.map(a => [a.key, a]));
+    const internalDocSql = transferAdj.matchedBankSourceDocs.length > 0
+      ? `(COALESCE(category, '') = 'Chuyển tiền nội bộ' OR COALESCE(source_document, '') IN (${transferAdj.matchedBankSourceDocs.map(() => '?').join(', ')}))`
+      : "(COALESCE(category, '') = 'Chuyển tiền nội bộ')";
+    const internalDocParams = transferAdj.matchedBankSourceDocs.length > 0 ? transferAdj.matchedBankSourceDocs : [];
     const accountBalances = [];
     for (const account of cashAccounts) {
       const aliases = aliasesByAccount.get(account.key) || [];
       const accountClause = `(source_account_id = ? OR (source_account_id IS NULL AND account_name IN (${aliases.map(() => '?').join(', ')})))`;
+      const isExternalFilter = !accountId && sourceFilter !== 'petty';
+      const extIncomeCond = isExternalFilter ? `NOT ${internalDocSql}` : '1 = 1';
+      const intNetCond = isExternalFilter ? internalDocSql : '1 = 0';
       const sums = await db.prepare(`SELECT
         COALESCE(SUM(CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END), 0) AS "allNet",
         COALESCE(SUM(CASE WHEN ? <> '' AND transaction_date < ? THEN CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END ELSE 0 END), 0) AS "beforeNet",
         COALESCE(SUM(CASE WHEN ? = '' OR transaction_date <= ? THEN CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END ELSE 0 END), 0) AS "closingNet",
-        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Thu' THEN amount ELSE 0 END), 0) AS "periodIncome",
-        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Chi' THEN amount ELSE 0 END), 0) AS "periodExpense"
+        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Thu' AND ${extIncomeCond} THEN amount ELSE 0 END), 0) AS "periodIncome",
+        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND transaction_type = 'Chi' AND ${extIncomeCond} THEN amount ELSE 0 END), 0) AS "periodExpense",
+        COALESCE(SUM(CASE WHEN (? = '' OR transaction_date >= ?) AND (? = '' OR transaction_date <= ?) AND ${intNetCond} THEN CASE WHEN transaction_type = 'Thu' THEN amount ELSE -amount END ELSE 0 END), 0) AS "periodInternalCashNet"
         FROM finance_cash_transactions WHERE status = 'Đã hoàn thành' AND COALESCE(source_document, '') NOT LIKE 'non-bank-settlement:%' AND source = ? AND ${accountClause}`)
-        .get(dateFrom, dateFrom, dateTo, dateTo, dateFrom, dateFrom, dateTo, dateTo, dateFrom, dateFrom, dateTo, dateTo, account.source, account.key, ...aliases);
+        .get(
+          dateFrom, dateFrom,
+          dateTo, dateTo,
+          dateFrom, dateFrom, dateTo, dateTo, ...(isExternalFilter ? internalDocParams : []),
+          dateFrom, dateFrom, dateTo, dateTo, ...(isExternalFilter ? internalDocParams : []),
+          dateFrom, dateFrom, dateTo, dateTo, ...(isExternalFilter ? internalDocParams : []),
+          account.source, account.key, ...aliases,
+        );
       const allNet = Number(sums?.allNet ?? sums?.allnet ?? 0);
       const beforeNet = Number(sums?.beforeNet ?? sums?.beforenet ?? 0);
       const closingNet = Number(sums?.closingNet ?? sums?.closingnet ?? 0);
       const periodIncome = Number(sums?.periodIncome ?? sums?.periodincome ?? 0);
       const periodExpense = Number(sums?.periodExpense ?? sums?.periodexpense ?? 0);
-      const wAdj = transferAdj.withdrawalByAccount.get(account.key) || { beforeDelta: 0, periodDelta: 0, periodFee: 0 };
+      const periodInternalCashNet = Number(sums?.periodInternalCashNet ?? sums?.periodinternalcashnet ?? 0);
+      const wAdj = transferAdj.withdrawalByAccount.get(account.key) || { beforeDelta: 0, periodDelta: 0, periodOut: 0, periodFee: 0, periodFeeCount: 0 };
       const useGwBalance = account.source === 'bank' && !dateFrom && !dateTo && gwMap.has(account.key);
       const bankObj = bankRows.find(row => row.key === account.key);
       const openingBalance = useGwBalance
@@ -19702,25 +19729,80 @@ async function handleRequest(request, response) {
       const closingBalance = useGwBalance
         ? Number(gwMap.get(account.key) || 0) - wAdj.periodDelta
         : (Number(account.balance) || 0) - allNet + closingNet - wAdj.periodDelta;
+      const internalNet = periodInternalCashNet - wAdj.periodOut;
       const bankCurrency = account.source === 'bank'
         ? String(bankObj?.currency || 'VND').trim().toUpperCase() || 'VND'
         : 'VND';
       accountBalances.push({
         key: account.key, name: account.name, source: account.source, status: account.status, currency: bankCurrency,
-        openingBalance, income: periodIncome, expense: periodExpense + wAdj.periodFee, closingBalance,
+        openingBalance, income: periodIncome, expense: periodExpense + wAdj.periodFee, internalNet, closingBalance,
       });
+    }
+    const mergedFlowsMap = new Map();
+    const resolveFlowAccountName = (src, accId, rawName) => {
+      if (accId && canonicalAccountByKey.has(accId)) return canonicalAccountByKey.get(accId).name;
+      return rawName || (src === 'bank' ? 'Ngân hàng' : 'Quỹ tiền mặt');
+    };
+    for (const row of accountFlows) {
+      const accId = row.accountId || '';
+      const canonicalName = resolveFlowAccountName(row.source, accId, row.accountName);
+      const mergeKey = `${row.source}:${accId}:${canonicalName}:${row.category}`;
+      const existing = mergedFlowsMap.get(mergeKey);
+      if (existing) {
+        existing.income += Number(row.income) || 0;
+        existing.expense += Number(row.expense) || 0;
+        existing.voucherCount += Number(row.voucherCount) || 0;
+      } else {
+        mergedFlowsMap.set(mergeKey, {
+          source: row.source,
+          accountId: accId,
+          accountName: canonicalName,
+          category: row.category,
+          income: Number(row.income) || 0,
+          expense: Number(row.expense) || 0,
+          voucherCount: Number(row.voucherCount) || 0,
+        });
+      }
+    }
+    if (typeFilter !== 'Thu') {
+      for (const feeRow of transferAdj.unrecordedFeeRows || []) {
+        if (accountId && feeRow.accountId !== accountId) continue;
+        const accMeta = canonicalAccountByKey.get(feeRow.accountId);
+        if (!accMeta || (sourceFilter !== 'all' && accMeta.source !== sourceFilter)) continue;
+        const feeCat = 'Phí rút tiền / chuyển nội bộ';
+        const mergeKey = `${accMeta.source}:${accMeta.key}:${accMeta.name}:${feeCat}`;
+        const existing = mergedFlowsMap.get(mergeKey);
+        if (existing) {
+          existing.expense += Number(feeRow.fee) || 0;
+          existing.voucherCount += Number(feeRow.count) || 0;
+        } else {
+          mergedFlowsMap.set(mergeKey, {
+            source: accMeta.source,
+            accountId: accMeta.key,
+            accountName: accMeta.name,
+            category: feeCat,
+            income: 0,
+            expense: Number(feeRow.fee) || 0,
+            voucherCount: Number(feeRow.count) || 0,
+          });
+        }
+      }
     }
     const { documentBalances, documentTotals } = await overviewDocuments(db, dateFrom, dateTo);
     const feeTotalForOverview = typeFilter === 'Thu'
       ? 0
       : (accountId ? (transferAdj.withdrawalByAccount.get(accountId)?.periodFee || 0) : transferAdj.unrecordedFeeTotal);
+    const mergedCategories = cashCategories.map(row => ({ type: row.type, name: row.category, amount: Number(row.amount) || 0 }));
+    if (feeTotalForOverview > 0) {
+      mergedCategories.push({ type: 'Chi', name: 'Phí rút tiền / chuyển nội bộ', amount: feeTotalForOverview });
+    }
     sendJson(response, 200, {
       cash: {
         income: Number(cashTotals?.income) || 0,
         expense: (Number(cashTotals?.expense) || 0) + feeTotalForOverview,
         pending: Number(cashTotals?.pending) || 0,
-        categories: cashCategories.map(row => ({ type: row.type, name: row.category, amount: Number(row.amount) || 0 })),
-        flows: accountFlows.map(row => ({ source: row.source, accountId: row.accountId || '', accountName: row.accountName, category: row.category, income: Number(row.income) || 0, expense: Number(row.expense) || 0, voucherCount: Number(row.voucherCount) || 0 })),
+        categories: mergedCategories,
+        flows: [...mergedFlowsMap.values()],
         monthly: monthlyCash.map(row => ({ month: row.month, income: Number(row.income) || 0, expense: Number(row.expense) || 0 })),
         accounts: accountBalances,
       },

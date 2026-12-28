@@ -743,7 +743,7 @@ export type FinanceOverviewSummary = {
     categories: Array<{ type: 'Thu' | 'Chi'; name: string; amount: number }>;
     monthly: Array<{ month: string; income: number; expense: number }>;
     flows: Array<{ source: 'bank' | 'petty'; accountId: string; accountName: string; category: string; income: number; expense: number; voucherCount: number }>;
-    accounts: Array<{ key: string; name: string; source: 'bank' | 'petty'; status: string; currency?: string; openingBalance: number; income: number; expense: number; closingBalance: number }>;
+    accounts: Array<{ key: string; name: string; source: 'bank' | 'petty'; status: string; currency?: string; openingBalance: number; income: number; expense: number; internalNet?: number; closingBalance: number }>;
   };
   documents: {
     receivable: number;

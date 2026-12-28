@@ -6,6 +6,7 @@ import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { KTable } from '../../components/KTable';
 import { Button, DatePicker, Select, Tag, message } from '../../custom-ui';
 import { crmContactsApi, CrmContact, financeOverviewApi, FinanceOverviewSummary } from '../../api/endpoints';
+import { useDomainEventInvalidation } from '../../services/domainEvents';
 import { FinanceOverviewPeriod, getFinanceOverviewDateRange } from './financeOverviewRules';
 
 type CashFlowRow = FinanceOverviewSummary['cash']['flows'][number] & { key: string; net: number };
@@ -65,6 +66,7 @@ export const CashFlowModule: React.FC = () => {
   }, [accountId, counterpartyId, dateRange.dateFrom, dateRange.dateTo, source, transactionType]);
 
   useEffect(() => { void loadData(); }, [loadData]);
+  useDomainEventInvalidation(['cash', 'bank', 'alerts', 'overviews'], () => { void loadData(); });
   useEffect(() => {
     void crmContactsApi.getAll().then(response => setContacts(Array.isArray(response.data?.data) ? response.data.data : []));
   }, []);
@@ -94,8 +96,11 @@ export const CashFlowModule: React.FC = () => {
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="cash" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <h1 style={{ margin: 0, color: 'var(--text-primary, #0F172A)', fontSize: 20, fontWeight: 400 }}>Tổng quan dòng tiền (VND)</h1>
+          {dateRange.dateFrom && dateRange.dateTo && (
+            <Tag color="default">{`${dateRange.dateFrom.split('-').reverse().join('/')} - ${dateRange.dateTo.split('-').reverse().join('/')}`}</Tag>
+          )}
           <HelpGuideButton guideKey="cash_flow" />
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -178,10 +183,21 @@ export const CashFlowModule: React.FC = () => {
           enableExport={false}
           columns={[
             { title: 'Quỹ hoặc tài khoản ngân hàng', dataIndex: 'name', key: 'name' },
-            { title: 'Số dư đầu kỳ', dataIndex: 'openingBalance', key: 'openingBalance', width: 170, render: (value: number) => formatMoney(value) },
-            { title: 'Thu trong kỳ', dataIndex: 'income', key: 'income', width: 160, render: (value: number) => value ? `+${formatMoney(value)}` : '-' },
-            { title: 'Chi trong kỳ', dataIndex: 'expense', key: 'expense', width: 160, render: (value: number) => value ? `-${formatMoney(value)}` : '-' },
-            { title: 'Số dư cuối kỳ', dataIndex: 'closingBalance', key: 'closingBalance', width: 170, render: (value: number) => formatMoney(value) },
+            { title: 'Số dư đầu kỳ', dataIndex: 'openingBalance', key: 'openingBalance', width: 150, render: (value: number) => formatMoney(value) },
+            { title: 'Thu trong kỳ', dataIndex: 'income', key: 'income', width: 150, render: (value: number) => value ? `+${formatMoney(value)}` : '-' },
+            { title: 'Chi trong kỳ', dataIndex: 'expense', key: 'expense', width: 150, render: (value: number) => value ? `-${formatMoney(value)}` : '-' },
+            {
+              title: 'Chuyển nội bộ',
+              dataIndex: 'internalNet',
+              key: 'internalNet',
+              width: 150,
+              render: (value: number | undefined) => {
+                const n = Number(value || 0);
+                if (!n) return '-';
+                return <span style={{ color: n > 0 ? '#009688' : '#64748B' }}>{`${n > 0 ? '+' : ''}${formatMoney(n)}`}</span>;
+              },
+            },
+            { title: 'Số dư cuối kỳ', dataIndex: 'closingBalance', key: 'closingBalance', width: 155, render: (value: number) => formatMoney(value) },
           ]}
           pagination={{ pageSize: 10 }}
           locale={{ emptyText: 'Chưa có tài khoản phù hợp với bộ lọc.' }}
