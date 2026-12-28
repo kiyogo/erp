@@ -170,6 +170,16 @@ export function defaultTaxPolicy() {
         { id: 'ovh', name: 'OVHcloud', country: 'FR', matchKeywords: ['OVH', 'OVHCLOUD'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'monthly' },
         { id: 'digitalocean', name: 'DigitalOcean', country: 'US', matchKeywords: ['DIGITALOCEAN'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'monthly' },
         { id: 'vultr', name: 'Vultr', country: 'US', matchKeywords: ['VULTR'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'monthly' },
+        { id: 'apple', name: 'Apple Inc', country: 'US', matchKeywords: ['APPLE.COM', 'APPLE INC', 'ITUNES'], businessType: 'royalty', selfDeclaresVnVat: false, defaultFilingMode: 'occurrence' },
+        { id: 'google', name: 'Google Asia Pacific / Play', country: 'SG', matchKeywords: ['GOOGLE PLAY', 'GOOGLE CLOUD', 'GOOGLE ADS', 'GOOGLE WORKSPACE', 'GOOGLE CLAUDE'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'occurrence' },
+        { id: 'anthropic', name: 'Anthropic (Claude)', country: 'US', matchKeywords: ['ANTHROPIC', 'CLAUDE'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'occurrence' },
+        { id: 'openai', name: 'OpenAI', country: 'US', matchKeywords: ['OPENAI', 'CHATGPT'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'occurrence' },
+        { id: 'layer', name: 'Layer Shopping Cart', country: 'US', matchKeywords: ['LAYER SHOPPING CART'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'occurrence' },
+        { id: 'aws', name: 'Amazon Web Services', country: 'US', matchKeywords: ['AMAZON WEB SERVICES', 'AWS'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'monthly' },
+        { id: 'microsoft', name: 'Microsoft / GitHub', country: 'US', matchKeywords: ['MICROSOFT', 'AZURE', 'GITHUB'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'monthly' },
+        { id: 'vercel', name: 'Vercel / Supabase', country: 'US', matchKeywords: ['VERCEL', 'SUPABASE'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'monthly' },
+        { id: 'namecheap', name: 'Namecheap / GoDaddy', country: 'US', matchKeywords: ['NAMECHEAP', 'GODADDY'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'occurrence' },
+        { id: 'figma', name: 'Figma / Notion / Linear', country: 'US', matchKeywords: ['FIGMA', 'NOTION', 'LINEAR'], businessType: 'services', selfDeclaresVnVat: false, defaultFilingMode: 'occurrence' },
       ],
     },
     marketplace: {
@@ -2001,8 +2011,15 @@ export function classifyBankTransaction(tx = {}, policy = activePolicy) {
     }
   }
 
+  const contentPlain = String(tx.content || tx.description || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toUpperCase();
+  const isDomesticBankFeeOutflow = transferType === 'out' && /(PHI DICH VU NGAN HANG|COMMISSION PAID|TAX AMOUNT DUE|PHI CHUYEN DOI NGOAI TE|\bCHG\d+)/.test(contentPlain);
+
   let foreignVendor = null;
-  if (transferType === 'out') {
+  if (transferType === 'out' && !isDomesticBankFeeOutflow) {
     foreignVendor = effective.fct.foreignVendors.find((vendor) =>
       (vendor.matchKeywords || []).some((kw) => hasWholeWordToken(content, kw))
     ) || null;

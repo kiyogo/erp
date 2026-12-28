@@ -3048,7 +3048,7 @@ async function requireCollectionActor(request, scope) {
   }
   if (['finance_tax', 'finance_einvoices'].includes(scope) && !['GET', 'HEAD'].includes(request.method)) {
     await requireAccountingProfile();
-    if (scope === 'finance_tax' && request.method !== 'POST') throw new HttpError(409, 'Hồ sơ thuế chỉ được tạo mới tại đây; trạng thái nộp thuế cần tích hợp hoặc chứng từ đối chiếu.');
+    if (scope === 'finance_tax' && !['POST', 'PATCH'].includes(request.method)) throw new HttpError(409, 'Hồ sơ thuế chỉ được tạo mới hoặc cập nhật ước tính trước khi nộp; trạng thái nộp thuế cần chứng từ đối chiếu.');
     if (scope === 'finance_einvoices' && !['POST', 'PATCH', 'DELETE'].includes(request.method)) throw new HttpError(409, 'Hóa đơn chỉ được lưu thành nháp cho đến khi có kết nối nhà cung cấp đã xác minh.');
   }
   if (scope.startsWith('dropdown_') && !['GET', 'HEAD'].includes(request.method) && actor.role !== 'ADMIN') {
@@ -3358,11 +3358,20 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
     record.createdBy = requiredText(actor.name || actor.username || actor.id, 'Người lập kịch bản', 180);
   }
   if (scope === 'finance_tax') {
-    record.code = requiredText(record.code || record.key, 'Mã hồ sơ thuế', 80);
-    if (!current) {
-      const duplicate = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_tax' AND LOWER(json_extract(payload_json, '$.code')) = LOWER(?) LIMIT 1").get(record.code);
-      if (duplicate) throw new HttpError(409, 'Mã hồ sơ thuế đã tồn tại.');
+    if (current) {
+      if (Number(current.amountPaid || 0) > 0 || (Array.isArray(current.paymentEvidence) && current.paymentEvidence.length > 0)) {
+        throw new HttpError(409, 'Hồ sơ thuế đã ghi nhận thanh toán nên không được sửa trực tiếp.');
+      }
+      const openPaymentRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_payments'").all();
+      const hasOpenReq = openPaymentRows.some((r) => {
+        const p = parseJsonObject(r.payload_json);
+        return p?.sourceModule === 'finance_tax' && p?.sourceReference === current.key && p?.status !== 'Từ chối';
+      });
+      if (hasOpenReq) throw new HttpError(409, 'Hồ sơ thuế đang có đề nghị nộp thuế liên kết nên không thể sửa.');
     }
+    record.code = requiredText(record.code || record.key, 'Mã hồ sơ thuế', 80);
+    const duplicate = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_tax' AND LOWER(json_extract(payload_json, '$.code')) = LOWER(?) LIMIT 1").get(record.code);
+    if (duplicate && duplicate.record_key !== (current?.key || record.key)) throw new HttpError(409, 'Mã hồ sơ thuế đã tồn tại.');
     record.taxType = requiredText(record.taxType, 'Loại thuế', 160);
     const standardTaxTypes = ['Thuế GTGT', 'Thuế TNDN tạm tính', 'Quyết toán thuế TNDN', 'Thuế TNCN khấu trừ', 'Lệ phí Môn bài'];
     if (!standardTaxTypes.includes(record.taxType)) {
@@ -11766,6 +11775,47 @@ async function handleRequest(request, response) {
           status: 'Đã phát hành',
         });
       }
+      const existingInKeys = new Set();
+      for (const d of mappedDocs) {
+        if (d.subtype !== 'Đầu vào' && d.subtype !== 'Hóa đơn đầu vào') continue;
+        if (inactiveStatuses.has(String(d.status || '').trim().toLowerCase())) continue;
+        const taxCodeNorm = String(d.taxCode || '').trim().toLowerCase();
+        const codeNorm = String(d.code || '').trim().toLowerCase();
+        if (codeNorm) existingInKeys.add(`${taxCodeNorm}|${codeNorm}`);
+      }
+      try {
+        const inputEinvSql = companyId
+          ? "SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled' AND SUBSTR(invoice_date, 1, 10) >= ? AND SUBSTR(invoice_date, 1, 10) <= ? AND COALESCE(company_id, '') = ?"
+          : "SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled' AND SUBSTR(invoice_date, 1, 10) >= ? AND SUBSTR(invoice_date, 1, 10) <= ?";
+        const inputEinvs = companyId
+          ? await db.prepare(inputEinvSql).all(periodStart, periodEnd, companyId)
+          : await db.prepare(inputEinvSql).all(periodStart, periodEnd);
+        for (const inv of inputEinvs) {
+          const taxCodeNorm = String(inv.seller_tax_code || '').trim().toLowerCase();
+          const numNorm = String(inv.invoice_number || '').trim().toLowerCase();
+          const snNorm = `${String(inv.invoice_series || '').trim()}-${numNorm}`.toLowerCase();
+          if (numNorm && (existingInKeys.has(`${taxCodeNorm}|${numNorm}`) || existingInKeys.has(`${taxCodeNorm}|${snNorm}`))) continue;
+          const pmLower = String(inv.payment_method || '').toLowerCase();
+          const hasBankOrCash = Boolean(inv.bank_tx_id || inv.cash_transaction_id || /ck|chuyển khoản|ngân hàng|unc/.test(pmLower));
+          const deductibleFlag = Number(inv.deductible_vat ?? 1) !== 0 && (!Number(inv.non_cash_required) || Boolean(Number(inv.non_cash_compliant)));
+          mappedDocs.push({
+            id: `input_einv:${inv.id}`,
+            documentType: 'purchase',
+            subtype: 'Hóa đơn đầu vào',
+            code: inv.invoice_number || inv.id.slice(0, 8),
+            taxCode: inv.seller_tax_code || '',
+            partnerName: inv.seller_name || '',
+            vatRate: inv.vat_rate,
+            vatAmount: Number(inv.vat_amount || 0),
+            amount: Number(inv.total_amount || 0),
+            documentDate: String(inv.invoice_date || '').slice(0, 10),
+            status: 'Đã duyệt',
+            paymentProof: deductibleFlag && (hasBankOrCash || Number(inv.total_amount || 0) < vatNonCashThreshold(String(inv.invoice_date || periodEnd).slice(0, 10))),
+          });
+        }
+      } catch {
+        // Bỏ qua nếu schema cũ chưa có bảng finance_input_einvoices
+      }
       const summary = vatSummary(mappedDocs, periodStart, periodEnd);
       Object.assign(result, { vat: summary, amountPayable: summary.amountPayable });
       if (summary.inputVatNeedingProof > 0) {
@@ -13144,26 +13194,40 @@ async function handleRequest(request, response) {
     if (total <= 0) throw new HttpError(422, 'Tổng tiền hóa đơn đầu vào phải lớn hơn 0.');
 
     const deductible = Boolean(row.deductible_vat) && vat > 0;
-    const journalLines = deductible
-      ? [
-        { account: expenseAccount, debit: subtotal, credit: 0 },
-        { account: vatAccount, debit: vat, credit: 0 },
-        { account: payableAccount, debit: 0, credit: total },
-      ]
-      : [
-        { account: expenseAccount, debit: total, credit: 0 },
-        { account: payableAccount, debit: 0, credit: total },
-      ];
+    const isSplitFromPaidVoucher = payload.mode === 'split_from_paid' || payableAccount === expenseAccount;
+    const journalLines = isSplitFromPaidVoucher
+      ? (deductible
+        ? [
+          { account: vatAccount, debit: vat, credit: 0 },
+          { account: expenseAccount, debit: 0, credit: vat },
+        ]
+        : [])
+      : (deductible
+        ? [
+          { account: expenseAccount, debit: subtotal, credit: 0 },
+          { account: vatAccount, debit: vat, credit: 0 },
+          { account: payableAccount, debit: 0, credit: total },
+        ]
+        : [
+          { account: expenseAccount, debit: total, credit: 0 },
+          { account: payableAccount, debit: 0, credit: total },
+        ]);
+    if (journalLines.length === 0) {
+      throw new HttpError(422, 'Hóa đơn không có thuế GTGT đầu vào được khấu trừ nên không cần tách bút toán từ chứng từ đã hạch toán chi phí.');
+    }
     const glKey = `input-einv:${id}`;
     const voucherCode = `HDMV-${String(row.invoice_series || '').replace(/[^A-Za-z0-9]/g, '')}-${String(row.invoice_number || id.slice(0, 6))}`;
-    const description = `HĐ đầu vào ${row.invoice_series || ''} số ${row.invoice_number || ''} - ${row.seller_name || ''}${deductible ? '' : ' (VAT không khấu trừ tính vào chi phí)'}`;
+    const description = isSplitFromPaidVoucher
+      ? `Tách VAT đầu vào HĐ ${row.invoice_series || ''} số ${row.invoice_number || ''} - ${row.seller_name || ''} từ TK ${expenseAccount}`
+      : `HĐ đầu vào ${row.invoice_series || ''} số ${row.invoice_number || ''} - ${row.seller_name || ''}${deductible ? '' : ' (VAT không khấu trừ tính vào chi phí)'}`;
+    const glAmount = isSplitFromPaidVoucher ? vat : total;
     const ts = now();
     const record = {
       key: glKey,
       voucherCode,
       entryDate,
       description,
-      amount: total,
+      amount: glAmount,
       lines: journalLines,
       partnerName: row.seller_name || '',
       partnerTaxCode: row.seller_tax_code || '',

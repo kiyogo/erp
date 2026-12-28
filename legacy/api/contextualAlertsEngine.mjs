@@ -216,6 +216,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   REVENUE_SOURCE_INVALID_OR_MISMATCH: 'Sửa Nguồn thu',
   CASH_IN_WITHOUT_SALES_ORDER: 'Tạo Đơn bán hàng',
   EINVOICE_WITHOUT_SALES_ORDER: 'Lập Đơn bán từ HĐĐT',
+  EINVOICE_NON_SALES_INTERNAL: 'Xử lý Mẫu 04/SS',
   BANK_IN_WITHOUT_CASH_OR_ORDER: 'Ghi Thu tiền',
   STOCK_MOVEMENT_WITHOUT_ORDER: 'Gắn Đơn hàng',
   CASH_OUT_WITHOUT_PURCHASE_DOC: 'Thêm Hóa đơn mua hàng',
@@ -1164,10 +1165,24 @@ export async function evaluateContextualAlerts(dbConn = db, {
   const saleDocIds = new Set(docs.filter((d) => ['sale', 'invoice'].includes(d.document_type) && d.status !== 'Đã hủy').map((d) => d.id));
   const purchaseDocIds = new Set(docs.filter((d) => ['purchase', 'bill'].includes(d.document_type) && d.status !== 'Đã hủy').map((d) => d.id));
   const inputInvIds = new Set(inputEinvs.filter((ii) => ii.status !== 'cancelled').map((ii) => ii.id));
+  const inputInvCashIds = new Set(inputEinvs.filter((ii) => ii.status !== 'cancelled' && ii.cash_transaction_id).map((ii) => String(ii.cash_transaction_id).trim()));
+  const inputInvBankIds = new Set(inputEinvs.filter((ii) => ii.status !== 'cancelled' && ii.bank_tx_id).map((ii) => String(ii.bank_tx_id).trim()));
   const activeIssuedEinvs = einvoices.filter((e) => ['issued', 'adjusted'].includes(e.status));
   const issuedEinvIds = new Set(activeIssuedEinvs.map((e) => e.id));
   const issuedEinvByBankTxId = new Set(activeIssuedEinvs.map((e) => String(e.bank_tx_id || '').trim()).filter(Boolean));
   const issuedEinvByCashId = new Set(activeIssuedEinvs.map((e) => String(e.cash_transaction_id || '').trim()).filter(Boolean));
+
+  const isEinvLinkedToInternalOrNonSales = (inv) => {
+    const linkedCash = cashById.get(String(inv.cash_transaction_id || '').trim())
+      || (inv.bank_tx_id ? cashByBankTxId.get(String(inv.bank_tx_id).trim()) : null);
+    if (linkedCash && isNonSalesOrInternalCash(linkedCash, internalTransferIndex)) {
+      return { bad: true, reason: linkedCash.category || 'Chuyển tiền nội bộ / thu hộ không phải doanh thu', cash: linkedCash };
+    }
+    if (inv.bank_tx_id && internalTransferIndex?.bankTxIds?.has(String(inv.bank_tx_id).trim())) {
+      return { bad: true, reason: 'Chuyển tiền nội bộ giữa các tài khoản', cash: null };
+    }
+    return { bad: false, reason: '', cash: linkedCash };
+  };
 
   const hasLinkedDoc = (entityType, entityId, targetIdSet) => {
     const srcLinks = linksBySource.get(`${entityType}:${entityId}`) || [];
@@ -1220,9 +1235,38 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
 
   // G2. B2B / High-Value (>= 20M) / Self-issued ERP Issued E-Invoices without Contract / Sales Order / Evidence
+  // IMPORTANT: Exclude invoices linked to Chuyen tien noi bo / non-sales transfers and raise EINVOICE_NON_SALES_INTERNAL instead!
+  const einvWrongNonSales = einvoices.filter((inv) => {
+    if (!['issued', 'adjusted'].includes(inv.status)) return false;
+    if (hasUploadedEvidence('tax_hub_einvoice', inv.id)) return false;
+    return isEinvLinkedToInternalOrNonSales(inv).bad;
+  });
+  if (einvWrongNonSales.length > 0) {
+    const totalAmt = einvWrongNonSales.reduce((s, e) => s + toVndInt(e.total_amount), 0);
+    addDetected({
+      ruleKey: 'EINVOICE_NON_SALES_INTERNAL:einvoices',
+      alertCode: 'EINVOICE_NON_SALES_INTERNAL',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'einvoices',
+      entityType: 'workflow_summary',
+      entityId: 'einv_wrong_internal:einvoices',
+      severity: 'blocker',
+      surfaceLevel: 'banner',
+      title: `${einvWrongNonSales.length} hóa đơn đã xuất nhầm cho giao dịch không phải doanh thu (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${einvWrongNonSales.slice(0, 2).map((e) => `#${e.invoice_number || e.reference_code} (${toVndInt(e.total_amount).toLocaleString('vi-VN')} đ)`).join(', ')} - KHÔNG lập Đơn bán; cần lập Mẫu 04/SS-HĐĐT hoặc Hóa đơn điều chỉnh giảm về 0 trên Mắt Bão/Cổng Thuế.`,
+      actionType: 'open_quick_resolve',
+      actionPayload: { route: '/admin/finance/e-invoice/list' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
+    });
+  }
+
   const einvMissingSales = einvoices.filter((inv) => {
     if (!['issued', 'adjusted'].includes(inv.status)) return false;
     if (hasUploadedEvidence('tax_hub_einvoice', inv.id)) return false;
+    if (isEinvLinkedToInternalOrNonSales(inv).bad) return false;
     const buyer = safeJsonParse(inv.buyer_json, {});
     const isB2BOrLarge = Boolean(String(buyer?.taxCode || '').trim())
       || buyer?.type === 'organization'
@@ -1259,6 +1303,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
   // G4. Rà soát cả phiếu chi mua hàng dưới ngưỡng thanh toán không dùng tiền mặt.
   const cashOutMissingPurchase = cashRows.filter((c) => {
     if (!needsPurchaseEvidence(c) || hasUploadedEvidence('cash_transaction', c.id)) return false;
+    const sd = String(c.source_document || '');
+    const bankId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+    if (inputInvCashIds.has(c.id) || (bankId && inputInvBankIds.has(bankId))) return false;
     const hasPurchaseLink = hasLinkedDoc('cash_transaction', c.id, purchaseDocIds);
     const hasInputInvLink = hasLinkedDoc('cash_transaction', c.id, inputInvIds);
     return !hasPurchaseLink && !hasInputInvLink;

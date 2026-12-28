@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Alert, Button, Form, Input, Modal, Segmented, Select, Tag, message } from '../../custom-ui';
-import { contractorTaxApi, type ContractorTaxRecord, type ContractorTaxResult } from '../../api/endpoints';
+import { contractorTaxApi, taxHubApi, type ContractorTaxRecord, type ContractorTaxResult, type TaxHubBankTx } from '../../api/endpoints';
 import { exportRowsToXlsx } from '../../utils/fileExporter';
 import { ForeignVendorFctPanel } from './TaxDynamicPanels';
 import { PartnerNameField } from './FinanceMasterSelects';
@@ -23,7 +23,52 @@ export const ContractorTaxModule: React.FC = () => {
   const [paidReference, setPaidReference] = useState('');
   const [paidDate, setPaidDate] = useState(today());
   const [saving, setSaving] = useState(false);
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
+  const [bankFctCandidates, setBankFctCandidates] = useState<TaxHubBankTx[]>([]);
+  const [loadingBankFct, setLoadingBankFct] = useState(false);
   const [form] = Form.useForm();
+
+  const openBankFctPicker = async () => {
+    setBankPickerOpen(true);
+    setLoadingBankFct(true);
+    try {
+      const { data: txRes } = await taxHubApi.listBankTransactions({ transferType: 'out', limit: 200 });
+      const rows = (txRes?.data || []).filter((t) => (t.flags || []).includes('FCT_REQUIRED'));
+      setBankFctCandidates(rows);
+    } catch {
+      setBankFctCandidates([]);
+    } finally {
+      setLoadingBankFct(false);
+    }
+  };
+
+  const pickBankTxForFct = (tx: TaxHubBankTx) => {
+    const contentUpper = String(tx.content || '').toUpperCase();
+    const matchedVendor = /APPLE/.test(contentUpper)
+      ? { name: 'Apple Inc', country: 'US', businessType: 'royalty' }
+      : /CLAUDE|ANTHROPIC/.test(contentUpper)
+        ? { name: 'Anthropic (Claude)', country: 'US', businessType: 'services' }
+        : /GOOGLE/.test(contentUpper)
+          ? { name: 'Google Asia Pacific', country: 'SG', businessType: 'services' }
+          : /LAYER/.test(contentUpper)
+            ? { name: 'Layer Shopping Cart', country: 'US', businessType: 'services' }
+            : { name: 'Nhà cung cấp nước ngoài', country: 'US', businessType: 'services' };
+    form.resetFields();
+    form.setFieldsValue({
+      contractorName: matchedVendor.name,
+      country: matchedVendor.country,
+      contractNo: tx.referenceCode || tx.id.slice(0, 10),
+      businessType: matchedVendor.businessType,
+      amount: Math.round(Number(tx.amount || 0)),
+      priceIncludesTax: 'no',
+      vatApplicable: matchedVendor.businessType === 'royalty' ? 'no' : 'yes',
+      paymentDate: String(tx.transactionDate || today()).slice(0, 10),
+      filingMode: 'occurrence',
+    });
+    setPreview(null);
+    setBankPickerOpen(false);
+    setOpen(true);
+  };
 
   const load = async () => {
     try {
@@ -123,6 +168,7 @@ export const ContractorTaxModule: React.FC = () => {
             ], data);
             message.success(`Đã xuất ${count} dòng.`);
           }}>Xuất sổ</Button>
+          <Button onClick={() => void openBankFctPicker()}>Lấy từ sao kê nước ngoài</Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ businessType: 'services', priceIncludesTax: 'yes', vatApplicable: 'yes', paymentDate: today(), filingMode: 'occurrence' }); setPreview(null); setOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm lần thanh toán</Button>
         </div>
       </div>
@@ -187,6 +233,24 @@ export const ContractorTaxModule: React.FC = () => {
             <Button onClick={() => setPaying(null)}>Đóng</Button>
             <Button type="primary" disabled={saving || !paidReference.trim()} onClick={() => void markPaid()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Ghi nhận</Button>
           </div>
+        </div>
+      </Modal>
+      <Modal title="Chọn khoản chi nước ngoài từ sao kê ngân hàng" open={bankPickerOpen} onCancel={() => setBankPickerOpen(false)} footer={null} width={780}>
+        <div style={{ marginTop: 12 }}>
+          <KTable
+            rowKey="id"
+            loading={loadingBankFct}
+            dataSource={bankFctCandidates}
+            pagination={{ pageSize: 8 }}
+            locale={{ emptyText: 'Không có khoản chi nước ngoài nào được gắn cờ cần khai FCT.' }}
+            columns={[
+              { title: 'Ngày chi', key: 'date', width: 110, render: (_: unknown, tx: TaxHubBankTx) => String(tx.transactionDate || '').slice(0, 10) },
+              { title: 'Mã sao kê', dataIndex: 'referenceCode', key: 'ref', width: 165 },
+              { title: 'Nội dung', dataIndex: 'content', key: 'content' },
+              { title: 'Số tiền', dataIndex: 'amount', key: 'amount', width: 125, render: money },
+              { title: 'Thao tác', key: 'act', width: 110, render: (_: unknown, tx: TaxHubBankTx) => <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => pickBankTxForFct(tx)}>Lập 01/NTNN</Button> },
+            ]}
+          />
         </div>
       </Modal>
       </>

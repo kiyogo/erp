@@ -928,6 +928,71 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
+  if (code === 'EINVOICE_NON_SALES_INTERNAL') {
+    const [einvs, allCashRows, internalTransferRows, existingEvidenceRows] = await Promise.all([
+      dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC").all().catch(() => []),
+      dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all().catch(() => []),
+      dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+      dbConn.prepare('SELECT entity_type, entity_id FROM alert_evidence_attachments').all().catch(() => []),
+    ]);
+    const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
+    const cashByIdMap = new Map(allCashRows.map((c) => [c.id, c]));
+    const cashByBankMap = new Map();
+    for (const c of allCashRows) {
+      const sd = String(c.source_document || '');
+      if (sd.startsWith('bank-tx:')) cashByBankMap.set(sd.slice('bank-tx:'.length).trim(), c);
+    }
+    const evidencedSet = new Set(existingEvidenceRows.map((ev) => `${ev.entity_type}:${ev.entity_id}`));
+    const wrongRows = einvs.filter((e) => {
+      if (evidencedSet.has(`tax_hub_einvoice:${e.id}`)) return false;
+      const linkedCash = cashByIdMap.get(String(e.cash_transaction_id || '').trim())
+        || (e.bank_tx_id ? cashByBankMap.get(String(e.bank_tx_id).trim()) : null);
+      if (linkedCash && isNonSalesOrInternalCash(linkedCash, internalTransferIndex)) return true;
+      return Boolean(e.bank_tx_id && internalTransferIndex?.bankTxIds?.has(String(e.bank_tx_id).trim()));
+    });
+    const affectedItems = wrongRows.map((e) => {
+      const linkedCash = cashByIdMap.get(String(e.cash_transaction_id || '').trim())
+        || (e.bank_tx_id ? cashByBankMap.get(String(e.bank_tx_id).trim()) : null);
+      const amt = toVndInt(e.total_amount);
+      const invCode = `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code}`;
+      return {
+        id: `tax_hub_einvoice:${e.id}`,
+        code: invCode,
+        date: String(e.issued_date || today).slice(0, 10),
+        party: linkedCash?.category || 'Chuyển tiền nội bộ / Không phải doanh thu',
+        summary: `Phát hành nhầm cho ${linkedCash?.code || e.reference_code}`,
+        amount: amt,
+        status: 'Đã cấp mã CQT - Cần xử lý 04/SS',
+        warningTag: 'Phát hành nhầm cho giao dịch không phải doanh thu',
+        severity: 'blocker',
+        entityType: 'tax_hub_einvoice',
+        entityId: e.id,
+        label: `${invCode} - ${amt.toLocaleString('vi-VN')} đ - ${linkedCash?.category || 'Chuyển tiền nội bộ'}`,
+        details: [
+          { label: 'Số hóa đơn', value: `${invCode} (${e.reference_code})` },
+          { label: 'Mã CQT', value: e.cqt_code || 'Đã cấp mã CQT' },
+          { label: 'Ngày lập', value: String(e.issued_date || '').slice(0, 19) },
+          { label: 'Giao dịch gốc đang gắn', value: `${linkedCash?.code || '-'} (${linkedCash?.category || 'Chuyển tiền nội bộ'})` },
+          { label: 'Số tiền hóa đơn', value: `${amt.toLocaleString('vi-VN')} đ (thuế GTGT ${toVndInt(e.vat_amount).toLocaleString('vi-VN')} đ)` },
+          { label: 'Hướng xử lý đúng luật', value: 'KHÔNG lập Đơn bán hàng. Kế toán mở Mắt Bão/Cổng Thuế để gửi Thông báo sai sót Mẫu 04/SS-HĐĐT hoặc lập Hóa đơn điều chỉnh giảm về 0 (NĐ 123/2020 & NĐ 70/2025).' },
+        ],
+      };
+    });
+    return {
+      alert: baseAlert,
+      dialogKind: 'navigate_invoice_review',
+      dialogTitle: `Hóa đơn xuất nhầm cho Chuyển tiền nội bộ / Giao dịch không thu doanh thu (${affectedItems.length})`,
+      affectedItems,
+      totalAffectedCount: affectedItems.length,
+      submitLabel: 'Mở danh sách Hóa đơn ĐT',
+      problemSummary: 'Hóa đơn này đã cấp mã CQT nhưng giao dịch gốc là Chuyển tiền nội bộ hoặc thu hộ không phải doanh thu bán hàng.',
+      howToResolve: 'Không lập Đơn bán hàng. Vào Mắt Bão / Cổng Thuế lập Mẫu 04/SS-HĐĐT hủy hoặc xuất hóa đơn điều chỉnh giảm về 0 rồi đồng bộ lại.',
+      route: '/admin/finance/e-invoice/list',
+      initialValues: {},
+      fields: [],
+    };
+  }
+
   // 3. Missing Sales Order / Revenue Evidence — STRICTLY FILTER OUT ALREADY-LINKED & ALREADY-EVIDENCED ROWS!
   if (['CASH_IN_WITHOUT_SALES_ORDER', 'EINVOICE_WITHOUT_SALES_ORDER', 'BANK_IN_WITHOUT_CASH_OR_ORDER', 'STOCK_MOVEMENT_WITHOUT_ORDER'].includes(code)) {
     const [activeLinks, activeSaleDocs, issuedEinvs, existingEvidenceRows] = await Promise.all([
@@ -1015,16 +1080,28 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         });
       }
     } else if (code === 'EINVOICE_WITHOUT_SALES_ORDER') {
-      const rows = await dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC").all().catch(() => []);
-      const cashBankRows = await dbConn.prepare("SELECT id, source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND source_document LIKE 'bank-tx:%'").all().catch(() => []);
+      const [rows, cashBankRows, allCashRows, internalTransferRows] = await Promise.all([
+        dbConn.prepare("SELECT * FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted') ORDER BY issued_date DESC").all().catch(() => []),
+        dbConn.prepare("SELECT id, source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND source_document LIKE 'bank-tx:%'").all().catch(() => []),
+        dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all().catch(() => []),
+        dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+      ]);
+      const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
+      const cashByIdMap = new Map(allCashRows.map((c) => [c.id, c]));
+      const cashByBankMap = new Map();
       const cashIdByBankTx = new Map();
       for (const cb of cashBankRows) {
         const bId = String(cb.source_document || '').slice('bank-tx:'.length).trim();
         if (bId && !cashIdByBankTx.has(bId)) cashIdByBankTx.set(bId, cb.id);
+        if (bId && cashByIdMap.has(cb.id)) cashByBankMap.set(bId, cashByIdMap.get(cb.id));
       }
       const unresolved = rows.filter((e) => {
         if (evidencedSet.has(`tax_hub_einvoice:${e.id}`)) return false;
         if (linkedSaleEntities.has(`tax_hub_einvoice:${e.id}`)) return false;
+        const linkedCash = cashByIdMap.get(String(e.cash_transaction_id || '').trim())
+          || (e.bank_tx_id ? cashByBankMap.get(String(e.bank_tx_id).trim()) : null);
+        if (linkedCash && isNonSalesOrInternalCash(linkedCash, internalTransferIndex)) return false;
+        if (e.bank_tx_id && internalTransferIndex?.bankTxIds?.has(String(e.bank_tx_id).trim())) return false;
         const buyer = safeJsonParse(e.buyer_json, {});
         const isB2BOrLarge = Boolean(normalizeText(buyer?.taxCode)) || buyer?.type === 'organization' || toVndInt(e.total_amount) >= 20_000_000;
         const isSelfIssuedErp = String(e.app_code || '').trim().toLowerCase() === 'erp';
@@ -1291,10 +1368,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const [activeLinks, purchaseDocs, inputEinvs, existingEvidenceRows] = await Promise.all([
       dbConn.prepare("SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active'").all().catch(() => []),
       dbConn.prepare("SELECT id, code, partner_name, amount FROM finance_documents WHERE document_type IN ('purchase', 'bill') AND status <> 'Đã hủy'").all().catch(() => []),
-      dbConn.prepare("SELECT id, invoice_number, invoice_series, seller_name, seller_tax_code, total_amount, issued_date FROM finance_input_einvoices WHERE status <> 'cancelled' ORDER BY issued_date DESC").all().catch(() => []),
+      dbConn.prepare("SELECT id, invoice_number, invoice_series, seller_name, seller_tax_code, total_amount, invoice_date, bank_tx_id, cash_transaction_id FROM finance_input_einvoices WHERE status <> 'cancelled' ORDER BY invoice_date DESC").all().catch(() => []),
       dbConn.prepare('SELECT entity_type, entity_id FROM alert_evidence_attachments').all().catch(() => []),
     ]);
     const purchIdSet = new Set([...purchaseDocs.map((d) => d.id), ...inputEinvs.map((ii) => ii.id)]);
+    const directInputCashIds = new Set(inputEinvs.filter((ii) => ii.cash_transaction_id).map((ii) => String(ii.cash_transaction_id).trim()));
+    const directInputBankIds = new Set(inputEinvs.filter((ii) => ii.bank_tx_id).map((ii) => String(ii.bank_tx_id).trim()));
     const linkedCashOutIds = new Set();
     for (const l of activeLinks) {
       if (purchIdSet.has(l.source_id) && l.target_type === 'cash_transaction') linkedCashOutIds.add(l.target_id);
@@ -1338,14 +1417,21 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       }
     } else {
       const rows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành' AND amount > 0 ORDER BY transaction_date DESC").all().catch(() => []);
-      const unresolved = rows.filter((c) => needsPurchaseEvidence(c)
-        && !evidencedSet.has(`cash_transaction:${c.id}`) && !linkedCashOutIds.has(c.id));
+      const unresolved = rows.filter((c) => {
+        if (!needsPurchaseEvidence(c) || evidencedSet.has(`cash_transaction:${c.id}`) || linkedCashOutIds.has(c.id)) return false;
+        const sd = String(c.source_document || '');
+        const bId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+        if (directInputCashIds.has(c.id) || (bId && directInputBankIds.has(bId))) return false;
+        return true;
+      });
       totalAffectedCount = unresolved.length;
       for (const c of unresolved.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
         const limit = resolveNonCashThreshold(c.transaction_date).amount;
         const atLimit = amt >= limit;
         const cleanSupplier = inferRealSupplierName(c.counterparty, c.note);
+        const catText = `${c.category || ''} ${c.note || ''}`;
+        const isForeignSaasVendor = /phần mềm dịch vụ nước ngoài|apple\.com|google play|google claude|anthropic|layer shopping cart|cloudflare|openai|hetzner|digitalocean|vultr|\d+(\.\d+)?-usd-/i.test(catText);
         const defaultPurpose = c.purchase_purpose
           || (amt >= 30_000_000 && /(thiết bị|máy móc|linh kiện|máy tính|server|máy chủ|xe|dây chuyền)/i.test(String(c.note || ''))
             ? 'fixed_asset'
@@ -1360,11 +1446,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           date: String(c.transaction_date || today).slice(0, 10),
           party: cleanSupplier || '',
           summary: normalizeText(c.note || c.category || 'Khoản chi mua hàng'),
-          issueText: atLimit ? `Từ ${limit.toLocaleString('vi-VN')} đ - Đối chiếu hóa đơn và chứng từ thanh toán` : '',
+          issueText: isForeignSaasVendor
+            ? 'Nhà cung cấp nước ngoài: kiểm tra hóa đơn thương mại và kê khai Thuế nhà thầu (01/NTNN) nếu NCC chưa tự khai trên Cổng Thuế ĐT'
+            : (atLimit ? `Từ ${limit.toLocaleString('vi-VN')} đ - Đối chiếu hóa đơn và chứng từ thanh toán` : ''),
           fixPreview: '',
           amount: amt,
           status: '',
-          warningTag: atLimit ? 'Kiểm tra chứng từ thanh toán' : '',
+          warningTag: isForeignSaasVendor ? 'NCC nước ngoài - Cần 01/NTNN hoặc Invoice' : (atLimit ? 'Kiểm tra chứng từ thanh toán' : ''),
           severity: atLimit ? 'error' : 'warning',
           evidenceSummary: c.source_document?.startsWith('bank-tx:') ? 'Có sao kê' : '',
           entityType: 'cash_transaction',

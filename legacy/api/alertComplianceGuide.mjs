@@ -451,7 +451,7 @@ function formatDateVnSafe(iso) {
   return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 }
 
-export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
+export function enrichAffectedItemRow(item, fallbackSeverity = 'warning', { dialogKind = '', alertCode = '' } = {}) {
   if (!item || typeof item !== 'object') return item;
   const vals = item.values || {};
   const label = String(item.label || '');
@@ -508,12 +508,19 @@ export function enrichAffectedItemRow(item, fallbackSeverity = 'warning') {
     || (parts.length > 2 ? parts.slice(2).join(' - ') : label),
   ).trim();
 
+  const isPurchaseSideContext = dialogKind === 'create_purchase_order'
+    || String(alertCode || '') === 'CASH_OUT_WITHOUT_PURCHASE_DOC'
+    || String(alertCode || '') === 'PURCHASE_REQUEST_WITHOUT_PO';
+  const isGenuinePaymentServiceVendor = isPurchaseSideContext && /(công ty cổ phần sepay|cong ty co phan sepay|sepay|pay2s|payoo|vnpay)/i.test(party);
+
   let warningTag = String(item.warningTag || '').trim();
   let severity = item.severity || fallbackSeverity;
-  if (!warningTag && party) {
+  if (!warningTag && party && !isGenuinePaymentServiceVendor) {
     const inter = detectPaymentIntermediaryBuyer(party);
     if (inter.isIntermediary) {
-      warningTag = `Đang ghi nhầm tên ví thanh toán (${inter.matchedProvider})`;
+      warningTag = isPurchaseSideContext
+        ? `Chi qua trung gian (${inter.matchedProvider}) - cần hóa đơn người bán`
+        : `Đang ghi nhầm tên ví thanh toán (${inter.matchedProvider})`;
       severity = 'error';
     }
   }
@@ -592,7 +599,7 @@ export async function enrichPrefillResponse(prefill, dbConn = db) {
   const dialogKind = prefill.dialogKind || '';
   const fallbackSev = prefill.alert?.severity || 'warning';
   const rawItems = Array.isArray(prefill.affectedItems) ? prefill.affectedItems : [];
-  const enrichedItems = rawItems.map((it) => enrichAffectedItemRow(it, fallbackSev));
+  const enrichedItems = rawItems.map((it) => enrichAffectedItemRow(it, fallbackSev, { dialogKind, alertCode }));
 
   let hasBuiltInProof = false;
   if (AUTO_BANK_OR_INVOICE_PROOF_KINDS.has(dialogKind)) {

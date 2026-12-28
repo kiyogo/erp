@@ -43,6 +43,32 @@ const pct = (v: number) => `${Number(((Number(v) || 0) * 100).toFixed(2))}%`;
 const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 const monthStartIso = () => `${todayIso().slice(0, 8)}01`;
 
+function getQuickTaxPeriodRange(preset: string): { from: string; to: string } {
+  const today = todayIso();
+  const [yStr, mStr] = today.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const lastDay = (yr: number, mo: number) => `${yr}-${pad(mo)}-${pad(new Date(Date.UTC(yr, mo, 0)).getUTCDate())}`;
+  if (preset === 'this_month') return { from: `${y}-${pad(m)}-01`, to: lastDay(y, m) };
+  if (preset === 'last_month') {
+    const pm = m === 1 ? 12 : m - 1;
+    const py = m === 1 ? y - 1 : y;
+    return { from: `${py}-${pad(pm)}-01`, to: lastDay(py, pm) };
+  }
+  if (preset === 'this_quarter') {
+    const qStart = Math.floor((m - 1) / 3) * 3 + 1;
+    return { from: `${y}-${pad(qStart)}-01`, to: lastDay(y, qStart + 2) };
+  }
+  if (preset === 'last_quarter') {
+    const qIdx = Math.floor((m - 1) / 3);
+    const pqStart = qIdx === 0 ? 10 : (qIdx - 1) * 3 + 1;
+    const py = qIdx === 0 ? y - 1 : y;
+    return { from: `${py}-${pad(pqStart)}-01`, to: lastDay(py, pqStart + 2) };
+  }
+  return { from: `${y}-01-01`, to: `${y}-12-31` };
+}
+
 const RECONCILE_TAG: Record<string, { color: string; label: string }> = {
   matched: { color: 'success', label: 'Khớp NH' },
   unmatched: { color: 'warning', label: 'Chờ khớp' },
@@ -1057,6 +1083,25 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Select
+            aria-label="Chọn kỳ kê khai nhanh"
+            placeholder="Chọn kỳ nhanh"
+            style={{ width: 145 }}
+            onChange={(preset: string) => {
+              if (!preset) return;
+              const range = getQuickTaxPeriodRange(preset);
+              setFromDate(range.from);
+              setToDate(range.to);
+              void load(range.from, range.to, appFilter);
+            }}
+            options={[
+              { value: 'this_quarter', label: 'Quý hiện tại' },
+              { value: 'last_quarter', label: 'Quý trước' },
+              { value: 'this_month', label: 'Tháng hiện tại' },
+              { value: 'last_month', label: 'Tháng trước' },
+              { value: 'this_year', label: 'Cả năm nay' },
+            ]}
+          />
           <Input type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
           <Input type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
           <Select

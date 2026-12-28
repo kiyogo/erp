@@ -505,3 +505,32 @@ test('Nạp ví KiyoMC và trừ phí chỉ tính GTGT một lần theo thời �
     assert.equal(consumption.journalLines.find(line => line.account === '5113').credit, 100000);
   }
 });
+
+test('classifyBankTransaction flags Apple/Google/Anthropic/Layer for FCT_REQUIRED while skipping domestic bank fees', () => {
+  const policy = defaultTaxPolicy();
+  const appleOut = classifyBankTransaction({
+    content: 'RetailVISADN-889299-99-USD-635957712253-APPLE.COM/US-The 1161889290',
+    transferType: 'out',
+    amount: 2_577_957,
+    transactionDate: '2026-12-25',
+  }, policy);
+  assert.ok(appleOut.flags.includes('FCT_REQUIRED'));
+  assert.equal(appleOut.foreignVendor?.id, 'apple');
+
+  const claudeOut = classifyBankTransaction({
+    content: 'RetailVISADN-889291-554444-VND-Google Claude by Anth-The 1161889290',
+    transferType: 'out',
+    amount: 554_444,
+    transactionDate: '2026-12-24',
+  }, policy);
+  assert.ok(claudeOut.flags.includes('FCT_REQUIRED'));
+
+  const bankFeeOnApple = classifyBankTransaction({
+    content: 'RetailVISADN-889299-99-USD-APPLE.COM/US-The 1161889290 (Phí dịch vụ ngân hàng)',
+    transferType: 'out',
+    amount: 34_029,
+    transactionDate: '2026-12-25',
+  }, policy);
+  assert.equal(bankFeeOnApple.flags.includes('FCT_REQUIRED'), false);
+  assert.equal(bankFeeOnApple.foreignVendor, null);
+});

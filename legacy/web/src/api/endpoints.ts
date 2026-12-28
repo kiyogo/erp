@@ -1968,7 +1968,7 @@ export const inputEInvoicesApi = {
     api.patch<{ invoice: Record<string, any> }>(`/finance/input-einvoices/${encodeURIComponent(id)}`, payload),
   remove: (id: string) =>
     api.delete<{ deleted: boolean }>(`/finance/input-einvoices/${encodeURIComponent(id)}`),
-  postToGl: (id: string, payload?: { entryDate?: string; expenseAccount?: string; vatAccount?: string; payableAccount?: string }) =>
+  postToGl: (id: string, payload?: { entryDate?: string; expenseAccount?: string; vatAccount?: string; payableAccount?: string; mode?: 'standard' | 'split_from_paid' }) =>
     api.post<{ invoice: Record<string, any>; ledgerEntry: Record<string, any> }>(`/finance/input-einvoices/${encodeURIComponent(id)}/post-gl`, payload || {}),
 };
 

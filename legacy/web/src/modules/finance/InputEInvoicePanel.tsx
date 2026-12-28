@@ -333,6 +333,7 @@ export const InputEInvoicePanel: React.FC = () => {
   const [postTarget, setPostTarget] = useState<any>(null);
   const [postExpenseAccount, setPostExpenseAccount] = useState('6427');
   const [postPayableAccount, setPostPayableAccount] = useState('331');
+  const [postSplitFromPaid, setPostSplitFromPaid] = useState(false);
 
   const xmlInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
@@ -462,10 +463,12 @@ export const InputEInvoicePanel: React.FC = () => {
     try {
       await inputEInvoicesApi.postToGl(postTarget.id, {
         expenseAccount: postExpenseAccount,
-        payableAccount: postPayableAccount,
+        payableAccount: postSplitFromPaid ? postExpenseAccount : postPayableAccount,
+        mode: postSplitFromPaid ? 'split_from_paid' : 'standard',
       });
       message.success(`Đã hạch toán hóa đơn đầu vào ${postTarget.invoiceNumber} vào Sổ Cái.`);
       setPostTarget(null);
+      setPostSplitFromPaid(false);
       await load();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không hạch toán được hóa đơn đầu vào.');
@@ -759,13 +762,25 @@ export const InputEInvoicePanel: React.FC = () => {
         {postTarget && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
             <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
-              {postTarget.deductibleVat && postTarget.vatAmount > 0
-                ? `Hạch toán khấu trừ GTGT: Nợ ${postExpenseAccount} (${money(postTarget.subtotalAmount)}) + Nợ 1331 (${money(postTarget.vatAmount)}) / Có ${postPayableAccount} (${money(postTarget.totalAmount)}).`
-                : `VAT không đủ điều kiện khấu trừ sẽ tính vào chi phí: Nợ ${postExpenseAccount} (${money(postTarget.totalAmount)}) / Có ${postPayableAccount} (${money(postTarget.totalAmount)}).`}
+              {postSplitFromPaid
+                ? (postTarget.deductibleVat && postTarget.vatAmount > 0
+                  ? `Tách VAT đầu vào từ chứng từ đã hạch toán chi phí: Nợ 1331 (${money(postTarget.vatAmount)}) / Có ${postExpenseAccount} (${money(postTarget.vatAmount)}).`
+                  : 'Hóa đơn không có VAT đầu vào được khấu trừ nên không cần tách bút toán.')
+                : (postTarget.deductibleVat && postTarget.vatAmount > 0
+                  ? `Hạch toán khấu trừ GTGT: Nợ ${postExpenseAccount} (${money(postTarget.subtotalAmount)}) + Nợ 1331 (${money(postTarget.vatAmount)}) / Có ${postPayableAccount} (${money(postTarget.totalAmount)}).`
+                  : `VAT không đủ điều kiện khấu trừ sẽ tính vào chi phí: Nợ ${postExpenseAccount} (${money(postTarget.totalAmount)}) / Có ${postPayableAccount} (${money(postTarget.totalAmount)}).`)}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={postSplitFromPaid}
+                onChange={(e) => setPostSplitFromPaid(e.target.checked)}
+              />
+              <span>Phiếu chi ngân hàng đã hạch toán toàn bộ tiền vào {postExpenseAccount} (chỉ tách thuế GTGT đầu vào TK 1331)</span>
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: postSplitFromPaid ? '1fr' : '1fr 1fr', gap: 14 }}>
               <div>
-                <div style={{ fontSize: 13, marginBottom: 4 }}>Tài khoản Nợ (Chi phí / Kho)</div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>{postSplitFromPaid ? 'Tài khoản chi phí đã hạch toán gốc' : 'Tài khoản Nợ (Chi phí / Kho)'}</div>
                 <Select
                   value={postExpenseAccount}
                   style={{ width: '100%' }}
@@ -781,6 +796,7 @@ export const InputEInvoicePanel: React.FC = () => {
                   ]}
                 />
               </div>
+              {!postSplitFromPaid && (
               <div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Tài khoản Có (Thanh toán / Công nợ)</div>
                 <Select
@@ -794,6 +810,7 @@ export const InputEInvoicePanel: React.FC = () => {
                   ]}
                 />
               </div>
+              )}
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <Button disabled={busy} onClick={() => setPostTarget(null)}>Hủy</Button>

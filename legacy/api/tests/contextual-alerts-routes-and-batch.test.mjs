@@ -1369,3 +1369,58 @@ test('Xử lý cảnh báo tiền mặt tôn trọng khóa kỳ, trạng thái, 
   assert.equal(get(posted).purchase_purpose, 'resale');
   assert.equal((await apply('mark_non_deductible', [posted])).status, 409);
 });
+
+test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL instead of EINVOICE_WITHOUT_SALES_ORDER, and input_einvoice excludes Chi from CASH_OUT_WITHOUT_PURCHASE_DOC', async () => {
+  const now = new Date().toISOString();
+  const internalCashId = randomUUID();
+  const internalInvId = randomUUID();
+  sqliteConn.prepare(`INSERT INTO finance_cash_transactions (
+    id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+    status, note, created_by, created_at, updated_at
+  ) VALUES (?, 'PT-NOIBO-INV', 'Thu', 'bank', 'Chuyển tiền nội bộ', 214950, '2026-12-14', 'TheSieuRe', 'MBBank', 'Đã hoàn thành', 'Rút nội bộ', ?, ?, ?)`).run(internalCashId, adminId, now, now);
+  sqliteConn.prepare(`INSERT INTO tax_hub_einvoices (
+    id, app_code, external_id, reference_code, invoice_series, invoice_number, cqt_code, issued_date,
+    subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, cash_transaction_id, created_at, updated_at
+  ) VALUES (?, 'erp', 'FT-INTERNAL-01', 'KIYO-ERP-FT-INTERNAL-01', 'C26TKN', '9999', 'CQT-TEST-9999', '2026-12-15',
+    195409, 10, 19541, 214950, '{"name":"Bán cho người tiêu dùng"}', '[{"item_name":"Cloud Server"}]', 'issued', ?, ?, ?)`).run(internalInvId, internalCashId, now, now);
+
+  const chiLinkedId = randomUUID();
+  const chiSePayId = randomUUID();
+  const inputInvId = randomUUID();
+  sqliteConn.prepare(`INSERT INTO finance_cash_transactions (
+    id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+    status, note, created_by, created_at, updated_at
+  ) VALUES (?, 'PC-CKS-LINKED', 'Chi', 'bank', 'Chi mua chữ ký số phân bổ nhiều kỳ', 1370880, '2026-12-02', 'Công ty Cổ phần Mắt Bão', 'MBBank', 'Đã hoàn thành', 'HĐ Mắt Bão', ?, ?, ?)`).run(chiLinkedId, adminId, now, now);
+  sqliteConn.prepare(`INSERT INTO finance_cash_transactions (
+    id, code, transaction_type, source, category, amount, transaction_date, counterparty, account_name,
+    status, note, created_by, created_at, updated_at
+  ) VALUES (?, 'PC-SEPAY-SAAS', 'Chi', 'bank', 'Chi phí dịch vụ phần mềm và viễn thông', 777600, '2026-12-01', 'Công ty Cổ phần SePay', 'MBBank', 'Đã hoàn thành', 'Thanh toán hóa đơn SePay #64100', ?, ?, ?)`).run(chiSePayId, adminId, now, now);
+  sqliteConn.prepare(`INSERT INTO finance_input_einvoices (
+    id, dedup_key, invoice_series, invoice_number, invoice_date, seller_tax_code, seller_name,
+    subtotal_amount, vat_rate, vat_amount, total_amount, cash_transaction_id, status, created_at, updated_at
+  ) VALUES (?, '0302712571:1C26TAA:121917-T', '1C26TAA', '121917-T', '2026-12-03', '0302712571', 'Công ty Cổ phần Mắt Bão',
+    1236000, 8, 98880, 1370880, ?, 'Đã hạch toán', ?, ?)`).run(inputInvId, chiLinkedId, now, now);
+
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const alerts = (await apiJson('/alerts?status=open', { token })).data.alerts;
+
+  const wrongInternalAlert = alerts.find((a) => a.alertCode === 'EINVOICE_NON_SALES_INTERNAL');
+  assert.ok(wrongInternalAlert, 'Expected EINVOICE_NON_SALES_INTERNAL alert for issued e-invoice on internal transfer');
+  assert.equal(wrongInternalAlert.severity, 'blocker');
+  const salesAlert = alerts.find((a) => a.alertCode === 'EINVOICE_WITHOUT_SALES_ORDER');
+  if (salesAlert) {
+    const salesPrefill = (await apiJson(`/alerts/${salesAlert.id}/prefill`, { token })).data;
+    assert.ok(!salesPrefill.affectedItems.some((it) => it.entityId === internalInvId), 'Must NOT offer Lập Đơn bán for internal-transfer e-invoice');
+  }
+  const wrongPrefill = (await apiJson(`/alerts/${wrongInternalAlert.id}/prefill`, { token })).data;
+  assert.equal(wrongPrefill.dialogKind, 'navigate_invoice_review');
+  assert.ok(wrongPrefill.affectedItems.some((it) => it.entityId === internalInvId));
+
+  const cashOutAlert = alerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
+  assert.ok(cashOutAlert);
+  const cashOutPrefill = (await apiJson(`/alerts/${cashOutAlert.id}/prefill`, { token })).data;
+  assert.ok(!cashOutPrefill.affectedItems.some((it) => it.entityId === chiLinkedId), 'Cash-out directly linked to finance_input_einvoices must be excluded from prefill');
+  const sepayItem = cashOutPrefill.affectedItems.find((it) => it.entityId === chiSePayId);
+  assert.ok(sepayItem, 'Expected unlinked SePay SaaS invoice Chi voucher in prefill');
+  assert.doesNotMatch(sepayItem.warningTag || '', /Ghi nhầm|ví thanh toán/i, 'Genuine SePay SaaS vendor Chi must NOT warn about wallet name');
+});

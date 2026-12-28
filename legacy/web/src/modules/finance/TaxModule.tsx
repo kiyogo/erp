@@ -163,6 +163,7 @@ export const TaxModule: React.FC = () => {
 
   const [searchText, setSearchText] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingFiling, setEditingFiling] = useState<TaxFiling | null>(null);
   const [taxTypeModalOpen, setTaxTypeModalOpen] = useState(false);
   const [editingTaxType, setEditingTaxType] = useState<TaxTypeProfile | null>(null);
   const [taxTypeSaving, setTaxTypeSaving] = useState(false);
@@ -460,6 +461,7 @@ export const TaxModule: React.FC = () => {
     const payable = values.amountPayable === '' || values.amountPayable === null || values.amountPayable === undefined
       ? Number.NaN
       : Number(values.amountPayable);
+    const existingCodes = data.filter(item => !editingFiling || item.key !== editingFiling.key).map(item => item.code);
     const validationError = validateTaxFiling({
       code: String(values.code || ''),
       taxType: String(values.taxType || ''),
@@ -471,24 +473,28 @@ export const TaxModule: React.FC = () => {
       periodStart: String(values.periodStart || ''),
       periodEnd: String(values.periodEnd || ''),
       filingDeadline: String(values.filingDeadline || ''),
-    }, data.map(item => item.code));
+    }, existingCodes);
     if (validationError) {
       message.error(validationError);
       return;
     }
-    const newTax: TaxFiling = {
+    const roundedPayable = Math.round(payable);
+    const nextFiling: TaxFiling = {
+      ...(editingFiling || {}),
       ...values,
-      key: crypto.randomUUID(),
+      key: editingFiling?.key || crypto.randomUUID(),
       assigneeId: String(values.assigneeId || '').trim(),
       assignee: String(values.assignee || '').trim(),
-      amountPayable: Math.round(payable),
-      amountPaid: 0,
-      status: Math.round(payable) === 0 ? 'Không phát sinh tiền nộp' : 'Chờ nộp thuế',
+      amountPayable: roundedPayable,
+      amountPaid: editingFiling?.amountPaid || 0,
+      status: roundedPayable === 0 ? 'Không phát sinh tiền nộp' : ((editingFiling?.amountPaid || 0) >= roundedPayable ? 'Đã nộp đủ' : 'Chờ nộp thuế'),
     };
     try {
-      await dataService.createGenericRecord('finance_tax', newTax);
-      message.success(`Đã lưu hồ sơ thuế ${values.taxType} - ${values.period}.`);
+      if (editingFiling) await dataService.updateGenericRecord('finance_tax', nextFiling);
+      else await dataService.createGenericRecord('finance_tax', nextFiling);
+      message.success(`${editingFiling ? 'Đã cập nhật' : 'Đã lưu'} hồ sơ thuế ${values.taxType} - ${values.period}.`);
       setModalOpen(false);
+      setEditingFiling(null);
       form.resetFields();
     } catch (error: any) {
       message.error(error?.response?.data?.message || error?.message || 'Không thể lưu hồ sơ thuế.');
@@ -826,6 +832,7 @@ export const TaxModule: React.FC = () => {
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => {
+                setEditingFiling(null);
                 form.resetFields();
                 setEstimate(null);
                 setEstimateStale(false);
@@ -938,14 +945,32 @@ export const TaxModule: React.FC = () => {
                   title: 'Thao tác',
                   key: 'action',
                   render: (_: any, record: TaxFiling) => (
-                    <Button
-                      type="primary"
-                      disabled={!paymentsLoaded || record.amountPayable <= record.amountPaid || hasOpenTaxPayment(payments, record.key)}
-                      onClick={() => openTaxPayment(record)}
-                      style={{ backgroundColor: '#009688', borderColor: '#009688' }}
-                    >
-                      {!paymentsLoaded ? 'Đang tải đề nghị' : record.amountPayable <= record.amountPaid ? 'Đã ghi nhận đủ' : hasOpenTaxPayment(payments, record.key) ? 'Đề nghị đang xử lý' : 'Lập đề nghị nộp'}
-                    </Button>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
+                      {user?.role === 'ADMIN' && record.amountPaid === 0 && !hasOpenTaxPayment(payments, record.key) && (
+                        <Button
+                          icon={<EditOutlined />}
+                          onClick={() => {
+                            setEditingFiling(record);
+                            form.resetFields();
+                            form.setFieldsValue(record);
+                            setEstimate(null);
+                            setEstimateStale(false);
+                            setEstimateError('');
+                            setModalOpen(true);
+                          }}
+                        >
+                          Sửa
+                        </Button>
+                      )}
+                      <Button
+                        type="primary"
+                        disabled={!paymentsLoaded || record.amountPayable <= record.amountPaid || hasOpenTaxPayment(payments, record.key)}
+                        onClick={() => openTaxPayment(record)}
+                        style={{ backgroundColor: '#009688', borderColor: '#009688' }}
+                      >
+                        {!paymentsLoaded ? 'Đang tải đề nghị' : record.amountPayable <= record.amountPaid ? 'Đã ghi nhận đủ' : hasOpenTaxPayment(payments, record.key) ? 'Đề nghị đang xử lý' : 'Lập đề nghị nộp'}
+                      </Button>
+                    </div>
                   ),
                 },
               ]}
@@ -957,15 +982,15 @@ export const TaxModule: React.FC = () => {
 
       {/* Modal Add Tax Filing */}
       <Modal
-        title="Thêm kỳ kê khai thuế doanh nghiệp mới"
+        title={editingFiling ? 'Cập nhật hồ sơ kê khai thuế' : 'Thêm kỳ kê khai thuế doanh nghiệp mới'}
         open={modalOpen}
-        onCancel={() => setModalOpen(false)}
+        onCancel={() => { setModalOpen(false); setEditingFiling(null); }}
         width={780}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
             <HelpGuideButton guideKey="tax_declaration" />
             <div style={{ display: 'flex', gap: 8 }}>
-              <Button onClick={() => setModalOpen(false)}>Hủy</Button>
+              <Button onClick={() => { setModalOpen(false); setEditingFiling(null); }}>Hủy</Button>
               <Button type="primary" disabled={estimating} onClick={() => void form.submit()} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
                 Lưu tờ khai
               </Button>

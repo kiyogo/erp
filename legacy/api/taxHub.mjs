@@ -1131,7 +1131,8 @@ export async function loadTaxHubPolicyOnBoot() {
 
 export async function getStoredPolicy() {
   const raw = await getSetting(SETTING_POLICY);
-  const base = raw ? mergeTaxPolicy(safeJsonParse(raw, null)) : getActiveTaxPolicy();
+  const parsedRaw = raw ? safeJsonParse(raw, null) : null;
+  const base = parsedRaw ? mergeTaxPolicy(parsedRaw) : getActiveTaxPolicy();
   const companyRaw = await getSetting('company_profile');
   const company = safeJsonParse(companyRaw, null);
   if (company && typeof company === 'object') {
@@ -1139,14 +1140,21 @@ export async function getStoredPolicy() {
       base.companyTaxProfile.companyName = String(company.companyName || company.fullName);
     }
     if (company.taxCode) base.companyTaxProfile.taxCode = String(company.taxCode);
-    if (company.registrationDate) {
-      base.companyTaxProfile.registrationDate = String(company.registrationDate).slice(0, 10);
+    const regDate = String(company.registrationDate || company.establishedDate || '').trim().slice(0, 10);
+    if (regDate) {
+      base.companyTaxProfile.registrationDate = regDate;
       if (!base.cit.smeExemption.firstRegistrationDate) {
-        base.cit.smeExemption.firstRegistrationDate = base.companyTaxProfile.registrationDate;
+        base.cit.smeExemption.firstRegistrationDate = regDate;
       }
+    }
+    if (company.firstTimeSme === true) {
+      base.companyTaxProfile.firstTimeSme = true;
     }
     if (company.companySize) {
       base.companyTaxProfile.companySize = String(company.companySize).trim().toLowerCase();
+      if (!parsedRaw?.companyTaxProfile?.filingCycle && ['micro', 'small'].includes(base.companyTaxProfile.companySize)) {
+        base.companyTaxProfile.filingCycle = 'quarterly';
+      }
     }
     if (['TT99', 'TT133', 'TT132', 'TT58', 'TT24', 'TT71', 'TT152'].includes(company.accountingRegime)) {
       base.companyTaxProfile.accountingRegime = company.accountingRegime;
@@ -4531,8 +4539,11 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
     }
   }
 
-  // Doc hoa don dau vao thuc te tu finance_documents (document_type = 'purchase') va doi chieu chung tu khong dung tien mat theo Luat GTGT 48/2024 & ND 181/2025.
-  const purchaseWhere = ["document_type = 'purchase'"];
+  // Doc hoa don dau vao thuc te tu finance_documents (loai bo don mua hang noi bo khong co hoa don/MST/VAT khoi chi tieu [23] 01/GTGT).
+  const purchaseWhere = [
+    "document_type IN ('purchase', 'bill')",
+    "(LOWER(COALESCE(subtype, '')) LIKE '%hóa đơn%' OR LOWER(COALESCE(subtype, '')) LIKE '%hoa don%' OR COALESCE(vat_amount, 0) > 0 OR TRIM(COALESCE(tax_code, '')) <> '' OR document_type = 'bill')",
+  ];
   const purchaseParams = [];
   if (from) { purchaseWhere.push('SUBSTR(document_date, 1, 10) >= ?'); purchaseParams.push(from); }
   if (to) { purchaseWhere.push('SUBSTR(document_date, 1, 10) <= ?'); purchaseParams.push(to); }
@@ -11627,45 +11638,35 @@ export async function handleTaxHubRequest({
   }
 
   // HTKK XML Export (strictly period-filtered by from/to for all 4 forms)
-  if (method === 'GET' && resource === '/tax-hub/htkk-export') {
-    const formCode = String(url.searchParams.get('form') || '01_GTGT').toUpperCase();
-    const from = String(url.searchParams.get('from') || '').trim();
-    const to = String(url.searchParams.get('to') || '').trim();
-    if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
-      sendJson(response, 422, { message: 'Tham số from phải theo định dạng YYYY-MM-DD.' });
-      return true;
-    }
-    if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
-      sendJson(response, 422, { message: 'Tham số to phải theo định dạng YYYY-MM-DD.' });
-      return true;
-    }
-    if (from && to && from > to) {
-      sendJson(response, 422, { message: 'Ngày bắt đầu (from) không được lớn hơn ngày kết thúc (to).' });
-      return true;
-    }
-    const period = formCode === '03_TNDN' ? citPeriod(from, to) : url.searchParams.get('period') || (from ? `${from.slice(0, 7)}` : todayVietnamIso().slice(0, 7));
+  const paidIncomeFromPayrollRecord = (record, includesDate) => {
+    try { return payrollIncomeInPeriod(record, includesDate); }
+    catch (error) { throw new HttpError(422, error.message); }
+  };
 
+  async function buildHtkkXmlPayload({
+    formCode,
+    from = '',
+    to = '',
+    period = '',
+    appCode = '',
+    filingType = 'C',
+    supplementCount = 0,
+    expectedReportVersion = null,
+  }) {
+    const cleanFrom = String(from || '').trim();
+    const cleanTo = String(to || '').trim();
+    const cleanApp = String(appCode || '').trim();
     const dateInRange = (isoDate) => {
       const clean = String(isoDate || '').slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return !from && !to;
-      if (from && clean < from) return false;
-      if (to && clean > to) return false;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return !cleanFrom && !cleanTo;
+      if (cleanFrom && clean < cleanFrom) return false;
+      if (cleanTo && clean > cleanTo) return false;
       return true;
     };
 
-    const paidIncome = (record, includesDate) => {
-      try { return payrollIncomeInPeriod(record, includesDate); }
-      catch (error) { throw new HttpError(422, error.message); }
-    };
-
-    const filingType = String(url.searchParams.get('filingType') || url.searchParams.get('loaiTKhai') || 'C').toUpperCase();
-    const supplementCount = Math.max(0, Number(url.searchParams.get('supplementCount') || url.searchParams.get('soLan') || 0));
-    const appCode = String(url.searchParams.get('appCode') || '').trim();
-    const format = String(url.searchParams.get('format') || 'xml').toLowerCase();
-
-    let xmlPayload = { from, to, period, filingType, supplementCount };
+    let xmlPayload = { from: cleanFrom, to: cleanTo, period, filingType, supplementCount };
     if (formCode === '01_GTGT') {
-      const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
+      const summary = await computeSummaryReport({ from: cleanFrom, to: cleanTo, appCode: cleanApp && cleanApp !== 'all' ? cleanApp : '' }, policy);
       xmlPayload = {
         ...xmlPayload,
         totalSalesBase: summary.totals.taxableRevenue,
@@ -11679,9 +11680,9 @@ export async function handleTaxHubRequest({
     } else if (formCode === '01_CNKD_TMDT') {
       const where = ['(marketplace_vat_withheld > 0 OR marketplace_pit_withheld > 0)'];
       const params = [];
-      if (appCode && appCode !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(appCode); }
-      if (from) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(from); }
-      if (to) { where.push('SUBSTR(occurred_at, 1, 10) <= ?'); params.push(to); }
+      if (cleanApp && cleanApp !== 'all') { where.push('LOWER(app_code) = LOWER(?)'); params.push(cleanApp); }
+      if (cleanFrom) { where.push('SUBSTR(occurred_at, 1, 10) >= ?'); params.push(cleanFrom); }
+      if (cleanTo) { where.push('SUBSTR(occurred_at, 1, 10) <= ?'); params.push(cleanTo); }
       const rows = await db.prepare(
         `SELECT * FROM tax_hub_events WHERE ${where.join(' AND ')} ORDER BY occurred_at DESC`
       ).all(...params);
@@ -11704,14 +11705,14 @@ export async function handleTaxHubRequest({
         .filter((item) => dateInRange(item.paymentDate));
     } else if (formCode === '05_KK_TNCN') {
       let inPeriod = dateInRange;
-      if (!from && !to) {
+      if (!cleanFrom && !cleanTo) {
         let info;
         try { info = declarationPeriod(period); } catch (error) { throw new HttpError(422, error.message); }
-        inPeriod = date => info.months.includes(String(date).slice(0, 7));
+        inPeriod = (date) => info.months.includes(String(date).slice(0, 7));
       }
       const payrollRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll')").all();
       const filteredPayroll = payrollRows.map(row => safeJsonParse(row.payload_json, {})).flatMap(record => {
-        const line = paidIncome(record, inPeriod);
+        const line = paidIncomeFromPayrollRecord(record, inPeriod);
         return line ? [{ ...record, ...line }] : [];
       });
       const casualRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_casual_income_payments'").all();
@@ -11793,7 +11794,7 @@ export async function handleTaxHubRequest({
     } else if (formCode === '03_TNDN') {
       const targetYear = Number(period);
       const citReport = await computeCitFinalizationData(targetYear, policy);
-      if (url.searchParams.has('reportVersion') && url.searchParams.get('reportVersion') !== citReport.reportVersion) {
+      if (expectedReportVersion !== null && expectedReportVersion !== citReport.reportVersion) {
         throw new HttpError(409, 'Số liệu đã thay đổi. Mở lại quyết toán để kiểm tra trước khi xuất.');
       }
       xmlPayload = {
@@ -11805,7 +11806,7 @@ export async function handleTaxHubRequest({
         ...citReport.xmlPayload,
       };
     } else if (formCode === '05_QTT_TNCN') {
-      const targetYear = Number((from || to || period || todayVietnamIso()).slice(0, 4));
+      const targetYear = Number((cleanFrom || cleanTo || period || todayVietnamIso()).slice(0, 4));
       const payrollRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll')").all();
       if (!Number.isInteger(targetYear) || targetYear < 2024 || targetYear > 2200) throw new HttpError(422, 'Năm quyết toán không hợp lệ.');
       const authRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'hr_pit_authorizations'").all();
@@ -11817,7 +11818,7 @@ export async function handleTaxHubRequest({
       const empAgg = new Map();
       for (const pr of payrollRows) {
         const p = safeJsonParse(pr.payload_json, {});
-        const line = paidIncome(p, date => date.startsWith(`${targetYear}-`));
+        const line = paidIncomeFromPayrollRecord(p, date => date.startsWith(`${targetYear}-`));
         if (!line) continue;
         const code = String(p.employeeCode || '').trim().toLocaleLowerCase('vi-VN');
         const employee = p.employeeId ? byId.get(p.employeeId) : byCode.get(code);
@@ -11847,6 +11848,40 @@ export async function handleTaxHubRequest({
         items,
       };
     }
+    return xmlPayload;
+  }
+
+  if (method === 'GET' && resource === '/tax-hub/htkk-export') {
+    const formCode = String(url.searchParams.get('form') || '01_GTGT').toUpperCase();
+    const from = String(url.searchParams.get('from') || '').trim();
+    const to = String(url.searchParams.get('to') || '').trim();
+    if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+      sendJson(response, 422, { message: 'Tham số from phải theo định dạng YYYY-MM-DD.' });
+      return true;
+    }
+    if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      sendJson(response, 422, { message: 'Tham số to phải theo định dạng YYYY-MM-DD.' });
+      return true;
+    }
+    if (from && to && from > to) {
+      sendJson(response, 422, { message: 'Ngày bắt đầu (from) không được lớn hơn ngày kết thúc (to).' });
+      return true;
+    }
+    const period = formCode === '03_TNDN' ? citPeriod(from, to) : url.searchParams.get('period') || (from ? `${from.slice(0, 7)}` : todayVietnamIso().slice(0, 7));
+    const filingType = String(url.searchParams.get('filingType') || url.searchParams.get('loaiTKhai') || 'C').toUpperCase();
+    const supplementCount = Math.max(0, Number(url.searchParams.get('supplementCount') || url.searchParams.get('soLan') || 0));
+    const appCode = String(url.searchParams.get('appCode') || '').trim();
+    const format = String(url.searchParams.get('format') || 'xml').toLowerCase();
+    const xmlPayload = await buildHtkkXmlPayload({
+      formCode,
+      from,
+      to,
+      period,
+      appCode,
+      filingType,
+      supplementCount,
+      expectedReportVersion: url.searchParams.has('reportVersion') ? url.searchParams.get('reportVersion') : null,
+    });
 
     const xml = buildHtkkXml(formCode, xmlPayload, policy);
     const validation = validateHtkkXml(formCode, xml);
@@ -12291,24 +12326,7 @@ export async function handleTaxHubRequest({
     const to = String(url.searchParams.get('to') || '').trim();
     const period = formCode === '03_TNDN' ? citPeriod(from, to) : String(url.searchParams.get('period') || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
     const appCode = String(url.searchParams.get('appCode') || '').trim();
-    let xmlPayload = { from, to, period };
-    if (formCode === '01_GTGT') {
-      const summary = await computeSummaryReport({ from, to, appCode: appCode && appCode !== 'all' ? appCode : '' }, policy);
-      xmlPayload = {
-        ...xmlPayload,
-        totalSalesBase: summary.totals.taxableRevenue,
-        totalOutputVat: summary.totals.outputVat,
-        totalPurchaseBase: summary.totals.totalPurchaseBase,
-        estimatedInputVat: summary.totals.estimatedInputVat,
-        priorPeriodCarriedVat: summary.totals.priorPeriodCarriedVat,
-        deductibleInputVat: summary.totals.deductibleInputVat,
-        outputByRate: summary.outputByRate,
-      };
-    } else if (formCode === '03_TNDN') {
-      const targetYear = Number(period);
-      const citReport = await computeCitFinalizationData(targetYear, policy);
-      xmlPayload = { ...xmlPayload, from: citReport.fromDate, to: citReport.toDate, taxYear: targetYear, ...citReport.xmlPayload };
-    }
+    const xmlPayload = await buildHtkkXmlPayload({ formCode, from, to, period, appCode });
     const xml = buildHtkkXml(formCode, xmlPayload, policy);
     const validation = validateHtkkXml(formCode, xml);
     const locks = await loadReturnLocks();
