@@ -2,6 +2,7 @@ import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 import { activePrepaid, prepaidPeriodRecorded, prepaidRemaining } from './prepaidRules.mjs';
 import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { budgetActuals } from './budgetActuals.mjs';
+import { WRONG_TRANSFER_REFUND_SCOPE } from './wrongTransferRefunds.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
 import {
@@ -277,6 +278,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   PURCHASE_REQUEST_WITHOUT_PO: 'Tạo Đơn mua hàng',
   PURCHASE_PURPOSE_MISSING: 'Chọn mục đích chi',
   BANK_INFLOW_UNCLASSIFIED: 'Mở Thu chi',
+  WRONG_TRANSFER_REFUND_PENDING: 'Chuyển trả tiền nhầm',
   CASH_BANK_VOUCHER_MISSING_STATEMENT: 'Kiểm tra phiếu NH',
   EINVOICE_UNDETERMINED_PAYMENT: 'Tạo Phiếu thu',
   AR_PARTIAL_OPEN: 'Thu tiếp tiền còn thiếu',
@@ -766,6 +768,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     contractorTaxRows,
     evidenceAttachmentRows,
     internalTransferRows,
+    wrongTransferRefundRows,
     existingAlerts,
   ] = await Promise.all([
     dbConn.prepare('SELECT * FROM finance_documents').all(),
@@ -809,6 +812,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_contractor_taxes'").all().catch(() => []),
     dbConn.prepare('SELECT id, alert_code, entity_type, entity_id, evidence_type, document_number, file_name FROM alert_evidence_attachments').all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+    dbConn.prepare('SELECT record_key, payload_json FROM collection_records WHERE scope = ?').all(WRONG_TRANSFER_REFUND_SCOPE).catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
   ]);
   const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
@@ -3419,6 +3423,38 @@ export async function evaluateContextualAlerts(dbConn = db, {
       expectedAmount: 0,
       actualAmount: 0,
       varianceAmount: 0,
+    });
+  }
+
+  // J19. Wrong-transfer receipts awaiting verified outbound bank refund statement/webhook
+  const pendingWrongRefunds = (wrongTransferRefundRows || [])
+    .map((r) => ({ key: r.record_key, ...safeJsonParse(r.payload_json, {}) }))
+    .filter((p) => p && p.status === 'awaiting_bank_out');
+  if (pendingWrongRefunds.length > 0) {
+    const totalAmt = pendingWrongRefunds.reduce((s, p) => s + toVndInt(p.expectedAmount), 0);
+    const samples = pendingWrongRefunds.slice(0, 2).map((p) => {
+      const ref = String(p.sourceReferenceCode || p.key || '').trim();
+      const amt = toVndInt(p.expectedAmount).toLocaleString('vi-VN');
+      return `${ref} - ${amt} đ`;
+    }).join('; ');
+    const moreText = pendingWrongRefunds.length > 2 ? ` và ${pendingWrongRefunds.length - 2} khoản khác` : '';
+    addDetected({
+      ruleKey: 'WRONG_TRANSFER_REFUND_PENDING:bank',
+      alertCode: 'WRONG_TRANSFER_REFUND_PENDING',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'bank',
+      entityType: 'workflow_summary',
+      entityId: 'wrong_transfer_refund_pending',
+      severity: 'warning',
+      surfaceLevel: 'banner',
+      title: `${pendingWrongRefunds.length} khoản chuyển nhầm chờ chuyển trả (${totalAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${samples}${moreText} - Chờ webhook hoặc sao kê tiền ra khớp tự động`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/transactions' },
+      expectedAmount: totalAmt,
+      actualAmount: 0,
+      varianceAmount: totalAmt,
     });
   }
 

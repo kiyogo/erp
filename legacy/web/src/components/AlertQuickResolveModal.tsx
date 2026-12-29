@@ -629,6 +629,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     && String(watchedFormValues.resolutionType ?? metaValues.resolutionType ?? 'auto_adjust_zero') === 'auto_adjust_zero';
   const showEvidenceSection = (requiresEvidence || allowOptionalEvidence) && !isNavOnly && !is04ssAutoMode;
   const isInlineShopAssignMode = prefill?.dialogKind === 'assign_shop_source';
+  const isWrongTransferPendingMode = prefill?.dialogKind === 'wrong_transfer_refund_pending';
   const classificationOptions = prefill?.classificationOptions || [];
   const hasClassificationColumn = classificationOptions.length > 0;
   const showInlineShopColumn = prefill?.dialogKind === 'assign_shop_source'
@@ -951,6 +952,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }
     if (itemsToProcess.length === 0) {
       message.warning('Vui lòng chọn ít nhất 1 mục trong danh sách.');
+      return;
+    }
+
+    // Pending wrong-transfer refunds open VietQR directly to send back & re-check outbound statements
+    if (isWrongTransferPendingMode) {
+      setWrongTransferQueue(itemsToProcess);
+      setWrongTransferIndex(0);
       return;
     }
 
@@ -1982,7 +1990,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
 
   const listPrimaryLabel = isNavOnly
     ? (prefill?.submitLabel || 'Mở danh sách')
-    : (selectedWrongTransferCount > 0 && selectedWrongTransferCount === selectedCount)
+    : isWrongTransferPendingMode
+      ? (selectedCount > 1 ? `Mở mã QR (${selectedCount})` : 'Mở mã QR chuyển trả')
+      : (selectedWrongTransferCount > 0 && selectedWrongTransferCount === selectedCount)
       ? (selectedCount > 1 ? `Tiếp theo (${selectedCount})` : 'Tiếp theo')
       : isInlineShopAssignMode
         ? (selectedCount > 0 ? `Lưu (${selectedCount})` : 'Lưu')
@@ -2226,7 +2236,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const rowBusy = inlineSavingIds.includes(row.id);
         const curCls = String(rowShopAssignments[row.id]?.classification || row.values?.classification || '').trim();
-        const isRowWrongTransfer = Boolean(hasClassificationColumn && curCls === 'wrong_transfer');
+        const isRowWrongTransfer = isWrongTransferPendingMode || Boolean(hasClassificationColumn && curCls === 'wrong_transfer');
         const isRowNonPrimarySave = isInlineShopAssignMode || Boolean(hasClassificationColumn && curCls && curCls !== 'sale' && curCls !== 'purchase_invoice');
         return (
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, whiteSpace: 'nowrap' }}>
@@ -2260,7 +2270,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   openActionDialogForItems([row]);
                 }}
               >
-                {isRowWrongTransfer ? 'Tiếp theo' : (isRowNonPrimarySave ? 'Lưu' : 'Sửa')}
+                {isWrongTransferPendingMode ? 'Mở mã QR' : (isRowWrongTransfer ? 'Tiếp theo' : (isRowNonPrimarySave ? 'Lưu' : 'Sửa'))}
               </Button>
             )}
           </div>
@@ -2656,6 +2666,32 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         onConfirmSave={(refundMeta: WrongTransferRefundMeta) => {
           const curItem = wrongTransferQueue[wrongTransferIndex];
           if (!curItem) return;
+          if (isWrongTransferPendingMode) {
+            const resolvedId = activeAlertId || prefill?.alert.id || '';
+            setSaving(true);
+            void alertsApi.quickResolve(resolvedId, {
+              dialogKind: 'wrong_transfer_refund_pending',
+              values: { note: refundMeta.refundNote },
+              selectedItemIds: [curItem.id],
+            }).then(({ data }) => {
+              message.info(data?.message || 'Đang chờ webhook hoặc sao kê tiền ra khớp tự động.');
+              void dataService.refreshNotifications();
+              emitLocalDomainInvalidation(['alerts', 'cash', 'bank', 'ledger', 'overviews']);
+              onResolved();
+              const nextIdx = wrongTransferIndex + 1;
+              if (nextIdx < wrongTransferQueue.length) {
+                setWrongTransferIndex(nextIdx);
+              } else {
+                setWrongTransferQueue([]);
+                setWrongTransferIndex(0);
+              }
+            }).catch((err: any) => {
+              message.error(err?.response?.data?.message || 'Không thể kiểm tra trạng thái hoàn trả.');
+            }).finally(() => {
+              setSaving(false);
+            });
+            return;
+          }
           const saver = isInlineShopAssignMode
             ? saveInlineShopAssignments([curItem], { [curItem.id]: refundMeta.refundNote })
             : saveInlineReclassifications([curItem], { [curItem.id]: refundMeta.refundNote });

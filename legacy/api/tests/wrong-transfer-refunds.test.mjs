@@ -15,6 +15,8 @@ const {
   tryAutoConfirmWrongTransferRefunds,
   listWrongTransferRefunds,
 } = await import('../wrongTransferRefunds.mjs');
+const { evaluateContextualAlerts, listContextualAlerts } = await import('../contextualAlertsEngine.mjs');
+const { buildAlertPrefill } = await import('../alertQuickResolveEngine.mjs');
 
 await initDatabaseSchema();
 await db.prepare(
@@ -169,4 +171,46 @@ test('SePay gateway inflow without sender account auto-confirms ONLY on exact am
 
   const all = await listWrongTransferRefunds(db);
   assert.equal(all.filter((r) => r.status === 'confirmed_by_statement').length, 2);
+});
+
+test('WRONG_TRANSFER_REFUND_PENDING alert opens while awaiting_bank_out and auto-closes upon verified outbound match', async () => {
+  const inTx = await insertBankTx({
+    transferType: 'in',
+    amount: 200000,
+    date: '2026-12-21 08:21:00',
+    ref: 'FT26355047019999',
+    content: 'TRAN THI TEST chuyen nham',
+    raw: { gateway: 'MBBank', transferAmount: 200000, referenceCode: 'FT26355047019999' },
+  });
+
+  const created = await createOrUpdatePendingWrongTransferRefund(db, { bankRow: inTx, actorId: 'admin-1' });
+  assert.equal(created.record.status, 'awaiting_bank_out');
+
+  await evaluateContextualAlerts(db, { trigger: 'test_pending' });
+  const openRes = await listContextualAlerts(db, { status: 'open' });
+  const pendingAlert = openRes.alerts.find((a) => a.alertCode === 'WRONG_TRANSFER_REFUND_PENDING');
+  assert.ok(pendingAlert, 'Expected WRONG_TRANSFER_REFUND_PENDING alert to be open');
+  assert.equal(pendingAlert.expectedAmount, 200000);
+  assert.match(pendingAlert.title, /1 khoản chuyển nhầm chờ chuyển trả/);
+
+  const prefill = await buildAlertPrefill(db, pendingAlert.id);
+  assert.equal(prefill.dialogKind, 'wrong_transfer_refund_pending');
+  assert.equal(prefill.affectedItems.length, 1);
+  assert.equal(prefill.affectedItems[0].values.referenceCode, 'FT26355047019999');
+  assert.equal(prefill.affectedItems[0].amount, 200000);
+
+  const matchedOut = await insertBankTx({
+    transferType: 'out',
+    amount: 200000,
+    date: '2026-12-29 19:45:00',
+    ref: 'FT263630009999',
+    content: 'Hoan tra chuyen nham FT26355047019999',
+    raw: {},
+  });
+  const confirmRes = await tryAutoConfirmWrongTransferRefunds(db, { outBankTx: matchedOut });
+  assert.equal(confirmRes.matchedCount, 1);
+
+  await evaluateContextualAlerts(db, { trigger: 'test_confirmed' });
+  const openAfter = await listContextualAlerts(db, { status: 'open' });
+  assert.equal(openAfter.alerts.some((a) => a.alertCode === 'WRONG_TRANSFER_REFUND_PENDING'), false, 'Alert must auto-close after outbound confirmation');
 });

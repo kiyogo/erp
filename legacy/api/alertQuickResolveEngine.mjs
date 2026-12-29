@@ -39,7 +39,7 @@ import {
   verifyAndBindEvidence,
 } from './alertComplianceGuide.mjs';
 import { extractShopPaymentCodeMatch, resolveBestShopProductForShopTx } from './shopSourcesEngine.mjs';
-import { createOrUpdatePendingWrongTransferRefund } from './wrongTransferRefunds.mjs';
+import { WRONG_TRANSFER_REFUND_SCOPE, createOrUpdatePendingWrongTransferRefund, extractCounterpartyFromBankRaw } from './wrongTransferRefunds.mjs';
 
 export const INFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
   { value: 'sale', label: 'Doanh thu bán hàng (chọn Sản phẩm)', category: 'Thu tiền bán hàng', creditAccount: '' },
@@ -4617,6 +4617,78 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
+    // Check WRONG_TRANSFER_REFUND_PENDING: Mistaken incoming transfers awaiting outbound bank refund confirmation
+    if (code === 'WRONG_TRANSFER_REFUND_PENDING') {
+      const [refundRows, bankRows, cashRows] = await Promise.all([
+        dbConn.prepare('SELECT id, record_key, payload_json, updated_at FROM collection_records WHERE scope = ? ORDER BY updated_at DESC').all(WRONG_TRANSFER_REFUND_SCOPE).catch(() => []),
+        dbConn.prepare('SELECT id, reference_code, provider_tx_id, transaction_date, amount, content, raw_json FROM tax_hub_bank_transactions').all().catch(() => []),
+        dbConn.prepare('SELECT id, code, reference, transaction_date, amount, counterparty, note, source_document FROM finance_cash_transactions').all().catch(() => []),
+      ]);
+      const bankById = new Map(bankRows.map((b) => [b.id, b]));
+      const cashById = new Map(cashRows.map((c) => [c.id, c]));
+      const affectedItems = refundRows
+        .map((r) => ({ id: r.id, key: r.record_key, ...safeJsonParse(r.payload_json, {}) }))
+        .filter((p) => p && p.status === 'awaiting_bank_out')
+        .map((p) => {
+          const b = p.sourceBankTxId ? bankById.get(p.sourceBankTxId) : null;
+          const c = p.sourceCashId ? cashById.get(p.sourceCashId) : null;
+          const cp = extractCounterpartyFromBankRaw(b?.raw_json);
+          const refCode = String(p.sourceReferenceCode || b?.reference_code || c?.reference || c?.code || '').trim().toUpperCase();
+          const txDate = String(p.sourceTxDate || b?.transaction_date || c?.transaction_date || '').slice(0, 10);
+          const amt = toVndInt(p.expectedAmount || b?.amount || c?.amount || 0);
+          const memo = String(b?.content || c?.note || p.expectedMemo || '').trim();
+          const party = String(cp.accountName || p.expectedAccountName || c?.counterparty || 'Người chuyển nhầm').trim();
+          return {
+            id: `wrong_transfer_refund:${p.key}`,
+            entityType: 'wrong_transfer_refund',
+            entityId: p.key,
+            code: refCode || p.key,
+            date: txDate,
+            party,
+            summary: memo,
+            amount: amt,
+            status: 'Chờ sao kê tiền ra',
+            severity: 'warning',
+            label: `${refCode || p.key} - ${amt.toLocaleString('vi-VN')} đ`,
+            details: [
+              { label: 'Mã tham chiếu', value: refCode || '-' },
+              { label: 'Ngày nhận', value: txDate || '-' },
+              { label: 'Số tiền cần trả', value: `${amt.toLocaleString('vi-VN')} đ` },
+              { label: 'Nội dung gốc', value: memo || '-' },
+              { label: 'Nội dung chuyển trả', value: String(p.expectedMemo || '').trim() || '-' },
+            ],
+            values: {
+              refundKey: p.key,
+              referenceCode: refCode,
+              bankTxId: p.sourceBankTxId || '',
+              cashId: p.sourceCashId || '',
+              counterpartyAccount: cp.accountNumber || p.expectedAccountNumber || '',
+              counterpartyName: cp.accountName || p.expectedAccountName || '',
+              counterpartyBank: cp.bankName || p.expectedBankName || '',
+              expectedMemo: String(p.expectedMemo || '').trim(),
+              classification: 'wrong_transfer',
+            },
+          };
+        });
+      return {
+        alert: baseAlert,
+        dialogKind: 'wrong_transfer_refund_pending',
+        dialogTitle: `Khoản chuyển nhầm chờ chuyển trả (${affectedItems.length})`,
+        submitLabel: 'Mở mã QR chuyển trả',
+        problemSummary: 'Các khoản tiền chuyển nhầm đã ghi nhận TK 3388 nhưng chưa có giao dịch chuyển trả khớp trên sao kê ngân hàng.',
+        howToResolve: '',
+        actionHint: '',
+        hint: '',
+        route: '/admin/finance/cash/transactions',
+        nativeDialogRoute: '/admin/finance/cash/bank-statements',
+        nativeDialogLabel: 'Mở Sao kê ngân hàng',
+        affectedItems,
+        totalAffectedCount: affectedItems.length,
+        initialValues: {},
+        fields: [],
+      };
+    }
+
     // Check CASH_BANK_VOUCHER_MISSING_STATEMENT: Bank cash voucher missing matching bank statement
     if (code === 'CASH_BANK_VOUCHER_MISSING_STATEMENT') {
       const [
@@ -7389,6 +7461,45 @@ async function applyAlertResolution(dbConn, {
     }
     affectedModules = ['alerts', 'cash', 'bank', 'purchasing', 'shops', 'overviews'];
     resultMessage = `Đã gỡ Nguồn thu gắn nhầm trên ${clearedCount} khoản Chi.`;
+  } else if (dialogKind === 'wrong_transfer_refund_pending') {
+    const keys = batchIds
+      .map((k) => (k.startsWith('wrong_transfer_refund:') ? k.slice('wrong_transfer_refund:'.length) : k))
+      .filter(Boolean);
+    if (keys.length === 0) {
+      throw createLinkError(422, 'Vui lòng chọn ít nhất 1 khoản chuyển nhầm.');
+    }
+    let confirmedCount = 0;
+    let waitingCount = 0;
+    for (const refundKey of keys) {
+      const recRow = await dbConn.prepare('SELECT id, record_key, payload_json FROM collection_records WHERE scope = ? AND record_key = ? LIMIT 1')
+        .get(WRONG_TRANSFER_REFUND_SCOPE, refundKey).catch(() => null);
+      if (!recRow) continue;
+      const p = safeJsonParse(recRow.payload_json, {});
+      const bankRow = p.sourceBankTxId
+        ? await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(p.sourceBankTxId).catch(() => null)
+        : null;
+      const cashRow = p.sourceCashId
+        ? await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(p.sourceCashId).catch(() => null)
+        : null;
+      if (!bankRow && !cashRow) {
+        waitingCount += 1;
+        continue;
+      }
+      const refundRes = await createOrUpdatePendingWrongTransferRefund(dbConn, {
+        cashRow,
+        bankRow,
+        actorId: actor?.id || '',
+        now,
+      });
+      if (refundRes?.autoConfirmed) confirmedCount += 1;
+      else waitingCount += 1;
+    }
+    affectedModules = ['alerts', 'cash', 'bank', 'ledger', 'overviews'];
+    resultMessage = confirmedCount > 0 && waitingCount === 0
+      ? `Đã tự động khớp sao kê tiền ra hoàn trả cho ${confirmedCount} khoản.`
+      : confirmedCount > 0
+        ? `Đã khớp sao kê hoàn trả ${confirmedCount} khoản; còn ${waitingCount} khoản đang chờ sao kê tiền ra.`
+        : 'Đang chờ webhook hoặc sao kê tiền ra khớp tự động.';
   } else if (dialogKind === 'record_einvoice_04ss_evidence') {
     const rawKey = batchIds[0] || '';
     const einvId = rawKey.startsWith('tax_hub_einvoice:')

@@ -7778,6 +7778,7 @@ export async function handleTaxHubRequest({
     let failedCashCount = 0;
     let matchedEventCount = 0;
     let enrichedExistingCount = 0;
+    let autoRefundConfirmedCount = 0;
     const ts = nowIso();
 
     const [activeShopsForStmt, activeProductsForStmt] = await Promise.all([
@@ -7839,10 +7840,11 @@ export async function handleTaxHubRequest({
           if (work.transferType === 'out') {
             const refreshedOut = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(work.matchedBank.id).catch(() => null);
             if (refreshedOut) {
-              await tryAutoConfirmWrongTransferRefunds(db, {
+              const autoRefundRes = await tryAutoConfirmWrongTransferRefunds(db, {
                 outBankTx: refreshedOut,
                 postOutCashFn: (tx, actorId, opts) => postBankTransactionToCashLedger(tx, actorId, { bankAccounts, policy, ...opts }),
-              }).catch(() => {});
+              }).catch(() => null);
+              if (autoRefundRes?.matchedCount) autoRefundConfirmedCount += Number(autoRefundRes.matchedCount || 0);
             }
           }
         }
@@ -7944,10 +7946,11 @@ export async function handleTaxHubRequest({
 
       const insertedRow = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
       if (insertedRow && work.transferType === 'out') {
-        await tryAutoConfirmWrongTransferRefunds(db, {
+        const autoRefundRes = await tryAutoConfirmWrongTransferRefunds(db, {
           outBankTx: insertedRow,
           postOutCashFn: (tx, actorId, opts) => postBankTransactionToCashLedger(tx, actorId, { bankAccounts, policy, ...opts }),
-        }).catch(() => {});
+        }).catch(() => null);
+        if (autoRefundRes?.matchedCount) autoRefundConfirmedCount += Number(autoRefundRes.matchedCount || 0);
       }
       if (insertedRow && initialStatus === 'unmatched') {
         const matchRes = await tryMatchSingleBankTx(insertedRow);
@@ -8007,6 +8010,10 @@ export async function handleTaxHubRequest({
     const reconciledBankBalance = Math.round(Number(selectedBank.openingBalance || 0)) + refreshedBankRows
       .filter((r) => bankTxBelongsToAccount(r, selectedBank))
       .reduce((sum, r) => sum + (r.transfer_type === 'in' ? Math.round(Number(r.amount || 0)) : -Math.round(Number(r.amount || 0))), 0);
+
+    if (autoRefundConfirmedCount > 0) {
+      await evaluateContextualAlerts(db, { trigger: 'wrong_transfer_refund_statement_confirmed' }).catch(() => {});
+    }
 
     await recordAuditEvent(actor.id, 'tax_hub.bank_tx.import_statement', 'tax_hub_bank_transactions', selectedBank.id, {
       fileName: String(body.fileName || ''),
