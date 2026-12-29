@@ -6079,18 +6079,19 @@ async function applyAlertResolution(dbConn, {
           id, document_type, code, subtype, partner_name, description,
           amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount,
           shop_id, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Đã duyệt', '', ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)
       `).run(
         docId,
         isSale ? 'sale' : 'purchase',
         docCode,
-        isSale ? 'Đơn đặt hàng' : 'Hồ sơ mua hàng',
+        isSale ? 'Đơn đặt hàng' : 'Đơn mua hàng',
         partnerName,
         evidenceDocumentNumber ? `${descVal} (Chứng từ gốc: ${evidenceDocumentNumber})` : descVal,
         amount,
         amount,
         docDate,
         docDate,
+        isSale ? 'Đã duyệt' : 'Đã nhận hàng',
         resolvedVatRate,
         resolvedVatAmount,
         shopIdVal,

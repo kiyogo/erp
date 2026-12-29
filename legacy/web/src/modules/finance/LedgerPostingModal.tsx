@@ -43,25 +43,34 @@ export const LedgerPostingModal: React.FC<Props> = ({ target, onClose, onPosted 
   const [meta, setMeta] = useState<{ voucherCode: string; entryDate: string; amount: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [errorText, setErrorText] = useState('');
   const linesPager = useDialogPagination(lines, target ? `${target.kind}:${target.key}` : null, 10);
 
   useEffect(() => {
     if (!target) return;
+    let active = true;
     setLines([]);
     setMeta(null);
+    setErrorText('');
     setLoading(true);
     financeLedgerPostingApi.preview(target.kind, target.key)
       .then((response) => {
+        if (!active) return;
         const preview = response.data.preview;
         setMeta({ voucherCode: preview.voucherCode, entryDate: preview.entryDate, amount: preview.amount });
         setLines(preview.lines);
         setAccounts(Object.fromEntries(preview.lines.map((line) => [line.defaultAccount, line.account])));
       })
       .catch((error: any) => {
-        message.error(error?.response?.data?.message || 'Không dựng được bút toán.');
-        onClose();
+        if (!active) return;
+        const msg = error?.response?.data?.message || 'Không dựng được bút toán.';
+        setErrorText(msg);
+        message.error(msg);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, [target]);
 
   const submit = async () => {
@@ -84,29 +93,34 @@ export const LedgerPostingModal: React.FC<Props> = ({ target, onClose, onPosted 
       <div style={{ marginTop: 14 }}>
         <Alert type="info" showIcon message="Bút toán dựng từ chứng từ; đổi mã tài khoản chi tiết nếu danh mục của bạn khác. Đã ghi sổ thì không ghi lại. Không ghi sổ cả đơn bán và hóa đơn đầu ra của cùng một giao dịch vì doanh thu sẽ bị ghi hai lần." />
         {meta && <div style={{ margin: '12px 0', color: 'var(--text-muted, #64748B)' }}>Số chứng từ {meta.voucherCode}, ngày hạch toán {meta.entryDate}, tổng {formatMoney(meta.amount)} ₫</div>}
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left' }}><th style={{ width: 220 }}>Tài khoản</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Nội dung</th></tr></thead>
-          <tbody>
-            {linesPager.pageItems.map((line, pageIdx) => {
-              const index = linesPager.startIndex + pageIdx;
-              return (
-                <tr key={`${line.defaultAccount}-${index}`}>
-                  <td style={{ padding: '4px 0' }}>
-                    <CoaAccountSelect
-                      value={accounts[line.defaultAccount] ?? line.account}
-                      onChange={(nextVal) => setAccounts((current) => ({ ...current, [line.defaultAccount]: nextVal }))}
-                      placeholder={line.alternatives.slice(0, 3).join(', ') || 'Chọn tài khoản'}
-                    />
-                  </td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(line.debit)}</td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(line.credit)}</td>
-                  <td style={{ paddingLeft: 12, color: 'var(--text-muted, #64748B)' }}>{line.note}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <DialogPaginationBar current={linesPager.page} pageSize={linesPager.pageSize} total={linesPager.total} unitLabel="dòng bút toán" onChange={linesPager.onChange} />
+        {errorText && <Alert type="error" showIcon message={errorText} style={{ marginTop: 12 }} />}
+        {!errorText && (
+          <>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead><tr style={{ color: 'var(--text-muted, #64748B)', textAlign: 'left' }}><th style={{ width: 220 }}>Tài khoản</th><th style={{ textAlign: 'right' }}>Nợ</th><th style={{ textAlign: 'right' }}>Có</th><th style={{ paddingLeft: 12 }}>Nội dung</th></tr></thead>
+              <tbody>
+                {linesPager.pageItems.map((line, pageIdx) => {
+                  const index = linesPager.startIndex + pageIdx;
+                  return (
+                    <tr key={`${line.defaultAccount}-${index}`}>
+                      <td style={{ padding: '4px 0' }}>
+                        <CoaAccountSelect
+                          value={accounts[line.defaultAccount] ?? line.account}
+                          onChange={(nextVal) => setAccounts((current) => ({ ...current, [line.defaultAccount]: nextVal }))}
+                          placeholder={line.alternatives.slice(0, 3).join(', ') || 'Chọn tài khoản'}
+                        />
+                      </td>
+                      <td style={{ textAlign: 'right' }}>{formatMoney(line.debit)}</td>
+                      <td style={{ textAlign: 'right' }}>{formatMoney(line.credit)}</td>
+                      <td style={{ paddingLeft: 12, color: 'var(--text-muted, #64748B)' }}>{line.note}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <DialogPaginationBar current={linesPager.page} pageSize={linesPager.pageSize} total={linesPager.total} unitLabel="dòng bút toán" onChange={linesPager.onChange} />
+          </>
+        )}
         {loading && <div style={{ color: 'var(--text-muted, #64748B)', marginTop: 12 }}>Đang dựng bút toán...</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
           <Button onClick={onClose}>Hủy</Button>

@@ -12175,6 +12175,29 @@ async function handleRequest(request, response) {
       const document = publicFinanceDocument(row);
       const problem = documentPostingProblem(document);
       if (problem) throw new HttpError(422, problem);
+      const linkedCashLinks = await db.prepare(`
+        SELECT source_type, source_id, target_type, target_id
+        FROM document_links
+        WHERE status = 'active'
+          AND ((source_type = 'finance_document' AND source_id = ? AND target_type = 'cash_transaction')
+            OR (target_type = 'finance_document' AND target_id = ? AND source_type = 'cash_transaction'))
+      `).all(sourceKey, sourceKey).catch(() => []);
+      for (const lk of linkedCashLinks) {
+        const cashId = lk.source_type === 'cash_transaction' ? lk.source_id : lk.target_id;
+        const cashGlRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
+          .all(`cash-voucher:${cashId}%`).catch(() => []);
+        for (const cg of cashGlRows) {
+          const gp = parseJsonObject(cg.payload_json);
+          if (!gp || gp.status === 'Đã hủy') continue;
+          const dr = String(gp.debitAccount || '').trim();
+          const cr = String(gp.creditAccount || '').trim();
+          const isPurchaseDirect = document.documentType === 'purchase' && dr && !dr.startsWith('331');
+          const isSaleDirect = document.documentType === 'sale' && cr && !cr.startsWith('131');
+          if (isPurchaseDirect || isSaleDirect) {
+            throw new HttpError(422, `Chứng từ ${document.code} đã được hạch toán qua phiếu ${gp.voucherCode || ''} (Nợ ${dr} / Có ${cr}). Không ghi sổ lần hai để tránh trùng chi phí hoặc doanh thu.`);
+          }
+        }
+      }
       source = { sourceModule: 'finance_document', sourceReference: `document:${sourceKey}`, voucherCode: document.code, entryDate: document.documentDate, description: `${document.subtype} ${document.code} - ${document.partnerName}`, lines: documentLedgerLines(document) };
     } else {
       const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_disposals' AND record_key = ? ORDER BY updated_at DESC LIMIT 1").get(sourceKey);
@@ -12512,10 +12535,51 @@ async function handleRequest(request, response) {
   }
 
   // Các chứng từ, hồ sơ thanh lý đã ghi sổ cái (để màn hình ẩn nút ghi sổ).
+  // Bao gồm chứng từ mua/bán liên kết phiếu thu/chi đã hạch toán trực tiếp (không qua 331/131) để chống ghi trùng.
   if (request.method === 'GET' && resource === '/finance/ledger-postings') {
     await requireAdmin(request);
-    const rows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceModule') IN ('finance_document', 'asset_disposal', 'inventory_issue')").all();
-    sendJson(response, 200, { data: rows.map(row => parseJsonObject(row.payload_json)).map(item => ({ sourceReference: item.sourceReference, voucherCode: item.voucherCode, entryDate: item.entryDate, amount: item.amount })) });
+    const [rows, docLinks, cashGlRows, docRows] = await Promise.all([
+      db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceModule') IN ('finance_document', 'asset_disposal', 'inventory_issue')").all(),
+      db.prepare("SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active' AND ((source_type = 'finance_document' AND target_type = 'cash_transaction') OR (target_type = 'finance_document' AND source_type = 'cash_transaction'))").all().catch(() => []),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE 'cash-voucher:%'").all().catch(() => []),
+      db.prepare("SELECT id, document_type FROM finance_documents WHERE status <> 'Đã hủy'").all().catch(() => []),
+    ]);
+    const data = rows.map(row => parseJsonObject(row.payload_json)).map(item => ({ sourceReference: item.sourceReference, voucherCode: item.voucherCode, entryDate: item.entryDate, amount: item.amount }));
+    const existingRefs = new Set(data.map((d) => String(d.sourceReference || '')));
+    const docTypeById = new Map(docRows.map((d) => [String(d.id), String(d.document_type || '')]));
+    const glByCashId = new Map();
+    for (const r of cashGlRows) {
+      const m = /^cash-voucher:([^:]+)/.exec(String(r.record_key || ''));
+      if (!m) continue;
+      const gp = parseJsonObject(r.payload_json);
+      if (!gp || gp.status === 'Đã hủy') continue;
+      const list = glByCashId.get(m[1]) || [];
+      list.push(gp);
+      glByCashId.set(m[1], list);
+    }
+    for (const lk of docLinks) {
+      const docId = lk.source_type === 'finance_document' ? lk.source_id : lk.target_id;
+      const cashId = lk.source_type === 'cash_transaction' ? lk.source_id : lk.target_id;
+      const ref = `document:${docId}`;
+      if (existingRefs.has(ref)) continue;
+      const dType = docTypeById.get(String(docId)) || '';
+      const gls = glByCashId.get(String(cashId)) || [];
+      const directGl = gls.find((gp) => {
+        const dr = String(gp.debitAccount || '').trim();
+        const cr = String(gp.creditAccount || '').trim();
+        return (dType === 'purchase' && dr && !dr.startsWith('331')) || (dType === 'sale' && cr && !cr.startsWith('131'));
+      });
+      if (directGl) {
+        existingRefs.add(ref);
+        data.push({
+          sourceReference: ref,
+          voucherCode: directGl.voucherCode,
+          entryDate: directGl.entryDate,
+          amount: directGl.amount,
+        });
+      }
+    }
+    sendJson(response, 200, { data });
     return;
   }
 
