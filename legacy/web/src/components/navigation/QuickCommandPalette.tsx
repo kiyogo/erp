@@ -1,3 +1,5 @@
+import { searchMenu } from './menuSearch';
+export { normalizeVietnameseSearch } from './menuSearch';
 import React, { useEffect, useMemo, useState } from 'react';
 import { PlusOutlined, QuestionCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -15,7 +17,6 @@ interface FlatMenuEntry {
   title: string;
   group: string;
   path: string;
-  searchKey: string;
 }
 
 interface QuickVoucherAction {
@@ -41,16 +42,6 @@ const QUICK_VOUCHER_ACTIONS: QuickVoucherAction[] = [
   { id: 'qv-coa', title: 'Hệ thống tài khoản và Số dư đầu kỳ', subtitle: 'Cấu hình tài khoản, đối chiếu phân hệ và chuyển số dư năm mới', group: 'Thiết lập', path: '/admin/finance/general/ledger?tab=opening' },
 ];
 
-export function normalizeVietnameseSearch(text: string): string {
-  return String(text || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
-
 export function flattenMenuEntries(items: MenuItem[], parents: string[] = []): FlatMenuEntry[] {
   const out: FlatMenuEntry[] = [];
   for (const item of items || []) {
@@ -64,7 +55,6 @@ export function flattenMenuEntries(items: MenuItem[], parents: string[] = []): F
         title: item.title,
         group,
         path: item.path,
-        searchKey: normalizeVietnameseSearch(`${item.title} ${group} ${item.path}`),
       });
     }
   }
@@ -101,17 +91,15 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
   const availablePaths = useMemo(() => new Set(flatEntries.map((e) => e.path.split('?')[0])), [flatEntries]);
 
   const visibleQuickActions = useMemo(() => {
-    const filtered = QUICK_VOUCHER_ACTIONS.filter((a) => availablePaths.size === 0 || availablePaths.has(a.path.split('?')[0]));
-    const norm = normalizeVietnameseSearch(query);
-    if (!norm) return filtered;
-    return filtered.filter((a) => normalizeVietnameseSearch(`${a.title} ${a.subtitle} ${a.group}`).includes(norm));
+    const filtered = QUICK_VOUCHER_ACTIONS.filter(a => availablePaths.has(a.path.split('?')[0]));
+    return searchMenu(filtered, query);
   }, [availablePaths, query]);
 
-  const visibleSearchEntries = useMemo(() => {
-    const norm = normalizeVietnameseSearch(query);
-    if (!norm) return flatEntries.slice(0, 40);
-    return flatEntries.filter((entry) => entry.searchKey.includes(norm)).slice(0, 50);
-  }, [flatEntries, query]);
+  const visibleSearchEntries = useMemo(() => searchMenu(flatEntries, query), [flatEntries, query]);
+  const resultsRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    resultsRef.current?.children[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, query, mode]);
 
   const activeListLength = mode === 'quick-create' ? visibleQuickActions.length : visibleSearchEntries.length;
 
@@ -121,6 +109,7 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
       const keyLower = String(event.key || '').toLowerCase();
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && keyLower === 'k') {
         event.preventDefault();
@@ -249,18 +238,18 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
             prefix={<SearchOutlined />}
             value={query}
             onChange={(e: any) => setQuery(e.target.value)}
-            placeholder={mode === 'quick-create' ? 'Nhập tên chứng từ cần lập...' : 'Gõ tên chức năng, phân hệ hoặc đường dẫn...'}
+            placeholder={mode === 'quick-create' ? 'Tìm chứng từ' : 'Tìm việc cần làm, ví dụ sao kê'}
             allowClear
           />
 
-          <div style={{ maxHeight: 380, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div ref={resultsRef} className="kiyovn-os-start-results" style={{ maxHeight: 380, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
             {mode === 'quick-create' ? (
               visibleQuickActions.length > 0 ? (
                 visibleQuickActions.map((action, idx) => (
                   <button
                     key={action.id}
                     type="button"
-                    onMouseEnter={() => setActiveIndex(idx)}
+                    onMouseMove={() => setActiveIndex(idx)}
                     onClick={() => jumpTo(action.path)}
                     style={{
                       display: 'flex',
@@ -294,7 +283,7 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
                 <button
                   key={entry.id}
                   type="button"
-                  onMouseEnter={() => setActiveIndex(idx)}
+                  onMouseMove={() => setActiveIndex(idx)}
                   onClick={() => jumpTo(entry.path)}
                   style={{
                     display: 'flex',

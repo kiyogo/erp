@@ -1,3 +1,4 @@
+import { searchMenu } from '../components/navigation/menuSearch';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppstoreOutlined,
@@ -43,6 +44,8 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
   const updatePreferences = useOsStore((s) => s.updatePreferences);
 
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listId = React.useId();
   const [viewAll, setViewAll] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -50,7 +53,9 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
     if (startMenuOpen) {
       setQuery('');
       setViewAll(false);
-      window.setTimeout(() => searchRef.current?.focus(), 40);
+      setActiveIndex(0);
+      const timer = window.setTimeout(() => searchRef.current?.focus(), 40);
+      return () => window.clearTimeout(timer);
     }
   }, [startMenuOpen]);
 
@@ -59,13 +64,22 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
     [apps, isEmployeePortal, delegatedPermissions],
   );
 
-  const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return searchIndex
-      .filter((entry) => entry.title.toLowerCase().includes(q) || entry.breadcrumb.toLowerCase().includes(q))
-      .slice(0, 18);
-  }, [query, searchIndex]);
+  const searchResults = useMemo(() => query.trim() ? searchMenu(searchIndex, query) : [], [query, searchIndex]);
+  const selected = Math.min(activeIndex, Math.max(0, searchResults.length - 1));
+  useEffect(() => {
+    if (startMenuOpen && query.trim()) {
+      document.getElementById(`${listId}-${selected}`)?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [startMenuOpen, query, selected, listId]);
+
+  const openResult = (index: number) => {
+    const hit = searchResults[index];
+    const targetApp = apps.find(app => app.id === hit?.appId);
+    if (targetApp) {
+      openApp(targetApp, hit.path);
+      setStartMenuOpen(false);
+    }
+  };
 
   const groupedApps = useMemo(() => {
     return CATEGORY_ORDER.map((cat) => ({
@@ -119,8 +133,28 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
             ref={searchRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm ứng dụng, chứng từ, sổ kế toán hoặc cài đặt..."
+            role="combobox"
+            aria-label="Tìm chức năng"
+            aria-expanded={Boolean(query.trim())}
+            aria-controls={query.trim() ? listId : undefined}
+            aria-activedescendant={searchResults.length ? `${listId}-${selected}` : undefined}
+            onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                if (query) setQuery('');
+                else setStartMenuOpen(false);
+              } else if (searchResults.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                setActiveIndex((selected + step + searchResults.length) % searchResults.length);
+              } else if (e.key === 'Enter' && searchResults.length) {
+                e.preventDefault();
+                openResult(selected);
+              }
+            }}
+            placeholder="Tìm việc cần làm"
             style={{
               flex: 1,
               border: 'none',
@@ -133,7 +167,7 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
           {query && (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              onClick={() => { setQuery(''); searchRef.current?.focus(); }}
               style={{
                 border: 'none',
                 background: 'transparent',
@@ -149,46 +183,38 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
       </div>
 
       {/* Content */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0 22px 16px 22px' }}>
+      <div className="kiyovn-os-start-results" style={{ flex: 1, overflowY: 'auto', padding: '0 22px 16px 22px' }}>
         {query.trim() ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div id={listId} role="listbox" aria-label="Chức năng" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>
               Kết quả tìm kiếm
             </div>
             {searchResults.length === 0 ? (
               <div style={{ padding: '28px 0', textAlign: 'center', color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
-                Không tìm thấy ứng dụng hoặc chức năng phù hợp.
+                Không tìm thấy. Thử từ ngắn hơn.
               </div>
             ) : (
-              searchResults.map((hit) => (
+              searchResults.map((hit, index) => (
                 <button
                   key={hit.key}
                   type="button"
-                  onClick={() => {
-                    const targetApp = apps.find((a) => a.id === hit.appId);
-                    if (targetApp) {
-                      openApp(targetApp, hit.path);
-                      setStartMenuOpen(false);
-                    }
-                  }}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={selected === index}
+                  onClick={() => openResult(index)}
+                  onMouseMove={() => setActiveIndex(index)}
                   style={{
                     width: '100%',
                     border: 'none',
                     borderRadius: 9,
                     padding: '8px 10px',
-                    background: 'transparent',
+                    background: selected === index ? 'var(--os-glass-active)' : 'transparent',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 11,
                     cursor: 'pointer',
                     textAlign: 'left',
                     color: 'var(--text-primary, #0F172A)',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'var(--os-glass-hover)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent';
                   }}
                 >
                   <OsAppIcon iconId={hit.iconId} size={28} />

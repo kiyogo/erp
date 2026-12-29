@@ -702,3 +702,7 @@ Sau khi bấm lưu trên biểu mẫu chung, đưa con trỏ đến lỗi đầu
 ## 2026-12-30 - Nhật ký và phiếu chờ
 
 Hiển thị tên tiếng Việt khi thêm giao dịch ngân hàng thủ công. Đối chiếu đầy đủ các trường tổng hợp thu chi khi tìm phiếu chờ duyệt theo mã, kể cả số dư và chuyển tiền nội bộ.
+
+## 2026-12-30 - Từ khóa theo công việc
+
+Khớp cả 252 đường dẫn tĩnh với tên nhóm nghiệp vụ, trong 253 mục có một nhóm không có URL riêng. Tìm từ không dấu, từ đảo thứ tự và tên quen dùng. Bỏ giới hạn 18 kết quả. Khi không có menu được cấp quyền thì danh sách lập nhanh cũng rỗng.
