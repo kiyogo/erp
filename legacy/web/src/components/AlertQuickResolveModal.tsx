@@ -848,11 +848,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           description: String(v.description || single.summary || ''),
           documentDate: String(v.docDate || single.date || ''),
           subTotal: Math.max(0, Math.round(Number(v.amount || single.amount || 0))),
-          vatRate: 0,
           purchaseMode: purpose === 'inventory' ? 'domestic_stock' : 'domestic_non_stock',
           expenseAccount: purpose === 'fixed_asset' ? '211' : '6427',
           invoiceMode: 'with_invoice',
-          status: 'Đã nhận hàng',
+          status: 'Chờ xử lý',
         },
         bridge: {
           alertId: activeAlertId || prefill.alert.id,
@@ -870,7 +869,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       const cashId = single.entityType === 'cash_transaction' ? single.entityId : String(v.cashTransactionId || '');
       const bankTxId = single.entityType === 'bank_transaction' ? single.entityId : String(v.bankTxId || '');
       const total = Math.max(0, Math.round(Number(v.totalAmount || v.amount || single.amount || 0)));
-      const rate = Number(v.vatRate ?? 8);
+      const rate = Number(v.vatRate ?? 0);
       const subtotal = rate > 0 && total > 0 ? Math.round(total / (1 + rate / 100)) : total;
       setViewingItem(null);
       setNativeModalQueue(remainingQueue);
@@ -879,13 +878,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         item: single,
         headline,
         preset: {
-          invoiceSeries: String(v.invoiceSeries || '1C26T'),
+          invoiceSeries: String(v.invoiceSeries || ''),
           invoiceNumber: String(v.invoiceNumber || ''),
           invoiceDate: String(v.issuedDate || single.date || ''),
           sellerName: String(v.sellerName || single.party || '').replace(/^(Đối tác nhận tiền|Chưa ghi.*)$/i, '').trim(),
           sellerTaxCode: String(v.sellerTaxCode || ''),
           subtotalAmount: subtotal,
-          vatRate: rate,
+          vatRate: v.vatRate == null || v.vatRate === '' ? undefined : rate,
           paymentMethod: 'CK',
           expenseAccount: '6427',
           notes: String(v.note || single.summary || ''),

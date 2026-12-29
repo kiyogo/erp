@@ -112,6 +112,7 @@ export function normalizeTradeTerms(input) {
     reason: text(source.reason, 'Lý do điều chỉnh', 500),
     freightCost: number(source.freightCost, 'Chi phí thu mua', { min: 0, max: 1_000_000_000_000, integer: true }),
     purchaseMode: text(source.purchaseMode, 'Loại nghiệp vụ mua', 40),
+    invoiceAbsenceReason: text(source.invoiceAbsenceReason, 'Lý do thiếu hóa đơn', 40),
     invoiceMode: text(source.invoiceMode, 'Trạng thái hóa đơn mua', 40),
     expenseAccount: text(source.expenseAccount, 'Tài khoản chi phí', 20),
     saleMode: text(source.saleMode, 'Loại nghiệp vụ bán', 40),
@@ -124,6 +125,9 @@ export function normalizeTradeTerms(input) {
     combinedPaymentOrderCount: number(source.combinedPaymentOrderCount, 'Số đơn thanh toán gộp', { min: 1, max: 500, integer: true }),
     sellerDayTotal: number(source.sellerDayTotal, 'Tổng tiền cùng người bán trong ngày', { min: 0, max: 1_000_000_000_000, integer: true }),
   };
+  if (terms.invoiceAbsenceReason && (terms.invoiceMode !== 'without_invoice' || !['personal_asset', 'direct_producer', 'not_issued', 'alternative_document', 'unknown'].includes(terms.invoiceAbsenceReason))) {
+    throw new Error('Lý do thiếu hóa đơn không hợp lệ.');
+  }
   if (terms.paymentMethod && !PAYMENT_METHODS.includes(terms.paymentMethod)) throw new Error('Hình thức thanh toán không hợp lệ.');
   if (terms.effectiveDate && terms.signedDate && terms.effectiveDate < terms.signedDate) throw new Error('Ngày hiệu lực không được trước ngày ký.');
   if (terms.expiryDate && terms.expiryDate < (terms.effectiveDate || terms.signedDate || '0000-01-01')) throw new Error('Ngày hết hạn không được trước ngày hiệu lực hoặc ngày ký.');
@@ -146,7 +150,7 @@ export function tradeWarnings(document, terms = {}) {
     warnings.push(`Lãi chậm thanh toán ${terms.lateInterestRate}%/năm cao hơn trần 20%/năm của Bộ luật Dân sự 2015 (Điều 357, 468); tòa án có thể chỉ chấp nhận tới mức trần.`);
   }
   if ((document.documentType === 'purchase' || /Đầu vào/.test(document.subtype)) && (terms.invoiceMode === 'without_invoice' || terms.citNonDeductible === true) && document.vatAmount > 0) {
-    warnings.push('Chứng từ không kèm hóa đơn hợp lệ (loại trừ TNDN B4) không được ghi thuế GTGT đầu vào khấu trừ.');
+    warnings.push('Kiểm tra hóa đơn trước khi ghi thuế GTGT đầu vào khấu trừ.');
   }
   if ((document.documentType === 'purchase' || /Đầu vào/.test(document.subtype)) && document.vatAmount > 0 && document.amount >= vatNonCashThreshold(document.documentDate)) {
     if (terms.paymentMethod === 'Tiền mặt') {

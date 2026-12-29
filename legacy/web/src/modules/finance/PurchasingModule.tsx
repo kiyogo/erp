@@ -35,7 +35,7 @@ import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
 import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
 import { termsFromValues, vatOf } from './tradeTerms';
-import { vatRateOptions } from './vatRateRules';
+import { vatRateOptions, vatRateForDate } from './vatRateRules';
 import { PurchaseRequestsModule } from './PurchaseRequestsModule';
 import { TradeAdjustmentsModule } from './TradeAdjustmentsModule';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
@@ -143,10 +143,10 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
   const [expenseAccount, setExpenseAccount] = useState('6427');
   const [autoStockIn, setAutoStockIn] = useState(true);
   const [autoPostLedger, setAutoPostLedger] = useState(false);
-  const [showAccounts, setShowAccounts] = useState(true);
+  const [showAccounts, setShowAccounts] = useState(false);
   const [subTotal, setSubTotal] = useState(0);
   const [lines, setLines] = useState<DocumentLineDraft[]>([]);
-  const [vatRate, setVatRate] = useState(8);
+  const [vatRate, setVatRate] = useState(0);
   const [documentDate, setDocumentDate] = useState(currentBusinessDate());
   const [watchedPartner, setWatchedPartner] = useState('');
 
@@ -195,21 +195,21 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         documentDate: editingDoc.documentDate,
         dueDate: editingDoc.dueDate,
         subTotal: net,
-        vatRate: editingDoc.vatRate,
+        vatRate: ['without_invoice', 'pending_invoice'].includes(termsMeta.invoiceMode) ? undefined : editingDoc.vatRate,
         status: editingDoc.status,
         ...(editingDoc.terms || {}),
       });
     } else {
       const p = initialPreset || {};
       const initDate = p.documentDate || currentBusinessDate();
-      const initVat = p.vatRate !== undefined ? Number(p.vatRate) : 8;
+      const initVat = vatRateForDate(p.vatRate, initDate);
       const initNet = Number(p.subTotal || 0);
       const initMode = p.purchaseMode || (alertBridge ? 'domestic_non_stock' : 'domestic_stock');
       setSupplierId('');
       setSubTotal(initNet);
       setLines([]);
       setFreightCost(0);
-      setVatRate(initVat);
+      setVatRate(initVat ?? 0);
       setPurchaseMode(initMode);
       setPaymentMode('credit');
       setPaymentAccountId('');
@@ -228,12 +228,19 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         dueDate: p.dueDate || '',
         subTotal: initNet > 0 ? initNet : undefined,
         vatRate: initVat,
-        status: p.status || (alertBridge ? 'Đã nhận hàng' : 'Chờ xử lý'),
+        status: p.status || 'Chờ xử lý',
       });
     }
   }, [open, editingDoc, initialPreset, alertBridge, form]);
 
-  const vatAmount = vatOf(subTotal, vatRate);
+  const missingInvoice = invoiceMode !== 'with_invoice';
+  const vatAmount = missingInvoice ? 0 : vatOf(subTotal, vatRate);
+  const changeInvoiceMode = (mode: typeof invoiceMode) => {
+    setInvoiceMode(mode);
+    if (mode !== 'with_invoice' && form.getFieldValue('subtype') === 'Hóa đơn đầu vào') {
+      form.setFieldValue('subtype', 'Đơn mua hàng');
+    }
+  };
   const selectedPaymentAccount = paymentAccounts.find((a) => a.key === paymentAccountId);
   const paymentChannel: VoucherPaymentChannel = paymentAccountId === 'petty:Quỹ tiền mặt' || selectedPaymentAccount?.source === 'petty' ? 'cash' : 'bank';
   const nonCashVatCheck = useMemo(
@@ -312,7 +319,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
   const handleSave = async (values: any) => {
     if (saving) return;
     const net = Number(values.subTotal) || 0;
-    const rate = invoiceMode === 'without_invoice' ? 0 : (Number(values.vatRate) || 0);
+    const rate = missingInvoice ? 0 : (Number(values.vatRate) || 0);
     const vat = vatOf(net, rate);
     const amount = net + vat;
     const linesProblem = linesDraftProblem(lines);
@@ -324,7 +331,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
       message.error('Chọn tài khoản tiền mặt hoặc ngân hàng để thanh toán ngay.');
       return;
     }
-    if (invoiceMode !== 'without_invoice' && alertBridge?.requiresEvidence && uploadedAttachments.length === 0 && !linkedEvidenceId) {
+    if (!missingInvoice && alertBridge?.requiresEvidence && uploadedAttachments.length === 0 && !linkedEvidenceId) {
       message.error('Cần tải tệp hóa đơn mua hàng hoặc chọn hóa đơn đã lưu trước khi lưu.');
       return;
     }
@@ -339,8 +346,9 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         invoiceMode,
         expenseAccount,
         nonCashVatEligible: nonCashEligible,
-        citNonDeductible: invoiceMode === 'without_invoice',
-        taxAdjustmentTag: invoiceMode === 'without_invoice' ? 'B4_NON_DEDUCTIBLE' : '',
+        invoiceAbsenceReason: invoiceMode === 'without_invoice' ? values.invoiceAbsenceReason : '',
+        citNonDeductible: (editingDoc?.terms as Record<string, unknown> | undefined)?.citNonDeductible === true ? true : undefined,
+        taxAdjustmentTag: String((editingDoc?.terms as Record<string, unknown> | undefined)?.taxAdjustmentTag || ''),
       };
       if (editingDoc) {
         await financeDocumentsApi.update(editingDoc.key, {
@@ -371,7 +379,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         paidAmount: alertBridge?.sourceCashId ? amount : 0,
         documentDate: docDate,
         dueDate: values.dueDate || '',
-        status: values.status || (alertBridge ? 'Đã nhận hàng' : 'Chờ xử lý'),
+        status: values.status || 'Chờ xử lý',
         taxCode: values.taxCode || '',
         vatRate: rate,
         vatAmount: vat,
@@ -395,7 +403,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
           certainty: 'confirmed',
           matchRule: 'manual_purchase_modal',
           note: `Bổ sung chứng từ mua hàng ${createdDoc.code} cho phiếu chi`,
-        }).catch(() => {});
+         }).catch((error) => followUpErrors.push(error?.response?.data?.message || 'Chưa liên kết được chứng từ.'));
         if (linkedEvidenceId.includes(':')) {
           const sep = linkedEvidenceId.indexOf(':');
           const evType = linkedEvidenceId.slice(0, sep);
@@ -412,7 +420,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
               certainty: 'confirmed',
               matchRule: 'manual_purchase_modal',
               note: `Gắn hóa đơn đầu vào cho ${createdDoc.code}`,
-            }).catch(() => {});
+             }).catch((error) => followUpErrors.push(error?.response?.data?.message || 'Chưa liên kết được chứng từ.'));
           }
         }
         await alertsApi.evaluate().catch(() => {});
@@ -435,7 +443,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
       }
 
       const isStockPurchase = purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock';
-      if (createdDoc && isStockPurchase && autoStockIn && lines.some((l) => l.itemKey)) {
+      if (createdDoc && values.status === 'Đã nhận hàng' && isStockPurchase && autoStockIn && lines.some((l) => l.itemKey)) {
         const stockLines = lines.filter((l) => l.itemKey);
         for (const line of stockLines) {
           const alloc = allocatedFreight.find((a) => a.id === line.id);
@@ -459,7 +467,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         }
       }
 
-      if (createdDoc && autoPostLedger && createdDoc.status !== 'Đã hủy') {
+      if (createdDoc && autoPostLedger && !missingInvoice && values.status === 'Đã nhận hàng') {
         try {
           const accountMap: Record<string, string> = {};
           if (!isStockPurchase && expenseAccount) accountMap['156'] = expenseAccount;
@@ -511,18 +519,18 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
                 { label: 'Phiếu chi', value: `${watchedPartner || 'Nhà cung cấp'} (${formatMoney(subTotal + vatAmount)})`, isSuccess: true },
                 {
                   label: 'Hóa đơn mua hàng',
-                  value: invoiceMode === 'without_invoice'
-                    ? 'Không kèm hóa đơn - loại trừ TNDN B4, VAT 0 đ'
+                  value: missingInvoice
+                    ? 'Chờ kiểm tra chứng từ'
                     : uploadedAttachments.length > 0
                       ? `Đã đính kèm ${uploadedAttachments.length} tệp`
                       : linkedEvidenceId
                         ? 'Gắn hóa đơn đã lưu'
                         : 'Cần đính kèm hóa đơn gốc',
-                  isSuccess: invoiceMode === 'without_invoice' || uploadedAttachments.length > 0 || Boolean(linkedEvidenceId),
+                  isSuccess: !missingInvoice && (uploadedAttachments.length > 0 || Boolean(linkedEvidenceId)),
                 },
               ]}
             />
-            {alertBridge.requiresEvidence && invoiceMode !== 'without_invoice' && (
+            {alertBridge.requiresEvidence && !missingInvoice && (
               <div style={{ display: 'grid', gridTemplateColumns: (alertBridge.existingEvidenceOptions?.length || 0) > 0 ? '1fr 1fr' : '1fr', gap: 14 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <span style={{ fontSize: 13, color: '#334155' }}>Hóa đơn mua hàng *</span>
@@ -540,11 +548,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
                     </Button>
                     <Button
                       htmlType="button"
-                      onClick={() => {
-                        setInvoiceMode('without_invoice');
-                        setVatRate(0);
-                        form.setFieldsValue({ vatRate: 0, subtype: 'Đơn mua hàng', status: 'Đã nhận hàng' });
-                      }}
+                      onClick={() => changeInvoiceMode('without_invoice')}
                     >
                       Không có hóa đơn
                     </Button>
@@ -565,11 +569,6 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
                     />
                   </div>
                 )}
-              </div>
-            )}
-            {alertBridge.requiresEvidence && invoiceMode === 'without_invoice' && (
-              <div style={{ fontSize: 13, color: '#B45309' }}>
-                Không kèm hóa đơn: ghi nhận chi phí kế toán thực tế, thuế GTGT khấu trừ bằng 0 đ và gắn cờ loại trừ thuế TNDN B4.
               </div>
             )}
             {uploadedAttachments.length > 0 && (
@@ -624,22 +623,24 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
             <Select
               value={invoiceMode}
               style={{ width: '100%' }}
-              onChange={(val) => {
-                const nextMode = val as 'with_invoice' | 'without_invoice' | 'pending_invoice';
-                setInvoiceMode(nextMode);
-                if (nextMode === 'without_invoice') {
-                  setVatRate(0);
-                  form.setFieldsValue({ vatRate: 0, subtype: 'Đơn mua hàng', status: 'Đã nhận hàng' });
-                } else if (nextMode === 'pending_invoice') {
-                  form.setFieldsValue({ subtype: 'Đơn mua hàng' });
-                }
-              }}
+              onChange={changeInvoiceMode}
               options={[
                 { value: 'with_invoice', label: 'Nhận kèm hóa đơn' },
-                { value: 'pending_invoice', label: 'Chưa nhận hóa đơn' },
-                { value: 'without_invoice', label: 'Không kèm hóa đơn - loại trừ TNDN B4' },
+                { value: 'pending_invoice', label: 'Chờ hóa đơn' },
+                { value: 'without_invoice', label: 'Không có hóa đơn' },
               ]}
             />
+            {invoiceMode === 'without_invoice' && (
+              <Form.Item name="invoiceAbsenceReason" label="Vì sao chưa có hóa đơn?" rules={[{ required: true, message: 'Chọn lý do hoặc Chưa rõ.' }]}>
+                <Select placeholder="Chọn lý do" options={[
+                  { value: 'personal_asset', label: 'Cá nhân bán tài sản của họ' },
+                  { value: 'direct_producer', label: 'Hộ kinh doanh hoặc người sản xuất' },
+                  { value: 'not_issued', label: 'Người bán chưa xuất' },
+                  { value: 'alternative_document', label: 'Có chứng từ khác' },
+                  { value: 'unknown', label: 'Chưa rõ' },
+                ]} />
+              </Form.Item>
+            )}
           </div>
           {!alertBridge && (
             <div>
@@ -687,9 +688,9 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14 }}>
           {(purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock') && (
-            <Checkbox checked={autoStockIn} onChange={(e) => setAutoStockIn(Boolean(e.target.checked))}>Tự động lập phiếu nhập kho (theo dòng mặt hàng kho)</Checkbox>
+            <Checkbox checked={autoStockIn} onChange={(e) => setAutoStockIn(Boolean(e.target.checked))}>Nhập kho khi đã nhận hàng</Checkbox>
           )}
-          <Checkbox checked={autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Tự động ghi Sổ cái sau khi lưu</Checkbox>
+          <Checkbox disabled={missingInvoice} checked={!missingInvoice && autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Ghi sổ khi đã nhận hàng</Checkbox>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hiển thị định khoản</span>
             <Switch checked={showAccounts} onChange={(checked) => setShowAccounts(Boolean(checked))} />
@@ -742,7 +743,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         </Form.Item>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <Form.Item name="documentDate" label="Ngày chứng từ" rules={[{ required: true }]}>
-            <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => setDocumentDate(dateStr)} />
+            <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => { setDocumentDate(dateStr); if (vatRateForDate(form.getFieldValue('vatRate'), dateStr) === undefined) { form.setFieldValue('vatRate', undefined); setVatRate(0); } }} />
           </Form.Item>
           <Form.Item name="dueDate" label="Hạn thanh toán">
             <DatePicker placeholder="Chọn hạn thanh toán" />
@@ -756,9 +757,11 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
           <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
             <Input type="number" min={1} disabled={lines.length > 0} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSubTotal(Number(event.target.value) || 0)} />
           </Form.Item>
-          <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true }]}>
-            <Select options={vatRateOptions(documentDate)} onChange={(value: number) => setVatRate(Number(value) || 0)} />
-          </Form.Item>
+          {missingInvoice ? (
+            <div style={{ alignSelf: 'center' }}>Chưa khấu trừ GTGT. Cần kiểm tra hồ sơ chi phí.</div>
+          ) : <Form.Item name="vatRate"  label="Thuế suất GTGT" rules={[{ required: true, message: 'Chọn thuế suất.' }, { enum: vatRateOptions(documentDate).map(o => o.value), message: 'Chọn lại thuế suất theo ngày chứng từ.' }]}>
+            <Select placeholder="Chọn theo hóa đơn" options={vatRateOptions(documentDate)} onChange={(value: number) => setVatRate(Number(value) || 0)} />
+          </Form.Item>}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
           <div>
@@ -814,7 +817,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
             </table>
           </div>
         )}
-        <Form.Item name="status" label="Trạng thái" initialValue="Chờ xử lý">
+        <Form.Item name="status" label="Tình trạng nhận hàng" initialValue="Chờ xử lý">
           <Select options={purchaseStatusOptions} />
         </Form.Item>
         <TradeTermsFields withInvoice={invoiceMode === 'with_invoice'} />
@@ -924,7 +927,7 @@ const PurchasingDocumentsModule: React.FC = () => {
     },
     { title: 'Phân loại', dataIndex: 'subtype', key: 'subtype', render: (value: string) => <Tag color={value === 'Hợp đồng mua' ? 'processing' : 'purple'}>{value}</Tag> },
     { title: 'Ngày', dataIndex: 'documentDate', key: 'documentDate', width: 120 },
-    { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', width: 140, render: (value: number, record: FinanceDocument) => <span>{formatMoney(value)} ({record.vatRate}%)</span> },
+    { title: 'Thuế GTGT', dataIndex: 'vatAmount', key: 'vatAmount', width: 140, render: (value: number, record: FinanceDocument) => ['without_invoice', 'pending_invoice'].includes(String((record.terms as Record<string, unknown> | undefined)?.invoiceMode)) ? 'Chưa có hóa đơn' : <span>{formatMoney(value)} ({record.vatRate}%)</span> },
     { title: 'Tổng tiền', dataIndex: 'amount', key: 'amount', width: 150, render: (value: number) => <span>{formatMoney(value)}</span> },
     { title: 'Đã trả', dataIndex: 'paidAmount', key: 'paidAmount', width: 150, render: (value: number) => <span style={{ color: '#16A34A' }}>{formatMoney(value)}</span> },
     { title: 'Còn phải trả', dataIndex: 'remainingAmount', key: 'remainingAmount', width: 150, render: (value: number) => <span style={{ color: value > 0 ? '#DC2626' : '#16A34A' }}>{formatMoney(value)}</span> },
@@ -959,7 +962,7 @@ const PurchasingDocumentsModule: React.FC = () => {
     setCreatePreset({
       subtype: defaultSubtype || (isContracts ? 'Hợp đồng mua' : isInputInvoices ? 'Hóa đơn đầu vào' : 'Đơn mua hàng'),
       documentDate: currentBusinessDate(),
-      vatRate: 8,
+      vatRate: undefined,
     });
     setModalOpen(true);
   };

@@ -514,3 +514,7 @@ POST /finance/internal-transfers với transferMethod là Đối chiếu sao kê
 ## 2026-12-30 - Liên kết thanh toán đầu vào
 
 POST và PATCH /finance/input-einvoices kiểm tra khoản chi cùng đơn vị, đúng tiền, chưa ghép vào hóa đơn khác. PATCH nhận bankTxId rỗng để tháo liên kết trước ghi sổ. Phiếu chi được xác minh từ nguồn sao kê. Trả 422 khi không khớp và 409 khi thay đổi thanh toán đã ghi sổ. Nhập XML và bảng kê chỉ tự ghép khi có đúng một kết quả đủ căn cứ.
+
+## 2026-12-30 - Nhập chứng từ mua
+
+Điều khoản invoiceMode bằng without_invoice nhận invoiceAbsenceReason gồm personal_asset, direct_producer, not_issued, alternative_document hoặc unknown. Trạng thái without_invoice và pending_invoice không nhận số thuế đầu vào dương hoặc cờ đủ điều kiện khấu trừ. Hóa đơn đầu vào nhập tay yêu cầu thuế suất theo ngày hoặc loại không tính thuế hợp lệ.

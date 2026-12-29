@@ -14,3 +14,9 @@ export function allowedVatRates(isoDate: string): number[] {
 }
 
 export const vatRateOptions = (isoDate: string) => allowedVatRates(isoDate).map(rate => ({ value: rate, label: `${rate}%` }));
+
+export function vatRateForDate(value: unknown, date: string, inputInvoice = false) {
+  if (value === null || value === undefined || String(value).trim() === '') return undefined;
+  const rate = Number(value);
+  return (inputInvoice && (rate === -2 || rate === -1)) || allowedVatRates(date).includes(rate) ? rate : undefined;
+}

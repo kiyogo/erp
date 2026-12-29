@@ -11,6 +11,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { read, utils } from 'xlsx';
+import { vatRateForDate, vatRateOptions } from './vatRateRules';
 import { KTable } from '../../components/KTable';
 import { CoaAccountSelect, PartnerNameField } from './FinanceMasterSelects';
 import {
@@ -88,15 +89,16 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
 
   useEffect(() => {
     if (!open) return;
+    const invoiceDate = initialPreset?.invoiceDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     const defaults = {
       templateCode: initialPreset?.templateCode || '1',
       invoiceSeries: initialPreset?.invoiceSeries || '',
       invoiceNumber: initialPreset?.invoiceNumber || '',
-      invoiceDate: initialPreset?.invoiceDate || new Date().toISOString().slice(0, 10),
+      invoiceDate,
       sellerTaxCode: initialPreset?.sellerTaxCode || '',
       sellerName: initialPreset?.sellerName || '',
       subtotalAmount: initialPreset?.subtotalAmount && initialPreset.subtotalAmount > 0 ? initialPreset.subtotalAmount : undefined,
-      vatRate: initialPreset?.vatRate !== undefined ? initialPreset.vatRate : 8,
+      vatRate: vatRateForDate(initialPreset?.vatRate, invoiceDate, true),
       paymentMethod: initialPreset?.paymentMethod || 'CK',
       expenseAccount: initialPreset?.expenseAccount || '6427',
       cqtCode: initialPreset?.cqtCode || '',
@@ -120,7 +122,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
     setBusy(true);
     try {
       const subtotal = Math.round(Number(values.subtotalAmount || 0));
-      const rate = Number(values.vatRate ?? 10);
+      const rate = Number(values.vatRate);
       const vat = values.vatAmount !== undefined && values.vatAmount !== ''
         ? Math.round(Number(values.vatAmount))
         : (rate > 0 ? Math.round((subtotal * rate) / 100) : 0);
@@ -156,7 +158,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
           certainty: 'confirmed',
           matchRule: 'manual_input_invoice_modal',
           note: `HĐ đầu vào ${values.invoiceSeries ? `${values.invoiceSeries}-` : ''}${values.invoiceNumber}`,
-        }).catch(() => {});
+        }).catch(() => message.warning('Đã lưu hóa đơn. Kiểm tra lại liên kết với phiếu chi.'));
       }
       if (sourceHeadline || initialPreset?.cashTransactionId) {
         await alertsApi.evaluate().catch(() => {});
@@ -174,7 +176,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
   };
 
   const previewSub = Math.round(Number(watched.subtotalAmount || 0));
-  const previewRate = Number(watched.vatRate ?? 8);
+  const previewRate = Number(watched.vatRate);
   const previewVat = previewRate > 0 ? Math.round((previewSub * previewRate) / 100) : 0;
   const previewTotal = previewSub + previewVat;
   const previewDate = String(watched.invoiceDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
@@ -220,7 +222,9 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
               <Input placeholder="00001234" />
             </Form.Item>
             <Form.Item name="invoiceDate" label="Ngày lập" rules={[{ required: true, message: 'Chọn ngày lập' }]} style={{ marginBottom: 0 }}>
-              <DatePicker placeholder="Chọn ngày lập" />
+              <DatePicker placeholder="Chọn ngày lập" onChange={(date) => {
+                if (vatRateForDate(form.getFieldValue('vatRate'), date, true) === undefined) form.setFieldValue('vatRate', undefined);
+              }} />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 14, marginTop: 14 }}>
@@ -256,13 +260,11 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
             <Form.Item name="subtotalAmount" label="Tiền chưa thuế (VND)" rules={[{ required: true, message: 'Nhập tiền hàng' }]} style={{ marginBottom: 0 }}>
               <Input type="number" placeholder="1000000" />
             </Form.Item>
-            <Form.Item name="vatRate" label="Thuế suất GTGT" style={{ marginBottom: 0 }}>
+            <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true, message: 'Chọn thuế suất theo hóa đơn.' }]} style={{ marginBottom: 0 }}>
               <Select
                 options={[
-                  { value: 8, label: '8%' },
-                  { value: 10, label: '10%' },
-                  { value: 5, label: '5%' },
-                  { value: 0, label: '0%' },
+                  ...vatRateOptions(previewDate),
+                  { value: -1, label: 'Không kê khai, tính thuế' },
                   { value: -2, label: 'Không chịu thuế' },
                 ]}
               />

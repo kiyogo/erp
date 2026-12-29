@@ -7874,6 +7874,13 @@ async function resolveCashTransactionLinks(transaction) {
   return transaction;
 }
 
+function checkMissingInvoice(document, terms) {
+  if (document.documentType !== 'purchase' || !['without_invoice', 'pending_invoice'].includes(terms.invoiceMode)) return;
+  if (document.vatAmount > 0 || document.vatRate > 0 || terms.nonCashVatEligible === true) {
+    throw new HttpError(422, 'Chưa có hóa đơn. Bỏ thuế đầu vào hoặc bổ sung hóa đơn.');
+  }
+}
+
 function validateFinanceDocument(input) {
   const documentType = oneOf(input.documentType, 'Loại chứng từ', ['sale', 'purchase', 'invoice']);
   const subtype = requiredText(input.subtype, 'Phân loại chứng từ', 80);
@@ -13291,7 +13298,13 @@ async function handleRequest(request, response) {
     const invoiceNumber = requiredText(payload.invoiceNumber, 'Số hóa đơn', 60);
     const sellerName = requiredText(payload.sellerName, 'Tên người bán', 255);
     const subtotalAmount = Math.max(0, Math.round(Number(payload.subtotalAmount || 0)));
-    const vatRate = parseVatRateValue(payload.vatRate ?? 10);
+    const invoiceDate = requiredIsoDate(payload.invoiceDate || todayInVietnam(), 'Ngày hóa đơn');
+    if (payload.vatRate == null || !String(payload.vatRate).trim()) throw new HttpError(422, 'Chọn thuế suất theo hóa đơn.');
+    const vatRate = parseVatRateValue(payload.vatRate);
+    if (![-1, -2].includes(vatRate)) {
+      const problem = vatRateProblem(vatRate, invoiceDate);
+      if (problem) throw new HttpError(422, problem);
+    }
     const vatAmount = payload.vatAmount !== undefined ? Math.max(0, Math.round(Number(payload.vatAmount))) : (vatRate > 0 ? Math.round((subtotalAmount * vatRate) / 100) : 0);
     const totalAmount = Math.max(0, Math.round(Number(payload.totalAmount ?? (subtotalAmount + vatAmount))));
     const res = await upsertNormalizedInputInvoice({
@@ -22359,6 +22372,7 @@ async function handleRequest(request, response) {
         partnerName: original ? original.partnerName : customer ? customer.name : supplier ? supplier.name : input.partnerName,
         taxCode: original ? original.taxCode : supplier && !manualTaxCode ? supplier.tax_code : customer && !manualTaxCode ? customer.tax_code : input.taxCode,
       });
+      checkMissingInvoice(document, terms);
       if (document.documentType === 'sale' && !isAdjustment) {
         const interSale = detectPaymentIntermediaryBuyer(document.partnerName);
         if (interSale.isIntermediary) {
@@ -22499,6 +22513,7 @@ async function handleRequest(request, response) {
       if (input.terms !== undefined) {
         try { nextTerms = normalizeTradeTerms(input.terms); } catch (error) { throw new HttpError(422, error.message); }
       }
+      checkMissingInvoice(nextDoc, nextTerms);
       let nextLines = existingTermsMeta.lines;
       if (Array.isArray(input.lines)) {
         if (input.lines.length) {

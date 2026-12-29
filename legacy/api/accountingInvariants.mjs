@@ -648,8 +648,7 @@ export function evaluateAccountingInvariants({
     if (String(d.document_type || '').toLowerCase() !== 'purchase') continue;
     const t = termsByDocId.get(String(d.id)) || {};
     const isB4 = t.citNonDeductible === true
-      || String(t.taxAdjustmentTag || '').trim() === 'B4_NON_DEDUCTIBLE'
-      || String(t.invoiceMode || '').trim() === 'without_invoice';
+      || String(t.taxAdjustmentTag || '').trim() === 'B4_NON_DEDUCTIBLE';
     if (!isB4) continue;
     nonDeductibleB4DocCount += 1;
     nonDeductibleB4PurchaseVnd += toVndInt(d.amount || 0);

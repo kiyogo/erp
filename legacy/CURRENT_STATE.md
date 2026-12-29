@@ -257,3 +257,7 @@ Trong Tài chính, mở Tiền và Ngân hàng, Tài khoản ngân hàng rồi c
 ## 2026-12-30 - Ghép khoản chi
 
 Ở Hóa đơn đầu vào, khoản chi gần ngày chỉ để tra cứu. Tự ghép cần một giao dịch duy nhất, trùng tiền, mã số thuế và số hóa đơn trong nội dung hoặc tham chiếu, trong khoảng 30 ngày. Đây là tiêu chí kỹ thuật. Người có quyền vẫn có thể chọn khoản chi đã xác minh trong hộp liên kết. Chưa hỗ trợ phân bổ một phần ở hộp này. Không hồi tố liên kết cũ.
+
+## 2026-12-30 - Mua và bán theo chứng từ
+
+Tại đơn mua, chọn Chờ hóa đơn nếu người bán sẽ gửi sau. Không có hóa đơn chỉ hỏi lý do, có lựa chọn Chưa rõ. Xác nhận đã nhận hàng riêng trước khi tự nhập kho. Chưa có hóa đơn thì không tự ghi sổ từ cửa sổ này. Trạng thái thiếu chứng từ không tự loại chi phí TNDN. Chứng từ cũ giữ phân loại đã lập. Bật Hiển thị định khoản để xem trước.

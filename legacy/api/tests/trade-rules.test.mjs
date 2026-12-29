@@ -94,3 +94,11 @@ test('thuế GTGT: hóa đơn điều chỉnh giảm trừ thuế đầu ra và 
   assert.equal(summary.deductibleInputVat, 200_000);
   assert.equal(summary.amountPayable, 700_000);
 });
+
+test('Thiếu hóa đơn không tự kết luận chi phí bị loại', () => {
+  const terms = normalizeTradeTerms({ invoiceMode: 'without_invoice', invoiceAbsenceReason: 'personal_asset' });
+  assert.equal(terms.invoiceAbsenceReason, 'personal_asset');
+  assert.equal(terms.citNonDeductible, undefined);
+  assert.equal(terms.taxAdjustmentTag, undefined);
+  assert.throws(() => normalizeTradeTerms({ invoiceMode: 'with_invoice', invoiceAbsenceReason: 'unknown' }), /Lý do/);
+});

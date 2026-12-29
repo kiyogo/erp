@@ -686,3 +686,7 @@ Tính số dư liên tục từ dòng rút bổ sung đầu tiên để số dư
 ## 2026-12-30 - Ghép thanh toán hóa đơn đầu vào
 
 Bỏ quy tắc tự chọn khoản gần ngày hoặc chênh tiền. Kiểm tra đồng thời khi tạo, nhập và sửa liên kết. Bỏ liên kết phải xóa cả tham chiếu phiếu chi đi kèm. Có ca kiểm thử thiếu, sai, trùng và đủ căn cứ.
+
+## 2026-12-30 - Ngăn mặc định sai khi lập chứng từ
+
+Bỏ mặc định 8% trong đơn mua, đơn bán và hóa đơn đầu vào nhập tay. Kiểm tra lại thuế suất khi đổi ngày. Tách lý do thiếu hóa đơn khỏi nhận hàng và phân loại chi phí. Hiển thị lỗi khi liên kết chứng từ mua không thành công.

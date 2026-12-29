@@ -35,7 +35,7 @@ import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentMo
 import type { FinanceDocument as PayableDocument, FinancePaymentAccount } from '../../api/endpoints';
 import type { LedgerSourceKind } from '../../api/endpoints';
 import { termsFromValues, vatOf } from './tradeTerms';
-import { vatRateOptions } from './vatRateRules';
+import { vatRateOptions, vatRateForDate } from './vatRateRules';
 import {
   alertsApi,
   collectionsApi,
@@ -106,14 +106,14 @@ const SalesDocumentsModule: React.FC = () => {
   const [includeStockOut, setIncludeStockOut] = useState(false);
   const [includeEInvoiceDraft, setIncludeEInvoiceDraft] = useState(false);
   const [autoPostLedger, setAutoPostLedger] = useState(false);
-  const [showAccounts, setShowAccounts] = useState(true);
+  const [showAccounts, setShowAccounts] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedPromotions, setSelectedPromotions] = useState<string[]>([]);
   const [promotionPreview, setPromotionPreview] = useState<(SalePromotionPreview & { context: string }) | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [requestId, setRequestId] = useState('');
   const [subTotal, setSubTotal] = useState(0);
-  const [vatRate, setVatRate] = useState(10);
+  const [vatRate, setVatRate] = useState(0);
   const [documentDate, setDocumentDate] = useState(currentBusinessDate());
   const [lines, setLines] = useState<DocumentLineDraft[]>([]);
   const [linesTarget, setLinesTarget] = useState<FinanceDocument | null>(null);
@@ -725,7 +725,7 @@ const SalesDocumentsModule: React.FC = () => {
     setRequestId(crypto.randomUUID());
     setSubTotal(0);
     setLines([]);
-    setVatRate(8);
+    setVatRate(0);
     setSaleMode('domestic_goods');
     setPaymentMode('credit');
     setPaymentAccountId('');
@@ -738,7 +738,7 @@ const SalesDocumentsModule: React.FC = () => {
     form.setFieldsValue({
       subtype: defaultSubtype || (isQuotes ? 'Báo giá' : 'Đơn bán hàng'),
       documentDate: currentBusinessDate(),
-      vatRate: 8,
+      vatRate: undefined,
       shopId: '',
       promotionKeys: [],
     });
@@ -1032,8 +1032,8 @@ const SalesDocumentsModule: React.FC = () => {
                   setSelectedShopProductId(pid || '');
                   form.setFieldsValue({ shopId: sid || '' });
                   if (prod) {
-                    const prodVat = Number.isFinite(Number(prod.vatRate)) && Number(prod.vatRate) >= 0 ? Number(prod.vatRate) : vatRate;
-                    setVatRate(prodVat);
+                    const prodVat = vatRateForDate(prod.vatRate, documentDate);
+                    setVatRate(prodVat ?? 0);
                     form.setFieldsValue({
                       vatRate: prodVat,
                       description: prod.name,
@@ -1054,9 +1054,9 @@ const SalesDocumentsModule: React.FC = () => {
                     }
                     setPromotionPreview(null);
                   } else if (shop) {
-                    const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
-                    if (!lines.length && Number.isFinite(nextVat)) {
-                      setVatRate(nextVat);
+                    const nextVat = vatRateForDate(shop.defaultVatRate, documentDate);
+                    if (!lines.length && nextVat !== undefined) {
+                      setVatRate(nextVat ?? 0);
                       form.setFieldsValue({ vatRate: nextVat });
                       setPromotionPreview(null);
                     }
@@ -1095,7 +1095,7 @@ const SalesDocumentsModule: React.FC = () => {
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Form.Item name="documentDate" label="Ngày chứng từ" rules={[{ required: true }]}>
-              <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => { setDocumentDate(dateStr); setPromotionPreview(null); }} />
+              <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => { setDocumentDate(dateStr); setPromotionPreview(null); if (vatRateForDate(form.getFieldValue('vatRate'), dateStr) === undefined) { form.setFieldValue('vatRate', undefined); setVatRate(0); } }} />
             </Form.Item>
             <Form.Item name="dueDate" label="Hạn thanh toán">
               <DatePicker placeholder="Chọn hạn thanh toán" />
@@ -1110,8 +1110,8 @@ const SalesDocumentsModule: React.FC = () => {
             <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế, trước khuyến mại'} rules={[{ required: true }]}>
               <Input type="number" min={1} disabled={lines.length > 0} onChange={(event: React.ChangeEvent<HTMLInputElement>) => { setSubTotal(Number(event.target.value) || 0); setPromotionPreview(null); }} />
             </Form.Item>
-            <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true }]}>
-              <Select options={vatRateOptions(documentDate)} onChange={(value: number) => { setVatRate(Number(value) || 0); setPromotionPreview(null); }} />
+            <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true, message: 'Chọn thuế suất.' }, { enum: vatRateOptions(documentDate).map(o => o.value), message: 'Chọn lại thuế suất theo ngày chứng từ.' }]}>
+              <Select placeholder="Chọn theo hóa đơn" options={vatRateOptions(documentDate)} onChange={(value: number) => { setVatRate(Number(value) || 0); setPromotionPreview(null); }} />
             </Form.Item>
           </div>
           <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
@@ -1286,7 +1286,7 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
   const [selectedShopId, setSelectedShopId] = useState('');
   const [selectedShopProductId, setSelectedShopProductId] = useState('');
   const [subTotal, setSubTotal] = useState(0);
-  const [vatRate, setVatRate] = useState(8);
+  const [vatRate, setVatRate] = useState(0);
   const [documentDate, setDocumentDate] = useState(currentBusinessDate());
   const [lines, setLines] = useState<DocumentLineDraft[]>([]);
   const [includeEInvoiceDraft, setIncludeEInvoiceDraft] = useState(true);
@@ -1297,14 +1297,14 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
     if (!open) return;
     const p = initialPreset || {};
     const initDate = p.documentDate || currentBusinessDate();
-    const initVat = p.vatRate !== undefined ? Number(p.vatRate) : 8;
+    const initVat = vatRateForDate(p.vatRate, initDate);
     const initNet = Number(p.subTotal || 0);
     setSaleMode('domestic_goods');
     setSelectedCustomerId('');
     setSelectedShopId(p.shopId || '');
     setSelectedShopProductId(p.productId || '');
     setSubTotal(initNet);
-    setVatRate(initVat);
+    setVatRate(initVat ?? 0);
     setDocumentDate(initDate);
     setLines([]);
     setIncludeEInvoiceDraft(Boolean(p.shopId) && !alertBridge?.disableAutoEInvoiceDraft && !alertBridge?.sourceEinvoiceId);
@@ -1554,8 +1554,8 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
                 setSelectedShopProductId(pid || '');
                 form.setFieldsValue({ shopId: sid || '' });
                 if (prod) {
-                  const prodVat = Number.isFinite(Number(prod.vatRate)) && Number(prod.vatRate) >= 0 ? Number(prod.vatRate) : vatRate;
-                  setVatRate(prodVat);
+                  const prodVat = vatRateForDate(prod.vatRate, documentDate);
+                  setVatRate(prodVat ?? 0);
                   form.setFieldsValue({ vatRate: prodVat, description: prod.name });
                   if (Number(prod.unitPrice || 0) > 0 && lines.length === 0) {
                     const price = Math.round(Number(prod.unitPrice || 0));
@@ -1564,9 +1564,9 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
                     form.setFieldsValue({ subTotal: price });
                   }
                 } else if (shop) {
-                  const nextVat = Number.isFinite(Number(shop.defaultVatRate)) ? Number(shop.defaultVatRate) : vatRate;
-                  if (!lines.length && Number.isFinite(nextVat)) {
-                    setVatRate(nextVat);
+                  const nextVat = vatRateForDate(shop.defaultVatRate, documentDate);
+                  if (!lines.length && nextVat !== undefined) {
+                    setVatRate(nextVat ?? 0);
                     form.setFieldsValue({ vatRate: nextVat });
                   }
                   if (!String(form.getFieldValue('description') || '').trim() && shop.defaultItemName) {
@@ -1601,7 +1601,7 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
         </Form.Item>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <Form.Item name="documentDate" label="Ngày chứng từ" rules={[{ required: true }]}>
-            <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => setDocumentDate(dateStr)} />
+            <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => { setDocumentDate(dateStr); if (vatRateForDate(form.getFieldValue('vatRate'), dateStr) === undefined) { form.setFieldValue('vatRate', undefined); setVatRate(0); } }} />
           </Form.Item>
           <Form.Item name="dueDate" label="Hạn thanh toán">
             <DatePicker placeholder="Chọn hạn thanh toán" />
@@ -1615,8 +1615,8 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
           <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
             <Input type="number" min={1} disabled={lines.length > 0} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubTotal(Number(e.target.value) || 0)} />
           </Form.Item>
-          <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true }]}>
-            <Select options={vatRateOptions(documentDate)} onChange={(value: number) => setVatRate(Number(value) || 0)} />
+          <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true, message: 'Chọn thuế suất.' }, { enum: vatRateOptions(documentDate).map(o => o.value), message: 'Chọn lại thuế suất theo ngày chứng từ.' }]}>
+            <Select placeholder="Chọn theo hóa đơn" options={vatRateOptions(documentDate)} onChange={(value: number) => setVatRate(Number(value) || 0)} />
           </Form.Item>
         </div>
         <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
