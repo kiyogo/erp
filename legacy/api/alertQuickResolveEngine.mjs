@@ -7293,8 +7293,12 @@ async function applyAlertResolution(dbConn, {
     if (linkedAdjRow && String(linkedAdjRow.parent_einvoice_id || '').trim() !== einvRow.id) {
       throw createLinkError(422, 'Hóa đơn đã chọn không phải hóa đơn điều chỉnh hoặc thay thế của hóa đơn này.');
     }
-    if (evidenceCheck.attachmentsCount === 0 && !linkedAdjRow) {
-      throw createLinkError(422, 'Cần tải PDF/XML Mẫu 04/SS-HĐĐT đã gửi CQT hoặc hóa đơn điều chỉnh giảm về 0.', 'EVIDENCE_REQUIRED');
+    const hasValidWebFile = Boolean(
+      evidenceCheck.verifiedSystemEvidence
+      && ['file_node', 'evidence_attachment'].includes(evidenceCheck.verifiedSystemEvidence.entityType),
+    );
+    if (evidenceCheck.attachmentsCount === 0 && !linkedAdjRow && !hasValidWebFile) {
+      throw createLinkError(422, 'Cần tải PDF/XML Mẫu 04/SS-HĐĐT, chọn tệp đã lưu trên web hoặc chọn hóa đơn điều chỉnh giảm về 0.', 'EVIDENCE_REQUIRED');
     }
     const cleanAttIds = Array.isArray(evidenceAttachmentIds)
       ? [...new Set(evidenceAttachmentIds.map((x) => normalizeText(x)).filter(Boolean))]
@@ -7302,6 +7306,9 @@ async function applyAlertResolution(dbConn, {
     let derivedDocNum = normalizeText(values.documentNumber || evidenceDocumentNumber);
     if (!derivedDocNum && linkedAdjRow) {
       derivedDocNum = `${linkedAdjRow.invoice_series || ''}${linkedAdjRow.invoice_number || linkedAdjRow.reference_code}`.trim();
+    }
+    if (!derivedDocNum && hasValidWebFile && evidenceCheck.verifiedSystemMeta?.fileName) {
+      derivedDocNum = normalizeText(evidenceCheck.verifiedSystemMeta.fileName);
     }
     if (!derivedDocNum && cleanAttIds.length > 0) {
       const firstAtt = await dbConn.prepare('SELECT file_name FROM alert_evidence_attachments WHERE id = ? LIMIT 1').get(cleanAttIds[0]).catch(() => null);

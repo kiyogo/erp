@@ -370,22 +370,49 @@ export async function verifyAndBindEvidence(dbConn = db, {
   }
 
   let verifiedSystemEvidence = builtInProof.covered ? builtInProof.proofRef : null;
+  let verifiedSystemMeta = null;
   if (cleanLinkedId && cleanLinkedId.includes(':')) {
     const sep = cleanLinkedId.indexOf(':');
     const evType = cleanLinkedId.slice(0, sep);
     const evId = cleanLinkedId.slice(sep + 1);
-    const tableMap = {
-      finance_input_einvoice: 'finance_input_einvoices',
-      bank_transaction: 'tax_hub_bank_transactions',
-      tax_hub_einvoice: 'tax_hub_einvoices',
-      finance_document: 'finance_documents',
-      contract: 'contracts',
-      cash_transaction: 'finance_cash_transactions',
-    };
-    const tbl = tableMap[evType];
-    if (tbl && evId) {
-      const found = await dbConn.prepare(`SELECT id FROM ${tbl} WHERE id = ? LIMIT 1`).get(evId).catch(() => null);
-      if (found?.id) verifiedSystemEvidence = { entityType: evType, entityId: evId };
+    if (evType === 'file_node' && evId) {
+      const fNode = await dbConn.prepare(
+        "SELECT id, name, mime_type, size FROM file_nodes WHERE id = ? AND node_type = 'file' AND deleted_at IS NULL LIMIT 1",
+      ).get(evId).catch(() => null);
+      if (fNode?.id) {
+        verifiedSystemEvidence = { entityType: 'file_node', entityId: fNode.id };
+        verifiedSystemMeta = { fileName: fNode.name || '', mimeType: fNode.mime_type || 'application/octet-stream', fileSize: Number(fNode.size || 0) };
+      }
+    } else if (evType === 'evidence_attachment' && evId) {
+      const srcAtt = await dbConn.prepare(
+        "SELECT id, file_name, stored_path, mime_type, file_size, document_number, note, evidence_type FROM alert_evidence_attachments WHERE id = ? AND COALESCE(stored_path, '') <> '' LIMIT 1",
+      ).get(evId).catch(() => null);
+      if (srcAtt?.id) {
+        verifiedSystemEvidence = { entityType: 'evidence_attachment', entityId: srcAtt.id };
+        verifiedSystemMeta = {
+          fileName: srcAtt.file_name || '',
+          storedPath: srcAtt.stored_path || '',
+          mimeType: srcAtt.mime_type || 'application/octet-stream',
+          fileSize: Number(srcAtt.file_size || 0),
+          documentNumber: srcAtt.document_number || '',
+          note: srcAtt.note || '',
+          evidenceType: srcAtt.evidence_type || 'supporting_document',
+        };
+      }
+    } else {
+      const tableMap = {
+        finance_input_einvoice: 'finance_input_einvoices',
+        bank_transaction: 'tax_hub_bank_transactions',
+        tax_hub_einvoice: 'tax_hub_einvoices',
+        finance_document: 'finance_documents',
+        contract: 'contracts',
+        cash_transaction: 'finance_cash_transactions',
+      };
+      const tbl = tableMap[evType];
+      if (tbl && evId) {
+        const found = await dbConn.prepare(`SELECT id FROM ${tbl} WHERE id = ? LIMIT 1`).get(evId).catch(() => null);
+        if (found?.id) verifiedSystemEvidence = { entityType: evType, entityId: found.id };
+      }
     }
   }
 
@@ -448,25 +475,54 @@ export async function verifyAndBindEvidence(dbConn = db, {
     }
   } else if (verifiedSystemEvidence && cleanTargets.length > 0) {
     // Also record a verified system-link evidence row so compliance checks recognize it
+    const isCopiedAttachment = verifiedSystemEvidence.entityType === 'evidence_attachment' && Boolean(verifiedSystemMeta?.storedPath);
+    const isDriveFile = verifiedSystemEvidence.entityType === 'file_node' && Boolean(verifiedSystemMeta?.fileName);
+    const evTypeToSave = isCopiedAttachment
+      ? (verifiedSystemMeta.evidenceType || 'supporting_document')
+      : isDriveFile
+        ? 'web_file_linked'
+        : 'system_linked_doc';
+    const docNumToSave = isCopiedAttachment
+      ? (evidenceDocumentNumber || verifiedSystemMeta.documentNumber || verifiedSystemMeta.fileName)
+      : isDriveFile
+        ? (evidenceDocumentNumber || verifiedSystemMeta.fileName)
+        : `${verifiedSystemEvidence.entityType}:${verifiedSystemEvidence.entityId}`;
+    const fileNameToSave = isCopiedAttachment
+      ? verifiedSystemMeta.fileName
+      : isDriveFile
+        ? verifiedSystemMeta.fileName
+        : (evidenceDocumentNumber || `${verifiedSystemEvidence.entityType}:${verifiedSystemEvidence.entityId}`);
+    const storedPathToSave = isCopiedAttachment ? verifiedSystemMeta.storedPath : '';
+    const mimeToSave = isCopiedAttachment || isDriveFile ? (verifiedSystemMeta.mimeType || 'application/octet-stream') : 'application/json';
+    const sizeToSave = isCopiedAttachment || isDriveFile ? Number(verifiedSystemMeta.fileSize || 0) : 0;
+    const noteToSave = evidenceNote || (isDriveFile
+      ? `Chọn tệp có sẵn trên web (${verifiedSystemMeta.fileName})`
+      : isCopiedAttachment
+        ? (verifiedSystemMeta.note || 'Dùng lại tệp chứng từ đã tải lên trên web')
+        : 'Lấy từ sao kê ngân hàng hoặc hóa đơn có sẵn');
     for (const tgt of cleanTargets) {
       const exists = await dbConn.prepare(
         'SELECT id FROM alert_evidence_attachments WHERE entity_type = ? AND entity_id = ? AND evidence_type = ? AND document_number = ? LIMIT 1',
-      ).get(tgt.entityType, tgt.entityId, 'system_linked_doc', `${verifiedSystemEvidence.entityType}:${verifiedSystemEvidence.entityId}`).catch(() => null);
+      ).get(tgt.entityType, tgt.entityId, evTypeToSave, docNumToSave).catch(() => null);
       if (!exists) {
         await dbConn.prepare(`
           INSERT INTO alert_evidence_attachments (
             id, alert_id, alert_code, entity_type, entity_id, evidence_type, document_number,
             file_name, stored_path, mime_type, file_size, note, created_by, created_at
-          ) VALUES (?, ?, ?, ?, ?, 'system_linked_doc', ?, ?, '', 'application/json', 0, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           randomUUID(),
           alertId || '',
           alertCode || '',
           tgt.entityType,
           tgt.entityId,
-          `${verifiedSystemEvidence.entityType}:${verifiedSystemEvidence.entityId}`,
-          evidenceDocumentNumber || `${verifiedSystemEvidence.entityType}:${verifiedSystemEvidence.entityId}`,
-          evidenceNote || 'Lấy từ sao kê ngân hàng hoặc hóa đơn có sẵn',
+          evTypeToSave,
+          docNumToSave,
+          fileNameToSave,
+          storedPathToSave,
+          mimeToSave,
+          sizeToSave,
+          noteToSave,
           actorId || null,
           now,
         );
@@ -478,6 +534,7 @@ export async function verifyAndBindEvidence(dbConn = db, {
     guide,
     attachmentsCount: validAttachments.length,
     verifiedSystemEvidence,
+    verifiedSystemMeta,
   };
 }
 
@@ -630,13 +687,165 @@ export const SHARED_BULK_DIALOG_KINDS = new Set([
   'update_asset_useful_life',
 ]);
 
+const WEB_DOC_FILE_EXT_RE = /\.(pdf|xml|png|jpe?g|webp|xlsx|xls|csv|docx?|txt)$/i;
+
+async function loadExistingWebEvidenceOptions(dbConn, { alertCode = '', dialogKind = '', existing = [] } = {}) {
+  const seen = new Set();
+  const merged = [];
+  const pushOpt = (opt) => {
+    const val = String(opt?.value || '').trim();
+    if (!val || seen.has(val)) return;
+    seen.add(val);
+    merged.push(opt);
+  };
+  for (const opt of (Array.isArray(existing) ? existing : [])) {
+    pushOpt(opt);
+  }
+
+  const is04ssDialog = dialogKind === 'record_einvoice_04ss_evidence' || alertCode === 'EINVOICE_NON_SALES_INTERNAL';
+  const isPurchaseOrTaxSide = is04ssDialog ? false : [
+    'create_purchase_order',
+    'create_or_post_input_invoice',
+    'declare_foreign_contractor_tax',
+    'create_gl_adjustment',
+    'create_inventory_receipt',
+    'record_tax_payment',
+  ].includes(dialogKind);
+  const isSaleSide = [
+    'create_sales_order',
+    'create_cash_voucher',
+  ].includes(dialogKind);
+
+  const [uploadedRows, driveFiles, inputInvRows, financeDocRows] = await Promise.all([
+    dbConn.prepare(
+      "SELECT id, file_name, document_number, file_size, created_at FROM alert_evidence_attachments WHERE COALESCE(stored_path, '') <> '' AND file_size > 0 ORDER BY created_at DESC LIMIT 40",
+    ).all().catch(() => []),
+    dbConn.prepare(
+      "SELECT id, name, mime_type, size, updated_at FROM file_nodes WHERE node_type = 'file' AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 80",
+    ).all().catch(() => []),
+    isPurchaseOrTaxSide
+      ? dbConn.prepare(
+          "SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_rate, vat_amount, total_amount FROM finance_input_einvoices WHERE status <> 'cancelled' ORDER BY invoice_date DESC LIMIT 50",
+        ).all().catch(() => [])
+      : Promise.resolve([]),
+    isPurchaseOrTaxSide || isSaleSide
+      ? dbConn.prepare(
+          `SELECT id, code, document_type, partner_name, amount, document_date, description FROM finance_documents WHERE status <> 'Đã hủy' AND document_type = ? ORDER BY document_date DESC LIMIT 40`,
+        ).all(isPurchaseOrTaxSide ? 'purchase' : 'sale').catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
+  for (const ii of inputInvRows) {
+    const invCode = `${ii.invoice_series || ''}${ii.invoice_number || ii.id.slice(0, 8)}`.trim();
+    const amt = toVndInt(ii.total_amount);
+    pushOpt({
+      value: `finance_input_einvoice:${ii.id}`,
+      label: `[HĐ đầu vào] ${invCode} - ${amt.toLocaleString('vi-VN')} đ${ii.seller_name ? ` - ${ii.seller_name}` : ''}${ii.invoice_date ? ` (${String(ii.invoice_date).slice(0, 10)})` : ''}`,
+      kind: 'finance_input_einvoice',
+      amount: amt,
+      date: String(ii.invoice_date || '').slice(0, 10),
+      autoFill: {
+        documentNumber: invCode,
+        invoiceSeries: ii.invoice_series || '',
+        invoiceNumber: ii.invoice_number || '',
+        issuedDate: String(ii.invoice_date || '').slice(0, 10),
+        sellerName: ii.seller_name || '',
+        sellerTaxCode: ii.seller_tax_code || '',
+        partnerName: ii.seller_name || '',
+        subtotalAmount: toVndInt(ii.subtotal_amount),
+        vatRate: Number(ii.vat_rate || 0),
+        vatAmount: toVndInt(ii.vat_amount),
+        totalAmount: amt,
+        amount: amt,
+      },
+    });
+  }
+
+  for (const doc of financeDocRows) {
+    const amt = toVndInt(doc.amount);
+    const kindLabel = doc.document_type === 'purchase' ? 'Chứng từ mua' : 'Chứng từ bán';
+    pushOpt({
+      value: `finance_document:${doc.id}`,
+      label: `[${kindLabel}] ${doc.code || doc.id.slice(0, 8)} - ${amt.toLocaleString('vi-VN')} đ${doc.partner_name ? ` - ${doc.partner_name}` : ''}`,
+      kind: 'finance_document',
+      amount: amt,
+      date: String(doc.document_date || '').slice(0, 10),
+      autoFill: {
+        documentNumber: doc.code || '',
+        partnerName: doc.partner_name || '',
+        amount: amt,
+        description: doc.description || '',
+      },
+    });
+  }
+
+  for (const att of uploadedRows) {
+    const docTag = att.document_number && att.document_number !== att.file_name ? ` (${att.document_number})` : '';
+    pushOpt({
+      value: `evidence_attachment:${att.id}`,
+      label: `[Tệp đã tải] ${att.file_name}${docTag}`,
+      kind: 'evidence_attachment',
+      downloadPath: `/alerts/evidence/${encodeURIComponent(att.id)}/download`,
+      mimeType: 'application/octet-stream',
+      autoFill: {
+        documentNumber: att.document_number || att.file_name || '',
+      },
+    });
+  }
+
+  for (const f of driveFiles) {
+    if (!WEB_DOC_FILE_EXT_RE.test(String(f.name || ''))) continue;
+    pushOpt({
+      value: `file_node:${f.id}`,
+      label: `[Tệp trên web] ${f.name}`,
+      kind: 'file_node',
+      downloadPath: `/files/${encodeURIComponent(f.id)}/download`,
+      mimeType: f.mime_type || 'application/octet-stream',
+      autoFill: {
+        documentNumber: String(f.name || '').replace(/\.[^.]+$/, ''),
+      },
+    });
+  }
+
+  return merged;
+}
+
 export async function enrichPrefillResponse(prefill, dbConn = db) {
   if (!prefill || typeof prefill !== 'object') return prefill;
   const alertCode = prefill.alert?.alertCode || '';
   const dialogKind = prefill.dialogKind || '';
   const fallbackSev = prefill.alert?.severity || 'warning';
   const rawItems = Array.isArray(prefill.affectedItems) ? prefill.affectedItems : [];
-  const enrichedItems = rawItems.map((it) => enrichAffectedItemRow(it, fallbackSev, { dialogKind, alertCode }));
+  let enrichedItems = rawItems.map((it) => enrichAffectedItemRow(it, fallbackSev, { dialogKind, alertCode }));
+
+  // Attach authenticated proxy links for stored e-invoice PDF/XML without exposing raw vendor URLs
+  const einvIds = [...new Set(
+    enrichedItems
+      .filter((it) => it.entityType === 'tax_hub_einvoice' && it.entityId)
+      .map((it) => String(it.entityId).trim()),
+  )].slice(0, 500);
+  if (einvIds.length > 0) {
+    const ph = einvIds.map(() => '?').join(',');
+    const fileRows = await dbConn.prepare(
+      `SELECT id, pdf_url, xml_url FROM tax_hub_einvoices WHERE id IN (${ph})`,
+    ).all(...einvIds).catch(() => []);
+    const fileMap = new Map(fileRows.map((r) => [String(r.id), r]));
+    enrichedItems = enrichedItems.map((it) => {
+      if (it.entityType !== 'tax_hub_einvoice' || !it.entityId) return it;
+      const fr = fileMap.get(String(it.entityId));
+      if (!fr) return it;
+      const hasPdf = Boolean(String(fr.pdf_url || '').trim());
+      const hasXml = Boolean(String(fr.xml_url || '').trim());
+      if (!hasPdf && !hasXml) return it;
+      return {
+        ...it,
+        hasPdf,
+        hasXml,
+        ...(hasPdf ? { pdfApiPath: `/tax-hub/einvoices/${encodeURIComponent(fr.id)}/file/pdf` } : {}),
+        ...(hasXml ? { xmlApiPath: `/tax-hub/einvoices/${encodeURIComponent(fr.id)}/file/xml` } : {}),
+      };
+    });
+  }
 
   let hasBuiltInProof = false;
   if (AUTO_BANK_OR_INVOICE_PROOF_KINDS.has(dialogKind)) {
@@ -656,6 +865,18 @@ export async function enrichPrefillResponse(prefill, dbConn = db) {
   const problemSummary = String(prefill.problemSummary || prefill.hint || prefill.alert?.message || '').trim();
   const howToResolve = String(prefill.howToResolve || '').trim();
   const actionHint = String(prefill.actionHint || '').trim();
+  const shouldLoadWebEvidence = Boolean(
+    complianceGuide?.requiresEvidence
+    || complianceGuide?.allowOptionalEvidence
+    || (Array.isArray(prefill.existingEvidenceOptions) && prefill.existingEvidenceOptions.length > 0),
+  );
+  const existingEvidenceOptions = shouldLoadWebEvidence
+    ? await loadExistingWebEvidenceOptions(dbConn, {
+        alertCode,
+        dialogKind,
+        existing: prefill.existingEvidenceOptions,
+      })
+    : [];
 
   return {
     ...prefill,
@@ -666,7 +887,7 @@ export async function enrichPrefillResponse(prefill, dbConn = db) {
     affectedItems: enrichedItems,
     totalAffectedCount: typeof prefill.totalAffectedCount === 'number' ? prefill.totalAffectedCount : enrichedItems.length,
     complianceGuide,
-    existingEvidenceOptions: Array.isArray(prefill.existingEvidenceOptions) ? prefill.existingEvidenceOptions : [],
+    existingEvidenceOptions,
   };
 }
 

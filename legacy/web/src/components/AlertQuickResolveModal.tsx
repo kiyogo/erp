@@ -24,6 +24,7 @@ import {
   Spin,
   message,
 } from '../custom-ui';
+import api from '../api/axios';
 import {
   alertsApi,
   debtOffsetApi,
@@ -106,6 +107,19 @@ function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function openApiBlobInNewTab(apiPath: string, mimeType = 'application/pdf', fallbackLabel = 'tệp') {
+  try {
+    const resp = await api.get(apiPath, { responseType: 'blob', timeout: 30000 });
+    const resolvedMime = (resp.data && resp.data.type) ? resp.data.type : mimeType;
+    const blob = new Blob([resp.data], { type: resolvedMime });
+    const blobUrl = URL.createObjectURL(blob);
+    window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  } catch (err: any) {
+    message.error(err?.response?.data?.message || `Không mở được ${fallbackLabel}.`);
+  }
 }
 
 function formatDateVnDisplay(iso?: string): string {
@@ -1571,12 +1585,34 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
         {headlineItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, lineHeight: 1.45 }}>
-            <div style={{ fontSize: 13.5, color: '#0F172A' }}>
-              {itemHeadline}
-              {headlineItem.date ? ` (${formatDateVnDisplay(headlineItem.date)})` : ''}
-              {typeof headlineItem.amount === 'number' && headlineItem.amount > 0
-                ? ` - ${headlineItem.amount.toLocaleString('vi-VN')} đ`
-                : ''}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: 13.5, color: '#0F172A' }}>
+                {itemHeadline}
+                {headlineItem.date ? ` (${formatDateVnDisplay(headlineItem.date)})` : ''}
+                {typeof headlineItem.amount === 'number' && headlineItem.amount > 0
+                  ? ` - ${headlineItem.amount.toLocaleString('vi-VN')} đ`
+                  : ''}
+              </div>
+              {(headlineItem.pdfApiPath || headlineItem.xmlApiPath) && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {headlineItem.pdfApiPath && (
+                    <Button
+                      icon={<EyeOutlined />}
+                      onClick={() => void openApiBlobInNewTab(headlineItem.pdfApiPath!, 'application/pdf', 'PDF hóa đơn gốc')}
+                    >
+                      Xem PDF gốc
+                    </Button>
+                  )}
+                  {headlineItem.xmlApiPath && (
+                    <Button
+                      icon={<ExportOutlined />}
+                      onClick={() => void openApiBlobInNewTab(headlineItem.xmlApiPath!, 'application/xml', 'XML hóa đơn gốc')}
+                    >
+                      Tải XML gốc
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
             {headlineItem.issueText && (headlineItem.severity === 'error' || headlineItem.severity === 'blocker') && (
               <div style={{ fontSize: 12.5, color: '#B91C1C' }}>
@@ -1642,20 +1678,52 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 </div>
               </div>
 
-              {hasSavedEvidenceChoices && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn hóa đơn đã lưu</span>
-                  <Select
-                    allowClear
-                    showSearch
-                    optionFilterProp="label"
-                    value={linkedEvidenceId || undefined}
-                    placeholder="Chọn hóa đơn"
-                    options={existingEvidenceOptions}
-                    onChange={(val: string) => setLinkedEvidenceId(val || '')}
-                  />
-                </div>
-              )}
+              {hasSavedEvidenceChoices && (() => {
+                const targetAmt = typeof headlineItem?.amount === 'number' && headlineItem.amount > 0 ? Math.round(headlineItem.amount) : 0;
+                const sortedOpts = [...existingEvidenceOptions]
+                  .map((opt) => {
+                    const matched = Boolean(targetAmt > 0 && typeof opt.amount === 'number' && Math.round(opt.amount) === targetAmt);
+                    return {
+                      ...opt,
+                      matched,
+                      displayLabel: matched && !String(opt.label).startsWith('[Khớp tiền]') ? `[Khớp tiền] ${opt.label}` : opt.label,
+                    };
+                  })
+                  .sort((a, b) => Number(b.matched) - Number(a.matched));
+                const pickedOpt = sortedOpts.find((o) => o.value === linkedEvidenceId) || null;
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span style={{ fontSize: 13, color: '#334155' }}>Hoặc chọn hóa đơn / tệp có sẵn trên web</span>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <Select
+                        allowClear
+                        showSearch
+                        optionFilterProp="label"
+                        style={{ flex: 1, minWidth: 0 }}
+                        value={linkedEvidenceId || undefined}
+                        placeholder="Chọn hóa đơn hoặc tệp đã lưu"
+                        options={sortedOpts.map((o) => ({ value: o.value, label: o.displayLabel }))}
+                        onChange={(val: string) => {
+                          const cleanVal = val || '';
+                          setLinkedEvidenceId(cleanVal);
+                          const hit = sortedOpts.find((o) => o.value === cleanVal);
+                          if (hit?.autoFill) {
+                            applyParsedDocumentToForm(hit.autoFill, hit.displayLabel);
+                          }
+                        }}
+                      />
+                      {pickedOpt?.downloadPath && (
+                        <Button
+                          icon={<EyeOutlined />}
+                          onClick={() => void openApiBlobInNewTab(pickedOpt.downloadPath!, pickedOpt.mimeType || 'application/octet-stream', 'tệp đã chọn')}
+                        >
+                          Xem
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {!visibleFields.some((f) => ['documentNumber', 'invoiceNumber', 'contractNo', 'voucherCode', 'code', 'referenceCode'].includes(f.name)) && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -2330,7 +2398,23 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                 </Button>
               )}
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {viewingItem?.pdfApiPath && (
+                <Button
+                  icon={<EyeOutlined />}
+                  onClick={() => void openApiBlobInNewTab(viewingItem.pdfApiPath!, 'application/pdf', 'PDF hóa đơn')}
+                >
+                  PDF
+                </Button>
+              )}
+              {viewingItem?.xmlApiPath && (
+                <Button
+                  icon={<ExportOutlined />}
+                  onClick={() => void openApiBlobInNewTab(viewingItem.xmlApiPath!, 'application/xml', 'XML hóa đơn')}
+                >
+                  XML
+                </Button>
+              )}
               {viewingItem?.directRoute && (
                 <Button
                   icon={<ExportOutlined />}

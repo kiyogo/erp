@@ -1439,6 +1439,36 @@ test('E-invoice tied to internal transfer triggers EINVOICE_NON_SALES_INTERNAL i
   });
   assert.equal(wrongLinkRes.status, 422, 'Must reject linking unrelated adjusted invoice');
 
+  // Verify stored invoice PDF/XML proxy paths and Drive file_nodes auto-exposure in prefill
+  sqliteConn.prepare("UPDATE tax_hub_einvoices SET pdf_url = 'https://vendor.example/pdf?token=secret', xml_url = 'https://vendor.example/xml?token=secret' WHERE id = ?").run(internalInvId);
+  const driveFileId = randomUUID();
+  const folderId = randomUUID();
+  sqliteConn.prepare(`INSERT INTO file_nodes (id, name, node_type, mime_type, size, owner_id, created_at, updated_at)
+    VALUES (?, 'Thong-bao-04SS-test.pdf', 'file', 'application/pdf', 1234, ?, ?, ?)`).run(driveFileId, adminId, now, now);
+  sqliteConn.prepare(`INSERT INTO file_nodes (id, name, node_type, mime_type, size, owner_id, created_at, updated_at)
+    VALUES (?, 'Folder-04SS', 'dir', '', 0, ?, ?, ?)`).run(folderId, adminId, now, now);
+  const refreshedPrefill = (await apiJson(`/alerts/${wrongInternalAlert.id}/prefill`, { token })).data;
+  const refreshedItem = refreshedPrefill.affectedItems.find((it) => it.entityId === internalInvId);
+  assert.equal(refreshedItem.pdfApiPath, `/tax-hub/einvoices/${internalInvId}/file/pdf`);
+  assert.equal(refreshedItem.xmlApiPath, `/tax-hub/einvoices/${internalInvId}/file/xml`);
+  assert.ok(!JSON.stringify(refreshedPrefill).includes('token=secret'), 'Raw vendor token URLs must never leak into prefill JSON');
+  assert.ok(refreshedPrefill.existingEvidenceOptions.some((o) => o.value === `file_node:${driveFileId}`), 'Real Drive file_nodes PDF must appear in existingEvidenceOptions');
+  assert.ok(!refreshedPrefill.existingEvidenceOptions.some((o) => o.value === `file_node:${folderId}`), 'Directories must never appear as selectable evidence');
+  assert.ok(!refreshedPrefill.existingEvidenceOptions.some((o) => String(o.value).startsWith('tax_hub_einvoice:')), 'Unrelated output e-invoices must never appear in 04/SS existingEvidenceOptions');
+
+  // Binding a Drive folder must fail 422
+  const folderBindRes = await apiJson(`/alerts/${wrongInternalAlert.id}/quick-resolve`, {
+    method: 'POST',
+    token,
+    body: {
+      dialogKind: 'record_einvoice_04ss_evidence',
+      selectedItemIds: [wrongItem.id],
+      linkedEvidenceId: `file_node:${folderId}`,
+      values: { resolutionType: 'einvoice_04ss_notice', resolutionDate: '2026-12-28' },
+    },
+  });
+  assert.equal(folderBindRes.status, 422, 'Must reject folder as evidence');
+
   const unbackedRes = await apiJson(`/alerts/${wrongInternalAlert.id}/quick-resolve`, {
     method: 'POST',
     token,

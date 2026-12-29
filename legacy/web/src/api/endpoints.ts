@@ -3242,6 +3242,10 @@ export interface AlertPrefillAffectedItem {
   entityType?: string;
   entityId?: string;
   directRoute?: string;
+  hasPdf?: boolean;
+  hasXml?: boolean;
+  pdfApiPath?: string;
+  xmlApiPath?: string;
   details?: Array<{ label: string; value: string }>;
   label: string;
   values: Record<string, any>;
@@ -3279,7 +3283,16 @@ export interface AlertPrefillResponse {
   totalAffectedCount?: number;
   complianceGuide?: AlertComplianceGuide;
   classificationOptions?: Array<{ value: string; label: string; category?: string; creditAccount?: string; debitAccount?: string }>;
-  existingEvidenceOptions?: Array<{ value: string; label: string }>;
+  existingEvidenceOptions?: Array<{
+    value: string;
+    label: string;
+    kind?: string;
+    downloadPath?: string;
+    mimeType?: string;
+    amount?: number;
+    date?: string;
+    autoFill?: Record<string, any>;
+  }>;
 }
 
 export const alertsApi = {
