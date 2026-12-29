@@ -714,3 +714,7 @@ Dùng cùng độ chính xác cho dòng hàng, tổng và máy chủ. Kiểm tra
 ## 2026-12-30 - Ngăn nhập sai hóa đơn
 
 Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và số tiền trước khi ghép thanh toán. Không lấy thuế suất dòng đầu cho XML nhiều nhóm. Không cắt âm thầm tệp hoặc dòng vượt giới hạn. Hiện lỗi theo nguồn nhập và ngăn ghi đè hóa đơn có số tiền khác.
+
+## 2026-12-30 - Đề xuất và phạm vi kiểm chứng
+
+Đã đối chiếu 253 mã và 252 đường dẫn. Tài liệu docs/ERP_DE_DUNG.md ghi hướng dẫn, rủi ro mở, 24 tình huống cần nghiệm thu và ưu tiên cho từng khu vực.
