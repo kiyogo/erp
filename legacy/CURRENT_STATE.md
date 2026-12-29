@@ -253,3 +253,7 @@ Quản trị viên mở Chuyển tiền nội bộ, chọn Lập lệnh chuyển
 ## 2026-12-30 - Số dư trên sao kê nguồn
 
 Trong Tài chính, mở Tiền và Ngân hàng, Tài khoản ngân hàng rồi chọn Sao kê. Dòng rút nội bộ đã gồm phí. Từ lần rút được bổ sung đầu tiên, số dư tiếp tục cộng trừ theo thứ tự giao dịch. Khi tìm kiếm hoặc lọc, tổng tiền vào, ra và số dòng thay đổi theo kết quả. Số dư hiện tại vẫn tính trên toàn bộ sao kê.
+
+## 2026-12-30 - Ghép khoản chi
+
+Ở Hóa đơn đầu vào, khoản chi gần ngày chỉ để tra cứu. Tự ghép cần một giao dịch duy nhất, trùng tiền, mã số thuế và số hóa đơn trong nội dung hoặc tham chiếu, trong khoảng 30 ngày. Đây là tiêu chí kỹ thuật. Người có quyền vẫn có thể chọn khoản chi đã xác minh trong hộp liên kết. Chưa hỗ trợ phân bổ một phần ở hộp này. Không hồi tố liên kết cũ.

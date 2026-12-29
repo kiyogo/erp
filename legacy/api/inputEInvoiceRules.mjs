@@ -271,3 +271,18 @@ export function evaluateInputEInvoiceCompliance(inv, { hasBankPayment = false } 
     complianceNote: warnings.join(' '),
   };
 }
+
+// Ngày và số tiền chỉ giúp lọc. Tự ghép cần cả mã số thuế và số hóa đơn nguyên vẹn.
+export function matchesInputInvoicePayment(inv, row) {
+  const tax = String(inv.sellerTaxCode || '').trim();
+  const number = String(inv.invoiceNumber || '').trim().toUpperCase();
+  if (!/^\d{10}(-\d{3})?$/.test(tax) || !/^\d{1,8}$/.test(number) || !Number(number)) return false;
+  const date = normalizeIsoDate(inv.invoiceDate);
+  const paid = normalizeIsoDate(row.transaction_date);
+  if (!date || !paid || !(Math.abs(Date.parse(date) - Date.parse(paid)) <= 30 * 86400000)) return false;
+  const text = (String(row.content || '') + ' ' + String(row.reference_code || '')).toUpperCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Đ/g, 'D');
+  const seller = text.match(/\b\d{10}(?:-\d{3})?\b/g) || [];
+  const references = [...text.matchAll(/\b(?:HD|HOA DON|INVOICE)\s*[:#-]?\s*(\d{1,8})\b/g)];
+  return seller.includes(tax) && references.length === 1 && Number(references[0][1]) === Number(number);
+}

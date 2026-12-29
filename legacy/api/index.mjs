@@ -98,6 +98,7 @@ import {
 import {
   buildInputEInvoiceDedupKey,
   evaluateInputEInvoiceCompliance,
+  matchesInputInvoicePayment,
   normalizeIsoDate as normalizeInputInvDate,
   parseVatRateValue,
   parseVietnameseEInvoiceXml,
@@ -13070,27 +13071,33 @@ async function handleRequest(request, response) {
     updatedAt: row.updated_at,
   });
 
-  const autoMatchBankOutForInputInvoice = async (invDate, totalAmount, sellerName, invoiceNumber) => {
-    const amt = Math.round(Number(totalAmount || 0));
-    if (amt <= 0) return { bankTxId: '', cashTransactionId: '' };
-    const bankRows = await db.prepare("SELECT id, transaction_date, amount, content, reference_code FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND ABS(amount - ?) <= 1000 ORDER BY transaction_date DESC LIMIT 30").all(amt);
-    const invMs = invDate ? Date.parse(`${invDate}T00:00:00Z`) : NaN;
-    const sellerTok = String(sellerName || '').toLowerCase().split(/\s+/).filter((w) => w.length >= 4)[0] || '';
-    const invNoTok = String(invoiceNumber || '').replace(/^0+(?=\d)/, '').toLowerCase();
-    let bestBank = null;
-    for (const b of bankRows) {
-      const bDate = String(b.transaction_date || '').slice(0, 10);
-      const bMs = bDate ? Date.parse(`${bDate}T00:00:00Z`) : NaN;
-      const dayDiff = Number.isFinite(invMs) && Number.isFinite(bMs) ? Math.abs(bMs - invMs) / 86_400_000 : 99;
-      const content = `${b.content || ''} ${b.reference_code || ''}`.toLowerCase();
-      if ((invNoTok && content.includes(invNoTok)) || (sellerTok && content.includes(sellerTok) && dayDiff <= 30) || dayDiff <= 7) {
-        bestBank = b;
-        break;
-      }
+  const lockInputInvoices = async () => {
+    if (db.pool) await db.exec('LOCK TABLE finance_input_einvoices IN SHARE ROW EXCLUSIVE MODE');
+  };
+
+  const inputPayment = async (inv, currentId = '', auto = true) => {
+    const bankId = String(inv.bankTxId || '').trim();
+    const empty = { bankTxId: '', cashTransactionId: '' };
+    if (!bankId && !auto) return empty;
+    const amount = Number(inv.totalAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new HttpError(422, 'Tổng tiền hóa đơn phải lớn hơn 0.');
+    if (!bankId && (!inv.sellerTaxCode || !inv.invoiceNumber || inv.currency && inv.currency !== 'VND')) return empty;
+    const candidates = await db.prepare(`SELECT b.id, b.transaction_date, b.content, b.reference_code
+      FROM tax_hub_bank_transactions b
+      WHERE b.transfer_type = 'out' AND b.amount = ? AND COALESCE(b.company_id, '') = ?
+        AND COALESCE(b.reconcile_status, '') <> 'ignored' AND COALESCE(b.matched_event_id, '') = ''
+        AND NOT EXISTS (SELECT 1 FROM finance_input_einvoices i WHERE i.bank_tx_id = b.id AND i.id <> ? AND i.status <> 'cancelled')
+        ${bankId ? 'AND b.id = ?' : ''}`).all(amount, inv.companyId || '', currentId, ...(bankId ? [bankId] : []));
+    const matches = bankId ? candidates : candidates.filter(row => matchesInputInvoicePayment(inv, row));
+    if (matches.length !== 1) {
+      if (bankId) throw new HttpError(422, 'Chọn khoản chi chưa ghép, đúng đơn vị và đúng tổng tiền hóa đơn.');
+      return empty;
     }
-    if (!bestBank) return { bankTxId: '', cashTransactionId: '' };
-    const cashRow = await db.prepare("SELECT id FROM finance_cash_transactions WHERE source_document = ? AND status <> 'Đã hủy' LIMIT 1").get(`bank-tx:${bestBank.id}`);
-    return { bankTxId: bestBank.id, cashTransactionId: cashRow?.id || '' };
+    const id = matches[0].id;
+    const cash = await db.prepare(`SELECT id FROM finance_cash_transactions WHERE source_document = ?
+      AND transaction_type = 'Chi' AND status = 'Đã hoàn thành' AND amount = ? AND COALESCE(company_id, '') = ? LIMIT 2`)
+      .all('bank-tx:' + id, amount, inv.companyId || '');
+    return { bankTxId: id, cashTransactionId: cash.length === 1 ? cash[0].id : '' };
   };
 
   if (request.method === 'GET' && resource === '/finance/input-einvoices') {
@@ -13137,15 +13144,16 @@ async function handleRequest(request, response) {
     return;
   }
 
-  const upsertNormalizedInputInvoice = async (inv, actorId) => {
+  const upsertNormalizedInputInvoice = async (inv, actorId) => db.transaction(async () => {
+    await lockInputInvoices();
     const dedupKey = buildInputEInvoiceDedupKey(inv);
     if (!dedupKey || dedupKey.endsWith('|')) {
       throw new Error('Thiếu số hóa đơn đầu vào.');
     }
     const existing = await db.prepare('SELECT id FROM finance_input_einvoices WHERE dedup_key = ? LIMIT 1').get(dedupKey);
     if (existing) return { created: false, skipped: true, id: existing.id };
-    const matched = await autoMatchBankOutForInputInvoice(inv.invoiceDate, inv.totalAmount, inv.sellerName, inv.invoiceNumber);
-    const hasBank = Boolean(matched.bankTxId || matched.cashTransactionId || inv.bankTxId);
+    const matched = await inputPayment(inv);
+    const hasBank = Boolean(matched.bankTxId);
     const comp = evaluateInputEInvoiceCompliance(inv, { hasBankPayment: hasBank });
     const ts = now();
     const id = randomUUID();
@@ -13185,8 +13193,8 @@ async function handleRequest(request, response) {
         comp.deductibleVat ? 1 : 0,
         comp.complianceNote,
         comp.nonCashRequired && !comp.nonCashCompliant ? 'pending_payment' : 'verified',
-        inv.bankTxId || matched.bankTxId || '',
-        inv.cashTransactionId || matched.cashTransactionId || '',
+        matched.bankTxId,
+        matched.cashTransactionId,
         String(inv.expenseAccount || '6427').trim(),
         String(inv.payableAccount || (hasBank ? '1121' : '331')).trim(),
         String(inv.notes || '').trim(),
@@ -13201,7 +13209,7 @@ async function handleRequest(request, response) {
       source: inv.source,
     });
     return { created: true, skipped: false, id, matchedBank: Boolean(matched.bankTxId) };
-  };
+  });
 
   if (request.method === 'POST' && resource === '/finance/input-einvoices/import-xml') {
     const actor = await requireAdmin(request);
@@ -13316,40 +13324,50 @@ async function handleRequest(request, response) {
   if (request.method === 'PATCH' && inputInvMatch) {
     const actor = await requireAdmin(request);
     const id = decodeURIComponent(inputInvMatch[1]);
-    const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
-    if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
     const payload = await readJson(request, 32 * 1024);
-    const nextBankTxId = payload.bankTxId !== undefined ? String(payload.bankTxId || '').trim() : (row.bank_tx_id || '');
-    const nextCashTxId = payload.cashTransactionId !== undefined ? String(payload.cashTransactionId || '').trim() : (row.cash_transaction_id || '');
-    const nextPaymentMethod = payload.paymentMethod !== undefined ? String(payload.paymentMethod || '').trim() : (row.payment_method || 'TM/CK');
-    const nextExpenseAccount = payload.expenseAccount !== undefined ? String(payload.expenseAccount || '6427').trim() : (row.expense_account || '6427');
-    const nextPayableAccount = payload.payableAccount !== undefined ? String(payload.payableAccount || '331').trim() : (row.payable_account || '331');
-    const nextNotes = payload.notes !== undefined ? String(payload.notes || '').trim() : (row.notes || '');
-    const comp = evaluateInputEInvoiceCompliance(
-      {
-        invoiceDate: row.invoice_date,
-        totalAmount: row.total_amount,
-        vatAmount: row.vat_amount,
-        paymentMethod: nextPaymentMethod,
-        sellerTaxCode: row.seller_tax_code,
-      },
-      { hasBankPayment: Boolean(nextBankTxId || nextCashTxId) },
-    );
-    const nextStatus = row.gl_entry_key ? 'posted' : (comp.nonCashRequired && !comp.nonCashCompliant ? 'pending_payment' : 'verified');
-    const ts = now();
-    await db.prepare(`UPDATE finance_input_einvoices SET
-      payment_method = ?, bank_tx_id = ?, cash_transaction_id = ?,
-      expense_account = ?, payable_account = ?, notes = ?,
-      non_cash_required = ?, non_cash_compliant = ?, deductible_vat = ?, compliance_note = ?, status = ?, updated_at = ?
-      WHERE id = ?`)
-      .run(
-        nextPaymentMethod, nextBankTxId, nextCashTxId,
-        nextExpenseAccount, nextPayableAccount, nextNotes,
-        comp.nonCashRequired ? 1 : 0, comp.nonCashCompliant ? 1 : 0, comp.deductibleVat ? 1 : 0, comp.complianceNote,
-        nextStatus, ts, id,
+    const updated = await db.transaction(async () => {
+      await lockInputInvoices();
+      const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+      if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
+      const nextBankTxId = payload.bankTxId !== undefined ? String(payload.bankTxId || '').trim() : (row.bank_tx_id || '');
+      if (row.gl_entry_key && (nextBankTxId !== row.bank_tx_id || (payload.paymentMethod !== undefined && payload.paymentMethod !== row.payment_method))) {
+        throw new HttpError(409, 'Hóa đơn đã ghi sổ. Hãy kiểm tra bút toán trước khi đổi thanh toán.');
+      }
+      const { cashTransactionId: nextCashTxId } = await inputPayment({
+        bankTxId: nextBankTxId, totalAmount: row.total_amount, companyId: row.company_id,
+      }, id, false);
+      if (payload.cashTransactionId && payload.cashTransactionId !== nextCashTxId) throw new HttpError(422, 'Phiếu chi không khớp sao kê đã chọn.');
+      const nextPaymentMethod = payload.paymentMethod !== undefined ? String(payload.paymentMethod || '').trim() : (row.payment_method || 'TM/CK');
+      const nextExpenseAccount = payload.expenseAccount !== undefined ? String(payload.expenseAccount || '6427').trim() : (row.expense_account || '6427');
+      const nextPayableAccount = payload.payableAccount !== undefined ? String(payload.payableAccount || '331').trim() : (row.payable_account || '331');
+      const nextNotes = payload.notes !== undefined ? String(payload.notes || '').trim() : (row.notes || '');
+      const comp = evaluateInputEInvoiceCompliance(
+        {
+          invoiceDate: row.invoice_date,
+          totalAmount: row.total_amount,
+          vatAmount: row.vat_amount,
+          paymentMethod: nextPaymentMethod,
+          sellerTaxCode: row.seller_tax_code,
+        },
+        { hasBankPayment: Boolean(nextBankTxId || nextCashTxId) },
       );
-    const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
-    await recordAuditEvent(actor.id, 'update_input_einvoice', 'finance_input_einvoices', id, { bankTxId: nextBankTxId, expenseAccount: nextExpenseAccount });
+      const nextStatus = row.gl_entry_key ? 'posted' : (comp.nonCashRequired && !comp.nonCashCompliant ? 'pending_payment' : 'verified');
+      const ts = now();
+      await db.prepare(`UPDATE finance_input_einvoices SET
+        payment_method = ?, bank_tx_id = ?, cash_transaction_id = ?,
+        expense_account = ?, payable_account = ?, notes = ?,
+        non_cash_required = ?, non_cash_compliant = ?, deductible_vat = ?, compliance_note = ?, status = ?, updated_at = ?
+        WHERE id = ?`)
+        .run(
+          nextPaymentMethod, nextBankTxId, nextCashTxId,
+          nextExpenseAccount, nextPayableAccount, nextNotes,
+          comp.nonCashRequired ? 1 : 0, comp.nonCashCompliant ? 1 : 0, comp.deductibleVat ? 1 : 0, comp.complianceNote,
+          nextStatus, ts, id,
+        );
+      const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+      await recordAuditEvent(actor.id, 'update_input_einvoice', 'finance_input_einvoices', id, { bankTxId: nextBankTxId, expenseAccount: nextExpenseAccount });
+      return updated;
+    });
     sendJson(response, 200, { invoice: serializeInputEInvoice(updated) });
     return;
   }

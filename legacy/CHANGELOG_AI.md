@@ -682,3 +682,7 @@ Giao diện Chuyển tiền nội bộ hỗ trợ nhập thông tin chuyển h�
 ## 2026-12-30 - Sửa số dư sau chuyển tiền nội bộ
 
 Tính số dư liên tục từ dòng rút bổ sung đầu tiên để số dư cộng dồn lưu lúc nhập tệp không ghi đè khoản đã trừ. Tách số dư hiện tại khỏi bộ lọc, dùng chung kết quả cho bảng, chi tiết và xuất sao kê. Kiểm thử nhiều lần rút, phí gộp trong tiền ra, số dư bằng không và tài khoản không có lệnh rút.
+
+## 2026-12-30 - Ghép thanh toán hóa đơn đầu vào
+
+Bỏ quy tắc tự chọn khoản gần ngày hoặc chênh tiền. Kiểm tra đồng thời khi tạo, nhập và sửa liên kết. Bỏ liên kết phải xóa cả tham chiếu phiếu chi đi kèm. Có ca kiểm thử thiếu, sai, trùng và đủ căn cứ.

@@ -736,10 +736,10 @@ export const InputEInvoicePanel: React.FC = () => {
               allowClear
               showSearch
               value={selectedBankTxId || undefined}
-              placeholder="Chọn giao dịch tiền ra trên sao kê ngân hàng"
+              placeholder="Chọn khoản chi đúng số tiền"
               style={{ width: '100%' }}
               onChange={(val: string) => setSelectedBankTxId(val || '')}
-              options={bankOutCandidates.map((b) => ({
+              options={bankOutCandidates.filter(b => b.id === selectedBankTxId || Number(b.amount) === Number(linkTarget?.totalAmount)).map((b) => ({
                 value: b.id,
                 label: `${b.date} - ${money(b.amount)} - ${String(b.content || b.referenceCode || '').slice(0, 65)}`,
               }))}

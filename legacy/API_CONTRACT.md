@@ -510,3 +510,7 @@ POST /tax-hub/einvoices/pre-issue-check trả blockingCode tương ứng lý do 
 ## 2026-12-26 - Đối chiếu sao kê trong chuyển tiền nội bộ
 
 POST /finance/internal-transfers với transferMethod là Đối chiếu sao kê nhận thêm sourceReference (mã đơn nguồn), bankReference (tham chiếu sao kê tiền vào) và intermediary (người chuyển hộ). Phí bằng 0, amount là số tiền đến đích. Giữ yêu cầu requestId, ngày nhận, tài khoản nguồn và đích, nội dung, quyền ADMIN và mã PIN khi đã thiết lập. Trả 422 nếu không khớp sao kê, 409 nếu dùng lại chứng từ. Lệnh trả về có status Đã nhận theo sao kê, executionStatus statement_received, ledgerRecorded false và bankTxId. Hủy qua API hiện tại không đảo phiếu hoặc bút toán của sao kê.
+
+## 2026-12-30 - Liên kết thanh toán đầu vào
+
+POST và PATCH /finance/input-einvoices kiểm tra khoản chi cùng đơn vị, đúng tiền, chưa ghép vào hóa đơn khác. PATCH nhận bankTxId rỗng để tháo liên kết trước ghi sổ. Phiếu chi được xác minh từ nguồn sao kê. Trả 422 khi không khớp và 409 khi thay đổi thanh toán đã ghi sổ. Nhập XML và bảng kê chỉ tự ghép khi có đúng một kết quả đủ căn cứ.

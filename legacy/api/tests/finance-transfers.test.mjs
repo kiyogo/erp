@@ -467,3 +467,34 @@ test('Xác nhận giờ rút và phí tại nguồn một lần, không ghi đú
   assert.equal(filteredCashEmpty.totalExpense, 0, 'Cashbook KPI summary must not add out-of-range withdrawal fees');
   assert.ok(Array.isArray(cashSum.accountBreakdown), 'Cashbook KPI summary must expose accountBreakdown array');
 });
+
+test('Hóa đơn đầu vào chỉ tự ghép một khoản chi có đủ bằng chứng', async () => {
+  const route = '/finance/input-einvoices';
+  const seed = { sellerName: 'Nhà cung cấp thử', sellerTaxCode: '0101234567', invoiceDate: '2026-01-15',
+    invoiceNumber: '0000805', paymentMethod: 'CK', subtotalAmount: 6000000, vatRate: 10, totalAmount: 6600000 };
+  const add = (content, amount = seed.totalAmount, type = 'out') => {
+    const id = randomUUID();
+    storage.prepare(`INSERT INTO tax_hub_bank_transactions
+      (id,provider,provider_tx_id,transaction_date,transfer_type,amount,content,created_at,updated_at)
+      VALUES (?, 'bank', ?, '2026-01-15', ?, ?, ?, '', '')`).run(id,id,type,amount,content);
+    return id;
+  };
+  const weak = add('Thanh toán nhà cung cấp');
+  add('0101234567 HD 8050');
+  const near = add('0101234567 HD 805', seed.totalAmount - 1);
+  const incoming = add('0101234567 HD 805', seed.totalAmount, 'in');
+  const { invoice } = await request(route, 'POST', seed, 201);
+  assert.equal(invoice.bankTxId, '');
+  assert.equal(invoice.deductibleVat, false);
+  const path = route + '/' + invoice.id;
+  for (const bankTxId of [near, incoming, 'invalid']) await request(path, 'PATCH', { bankTxId }, 422);
+  await request(path, 'PATCH', { cashTransactionId: 'unknown' }, 422);
+  assert.equal((await request(path, 'PATCH', { bankTxId: weak })).invoice.nonCashCompliant, true);
+  await request(route, 'POST', { ...seed, invoiceNumber: '806', bankTxId: weak }, 422);
+  assert.equal((await request(path, 'PATCH', { bankTxId: '' })).invoice.deductibleVat, false);
+  const exact = add('MST 0101234567 HĐ 806');
+  assert.equal((await request(route, 'POST', { ...seed, invoiceNumber: '806' }, 201)).invoice.bankTxId, exact);
+  add('0101234567 HD 807');
+  add('0101234567 HD 807');
+  assert.equal((await request(route, 'POST', { ...seed, invoiceNumber: '807' }, 201)).invoice.bankTxId, '');
+});
