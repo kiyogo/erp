@@ -42,8 +42,8 @@ import { extractShopPaymentCodeMatch, resolveBestShopProductForShopTx } from './
 import { WRONG_TRANSFER_REFUND_SCOPE, createOrUpdatePendingWrongTransferRefund, extractCounterpartyFromBankRaw } from './wrongTransferRefunds.mjs';
 
 export const INFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
-  { value: 'sale', label: 'Doanh thu bán hàng (chọn Sản phẩm)', category: 'Thu tiền bán hàng', creditAccount: '' },
-  { value: 'wrong_transfer', label: 'Chuyển nhầm (chờ hoàn trả)', category: 'Thu chuyển nhầm chờ hoàn trả', creditAccount: '3388' },
+  { value: 'sale', label: 'Doanh thu bán hàng', category: 'Thu tiền bán hàng', creditAccount: '' },
+  { value: 'wrong_transfer', label: 'Chuyển nhầm', category: 'Thu chuyển nhầm chờ hoàn trả', creditAccount: '3388' },
   { value: 'collection_on_behalf', label: 'Thu hộ / Tiền giữ hộ', category: 'Thu hộ / Tiền giữ hộ', creditAccount: '3388' },
   { value: 'customer_deposit', label: 'Nhận đặt cọc / Ký quỹ', category: 'Nhận đặt cọc / Ký quỹ', creditAccount: '344' },
   { value: 'capital_contribution', label: 'Vốn góp của chủ sở hữu', category: 'Nhận vốn góp của chủ sở hữu', creditAccount: '41111' },
@@ -52,8 +52,8 @@ export const INFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
   { value: 'loan_received', label: 'Nhận tiền vay / Mượn', category: 'Nhận tiền vay', creditAccount: '341' },
   { value: 'bank_interest', label: 'Lãi tiền gửi ngân hàng', category: 'Thu lãi tiền gửi ngân hàng', creditAccount: '515' },
   { value: 'internal_transfer', label: 'Chuyển tiền nội bộ / Rút ví', category: 'Chuyển tiền nội bộ', creditAccount: '112' },
-  { value: 'other_income', label: 'Thu nhập khác (bồi thường, thưởng)', category: 'Thu nhập khác', creditAccount: '711' },
-  { value: 'unidentified_pending', label: 'Chưa rõ (chờ đối chiếu sau)', category: 'Tiền chưa rõ nội dung chờ đối chiếu', creditAccount: '3388' },
+  { value: 'other_income', label: 'Thu nhập khác', category: 'Thu nhập khác', creditAccount: '711' },
+  { value: 'unidentified_pending', label: 'Chưa rõ', category: 'Tiền chưa rõ nội dung chờ đối chiếu', creditAccount: '3388' },
 ]);
 
 export const OUTFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
@@ -66,7 +66,7 @@ export const OUTFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
   { value: 'loan_or_interest_repayment', label: 'Trả nợ vay / Trả lãi vay', category: 'Chi trả nợ vay / Lãi vay', debitAccount: '341' },
   { value: 'payroll_tax_insurance', label: 'Chi lương / BHXH / Nộp thuế', category: 'Chi lương, bảo hiểm, thuế', debitAccount: '334' },
   { value: 'bank_or_platform_fee', label: 'Phí ngân hàng / Phí sàn / Giao dịch', category: 'Phí ngân hàng và phí giao dịch', debitAccount: '642' },
-  { value: 'non_deductible_expense', label: 'Chi không phục vụ SXKD (loại TNDN)', category: 'Chi không được trừ thuế TNDN', debitAccount: '811' },
+  { value: 'non_deductible_expense', label: 'Chi không phục vụ SXKD', category: 'Chi không được trừ thuế TNDN', debitAccount: '811' },
 ]);
 
 const INFLOW_CLASS_MAP = new Map(INFLOW_CLASSIFICATION_OPTIONS.map((o) => [o.value, o]));
@@ -1219,10 +1219,10 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const allReplacement = wrongRows.length > 0 && wrongRows.every((e) => isRowReplacement(e));
     const anyReplacement = wrongRows.some((e) => isRowReplacement(e));
     const autoOptionLabel = allReplacement
-      ? 'Tự động lập HĐ thay thế về 0 qua SePay (khuyên dùng)'
+      ? 'Tự động lập HĐ thay thế về 0 qua SePay'
       : anyReplacement
-        ? 'Tự động xử lý về 0 qua SePay (khuyên dùng)'
-        : 'Tự động lập HĐ điều chỉnh giảm về 0 qua SePay (khuyên dùng)';
+        ? 'Tự động xử lý về 0 qua SePay'
+        : 'Tự động lập HĐ điều chỉnh giảm về 0 qua SePay';
     const autoSubmitLabel = allReplacement
       ? 'Thay thế về 0'
       : anyReplacement
@@ -1257,7 +1257,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         placeholder: 'Chọn hóa đơn liên quan',
         options: adjustmentOptions,
       }] : []),
-      { name: 'documentNumber', label: 'Số giấy tờ (không bắt buộc)', type: 'text', placeholder: 'Tự lấy theo tệp tải lên nếu để trống' },
+      { name: 'documentNumber', label: 'Số giấy tờ', type: 'text', placeholder: 'Tự lấy theo tệp tải lên nếu để trống' },
       { name: 'resolutionDate', label: 'Ngày thực hiện', type: 'date', required: true },
       { name: 'note', label: 'Ghi chú / Lý do xử lý', type: 'text', span: 2 },
     ];
@@ -2065,7 +2065,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         },
         { name: 'contractorName', label: 'Tên nhà cung cấp nước ngoài', type: 'text', required: true },
         { name: 'country', label: 'Quốc gia', type: 'select', required: true, options: FOREIGN_COUNTRY_OPTIONS },
-        { name: 'contractNo', label: 'Số Invoice / hợp đồng (không bắt buộc)', type: 'text', placeholder: 'Tự lấy theo mã phiếu nếu để trống' },
+        { name: 'contractNo', label: 'Số Invoice / hợp đồng', type: 'text', placeholder: 'Tự lấy theo mã phiếu nếu để trống' },
         { name: 'paymentDate', label: 'Ngày thanh toán', type: 'date', required: true },
         { name: 'businessType', label: 'Ngành nghề tính thuế NTNN', type: 'select', span: 2, options: businessTypeOptions },
         { name: 'amount', label: 'Số tiền thanh toán (VND)', type: 'number', required: true },

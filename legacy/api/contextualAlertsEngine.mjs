@@ -3,6 +3,7 @@ import { activePrepaid, prepaidPeriodRecorded, prepaidRemaining } from './prepai
 import { replacedInvoiceIds, pendingReplacements } from './invoiceLifecycle.mjs';
 import { budgetActuals } from './budgetActuals.mjs';
 import { WRONG_TRANSFER_REFUND_SCOPE } from './wrongTransferRefunds.mjs';
+import { evaluateAccountingInvariants } from './accountingInvariants.mjs';
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
 import {
@@ -280,6 +281,15 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   BANK_INFLOW_UNCLASSIFIED: 'Mở Thu chi',
   BANK_OUT_WITHOUT_CASH_VOUCHER: 'Ghi sổ tiền ra',
   WRONG_TRANSFER_REFUND_PENDING: 'Chuyển trả tiền nhầm',
+  GL_UNBALANCED_OR_EMPTY_ACCOUNT: 'Kiểm tra Sổ cái',
+  GL_SUBLEDGER_BANK_MISMATCH: 'Đối chiếu TK 112',
+  GL_SUBLEDGER_INTERMEDIARY_MISMATCH: 'Đối chiếu TK 1388',
+  GL_EINVOICE_REVENUE_VAT_MISMATCH: 'Đối chiếu 511/33311',
+  INTERMEDIARY_ACCOUNT_WRONG_LEDGER: 'Sửa TK trung gian',
+  CANCELLED_DOC_DIRTY_LINKS: 'Dọn chứng từ đã hủy',
+  TAX_OBLIGATION_STALE_VAT: 'Cập nhật thuế GTGT',
+  ASSET_COST_INCLUDES_DEDUCTIBLE_VAT: 'Sửa nguyên giá',
+  EINV_VAT_MATH_OR_DUPLICATE: 'Kiểm tra HĐĐT',
   CASH_BANK_VOUCHER_MISSING_STATEMENT: 'Kiểm tra phiếu NH',
   EINVOICE_UNDETERMINED_PAYMENT: 'Tạo Phiếu thu',
   AR_PARTIAL_OPEN: 'Thu tiếp tiền còn thiếu',
@@ -3493,6 +3503,43 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
+  // J21. Strict accounting compiler-style invariants (zero silent drift between GL, bank, intermediary, tax, docs, and assets)
+  const invariantReport = evaluateAccountingInvariants({
+    bankAccounts: bankAccountRows,
+    bankRows,
+    cashRows,
+    einvoices,
+    inputEinvs,
+    docs,
+    allLinks,
+    glRows,
+    assetRows,
+    taxObligationRows,
+    internalTransferRows,
+  });
+  const duplicateInvariantCodes = new Set(['BANK_OUT_WITHOUT_CASH_VOUCHER', 'CASH_OUT_HAS_SHOP_SOURCE']);
+  for (const diag of invariantReport.diagnostics) {
+    if (duplicateInvariantCodes.has(diag.code)) continue;
+    addDetected({
+      ruleKey: `${diag.code}:integrity`,
+      alertCode: diag.code,
+      companyId: '',
+      shopId: '',
+      moduleKey: diag.code.startsWith('TAX_') ? 'tax' : diag.code.startsWith('ASSET_') ? 'assets' : diag.code.startsWith('EINV_') ? 'einvoices' : diag.code.startsWith('CANCELLED_DOC_') ? 'sales' : diag.code.startsWith('INTERMEDIARY_') ? 'bank' : 'ledger',
+      entityType: 'workflow_summary',
+      entityId: diag.code.toLowerCase(),
+      severity: diag.severity === 'error' ? 'error' : 'warning',
+      surfaceLevel: 'banner',
+      title: diag.title,
+      message: diag.message,
+      actionType: 'open_module',
+      actionPayload: { route: diag.route },
+      expectedAmount: diag.expected,
+      actualAmount: diag.actual,
+      varianceAmount: Math.abs(diag.delta),
+    });
+  }
+
   // Prune stale notifications in notifications table for deleted, terminated, or expired/missing contracts and deleted entities
   try {
     const activeContractCodes = new Set(
@@ -3575,7 +3622,11 @@ export async function evaluateContextualAlerts(dbConn = db, {
           UPDATE contextual_alerts
           SET company_id = ?, shop_id = ?, severity = ?, title = ?, message = ?,
               action_type = ?, action_payload_json = ?, expected_amount = ?, actual_amount = ?, variance_amount = ?,
-              status = ?, exception_id = ?, updated_at = ?
+              status = ?, exception_id = ?,
+              resolved_by = CASE WHEN ? = 'open' THEN '' ELSE resolved_by END,
+              resolved_at = CASE WHEN ? = 'open' THEN '' ELSE resolved_at END,
+              resolve_note = CASE WHEN ? = 'open' THEN '' ELSE resolve_note END,
+              updated_at = ?
           WHERE id = ?
         `).run(
           desc.companyId,
@@ -3590,6 +3641,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
           desc.varianceAmount,
           preservedStatus,
           activeEx?.id || '',
+          preservedStatus,
+          preservedStatus,
+          preservedStatus,
           now,
           existing.id,
         );

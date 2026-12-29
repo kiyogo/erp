@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { postLedgerReversal } from './ledgerReversal.mjs';
+import { evaluateAccountingInvariants } from './accountingInvariants.mjs';
 import { payrollIncomeInPeriod, payslipGross } from './pitPayroll.mjs';
 import { reconcileBooks } from './bookReconciliation.mjs';
 import { loadBooksAuditData } from './booksAuditData.mjs';
@@ -2112,6 +2113,98 @@ async function validateWithdrawal(transfer, profile) {
   await requireOpenLedgerPeriod(transfer.withdrawnAt.slice(0, 10), profile);
   const others = (await activeWithdrawals()).filter(t => t.sourceAccountId === transfer.sourceAccountId && t.key !== transfer.key);
   await withdrawalBalances([...others, transfer], transfer);
+}
+
+async function resolveTransferFeeExpenseAccount(profile) {
+  const regime = String(profile?.accountingRegime || 'TT99').trim().toUpperCase();
+  const preferred = regime === 'TT132' ? ['642', '6422', '6427', '6425'] : ['6425', '6427', '6422', '642'];
+  const chartRows = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_chart_of_accounts'").all().catch(() => []);
+  const codes = new Set(chartRows.map((r) => String(parseJsonObject(r.payload_json)?.code || '').trim()).filter(Boolean));
+  for (const c of preferred) {
+    if (!codes.size || codes.has(c)) return c;
+  }
+  return regime === 'TT132' ? '642' : '6425';
+}
+
+// Keep GL fee entries strictly synchronized with confirmed statement-matched withdrawals (never double-count when -FEE statement exists).
+async function syncInternalTransferFeeGl(transfer, sourceAccount, actor, profile, reason = 'Cập nhật phí rút tiền nội bộ') {
+  if (!transfer?.key) return;
+  const srcRef = `transfer-fee:${transfer.key}`;
+  const isActive = transfer.status === 'Đã nhận theo sao kê' && Boolean(transfer.withdrawnAt) && Number(transfer.fee || 0) > 0;
+  let desiredFee = 0;
+  if (isActive && sourceAccount?.key) {
+    const srcTxs = await db.prepare(`SELECT transaction_date, transfer_type, amount, reference_code, provider_tx_id
+      FROM tax_hub_bank_transactions WHERE bank_account_id = ? OR
+      (COALESCE(bank_account_id, '') = '' AND LOWER(TRIM(account_number)) = LOWER(TRIM(?)))`).all(sourceAccount.key, sourceAccount.accountNumber || '').catch(() => []);
+    const virt = statementWithdrawals([transfer], sourceAccount.key, srcTxs);
+    desiredFee = Number(virt[0]?.fee || 0);
+  }
+  const sourceLedger = String(sourceAccount?.ledgerAccountCode || (sourceAccount?.isIntermediary ? '1388' : '112')).replace(/^TK\s*/i, '').trim() || '112';
+  const entryDate = String(transfer.withdrawnAt || transfer.transferDate || now()).slice(0, 10);
+  const existingRows = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceModule') = 'internal_transfer_fee' AND json_extract(payload_json, '$.sourceReference') = ?").all(srcRef).catch(() => []);
+  const activeExisting = existingRows.filter((r) => {
+    const p = parseJsonObject(r.payload_json);
+    return p && p.status === 'Đã ghi sổ cái' && !p.reversed;
+  });
+  if (desiredFee > 0 && activeExisting.length === 1) {
+    const cur = parseJsonObject(activeExisting[0].payload_json);
+    if (Number(cur.amount || 0) === desiredFee && String(cur.entryDate || '') === entryDate && String(cur.creditAccount || '') === sourceLedger) {
+      return;
+    }
+  }
+  const timestamp = now();
+  for (const glRow of activeExisting) {
+    const orig = parseJsonObject(glRow.payload_json);
+    const ledgerKey = String(orig.key || glRow.record_key);
+    const contraKey = `reverse:${ledgerKey}:${randomUUID().slice(0, 8)}`;
+    const contra = {
+      key: contraKey,
+      voucherCode: `${orig.voucherCode || transfer.transferCode || transfer.key}-REV`,
+      entryDate: String(orig.entryDate || entryDate),
+      description: `Đảo phí rút tiền nội bộ: ${reason}`,
+      business: 'Đảo phí điều chuyển nội bộ',
+      debitAccount: orig.creditAccount,
+      creditAccount: orig.debitAccount,
+      amount: Number(orig.amount || 0),
+      author: actor?.name || 'Hệ thống',
+      authorId: actor?.id || '',
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'journal_reversal',
+      sourceReference: `reversal:${ledgerKey}`,
+      reversesEntryKey: ledgerKey,
+      reverseReason: reason,
+      accountingRegime: profile?.accountingRegime || 'TT99',
+      createdAt: timestamp,
+    };
+    await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)")
+      .run(randomUUID(), contraKey, actor?.id || '', JSON.stringify(contra), timestamp, timestamp);
+    await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify({ ...orig, reversed: true, reversedAt: timestamp, reversedBy: actor?.name || 'Hệ thống', reversedByEntryKey: contraKey, reverseReason: reason }), timestamp, glRow.id);
+  }
+  if (desiredFee > 0) {
+    const debitAccount = await resolveTransferFeeExpenseAccount(profile);
+    const nextSeq = existingRows.length + 1;
+    const entryKey = nextSeq === 1 ? srcRef : `${srcRef}:r${nextSeq}`;
+    const entryPayload = {
+      key: entryKey,
+      voucherCode: transfer.sourceReference ? `PHI-${transfer.sourceReference}` : (transfer.transferCode || transfer.key),
+      entryDate,
+      description: `Phí rút tiền điều chuyển nội bộ ${sourceAccount?.name || transfer.sourceAccount || ''} -> ${transfer.destinationAccount || ''} (${transfer.sourceReference || transfer.key})`,
+      business: 'Phí dịch vụ ngân hàng / trung gian',
+      debitAccount,
+      creditAccount: sourceLedger,
+      amount: desiredFee,
+      author: actor?.name || 'Hệ thống',
+      authorId: actor?.id || '',
+      status: 'Đã ghi sổ cái',
+      sourceModule: 'internal_transfer_fee',
+      sourceReference: srcRef,
+      accountingRegime: profile?.accountingRegime || 'TT99',
+      createdAt: timestamp,
+    };
+    await db.prepare("INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at) VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)")
+      .run(randomUUID(), entryKey, actor?.id || '', JSON.stringify(entryPayload), timestamp, timestamp);
+  }
 }
 
 /**
@@ -20657,6 +20750,7 @@ async function handleRequest(request, response) {
         await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
           VALUES (?, 'finance_internal_transfers', ?, ?, ?, ?, ?)`)
           .run(id, key, actor.id, JSON.stringify(transfer), timestamp, timestamp);
+        await syncInternalTransferFeeGl(transfer, source, actor, profile, 'Ghi nhận phí rút tiền nội bộ');
         await recordAuditEvent(actor.id, 'record_internal_transfer', 'finance_internal_transfers', key,
           { amount, fee, withdrawnAt: transfer.withdrawnAt, sourceId, destinationId, bankTxId: receipt.bankTxId, executionStatus: transfer.executionStatus });
         return;
@@ -20805,6 +20899,8 @@ async function handleRequest(request, response) {
       for (const pw of pendingWrites) {
         await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
           .run(JSON.stringify(pw.updated), pw.updated.updatedAt, pw.rowId);
+        const pwSrc = accounts.find((a) => a.key === pw.updated.sourceAccountId);
+        await syncInternalTransferFeeGl(pw.updated, pwSrc, actor, profile, pw.hadWithdrawal ? 'Điều chỉnh phí rút tiền nội bộ' : 'Xác nhận phí rút tiền nội bộ');
         await recordAuditEvent(actor.id, pw.hadWithdrawal ? 'update_transfer_withdrawal' : 'confirm_transfer_withdrawal', 'finance_internal_transfers', pw.key, {
           withdrawnAt: pw.updated.withdrawnAt,
           fee: pw.updated.fee,
@@ -20854,6 +20950,7 @@ async function handleRequest(request, response) {
       transfer = { ...transfer, withdrawnAt, fee, updatedAt: now() };
       await validateWithdrawal(transfer, profile);
       await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), transfer.updatedAt, row.id);
+      await syncInternalTransferFeeGl(transfer, source, actor, profile, isPatch ? 'Điều chỉnh phí rút tiền nội bộ' : 'Xác nhận phí rút tiền nội bộ');
       await recordAuditEvent(actor.id, isPatch ? 'update_transfer_withdrawal' : 'confirm_transfer_withdrawal', 'finance_internal_transfers', key, { withdrawnAt, fee, amount: transfer.amount });
     });
     sendJson(response, 200, { transfer });
@@ -20880,6 +20977,7 @@ async function handleRequest(request, response) {
         const timestamp = now();
         transfer = { ...transfer, status: 'Đã hủy', canceledBy: actor.name, canceledById: actor.id, canceledAt: timestamp, cancelReason: reason, updatedAt: timestamp };
         await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), timestamp, row.id);
+        await syncInternalTransferFeeGl(transfer, null, actor, profile, `Hủy lệnh: ${reason}`);
         await recordAuditEvent(actor.id, 'cancel_internal_transfer', 'finance_internal_transfers', key, { reason, bankTxId: transfer.bankTxId });
         return;
       }
@@ -21042,6 +21140,7 @@ async function handleRequest(request, response) {
         delete transfer.withdrawnAt;
       }
       await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(transfer), timestamp, row.id);
+      await syncInternalTransferFeeGl(transfer, source, actor, profile, 'Cập nhật lệnh chuyển tiền nội bộ');
       await recordAuditEvent(actor.id, 'update_internal_transfer', 'finance_internal_transfers', key, {
         amount, fee, withdrawnAt: transfer.withdrawnAt || null, sourceId, destinationId, bankTxId: receipt.bankTxId,
       });
@@ -22422,6 +22521,8 @@ async function handleRequest(request, response) {
       }
       await requireOpenLedgerPeriod(currentDoc.documentDate, profile);
       await db.prepare("UPDATE finance_documents SET status = 'Đã hủy', updated_at = ? WHERE id = ?").run(timestamp, id);
+      await db.prepare("UPDATE document_links SET status = 'unlinked', note = ?, updated_at = ? WHERE status = 'active' AND ((source_type = 'finance_document' AND source_id = ?) OR (target_type = 'finance_document' AND target_id = ?))")
+        .run(`Gỡ liên kết do chứng từ ${currentDoc.code} đã hủy`, timestamp, id, id).catch(() => {});
       const termsRow = await db.prepare("SELECT * FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(id);
       const existingTermsMeta = termsRow ? parseJsonObject(termsRow.payload_json) : { key: id, documentCode: currentDoc.code, terms: {} };
       const nextMeta = { ...existingTermsMeta, cancelReason: reason, canceledBy: actor.name, canceledById: actor.id, canceledAt: timestamp };
@@ -22632,6 +22733,30 @@ async function handleRequest(request, response) {
       parameters: { socialHealthCap: parameters.socialHealthCap, unemploymentCap: parameters.unemploymentCap, regionalMinimumWage: parameters.regionalMinimumWage, personalDeduction: parameters.pit.personalDeduction, dependentDeduction: parameters.pit.dependentDeduction, legalBasis: basis === 'attendance' ? [...parameters.legalBasis, 'Bộ luật Lao động 2019 Điều 98; Nghị định 145/2020/NĐ-CP Điều 55 (làm thêm giờ)'] : parameters.legalBasis },
       rows, skipped,
     });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/finance/integrity-check') {
+    await requireAdmin(request);
+    const [
+      bankAccounts, bankRows, cashRows, einvoices, inputEinvs, docs, allLinks, glRows, assetRows, taxObligationRows, internalTransferRows,
+    ] = await Promise.all([
+      db.prepare('SELECT id, bank_name, account_holder, bank_code, ledger_account_code, opening_balance, provider, status, intermediary_config_json FROM finance_bank_accounts').all().catch(() => []),
+      db.prepare('SELECT id, bank_account_id, account_number, transfer_type, amount, reference_code, provider_tx_id, reconcile_status FROM tax_hub_bank_transactions').all().catch(() => []),
+      db.prepare('SELECT id, code, transaction_type, amount, status, source_document, shop_id FROM finance_cash_transactions').all().catch(() => []),
+      db.prepare('SELECT id, invoice_number, reference_code, status, subtotal_amount, vat_amount, total_amount, issued_date, bank_tx_id, cash_transaction_id FROM tax_hub_einvoices').all().catch(() => []),
+      db.prepare('SELECT id, invoice_date, vat_amount, total_amount, deductible_vat, status, cash_transaction_id FROM finance_input_einvoices').all().catch(() => []),
+      db.prepare('SELECT id, code, status, paid_amount FROM finance_documents').all().catch(() => []),
+      db.prepare("SELECT source_type, source_id, target_type, target_id, status FROM document_links WHERE status = 'active'").all().catch(() => []),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all().catch(() => []),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'asset_items'").all().catch(() => []),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []),
+      db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
+    ]);
+    const report = evaluateAccountingInvariants({
+      bankAccounts, bankRows, cashRows, einvoices, inputEinvs, docs, allLinks, glRows, assetRows, taxObligationRows, internalTransferRows,
+    });
+    sendJson(response, 200, report);
     return;
   }
 
