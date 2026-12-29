@@ -2092,9 +2092,12 @@ test('adjust-to-zero submits SePay decrease adjustment, preserves original invoi
     assert.equal(adjustCalls[0].original_invoice_reference_code, 'KIYO-DC0-ORIG-1609');
     assert.equal(adjustCalls[0].reference_code, 'KIYO-DC0-ORIG-1609-DC0');
     assert.equal(adjustCalls[0].is_draft, false);
-    assert.equal(adjustCalls[0].items[0].quantity, '-1.00');
-    assert.equal(adjustCalls[0].items[0].total_amount, '-1853.00');
-    assert.equal(adjustCalls[0].items[0].tax_amount, '-185.00');
+    assert.equal(adjustCalls[0].total_amount, -2038);
+    assert.equal(adjustCalls[0].items[0].quantity, -1);
+    assert.equal(adjustCalls[0].items[0].unit_price, 1853);
+    assert.equal(adjustCalls[0].items[0].tax_rate, 10);
+    assert.equal(adjustCalls[0].items[0].tax_amount, -185);
+    assert.ok(Number.isInteger(adjustCalls[0].items[0].tax_amount), 'SePay requires integer tax_amount');
 
     const parentAfter = sql.prepare('SELECT status, total_amount, cqt_code FROM tax_hub_einvoices WHERE id = ?').get(invId);
     assert.equal(parentAfter.status, 'adjusted');

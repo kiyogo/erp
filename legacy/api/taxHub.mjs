@@ -11691,26 +11691,35 @@ export async function handleTaxHubRequest({
         original_invoice_reference_code: row.reference_code,
         reference_code: childRef,
         adjustment_type: 'decrease',
+        issued_date: vnNow,
+        currency: row.currency || 'VND',
+        payment_method: 'TM/CK',
         is_draft: isDraft,
         notes: reason,
+        total_amount: -origTotal,
         items: decreaseItems.map((it) => ({
           line_number: it.line_number,
           line_type: 1,
           item_code: it.item_code,
           item_name: it.item_name,
           unit: it.unit,
-          quantity: it.quantity.toFixed(2),
-          unit_price: it.unit_price.toFixed(2),
-          total_amount: it.amount.toFixed(2),
-          tax_rate: it.tax_rate.toFixed(2),
-          tax_amount: it.tax_amount.toFixed(2),
+          quantity: it.quantity,
+          unit_price: Math.round(it.unit_price),
+          tax_rate: it.tax_rate,
+          tax_amount: Math.round(it.tax_amount),
         })),
       };
       let providerRes;
       try {
         providerRes = await client.adjustInvoice(apiPayload);
       } catch (err) {
-        sendJson(response, 502, { message: `SePay từ chối lập hóa đơn điều chỉnh giảm về 0: ${err?.message || 'Lỗi kết nối nhà cung cấp HĐĐT'}` });
+        const errMsg = String(err?.message || 'Lỗi kết nối nhà cung cấp HĐĐT');
+        logger.error('einvoice_adjust_to_zero_failed', { id: row.id, referenceCode: row.reference_code, childRef, error: errMsg });
+        const isClientErr = /HTTP\s+4\d\d\b/.test(errMsg);
+        sendJson(response, isClientErr ? 422 : 502, {
+          message: `SePay từ chối lập hóa đơn điều chỉnh giảm về 0: ${errMsg}`,
+          upstreamCode: 'SEPAY_ADJUST_REJECTED',
+        });
         return true;
       }
       const trackingCode = String(providerRes?.data?.tracking_code || providerRes?.tracking_code || childRef);
