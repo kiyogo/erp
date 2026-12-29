@@ -968,13 +968,17 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       for (const b of rows.slice(0, 2000)) {
         const amt = toVndInt(b.amount);
         const refCode = b.reference_code || b.provider_tx_id || b.id.slice(0, 10);
+        const rawObj = safeJsonParse(b.raw_json, {});
+        const cpAccount = normalizeText(rawObj.counterAccountNumber || rawObj.counterparty_account || rawObj.senderAccount || '');
+        const cpName = normalizeText(b.counterparty_name || rawObj.counterAccountName || rawObj.senderName || '');
+        const cpBank = normalizeText(rawObj.counterBankName || rawObj.counterBankCode || rawObj.counterparty_bank || '');
         const m = autoMatchShopAndProduct({ paymentCode: b.payment_code || '', content: b.content || '', referenceCode: refCode });
         affectedItems.push({
           id: `bank_transaction:${b.id}`,
           code: refCode,
           docLines: [refCode],
           date: String(b.transaction_date || '').slice(0, 10),
-          party: normalizeText(b.counterparty_name || ''),
+          party: cpName,
           summary: normalizeText(b.content || 'Tiền vào ngân hàng'),
           issueText: '',
           fixPreview: m.autoMatchedCode ? `Mã ${m.autoMatchedCode}` : '',
@@ -988,7 +992,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { label: 'Mã giao dịch ngân hàng', value: refCode },
             { label: 'Ngày nhận tiền', value: formatDateVn(b.transaction_date) },
             { label: 'Số tiền vào', value: `${amt.toLocaleString('vi-VN')} đ` },
-            { label: 'Người chuyển', value: b.counterparty_name || 'Không ghi tên trên sao kê' },
+            { label: 'Người chuyển', value: cpName || 'Không ghi tên trên sao kê' },
             { label: 'Nội dung chuyển khoản', value: b.content || '-' },
           ],
           values: {
@@ -997,16 +1001,31 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             productId: m.productId,
             autoMatchedCode: m.autoMatchedCode,
             targetKind: 'bank',
+            referenceCode: refCode,
+            counterpartyAccount: cpAccount,
+            counterpartyName: cpName,
+            counterpartyBank: cpBank,
           },
         });
       }
     } else {
-      const rawCashRows = await dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status = 'Đã hoàn thành' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []);
+      const [rawCashRows, bankRawRows] = await Promise.all([
+        dbConn.prepare("SELECT * FROM finance_cash_transactions WHERE transaction_type = 'Thu' AND status = 'Đã hoàn thành' AND COALESCE(shop_id, '') = '' AND (allocations_json IS NULL OR allocations_json = '' OR allocations_json = '[]') ORDER BY transaction_date DESC").all().catch(() => []),
+        dbConn.prepare('SELECT id, reference_code, raw_json FROM tax_hub_bank_transactions').all().catch(() => []),
+      ]);
+      const bankMetaById = new Map(bankRawRows.map((b) => [b.id, b]));
       const rows = rawCashRows.filter((c) => !isNonSalesOrInternalCash(c, internalTransferIndex));
       totalAffectedCount = rows.length;
       for (const c of rows.slice(0, 2000)) {
         const amt = toVndInt(c.amount);
         const cashCode = c.code || c.id.slice(0, 10);
+        const sd = String(c.source_document || '');
+        const linkedBank = sd.startsWith('bank-tx:') ? bankMetaById.get(sd.slice('bank-tx:'.length).trim()) : null;
+        const linkedRaw = linkedBank ? safeJsonParse(linkedBank.raw_json, {}) : {};
+        const cpAccount = normalizeText(linkedRaw.counterAccountNumber || linkedRaw.counterparty_account || linkedRaw.senderAccount || '');
+        const cpName = normalizeText(linkedRaw.counterAccountName || linkedRaw.senderName || (c.counterparty && c.counterparty !== 'Khách hàng chuyển khoản' ? c.counterparty : ''));
+        const cpBank = normalizeText(linkedRaw.counterBankName || linkedRaw.counterBankCode || linkedRaw.counterparty_bank || '');
+        const refCode = normalizeText(linkedBank?.reference_code || c.reference || cashCode);
         const m = autoMatchShopAndProduct({ paymentCode: c.reference || '', content: c.note || '', referenceCode: cashCode });
         affectedItems.push({
           id: `cash_transaction:${c.id}`,
@@ -1038,6 +1057,10 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             productId: m.productId,
             autoMatchedCode: m.autoMatchedCode,
             targetKind: 'cash',
+            referenceCode: refCode,
+            counterpartyAccount: cpAccount,
+            counterpartyName: cpName,
+            counterpartyBank: cpBank,
           },
         });
       }
@@ -5084,7 +5107,7 @@ async function applyAlertResolution(dbConn, {
       if (clsKey && clsKey !== 'sale') {
         const clsMeta = INFLOW_CLASS_MAP.get(clsKey);
         if (!clsMeta) throw createLinkError(422, `Phân loại "${clsKey}" không hợp lệ.`);
-        reclassifiedInflows.push({ key, clsMeta });
+        reclassifiedInflows.push({ key, clsMeta, refundNote: normalizeText(override?.refundNote || '') });
         continue;
       }
       const sid = normalizeText(override?.shopId || fallbackSid);
@@ -5103,7 +5126,8 @@ async function applyAlertResolution(dbConn, {
     }
 
     let reclassifiedCount = 0;
-    for (const { key, clsMeta } of reclassifiedInflows) {
+    for (const { key, clsMeta, refundNote } of reclassifiedInflows) {
+      const noteText = refundNote || `[Phân loại: ${clsMeta.category}]`;
       const sep = key.indexOf(':');
       const eType = key.slice(0, sep);
       const eId = key.slice(sep + 1);
@@ -5122,7 +5146,7 @@ async function applyAlertResolution(dbConn, {
           category: clsMeta.category,
           nextCredit: clsMeta.creditAccount,
           clearShop: true,
-          noteAppend: `[Phân loại: ${clsMeta.category}]`,
+          noteAppend: noteText,
           now,
         });
         if (bId) {
@@ -5146,7 +5170,7 @@ async function applyAlertResolution(dbConn, {
             category: clsMeta.category,
             nextCredit: clsMeta.creditAccount,
             clearShop: true,
-            noteAppend: `[Phân loại: ${clsMeta.category}]`,
+            noteAppend: noteText,
             now,
           });
         }

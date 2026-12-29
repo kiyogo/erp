@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowRightOutlined,
   DeleteOutlined,
   ExportOutlined,
   EyeOutlined,
@@ -52,6 +53,7 @@ import { DocumentLinkInspectorModal } from './DocumentLinkInspectorModal';
 import { HelpGuideButton } from './common/HelpGuideButton';
 import { LiveTransformSvgPreview, type LiveTransformSvgPreviewProps } from './common/HelpVisualScene';
 import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from './InlineBankCashSyncModal';
+import { WrongTransferRefundQrModal, type WrongTransferRefundMeta } from './WrongTransferRefundQrModal';
 import { dataService } from '../services/dataService';
 import { emitLocalDomainInvalidation } from '../services/domainEvents';
 import { extractInvoiceFieldsFromPdfFile, type ParsedInvoiceDocument } from '../utils/invoicePdfParser';
@@ -496,6 +498,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [debtOffsetModalOpen, setDebtOffsetModalOpen] = useState(false);
   const [extraDebtOffsetOptions, setExtraDebtOffsetOptions] = useState<Array<{ value: string; label: string }>>([]);
   const [rowShopAssignments, setRowShopAssignments] = useState<Record<string, { classification: string; shopId: string; productId: string }>>({});
+  const [wrongTransferQueue, setWrongTransferQueue] = useState<AlertPrefillAffectedItem[]>([]);
+  const [wrongTransferIndex, setWrongTransferIndex] = useState(0);
   const [inlineSavingIds, setInlineSavingIds] = useState<string[]>([]);
 
   const resetEvidenceState = () => {
@@ -691,10 +695,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }
   };
 
-  const saveInlineShopAssignments = async (itemsToSave: AlertPrefillAffectedItem[]) => {
+  const saveInlineShopAssignments = async (itemsToSave: AlertPrefillAffectedItem[], refundNotesById?: Record<string, string>) => {
     const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
-    if (!resolvedId || !prefill || itemsToSave.length === 0) return;
-    const perItemAssignments: Record<string, { classification: string; shopId: string; productId: string }> = {};
+    if (!resolvedId || !prefill || itemsToSave.length === 0) return false;
+    const perItemAssignments: Record<string, { classification: string; shopId: string; productId: string; refundNote?: string }> = {};
     const selectedIds: string[] = [];
     let missingCount = 0;
     for (const it of itemsToSave) {
@@ -716,6 +720,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         classification: clsVal || 'sale',
         shopId: clsVal === 'sale' || !hasClassificationColumn ? String(cur.shopId || '').trim() : '',
         productId: clsVal === 'sale' || !hasClassificationColumn ? String(cur.productId || '').trim() : '',
+        ...(refundNotesById?.[it.id] ? { refundNote: refundNotesById[it.id] } : {}),
       };
       selectedIds.push(it.id);
     }
@@ -725,7 +730,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           ? `Còn ${missingCount || itemsToSave.length} dòng đã chọn chưa chọn phân loại xử lý (hoặc chưa chọn Sản phẩm cho doanh thu bán hàng).`
           : `Còn ${missingCount || itemsToSave.length} dòng đã chọn chưa chọn Nguồn thu.`,
       );
-      return;
+      return false;
     }
     setSaving(true);
     setInlineSavingIds(selectedIds);
@@ -753,23 +758,28 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       if (remaining.length === 0) {
         onClose();
       }
+      return true;
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể lưu phân loại cho các mục đã chọn.');
+      return false;
     } finally {
       setSaving(false);
       setInlineSavingIds([]);
     }
   };
 
-  const saveInlineReclassifications = async (itemsToSave: AlertPrefillAffectedItem[]): Promise<boolean> => {
+  const saveInlineReclassifications = async (itemsToSave: AlertPrefillAffectedItem[], refundNotesById?: Record<string, string>): Promise<boolean> => {
     const resolvedId = activeAlertId || prefill?.alert?.id || alert?.id;
     if (!resolvedId || !prefill || itemsToSave.length === 0) return false;
-    const perItemAssignments: Record<string, { classification: string }> = {};
+    const perItemAssignments: Record<string, { classification: string; refundNote?: string }> = {};
     const selectedIds: string[] = [];
     for (const it of itemsToSave) {
       const clsVal = String(rowShopAssignments[it.id]?.classification || it.values?.classification || '').trim();
       if (!clsVal || clsVal === 'sale' || clsVal === 'purchase_invoice') continue;
-      perItemAssignments[it.id] = { classification: clsVal };
+      perItemAssignments[it.id] = {
+        classification: clsVal,
+        ...(refundNotesById?.[it.id] ? { refundNote: refundNotesById[it.id] } : {}),
+      };
       selectedIds.push(it.id);
     }
     if (selectedIds.length === 0) return false;
@@ -944,8 +954,25 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       return;
     }
 
-    // Inline Nguồn thu / Phân loại xử lý saves directly from table without any second apply-all dialog
+    // Wrong transfer opens VietQR refund dialog immediately instead of stopping at "chờ hoàn trả"
     if (isInlineShopAssignMode) {
+      const wrongItems = itemsToProcess.filter((it) =>
+        String(rowShopAssignments[it.id]?.classification || it.values?.classification || '').trim() === 'wrong_transfer',
+      );
+      if (wrongItems.length > 0) {
+        const otherItems = itemsToProcess.filter((it) => !wrongItems.some((w) => w.id === it.id));
+        if (otherItems.length > 0) {
+          void saveInlineShopAssignments(otherItems).then((ok) => {
+            if (!ok) return;
+            setWrongTransferQueue(wrongItems);
+            setWrongTransferIndex(0);
+          });
+        } else {
+          setWrongTransferQueue(wrongItems);
+          setWrongTransferIndex(0);
+        }
+        return;
+      }
       void saveInlineShopAssignments(itemsToProcess);
       return;
     }
@@ -956,6 +983,27 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         const clsVal = String(rowShopAssignments[it.id]?.classification || it.values?.classification || '').trim();
         return Boolean(clsVal && clsVal !== 'sale' && clsVal !== 'purchase_invoice');
       });
+      const wrongItems = reclassifyItems.filter((it) =>
+        String(rowShopAssignments[it.id]?.classification || it.values?.classification || '').trim() === 'wrong_transfer',
+      );
+      if (wrongItems.length > 0 && wrongItems.length === reclassifyItems.length && wrongItems.length === itemsToProcess.length) {
+        setWrongTransferQueue(wrongItems);
+        setWrongTransferIndex(0);
+        return;
+      }
+      if (wrongItems.length > 0) {
+        const nonWrongReclassify = reclassifyItems.filter((it) => !wrongItems.some((w) => w.id === it.id));
+        const runAfter = () => {
+          setWrongTransferQueue(wrongItems);
+          setWrongTransferIndex(0);
+        };
+        if (nonWrongReclassify.length > 0) {
+          void saveInlineReclassifications(nonWrongReclassify).then((ok) => { if (ok) runAfter(); });
+        } else {
+          runAfter();
+        }
+        return;
+      }
       if (reclassifyItems.length > 0 && reclassifyItems.length === itemsToProcess.length) {
         void saveInlineReclassifications(reclassifyItems);
         return;
@@ -1922,11 +1970,23 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     }).length;
   }, [hasClassificationColumn, checkedItemIds, affectedItems, rowShopAssignments]);
 
+  const selectedWrongTransferCount = useMemo(() => {
+    if (!hasClassificationColumn) return 0;
+    const idSet = new Set(checkedItemIds);
+    return affectedItems.filter((it) => {
+      if (!idSet.has(it.id)) return false;
+      const clsVal = String(rowShopAssignments[it.id]?.classification || it.values?.classification || '').trim();
+      return clsVal === 'wrong_transfer';
+    }).length;
+  }, [hasClassificationColumn, checkedItemIds, affectedItems, rowShopAssignments]);
+
   const listPrimaryLabel = isNavOnly
     ? (prefill?.submitLabel || 'Mở danh sách')
-    : isInlineShopAssignMode
-      ? (selectedCount > 0 ? `Lưu (${selectedCount})` : 'Lưu')
-      : selectedReclassifyCount > 0 && selectedReclassifyCount === selectedCount
+    : (selectedWrongTransferCount > 0 && selectedWrongTransferCount === selectedCount)
+      ? (selectedCount > 1 ? `Tiếp theo (${selectedCount})` : 'Tiếp theo')
+      : isInlineShopAssignMode
+        ? (selectedCount > 0 ? `Lưu (${selectedCount})` : 'Lưu')
+        : selectedReclassifyCount > 0 && selectedReclassifyCount === selectedCount
         ? `Lưu phân loại (${selectedCount})`
         : selectedReclassifyCount > 0
           ? `Xử lý (${selectedCount})`
@@ -2166,6 +2226,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const rowBusy = inlineSavingIds.includes(row.id);
         const curCls = String(rowShopAssignments[row.id]?.classification || row.values?.classification || '').trim();
+        const isRowWrongTransfer = Boolean(hasClassificationColumn && curCls === 'wrong_transfer');
         const isRowNonPrimarySave = isInlineShopAssignMode || Boolean(hasClassificationColumn && curCls && curCls !== 'sale' && curCls !== 'purchase_invoice');
         return (
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, whiteSpace: 'nowrap' }}>
@@ -2192,14 +2253,14 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
               <Button
                 type="primary"
                 loading={rowBusy}
-                icon={isRowNonPrimarySave ? <SaveOutlined /> : <FormOutlined />}
+                icon={isRowWrongTransfer ? <ArrowRightOutlined /> : (isRowNonPrimarySave ? <SaveOutlined /> : <FormOutlined />)}
                 style={{ backgroundColor: '#009688', borderColor: '#009688' }}
                 onClick={(e: any) => {
                   e?.stopPropagation?.();
                   openActionDialogForItems([row]);
                 }}
               >
-                {isRowNonPrimarySave ? 'Lưu' : 'Sửa'}
+                {isRowWrongTransfer ? 'Tiếp theo' : (isRowNonPrimarySave ? 'Lưu' : 'Sửa')}
               </Button>
             )}
           </div>
@@ -2578,6 +2639,36 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
           } else if (remaining.length === 0) {
             onClose();
           }
+        }}
+      />
+
+      <WrongTransferRefundQrModal
+        open={open && wrongTransferQueue.length > 0 && Boolean(wrongTransferQueue[wrongTransferIndex])}
+        item={wrongTransferQueue[wrongTransferIndex] || null}
+        queueIndex={wrongTransferIndex}
+        queueTotal={wrongTransferQueue.length}
+        saving={saving}
+        onCancel={() => {
+          if (saving) return;
+          setWrongTransferQueue([]);
+          setWrongTransferIndex(0);
+        }}
+        onConfirmSave={(refundMeta: WrongTransferRefundMeta) => {
+          const curItem = wrongTransferQueue[wrongTransferIndex];
+          if (!curItem) return;
+          const saver = isInlineShopAssignMode
+            ? saveInlineShopAssignments([curItem], { [curItem.id]: refundMeta.refundNote })
+            : saveInlineReclassifications([curItem], { [curItem.id]: refundMeta.refundNote });
+          void saver.then((ok) => {
+            if (!ok) return;
+            const nextIdx = wrongTransferIndex + 1;
+            if (nextIdx < wrongTransferQueue.length) {
+              setWrongTransferIndex(nextIdx);
+            } else {
+              setWrongTransferQueue([]);
+              setWrongTransferIndex(0);
+            }
+          });
         }}
       />
 
