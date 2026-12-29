@@ -7,6 +7,7 @@ import { payrollIncomeInPeriod } from './pitPayroll.mjs';
 import { declarationPeriod } from './pitDeclarationRules.mjs';
 import { replacedInvoiceIds, hasIssuedInvoiceStatus, replacesOriginal } from './invoiceLifecycle.mjs';
 import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
+import { tryAutoConfirmWrongTransferRefunds, listWrongTransferRefunds } from './wrongTransferRefunds.mjs';
 // Trung tam Thue, Doi soat Ngan hang (SePay, Pay2S), Hoa don dien tu va Chuan API Mo Kiyo Tax Hub v1.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -2074,6 +2075,23 @@ async function upsertBankTransactions(normalizedRows, policy) {
       else if (match?.status === 'needs_manual_review') manualReview += 1;
     }
     if (inserted) {
+      if (String(inserted.transfer_type || '').toLowerCase() === 'out') {
+        try {
+          const autoRefundRes = await tryAutoConfirmWrongTransferRefunds(db, {
+            outBankTx: inserted,
+            postOutCashFn: (tx, actorId, opts) => postBankTransactionToCashLedger(tx, actorId, {
+              bankAccounts: knownBankAccounts,
+              policy,
+              ...opts,
+            }),
+          });
+          if (autoRefundRes.matchedCount > 0) {
+            await evaluateContextualAlerts(db, { trigger: 'wrong_transfer_refund_webhook_confirmed' }).catch(() => {});
+          }
+        } catch (refundErr) {
+          logger.warn('wrong_transfer_refund_auto_confirm_skipped', { error: refundErr instanceof Error ? refundErr.message : String(refundErr) });
+        }
+      }
       try {
         await reconcileExternalTransactions({
           bankTxIds: [inserted.id],
@@ -6701,6 +6719,13 @@ export async function handleTaxHubRequest({
     return true;
   }
 
+  if (method === 'GET' && resource === '/tax-hub/wrong-transfer-refunds') {
+    await requireAdmin(request);
+    const data = await listWrongTransferRefunds(db);
+    sendJson(response, 200, { data });
+    return true;
+  }
+
   if (method === 'POST' && resource === '/tax-hub/bank-transactions') {
     const actor = await requireAdmin(request);
     const body = parseJsonOrThrow(await readRawBody(request));
@@ -6806,6 +6831,12 @@ export async function handleTaxHubRequest({
         ts,
       );
     const createdRow = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
+    if (createdRow && transferType === 'out') {
+      await tryAutoConfirmWrongTransferRefunds(db, {
+        outBankTx: createdRow,
+        postOutCashFn: (tx, actorId, opts) => postBankTransactionToCashLedger(tx, actorId, { bankAccounts, policy, ...opts }),
+      }).catch(() => {});
+    }
     await recordAuditEvent(actor.id, 'tax_hub.bank_transaction.manual_create', 'tax_hub_bank_transactions', id, {
       bankAccountId: selectedBank.id,
       transferType,
@@ -7805,6 +7836,15 @@ export async function handleTaxHubRequest({
           work.matchedBank.shop_id = nextExistingShopId;
           work.matchedBank.payment_code = nextExistingPayCode;
           enrichedExistingCount += 1;
+          if (work.transferType === 'out') {
+            const refreshedOut = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(work.matchedBank.id).catch(() => null);
+            if (refreshedOut) {
+              await tryAutoConfirmWrongTransferRefunds(db, {
+                outBankTx: refreshedOut,
+                postOutCashFn: (tx, actorId, opts) => postBankTransactionToCashLedger(tx, actorId, { bankAccounts, policy, ...opts }),
+              }).catch(() => {});
+            }
+          }
         }
         if (work.matchedCash) {
           skippedCashCount += 1;
@@ -7903,6 +7943,12 @@ export async function handleTaxHubRequest({
       insertedBankIds.push(id);
 
       const insertedRow = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
+      if (insertedRow && work.transferType === 'out') {
+        await tryAutoConfirmWrongTransferRefunds(db, {
+          outBankTx: insertedRow,
+          postOutCashFn: (tx, actorId, opts) => postBankTransactionToCashLedger(tx, actorId, { bankAccounts, policy, ...opts }),
+        }).catch(() => {});
+      }
       if (insertedRow && initialStatus === 'unmatched') {
         const matchRes = await tryMatchSingleBankTx(insertedRow);
         if (matchRes?.status === 'matched' || matchRes?.status === 'amount_mismatch') matchedEventCount += 1;

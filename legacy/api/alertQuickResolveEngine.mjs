@@ -39,6 +39,7 @@ import {
   verifyAndBindEvidence,
 } from './alertComplianceGuide.mjs';
 import { extractShopPaymentCodeMatch, resolveBestShopProductForShopTx } from './shopSourcesEngine.mjs';
+import { createOrUpdatePendingWrongTransferRefund } from './wrongTransferRefunds.mjs';
 
 export const INFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
   { value: 'sale', label: 'Doanh thu bán hàng (chọn Sản phẩm)', category: 'Thu tiền bán hàng', creditAccount: '' },
@@ -5126,8 +5127,13 @@ async function applyAlertResolution(dbConn, {
     }
 
     let reclassifiedCount = 0;
-    for (const { key, clsMeta, refundNote } of reclassifiedInflows) {
-      const noteText = refundNote || `[Phân loại: ${clsMeta.category}]`;
+    let refundPendingCount = 0;
+    let refundConfirmedCount = 0;
+    for (const { key, clsMeta } of reclassifiedInflows) {
+      const isWrongTransfer = clsMeta.value === 'wrong_transfer';
+      const noteText = isWrongTransfer
+        ? '[Chuyển nhầm - Chờ webhook/sao kê tiền ra xác nhận hoàn trả]'
+        : `[Phân loại: ${clsMeta.category}]`;
       const sep = key.indexOf(':');
       const eType = key.slice(0, sep);
       const eId = key.slice(sep + 1);
@@ -5152,6 +5158,19 @@ async function applyAlertResolution(dbConn, {
         if (bId) {
           await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = '', updated_at = ? WHERE id = ?").run(now, bId).catch(() => {});
         }
+        if (isWrongTransfer) {
+          const bRowForRefund = bId
+            ? await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(bId).catch(() => null)
+            : null;
+          const rRes = await createOrUpdatePendingWrongTransferRefund(dbConn, {
+            cashRow: cRow,
+            bankRow: bRowForRefund,
+            actorId: actor?.id || '',
+            now,
+          });
+          if (rRes.autoConfirmed) refundConfirmedCount += 1;
+          else refundPendingCount += 1;
+        }
         reclassifiedCount += 1;
       } else if (eType === 'bank_transaction') {
         const bRow = await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(eId).catch(() => null);
@@ -5173,6 +5192,16 @@ async function applyAlertResolution(dbConn, {
             noteAppend: noteText,
             now,
           });
+        }
+        if (isWrongTransfer) {
+          const rRes = await createOrUpdatePendingWrongTransferRefund(dbConn, {
+            cashRow: linkedCash,
+            bankRow: bRow,
+            actorId: actor?.id || '',
+            now,
+          });
+          if (rRes.autoConfirmed) refundConfirmedCount += 1;
+          else refundPendingCount += 1;
         }
         reclassifiedCount += 1;
       }
@@ -5363,11 +5392,15 @@ async function applyAlertResolution(dbConn, {
       }
     }
     affectedModules = ['alerts', 'shops', 'einvoices', 'bank', 'cash', 'sales', 'ledger', 'overviews'];
-    resultMessage = reclassifiedCount > 0 && updatedCount > 0
-      ? `Đã gắn Nguồn thu cho ${updatedCount} mục và phân loại phi doanh thu cho ${reclassifiedCount} mục.`
-      : reclassifiedCount > 0
-        ? `Đã phân loại ${reclassifiedCount} khoản thu (không phải doanh thu bán hàng).`
-        : `Đã gắn Nguồn thu cho ${updatedCount} chứng từ theo từng dòng.`;
+    resultMessage = refundConfirmedCount > 0 && updatedCount === 0
+      ? `Đã phân loại chuyển nhầm và tự động khớp sao kê hoàn trả cho ${refundConfirmedCount} khoản.`
+      : refundPendingCount > 0 && updatedCount === 0
+        ? `Đã ghi nhận ${refundPendingCount} khoản chuyển nhầm (chờ webhook/sao kê tiền ra khớp tự động).`
+        : reclassifiedCount > 0 && updatedCount > 0
+          ? `Đã gắn Nguồn thu cho ${updatedCount} mục và phân loại phi doanh thu cho ${reclassifiedCount} mục.`
+          : reclassifiedCount > 0
+            ? `Đã phân loại ${reclassifiedCount} khoản thu (không phải doanh thu bán hàng).`
+            : `Đã gắn Nguồn thu cho ${updatedCount} chứng từ theo từng dòng.`;
   } else if (dialogKind === 'reclassify_cash_flow') {
     const perItemMap = new Map();
     if (values.perItemAssignments && typeof values.perItemAssignments === 'object') {
@@ -5412,11 +5445,24 @@ async function applyAlertResolution(dbConn, {
             category: clsMeta.category,
             nextCredit: clsMeta.creditAccount,
             clearShop: true,
-            noteAppend: extraNote || `[Phân loại: ${clsMeta.category}]`,
+            noteAppend: clsMeta.value === 'wrong_transfer'
+              ? '[Chuyển nhầm - Chờ webhook/sao kê tiền ra xác nhận hoàn trả]'
+              : (extraNote || `[Phân loại: ${clsMeta.category}]`),
             now,
           });
           if (bId) {
             await dbConn.prepare("UPDATE tax_hub_bank_transactions SET shop_id = '', updated_at = ? WHERE id = ?").run(now, bId).catch(() => {});
+          }
+          if (clsMeta.value === 'wrong_transfer') {
+            const bRowForRefund = bId
+              ? await dbConn.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(bId).catch(() => null)
+              : null;
+            await createOrUpdatePendingWrongTransferRefund(dbConn, {
+              cashRow: cRow,
+              bankRow: bRowForRefund,
+              actorId: actor?.id || '',
+              now,
+            });
           }
         } else {
           const clsMeta = OUTFLOW_CLASS_MAP.get(clsKey);
@@ -5449,7 +5495,17 @@ async function applyAlertResolution(dbConn, {
             nextDebit: isIn ? '' : clsMeta.debitAccount,
             nextCredit: isIn ? clsMeta.creditAccount : '',
             clearShop: true,
-            noteAppend: extraNote || `[Phân loại: ${clsMeta.category}]`,
+            noteAppend: isIn && clsMeta.value === 'wrong_transfer'
+              ? '[Chuyển nhầm - Chờ webhook/sao kê tiền ra xác nhận hoàn trả]'
+              : (extraNote || `[Phân loại: ${clsMeta.category}]`),
+            now,
+          });
+        }
+        if (isIn && clsMeta.value === 'wrong_transfer') {
+          await createOrUpdatePendingWrongTransferRefund(dbConn, {
+            cashRow: linkedCash,
+            bankRow: bRow,
+            actorId: actor?.id || '',
             now,
           });
         }
