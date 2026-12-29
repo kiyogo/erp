@@ -690,3 +690,7 @@ Bỏ quy tắc tự chọn khoản gần ngày hoặc chênh tiền. Kiểm tra 
 ## 2026-12-30 - Ngăn mặc định sai khi lập chứng từ
 
 Bỏ mặc định 8% trong đơn mua, đơn bán và hóa đơn đầu vào nhập tay. Kiểm tra lại thuế suất khi đổi ngày. Tách lý do thiếu hóa đơn khỏi nhận hàng và phân loại chi phí. Hiển thị lỗi khi liên kết chứng từ mua không thành công.
+
+## 2026-12-30 - Thanh cuộn nổi
+
+Vẽ hai tay kéo canvas theo vùng đang dùng, không chèn cột vào bố cục. Kiểm thử hành trình kéo, giới hạn đầu cuối và nội dung vừa khung.

@@ -1,3 +1,4 @@
+import { installCanvasScrollbars } from './custom-ui/canvasScrollbars';
 import ReactDOM from 'react-dom/client';
 import React from 'react';
 import { AuthProvider } from './context/AuthContext';
@@ -17,6 +18,8 @@ const ApplicationRoot: React.FC = () => {
     </LanguageProvider>
   );
 };
+
+installCanvasScrollbars();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <ApplicationRoot />

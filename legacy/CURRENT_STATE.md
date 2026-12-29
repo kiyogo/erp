@@ -261,3 +261,7 @@ Trong Tài chính, mở Tiền và Ngân hàng, Tài khoản ngân hàng rồi c
 ## 2026-12-30 - Mua và bán theo chứng từ
 
 Tại đơn mua, chọn Chờ hóa đơn nếu người bán sẽ gửi sau. Không có hóa đơn chỉ hỏi lý do, có lựa chọn Chưa rõ. Xác nhận đã nhận hàng riêng trước khi tự nhập kho. Chưa có hóa đơn thì không tự ghi sổ từ cửa sổ này. Trạng thái thiếu chứng từ không tự loại chi phí TNDN. Chứng từ cũ giữ phân loại đã lập. Bật Hiển thị định khoản để xem trước.
+
+## 2026-12-30 - Cuộn nội dung
+
+Khi dùng chuột, di chuyển vào nội dung chính, bảng, thanh bên hoặc hộp thoại để thấy tay kéo. Cuộn bằng bàn phím, chuột và cảm ứng vẫn do trình duyệt xử lý. Khi không có canvas, ở thiết bị chỉ có cảm ứng và khi dùng màu tương phản bắt buộc, giữ giao diện cuộn của trình duyệt.
