@@ -1116,7 +1116,14 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       if (sd.startsWith('bank-tx:')) cashByBankMap.set(sd.slice('bank-tx:'.length).trim(), c);
     }
     const evidencedSet = new Set(existingEvidenceRows.map((ev) => `${ev.entity_type}:${ev.entity_id}`));
+    const zeroAdjustedParentIds = new Set(
+      einvs
+        .filter((inv) => inv.parent_einvoice_id && inv.adjustment_type === 'adjust' && toVndInt(inv.total_amount) < 0)
+        .map((inv) => String(inv.parent_einvoice_id).trim()),
+    );
     const wrongRows = einvs.filter((e) => {
+      if (toVndInt(e.total_amount) <= 0) return false;
+      if (zeroAdjustedParentIds.has(String(e.id).trim())) return false;
       if (evidencedSet.has(`tax_hub_einvoice:${e.id}`)) return false;
       const linkedCash = cashByIdMap.get(String(e.cash_transaction_id || '').trim())
         || (e.bank_tx_id ? cashByBankMap.get(String(e.bank_tx_id).trim()) : null);
@@ -1151,10 +1158,10 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           einvoiceId: e.id,
           invoiceCode: invCode,
           referenceCode: e.reference_code || '',
-          resolutionType: 'einvoice_04ss_notice',
+          resolutionType: 'auto_adjust_zero',
           documentNumber: '',
           resolutionDate: today,
-          note: '',
+          note: `Điều chỉnh giảm về 0 do xuất nhầm cho ${linkedCash?.category || 'giao dịch không phải doanh thu'} (${linkedCash?.code || e.reference_code})`,
         },
         details: [
           { label: 'Số hóa đơn', value: `${invCode} (${e.reference_code})` },
@@ -1177,14 +1184,14 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const fields04ss = [
       {
         name: 'resolutionType',
-        label: 'Đã xử lý bằng cách nào',
+        label: 'Cách xử lý',
         type: 'select',
         required: true,
         span: 2,
         options: [
-          { value: 'einvoice_04ss_notice', label: 'Đã gửi Mẫu 04/SS-HĐĐT' },
-          { value: 'einvoice_adjust_zero', label: 'Đã xuất hóa đơn điều chỉnh giảm về 0' },
-          { value: 'einvoice_replace_proof', label: 'Đã xuất hóa đơn thay thế' },
+          { value: 'auto_adjust_zero', label: 'Tự động lập HĐ điều chỉnh giảm về 0 qua SePay (khuyên dùng)' },
+          { value: 'einvoice_04ss_notice', label: 'Đã tự nộp Mẫu 04/SS-HĐĐT (tải PDF/XML lên)' },
+          { value: 'einvoice_adjust_zero', label: 'Đã tự lập HĐ điều chỉnh giảm về 0 (tải PDF/XML lên)' },
         ],
       },
       ...(adjustmentOptions.length > 0 ? [{
@@ -1197,7 +1204,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       }] : []),
       { name: 'documentNumber', label: 'Số giấy tờ (không bắt buộc)', type: 'text', placeholder: 'Tự lấy theo tệp tải lên nếu để trống' },
       { name: 'resolutionDate', label: 'Ngày thực hiện', type: 'date', required: true },
-      { name: 'note', label: 'Ghi chú', type: 'text', span: 2 },
+      { name: 'note', label: 'Ghi chú / Lý do điều chỉnh', type: 'text', span: 2 },
     ];
     return {
       alert: baseAlert,
@@ -1205,16 +1212,14 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       dialogTitle: `Hóa đơn xuất nhầm cho giao dịch không phải doanh thu (${affectedItems.length})`,
       affectedItems,
       totalAffectedCount: affectedItems.length,
-      submitLabel: 'Lưu xác nhận',
-      problemSummary: 'Hóa đơn đã cấp mã CQT nhưng giao dịch gốc không phải doanh thu bán hàng. Cần nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 rồi tải bằng chứng xác nhận.',
-      howToResolve: adjustmentOptions.length > 0
-        ? 'Chọn hóa đơn điều chỉnh của hóa đơn này hoặc tải PDF/XML xác nhận rồi bấm Lưu xác nhận.'
-        : 'Chưa có hóa đơn điều chỉnh giảm về 0 trên hệ thống. Hãy nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 trên SePay / Cổng Thuế điện tử, rồi tải tệp PDF/XML xác nhận tại đây.',
+      submitLabel: 'Điều chỉnh giảm về 0',
+      problemSummary: 'Hóa đơn đã cấp mã CQT nhưng giao dịch gốc không phải doanh thu bán hàng. Bấm một lần để hệ thống tự gửi hóa đơn điều chỉnh giảm về 0 qua SePay.',
+      howToResolve: 'Chọn Tự động lập HĐ điều chỉnh giảm về 0 qua SePay rồi bấm lưu, không cần ra ngoài tải tệp.',
       route: affectedItems.length === 1 && affectedItems[0].directRoute
         ? affectedItems[0].directRoute
         : '/admin/finance/e-invoice/list',
       initialValues: affectedItems[0]?.values || {
-        resolutionType: 'einvoice_04ss_notice',
+        resolutionType: 'auto_adjust_zero',
         documentNumber: '',
         resolutionDate: today,
         note: '',

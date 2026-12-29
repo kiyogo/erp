@@ -2033,3 +2033,92 @@ test('Issuing an unissued replacement draft invokes SePay replaceInvoice and mar
     await new Promise((resolve) => mockServer.close(resolve));
   }
 });
+
+test('adjust-to-zero submits SePay decrease adjustment, preserves original invoice, inserts negative child, and prevents duplicates', async () => {
+  const { default: http } = await import('node:http');
+  const adjustCalls = [];
+  const mockServer = http.createServer(async (reqStream, resStream) => {
+    const chunks = [];
+    for await (const ch of reqStream) chunks.push(ch);
+    const parsedBody = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+    const urlPath = (reqStream.url || '').split('?')[0];
+    resStream.setHeader('Content-Type', 'application/json');
+    if (urlPath === '/v1/token') {
+      resStream.end(JSON.stringify({ success: true, data: { access_token: 'mock_tok_dc0', expires_in: 3600 } }));
+      return;
+    }
+    if (urlPath === '/v1/provider-accounts') {
+      resStream.end(JSON.stringify({ success: true, data: [{ id: 'acc_dc0_1', provider: 'MatBao', active: true }] }));
+      return;
+    }
+    if (urlPath === '/v1/provider-accounts/acc_dc0_1') {
+      resStream.end(JSON.stringify({ success: true, data: { id: 'acc_dc0_1', provider: 'MatBao', templates: [{ template_code: '1', invoice_series: 'C26TKN', active: true }] } }));
+      return;
+    }
+    if (urlPath === '/v1/invoices/adjust') {
+      adjustCalls.push(parsedBody);
+      resStream.end(JSON.stringify({ success: true, data: { tracking_code: 'TRK_DC0_1609' } }));
+      return;
+    }
+    resStream.statusCode = 404;
+    resStream.end(JSON.stringify({ success: false, message: 'Not found' }));
+  });
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${mockServer.address().port}`;
+  const sql = new DatabaseSync(env.KIYOVN_DB_PATH);
+  const nowStr = new Date().toISOString();
+  const invId = 'einv-dc0-parent-1609';
+  try {
+    await req('/integrations/sepay/config', 'PUT', {
+      enabled: true,
+      webhookAuthMode: 'none',
+      einvoiceEnabled: true,
+      einvoiceEnvironment: 'production',
+      einvoiceClientId: 'mock_id',
+      einvoiceClientSecret: 'mock_secret',
+      einvoiceBaseUrl: baseUrl,
+      einvoiceProviderAccountId: 'acc_dc0_1',
+      einvoiceTemplateCode: '1',
+      einvoiceSeries: 'C26TKN',
+    });
+    sql.prepare(`INSERT INTO tax_hub_einvoices (id, app_code, external_id, reference_code, provider, environment, template_code, invoice_series, invoice_number, cqt_code, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, created_at, updated_at)
+      VALUES (?, 'erp', 'FT-DC0-1609', 'KIYO-DC0-ORIG-1609', 'sepay', 'production', '1', 'C26TKN', '1609', 'CQT-1609', ?, 'VND', 1853, 10, 185, 2038, '{"name":"Bán cho người tiêu dùng","type":"individual"}', '[{"item_code":"DV1","item_name":"Dich vu","unit":"Lần","quantity":1,"unit_price":1853,"amount":1853,"tax_rate":10,"tax_amount":185,"total_amount":2038}]', 'issued', ?, ?)`)
+      .run(invId, nowStr.slice(0, 10), nowStr, nowStr);
+
+    const res = await req(`/tax-hub/einvoices/${invId}/adjust-to-zero`, 'POST', { reason: 'Xuất nhầm giao dịch nội bộ' }, 200);
+    assert.equal(res.ok, true);
+    assert.equal(adjustCalls.length, 1);
+    assert.equal(adjustCalls[0].adjustment_type, 'decrease');
+    assert.equal(adjustCalls[0].original_invoice_reference_code, 'KIYO-DC0-ORIG-1609');
+    assert.equal(adjustCalls[0].reference_code, 'KIYO-DC0-ORIG-1609-DC0');
+    assert.equal(adjustCalls[0].is_draft, false);
+    assert.equal(adjustCalls[0].items[0].quantity, '-1.00');
+    assert.equal(adjustCalls[0].items[0].total_amount, '-1853.00');
+    assert.equal(adjustCalls[0].items[0].tax_amount, '-185.00');
+
+    const parentAfter = sql.prepare('SELECT status, total_amount, cqt_code FROM tax_hub_einvoices WHERE id = ?').get(invId);
+    assert.equal(parentAfter.status, 'adjusted');
+    assert.equal(parentAfter.total_amount, 2038);
+    assert.equal(parentAfter.cqt_code, 'CQT-1609');
+
+    const childAfter = sql.prepare('SELECT parent_einvoice_id, adjustment_type, subtotal_amount, vat_amount, total_amount, status, tracking_code FROM tax_hub_einvoices WHERE reference_code = ?').get('KIYO-DC0-ORIG-1609-DC0');
+    assert.equal(childAfter.parent_einvoice_id, invId);
+    assert.equal(childAfter.adjustment_type, 'adjust');
+    assert.equal(childAfter.subtotal_amount, -1853);
+    assert.equal(childAfter.vat_amount, -185);
+    assert.equal(childAfter.total_amount, -2038);
+    assert.equal(childAfter.status, 'processing');
+    assert.equal(childAfter.tracking_code, 'TRK_DC0_1609');
+
+    const evRow = sql.prepare('SELECT evidence_type, document_number FROM alert_evidence_attachments WHERE entity_type = ? AND entity_id = ?').get('tax_hub_einvoice', invId);
+    assert.equal(evRow.evidence_type, 'einvoice_adjust_zero');
+    assert.equal(evRow.document_number, 'KIYO-DC0-ORIG-1609-DC0');
+
+    // Duplicate call must be blocked 409
+    await req(`/tax-hub/einvoices/${invId}/adjust-to-zero`, 'POST', {}, 409);
+    assert.equal(adjustCalls.length, 1);
+  } finally {
+    sql.close();
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
+});

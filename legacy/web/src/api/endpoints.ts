@@ -2970,6 +2970,10 @@ export const taxHubApi = {
     reason: string,
     extra?: { itemName?: string; itemCode?: string; unit?: string; targetVatRate?: number | null; buyer?: Record<string, unknown> },
   ) => api.post<{ invoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust`, { reason, ...(extra || {}) }),
+  adjustEInvoiceToZero: (
+    id: string,
+    payload?: { reason?: string; isDraft?: boolean },
+  ) => api.post<{ ok: boolean; message: string; invoice: TaxHubEInvoice; adjustmentInvoice: TaxHubEInvoice }>(`/tax-hub/einvoices/${encodeURIComponent(id)}/adjust-to-zero`, payload || {}),
   replaceEInvoice: (
     id: string,
     reason: string,

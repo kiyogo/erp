@@ -11470,7 +11470,7 @@ export async function handleTaxHubRequest({
     return true;
   }
 
-  const einvActionMatch = /^\/tax-hub\/einvoices\/([^/]+)\/(issue|sync|adjust|replace|cancel|void)$/.exec(resource);
+  const einvActionMatch = /^\/tax-hub\/einvoices\/([^/]+)\/(issue|sync|adjust|adjust-to-zero|replace|cancel|void)$/.exec(resource);
   if (method === 'POST' && einvActionMatch) {
     const id = decodeURIComponent(einvActionMatch[1]);
     const action = einvActionMatch[2];
@@ -11613,6 +11613,168 @@ export async function handleTaxHubRequest({
         return true;
       }
       sendJson(response, 200, { invoice: res.invoice, replacementInvoice: res.replacementInvoice, providerResponse: res.providerResponse });
+      return true;
+    }
+
+    if (action === 'adjust-to-zero') {
+      if (!['issued', 'adjusted'].includes(String(row.status || '').toLowerCase())) {
+        sendJson(response, 409, { message: `Chỉ lập hóa đơn điều chỉnh giảm về 0 cho hóa đơn đã phát hành (trạng thái hiện tại: ${row.status}).` });
+        return true;
+      }
+      const origSubtotal = Math.abs(Math.round(Number(row.subtotal_amount || 0)));
+      const origVat = Math.abs(Math.round(Number(row.vat_amount || 0)));
+      const origTotal = Math.abs(Math.round(Number(row.total_amount || 0)));
+      if (origTotal <= 0) {
+        sendJson(response, 409, { message: 'Hóa đơn này đã có tổng tiền bằng 0 hoặc là hóa đơn điều chỉnh giảm.' });
+        return true;
+      }
+      const existingZeroChild = await db.prepare(`
+        SELECT id, reference_code, status FROM tax_hub_einvoices
+        WHERE parent_einvoice_id = ? AND adjustment_type = 'adjust' AND total_amount < 0
+          AND status IN ('processing', 'issued', 'adjusted')
+        LIMIT 1
+      `).get(row.id).catch(() => null);
+      if (existingZeroChild) {
+        sendJson(response, 409, { message: `Hóa đơn này đã có hóa đơn điều chỉnh giảm về 0 (${existingZeroChild.reference_code}).` });
+        return true;
+      }
+      const settings = await resolveSepayIssueSettings(cfg, client, body.providerAccountId || row.provider_account_id, row.template_code, row.invoice_series);
+      if (!settings.providerAccountId) {
+        sendJson(response, 422, { message: 'Chưa chọn tài khoản nhà cung cấp HĐĐT trong cấu hình SePay.' });
+        return true;
+      }
+      const baseRef = `${row.reference_code}-DC0`;
+      const refTaken = await db.prepare('SELECT id FROM tax_hub_einvoices WHERE reference_code = ? LIMIT 1').get(baseRef).catch(() => null);
+      const childRef = refTaken ? `${baseRef}-${randomUUID().slice(0, 4).toUpperCase()}` : baseRef;
+      const reason = String(body.reason || `Điều chỉnh giảm về 0 do phát hành nhầm cho giao dịch không phải doanh thu (${row.invoice_series || ''}${row.invoice_number || row.reference_code})`).trim().slice(0, 255);
+      const curItems = safeJsonParse(row.items_json, []);
+      const baseLines = Array.isArray(curItems) && curItems.length > 0
+        ? curItems
+        : [{
+            item_code: 'DV01',
+            item_name: 'Điều chỉnh giảm do xuất nhầm giao dịch không phải doanh thu',
+            unit: cfg.einvoiceDefaultUnit || 'Lần',
+            quantity: 1,
+            unit_price: origSubtotal,
+            amount: origSubtotal,
+            tax_rate: Number(row.vat_rate ?? 0),
+            tax_amount: origVat,
+          }];
+      const decreaseItems = baseLines.map((it, idx) => {
+        const absQty = Math.abs(Number(it.quantity || 1)) || 1;
+        const absAmt = baseLines.length === 1
+          ? origSubtotal
+          : Math.abs(Math.round(Number(it.amount ?? (absQty * Number(it.unit_price || 0)))));
+        const absTax = baseLines.length === 1
+          ? origVat
+          : Math.abs(Math.round(Number(it.tax_amount ?? 0)));
+        const absUnitPrice = absQty > 0 ? Math.abs(Number(it.unit_price || (absAmt / absQty))) : absAmt;
+        const taxRate = Number(it.tax_rate ?? row.vat_rate ?? 0);
+        return {
+          line_number: idx + 1,
+          line_type: 1,
+          item_code: String(it.item_code || it.code || `DV${idx + 1}`),
+          item_name: String(it.item_name || it.name || 'Điều chỉnh giảm hóa đơn xuất nhầm'),
+          unit: String(it.unit || cfg.einvoiceDefaultUnit || 'Lần'),
+          quantity: -absQty,
+          unit_price: absUnitPrice,
+          amount: -absAmt,
+          tax_rate: taxRate,
+          tax_amount: -absTax,
+          total_amount: -(absAmt + absTax),
+        };
+      });
+      const isDraft = Boolean(body.isDraft);
+      const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+      const apiPayload = {
+        provider_account_id: settings.providerAccountId,
+        original_invoice_reference_code: row.reference_code,
+        reference_code: childRef,
+        adjustment_type: 'decrease',
+        is_draft: isDraft,
+        notes: reason,
+        items: decreaseItems.map((it) => ({
+          line_number: it.line_number,
+          line_type: 1,
+          item_code: it.item_code,
+          item_name: it.item_name,
+          unit: it.unit,
+          quantity: it.quantity.toFixed(2),
+          unit_price: it.unit_price.toFixed(2),
+          total_amount: it.amount.toFixed(2),
+          tax_rate: it.tax_rate.toFixed(2),
+          tax_amount: it.tax_amount.toFixed(2),
+        })),
+      };
+      let providerRes;
+      try {
+        providerRes = await client.adjustInvoice(apiPayload);
+      } catch (err) {
+        sendJson(response, 502, { message: `SePay từ chối lập hóa đơn điều chỉnh giảm về 0: ${err?.message || 'Lỗi kết nối nhà cung cấp HĐĐT'}` });
+        return true;
+      }
+      const trackingCode = String(providerRes?.data?.tracking_code || providerRes?.tracking_code || childRef);
+      const childId = randomUUID();
+      await db.transaction(async () => {
+        await db.prepare('UPDATE tax_hub_einvoices SET status = ?, adjustment_type = ?, updated_at = ? WHERE id = ?')
+          .run('adjusted', 'adjust', ts, row.id);
+        await db.prepare(`INSERT INTO tax_hub_einvoices (
+          id, event_id, bank_tx_id, cash_transaction_id, company_id, shop_id,
+          app_code, external_id, reference_code, provider, environment, provider_account_id,
+          template_code, invoice_series, invoice_number, cqt_code, issued_date, currency,
+          subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status,
+          tracking_code, pdf_url, xml_url, parent_einvoice_id, adjustment_type, last_error,
+          provider_response_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'sepay', 'production', ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 'adjust', '', ?, ?, ?)`)
+          .run(
+            childId, row.event_id, row.bank_tx_id || '', row.cash_transaction_id || '', row.company_id || '', row.shop_id || '',
+            row.app_code, `${row.external_id}-DC0`, childRef,
+            settings.providerAccountId,
+            settings.resolvedTemplateCode || row.template_code || '1',
+            settings.resolvedInvoiceSeries || row.invoice_series || 'C26TKN',
+            vnNow, row.currency || 'VND',
+            -origSubtotal, Number(row.vat_rate ?? 0), -origVat, -origTotal,
+            row.buyer_json || '{}', JSON.stringify(decreaseItems),
+            isDraft ? 'draft' : 'processing',
+            trackingCode, row.id, JSON.stringify(providerRes || {}), ts, ts,
+          );
+        if (!isDraft) {
+          await db.prepare(`
+            INSERT INTO alert_evidence_attachments (
+              id, alert_id, alert_code, entity_type, entity_id, evidence_type, document_number,
+              file_name, stored_path, mime_type, file_size, note, created_by, created_at
+            ) VALUES (?, '', 'EINVOICE_NON_SALES_INTERNAL', 'tax_hub_einvoice', ?, 'einvoice_adjust_zero', ?, ?, '', 'application/json', 0, ?, ?, ?)
+          `).run(
+            randomUUID(),
+            row.id,
+            childRef,
+            `Dieu-chinh-giam-0-${childRef}`,
+            reason,
+            actor?.id || null,
+            ts,
+          );
+        }
+      });
+      await syncEInvoicesToGeneralLedger({ policy }).catch((error) => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
+      await emitDomainEvent(db, {
+        eventType: 'einvoice.adjusted_to_zero',
+        entityType: 'tax_hub_einvoice',
+        entityId: row.id,
+        companyId: row.company_id || '',
+        shopId: row.shop_id || '',
+        affectedModules: ['einvoices', 'alerts', 'tax', 'ledger', 'overviews'],
+        payload: { referenceCode: row.reference_code, adjustmentReferenceCode: childRef, totalAmount: -origTotal },
+        actorId: actor?.id || '',
+      }).catch(() => {});
+      const updatedParent = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(row.id);
+      const childRow = await db.prepare('SELECT * FROM tax_hub_einvoices WHERE id = ?').get(childId);
+      sendJson(response, 200, {
+        ok: true,
+        message: `Đã gửi hóa đơn điều chỉnh giảm về 0 (${childRef}, -${origTotal.toLocaleString('vi-VN')} đ) lên SePay.`,
+        invoice: serializeEInvoiceRow(updatedParent),
+        adjustmentInvoice: serializeEInvoiceRow(childRow),
+        providerResponse: providerRes,
+      });
       return true;
     }
 

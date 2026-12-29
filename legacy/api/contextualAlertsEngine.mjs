@@ -1296,8 +1296,15 @@ export async function evaluateContextualAlerts(dbConn = db, {
 
   // G2. B2B / High-Value (>= 20M) / Self-issued ERP Issued E-Invoices without Contract / Sales Order / Evidence
   // IMPORTANT: Exclude invoices linked to Chuyen tien noi bo / non-sales transfers and raise EINVOICE_NON_SALES_INTERNAL instead!
+  const zeroAdjustedParentIds = new Set(
+    einvoices
+      .filter((inv) => inv.parent_einvoice_id && inv.adjustment_type === 'adjust' && toVndInt(inv.total_amount) < 0 && ['processing', 'issued', 'adjusted'].includes(inv.status))
+      .map((inv) => String(inv.parent_einvoice_id).trim()),
+  );
   const einvWrongNonSales = einvoices.filter((inv) => {
     if (!['issued', 'adjusted'].includes(inv.status)) return false;
+    if (toVndInt(inv.total_amount) <= 0) return false;
+    if (zeroAdjustedParentIds.has(String(inv.id).trim())) return false;
     if (hasUploadedEvidence('tax_hub_einvoice', inv.id)) return false;
     return isEinvLinkedToInternalOrNonSales(inv).bad;
   });

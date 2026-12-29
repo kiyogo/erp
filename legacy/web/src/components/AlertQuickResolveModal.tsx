@@ -28,6 +28,7 @@ import api from '../api/axios';
 import {
   alertsApi,
   debtOffsetApi,
+  taxHubApi,
   type AlertEvidenceAttachmentRecord,
   type AlertPrefillAffectedItem,
   type AlertPrefillField,
@@ -343,22 +344,25 @@ function buildLiveTransformPreview(
   }
 
   if (kind === 'record_einvoice_04ss_evidence') {
-    const resType = String(v.resolutionType || 'einvoice_04ss_notice');
-    const resLabel = resType === 'einvoice_adjust_zero'
-      ? 'Đã lập hóa đơn điều chỉnh giảm về 0'
-      : resType === 'einvoice_replace_proof'
-        ? 'Đã lập hóa đơn thay thế hợp lệ'
-        : 'Đã gửi Mẫu 04/SS-HĐĐT';
+    const resType = String(v.resolutionType || 'auto_adjust_zero');
+    const isAuto = resType === 'auto_adjust_zero';
+    const resLabel = isAuto
+      ? `Tự lập HĐ điều chỉnh giảm${amountText ? ` (-${amountText})` : ''} qua SePay`
+      : resType === 'einvoice_adjust_zero'
+        ? 'Đã lập hóa đơn điều chỉnh giảm về 0'
+        : resType === 'einvoice_replace_proof'
+          ? 'Đã lập hóa đơn thay thế hợp lệ'
+          : 'Đã gửi Mẫu 04/SS-HĐĐT';
     return {
       beforeTitle: 'Hiện tại',
       beforeRows: [
         { label: 'Hóa đơn đã phát hành', value: `${v.invoiceCode || docCode}${amountText ? ` (${amountText})` : ''}`, isError: false },
         { label: 'Sai sót', value: 'Phát hành nhầm cho giao dịch không phải doanh thu', isError: true },
       ],
-      afterTitle: 'Sau khi lưu bằng chứng',
+      afterTitle: isAuto ? 'Tự động gửi qua SePay' : 'Sau khi lưu bằng chứng',
       afterRows: [
         { label: 'Hóa đơn gốc', value: 'Giữ nguyên dữ liệu CQT', isSuccess: false },
-        { label: 'Hồ sơ xử lý', value: v.documentNumber ? `${resLabel} (${v.documentNumber})` : resLabel, isSuccess: true },
+        { label: 'Hồ sơ xử lý', value: isAuto ? `${resLabel} (còn 0 đ)` : (v.documentNumber ? `${resLabel} (${v.documentNumber})` : resLabel), isSuccess: true },
       ],
     };
   }
@@ -607,7 +611,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const allowOptionalEvidence = Boolean(guide?.allowOptionalEvidence);
   const existingEvidenceOptions = prefill?.existingEvidenceOptions || [];
   const isNavOnly = isInvoiceReview(prefill?.dialogKind);
-  const showEvidenceSection = (requiresEvidence || allowOptionalEvidence) && !isNavOnly;
+  const is04ssAutoMode = prefill?.dialogKind === 'record_einvoice_04ss_evidence'
+    && String(watchedFormValues.resolutionType ?? metaValues.resolutionType ?? 'auto_adjust_zero') === 'auto_adjust_zero';
+  const showEvidenceSection = (requiresEvidence || allowOptionalEvidence) && !isNavOnly && !is04ssAutoMode;
   const isInlineShopAssignMode = prefill?.dialogKind === 'assign_shop_source';
   const classificationOptions = prefill?.classificationOptions || [];
   const hasClassificationColumn = classificationOptions.length > 0;
@@ -1187,6 +1193,60 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       openRouteTarget(prefill.route || '/admin/finance/e-invoice/list?status=intermediary_buyer');
       return;
     }
+    if (is04ssAutoMode) {
+      const targetEinvoiceId = String(
+        currentQueueItem?.entityId
+        || currentQueueItem?.values?.einvoiceId
+        || metaValues.einvoiceId
+        || formVals.einvoiceId
+        || '',
+      ).trim();
+      if (!targetEinvoiceId) {
+        message.error('Không xác định được hóa đơn cần điều chỉnh giảm về 0.');
+        return;
+      }
+      setSaving(true);
+      try {
+        const mergedValues = { ...metaValues, ...formVals };
+        const { data } = await taxHubApi.adjustEInvoiceToZero(targetEinvoiceId, {
+          reason: String(mergedValues.note || '').trim() || undefined,
+        });
+        message.success(data?.message || 'Đã gửi hóa đơn điều chỉnh giảm về 0 qua SePay.');
+        void dataService.refreshNotifications();
+        emitLocalDomainInvalidation(['alerts', 'einvoices', 'tax', 'ledger', 'overviews']);
+        onResolved();
+        if (hasListMode && currentQueueItem) {
+          const doneId = currentQueueItem.id;
+          const remainingAffected = affectedItems.filter((it) => it.id !== doneId);
+          setPrefill((prev) => prev ? {
+            ...prev,
+            affectedItems: remainingAffected,
+            totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1),
+          } : prev);
+          setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
+          const nextIdx = queueIndex + 1;
+          if (nextIdx < actionQueue.length) {
+            resetEvidenceState();
+            setQueueIndex(nextIdx);
+            loadFormValues(actionQueue[nextIdx]?.values || prefill.initialValues || {});
+            return;
+          }
+          setActionDialogOpen(false);
+          setActionQueue([]);
+          setQueueIndex(0);
+          resetEvidenceState();
+          if (remainingAffected.length === 0) onClose();
+          return;
+        }
+        setActionDialogOpen(false);
+        onClose();
+      } catch (err: any) {
+        message.error(err?.response?.data?.message || 'Không thể gửi hóa đơn điều chỉnh giảm về 0 qua SePay.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (requiresEvidence && !hasValidEvidence) {
       message.error(
         prefill.dialogKind === 'record_einvoice_04ss_evidence'
@@ -1403,6 +1463,12 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         if (field.name === 'bankTxId' && mode !== 'link_bank_tx') return false;
         if ((field.name === 'shopId' || field.name === 'productId') && (mode !== 'verify_source_and_product' || vType === 'Chi')) return false;
         if (field.name === 'debtOffsetId' && mode !== 'mark_debt_offset') return false;
+      }
+      if (kind === 'record_einvoice_04ss_evidence') {
+        const resMode = String(watchedFormValues.resolutionType ?? metaValues.resolutionType ?? 'auto_adjust_zero');
+        if (resMode === 'auto_adjust_zero' && ['linkedAdjustmentInvoiceId', 'documentNumber', 'resolutionDate'].includes(field.name)) {
+          return false;
+        }
       }
       if (kind === 'declare_foreign_contractor_tax') {
         const mode = String(watchedFormValues.actionMode ?? metaValues.actionMode ?? 'create_fct_record');
@@ -1855,11 +1921,17 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     ? `${baseActionTitle} (${queueIndex + 1}/${actionQueue.length})`
     : displayTitle;
 
-  const actionSubmitLabel = actionQueue.length > 1
-    ? (queueIndex + 1 < actionQueue.length
-        ? `Lưu mục ${queueIndex + 1}/${actionQueue.length} và tiếp`
-        : `Lưu mục cuối (${actionQueue.length}/${actionQueue.length})`)
-    : (prefill?.submitLabel || 'Lưu');
+  const actionSubmitLabel = is04ssAutoMode
+    ? (actionQueue.length > 1
+        ? (queueIndex + 1 < actionQueue.length
+            ? `Điều chỉnh giảm về 0 (${queueIndex + 1}/${actionQueue.length}) và tiếp`
+            : `Điều chỉnh giảm về 0 (${actionQueue.length}/${actionQueue.length})`)
+        : 'Điều chỉnh giảm về 0')
+    : actionQueue.length > 1
+      ? (queueIndex + 1 < actionQueue.length
+          ? `Lưu mục ${queueIndex + 1}/${actionQueue.length} và tiếp`
+          : `Lưu mục cuối (${actionQueue.length}/${actionQueue.length})`)
+      : (prefill?.submitLabel || 'Lưu');
 
   const hideSeparatePartyColumn = prefill?.dialogKind === 'fix_cross_doc_buyer_mismatch';
   const showPartyColumn = !hideSeparatePartyColumn && affectedItems.some((it) => Boolean(String(it.party || '').trim()));
