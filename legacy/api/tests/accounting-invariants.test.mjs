@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateAccountingInvariants, evaluatePerSellerDayNonCashThreshold } from '../accountingInvariants.mjs';
+import { verifyAndBindEvidence } from '../alertComplianceGuide.mjs';
 
 function cleanFixture() {
   return {
@@ -182,4 +183,33 @@ test('per-seller-day 5M threshold evaluates split combined payments accurately a
   badB4.docs[badB4.docs.length - 1].vat_amount = 288000;
   const badRes = evaluateAccountingInvariants(badB4);
   assert.ok(badRes.diagnostics.some((d) => d.code === 'NON_DEDUCTIBLE_PURCHASE_HAS_VAT'));
+});
+
+test('verifyAndBindEvidence rejects unbacked purchase evidence and allows explicit B4 no-invoice note', async () => {
+  const fakeDb = { prepare: () => ({ get: async () => null, run: async () => ({}), all: async () => [] }) };
+  await assert.rejects(
+    () => verifyAndBindEvidence(fakeDb, {
+      alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
+      dialogKind: 'create_purchase_order',
+      evidenceNote: 'Khong co hoa don',
+      allowNoInvoiceB4: false,
+    }),
+    (err) => err.statusCode === 422,
+  );
+  await assert.rejects(
+    () => verifyAndBindEvidence(fakeDb, {
+      alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
+      dialogKind: 'create_purchase_order',
+      evidenceNote: 'ngan',
+      allowNoInvoiceB4: true,
+    }),
+    (err) => err.statusCode === 422,
+  );
+  const ok = await verifyAndBindEvidence(fakeDb, {
+    alertCode: 'CASH_OUT_WITHOUT_PURCHASE_DOC',
+    dialogKind: 'create_purchase_order',
+    evidenceNote: 'Don Shopee khong ho tro xuat HDDT va khong co CCCD, loai tru TNDN B4',
+    allowNoInvoiceB4: true,
+  });
+  assert.ok(ok);
 });

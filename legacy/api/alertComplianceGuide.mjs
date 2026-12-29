@@ -426,7 +426,7 @@ export async function verifyAndBindEvidence(dbConn = db, {
     }
   }
 
-  if (guide.requiresEvidence && validAttachments.length === 0 && !verifiedSystemEvidence) {
+  if (guide.requiresEvidence && !b4ExplicitAccepted && validAttachments.length === 0 && !verifiedSystemEvidence) {
     throw createLinkError(
       422,
       guide.evidenceRuleSummary || 'Cần tải tệp hóa đơn/chứng từ gốc hoặc chọn chứng từ đã lưu trên hệ thống trước khi lưu.',
