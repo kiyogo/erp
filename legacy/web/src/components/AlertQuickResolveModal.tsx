@@ -54,6 +54,7 @@ import { HelpGuideButton } from './common/HelpGuideButton';
 import { LiveTransformSvgPreview, type LiveTransformSvgPreviewProps } from './common/HelpVisualScene';
 import { InlineBankCashSyncModal, parseBankSyncPresetFromRoute } from './InlineBankCashSyncModal';
 import { WrongTransferRefundQrModal, type WrongTransferRefundMeta } from './WrongTransferRefundQrModal';
+import { SplitCombinedPurchaseModal } from './SplitCombinedPurchaseModal';
 import { dataService } from '../services/dataService';
 import { emitLocalDomainInvalidation } from '../services/domainEvents';
 import { extractInvoiceFieldsFromPdfFile, type ParsedInvoiceDocument } from '../utils/invoicePdfParser';
@@ -460,6 +461,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const [watchedFormValues, setWatchedFormValues] = useState<Record<string, any>>({});
   const [activeAlertId, setActiveAlertId] = useState<string>('');
   const [viewingItem, setViewingItem] = useState<AlertPrefillAffectedItem | null>(null);
+  const [splitTargetItem, setSplitTargetItem] = useState<AlertPrefillAffectedItem | null>(null);
   const [inspectLinkTarget, setInspectLinkTarget] = useState<{ entityType: string; entityId: string; title: string } | null>(null);
 
   // On-demand action popup dialog state (opens ONLY when clicking Save/Process or row action)
@@ -2233,12 +2235,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     {
       title: 'Thao tác',
       key: 'actions',
-      width: isNavOnly ? 168 : 148,
+      width: isNavOnly ? 168 : (prefill?.dialogKind === 'create_purchase_order' ? 242 : 148),
       render: (_: any, row: AlertPrefillAffectedItem) => {
         const rowBusy = inlineSavingIds.includes(row.id);
         const curCls = String(rowShopAssignments[row.id]?.classification || row.values?.classification || '').trim();
         const isRowWrongTransfer = isWrongTransferPendingMode || Boolean(hasClassificationColumn && curCls === 'wrong_transfer');
         const isRowNonPrimarySave = isInlineShopAssignMode || Boolean(hasClassificationColumn && curCls && curCls !== 'sale' && curCls !== 'purchase_invoice');
+        const canSplitRow = prefill?.dialogKind === 'create_purchase_order' && row.entityType === 'cash_transaction';
         return (
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, whiteSpace: 'nowrap' }}>
             <Button
@@ -2250,6 +2253,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
             >
               Xem
             </Button>
+            {canSplitRow && (
+              <Button
+                onClick={(e: any) => {
+                  e?.stopPropagation?.();
+                  setSplitTargetItem(row);
+                }}
+              >
+                Tách đơn
+              </Button>
+            )}
             {isNavOnly && row.directRoute ? (
               <Button
                 icon={<ExportOutlined />}
@@ -2649,6 +2662,51 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
             openNativeDialogForItem(nextItem, rest);
           } else if (remaining.length === 0) {
             onClose();
+          }
+        }}
+      />
+
+      <SplitCombinedPurchaseModal
+        open={open && Boolean(splitTargetItem)}
+        item={splitTargetItem}
+        saving={saving}
+        onCancel={() => {
+          if (saving) return;
+          setSplitTargetItem(null);
+        }}
+        onSubmit={async ({ splitOrders, evidenceNote }) => {
+          if (!splitTargetItem || !prefill) return;
+          const resolvedId = activeAlertId || prefill.alert.id;
+          setSaving(true);
+          try {
+            const { data } = await alertsApi.quickResolve(resolvedId, {
+              dialogKind: 'create_purchase_order',
+              selectedItemIds: [splitTargetItem.id],
+              evidenceNote,
+              values: {
+                sourceEntityType: 'cash_transaction',
+                sourceEntityId: splitTargetItem.entityId,
+                splitOrders,
+              },
+            });
+            message.success(data?.message || 'Đã tách khoản thanh toán gộp thành nhiều đơn hàng.');
+            void dataService.refreshNotifications();
+            emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'ledger', 'overviews']);
+            onResolved();
+            const doneId = splitTargetItem.id;
+            const remaining = affectedItems.filter((it) => it.id !== doneId);
+            setPrefill((prev) => prev ? {
+              ...prev,
+              affectedItems: remaining,
+              totalAffectedCount: Math.max(0, (prev.totalAffectedCount ?? prev.affectedItems.length) - 1),
+            } : prev);
+            setCheckedItemIds((prev) => prev.filter((id) => id !== doneId));
+            setSplitTargetItem(null);
+            if (remaining.length === 0) onClose();
+          } catch (err: any) {
+            message.error(err?.response?.data?.message || 'Không thể tách đơn hàng.');
+          } finally {
+            setSaving(false);
           }
         }}
       />
