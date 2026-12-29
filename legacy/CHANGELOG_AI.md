@@ -678,3 +678,7 @@ Dùng thông tin kênh, nền tảng, dòng dịch vụ và số tiền gốc đ
 Mở rộng API Chuyển tiền nội bộ cho lệnh có chứng cứ từ sao kê. Dùng chung kiểm tra quản trị, PIN, khóa kỳ và khóa đồng thời. Kiểm tra mã đơn, người chuyển hộ, dòng sao kê duy nhất, đúng tiền vào, tiền tệ, ngày, đơn vị và tài khoản. Chống trùng theo đơn và giao dịch ngân hàng. Kiểm thử riêng việc ghi nhận, gửi lại, hủy và gửi đồng thời trên PostgreSQL.
 
 Giao diện Chuyển tiền nội bộ hỗ trợ nhập thông tin chuyển hộ, tìm kiếm theo mã đơn và người chuyển hộ, lọc và cộng riêng tiền đã nhận theo sao kê. Tách trạng thái đối chiếu khỏi ghi sổ trên danh sách, chi tiết, bản in và tệp xuất. Sửa liên kết từ sơ đồ quy trình kế toán về trang chuyển tiền hiện có.
+
+## 2026-12-30 - Sửa số dư sau chuyển tiền nội bộ
+
+Tính số dư liên tục từ dòng rút bổ sung đầu tiên để số dư cộng dồn lưu lúc nhập tệp không ghi đè khoản đã trừ. Tách số dư hiện tại khỏi bộ lọc, dùng chung kết quả cho bảng, chi tiết và xuất sao kê. Kiểm thử nhiều lần rút, phí gộp trong tiền ra, số dư bằng không và tài khoản không có lệnh rút.

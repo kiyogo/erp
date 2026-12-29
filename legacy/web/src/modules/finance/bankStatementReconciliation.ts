@@ -1,5 +1,26 @@
 import type { FinanceBankAccount, FinanceBankStatement, FinanceBankStatementLine, FinanceCashTransaction } from '../../api/endpoints';
 
+// Dòng mới nhất đứng trước. Số dư nhập trước khi bổ sung lệnh rút chưa bao gồm tiền ra và phí.
+export function applyStatementBalances(rows: Array<{
+  sourceType: 'gateway' | 'file' | 'transfer';
+  direction: 'Thu' | 'Chi';
+  amount: number;
+  balance: number | null;
+}>, openingBalance: number) {
+  let running = openingBalance;
+  let includesWithdrawal = false;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.sourceType === 'transfer') includesWithdrawal = true;
+    if (!includesWithdrawal && row.balance !== null && Number.isFinite(row.balance)) {
+      running = row.balance;
+    } else {
+      running += row.direction === 'Thu' ? row.amount : -row.amount;
+      row.balance = running;
+    }
+  }
+}
+
 export type BankStatementMatchEvent = {
   key: string;
   action: 'match' | 'unmatch' | 'classify';

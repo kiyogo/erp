@@ -246,6 +246,10 @@ Bộ lọc nạp ví theo kênh ngân hàng hoặc thẻ áp dụng cho cả hai
 
 ## 2026-12-26 - Lệnh chuyển hộ theo sao kê
 
-Trong Chuyển tiền nội bộ, phương thức Đối chiếu sao kê dành cho giao dịch đã nhận qua người chuyển hộ. Mỗi lệnh liên kết một đơn rút với một dòng tiền vào duy nhất theo mã tham chiếu, ngày, số tiền và tài khoản đích. Chỉ ghi nhận trên danh sách lệnh, không tạo thêm phiếu thu chi, bút toán hay hóa đơn. Kiểm tra riêng chứng từ và số dư trung gian trước khi xử lý kế toán. Hủy lệnh loại này chỉ hủy bản ghi đối chiếu.
+Trong Chuyển tiền nội bộ, phương thức Đối chiếu sao kê dành cho giao dịch đã nhận qua người chuyển hộ. Mỗi lệnh liên kết một đơn rút với một dòng tiền vào duy nhất theo mã tham chiếu, ngày, số tiền và tài khoản đích. Khi xác nhận ngày giờ rút và phí, sao kê nguồn trừ số tiền chuyển cùng phí. Phí được theo dõi riêng trên sổ cái. Kiểm tra riêng chứng từ và số dư trung gian trước khi xử lý kế toán. Hủy lệnh loại bỏ khoản rút bổ sung và đảo phí liên quan, giữ sao kê gốc.
 
-Quản trị viên mở Chuyển tiền nội bộ, chọn Lập lệnh chuyển tiền rồi chọn Đối chiếu sao kê. Chọn nguồn và đích đã đăng ký, nhập số tiền thực nhận, ngày nhận, mã đơn nguồn, mã tham chiếu sao kê, người chuyển hộ và nội dung. Phí bằng không. Kỳ phải mở và cần PIN nếu đã thiết lập. Dùng bộ lọc Đã nhận theo sao kê để xem tổng theo kết quả tìm kiếm, xem từng lệnh, in hoặc xuất danh sách. Nếu sai, hủy lệnh kèm lý do trước khi lập lại. Giữ lịch sử thay cho sửa hoặc xóa trực tiếp.
+Quản trị viên mở Chuyển tiền nội bộ, chọn Lập lệnh chuyển tiền rồi chọn Đối chiếu sao kê. Chọn nguồn và đích đã đăng ký, nhập số tiền thực nhận, ngày nhận, mã đơn nguồn, mã tham chiếu sao kê, người chuyển hộ và nội dung. Nhập phí thực tế nếu có và thời điểm rút tại nguồn. Kỳ phải mở và cần PIN nếu đã thiết lập. Dùng bộ lọc Đã nhận theo sao kê để xem tổng theo kết quả tìm kiếm, xem từng lệnh, in hoặc xuất danh sách. Nếu sai, hủy lệnh kèm lý do trước khi lập lại. Giữ lịch sử thay cho sửa hoặc xóa trực tiếp.
+
+## 2026-12-30 - Số dư trên sao kê nguồn
+
+Trong Tài chính, mở Tiền và Ngân hàng, Tài khoản ngân hàng rồi chọn Sao kê. Dòng rút nội bộ đã gồm phí. Từ lần rút được bổ sung đầu tiên, số dư tiếp tục cộng trừ theo thứ tự giao dịch. Khi tìm kiếm hoặc lọc, tổng tiền vào, ra và số dòng thay đổi theo kết quả. Số dư hiện tại vẫn tính trên toàn bộ sao kê.

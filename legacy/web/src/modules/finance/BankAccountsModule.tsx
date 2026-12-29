@@ -32,7 +32,7 @@ import { dataService } from '../../services/dataService';
 import { emitLocalDomainInvalidation, useDomainEventInvalidation } from '../../services/domainEvents';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { bankStatementLineFingerprint, ImportedBankStatementLine, parseBankStatementFileWithErrors, StatementImportErrorRow } from './bankStatementImport';
-import { BANK_STATEMENT_CLASSIFICATIONS, BankStatementClassification, BankStatementMatchEvent, getActiveBankStatementMatches, getBankStatementMatchCandidates, statementCounterAccounts, STATEMENT_POSTING_RULES, summarizeBankStatementReconciliation } from './bankStatementReconciliation';
+import { applyStatementBalances, BANK_STATEMENT_CLASSIFICATIONS, BankStatementClassification, BankStatementMatchEvent, getActiveBankStatementMatches, getBankStatementMatchCandidates, statementCounterAccounts, STATEMENT_POSTING_RULES, summarizeBankStatementReconciliation } from './bankStatementReconciliation';
 import { CoaAccountSelect, DepartmentSelect } from './FinanceMasterSelects';
 
 const WORLD_CURRENCIES: Array<{ code: string; name: string }> = [
@@ -359,11 +359,12 @@ export const BankAccountsModule: React.FC = () => {
       const { data: res } = await taxHubApi.listBankTransactions({
         bankAccountId: bankAccountId || undefined,
         accountNumber: accountNumber || undefined,
-        limit: 5000,
+        limit: targetStatementAccount?.statementWithdrawals?.length ? 'all' : 5000,
       });
       setGatewayStatementTxs(Array.isArray(res?.data) ? res.data : []);
     } catch {
       setGatewayStatementTxs([]);
+      message.error('Không tải được đầy đủ giao dịch sao kê. Vui lòng làm mới trước khi đối chiếu.');
     } finally {
       setGatewayStatementLoading(false);
     }
@@ -377,7 +378,7 @@ export const BankAccountsModule: React.FC = () => {
     } else if (isAccountStatement) {
       setGatewayStatementTxs([]);
     }
-  }, [isAccountStatement, targetStatementAccount?.key, targetStatementAccount?.accountNumber]);
+  }, [isAccountStatement, targetStatementAccount?.key, targetStatementAccount?.accountNumber, targetStatementAccount?.statementWithdrawals?.length]);
 
   const activeStatementMatchState = useMemo(
     () => getActiveBankStatementMatches(statementMatchEvents),
@@ -493,17 +494,7 @@ export const BankAccountsModule: React.FC = () => {
     }
 
     rows.sort((a, b) => String(b.transactionDate || '').localeCompare(String(a.transactionDate || '')));
-    // Compute chronological running balance (oldest -> newest) starting from account opening balance
-    let running = Number(targetStatementAccount?.balance || 0);
-    for (let i = rows.length - 1; i >= 0; i -= 1) {
-      const r = rows[i];
-      if (r.balance !== null && Number.isFinite(r.balance)) {
-        running = r.balance;
-      } else {
-        running += r.direction === 'Thu' ? r.amount : -r.amount;
-        r.balance = running;
-      }
-    }
+    applyStatementBalances(rows, Number(targetStatementAccount?.balance ?? 0));
     return rows;
   }, [isAccountStatement, targetStatementAccount?.balance, targetStatementAccount?.statementWithdrawals, gatewayStatementTxs, statementImports, statementTargetAccountId, activeStatementMatchState]);
 
@@ -1715,6 +1706,9 @@ export const BankAccountsModule: React.FC = () => {
             .some((v) => String(v || '').toLowerCase().includes(q))) return false;
           return true;
         });
+        const currentStatementBalance = gatewayStatementLoading || targetStatementAccount?.statementWithdrawals?.length
+          ? targetStatementAccount?.currentBalance
+          : unifiedStatementRows[0]?.balance ?? targetStatementAccount?.currentBalance ?? targetStatementAccount?.balance;
         const totalIn = filteredRows.filter((r) => r.direction === 'Thu').reduce((s, r) => s + r.amount, 0);
         const totalOut = filteredRows.filter((r) => r.direction === 'Chi').reduce((s, r) => s + r.amount, 0);
         const unpostedGwCount = unifiedStatementRows.filter((r) => r.sourceType === 'gateway' && !r.postedCashCode).length;
@@ -1864,17 +1858,10 @@ export const BankAccountsModule: React.FC = () => {
               </div>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
                 <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                  {filteredRows.some((r) => r.balance !== null && r.balance !== undefined) ? 'Số dư tài khoản hiện tại' : 'Số dư ròng theo sao kê'}
+                  Số dư tài khoản hiện tại
                 </div>
                 <div style={{ fontSize: 19, color: '#009688', marginTop: 4 }}>
-                  {(() => {
-                    const rowWithBalance = filteredRows.find((r) => r.balance !== null && r.balance !== undefined);
-                    if (rowWithBalance && rowWithBalance.balance !== null) {
-                      return `${Number(rowWithBalance.balance).toLocaleString('vi-VN')} ₫`;
-                    }
-                    const net = Number(targetStatementAccount?.balance || 0) + totalIn - totalOut;
-                    return `${(Number(net) || 0).toLocaleString('vi-VN')} ₫`;
-                  })()}
+                  {currentStatementBalance == null ? '-' : Number(currentStatementBalance).toLocaleString('vi-VN') + ' ₫'}
                 </div>
               </div>
               <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>

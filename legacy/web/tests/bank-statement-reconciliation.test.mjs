@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getActiveBankStatementMatches, getBankStatementMatchCandidates, STATEMENT_POSTING_RULES, statementCounterAccounts, summarizeBankStatementReconciliation } from '../src/modules/finance/bankStatementReconciliation.ts';
+import { applyStatementBalances, getActiveBankStatementMatches, getBankStatementMatchCandidates, STATEMENT_POSTING_RULES, statementCounterAccounts, summarizeBankStatementReconciliation } from '../src/modules/finance/bankStatementReconciliation.ts';
 import { STATEMENT_POSTING_RULES as API_RULES } from '../../api/bankStatementRules.mjs';
 
 const statement = {
@@ -120,4 +120,29 @@ test('statement posting rules match the API and suggest a leaf counter account',
   assert.deepEqual(result.options.map((item) => item.code), ['1388', '515']);
   assert.equal(result.suggested, '1388');
   assert.equal(statementCounterAccounts(chart, 'TT133', 'Phí ngân hàng', 'Chi').suggested, '');
+});
+
+test('Sao kê giữ số dư sau rút và phí khi dòng nhập sau đó còn lưu tổng tiền vào cũ', () => {
+  const rows = [
+    { sourceType: 'gateway', direction: 'Thu', amount: 4000, balance: 39000 },
+    { sourceType: 'transfer', direction: 'Chi', amount: 9500, balance: null },
+    { sourceType: 'file', direction: 'Thu', amount: 9500, balance: 35000 },
+    { sourceType: 'transfer', direction: 'Chi', amount: 25500, balance: null },
+    { sourceType: 'gateway', direction: 'Thu', amount: 25000, balance: 25500 },
+  ];
+  applyStatementBalances(rows, 500);
+  assert.deepEqual(rows.map(row => row.balance), [4000, 0, 9500, 0, 25500]);
+  applyStatementBalances(rows, 500);
+  assert.equal(rows[0].balance, 4000);
+  assert.equal(rows.filter(r => r.direction === 'Chi').reduce((n, r) => n + r.amount, 0), 35000);
+});
+
+test('Sao kê không bổ sung lệnh rút giữ nguyên mốc số dư ngân hàng và số dư bằng không', () => {
+  const rows = [
+    { sourceType: 'gateway', direction: 'Chi', amount: 1200, balance: null },
+    { sourceType: 'gateway', direction: 'Thu', amount: 100, balance: 1200 },
+    { sourceType: 'file', direction: 'Chi', amount: 500, balance: 0 },
+  ];
+  applyStatementBalances(rows, 500);
+  assert.deepEqual(rows.map(r => r.balance), [0, 1200, 0]);
 });
