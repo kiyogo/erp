@@ -5871,13 +5871,19 @@ async function applyAlertResolution(dbConn, {
           now,
         });
       }
-      return {
-        alertId: cleanId,
-        alertCode: alertRow.alert_code,
+      await recordAuditEvent?.(actorId, 'contextual_alert.quick_resolved', 'contextual_alerts', cleanId, {
         dialogKind,
-        message: `Đã tách phiếu chi ${cRow.code} (${cashTotal.toLocaleString('vi-VN')} đ) thành ${createdCodes.length} đơn mua hàng riêng (${createdCodes.join(', ')})${thresholdCheck.groupsAtOrOverLimit.length > 0 ? `. Có ${thresholdCheck.groupsAtOrOverLimit.length} nhóm cùng người bán trong ngày từ ${thresholdCheck.thresholdAmount.toLocaleString('vi-VN')} đ.` : '. Không có đơn/nhóm cùng người bán nào đạt ngưỡng 5 triệu đồng.'}`,
-        affectedModules: ['alerts', 'purchasing', 'cash', 'ledger', 'overviews'],
+        alertCode: alertRow.alert_code,
+        splitOrderCount: createdCodes.length,
         sellerDayGroups: thresholdCheck.sellerDayGroups,
+      });
+      return {
+        alertRow,
+        cleanId,
+        actorId,
+        dialogKind,
+        affectedModules: ['alerts', 'purchasing', 'cash', 'ledger', 'overviews'],
+        resultMessage: `Đã tách phiếu chi ${cRow.code} (${cashTotal.toLocaleString('vi-VN')} đ) thành ${createdCodes.length} đơn mua hàng riêng (${createdCodes.join(', ')})${thresholdCheck.groupsAtOrOverLimit.length > 0 ? `. Có ${thresholdCheck.groupsAtOrOverLimit.length} nhóm cùng người bán trong ngày từ ${thresholdCheck.thresholdAmount.toLocaleString('vi-VN')} đ.` : '. Không có đơn/nhóm cùng người bán nào đạt ngưỡng 5 triệu đồng.'}`,
       };
     }
     const itemsToProcess = batchIds.length > 0 ? batchIds : [null];
