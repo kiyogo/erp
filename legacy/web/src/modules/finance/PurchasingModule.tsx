@@ -509,10 +509,20 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
               afterTitle="Sau khi lưu"
               afterRows={[
                 { label: 'Phiếu chi', value: `${watchedPartner || 'Nhà cung cấp'} (${formatMoney(subTotal + vatAmount)})`, isSuccess: true },
-                { label: 'Hóa đơn mua hàng', value: uploadedAttachments.length > 0 ? `Đã đính kèm ${uploadedAttachments.length} tệp` : linkedEvidenceId ? 'Gắn hóa đơn đã lưu' : 'Đã đối khớp hóa đơn', isSuccess: true },
+                {
+                  label: 'Hóa đơn mua hàng',
+                  value: invoiceMode === 'without_invoice'
+                    ? 'Không kèm hóa đơn - loại trừ TNDN B4, VAT 0 đ'
+                    : uploadedAttachments.length > 0
+                      ? `Đã đính kèm ${uploadedAttachments.length} tệp`
+                      : linkedEvidenceId
+                        ? 'Gắn hóa đơn đã lưu'
+                        : 'Cần đính kèm hóa đơn gốc',
+                  isSuccess: invoiceMode === 'without_invoice' || uploadedAttachments.length > 0 || Boolean(linkedEvidenceId),
+                },
               ]}
             />
-            {alertBridge.requiresEvidence && (
+            {alertBridge.requiresEvidence && invoiceMode !== 'without_invoice' && (
               <div style={{ display: 'grid', gridTemplateColumns: (alertBridge.existingEvidenceOptions?.length || 0) > 0 ? '1fr 1fr' : '1fr', gap: 14 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <span style={{ fontSize: 13, color: '#334155' }}>Hóa đơn mua hàng *</span>
@@ -528,7 +538,17 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
                     <Button htmlType="button" icon={<UploadOutlined />} loading={uploadingEvidence} onClick={() => fileInputRef.current?.click()}>
                       Chọn tệp
                     </Button>
-                    <span style={{ fontSize: 12, color: '#64748B' }}>PDF, XML, ảnh (tối đa 10 MB)</span>
+                    <Button
+                      htmlType="button"
+                      onClick={() => {
+                        setInvoiceMode('without_invoice');
+                        setVatRate(0);
+                        form.setFieldsValue({ vatRate: 0, subtype: 'Đơn mua hàng', status: 'Đã nhận hàng' });
+                      }}
+                    >
+                      Không có hóa đơn
+                    </Button>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>PDF, XML, ảnh tối đa 10 MB</span>
                   </div>
                 </div>
                 {(alertBridge.existingEvidenceOptions?.length || 0) > 0 && (
@@ -545,6 +565,11 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
                     />
                   </div>
                 )}
+              </div>
+            )}
+            {alertBridge.requiresEvidence && invoiceMode === 'without_invoice' && (
+              <div style={{ fontSize: 13, color: '#B45309' }}>
+                Không kèm hóa đơn: ghi nhận chi phí kế toán thực tế, thuế GTGT khấu trừ bằng 0 đ và gắn cờ loại trừ thuế TNDN B4.
               </div>
             )}
             {uploadedAttachments.length > 0 && (
@@ -604,7 +629,9 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
                 setInvoiceMode(nextMode);
                 if (nextMode === 'without_invoice') {
                   setVatRate(0);
-                  form.setFieldsValue({ vatRate: 0 });
+                  form.setFieldsValue({ vatRate: 0, subtype: 'Đơn mua hàng', status: 'Đã nhận hàng' });
+                } else if (nextMode === 'pending_invoice') {
+                  form.setFieldsValue({ subtype: 'Đơn mua hàng' });
                 }
               }}
               options={[
