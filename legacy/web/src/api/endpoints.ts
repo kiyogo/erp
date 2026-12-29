@@ -591,7 +591,13 @@ export const financeCashApi = {
       totalIncome: number;
       totalExpense: number;
       pendingCount: number;
-      accountBreakdown?: Array<{ key: string; name: string; source: 'bank' | 'petty'; income: number; expense: number; net: number }>;
+      openingBalance?: number;
+      internalTransferIn?: number;
+      internalTransferOut?: number;
+      currentBalance?: number;
+      unpostedBankCount?: number;
+      unpostedBankNet?: number;
+      accountBreakdown?: Array<{ key: string; name: string; source: 'bank' | 'petty'; openingBalance?: number; income: number; expense: number; internalOut?: number; fee?: number; net: number }>;
     };
   }>('/finance/cash-transactions', { params, timeout: 60000 }),
   getCategories: (type: FinanceCashTransaction['type']) => api.get<{ data: string[] }>('/finance/cash-categories', { params: { type } }),

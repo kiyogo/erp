@@ -20011,6 +20011,48 @@ async function handleRequest(request, response) {
       const feeForSummary = accountId
         ? (cashSumTransferAdj.withdrawalByAccount.get(accountId)?.periodFee || 0)
         : (query || counterpartyId || employeeCode || department || shopIdParam ? 0 : cashSumTransferAdj.unrecordedFeeTotal);
+      const bankAccountsAll = await db.prepare('SELECT id, bank_name, account_number, account_holder, opening_balance, ledger_account_code FROM finance_bank_accounts').all().catch(() => []);
+      const openingByAccountId = new Map(bankAccountsAll.map((b) => [String(b.id), Number(b.opening_balance || 0)]));
+      const hasNarrowNonAccountFilter = Boolean(query || counterpartyId || employeeCode || department || shopIdParam || dateFrom || dateTo);
+      const internalTransferOut = accountId
+        ? Number(cashSumTransferAdj.withdrawalByAccount.get(accountId)?.periodOut || 0)
+        : 0;
+      let internalTransferIn = 0;
+      if (accountId && cashSumTransferAdj.matchedBankSourceDocs.length > 0) {
+        const inRes = await db.prepare(`SELECT COALESCE(SUM(amount), 0) AS total_in
+          FROM finance_cash_transactions
+          WHERE source_account_id = ? AND transaction_type = 'Thu' AND status = 'Đã hoàn thành'
+            AND COALESCE(source_document, '') IN (${cashSumTransferAdj.matchedBankSourceDocs.map(() => '?').join(', ')})
+            ${dateFrom ? 'AND transaction_date >= ?' : ''}
+            ${dateTo ? 'AND transaction_date <= ?' : ''}`).get(
+          accountId,
+          ...cashSumTransferAdj.matchedBankSourceDocs,
+          ...(dateFrom ? [dateFrom] : []),
+          ...(dateTo ? [dateTo] : []),
+        ).catch(() => null);
+        internalTransferIn = Number(inRes?.total_in || 0);
+      }
+      const openingBalance = hasNarrowNonAccountFilter
+        ? 0
+        : accountId
+          ? (openingByAccountId.get(accountId) || 0)
+          : (source === 'petty' ? 0 : bankAccountsAll.reduce((s, b) => s + Number(b.opening_balance || 0), 0));
+      let unpostedBankNet = 0;
+      let unpostedBankCount = 0;
+      if (!hasNarrowNonAccountFilter && source !== 'petty') {
+        const unpostedRow = await db.prepare(`SELECT
+          COUNT(*) AS cnt,
+          COALESCE(SUM(CASE WHEN LOWER(COALESCE(b.transfer_type, '')) = 'in' THEN b.amount ELSE -b.amount END), 0) AS net_amt
+          FROM tax_hub_bank_transactions b
+          WHERE COALESCE(b.reconcile_status, '') <> 'ignored'
+            ${accountId ? 'AND b.bank_account_id = ?' : ''}
+            AND NOT EXISTS (
+              SELECT 1 FROM finance_cash_transactions c
+              WHERE c.source_document = 'bank-tx:' || b.id AND c.status <> 'Đã hủy'
+            )`).get(...(accountId ? [accountId] : [])).catch(() => null);
+        unpostedBankCount = Number(unpostedRow?.cnt || 0);
+        unpostedBankNet = Number(unpostedRow?.net_amt || 0);
+      }
       let accountBreakdown = [];
       if (!query && !counterpartyId && !employeeCode && !department && !shopIdParam) {
         const bdRows = await db.prepare(`SELECT
@@ -20024,10 +20066,34 @@ async function handleRequest(request, response) {
         const bdMap = new Map();
         for (const r of bdRows) {
           const idKey = String(r.account_id || '').trim() || `name:${r.account_name || r.source}`;
-          const prev = bdMap.get(idKey) || { key: String(r.account_id || '').trim(), name: r.account_name || 'Chưa rõ', source: r.source, income: 0, expense: 0, internalOut: 0, fee: 0 };
+          const prev = bdMap.get(idKey) || { key: String(r.account_id || '').trim(), name: r.account_name || 'Chưa rõ', source: r.source, openingBalance: 0, income: 0, expense: 0, internalOut: 0, fee: 0 };
           prev.income += Number(r.income) || 0;
           prev.expense += Number(r.expense) || 0;
           bdMap.set(idKey, prev);
+        }
+        if (!dateFrom && !dateTo && source !== 'petty') {
+          for (const b of bankAccountsAll) {
+            const bid = String(b.id || '').trim();
+            const openAmt = Number(b.opening_balance || 0);
+            if (!bid) continue;
+            const existing = bdMap.get(bid);
+            if (existing) {
+              existing.openingBalance = openAmt;
+            } else if (openAmt !== 0) {
+              let plainNo = '';
+              try { plainNo = decryptField(b.account_number, 'finance'); } catch { plainNo = String(b.account_number || ''); }
+              bdMap.set(bid, {
+                key: bid,
+                name: `${b.bank_name || 'Ngân hàng'} (${plainNo || b.account_holder || bid})`,
+                source: 'bank',
+                openingBalance: openAmt,
+                income: 0,
+                expense: 0,
+                internalOut: 0,
+                fee: 0,
+              });
+            }
+          }
         }
         for (const [accKey, adj] of cashSumTransferAdj.withdrawalByAccount.entries()) {
           const existing = bdMap.get(accKey);
@@ -20040,19 +20106,31 @@ async function handleRequest(request, response) {
           key: item.key,
           name: item.name,
           source: item.source,
+          openingBalance: item.openingBalance,
           income: item.income,
           expense: item.expense + item.fee,
-          net: item.income - item.expense - item.fee - item.internalOut,
+          internalOut: item.internalOut,
+          fee: item.fee,
+          net: item.openingBalance + item.income - item.expense - item.fee - item.internalOut,
         })).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
       }
+      const totalIncomeVal = Number(summary?.total_income ?? summary?.totalIncome) || 0;
+      const totalExpenseVal = (Number(summary?.total_expense ?? summary?.totalExpense) || 0) + feeForSummary;
+      const currentBalanceVal = openingBalance + totalIncomeVal - totalExpenseVal - internalTransferOut;
       const enrichedData = await enrichCashTransactionsWithShopMeta(rows);
       sendJson(response, 200, {
         data: enrichedData,
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
         summary: {
-          totalIncome: Number(summary?.total_income ?? summary?.totalIncome) || 0,
-          totalExpense: (Number(summary?.total_expense ?? summary?.totalExpense) || 0) + feeForSummary,
+          totalIncome: totalIncomeVal,
+          totalExpense: totalExpenseVal,
           pendingCount: Number(summary?.pending_count ?? summary?.pendingCount) || 0,
+          openingBalance,
+          internalTransferIn,
+          internalTransferOut,
+          currentBalance: currentBalanceVal,
+          unpostedBankCount,
+          unpostedBankNet,
           accountBreakdown,
         },
       });

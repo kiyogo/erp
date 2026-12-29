@@ -278,6 +278,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   PURCHASE_REQUEST_WITHOUT_PO: 'Tạo Đơn mua hàng',
   PURCHASE_PURPOSE_MISSING: 'Chọn mục đích chi',
   BANK_INFLOW_UNCLASSIFIED: 'Mở Thu chi',
+  BANK_OUT_WITHOUT_CASH_VOUCHER: 'Ghi sổ tiền ra',
   WRONG_TRANSFER_REFUND_PENDING: 'Chuyển trả tiền nhầm',
   CASH_BANK_VOUCHER_MISSING_STATEMENT: 'Kiểm tra phiếu NH',
   EINVOICE_UNDETERMINED_PAYMENT: 'Tạo Phiếu thu',
@@ -3455,6 +3456,40 @@ export async function evaluateContextualAlerts(dbConn = db, {
       expectedAmount: totalAmt,
       actualAmount: 0,
       varianceAmount: totalAmt,
+    });
+  }
+
+  // J20. Outbound bank statement/webhook rows not yet posted to Sổ Thu chi
+  const unpostedBankOuts = bankRows.filter((b) => (
+    String(b.transfer_type || '').toLowerCase() === 'out'
+    && String(b.reconcile_status || '').toLowerCase() !== 'ignored'
+    && !cashByBankTxId.has(b.id)
+  ));
+  if (unpostedBankOuts.length > 0) {
+    const totalOutAmt = unpostedBankOuts.reduce((s, b) => s + toVndInt(b.amount), 0);
+    const sampleOuts = unpostedBankOuts.slice(0, 2).map((b) => {
+      const ref = String(b.reference_code || b.provider_tx_id || '').trim();
+      const memo = summarizeNoteForUser(b.content);
+      return `${ref || formatDateVn(b.transaction_date)} - ${toVndInt(b.amount).toLocaleString('vi-VN')} đ${memo ? ` - ${memo}` : ''}`;
+    }).join('; ');
+    const moreOut = unpostedBankOuts.length > 2 ? ` và ${unpostedBankOuts.length - 2} khoản khác` : '';
+    addDetected({
+      ruleKey: 'BANK_OUT_WITHOUT_CASH_VOUCHER:bank',
+      alertCode: 'BANK_OUT_WITHOUT_CASH_VOUCHER',
+      companyId: '',
+      shopId: '',
+      moduleKey: 'bank',
+      entityType: 'workflow_summary',
+      entityId: 'bank_out_unposted',
+      severity: 'error',
+      surfaceLevel: 'banner',
+      title: `${unpostedBankOuts.length} khoản tiền ra ngân hàng chưa ghi sổ chi (${totalOutAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${sampleOuts}${moreOut}`,
+      actionType: 'open_module',
+      actionPayload: { route: '/admin/finance/cash/transactions?openBankSync=1&transferType=out' },
+      expectedAmount: totalOutAmt,
+      actualAmount: 0,
+      varianceAmount: totalOutAmt,
     });
   }
 

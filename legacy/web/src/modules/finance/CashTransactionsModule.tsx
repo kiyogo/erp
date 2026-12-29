@@ -149,7 +149,13 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
     totalIncome: number;
     totalExpense: number;
     pendingCount: number;
-    accountBreakdown?: Array<{ key: string; name: string; source: 'bank' | 'petty'; income: number; expense: number; net: number }>;
+    openingBalance?: number;
+    internalTransferIn?: number;
+    internalTransferOut?: number;
+    currentBalance?: number;
+    unpostedBankCount?: number;
+    unpostedBankNet?: number;
+    accountBreakdown?: Array<{ key: string; name: string; source: 'bank' | 'petty'; openingBalance?: number; income: number; expense: number; internalOut?: number; fee?: number; net: number }>;
   }>({ totalIncome: 0, totalExpense: 0, pendingCount: 0, accountBreakdown: [] });
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
@@ -970,6 +976,15 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
             : 'toàn bộ thời gian';
       const scopeHint = `${activeAccLabel}, ${activeRangeLabel}`;
       const breakdownItems = Array.isArray(cashSummary.accountBreakdown) ? cashSummary.accountBreakdown : [];
+      const internalInVal = Number(cashSummary.internalTransferIn || 0);
+      const internalOutVal = Number(cashSummary.internalTransferOut || 0);
+      const unpostedCount = Number(cashSummary.unpostedBankCount || 0);
+      const unpostedNet = Number(cashSummary.unpostedBankNet || 0);
+      const isUnfilteredPeriod = !searchText.trim() && !counterpartyFilter && !employeeFilter && !departmentFilter && !shopFilter && !dateFrom && !dateTo;
+      const displayedBalance = isUnfilteredPeriod && typeof cashSummary.currentBalance === 'number'
+        ? cashSummary.currentBalance
+        : (netCashFlow - internalOutVal);
+      const thirdCardLabel = isUnfilteredPeriod ? 'Số dư hiện có' : 'Chênh lệch dòng tiền thuần';
       return (
       <>
       {/* 4 KPI Metric Cards Top Header */}
@@ -981,6 +996,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               +{(Number(totalIncome) || 0).toLocaleString('vi-VN')} ₫
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)', marginTop: 2 }}>{scopeHint}</div>
+            {accountFilter && internalInVal > 0 && (
+              <div style={{ fontSize: 11.5, color: '#00796B', marginTop: 2 }}>
+                {`Gồm chuyển nội bộ đến: +${internalInVal.toLocaleString('vi-VN')} ₫`}
+              </div>
+            )}
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(22, 163, 74, 0.1)', color: '#16A34A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
             <ArrowDownOutlined />
@@ -994,6 +1014,11 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
               -{(Number(totalExpense) || 0).toLocaleString('vi-VN')} ₫
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)', marginTop: 2 }}>{scopeHint}</div>
+            {accountFilter && internalOutVal > 0 && (
+              <div style={{ fontSize: 11.5, color: '#B45309', marginTop: 2 }}>
+                {`Chuyển nội bộ đi: -${internalOutVal.toLocaleString('vi-VN')} ₫`}
+              </div>
+            )}
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(220, 38, 38, 0.1)', color: '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
             <ArrowUpOutlined />
@@ -1002,11 +1027,16 @@ export const CashTransactionsModule: React.FC<{ typeFilterDefault?: 'Thu' | 'Chi
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Chênh lệch dòng tiền thuần</div>
-            <div style={{ fontSize: 24, color: netCashFlow >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
-              {netCashFlow >= 0 ? '+' : ''}{(Number(netCashFlow) || 0).toLocaleString('vi-VN')} ₫
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>{thirdCardLabel}</div>
+            <div style={{ fontSize: 24, color: displayedBalance >= 0 ? '#009688' : '#DC2626', marginTop: 4 }}>
+              {displayedBalance >= 0 ? (isUnfilteredPeriod ? '' : '+') : ''}{(Number(displayedBalance) || 0).toLocaleString('vi-VN')} ₫
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted, #94A3B8)', marginTop: 2 }}>{scopeHint}</div>
+            {unpostedCount > 0 && (
+              <div style={{ fontSize: 11.5, color: '#DC2626', marginTop: 2 }}>
+                {`Chưa ghi sổ ${unpostedCount} giao dịch ngân hàng: ${unpostedNet >= 0 ? '+' : ''}${unpostedNet.toLocaleString('vi-VN')} ₫`}
+              </div>
+            )}
           </div>
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(0, 150, 136, 0.1)', color: '#009688', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 18 }}>
             <BankOutlined />

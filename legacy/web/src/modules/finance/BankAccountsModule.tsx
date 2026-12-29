@@ -1633,10 +1633,25 @@ export const BankAccountsModule: React.FC = () => {
       {!isAccountStatement && (
       <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số dư tiền gửi tất cả tài khoản ngân hàng</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng số dư tất cả tài khoản</div>
           <div style={{ fontSize: 24, color: '#009688', marginTop: 4 }}>
             {[...totalBalanceByCurrency].map(([currency, amount]) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)).join(' - ')}
           </div>
+          {(() => {
+            const isInterm = (a: FinanceBankAccount) =>
+              String(a.bankCode || '').trim().toUpperCase().startsWith('TG')
+              || String(a.ledgerAccountCode || '').replace(/^TK\s*/i, '').trim().startsWith('1388')
+              || /thesieure|gachthe|momo|zalopay|vnpay|shopeepay|trung gian/i.test(String(a.bankName || ''));
+            const vndAccounts = data.filter((a) => (a.currency || 'VND') === 'VND');
+            const bankOnlySum = vndAccounts.filter((a) => !isInterm(a)).reduce((s, a) => s + Number(a.currentBalance ?? a.balance ?? 0), 0);
+            const intermSum = vndAccounts.filter(isInterm).reduce((s, a) => s + Number(a.currentBalance ?? a.balance ?? 0), 0);
+            if (!vndAccounts.some(isInterm) || !vndAccounts.some((a) => !isInterm(a))) return null;
+            return (
+              <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginTop: 3 }}>
+                {`Ngân hàng: ${bankOnlySum.toLocaleString('vi-VN')} ₫ - Trung gian thu hộ: ${intermSum.toLocaleString('vi-VN')} ₫`}
+              </div>
+            );
+          })()}
           {data.some((acc) => Number(acc.pendingWithdrawalCount || 0) > 0) && (
             <div style={{ fontSize: 12.5, color: '#B45309', marginTop: 4 }}>
               Còn {data.reduce((s, a) => s + Number(a.pendingWithdrawalCount || 0), 0)} lệnh chuyển nội bộ theo sao kê chưa xác nhận giờ rút và phí tại nguồn nên số dư nguồn chưa trừ.
