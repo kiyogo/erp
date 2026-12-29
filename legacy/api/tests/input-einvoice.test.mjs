@@ -4,6 +4,7 @@ import {
   buildInputEInvoiceDedupKey,
   evaluateInputEInvoiceCompliance,
   parseVietnameseEInvoiceXml,
+  parseVatRateValue,
 } from '../inputEInvoiceRules.mjs';
 
 const SAMPLE_TT78_XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -92,4 +93,15 @@ test('evaluateInputEInvoiceCompliance flags invoices >= 5M VND after 2025-07-01 
   }, { hasBankPayment: true });
   assert.equal(withBank.nonCashCompliant, true);
   assert.equal(withBank.deductibleVat, true);
+});
+
+test('unknown rates and mixed groups cannot become an automatic zero or the first rate', () => {
+  for (const raw of ['', undefined, 'xx%', '1%0', '0x0', '%']) assert.ok(Number.isNaN(parseVatRateValue(raw)));
+  assert.equal(parseVatRateValue('0%'), 0);
+  assert.equal(parseVatRateValue('8,00%'), 8);
+  assert.equal(parseVatRateValue('KCT'), -2);
+  assert.equal(parseVatRateValue('KKKNT'), -1);
+  assert.throws(() => parseVietnameseEInvoiceXml(SAMPLE_TT78_XML.replace('<TSuat>8%</TSuat>', '<TSuat>?</TSuat>')), /Dòng 1/);
+  assert.throws(() => parseVietnameseEInvoiceXml(SAMPLE_TT78_XML.replace('</THTTLTSuat>', '<LTSuat><TSuat>5%</TSuat></LTSuat></THTTLTSuat>')), /nhiều mức/);
+  assert.equal(parseVietnameseEInvoiceXml(SAMPLE_TT78_XML.replace('<TgTThue>480000', '<TgTThue>0')).vatAmount, 0);
 });

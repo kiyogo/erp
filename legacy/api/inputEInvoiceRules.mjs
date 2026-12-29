@@ -55,12 +55,11 @@ export function normalizeIsoDate(raw) {
 
 export function parseVatRateValue(raw) {
   const s = String(raw ?? '').trim().toUpperCase();
-  if (!s) return 0;
+  if (!s) return NaN;
   if (s === 'KCT' || s.includes('KHÔNG CHỊU') || s === '-2') return -2;
   if (s === 'KKKNT' || s.includes('KHÔNG KÊ KHAI') || s === '-1') return -1;
-  const cleaned = s.replace('%', '').trim();
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? n : 0;
+  if (!/^\d+(?:[.,]0+)?\s*%?$/.test(s)) return NaN;
+  return Number(s.replace('%', '').replace(',', '.').trim());
 }
 
 /**
@@ -95,17 +94,28 @@ export function parseVietnameseEInvoiceXml(xmlText) {
   const buyerTaxCode = getTagText(nMua, 'MST').replace(/\s+/g, '');
 
   const rawItems = getTagBlocks(ndHDon, 'HHDVu');
+  const statedRates = getTagBlocks(tToan, 'LTSuat').map(block => parseVatRateValue(getTagText(block, 'TSuat')));
+  if (statedRates.some(rate => !Number.isFinite(rate))) throw new Error('Không đọc được thuế suất trong phần tổng hợp.');
+  const rates = new Set(statedRates);
   const items = rawItems.map((block, idx) => {
-    const qty = parseVnNumber(getTagText(block, 'SLuong')) || 1;
+    const qty = parseVnNumber(getTagText(block, 'SLuong'));
     const unitPrice = parseVnNumber(getTagText(block, 'DGia'));
-    const amount = Math.round(parseVnNumber(getTagText(block, 'ThTien')) || qty * unitPrice);
-    const rate = parseVatRateValue(getTagText(block, 'TSuat'));
-    const taxAmt = Math.round(parseVnNumber(getTagText(block, 'TThue')) || (rate > 0 ? Math.round((amount * rate) / 100) : 0));
+    const rawAmount = getTagText(block, 'ThTien');
+    const amount = Math.round(rawAmount ? parseVnNumber(rawAmount) : qty * unitPrice);
+    const rawRate = getTagText(block, 'TSuat');
+    const noteOnly = getTagText(block, 'TChat') === '4' && !amount && !rawRate;
+    const rate = noteOnly ? null : parseVatRateValue(rawRate);
+    if (!noteOnly) {
+      if (!Number.isFinite(rate)) throw new Error(`Dòng ${idx + 1} thiếu thuế suất hoặc không đọc được. Kiểm tra XML gốc.`);
+      rates.add(rate);
+    }
+    const rawTax = getTagText(block, 'TThue');
+    const taxAmt = rawTax ? Math.round(parseVnNumber(rawTax)) : rate > 0 ? Math.round((amount * rate) / 100) : 0;
     return {
       lineNumber: Number(getTagText(block, 'STT')) || idx + 1,
-      itemCode: getTagText(block, 'MHHDVu') || `HH${idx + 1}`,
-      itemName: getTagText(block, 'THHDVu') || 'Hàng hóa, dịch vụ',
-      unit: getTagText(block, 'DVTinh') || 'Lần',
+      itemCode: getTagText(block, 'MHHDVu'),
+      itemName: getTagText(block, 'THHDVu'),
+      unit: getTagText(block, 'DVTinh'),
       quantity: qty,
       unitPrice,
       amount,
@@ -115,23 +125,19 @@ export function parseVietnameseEInvoiceXml(xmlText) {
     };
   });
 
-  const subtotalAmount = Math.round(
-    parseVnNumber(getTagText(tToan, 'TgTCThue'))
-    || items.reduce((s, it) => s + it.amount, 0),
-  );
-  const vatAmount = Math.round(
-    parseVnNumber(getTagText(tToan, 'TgTThue'))
-    || items.reduce((s, it) => s + it.vatAmount, 0),
-  );
-  const totalAmount = Math.round(
-    parseVnNumber(getTagText(tToan, 'TgTTTBSo'))
-    || (subtotalAmount + vatAmount),
-  );
-
-  const tsuatBlock = getTagBlock(tToan, 'LTSuat');
-  const vatRate = tsuatBlock
-    ? parseVatRateValue(getTagText(tsuatBlock, 'TSuat'))
-    : (items[0]?.vatRate ?? (subtotalAmount > 0 && vatAmount > 0 ? Math.round((vatAmount / subtotalAmount) * 100) : 0));
+  if (rates.size !== 1) throw new Error(rates.size
+    ? 'Có nhiều mức thuế hoặc thuế suất không khớp. Cần đối chiếu từng nhóm trước khi nhập.'
+    : 'Không tìm thấy thuế suất. Kiểm tra XML gốc.');
+  const [vatRate] = rates;
+  const readTotal = (tag, fallback) => {
+    const rawValue = getTagText(tToan, tag);
+    if (!rawValue) return fallback;
+    if (!/^-?[0-9]+(?:[.,][0-9]+)*$/.test(rawValue)) throw new Error(`Không đọc được số tiền ${tag}.`);
+    return Math.round(parseVnNumber(rawValue));
+  };
+  const subtotalAmount = readTotal('TgTCThue', items.reduce((s, it) => s + it.amount, 0));
+  const vatAmount = readTotal('TgTThue', items.reduce((s, it) => s + it.vatAmount, 0));
+  const totalAmount = readTotal('TgTTTBSo', subtotalAmount + vatAmount);
 
   const hasDigitalSignature = /<(?:[A-Za-z0-9_]+:)?Signature\b/i.test(raw) && /<(?:[A-Za-z0-9_]+:)?SignatureValue\b/i.test(raw);
 

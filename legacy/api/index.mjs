@@ -13152,13 +13152,38 @@ async function handleRequest(request, response) {
   }
 
   const upsertNormalizedInputInvoice = async (inv, actorId) => db.transaction(async () => {
+    const date = requiredIsoDate(normalizeInputInvDate(inv.invoiceDate), 'Ngày hóa đơn');
+    if (inv.buyerTaxCode) {
+      const profile = await getCompanyProfile(inv.companyId);
+      const taxId = value => String(value || '').replace(/[\s-]/g, '');
+      if (!taxId(profile.taxCode) || taxId(profile.taxCode) !== taxId(inv.buyerTaxCode)) {
+        throw new HttpError(422, 'Mã số thuế bên mua chưa khớp hồ sơ đơn vị. Kiểm tra lại đơn vị nhận hóa đơn.');
+      }
+    }
+    if (!Number.isFinite(inv.vatRate)) throw new HttpError(422, 'Thiếu thuế suất hoặc không đọc được. Kiểm tra hóa đơn gốc.');
+    const specialRate = [-1, -2].includes(inv.vatRate);
+    const rateError = !specialRate && vatRateProblem(inv.vatRate, date);
+    if (rateError) throw new HttpError(422, rateError);
+    if (![inv.subtotalAmount, inv.vatAmount, inv.totalAmount].every(value => Number.isSafeInteger(value) && value >= 0)
+      || inv.subtotalAmount + inv.vatAmount !== inv.totalAmount || inv.totalAmount <= 0) {
+      throw new HttpError(422, 'Kiểm tra tiền trước thuế, thuế GTGT và tổng thanh toán. Chưa nhập hóa đơn này.');
+    }
+    const taxError = vatConsistencyProblem({ amount: inv.totalAmount, vatRate: specialRate ? 0 : inv.vatRate, vatAmount: inv.vatAmount });
+    if (taxError) throw new HttpError(422, taxError);
     await lockInputInvoices();
     const dedupKey = buildInputEInvoiceDedupKey(inv);
     if (!dedupKey || dedupKey.endsWith('|')) {
-      throw new Error('Thiếu số hóa đơn đầu vào.');
+      throw new HttpError(422, 'Thiếu số hóa đơn đầu vào.');
     }
-    const existing = await db.prepare('SELECT id FROM finance_input_einvoices WHERE dedup_key = ? LIMIT 1').get(dedupKey);
-    if (existing) return { created: false, skipped: true, id: existing.id };
+    const existing = await db.prepare('SELECT id, invoice_date, subtotal_amount, vat_rate, vat_amount, total_amount, currency FROM finance_input_einvoices WHERE dedup_key = ? LIMIT 1').get(dedupKey);
+    if (existing) {
+      if (existing.invoice_date !== date || Number(existing.subtotal_amount) !== inv.subtotalAmount
+        || Number(existing.vat_rate) !== inv.vatRate || Number(existing.vat_amount) !== inv.vatAmount
+        || Number(existing.total_amount) !== inv.totalAmount || existing.currency !== (inv.currency || 'VND')) {
+        throw new HttpError(409, 'Trùng số hóa đơn nhưng khác ngày, tiền hoặc thuế. Đối chiếu bản gốc trước khi điều chỉnh.');
+      }
+      return { created: false, skipped: true, id: existing.id };
+    }
     const matched = await inputPayment(inv);
     const hasBank = Boolean(matched.bankTxId);
     const comp = evaluateInputEInvoiceCompliance(inv, { hasBankPayment: hasBank });
@@ -13178,7 +13203,7 @@ async function handleRequest(request, response) {
         String(inv.templateCode || '1').trim(),
         String(inv.invoiceSeries || '').trim(),
         String(inv.invoiceNumber || '').trim(),
-        normalizeInputInvDate(inv.invoiceDate) || todayInVietnam(),
+        date,
         String(inv.cqtCode || '').trim(),
         String(inv.lookupCode || '').trim(),
         String(inv.sellerTaxCode || '').trim(),
@@ -13189,7 +13214,7 @@ async function handleRequest(request, response) {
         String(inv.paymentMethod || 'TM/CK').trim(),
         String(inv.currency || 'VND').trim(),
         Math.round(Number(inv.subtotalAmount || 0)),
-        Number(inv.vatRate || 0),
+        inv.vatRate,
         Math.round(Number(inv.vatAmount || 0)),
         Math.round(Number(inv.totalAmount || 0)),
         JSON.stringify(Array.isArray(inv.items) ? inv.items : []),
@@ -13221,7 +13246,8 @@ async function handleRequest(request, response) {
   if (request.method === 'POST' && resource === '/finance/input-einvoices/import-xml') {
     const actor = await requireAdmin(request);
     const payload = await readJson(request, 12 * 1024 * 1024);
-    const files = Array.isArray(payload.files) ? payload.files.slice(0, 100) : [];
+    const files = Array.isArray(payload.files) ? payload.files : [];
+    if (files.length > 100) throw new HttpError(422, 'Mỗi lần nhập tối đa 100 tệp XML.');
     if (!files.length) throw new HttpError(422, 'Vui lòng chọn ít nhất 1 tệp XML hóa đơn điện tử đầu vào.');
     let createdCount = 0;
     let skippedCount = 0;
@@ -13249,7 +13275,8 @@ async function handleRequest(request, response) {
   if (request.method === 'POST' && resource === '/finance/input-einvoices/import-rows') {
     const actor = await requireAdmin(request);
     const payload = await readJson(request, 8 * 1024 * 1024);
-    const rows = Array.isArray(payload.rows) ? payload.rows.slice(0, 1000) : [];
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    if (rows.length > 1000) throw new HttpError(422, 'Mỗi lần nhập tối đa 1.000 dòng. Hãy chia nhỏ bảng kê.');
     if (!rows.length) throw new HttpError(422, 'Không có dòng hóa đơn đầu vào nào để nhập.');
     let createdCount = 0;
     let skippedCount = 0;
@@ -13260,7 +13287,7 @@ async function handleRequest(request, response) {
       try {
         const subtotal = Math.round(Number(r.subtotalAmount || 0));
         const vat = Math.round(Number(r.vatAmount || 0));
-        const total = Math.round(Number(r.totalAmount || (subtotal + vat)));
+        const total = Math.round(Number(r.totalAmount ?? (subtotal + vat)));
         const res = await upsertNormalizedInputInvoice({
           templateCode: r.templateCode || '1',
           invoiceSeries: r.invoiceSeries || '',
@@ -13268,11 +13295,12 @@ async function handleRequest(request, response) {
           invoiceDate: normalizeInputInvDate(r.invoiceDate),
           cqtCode: r.cqtCode || '',
           sellerTaxCode: r.sellerTaxCode || '',
+          buyerTaxCode: r.buyerTaxCode || '',
           sellerName: r.sellerName || '',
           sellerAddress: r.sellerAddress || '',
           paymentMethod: r.paymentMethod || 'TM/CK',
-          subtotalAmount: subtotal || Math.max(0, total - vat),
-          vatRate: parseVatRateValue(r.vatRate ?? (subtotal > 0 && vat > 0 ? Math.round((vat / subtotal) * 100) : 0)),
+          subtotalAmount: r.subtotalAmount == null || r.subtotalAmount === '' ? total - vat : subtotal,
+          vatRate: parseVatRateValue(r.vatRate),
           vatAmount: vat,
           totalAmount: total,
           source: 'gdt_excel',
@@ -13297,23 +13325,19 @@ async function handleRequest(request, response) {
     const payload = await readJson(request, 64 * 1024);
     const invoiceNumber = requiredText(payload.invoiceNumber, 'Số hóa đơn', 60);
     const sellerName = requiredText(payload.sellerName, 'Tên người bán', 255);
-    const subtotalAmount = Math.max(0, Math.round(Number(payload.subtotalAmount || 0)));
-    const invoiceDate = requiredIsoDate(payload.invoiceDate || todayInVietnam(), 'Ngày hóa đơn');
-    if (payload.vatRate == null || !String(payload.vatRate).trim()) throw new HttpError(422, 'Chọn thuế suất theo hóa đơn.');
+    const subtotalAmount = Math.round(Number(payload.subtotalAmount));
+    const invoiceDate = requiredIsoDate(payload.invoiceDate, 'Ngày hóa đơn');
     const vatRate = parseVatRateValue(payload.vatRate);
-    if (![-1, -2].includes(vatRate)) {
-      const problem = vatRateProblem(vatRate, invoiceDate);
-      if (problem) throw new HttpError(422, problem);
-    }
-    const vatAmount = payload.vatAmount !== undefined ? Math.max(0, Math.round(Number(payload.vatAmount))) : (vatRate > 0 ? Math.round((subtotalAmount * vatRate) / 100) : 0);
-    const totalAmount = Math.max(0, Math.round(Number(payload.totalAmount ?? (subtotalAmount + vatAmount))));
+    const vatAmount = payload.vatAmount != null ? Math.round(Number(payload.vatAmount)) : (vatRate > 0 ? Math.round((subtotalAmount * vatRate) / 100) : 0);
+    const totalAmount = Math.round(Number(payload.totalAmount ?? (subtotalAmount + vatAmount)));
     const res = await upsertNormalizedInputInvoice({
       templateCode: payload.templateCode || '1',
       invoiceSeries: payload.invoiceSeries || '',
       invoiceNumber,
-      invoiceDate: payload.invoiceDate || todayInVietnam(),
+      invoiceDate,
       cqtCode: payload.cqtCode || '',
       sellerTaxCode: payload.sellerTaxCode || '',
+      buyerTaxCode: payload.buyerTaxCode || '',
       sellerName,
       sellerAddress: payload.sellerAddress || '',
       paymentMethod: payload.paymentMethod || 'TM/CK',

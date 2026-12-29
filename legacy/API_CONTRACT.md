@@ -518,3 +518,7 @@ POST và PATCH /finance/input-einvoices kiểm tra khoản chi cùng đơn vị,
 ## 2026-12-30 - Nhập chứng từ mua
 
 Điều khoản invoiceMode bằng without_invoice nhận invoiceAbsenceReason gồm personal_asset, direct_producer, not_issued, alternative_document hoặc unknown. Trạng thái without_invoice và pending_invoice không nhận số thuế đầu vào dương hoặc cờ đủ điều kiện khấu trừ. Hóa đơn đầu vào nhập tay yêu cầu thuế suất theo ngày hoặc loại không tính thuế hợp lệ.
+
+## 2026-12-30 - Hóa đơn đầu vào
+
+POST /finance/input-einvoices yêu cầu ngày, thuế suất rõ ràng và số tiền khớp. Mã bên mua nếu truyền phải khớp hồ sơ. Dữ liệu thiếu hoặc sai trả 422, trùng khóa khác giá trị trả 409. Hai điểm nhập lô import-xml và import-rows giới hạn lần lượt 100 tệp và 1.000 dòng, trả 422 trước khi xử lý lô quá lớn. Lô hợp lệ trả kết quả từng lỗi trong errors, số dòng API bắt đầu từ 1. Chỉ bản trùng khớp mới tính vào skippedCount.

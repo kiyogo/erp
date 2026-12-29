@@ -34,22 +34,23 @@ import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 const PRIMARY_BTN: React.CSSProperties = { backgroundColor: '#009688', borderColor: '#009688' };
 const money = (v: number) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN')} ₫`;
 
-function pickField(row: Record<string, any>, candidates: string[]): any {
-  const entries = Object.entries(row || {});
-  for (const cand of candidates) {
-    const cNorm = cand.toLowerCase().trim();
-    const hit = entries.find(([k]) => String(k || '').toLowerCase().trim() === cNorm || String(k || '').toLowerCase().includes(cNorm));
-    if (hit && hit[1] !== undefined && hit[1] !== null && String(hit[1]).trim() !== '') return hit[1];
-  }
-  return '';
+function pickField(row: Record<string, any>, candidates: string[]): string {
+  const keys = Object.keys(row);
+  const names = candidates.map(name => name.toLowerCase());
+  const exact = keys.find(key => names.includes(key.trim().toLowerCase()));
+  // Do not mistake "vat_rate" for "vat", or the buyer's tax code for the seller's.
+  const key = exact || keys.find(key => names.some(name => name.length > 4 && key.trim().toLowerCase().startsWith(name + ' (')));
+  return key ? String(row[key] ?? '').trim() : '';
 }
 
-function parseExcelMoney(raw: any): number {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.round(raw);
-  const s = String(raw ?? '').trim();
-  if (!s) return 0;
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Math.round(Number(s.replace(/\./g, '').replace(',', '.')) || 0);
-  return Math.round(Number(s.replace(/[^\d.-]/g, '')) || 0);
+function parseExcelMoney(raw: string): number | undefined {
+  if (!raw) return undefined;
+  const text = raw.replace(/\s/g, '').replace(/(₫|VND)$/i, '');
+  const amount = /^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(text) || /^-?\d+,\d{1,2}$/.test(text)
+    ? Number(text.replace(/\./g, '').replace(',', '.'))
+    : /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) ? Number(text.replace(/,/g, ''))
+    : /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+  return Math.round(amount);
 }
 
 export interface InputEInvoiceCreateModalProps {
@@ -337,6 +338,7 @@ export const InputEInvoicePanel: React.FC = () => {
   const [postPayableAccount, setPostPayableAccount] = useState('331');
   const [postSplitFromPaid, setPostSplitFromPaid] = useState(false);
 
+  const [importErrors, setImportErrors] = useState<string[]>([]);
   const xmlInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
 
@@ -363,20 +365,21 @@ export const InputEInvoicePanel: React.FC = () => {
 
   const handleXmlUpload = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
+    setImportErrors([]);
+    if (fileList.length > 100) return message.warning('Mỗi lần nhập tối đa 100 tệp XML.');
     setBusy(true);
     try {
       const files: Array<{ fileName: string; xmlText: string }> = [];
-      for (let i = 0; i < Math.min(fileList.length, 100); i += 1) {
+      for (let i = 0; i < fileList.length; i += 1) {
         const f = fileList[i];
         const text = await f.text();
         files.push({ fileName: f.name, xmlText: text });
       }
       const { data } = await inputEInvoicesApi.importXml(files);
-      const errNote = data.errors?.length ? ` - ${data.errors.length} tệp lỗi` : '';
-      message.success(`Đã nhập ${data.createdCount}/${data.totalFiles} hóa đơn XML (bỏ qua trùng ${data.skippedCount}, tự khớp ngân hàng ${data.matchedBankCount}${errNote}).`);
-      if (data.errors?.length) {
-        message.warning(data.errors.slice(0, 3).map((e) => `${e.fileName}: ${e.error}`).join(' | '));
-      }
+      setImportErrors(data.errors.map(e => `${e.fileName} - ${e.error}`));
+      const result = `Đã nhập ${data.createdCount}. Trùng ${data.skippedCount}. Khớp ngân hàng ${data.matchedBankCount}.`;
+      if (data.errors.length) message.warning(result);
+      else message.success(result);
       await load();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Nhập tệp XML hóa đơn đầu vào thất bại.');
@@ -389,17 +392,21 @@ export const InputEInvoicePanel: React.FC = () => {
   const handleExcelUpload = async (fileList: FileList | null) => {
     const file = fileList?.[0];
     if (!file) return;
+    setImportErrors([]);
     setBusy(true);
     try {
       const buf = await file.arrayBuffer();
       const wb = read(buf, { type: 'array' });
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const rawJson: Array<Record<string, any>> = utils.sheet_to_json(firstSheet, { defval: '' });
+      const rawJson: Array<Record<string, any>> = utils.sheet_to_json(firstSheet, { defval: '', raw: false, dateNF: 'yyyy-mm-dd' });
+      const problems: string[] = [];
       const normalized = rawJson
-        .map((r) => {
+        .flatMap((r, index) => {
+          const sourceRow = Number(r.__rowNum__ ?? (index + 1)) + 1;
           const invoiceNumber = String(pickField(r, ['Số hóa đơn', 'Số HĐ', 'SHDon', 'invoice_number'])).trim();
           const sellerName = String(pickField(r, ['Tên người bán', 'Đơn vị bán', 'Nhà cung cấp', 'seller_name'])).trim();
           const sellerTaxCode = String(pickField(r, ['MST người bán', 'Mã số thuế người bán', 'MST', 'seller_tax_code'])).trim();
+          const buyerTaxCode = pickField(r, ['MST người mua', 'Mã số thuế người mua', 'buyer_tax_code']);
           const invoiceSeries = String(pickField(r, ['Ký hiệu hóa đơn', 'Ký hiệu', 'KHHDon', 'invoice_series'])).trim();
           const templateCode = String(pickField(r, ['Ký hiệu mẫu số', 'Mẫu số', 'KHMSHDon', 'template_code']) || '1').trim();
           const invoiceDate = String(pickField(r, ['Ngày lập', 'Ngày hóa đơn', 'NLap', 'invoice_date'])).trim();
@@ -407,9 +414,15 @@ export const InputEInvoicePanel: React.FC = () => {
           const paymentMethod = String(pickField(r, ['Hình thức thanh toán', 'HTTToan', 'payment_method']) || 'TM/CK').trim();
           const subtotalAmount = parseExcelMoney(pickField(r, ['Tổng tiền chưa thuế', 'Tiền hàng', 'Thành tiền chưa thuế', 'TgTCThue', 'subtotal']));
           const vatAmount = parseExcelMoney(pickField(r, ['Tổng tiền thuế', 'Tiền thuế GTGT', 'Thuế GTGT', 'TgTThue', 'vat']));
-          const totalAmount = parseExcelMoney(pickField(r, ['Tổng tiền thanh toán', 'Tổng cộng', 'TgTTTBSo', 'total'])) || (subtotalAmount + vatAmount);
+          const totalAmount = parseExcelMoney(pickField(r, ['Tổng tiền thanh toán', 'Tổng cộng', 'TgTTTBSo', 'total']));
           const vatRate = pickField(r, ['Thuế suất', 'TSuat', 'vat_rate']);
-          return {
+          if (!invoiceNumber || [subtotalAmount, vatAmount, totalAmount].some(n => n !== undefined && !Number.isSafeInteger(n))) {
+            problems.push(`Dòng ${sourceRow} - ${!invoiceNumber ? 'Thiếu số hóa đơn.' : 'Kiểm tra lại định dạng số tiền.'}`);
+            return [];
+          }
+          return [{
+            sourceRow,
+            buyerTaxCode,
             templateCode,
             invoiceSeries,
             invoiceNumber,
@@ -418,20 +431,22 @@ export const InputEInvoicePanel: React.FC = () => {
             sellerTaxCode,
             sellerName,
             paymentMethod,
-            subtotalAmount: subtotalAmount || Math.max(0, totalAmount - vatAmount),
+            subtotalAmount,
             vatAmount,
             totalAmount,
             vatRate,
-          };
-        })
-        .filter((r) => r.invoiceNumber && (r.totalAmount > 0 || r.sellerName));
+          }];
+        });
 
-      if (!normalized.length) {
-        message.warning('Không nhận diện được dòng hóa đơn mua vào hợp lệ trong tệp Excel.');
-        return;
-      }
+      setImportErrors(problems);
+      if (normalized.length > 1000) return message.warning('Mỗi lần nhập tối đa 1.000 dòng. Hãy chia nhỏ bảng kê.');
+      if (!normalized.length) return message.warning('Chưa tìm thấy dòng hợp lệ. Kiểm tra bảng kê.');
       const { data } = await inputEInvoicesApi.importRows(normalized);
-      message.success(`Đã nhập ${data.createdCount}/${data.totalRows} hóa đơn từ bảng kê Excel (trùng ${data.skippedCount}, khớp ngân hàng ${data.matchedBankCount}).`);
+      const errors = [...problems, ...data.errors.map(e => `Dòng ${normalized[e.row - 1].sourceRow} - ${e.error}`)];
+      setImportErrors(errors);
+      const result = `Đã nhập ${data.createdCount}. Trùng ${data.skippedCount}. Khớp ngân hàng ${data.matchedBankCount}.`;
+      if (errors.length) message.warning(result);
+      else message.success(result);
       await load();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không đọc được tệp bảng kê Excel Cổng Cục Thuế.');
@@ -538,6 +553,14 @@ export const InputEInvoicePanel: React.FC = () => {
         onChange={(e) => void handleExcelUpload(e.target.files)}
       />
 
+      {importErrors.length > 0 && (
+        <details open>
+          <summary style={{ cursor: 'pointer', color: 'var(--text-primary)' }}>Cần kiểm tra {importErrors.length} mục chưa nhập</summary>
+          <ul style={{ margin: '4px 0', paddingLeft: 20, overflowWrap: 'anywhere' }}>
+            {importErrors.map((error, index) => <li key={index}>{error}</li>)}
+          </ul>
+        </details>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Tổng hóa đơn đầu vào</div>

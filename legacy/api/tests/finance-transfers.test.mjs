@@ -498,3 +498,26 @@ test('Hóa đơn đầu vào chỉ tự ghép một khoản chi có đủ bằng
   add('0101234567 HD 807');
   assert.equal((await request(route, 'POST', { ...seed, invoiceNumber: '807' }, 201)).invoice.bankTxId, '');
 });
+
+test('kiểm tra từng dòng nhập, phân biệt trùng khớp và xung đột, không sửa hóa đơn cũ', async () => {
+  const route = '/finance/input-einvoices';
+  const item = { invoiceNumber: '9956', invoiceDate: '2026-11-16', sellerName: 'Nhà cung cấp', sellerTaxCode: '0101234567',
+    subtotalAmount: 100000, vatRate: 0, vatAmount: 0, totalAmount: 100000 };
+  for (const invalid of [{ vatRate: 'abc' }, { vatRate: '' }, { invoiceDate: '' }, { invoiceDate: '2026-02-30' },
+    { totalAmount: 99999 }, { subtotalAmount: -1 }, { vatRate: '10%' }, { buyerTaxCode: '9999999999' }]) {
+    await request(route, 'POST', { ...item, ...invalid }, 422);
+  }
+  const saved = (await request(route, 'POST', item, 201)).invoice;
+  assert.equal(saved.vatRate, 0);
+  const result = await request(route + '/import-rows', 'POST', { rows: [
+    item, { ...item, subtotalAmount: 200000, totalAmount: 200000 }, { ...item, invoiceNumber: '9957', vatRate: '??' },
+    { ...item, invoiceNumber: '9958', vatRate: 'KCT' }, { ...item, invoiceNumber: '9959', vatRate: '8%', invoiceDate: '2027-01-01' },
+  ] });
+  assert.equal(result.createdCount, 1);
+  assert.equal(result.skippedCount, 1);
+  assert.deepEqual(result.errors.map(e => e.row), [2, 3, 5]);
+  assert.match(result.errors[0].error, /khác ngày, tiền hoặc thuế/);
+  assert.equal(storage.prepare('SELECT total_amount FROM finance_input_einvoices WHERE id = ?').get(saved.id).total_amount, 100000);
+  await request(route + '/import-rows', 'POST', { rows: Array(1001).fill(item) }, 422);
+  await request(route + '/import-xml', 'POST', { files: Array(101).fill({}) }, 422);
+});

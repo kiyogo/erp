@@ -710,3 +710,7 @@ Khớp cả 252 đường dẫn tĩnh với tên nhóm nghiệp vụ, trong 253 
 ## 2026-12-30 - Tổng tiền khi sửa chứng từ
 
 Dùng cùng độ chính xác cho dòng hàng, tổng và máy chủ. Kiểm tra giới hạn số nguyên an toàn, ký tự sai ở ô giá, xóa rồi hoàn tác và giá lẻ. Bỏ mặc định 10% trên hóa đơn nháp. Đặt trạng thái nhận hàng cạnh tùy chọn nhập kho, rút gọn nhãn và chỉ hiện thao tác nhân bản, hoàn tác khi dùng được.
+
+## 2026-12-30 - Ngăn nhập sai hóa đơn
+
+Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và số tiền trước khi ghép thanh toán. Không lấy thuế suất dòng đầu cho XML nhiều nhóm. Không cắt âm thầm tệp hoặc dòng vượt giới hạn. Hiện lỗi theo nguồn nhập và ngăn ghi đè hóa đơn có số tiền khác.

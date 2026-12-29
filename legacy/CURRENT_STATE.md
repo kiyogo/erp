@@ -277,3 +277,7 @@ Khi dùng chuột, di chuyển vào nội dung chính, bảng, thanh bên hoặc
 ## 2026-12-30 - Sửa dòng hàng
 
 Trong chứng từ mua, bán và hóa đơn, xóa dòng cuối sẽ xóa số tiền tính theo dòng. Bấm Hoàn tác để khôi phục hoặc nhập lại tiền. Đơn giá có tối đa hai số thập phân, số lượng tối đa ba. Enter ở ô tiền chỉ áp dụng phép tính. Khi chưa có hóa đơn, đơn mua hiển thị tạm tính và tệp xuất ghi rõ tình trạng.
+
+## 2026-12-30 - Nhập hóa đơn đầu vào
+
+Trong Mua hàng, Hóa đơn đầu vào, nhập từng đợt tối đa 100 tệp XML hoặc 1.000 dòng bảng kê. Xem danh sách chưa nhập theo tên tệp hoặc số dòng trên trang tính đầu tiên. Dòng đúng có thể đã lưu. Khi nhập lại, cùng khóa nhưng khác ngày, tiền hoặc thuế sẽ được báo riêng. Đối chiếu mã số thuế bên mua với hồ sơ đơn vị khi được cung cấp. Luồng nhập hiện lưu một mức thuế. XML có nhiều nhóm cần đối chiếu, chưa tự tách nhóm.
