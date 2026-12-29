@@ -380,6 +380,10 @@ export async function verifyAndBindEvidence(dbConn = db, {
         "SELECT id, name, mime_type, size FROM file_nodes WHERE id = ? AND node_type = 'file' AND deleted_at IS NULL LIMIT 1",
       ).get(evId).catch(() => null);
       if (fNode?.id) {
+        const is04ssKind = String(dialogKind || '').trim() === 'record_einvoice_04ss_evidence';
+        if (is04ssKind && (!ALLOWED_04SS_WEB_FILE_EXT_RE.test(String(fNode.name || '')) || EXCLUDED_NON_INVOICE_NAME_RE.test(String(fNode.name || '')))) {
+          throw createLinkError(422, `Tệp "${fNode.name}" không phải tệp Mẫu 04/SS-HĐĐT hoặc hóa đơn điều chỉnh hợp lệ (chỉ chấp nhận PDF, XML, ảnh).`, 'INVALID_EVIDENCE_FILE');
+        }
         verifiedSystemEvidence = { entityType: 'file_node', entityId: fNode.id };
         verifiedSystemMeta = { fileName: fNode.name || '', mimeType: fNode.mime_type || 'application/octet-stream', fileSize: Number(fNode.size || 0) };
       }
@@ -687,9 +691,24 @@ export const SHARED_BULK_DIALOG_KINDS = new Set([
   'update_asset_useful_life',
 ]);
 
-const WEB_DOC_FILE_EXT_RE = /\.(pdf|xml|png|jpe?g|webp|xlsx|xls|csv|docx?|txt)$/i;
+const ALLOWED_04SS_WEB_FILE_EXT_RE = /\.(pdf|xml|png|jpe?g|webp)$/i;
+const RELEVANT_04SS_NAME_RE = /(04[\s_-]*ss|sai[\s_-]*sot|dieu[\s_-]*chinh|thay[\s_-]*the|huy[\s_-]*hd|hoa[\s_-]*don|hoadon)/i;
+const RELEVANT_INVOICE_DOC_NAME_RE = /(hoa[\s_-]*don|hoadon|(^|[\s_-])inv([\s_-]|$|\d)|invoice|bill|receipt|04[\s_-]*ss|01[\s_-]*ntnn|ntnn|01[\s_-]*tndn|gtgt|vat|thue|giay[\s_-]*nop|bien[\s_-]*lai|chung[\s_-]*tu|sao[\s_-]*ke|etax)/i;
+const EXCLUDED_NON_INVOICE_NAME_RE = /^(hdld|hdcv|hdcp|hddv|nda|bhxh|tom_tat_bhxh|van_ban_moi|tai_lieu_moi|desktop|report)/i;
 
-async function loadExistingWebEvidenceOptions(dbConn, { alertCode = '', dialogKind = '', existing = [] } = {}) {
+function isRelevantWebFileForAlert(fileName, { is04ssDialog = false, invoiceTokens = [] } = {}) {
+  const name = String(fileName || '').trim();
+  if (!name) return false;
+  if (EXCLUDED_NON_INVOICE_NAME_RE.test(name)) return false;
+  if (!ALLOWED_04SS_WEB_FILE_EXT_RE.test(name)) return false;
+  if (is04ssDialog) {
+    if (RELEVANT_04SS_NAME_RE.test(name)) return true;
+    return invoiceTokens.some((tok) => tok.length >= 3 && name.toLowerCase().includes(tok.toLowerCase()));
+  }
+  return RELEVANT_INVOICE_DOC_NAME_RE.test(name);
+}
+
+async function loadExistingWebEvidenceOptions(dbConn, { alertCode = '', dialogKind = '', affectedItems = [], existing = [] } = {}) {
   const seen = new Set();
   const merged = [];
   const pushOpt = (opt) => {
@@ -703,6 +722,12 @@ async function loadExistingWebEvidenceOptions(dbConn, { alertCode = '', dialogKi
   }
 
   const is04ssDialog = dialogKind === 'record_einvoice_04ss_evidence' || alertCode === 'EINVOICE_NON_SALES_INTERNAL';
+  const invoiceTokens = [...new Set(
+    (Array.isArray(affectedItems) ? affectedItems : [])
+      .flatMap((it) => [it.code, it.values?.invoiceCode, it.values?.referenceCode])
+      .map((s) => String(s || '').replace(/^HĐ\s*/i, '').trim())
+      .filter((s) => s.length >= 3),
+  )];
   const isPurchaseOrTaxSide = is04ssDialog ? false : [
     'create_purchase_order',
     'create_or_post_input_invoice',
@@ -717,11 +742,15 @@ async function loadExistingWebEvidenceOptions(dbConn, { alertCode = '', dialogKi
   ].includes(dialogKind);
 
   const [uploadedRows, driveFiles, inputInvRows, financeDocRows] = await Promise.all([
+    is04ssDialog
+      ? dbConn.prepare(
+          "SELECT id, file_name, document_number, file_size, created_at FROM alert_evidence_attachments WHERE COALESCE(stored_path, '') <> '' AND file_size > 0 AND (alert_code = 'EINVOICE_NON_SALES_INTERNAL' OR evidence_type IN ('einvoice_04ss_notice', 'einvoice_adjust_zero', 'einvoice_replace_proof')) ORDER BY created_at DESC LIMIT 40",
+        ).all().catch(() => [])
+      : dbConn.prepare(
+          "SELECT id, file_name, document_number, file_size, created_at FROM alert_evidence_attachments WHERE COALESCE(stored_path, '') <> '' AND file_size > 0 ORDER BY created_at DESC LIMIT 40",
+        ).all().catch(() => []),
     dbConn.prepare(
-      "SELECT id, file_name, document_number, file_size, created_at FROM alert_evidence_attachments WHERE COALESCE(stored_path, '') <> '' AND file_size > 0 ORDER BY created_at DESC LIMIT 40",
-    ).all().catch(() => []),
-    dbConn.prepare(
-      "SELECT id, name, mime_type, size, updated_at FROM file_nodes WHERE node_type = 'file' AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 80",
+      "SELECT id, name, mime_type, size, updated_at FROM file_nodes WHERE node_type = 'file' AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 120",
     ).all().catch(() => []),
     isPurchaseOrTaxSide
       ? dbConn.prepare(
@@ -794,7 +823,7 @@ async function loadExistingWebEvidenceOptions(dbConn, { alertCode = '', dialogKi
   }
 
   for (const f of driveFiles) {
-    if (!WEB_DOC_FILE_EXT_RE.test(String(f.name || ''))) continue;
+    if (!isRelevantWebFileForAlert(f.name, { is04ssDialog, invoiceTokens })) continue;
     pushOpt({
       value: `file_node:${f.id}`,
       label: `[Tệp trên web] ${f.name}`,
@@ -874,6 +903,7 @@ export async function enrichPrefillResponse(prefill, dbConn = db) {
     ? await loadExistingWebEvidenceOptions(dbConn, {
         alertCode,
         dialogKind,
+        affectedItems: enrichedItems,
         existing: prefill.existingEvidenceOptions,
       })
     : [];
