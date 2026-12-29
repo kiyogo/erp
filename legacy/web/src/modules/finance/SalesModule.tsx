@@ -26,7 +26,7 @@ import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './Do
 import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { LiveTransformSvgPreview } from '../../components/common/HelpVisualScene';
 import { emitLocalDomainInvalidation, useDomainEventInvalidation } from '../../services/domainEvents';
-import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
+import { linesDraftProblem, linesNet, subtotalAfterEdit, linesPayload, type DocumentLineDraft } from './documentLines';
 import { isAdjustment, netTradeTotals } from './tradeAdjustments';
 import { LedgerPostingModal, isLedgerPosted, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
 import { BankAccountSelect, UnifiedShopProductSelect, formatShopSourceLabel, type FinanceInventoryRecord } from './FinanceMasterSelects';
@@ -1103,7 +1103,9 @@ const SalesDocumentsModule: React.FC = () => {
           </div>
           <DocumentLinesEditor value={lines} onChange={(next) => {
             setLines(next);
-            if (next.length) { setSubTotal(linesNet(next)); form.setFieldsValue({ subTotal: linesNet(next) }); }
+            const updated = subtotalAfterEdit(next);
+            setSubTotal(updated ?? 0);
+            form.setFieldValue('subTotal', updated);
             setPromotionPreview(null);
           }} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -1609,7 +1611,9 @@ export const SalesVoucherModal: React.FC<SalesVoucherModalProps> = ({
         </div>
         <DocumentLinesEditor value={lines} onChange={(next) => {
           setLines(next);
-          if (next.length) { setSubTotal(linesNet(next)); form.setFieldsValue({ subTotal: linesNet(next) }); }
+          const updated = subtotalAfterEdit(next);
+          setSubTotal(updated ?? 0);
+          form.setFieldValue('subTotal', updated);
         }} />
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>

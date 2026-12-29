@@ -33,7 +33,7 @@ import { TaxCodeLookupButton } from './TaxCodeLookupModal';
 import { GrniLandedCostModal } from './TradeAndLoanDepthModals';
 import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
-import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
+import { linesDraftProblem, subtotalAfterEdit, linesPayload, type DocumentLineDraft } from './documentLines';
 import { termsFromValues, vatOf } from './tradeTerms';
 import { vatRateOptions, vatRateForDate } from './vatRateRules';
 import { PurchaseRequestsModule } from './PurchaseRequestsModule';
@@ -146,7 +146,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
   const [showAccounts, setShowAccounts] = useState(false);
   const [subTotal, setSubTotal] = useState(0);
   const [lines, setLines] = useState<DocumentLineDraft[]>([]);
-  const [vatRate, setVatRate] = useState(0);
+  const [vatRate, setVatRate] = useState<number>();
   const [documentDate, setDocumentDate] = useState(currentBusinessDate());
   const [watchedPartner, setWatchedPartner] = useState('');
 
@@ -166,7 +166,6 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
       const net = Math.max(0, editingDoc.amount - (editingDoc.vatAmount || 0));
       setSupplierId('');
       setSubTotal(net);
-      setVatRate(editingDoc.vatRate || 0);
       setDocumentDate(editingDoc.documentDate || currentBusinessDate());
       setLines(Array.isArray(editingDoc.lines) ? editingDoc.lines.map((l, idx) => ({
         id: `${editingDoc.key}-${idx}`,
@@ -178,6 +177,8 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         discount: l.discount ? String(l.discount) : '',
       })) : []);
       const termsMeta = (editingDoc.terms || {}) as Record<string, any>;
+      const editRate = ['without_invoice', 'pending_invoice'].includes(termsMeta.invoiceMode) ? undefined : editingDoc.vatRate;
+      setVatRate(editRate);
       setFreightCost(Number(termsMeta.freightCost || 0));
       setPurchaseMode(termsMeta.purchaseMode || 'domestic_stock');
       setInvoiceMode(termsMeta.invoiceMode || 'with_invoice');
@@ -195,7 +196,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         documentDate: editingDoc.documentDate,
         dueDate: editingDoc.dueDate,
         subTotal: net,
-        vatRate: ['without_invoice', 'pending_invoice'].includes(termsMeta.invoiceMode) ? undefined : editingDoc.vatRate,
+        vatRate: editRate,
         status: editingDoc.status,
         ...(editingDoc.terms || {}),
       });
@@ -209,7 +210,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
       setSubTotal(initNet);
       setLines([]);
       setFreightCost(0);
-      setVatRate(initVat ?? 0);
+      setVatRate(initVat);
       setPurchaseMode(initMode);
       setPaymentMode('credit');
       setPaymentAccountId('');
@@ -234,7 +235,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
   }, [open, editingDoc, initialPreset, alertBridge, form]);
 
   const missingInvoice = invoiceMode !== 'with_invoice';
-  const vatAmount = missingInvoice ? 0 : vatOf(subTotal, vatRate);
+  const vatAmount = missingInvoice || vatRate == null ? 0 : vatOf(subTotal, vatRate);
   const changeInvoiceMode = (mode: typeof invoiceMode) => {
     setInvoiceMode(mode);
     if (mode !== 'with_invoice' && form.getFieldValue('subtype') === 'Hóa đơn đầu vào') {
@@ -495,7 +496,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
 
   return (
     <Modal
-      title={editingDoc ? `Cập nhật chứng từ mua hàng: ${editingDoc.code}` : 'Chứng từ mua hàng hợp nhất'}
+      title={editingDoc ? `Cập nhật chứng từ mua hàng: ${editingDoc.code}` : 'Thêm chứng từ mua'}
       open={open}
       onCancel={() => !saving && onCancel()}
       footer={null}
@@ -504,7 +505,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
     >
       <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 10 }}>
         {alertBridge && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 14 }}>
             {alertBridge.sourceCashLabel && (
               <div style={{ fontSize: 13.5, color: '#0F172A' }}>{alertBridge.sourceCashLabel}</div>
             )}
@@ -603,23 +604,23 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 14 }}>
           <div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Nghiệp vụ mua hàng</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Mua hàng</div>
             <Select
               value={purchaseMode}
               style={{ width: '100%' }}
               onChange={(val) => setPurchaseMode(val as PurchaseBusinessMode)}
               options={[
-                { value: 'domestic_stock', label: '1. Mua hàng trong nước nhập kho' },
-                { value: 'domestic_non_stock', label: '2. Mua hàng trong nước không qua kho' },
-                { value: 'import_stock', label: '3. Mua hàng nhập khẩu nhập kho' },
-                { value: 'import_non_stock', label: '4. Mua hàng nhập khẩu không qua kho' },
+                { value: 'domestic_stock', label: 'Trong nước, nhập kho' },
+                { value: 'domestic_non_stock', label: 'Trong nước, không qua kho' },
+                { value: 'import_stock', label: 'Nhập khẩu, nhập kho' },
+                { value: 'import_non_stock', label: 'Nhập khẩu, không qua kho' },
               ]}
             />
           </div>
           <div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Trạng thái hóa đơn đầu vào</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 6 }}>Hóa đơn đầu vào</div>
             <Select
               value={invoiceMode}
               style={{ width: '100%' }}
@@ -649,7 +650,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
                 value={paymentMode}
                 onChange={(val) => setPaymentMode(val as VoucherPaymentMode)}
                 options={[
-                  { value: 'credit', label: 'Chưa thanh toán (Công nợ)' },
+                  { value: 'credit', label: 'Chưa thanh toán' },
                   { value: 'immediate', label: 'Thanh toán ngay' },
                 ]}
               />
@@ -682,46 +683,51 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
             type="info"
             showIcon
             style={{ marginBottom: 14 }}
-            message="Nghiệp vụ mua hàng, dịch vụ từ nhà cung cấp nước ngoài: kiểm tra nghĩa vụ thuế nhà thầu (01/NTNN theo TT 103/2014/TT-BTC) hoặc tờ khai hải quan."
+            message="Mua hàng, dịch vụ từ nhà cung cấp nước ngoài: kiểm tra nghĩa vụ thuế nhà thầu (01/NTNN theo TT 103/2014/TT-BTC) hoặc tờ khai hải quan."
           />
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', marginBottom: 14 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', marginBottom: 14 }}>
+          <Form.Item name="status" label="Tình trạng nhận hàng" initialValue="Chờ xử lý" style={{ marginBottom: 0, minWidth: 176 }}>
+            <Select options={purchaseStatusOptions} />
+          </Form.Item>
           {(purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock') && (
             <Checkbox checked={autoStockIn} onChange={(e) => setAutoStockIn(Boolean(e.target.checked))}>Nhập kho khi đã nhận hàng</Checkbox>
           )}
           <Checkbox disabled={missingInvoice} checked={!missingInvoice && autoPostLedger} onChange={(e) => setAutoPostLedger(Boolean(e.target.checked))}>Ghi sổ khi đã nhận hàng</Checkbox>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Hiển thị định khoản</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>Xem định khoản</span>
             <Switch checked={showAccounts} onChange={(checked) => setShowAccounts(Boolean(checked))} />
           </div>
         </div>
 
-        <Form.Item name="subtype" label="Phân loại chứng từ" rules={[{ required: true }]}>
-          <Select options={[{ label: 'Đơn mua hàng', value: 'Đơn mua hàng' }, { label: 'Hợp đồng mua', value: 'Hợp đồng mua' }, { label: 'Hóa đơn đầu vào', value: 'Hóa đơn đầu vào' }]} />
-        </Form.Item>
-        <Form.Item name="supplierId" label="Nhà cung cấp trong danh bạ">
-          <ContactSelect
-            type="supplier"
-            allowClear
-            onSelectContact={(selected) => {
-              setSupplierId(selected?.key || '');
-              if (selected) {
-                setWatchedPartner(selected.name);
-                form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
-              } else {
-                setWatchedPartner('');
-                form.setFieldsValue({ partnerName: '', taxCode: '' });
-              }
-            }}
-          />
-        </Form.Item>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 14 }}>
+          <Form.Item name="subtype" label="Loại chứng từ" rules={[{ required: true }]}>
+            <Select options={[{ label: 'Đơn mua hàng', value: 'Đơn mua hàng' }, { label: 'Hợp đồng mua', value: 'Hợp đồng mua' }, { label: 'Hóa đơn đầu vào', value: 'Hóa đơn đầu vào' }]} />
+          </Form.Item>
+          <Form.Item name="supplierId" label="Chọn từ danh bạ">
+            <ContactSelect
+              type="supplier"
+              allowClear
+              onSelectContact={(selected) => {
+                setSupplierId(selected?.key || '');
+                if (selected) {
+                  setWatchedPartner(selected.name);
+                  form.setFieldsValue({ partnerName: selected.name, taxCode: selected.taxCode || '' });
+                } else {
+                  setWatchedPartner('');
+                  form.setFieldsValue({ partnerName: '', taxCode: '' });
+                }
+              }}
+            />
+          </Form.Item>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 14, alignItems: 'start' }}>
           <Form.Item name="partnerName" label="Tên nhà cung cấp" rules={[{ required: true, whitespace: true }]}>
             <Input disabled={!!supplierId} onChange={(e) => setWatchedPartner(e.target.value)} />
           </Form.Item>
           <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
-            <Form.Item name="taxCode" label="Mã số thuế nhà cung cấp" style={{ flex: 1 }}>
+            <Form.Item name="taxCode" label="Mã số thuế" style={{ flex: 1 }}>
               <Input placeholder="10 số, 13 số hoặc số định danh 12 số" />
             </Form.Item>
             <div style={{ marginBottom: 14 }}>
@@ -741,9 +747,9 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         <Form.Item name="description" label="Nội dung hàng hóa, dịch vụ">
           <Input.TextArea rows={2} />
         </Form.Item>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 14, alignItems: 'start' }}>
           <Form.Item name="documentDate" label="Ngày chứng từ" rules={[{ required: true }]}>
-            <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => { setDocumentDate(dateStr); if (vatRateForDate(form.getFieldValue('vatRate'), dateStr) === undefined) { form.setFieldValue('vatRate', undefined); setVatRate(0); } }} />
+            <DatePicker placeholder="Chọn ngày chứng từ" onChange={(dateStr) => { setDocumentDate(dateStr); if (vatRateForDate(form.getFieldValue('vatRate'), dateStr) === undefined) { form.setFieldValue('vatRate', undefined); setVatRate(undefined); } }} />
           </Form.Item>
           <Form.Item name="dueDate" label="Hạn thanh toán">
             <DatePicker placeholder="Chọn hạn thanh toán" />
@@ -751,10 +757,12 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         </div>
         <DocumentLinesEditor value={lines} onChange={(next) => {
           setLines(next);
-          if (next.length) { setSubTotal(linesNet(next)); form.setFieldsValue({ subTotal: linesNet(next) }); }
+          const updated = subtotalAfterEdit(next);
+          setSubTotal(updated ?? 0);
+          form.setFieldValue('subTotal', updated);
         }} />
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Form.Item name="subTotal" label={lines.length ? 'Tiền hàng chưa thuế theo các dòng hàng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 14, alignItems: 'start' }}>
+          <Form.Item name="subTotal" label={missingInvoice ? 'Tiền mua hàng' : lines.length ? 'Tiền trước thuế theo dòng' : 'Tiền hàng chưa thuế'} rules={[{ required: true }]}>
             <Input type="number" min={1} disabled={lines.length > 0} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSubTotal(Number(event.target.value) || 0)} />
           </Form.Item>
           {missingInvoice ? (
@@ -763,9 +771,9 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
             <Select placeholder="Chọn theo hóa đơn" options={vatRateOptions(documentDate)} onChange={(value: number) => setVatRate(Number(value) || 0)} />
           </Form.Item>}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 14, alignItems: 'start', marginBottom: 12 }}>
           <div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Chi phí mua hàng phân bổ (vận chuyển, bốc dỡ)</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>Phí vận chuyển, bốc dỡ</div>
             <Input type="number" min={0} value={freightCost} onChange={(e) => setFreightCost(Math.max(0, Number(e.target.value) || 0))} />
           </div>
           {(purchaseMode === 'domestic_non_stock' || purchaseMode === 'import_non_stock') && (
@@ -790,7 +798,9 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
           </div>
         )}
         <div style={{ marginBottom: 14, color: 'var(--text-muted, #64748B)' }}>
-          Thuế GTGT {formatMoney(vatAmount)}, chi phí mua {formatMoney(freightCost)}, tổng giá trị <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount + freightCost)}</span>
+          {!missingInvoice && vatRate != null && <>Thuế GTGT {formatMoney(vatAmount)}. </>}
+          {freightCost > 0 && <>Phí mua {formatMoney(freightCost)}. </>}
+          {missingInvoice || vatRate == null ? 'Tạm tính' : 'Tổng cộng'} <span style={{ color: 'var(--text-primary, #0F172A)' }}>{formatMoney(subTotal + vatAmount + freightCost)}</span>
         </div>
         {showAccounts && suggestedJournal.lines.length > 0 && (
           <div style={{ marginBottom: 14 }}>
@@ -817,9 +827,6 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
             </table>
           </div>
         )}
-        <Form.Item name="status" label="Tình trạng nhận hàng" initialValue="Chờ xử lý">
-          <Select options={purchaseStatusOptions} />
-        </Form.Item>
         <TradeTermsFields withInvoice={invoiceMode === 'with_invoice'} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 18 }}>
           <HelpGuideButton guideKey="purchasing_form" />
@@ -1017,7 +1024,8 @@ const PurchasingDocumentsModule: React.FC = () => {
               headers: ['Số CT', 'Phân loại', 'Ngày CT', 'Nhà cung cấp', 'MST', 'Nội dung', 'Thuế suất (%)', 'Tiền thuế', 'Tổng cộng', 'Đã chi', 'Trạng thái'],
               rows: filteredData.map((d) => [
                 d.code, d.subtype, d.documentDate, d.partnerName, d.taxCode || '', d.description || '',
-                d.vatRate || 0, d.vatAmount || 0, d.amount || 0, d.paidAmount || 0, d.status,
+                ...(['without_invoice', 'pending_invoice'].includes(String(d.terms?.invoiceMode))
+                  ? ['Chưa có hóa đơn', ''] : [d.vatRate ?? '', d.vatAmount ?? '']), d.amount || 0, d.paidAmount || 0, d.status,
               ]),
             })}
           />
@@ -1060,7 +1068,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             {
               key: 'po',
               stepNo: 2,
-              title: 'Chứng từ mua hàng hợp nhất',
+              title: 'Thêm chứng từ mua',
               description: 'Chọn nhập kho hay không qua kho, thanh toán ngay hay công nợ TK 331, phân bổ chi phí mua.',
               count: validData.length,
               actionLabel: 'Lập chứng từ mua',
@@ -1119,7 +1127,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             const percent = totalSpend > 0 ? Math.round((item.amount / totalSpend) * 1000) / 10 : 0;
             return (
               <div key={item.name} style={{ marginBottom: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 4, fontSize: 13 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, marginBottom: 4, fontSize: 13 }}>
                   <span>{item.name}</span>
                   <span style={{ color: '#009688' }}>{formatMoney(item.amount)} ({percent}%)</span>
                 </div>
@@ -1129,7 +1137,7 @@ const PurchasingDocumentsModule: React.FC = () => {
           }) : <div style={{ color: 'var(--text-muted, #64748B)' }}>Chưa có chứng từ mua hàng để phân tích.</div>}
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <Input
               prefix={<SearchOutlined style={{ color: '#bbb' }} />}

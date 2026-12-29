@@ -13,11 +13,11 @@ import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Tag, Drawer } from '../../custom-ui';
 import { financeDocumentsApi, FinanceDocument } from '../../api/endpoints';
 import { ContactSelect } from '../crm/ContactSelect';
-import { vatRateOptions } from './vatRateRules';
+import { vatRateOptions, vatRateForDate } from './vatRateRules';
 import { PaymentMethodField } from './TradeTermsFields';
 import { termsFromValues } from './tradeTerms';
 import { DocumentLinesEditor, DocumentLinesLink, DocumentLinesModal } from './DocumentLinesEditor';
-import { linesDraftProblem, linesNet, linesPayload, type DocumentLineDraft } from './documentLines';
+import { linesDraftProblem, subtotalAfterEdit, linesPayload, type DocumentLineDraft } from './documentLines';
 import { LedgerPostingModal, ledgerPostingColumn, useLedgerPostings } from './LedgerPostingModal';
 import { DocumentPaymentModal, documentPaymentColumn } from './DocumentPaymentModal';
 import type { FinanceDocument as PayableDocument } from '../../api/endpoints';
@@ -250,7 +250,7 @@ const FinanceInvoiceRegister: React.FC<{ typeFilterDefault: InvoiceTypeFilter }>
               const subtype = typeFilter === 'all' ? outputSubtype : typeFilter;
               setInvoiceSubtype(subtype);
               setInvoiceDate(today);
-              form.setFieldsValue({ subtype, documentDate: today, vatRate: 10, status: 'Hóa đơn nháp' });
+              form.setFieldsValue({ subtype, documentDate: today, vatRate: undefined, status: 'Hóa đơn nháp' });
               setModalOpen(true);
             }}
             style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -314,19 +314,23 @@ const FinanceInvoiceRegister: React.FC<{ typeFilterDefault: InvoiceTypeFilter }>
           </Form.Item>
           <DocumentLinesEditor value={lines} onChange={(next) => {
             setLines(next);
-            if (next.length) form.setFieldsValue({ subTotal: linesNet(next) });
+            form.setFieldValue('subTotal', subtotalAfterEdit(next));
           }} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="subTotal" label={lines.length ? 'Tiền trước thuế theo các dòng hàng' : 'Tiền trước thuế'} rules={[{ required: true }]}>
               <Input type="number" min={1} disabled={lines.length > 0} />
             </Form.Item>
-            <Form.Item name="vatRate" label="Thuế suất VAT" rules={[{ required: true }]}>
-              <Select options={vatRateOptions(invoiceDate)} />
+            <Form.Item name="vatRate" label="Thuế suất GTGT" rules={[{ required: true, message: 'Chọn thuế suất.' }, { enum: vatRateOptions(invoiceDate).map(o => o.value), message: 'Chọn lại thuế suất theo ngày hóa đơn.' }]}>
+              <Select placeholder="Chọn theo hóa đơn" options={vatRateOptions(invoiceDate)} />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="documentDate" label="Ngày hóa đơn" rules={[{ required: true }]}>
-              <Input type="date" onChange={(event: React.ChangeEvent<HTMLInputElement>) => setInvoiceDate(event.target.value)} />
+              <Input type="date" onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+                const date = event.target.value;
+                setInvoiceDate(date);
+                if (vatRateForDate(form.getFieldValue('vatRate'), date) === undefined) form.setFieldValue('vatRate', undefined);
+              }} />
             </Form.Item>
             <Form.Item name="dueDate" label="Hạn thanh toán">
               <Input type="date" />

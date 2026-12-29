@@ -706,3 +706,7 @@ Hiển thị tên tiếng Việt khi thêm giao dịch ngân hàng thủ công. 
 ## 2026-12-30 - Từ khóa theo công việc
 
 Khớp cả 252 đường dẫn tĩnh với tên nhóm nghiệp vụ, trong 253 mục có một nhóm không có URL riêng. Tìm từ không dấu, từ đảo thứ tự và tên quen dùng. Bỏ giới hạn 18 kết quả. Khi không có menu được cấp quyền thì danh sách lập nhanh cũng rỗng.
+
+## 2026-12-30 - Tổng tiền khi sửa chứng từ
+
+Dùng cùng độ chính xác cho dòng hàng, tổng và máy chủ. Kiểm tra giới hạn số nguyên an toàn, ký tự sai ở ô giá, xóa rồi hoàn tác và giá lẻ. Bỏ mặc định 10% trên hóa đơn nháp. Đặt trạng thái nhận hàng cạnh tùy chọn nhập kho, rút gọn nhãn và chỉ hiện thao tác nhân bản, hoàn tác khi dùng được.

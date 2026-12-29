@@ -171,7 +171,7 @@ export function sumMoneyBigInt(values: Array<number | string | bigint | null | u
   return total;
 }
 
-/** Exact BigInt line net calculation: quantity scaled to 1/1000, unitPrice in VND integer, minus discount. */
+/** Exact BigInt line net calculation: quantity scaled to 1/1000, unitPrice scaled to 1/100 VND, minus discount. */
 export function computeLineAmountBigInt(line: {
   quantity: number | string;
   unitPrice: number | string;
@@ -182,11 +182,11 @@ export function computeLineAmountBigInt(line: {
   const discNum = Number(line.discount || 0);
   if (!Number.isFinite(qtyNum) || !Number.isFinite(priceNum) || !Number.isFinite(discNum)) return 0n;
   const qtyMilli = BigInt(Math.round(qtyNum * 1000));
-  const unitPriceBig = BigInt(Math.round(priceNum));
+  const unitPriceBig = BigInt(Math.round(priceNum * 100));
   const discBig = BigInt(Math.round(discNum));
   const prod = qtyMilli * unitPriceBig;
-  // Half-up rounding division by 1000n
-  const gross = prod >= 0n ? (prod + 500n) / 1000n : (prod - 500n) / 1000n;
+  // Round the product once, after multiplying both scaled inputs.
+  const gross = prod >= 0n ? (prod + 50000n) / 100000n : (prod - 50000n) / 100000n;
   return gross - discBig;
 }
 

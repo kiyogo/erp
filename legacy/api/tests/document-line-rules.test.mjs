@@ -49,3 +49,10 @@ test('dòng trả lại: lấy theo dòng gốc, chia chiết khấu theo số l
   assert.throws(() => normalizeReturnLines([{ originalLine: 1, quantity: 1 }, { originalLine: 1, quantity: 0.5 }], original), /hai lần/);
   assert.throws(() => normalizeReturnLines([{ originalLine: 0, quantity: 1 }], []), /không có dòng hàng/);
 });
+
+test('line totals preserve fractional prices and reject unsafe VND values', () => {
+  assert.equal(lineAmount({ quantity: 100, unitPrice: 0.29 }), 29);
+  assert.equal(lineAmount({ quantity: 3, unitPrice: 0.5 }), 2);
+  assert.equal(lineAmount({ quantity: 50, unitPrice: 2.01 }), 101);
+  assert.throws(() => normalizeDocumentLines([{ name: 'A', quantity: 1000000000, unitPrice: 1000000000000 }]), /phạm vi/);
+});

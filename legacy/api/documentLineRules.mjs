@@ -21,7 +21,11 @@ const decimal = (value, label, places, { min, max }) => {
   return result;
 };
 
-export const lineAmount = (line) => Math.round(Number(line.quantity) * Number(line.unitPrice)) - (Number(line.discount) || 0);
+export function lineAmount(line) {
+  const quantity = BigInt(Math.round(Number(line.quantity) * 1000));
+  const price = BigInt(Math.round(Number(line.unitPrice) * 100));
+  return Number((quantity * price + 50000n) / 100000n) - (Number(line.discount) || 0);
+}
 
 /** Chuẩn hóa dòng hàng; `items` là Map khóa mặt hàng kho -> mặt hàng (lấy mã SKU, tên, đơn vị tính khi chọn từ danh mục). Ném Error tiếng Việt khi sai. */
 export function normalizeDocumentLines(input, items = new Map()) {
@@ -36,7 +40,8 @@ export function normalizeDocumentLines(input, items = new Map()) {
     if (itemKey && !item) throw new Error(`${label}: mặt hàng không còn trong danh mục kho.`);
     const quantity = decimal(source.quantity, `${label}: số lượng`, 3, { min: 0.001, max: 1_000_000_000 });
     const unitPrice = decimal(source.unitPrice, `${label}: đơn giá`, 2, { min: 0, max: 1_000_000_000_000 });
-    const gross = Math.round(quantity * unitPrice);
+    const gross = lineAmount({ quantity, unitPrice });
+    if (!Number.isSafeInteger(gross)) throw new Error(`${label} có thành tiền vượt phạm vi tính chính xác.`);
     const discount = source.discount === undefined || source.discount === null || source.discount === '' ? 0 : decimal(source.discount, `${label}: chiết khấu`, 0, { min: 0, max: 1_000_000_000_000 });
     if (discount > gross) throw new Error(`${label}: chiết khấu không được lớn hơn số lượng nhân đơn giá.`);
     const line = {
@@ -49,7 +54,9 @@ export function normalizeDocumentLines(input, items = new Map()) {
     };
     return { ...line, amount: gross - discount };
   });
-  return { lines, net: lines.reduce((sum, line) => sum + line.amount, 0) };
+  const net = lines.reduce((sum, line) => sum + line.amount, 0);
+  if (!Number.isSafeInteger(net)) throw new Error('Tổng tiền hàng vượt phạm vi tính chính xác.');
+  return { lines, net };
 }
 
 /** Tổng thành tiền các dòng phải bằng tiền hàng chưa thuế của chứng từ. */
@@ -65,7 +72,7 @@ export function documentLinesProblem(net, document) {
 const round3 = (value) => Math.round(value * 1000) / 1000;
 
 export const returnLineAmount = (originalLine, quantity) =>
-  Math.round(quantity * Number(originalLine.unitPrice)) - Math.round(((Number(originalLine.discount) || 0) * quantity) / Number(originalLine.quantity));
+  lineAmount({ quantity, unitPrice: originalLine.unitPrice }) - Math.round(((Number(originalLine.discount) || 0) * quantity) / Number(originalLine.quantity));
 
 /** Số lượng đã trả theo vị trí dòng gốc, từ dòng hàng của các chứng từ trả lại chưa hủy. */
 export function returnedQuantities(returnLinesList) {
@@ -105,5 +112,7 @@ export function normalizeReturnLines(input, originalLines, returned = new Map())
       amount: returnLineAmount(original, quantity),
     };
   });
-  return { lines, net: lines.reduce((sum, line) => sum + line.amount, 0) };
+  const net = lines.reduce((sum, line) => sum + line.amount, 0);
+  if (!Number.isSafeInteger(net)) throw new Error('Tổng tiền hàng vượt phạm vi tính chính xác.');
+  return { lines, net };
 }

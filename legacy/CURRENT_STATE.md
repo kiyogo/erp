@@ -273,3 +273,7 @@ Khi dùng chuột, di chuyển vào nội dung chính, bảng, thanh bên hoặc
 ## 2026-12-30 - Tìm việc trên hai cổng
 
 Ở ô tìm của menu bắt đầu hoặc Ctrl + K của giao diện cổ điển, nhập từ có dấu hoặc không dấu, ví dụ sao ke, rut tien, hd mua và xin nghi. Dùng phím lên xuống rồi Enter để mở. Chỉ tìm trong các mục được cung cấp cho tài khoản. Tên nhóm mới giúp tìm kiếm và không thay đổi URL.
+
+## 2026-12-30 - Sửa dòng hàng
+
+Trong chứng từ mua, bán và hóa đơn, xóa dòng cuối sẽ xóa số tiền tính theo dòng. Bấm Hoàn tác để khôi phục hoặc nhập lại tiền. Đơn giá có tối đa hai số thập phân, số lượng tối đa ba. Enter ở ô tiền chỉ áp dụng phép tính. Khi chưa có hóa đơn, đơn mua hiển thị tạm tính và tệp xuất ghi rõ tình trạng.

@@ -36,7 +36,7 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
     const previous = undoStack[undoStack.length - 1];
     setUndoStack((prev) => prev.slice(0, -1));
     onChange(previous);
-    message.info('Đã hoàn tác thao tác trên lưới dòng hàng.');
+    message.info('Đã hoàn tác.');
   };
 
   const handleFillDown = (sourceIndex?: number) => {
@@ -74,7 +74,7 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
       itemKey: item.key,
       name: item.name,
       unit: item.unit || '',
-      ...(item.unitPrice ? { unitPrice: String(item.unitPrice) } : {}),
+      unitPrice: item.unitPrice == null ? '' : String(item.unitPrice),
     });
   };
 
@@ -93,10 +93,6 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
 
   return (
     <div style={{ marginBottom: 14 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ color: 'var(--text-primary, #0F172A)' }}>Dòng hàng hóa, dịch vụ</span>
-        <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>Hỗ trợ gõ tắt 15tr, 250k, 100*1.1 - Ctrl+D nhân bản dòng - Ctrl+Z hoàn tác</span>
-      </div>
       {value.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 6, fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 4 }}>
           <span>Mặt hàng kho</span><span>Tên hàng hóa, dịch vụ</span><span>Đơn vị tính</span><span>Số lượng</span><span>Đơn giá</span><span>Chiết khấu</span><span style={{ textAlign: 'right' }}>Thành tiền</span><span />
@@ -131,7 +127,7 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
               onChange={(event) => update(line.id, { unitPrice: event.target.value })}
               onBlur={(event) => applyShorthandField(line.id, 'unitPrice', event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') applyShorthandField(line.id, 'unitPrice', line.unitPrice);
+                if (event.key === 'Enter') { event.preventDefault(); applyShorthandField(line.id, 'unitPrice', line.unitPrice); }
               }}
             />
             <Input
@@ -140,19 +136,19 @@ export const DocumentLinesEditor: React.FC<{ value: DocumentLineDraft[]; onChang
               onChange={(event) => update(line.id, { discount: event.target.value })}
               onBlur={(event) => applyShorthandField(line.id, 'discount', event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') applyShorthandField(line.id, 'discount', line.discount);
+                if (event.key === 'Enter') { event.preventDefault(); applyShorthandField(line.id, 'discount', line.discount); }
               }}
             />
             <span style={{ textAlign: 'right', color: lineNet < 0n ? '#DC2626' : '#0F172A' }}>{money(lineNet)}</span>
-            <Button className="ant-btn-square-icon" icon={<DeleteOutlined />} aria-label="Xóa dòng" onClick={() => commitChange(value.filter((entry) => entry.id !== line.id))} />
+            <Button htmlType="button" className="ant-btn-square-icon" icon={<DeleteOutlined />} aria-label="Xóa dòng" onClick={() => commitChange(value.filter((entry) => entry.id !== line.id))} />
           </div>
         );
       })}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button htmlType="button" icon={<PlusOutlined />} onClick={() => commitChange([...value, emptyLine()])}>Thêm dòng hàng</Button>
-          <Button htmlType="button" icon={<CopyOutlined />} disabled={value.length === 0} onClick={() => handleFillDown()}>Nhân bản dòng cuối</Button>
-          <Button htmlType="button" icon={<UndoOutlined />} disabled={undoStack.length === 0} onClick={handleUndo}>Hoàn tác</Button>
+          {value.length > 0 && <Button htmlType="button" icon={<CopyOutlined />} title="Ctrl+D" onClick={() => handleFillDown()}>Nhân bản dòng cuối</Button>}
+          {undoStack.length > 0 && <Button htmlType="button" icon={<UndoOutlined />} title="Ctrl+Z" onClick={handleUndo}>Hoàn tác</Button>}
           {canCreate && (
             <Button htmlType="button" icon={<PlusOutlined />} onClick={() => setQuickAddOpen(true)}>Thêm mặt hàng mới</Button>
           )}
