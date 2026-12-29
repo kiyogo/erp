@@ -67,6 +67,7 @@ const ACTION_LABELS = {
   'tax_hub.app.create': 'Tạo kết nối ứng dụng',
   'tax_hub.app.delete': 'Xóa kết nối ứng dụng',
   'tax_hub.app.rotate_key': 'Đổi khóa kết nối ứng dụng',
+  'tax_hub.bank_transaction.manual_create': 'Thêm giao dịch ngân hàng thủ công',
   'tax_hub.bank_tx.import_statement': 'Nhập sao kê ngân hàng',
   'tax_hub.bank_tx.manual_match': 'Khớp thủ công sao kê ngân hàng',
   'tax_hub.bank_tx.mark_settlement': 'Đánh dấu tất toán trung gian',

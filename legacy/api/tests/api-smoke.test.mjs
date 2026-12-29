@@ -1279,7 +1279,11 @@ test('cash vouchers link active accounts and CRM contacts, allow pending edits a
   assert.equal(searchedDescription.pagination.total, 1);
   assert.equal(searchedDescription.data[0].key, created.key);
   await request('/finance/cash-transactions?page=1&limit=10&searchBy=invalid', 'GET', undefined, 422);
-  assert.deepEqual(Object.keys(searchedCash.summary).sort(), ['pendingCount', 'totalExpense', 'totalIncome']);
+  assert.deepEqual(searchedCash.summary, {
+    pendingCount: 1, totalIncome: 0, totalExpense: 0,
+    openingBalance: 0, currentBalance: 0, internalTransferIn: 0, internalTransferOut: 0,
+    unpostedBankCount: 0, unpostedBankNet: 0, accountBreakdown: [],
+  }, 'Phiếu chờ duyệt tìm theo mã chưa được tính vào số dư');
   const referenceCash = await request(`/finance/document-references?page=1&limit=1&type=cash&q=${encodeURIComponent(created.code)}`);
   assert.equal(referenceCash.pagination.total, 1);
   assert.equal(referenceCash.data[0].key, `cash:${created.key}`);

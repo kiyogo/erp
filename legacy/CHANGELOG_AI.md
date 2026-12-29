@@ -698,3 +698,7 @@ Vẽ hai tay kéo canvas theo vùng đang dùng, không chèn cột vào bố c�
 ## 2026-12-30 - Hướng dẫn nhập
 
 Sau khi bấm lưu trên biểu mẫu chung, đưa con trỏ đến lỗi đầu tiên đang hiện. Có thể dùng phím mũi tên, Enter và Escape trên danh sách chọn. Không chọn dòng bị vô hiệu hóa. Bổ sung kiểm thử lựa chọn duy nhất và ngoại lệ nhạy cảm.
+
+## 2026-12-30 - Nhật ký và phiếu chờ
+
+Hiển thị tên tiếng Việt khi thêm giao dịch ngân hàng thủ công. Đối chiếu đầy đủ các trường tổng hợp thu chi khi tìm phiếu chờ duyệt theo mã, kể cả số dư và chuyển tiền nội bộ.
