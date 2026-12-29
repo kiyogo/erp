@@ -290,6 +290,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   TAX_OBLIGATION_STALE_VAT: 'Cập nhật thuế GTGT',
   ASSET_COST_INCLUDES_DEDUCTIBLE_VAT: 'Sửa nguyên giá',
   EINV_VAT_MATH_OR_DUPLICATE: 'Kiểm tra HĐĐT',
+  COLLECTION_ON_BEHALF_INVOICED_OR_SOLD: 'Kiểm tra thu hộ',
   CASH_BANK_VOUCHER_MISSING_STATEMENT: 'Kiểm tra phiếu NH',
   EINVOICE_UNDETERMINED_PAYMENT: 'Tạo Phiếu thu',
   AR_PARTIAL_OPEN: 'Thu tiếp tiền còn thiếu',

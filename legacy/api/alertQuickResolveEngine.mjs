@@ -1925,7 +1925,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { value: 'tool_supply', label: 'Công cụ dụng cụ dưới 30 triệu (TK 153 / 242)' },
             { value: 'inventory', label: 'Mua hàng hóa, vật tư nhập kho (TK 156 / 152)' },
             { value: 'fixed_asset', label: 'Tài sản cố định từ 30 triệu (TK 211 - TT 45/2013)' },
-            { value: 'individual_01tndn', label: 'Mua của cá nhân không có hóa đơn (Bảng kê 01/TNDN)' },
+            { value: 'individual_01tndn', label: 'Mua của cá nhân không có hóa đơn (Bảng kê 02/TNDN)' },
             { value: 'personal_non_deductible', label: 'Chi không phục vụ sản xuất kinh doanh (loại trừ TNDN)' },
           ],
         },

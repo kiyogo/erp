@@ -2,6 +2,18 @@
 import { safeJsonParse, toVndInt } from './documentLinksEngine.mjs';
 
 const INTERMEDIARY_NAME_RE = /(thesieure|gachthe|momo|zalopay|vnpay|viettel\s*money|shopeepay|payoo|onepay|9pay|baokim|nganluong|trung gian)/i;
+const COLLECTION_ON_BEHALF_RE = /(thu ho|tien giu ho|giu ho)/i;
+const COLLECTION_FEE_RE = /(phi thu ho|phi dich vu thu ho|hoa hong thu ho)/i;
+const ESCROW_WALLET_RE = /(nap vi san|nap vi trung gian|escrow)/i;
+
+function normalizePlainVi(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+}
 
 export function isIntermediaryBankAccount(account = {}) {
   const bankCode = String(account.bank_code || account.bankCode || '').trim().toUpperCase();
@@ -474,6 +486,107 @@ export function evaluateAccountingInvariants({
       delta: chiWithShop.length,
       route: '/admin/finance/cash/transactions',
       entityIds: chiWithShop.map((c) => String(c.id)),
+    });
+  }
+
+  // 10b. Collection-on-behalf (thu hộ / tiền giữ hộ, TK 3388) must never have an active e-invoice, sales doc, or 511/33311 revenue GL leg
+  const activeSalesDocById = new Map();
+  const activeSalesDocByBankTxId = new Map();
+  for (const d of docs || []) {
+    if (d.status === 'Đã hủy') continue;
+    const dtype = String(d.document_type || '').toLowerCase();
+    if (dtype !== 'sale' && dtype !== 'invoice') continue;
+    activeSalesDocById.set(String(d.id), d);
+    const btx = String(d.bank_tx_id || '').trim();
+    if (btx) activeSalesDocByBankTxId.set(btx, d);
+  }
+  const activeCashToSalesDocIds = new Map();
+  for (const l of allLinks || []) {
+    if (l.status !== 'active') continue;
+    if (l.source_type === 'cash_transaction' && l.target_type === 'finance_document' && activeSalesDocById.has(String(l.target_id))) {
+      const list = activeCashToSalesDocIds.get(String(l.source_id)) || [];
+      list.push(String(l.target_id));
+      activeCashToSalesDocIds.set(String(l.source_id), list);
+    } else if (l.target_type === 'cash_transaction' && l.source_type === 'finance_document' && activeSalesDocById.has(String(l.source_id))) {
+      const list = activeCashToSalesDocIds.get(String(l.target_id)) || [];
+      list.push(String(l.source_id));
+      activeCashToSalesDocIds.set(String(l.target_id), list);
+    }
+  }
+  const activeEinvByCashId = new Map();
+  const activeEinvByBankId = new Map();
+  for (const e of einvoices || []) {
+    if (!['issued', 'adjusted', 'draft', 'processing'].includes(e.status)) continue;
+    const cid = String(e.cash_transaction_id || '').trim();
+    const bid = String(e.bank_tx_id || '').trim();
+    if (cid) {
+      const list = activeEinvByCashId.get(cid) || [];
+      list.push(e);
+      activeEinvByCashId.set(cid, list);
+    }
+    if (bid) {
+      const list = activeEinvByBankId.get(bid) || [];
+      list.push(e);
+      activeEinvByBankId.set(bid, list);
+    }
+  }
+  const collectionViolations = [];
+  let collectionViolationAmt = 0;
+  for (const c of cashRows || []) {
+    if (c.status === 'Đã hủy' || c.transaction_type !== 'Thu') continue;
+    const catNorm = normalizePlainVi(c.category);
+    const noteNorm = normalizePlainVi(c.note);
+    const gls = activeGlByVoucher.get(String(c.code || '').trim()) || [];
+    const has3388Credit = gls.some((gp) => extractGlLegs(gp).some((leg) => leg.credit > 0 && leg.account.startsWith('3388')));
+    const hasCollectionText = (
+      (COLLECTION_ON_BEHALF_RE.test(catNorm) && !COLLECTION_FEE_RE.test(catNorm))
+      || (COLLECTION_ON_BEHALF_RE.test(noteNorm) && !COLLECTION_FEE_RE.test(noteNorm))
+    );
+    const hasEscrowWalletText = ESCROW_WALLET_RE.test(`${catNorm} ${noteNorm}`);
+    if (!hasCollectionText && !(has3388Credit && hasEscrowWalletText)) continue;
+
+    const cid = String(c.id || '').trim();
+    const sd = String(c.source_document || '').trim();
+    const bankTxId = sd.startsWith('bank-tx:') ? sd.slice('bank-tx:'.length).trim() : '';
+    const badEinvs = [
+      ...(activeEinvByCashId.get(cid) || []),
+      ...(bankTxId ? (activeEinvByBankId.get(bankTxId) || []) : []),
+    ];
+    const badDocIds = [
+      ...(activeCashToSalesDocIds.get(cid) || []),
+      ...(bankTxId && activeSalesDocByBankTxId.has(bankTxId) ? [String(activeSalesDocByBankTxId.get(bankTxId).id)] : []),
+    ];
+    const badRevGl = gls.some((gp) => extractGlLegs(gp).some((leg) => leg.credit > 0 && (leg.account.startsWith('511') || leg.account.startsWith('33311'))));
+    if (badEinvs.length > 0 || badDocIds.length > 0 || badRevGl) {
+      const amt = toVndInt(c.amount || 0);
+      collectionViolationAmt += amt;
+      collectionViolations.push({
+        id: cid,
+        code: String(c.code || cid),
+        hasEinv: badEinvs.length > 0,
+        hasSalesDoc: badDocIds.length > 0,
+        hasRevGl: badRevGl,
+      });
+    }
+  }
+  if (collectionViolations.length > 0) {
+    const summaryParts = collectionViolations.slice(0, 5).map((v) => {
+      const reasons = [];
+      if (v.hasEinv) reasons.push('HĐĐT');
+      if (v.hasSalesDoc) reasons.push('Đơn bán');
+      if (v.hasRevGl) reasons.push('TK 511/33311');
+      return `${v.code}: ${reasons.join(', ')}`;
+    });
+    push({
+      code: 'COLLECTION_ON_BEHALF_INVOICED_OR_SOLD',
+      severity: 'error',
+      title: `${collectionViolations.length} khoản thu hộ giữ TK 3388 bị gắn HĐĐT, đơn bán hoặc doanh thu 511`,
+      message: `${summaryParts.join('; ')}. Tiền thu hộ không phải doanh thu, cần giữ TK 3388 và hủy/gỡ hóa đơn hoặc đơn bán liên quan.`,
+      expected: 0,
+      actual: collectionViolationAmt || collectionViolations.length,
+      delta: collectionViolationAmt || collectionViolations.length,
+      route: '/admin/finance/cash/transactions',
+      entityIds: collectionViolations.map((v) => v.id).filter(Boolean),
     });
   }
 

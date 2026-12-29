@@ -113,3 +113,36 @@ test('missing withdrawal fee GL entry immediately triggers GL_SUBLEDGER_INTERMED
   assert.ok(hit, 'Expected GL_SUBLEDGER_INTERMEDIARY_MISMATCH');
   assert.equal(hit.delta, 5500);
 });
+
+test('collection-on-behalf (TK 3388) passes clean and triggers COLLECTION_ON_BEHALF_INVOICED_OR_SOLD on e-invoice, sale doc, or 511 GL', () => {
+  const clean = cleanFixture();
+  clean.bankRows.push({ id: 'b-col', bank_account_id: 'acc-tsr', account_number: 'kiyovn', transfer_type: 'in', amount: 16000, reference_code: 'TC1', reconcile_status: 'unmatched' });
+  clean.cashRows.push({ id: 'c-col', code: 'PT-COL', transaction_type: 'Thu', amount: 16000, status: 'Đã hoàn thành', source_document: 'bank-tx:b-col', shop_id: 's-1', category: 'Thu hộ tiền nạp ví sàn TMĐT', note: 'Thu hộ nạp ví' });
+  clean.glRows.push({ record_key: 'g-col', payload_json: JSON.stringify({ voucherCode: 'PT-COL', sourceModule: 'cash_voucher', status: 'Đã ghi sổ cái', debitAccount: '1388', creditAccount: '3388', amount: 16000 }) });
+  const cleanRes = evaluateAccountingInvariants(clean);
+  assert.equal(cleanRes.ok, true, JSON.stringify(cleanRes.diagnostics));
+
+  // Platform collection-fee service (revenue) must NOT be falsely flagged
+  const feeCase = cleanFixture();
+  feeCase.bankRows.push({ id: 'b-fee', bank_account_id: 'acc-mb', account_number: '6666662018', transfer_type: 'in', amount: 11000, reference_code: 'FEE1', reconcile_status: 'unmatched' });
+  feeCase.cashRows.push({ id: 'c-fee', code: 'PT-FEE', transaction_type: 'Thu', amount: 11000, status: 'Đã hoàn thành', source_document: 'bank-tx:b-fee', shop_id: 's-1', category: 'Phí dịch vụ thu hộ', note: 'Phí thu hộ' });
+  feeCase.glRows.push({ record_key: 'g-fee', payload_json: JSON.stringify({ voucherCode: 'PT-FEE', sourceModule: 'cash_voucher', status: 'Đã ghi sổ cái', debitAccount: '112', creditAccount: '511', amount: 10000 }) });
+  const feeRes = evaluateAccountingInvariants(feeCase);
+  assert.ok(!feeRes.diagnostics.some((d) => d.code === 'COLLECTION_ON_BEHALF_INVOICED_OR_SOLD'));
+
+  // Synthetic violation: draft e-invoice + active sale doc + 511 GL credit attached to thu ho voucher
+  const bad = structuredClone(clean);
+  bad.einvoices.push({ id: 'e-col', invoice_number: '', reference_code: 'R-COL', status: 'draft', subtotal_amount: 14545, vat_amount: 1455, total_amount: 16000, issued_date: '2026-12-17', bank_tx_id: 'b-col', cash_transaction_id: 'c-col' });
+  bad.docs.push({ id: 'd-col', code: 'DBH-COL', document_type: 'sale', status: 'Đã xác nhận', paid_amount: 16000 });
+  bad.allLinks.push({ source_type: 'cash_transaction', source_id: 'c-col', target_type: 'finance_document', target_id: 'd-col', status: 'active' });
+  bad.glRows.push({ record_key: 'g-col-511', payload_json: JSON.stringify({ voucherCode: 'PT-COL', sourceModule: 'cash_voucher', status: 'Đã ghi sổ cái', debitAccount: '1388', creditAccount: '511', amount: 16000 }) });
+  const badRes = evaluateAccountingInvariants(bad);
+  const hit = badRes.diagnostics.find((d) => d.code === 'COLLECTION_ON_BEHALF_INVOICED_OR_SOLD');
+  assert.ok(hit, 'Expected COLLECTION_ON_BEHALF_INVOICED_OR_SOLD');
+  assert.equal(hit.severity, 'error');
+  assert.equal(hit.expected, 0);
+  assert.equal(hit.actual, 16000);
+  assert.ok(hit.message.includes('HĐĐT'));
+  assert.ok(hit.message.includes('Đơn bán'));
+  assert.ok(hit.message.includes('TK 511/33311'));
+});
