@@ -1953,7 +1953,21 @@ async function internalTransferAccounts() {
     if (bankNameCounts.get(bank.bankName) === 1) aliases.add(bank.bankName);
     const movement = transactions.filter(item => item.source === 'bank' && (item.currency || 'VND') === bank.currency && (item.source_account_id === bank.key || (!item.source_account_id && aliases.has(item.account_name))))
       .reduce((sum, item) => sum + (item.transaction_type === 'Thu' ? Number(item.amount) : -Number(item.amount)), 0);
-    return { key: bank.key, name, source: 'bank', balance: Number(bank.balance) + movement, currency: bank.currency, status: bank.status };
+    const isIntermediary =
+      String(bank.bankCode || '').trim().toUpperCase().startsWith('TG')
+      || Boolean(bank.intermediaryConfig && typeof bank.intermediaryConfig === 'object' && Object.keys(bank.intermediaryConfig).length > 0)
+      || String(bank.ledgerAccountCode || '').replace(/^TK\s*/i, '').trim().startsWith('1388')
+      || /(thesieure|gachthe1s|momo|vnpay|zalopay|viettel\s*money|shopeepay|payoo|onepay|9pay|baokim|nganluong|đơn vị trung gian)/i.test(String(bank.bankName || ''));
+    return {
+      key: bank.key,
+      name,
+      source: 'bank',
+      balance: Number(bank.balance) + movement,
+      currency: bank.currency,
+      status: bank.status,
+      ledgerAccountCode: String(bank.ledgerAccountCode || '').replace(/^TK\s*/i, '').trim(),
+      isIntermediary,
+    };
   });
   for (const name of new Set(['Quỹ tiền mặt', ...transactions.filter(item => item.source === 'petty').map(item => item.account_name)])) {
     const key = `petty:${name}`;
@@ -7816,11 +7830,28 @@ function validateBankAccount(input) {
   if (openedAt && closedAt && closedAt < openedAt) throw new HttpError(422, 'Ngày đóng tài khoản không được trước ngày mở tài khoản.');
   const currency = requiredText(input.currency || 'VND', 'Tiền tệ', 3).toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new HttpError(422, 'Mã tiền tệ phải gồm 3 chữ cái in hoa.');
-  // Số tài khoản chỉ gồm chữ và số (bỏ khoảng trắng, dấu gạch); tài khoản sổ cái của tiền gửi ngân hàng thuộc nhóm 112 (Thông tư 99/2025).
+  // Số tài khoản chỉ gồm chữ và số (bỏ khoảng trắng, dấu gạch); tiền gửi ngân hàng thuộc nhóm 112,
+  // riêng tài khoản trung gian thu hộ (TheSieuRe, ví điện tử, cổng thu hộ) được dùng nhóm 1388 (phải thu khác).
   const compactNumber = String(input.accountNumber || '').replace(/[\s.-]+/g, '');
   if (compactNumber && !/^[A-Za-z0-9]{4,34}$/.test(compactNumber)) throw new HttpError(422, 'Số tài khoản ngân hàng chỉ gồm chữ và số, dài 4 đến 34 ký tự (độ dài tối đa của số IBAN).');
-  const ledgerCode = String(input.ledgerAccountCode || '').trim();
-  if (ledgerCode && !/^112/.test(ledgerCode)) throw new HttpError(422, 'Tài khoản sổ cái của tài khoản ngân hàng phải thuộc nhóm 112 (tiền gửi ngân hàng).');
+  const bankCodeText = String(input.bankCode || '').trim().toUpperCase();
+  const bankNameText = String(input.bankName || '').trim();
+  const hasIntermediaryCfg = Boolean(input.intermediaryConfig && typeof input.intermediaryConfig === 'object' && Object.keys(input.intermediaryConfig).length > 0);
+  const explicitCategory = String(input.accountCategory || input.accountType || '').trim().toLowerCase();
+  const isIntermediaryAccount =
+    explicitCategory === 'intermediary' ||
+    bankCodeText.startsWith('TG') ||
+    hasIntermediaryCfg ||
+    /(thesieure|gachthe1s|momo|vnpay|zalopay|viettel\s*money|shopeepay|payoo|onepay|9pay|baokim|nganluong|đơn vị trung gian)/i.test(bankNameText);
+  const ledgerCode = String(input.ledgerAccountCode || '').replace(/^TK\s*/i, '').trim();
+  if (ledgerCode) {
+    if (isIntermediaryAccount && !/^(112|1388)/.test(ledgerCode)) {
+      throw new HttpError(422, 'Tài khoản sổ cái của trung gian thu hộ phải thuộc nhóm 1388 (phải thu khác) hoặc 112.');
+    }
+    if (!isIntermediaryAccount && !/^112/.test(ledgerCode)) {
+      throw new HttpError(422, 'Tài khoản sổ cái của tài khoản ngân hàng phải thuộc nhóm 112 (tiền gửi ngân hàng).');
+    }
+  }
   return {
     bankName: requiredText(input.bankName, 'Tên ngân hàng', 200),
     accountNumber: requiredText(input.accountNumber, 'Số tài khoản', 64),
@@ -20491,6 +20522,7 @@ async function handleRequest(request, response) {
       sourceReference: requiredText(input.sourceReference, 'Mã đơn nguồn', 100).toUpperCase(),
       bankReference: requiredText(input.bankReference, 'Mã tham chiếu sao kê', 160).toUpperCase(),
       intermediary: input.intermediary === undefined ? '' : requiredText(input.intermediary, 'Người chuyển hộ', 200),
+      ...(input.sourceBankTxId ? { sourceBankTxId: requiredText(input.sourceBankTxId, 'Dòng sao kê nguồn', 100) } : {}),
       ...(input.withdrawnAt ? { withdrawnAt: withdrawalTime(input.withdrawnAt) } : {}),
     } : undefined;
     if (statement && fee && !statement.withdrawnAt) throw new HttpError(422, 'Cần ngày giờ rút tiền để trừ phí tại nguồn.');
@@ -20523,6 +20555,18 @@ async function handleRequest(request, response) {
       const code = `TRF-${id}`;
       if (statement) {
         const receipt = await verifyTransferReceipt(source, destination, statement, transferDate, amount);
+        if (statement.sourceBankTxId) {
+          const srcRow = await db.prepare('SELECT id, bank_account_id, account_number, transfer_type, amount FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(statement.sourceBankTxId);
+          if (!srcRow) throw new HttpError(422, 'Không tìm thấy dòng sao kê nguồn đã chọn.');
+          if (srcRow.bank_account_id && srcRow.bank_account_id !== source.key) throw new HttpError(422, 'Dòng sao kê nguồn không thuộc tài khoản nguồn đã chọn.');
+          if (srcRow.transfer_type !== 'out') throw new HttpError(422, 'Dòng sao kê nguồn phải là giao dịch tiền ra.');
+          const srcAmt = Number(srcRow.amount);
+          if (srcAmt !== amount && !(fee > 0 && srcAmt === amount + fee)) {
+            throw new HttpError(422, `Số tiền dòng sao kê nguồn (${srcAmt.toLocaleString('vi-VN')} đ) không khớp số tiền nhận (${amount.toLocaleString('vi-VN')} đ)${fee > 0 ? ` cộng phí (${fee.toLocaleString('vi-VN')} đ)` : ''}.`);
+          }
+          const dupSrc = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_internal_transfers' AND json_extract(payload_json, '$.status') <> 'Đã hủy' AND json_extract(payload_json, '$.sourceBankTxId') = ? LIMIT 1").get(srcRow.id);
+          if (dupSrc) throw new HttpError(409, 'Dòng sao kê nguồn này đã được gắn cho một lệnh chuyển tiền khác.');
+        }
         transfer = {
           key, transferCode: code, sourceAccountId: sourceId, destinationAccountId: destinationId,
           sourceAccount: source.name, destinationAccount: destination.name, sourceType: source.source, destinationType: destination.source,
@@ -20556,8 +20600,10 @@ async function handleRequest(request, response) {
       const chartCount = await db.prepare("SELECT COUNT(*) AS count FROM collection_records WHERE scope = 'finance_chart_of_accounts' AND json_extract(payload_json, '$.accountingRegime') = ?").get(profile.accountingRegime);
       if (Number(chartCount?.count || 0) > 0) {
         if (db.pool) await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_general_ledger'))");
-        const srcAcc = (await resolveLedgerLeafAccounts(profile, [{ account: ledgerCashAccount(profile, source.source) }]))[0].account;
-        const dstAcc = (await resolveLedgerLeafAccounts(profile, [{ account: ledgerCashAccount(profile, destination.source) }]))[0].account;
+        const srcBaseAcc = String(source.ledgerAccountCode || '').trim() || ledgerCashAccount(profile, source.source);
+        const dstBaseAcc = String(destination.ledgerAccountCode || '').trim() || ledgerCashAccount(profile, destination.source);
+        const srcAcc = (await resolveLedgerLeafAccounts(profile, [{ account: srcBaseAcc }]))[0].account;
+        const dstAcc = (await resolveLedgerLeafAccounts(profile, [{ account: dstBaseAcc }]))[0].account;
         const feeBaseAcc = profile.accountingRegime === 'TT132' ? '91122' : profile.accountingRegime === 'TT133' ? '6422' : '6425';
         const feeAcc = (await resolveLedgerLeafAccounts(profile, [{ account: feeBaseAcc }]))[0].account;
         const glEntries = [
@@ -20864,6 +20910,9 @@ async function handleRequest(request, response) {
         sourceReference: requiredText(input.sourceReference ?? transfer.sourceReference, 'Mã đơn nguồn', 100).toUpperCase(),
         bankReference: requiredText(input.bankReference ?? transfer.bankReference, 'Mã tham chiếu sao kê', 160).toUpperCase(),
         intermediary: input.intermediary === undefined ? String(transfer.intermediary || '') : String(input.intermediary || '').trim().slice(0, 200),
+        ...(input.sourceBankTxId !== undefined
+          ? (input.sourceBankTxId ? { sourceBankTxId: requiredText(input.sourceBankTxId, 'Dòng sao kê nguồn', 100) } : {})
+          : (transfer.sourceBankTxId ? { sourceBankTxId: transfer.sourceBankTxId } : {})),
       };
       const rawWithdrawn = input.withdrawnAt === undefined ? transfer.withdrawnAt : input.withdrawnAt;
       const withdrawnAt = rawWithdrawn ? withdrawalTime(rawWithdrawn) : '';
@@ -20877,6 +20926,18 @@ async function handleRequest(request, response) {
       const destination = accounts.find(a => a.key === destinationId);
       if (![source, destination].every(a => a?.status === 'Đang hoạt động' && a.currency === 'VND')) throw new HttpError(422, 'Tài khoản điều chuyển không hợp lệ.');
       const receipt = await verifyTransferReceipt(source, destination, statement, transferDate, amount, key);
+      if (statement.sourceBankTxId) {
+        const srcRow = await db.prepare('SELECT id, bank_account_id, account_number, transfer_type, amount FROM tax_hub_bank_transactions WHERE id = ? LIMIT 1').get(statement.sourceBankTxId);
+        if (!srcRow) throw new HttpError(422, 'Không tìm thấy dòng sao kê nguồn đã chọn.');
+        if (srcRow.bank_account_id && srcRow.bank_account_id !== source.key) throw new HttpError(422, 'Dòng sao kê nguồn không thuộc tài khoản nguồn đã chọn.');
+        if (srcRow.transfer_type !== 'out') throw new HttpError(422, 'Dòng sao kê nguồn phải là giao dịch tiền ra.');
+        const srcAmt = Number(srcRow.amount);
+        if (srcAmt !== amount && !(fee > 0 && srcAmt === amount + fee)) {
+          throw new HttpError(422, `Số tiền dòng sao kê nguồn (${srcAmt.toLocaleString('vi-VN')} đ) không khớp số tiền nhận (${amount.toLocaleString('vi-VN')} đ)${fee > 0 ? ` cộng phí (${fee.toLocaleString('vi-VN')} đ)` : ''}.`);
+        }
+        const dupSrc = await db.prepare("SELECT id FROM collection_records WHERE scope = 'finance_internal_transfers' AND record_key <> ? AND json_extract(payload_json, '$.status') <> 'Đã hủy' AND json_extract(payload_json, '$.sourceBankTxId') = ? LIMIT 1").get(key, srcRow.id);
+        if (dupSrc) throw new HttpError(409, 'Dòng sao kê nguồn này đã được gắn cho một lệnh chuyển tiền khác.');
+      }
       const timestamp = now();
       transfer = {
         ...transfer,
@@ -20895,6 +20956,7 @@ async function handleRequest(request, response) {
         ...receipt,
         updatedAt: timestamp,
       };
+      if (!statement.sourceBankTxId) delete transfer.sourceBankTxId;
       if (withdrawnAt) {
         transfer.withdrawnAt = withdrawnAt;
         await validateWithdrawal(transfer, profile);

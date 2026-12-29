@@ -25,7 +25,7 @@ import { BankLogoBadge, BankOptionLabel, BrandLogoBadge, getBankLogoUrl } from '
 import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { KTable } from '../../components/KTable';
 import { FileUploadDialog } from '../../components/FileUploadDialog';
-import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert } from '../../custom-ui';
+import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker } from '../../custom-ui';
 import { collectionsApi, financeBankAccountsApi, FinanceBankAccount, financeBankStatementMatchesApi, financeBankStatementsApi, FinanceBankStatement, FinanceBankStatementMatchEvent, financeCashApi, FinanceCashTransaction, financeTransfersApi, systemApi, taxHubApi, usersApi } from '../../api/endpoints';
 import { formatStandardCode } from '../../utils/systemCode';
 import { dataService } from '../../services/dataService';
@@ -207,6 +207,9 @@ export const BankAccountsModule: React.FC = () => {
   const [statementSourceFilter, setStatementSourceFilter] = useState<'all' | 'gateway' | 'file'>('all');
   const [statementDetailRow, setStatementDetailRow] = useState<any | null>(null);
   const [postingGatewayCash, setPostingGatewayCash] = useState(false);
+  const [manualTxModalOpen, setManualTxModalOpen] = useState(false);
+  const [manualTxSaving, setManualTxSaving] = useState(false);
+  const [manualTxForm] = Form.useForm();
 
   const [data, setData] = useState<FinanceBankAccount[]>([]);
   const [transactions, setTransactions] = useState<FinanceCashTransaction[]>([]);
@@ -408,7 +411,7 @@ export const BankAccountsModule: React.FC = () => {
       rows.push({
         key: `gw:${tx.id}`,
         sourceType: 'gateway',
-        sourceLabel: 'Api Banking',
+        sourceLabel: tx.provider === 'manual' ? 'Tạo thủ công' : tx.provider === 'statement_import' ? 'Nhập từ tệp' : 'Api Banking',
         transactionDate: String(tx.transactionDate || ''),
         direction: dir,
         amount: Number(tx.amount || 0),
@@ -586,6 +589,7 @@ export const BankAccountsModule: React.FC = () => {
           legalEntity: values.legalEntity,
           branch: values.branch || '',
           ledgerAccountCode: values.ledgerAccountCode || '',
+          accountCategory,
           manager: managerText,
           owningUnit: owningUnitVal,
           provider: resolvedProvider,
@@ -599,6 +603,7 @@ export const BankAccountsModule: React.FC = () => {
       } else {
         await financeBankAccountsApi.create({
           ...values,
+          accountCategory,
           manager: managerText,
           owningUnit: owningUnitVal,
           provider: resolvedProvider,
@@ -1145,7 +1150,12 @@ export const BankAccountsModule: React.FC = () => {
           <Button
             onClick={() => {
               setEditingAccount(record);
-              setAccountCategory(/thesieure|gachthe|momo|zalopay|vnpay|trung gian/i.test(String(record.bankName || '')) ? 'intermediary' : 'bank');
+              const isRecIntermediary =
+                String(record.bankCode || '').trim().toUpperCase().startsWith('TG')
+                || String(record.ledgerAccountCode || '').replace(/^TK\s*/i, '').trim().startsWith('1388')
+                || Boolean(record.intermediaryConfig && Object.keys(record.intermediaryConfig).length > 0)
+                || /thesieure|gachthe|momo|zalopay|vnpay|viettel\s*money|shopeepay|payoo|onepay|9pay|baokim|nganluong|trung gian/i.test(String(record.bankName || ''));
+              setAccountCategory(isRecIntermediary ? 'intermediary' : 'bank');
               setAccountModalStep(2);
               setStep1BankName(String(record.bankName || ''));
               const nextProvider = record.provider || 'manual';
@@ -1754,6 +1764,20 @@ export const BankAccountsModule: React.FC = () => {
                   Làm mới
                 </Button>
                 <Button
+                  icon={<PlusOutlined />}
+                  onClick={() => {
+                    manualTxForm.resetFields();
+                    manualTxForm.setFieldsValue({
+                      bankAccountId: targetStatementAccount?.key || data.find((a) => a.status === 'Đang hoạt động')?.key || '',
+                      transferType: 'out',
+                      transactionDate: new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                    });
+                    setManualTxModalOpen(true);
+                  }}
+                >
+                  Tạo giao dịch
+                </Button>
+                <Button
                   type="primary"
                   icon={<UploadOutlined />}
                   style={{ backgroundColor: '#009688', borderColor: '#009688' }}
@@ -1790,7 +1814,6 @@ export const BankAccountsModule: React.FC = () => {
                 )}
                 <Button
                   icon={<DownloadOutlined />}
-                  disabled={!filteredRows.length}
                   onClick={() => downloadFile(
                     `Sao_ke_${targetStatementAccount?.accountNumber || 'ngan_hang'}.xlsx`,
                     generateValidXlsxBlob([
@@ -1810,7 +1833,7 @@ export const BankAccountsModule: React.FC = () => {
                     ]),
                   )}
                 >
-                  Xuất Excel
+                  {filteredRows.length ? 'Xuất Excel' : 'Xuất mẫu Excel'}
                 </Button>
               </div>
             </div>
@@ -2075,13 +2098,29 @@ export const BankAccountsModule: React.FC = () => {
               style={{ width: 340, borderRadius: 6 }}
               allowClear
             />
-            <Button icon={<DownloadOutlined />} onClick={() => downloadFile('So_tien_gui.xlsx', generateValidXlsxBlob([
-              ['Mã chứng từ', 'Tài khoản', 'Loại', 'Số tiền (VNĐ)', 'Đối tác', 'Nội dung', 'Ngày', 'Trạng thái'],
-              ...transactions.filter(item => !searchText || [item.code, item.account, item.recipientOrPayer, item.category].some(value => value.toLowerCase().includes(searchText.toLowerCase())))
-                .map(item => [item.code, item.account, item.type, item.amount, item.recipientOrPayer, item.category, item.date, item.status]),
-            ]))}>
-              Xuất sổ tiền gửi
-            </Button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  manualTxForm.resetFields();
+                  manualTxForm.setFieldsValue({
+                    bankAccountId: statementAccountId || data.find((a) => a.status === 'Đang hoạt động')?.key || '',
+                    transferType: 'out',
+                    transactionDate: new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                  });
+                  setManualTxModalOpen(true);
+                }}
+              >
+                Tạo giao dịch
+              </Button>
+              <Button icon={<DownloadOutlined />} onClick={() => downloadFile('So_tien_gui.xlsx', generateValidXlsxBlob([
+                ['Mã chứng từ', 'Tài khoản', 'Loại', 'Số tiền (VNĐ)', 'Đối tác', 'Nội dung', 'Ngày', 'Trạng thái'],
+                ...transactions.filter(item => !searchText || [item.code, item.account, item.recipientOrPayer, item.category].some(value => value.toLowerCase().includes(searchText.toLowerCase())))
+                  .map(item => [item.code, item.account, item.type, item.amount, item.recipientOrPayer, item.category, item.date, item.status]),
+              ]))}>
+                Xuất sổ tiền gửi
+              </Button>
+            </div>
           </div>
           <div className="transparent-table-card">
             <KTable
@@ -2132,11 +2171,38 @@ export const BankAccountsModule: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 400 }}>Sao kê đã nhập</h3>
-            <Button icon={<UploadOutlined />} onClick={() => setStatementPickerOpen(true)}>
-              Tải lên sao kê ngân hàng
-            </Button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  manualTxForm.resetFields();
+                  manualTxForm.setFieldsValue({
+                    bankAccountId: statementAccountId || data.find((a) => a.status === 'Đang hoạt động')?.key || '',
+                    transferType: 'out',
+                    transactionDate: new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                  });
+                  setManualTxModalOpen(true);
+                }}
+              >
+                Tạo giao dịch
+              </Button>
+              <Button
+                icon={<DownloadOutlined />}
+                onClick={() => downloadFile(
+                  'Mau_sao_ke_ngan_hang_trung_gian.xlsx',
+                  generateValidXlsxBlob([
+                    ['Ngày giao dịch', 'Loại (in/out)', 'Số tiền giao dịch', 'Số dư', 'Đơn vị thụ hưởng / Đơn vị chuyển', 'Nội dung', 'Số bút toán'],
+                  ]),
+                )}
+              >
+                Xuất mẫu Excel
+              </Button>
+              <Button type="primary" icon={<UploadOutlined />} style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => setStatementPickerOpen(true)}>
+                Tải lên sao kê
+              </Button>
+            </div>
           </div>
 
           <Alert type="info" showIcon message="Chưa có kết nối API ngân hàng đã xác minh. Sao kê CSV, XLS hoặc XLSX được đối chiếu với phiếu ngân hàng đã ghi sổ; ghép sao kê chỉ xác nhận đối chiếu; dòng chưa có phiếu (phí, lãi, khoản chưa rõ) dùng nút Ghi sổ trong màn Đối soát để lập phiếu theo số liệu ngân hàng." />
@@ -2188,9 +2254,16 @@ export const BankAccountsModule: React.FC = () => {
                 setAccountCategory(v);
                 setAccountProvider('manual');
                 setStep1BankName('');
+                const cachedCoa = (dataService.getGenericData('finance_chart_of_accounts') as Array<{ code?: string }>) || [];
+                const defaultBankCode = cachedCoa.some((a) => a.code === '1121') ? '1121' : '112';
+                const currentLedger = String(form.getFieldValue('ledgerAccountCode') || '').trim();
+                const nextLedger = v === 'intermediary'
+                  ? (currentLedger.startsWith('1388') ? currentLedger : '1388')
+                  : (currentLedger.startsWith('112') ? currentLedger : defaultBankCode);
                 form.setFieldsValue({
                   bankName: '',
                   bankCode: formatStandardCode(v === 'intermediary' ? 'TG' : 'NH'),
+                  ledgerAccountCode: nextLedger,
                 });
               }}
               options={[
@@ -2693,6 +2766,114 @@ export const BankAccountsModule: React.FC = () => {
             <Button onClick={() => setQuickAddTarget(null)}>Hủy</Button>
             <Button type="primary" htmlType="submit" loading={quickAddSaving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
               Lưu và chọn
+            </Button>
+          </div>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="Tạo giao dịch sao kê thủ công"
+        open={manualTxModalOpen}
+        onCancel={() => !manualTxSaving && setManualTxModalOpen(false)}
+        footer={null}
+        width={620}
+      >
+        <Form
+          form={manualTxForm}
+          layout="vertical"
+          onFinish={async (vals: any) => {
+            const amountNum = Number(vals.amount);
+            if (!vals.bankAccountId) {
+              message.error('Vui lòng chọn tài khoản ngân hàng hoặc trung gian thu hộ.');
+              return;
+            }
+            if (!Number.isSafeInteger(amountNum) || amountNum <= 0) {
+              message.error('Số tiền phải là số nguyên dương.');
+              return;
+            }
+            if (!vals.transactionDate) {
+              message.error('Vui lòng chọn ngày giờ giao dịch.');
+              return;
+            }
+            setManualTxSaving(true);
+            try {
+              const { data: res } = await taxHubApi.createBankTransaction({
+                bankAccountId: String(vals.bankAccountId),
+                transferType: vals.transferType === 'in' ? 'in' : 'out',
+                amount: amountNum,
+                transactionDate: String(vals.transactionDate).replace('T', ' '),
+                referenceCode: vals.referenceCode ? String(vals.referenceCode).trim() : undefined,
+                content: String(vals.content || '').trim(),
+                counterpartyName: vals.counterpartyName ? String(vals.counterpartyName).trim() : undefined,
+                counterpartyAccount: vals.counterpartyAccount ? String(vals.counterpartyAccount).trim() : undefined,
+                counterpartyBank: vals.counterpartyBank ? String(vals.counterpartyBank).trim() : undefined,
+                balanceAfter: vals.balanceAfter !== undefined && vals.balanceAfter !== null && String(vals.balanceAfter).trim() !== ''
+                  ? Number(vals.balanceAfter)
+                  : undefined,
+              });
+              message.success(`Đã tạo dòng sao kê ${res.data.referenceCode}.`);
+              setManualTxModalOpen(false);
+              manualTxForm.resetFields();
+              emitLocalDomainInvalidation(['bank', 'alerts', 'overviews']);
+              await loadData();
+              if (targetStatementAccount) {
+                await loadAccountGatewayTxs(targetStatementAccount.key, targetStatementAccount.accountNumber);
+              }
+            } catch (err: any) {
+              message.error(err?.response?.data?.message || 'Không thể tạo giao dịch sao kê.');
+            } finally {
+              setManualTxSaving(false);
+            }
+          }}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <Form.Item name="bankAccountId" label="Tài khoản" rules={[{ required: true, message: 'Vui lòng chọn tài khoản.' }]}>
+              <Select
+                showSearch
+                placeholder="Chọn tài khoản ngân hàng hoặc trung gian"
+                options={data.filter((d) => d.status === 'Đang hoạt động').map((d) => ({ value: d.key, label: `${d.bankName} (${d.accountNumber})` }))}
+              />
+            </Form.Item>
+            <Form.Item name="transferType" label="Loại giao dịch" rules={[{ required: true, message: 'Vui lòng chọn loại giao dịch.' }]}>
+              <Select
+                options={[
+                  { value: 'in', label: 'Tiền vào (+)' },
+                  { value: 'out', label: 'Tiền ra (-)' },
+                ]}
+              />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <Form.Item name="amount" label="Số tiền" rules={[{ required: true, message: 'Vui lòng nhập số tiền.' }]}>
+              <Input type="number" min={1} step={1} placeholder="Số tiền VNĐ" />
+            </Form.Item>
+            <Form.Item name="transactionDate" label="Ngày giờ giao dịch" rules={[{ required: true, message: 'Vui lòng chọn ngày giờ giao dịch.' }]}>
+              <DatePicker showTime format="YYYY-MM-DDTHH:mm" placeholder="Chọn ngày giờ" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <Form.Item name="referenceCode" label="Số bút toán">
+              <Input placeholder="Để trống để hệ thống tự sinh" maxLength={120} />
+            </Form.Item>
+            <Form.Item name="balanceAfter" label="Số dư sau giao dịch">
+              <Input type="number" step={1} placeholder="Tùy chọn" />
+            </Form.Item>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <Form.Item name="counterpartyName" label="Đối tác">
+              <Input placeholder="Tên người chuyển hoặc thụ hưởng" maxLength={200} />
+            </Form.Item>
+            <Form.Item name="counterpartyAccount" label="Số tài khoản đối tác">
+              <Input placeholder="Tùy chọn" maxLength={80} />
+            </Form.Item>
+          </div>
+          <Form.Item name="content" label="Nội dung giao dịch" rules={[{ required: true, message: 'Vui lòng nhập nội dung giao dịch.' }]}>
+            <Input.TextArea rows={2} placeholder="Mô tả giao dịch theo sao kê thực tế" maxLength={500} />
+          </Form.Item>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button disabled={manualTxSaving} onClick={() => setManualTxModalOpen(false)}>Hủy</Button>
+            <Button type="primary" htmlType="submit" loading={manualTxSaving} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>
+              Lưu giao dịch
             </Button>
           </div>
         </Form>

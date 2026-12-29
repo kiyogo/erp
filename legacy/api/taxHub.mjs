@@ -6,6 +6,7 @@ import { annualPitFinalization } from './pitFinalizationRules.mjs';
 import { payrollIncomeInPeriod } from './pitPayroll.mjs';
 import { declarationPeriod } from './pitDeclarationRules.mjs';
 import { replacedInvoiceIds, hasIssuedInvoiceStatus, replacesOriginal } from './invoiceLifecycle.mjs';
+import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
 // Trung tam Thue, Doi soat Ngan hang (SePay, Pay2S), Hoa don dien tu va Chuan API Mo Kiyo Tax Hub v1.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -6700,6 +6701,139 @@ export async function handleTaxHubRequest({
     return true;
   }
 
+  if (method === 'POST' && resource === '/tax-hub/bank-transactions') {
+    const actor = await requireAdmin(request);
+    const body = parseJsonOrThrow(await readRawBody(request));
+    const bankAccountId = String(body.bankAccountId || '').trim();
+    const transferType = String(body.transferType || '').trim().toLowerCase();
+    const amount = Number(body.amount);
+    const rawDate = String(body.transactionDate || '').trim().replace('T', ' ');
+    const content = String(body.content || '').trim().slice(0, 500);
+    const counterpartyName = String(body.counterpartyName || '').trim().slice(0, 200);
+    const counterpartyAccount = String(body.counterpartyAccount || '').trim().slice(0, 80);
+    const counterpartyBank = String(body.counterpartyBank || '').trim().slice(0, 120);
+    const balanceRaw = body.balanceAfter;
+    const balanceAfter = (balanceRaw === undefined || balanceRaw === null || String(balanceRaw).trim() === '')
+      ? null
+      : Number(balanceRaw);
+
+    if (!bankAccountId) {
+      sendJson(response, 422, { message: 'Vui lòng chọn tài khoản ngân hàng hoặc trung gian thu hộ.' });
+      return true;
+    }
+    if (!['in', 'out'].includes(transferType)) {
+      sendJson(response, 422, { message: 'Loại giao dịch phải là Tiền vào (in) hoặc Tiền ra (out).' });
+      return true;
+    }
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      sendJson(response, 422, { message: 'Số tiền giao dịch phải là số nguyên dương.' });
+      return true;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}(?: [01]\d|2[0-3])?/.test(rawDate)) {
+      sendJson(response, 422, { message: 'Ngày giao dịch không hợp lệ.' });
+      return true;
+    }
+    const datePart = rawDate.slice(0, 10);
+    const parsedDateObj = new Date(`${datePart}T00:00:00.000Z`);
+    if (Number.isNaN(parsedDateObj.getTime()) || parsedDateObj.toISOString().slice(0, 10) !== datePart) {
+      sendJson(response, 422, { message: 'Ngày giao dịch không tồn tại.' });
+      return true;
+    }
+    const timeMatch = /^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(rawDate);
+    const txDateTime = timeMatch
+      ? `${datePart} ${timeMatch[1]}:${timeMatch[2]}:${timeMatch[3] || '00'}`
+      : `${datePart} 00:00:00`;
+    if (datePart > todayVietnamIso()) {
+      sendJson(response, 422, { message: 'Không tạo giao dịch sao kê cho ngày tương lai.' });
+      return true;
+    }
+    if (!content) {
+      sendJson(response, 422, { message: 'Vui lòng nhập nội dung giao dịch.' });
+      return true;
+    }
+    if (balanceAfter !== null && !Number.isFinite(balanceAfter)) {
+      sendJson(response, 422, { message: 'Số dư sau giao dịch không hợp lệ.' });
+      return true;
+    }
+
+    const bankAccounts = await getDecryptedBankAccounts();
+    const selectedBank = resolveBankAccountSelector(bankAccounts, bankAccountId);
+    if (!selectedBank) {
+      sendJson(response, 404, { message: 'Không tìm thấy tài khoản ngân hàng hoặc trung gian thu hộ.' });
+      return true;
+    }
+
+    const rawRef = String(body.referenceCode || '').trim().toUpperCase().slice(0, 120);
+    const referenceCode = rawRef || `MAN-${datePart.replace(/-/g, '')}-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const dupRow = await db.prepare(
+      'SELECT id FROM tax_hub_bank_transactions WHERE bank_account_id = ? AND UPPER(TRIM(reference_code)) = ? LIMIT 1',
+    ).get(selectedBank.id, referenceCode).catch(() => null);
+    if (dupRow) {
+      sendJson(response, 409, { message: `Số bút toán "${referenceCode}" đã tồn tại trên tài khoản này.` });
+      return true;
+    }
+
+    const id = randomUUID();
+    const ts = nowIso();
+    const rawJsonObj = {
+      source: 'manual',
+      ...(balanceAfter !== null ? { balance: Math.round(balanceAfter), _statementBalance: Math.round(balanceAfter) } : {}),
+      ...(counterpartyName ? { counterAccountName: counterpartyName } : {}),
+      ...(counterpartyAccount ? { counterAccountNumber: counterpartyAccount } : {}),
+      ...(counterpartyBank ? { counterBankName: counterpartyBank } : {}),
+    };
+    const providerTxId = `manual-${selectedBank.id.slice(0, 8)}-${referenceCode}-${id.slice(0, 6)}`;
+    const initialStatus = transferType === 'out' ? 'expense' : 'unmatched';
+    await db.prepare(`INSERT INTO tax_hub_bank_transactions (
+      id, bank_account_id, provider, provider_tx_id, bank_brand, account_number, transaction_date, transfer_type,
+      amount, reference_code, payment_code, content, probable_app, matched_event_id,
+      reconcile_status, flags_json, raw_json, shop_id, created_at, updated_at
+    ) VALUES (?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, '', ?, '', NULL, ?, '[]', ?, '', ?, ?)`)
+      .run(
+        id,
+        selectedBank.id,
+        providerTxId,
+        selectedBank.bankName || 'Ngân hàng',
+        selectedBank.accountNumber || '',
+        txDateTime,
+        transferType,
+        amount,
+        referenceCode,
+        content,
+        initialStatus,
+        JSON.stringify(rawJsonObj),
+        ts,
+        ts,
+      );
+    const createdRow = await db.prepare('SELECT * FROM tax_hub_bank_transactions WHERE id = ?').get(id);
+    await recordAuditEvent(actor.id, 'tax_hub.bank_transaction.manual_create', 'tax_hub_bank_transactions', id, {
+      bankAccountId: selectedBank.id,
+      transferType,
+      amount,
+      transactionDate: txDateTime,
+      referenceCode,
+    }).catch(() => {});
+    await evaluateContextualAlerts(db, { trigger: 'bank_transaction_manual_create' }).catch(() => {});
+    await emitDomainEvent(db, {
+      eventType: 'bank.transaction_created',
+      entityType: 'bank_transaction',
+      entityId: id,
+      companyId: selectedBank.companyId || '',
+      shopId: '',
+      affectedModules: ['bank', 'alerts', 'overviews'],
+      payload: { bankAccountId: selectedBank.id, transferType, amount, referenceCode },
+      actorId: actor?.id || '',
+    }).catch(() => {});
+    sendJson(response, 201, {
+      data: {
+        ...serializeBankTxRow(createdRow),
+        ...extractBankTxExtras(createdRow),
+        postedCashCode: '',
+      },
+    });
+    return true;
+  }
+
   if (method === 'GET' && resource === '/tax-hub/bank-transactions/cash-sync-summary') {
     const requestedAccountId = String(url.searchParams.get('accountId') || '').trim();
     const [bankAccounts, bankRows, postedByBankTxId, sepayCfg, pay2sCfg] = await Promise.all([
@@ -11814,6 +11948,7 @@ export async function handleTaxHubRequest({
           }
         });
         await syncEInvoicesToGeneralLedger({ policy }).catch((error) => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
+        await evaluateContextualAlerts(db, { trigger: 'einvoice_replace_to_zero' }).catch(() => {});
         await emitDomainEvent(db, {
           eventType: 'einvoice.replaced_to_zero',
           entityType: 'tax_hub_einvoice',
@@ -11945,6 +12080,7 @@ export async function handleTaxHubRequest({
         }
       });
       await syncEInvoicesToGeneralLedger({ policy }).catch((error) => logger.error('einvoice_ledger_sync_failed', { code: error.code || 'SYNC_FAILED' }));
+      await evaluateContextualAlerts(db, { trigger: 'einvoice_adjust_to_zero' }).catch(() => {});
       await emitDomainEvent(db, {
         eventType: 'einvoice.adjusted_to_zero',
         entityType: 'tax_hub_einvoice',

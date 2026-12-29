@@ -26,7 +26,8 @@ export interface DatePickerProps {
   disabled?: boolean;
   style?: React.CSSProperties;
   className?: string;
-  format?: string; // 'YYYY-MM-DD' or 'MM/DD/YYYY'
+  format?: string; // 'YYYY-MM-DD', 'MM/DD/YYYY', or 'YYYY-MM-DDTHH:mm'
+  showTime?: boolean;
   allowClear?: boolean;
   name?: string;
   id?: string;
@@ -41,6 +42,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   style,
   className = '',
   format = 'YYYY-MM-DD',
+  showTime = false,
   id,
   name,
   'aria-label': ariaLabel,
@@ -55,12 +57,13 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   // Parse initial date from value
   const parseDate = (val?: string) => {
     if (!val) return null;
-    if (val.includes('-')) {
-      const [y, m, d] = val.split('-').map(Number);
+    const datePart = String(val).trim().split(/[T\s]/)[0];
+    if (datePart.includes('-')) {
+      const [y, m, d] = datePart.split('-').map(Number);
       if (y && m && d) return new Date(y, m - 1, d);
     }
-    if (val.includes('/')) {
-      const parts = val.split('/').map(Number);
+    if (datePart.includes('/')) {
+      const parts = datePart.split('/').map(Number);
       if (parts.length === 3) {
         if (parts[0] > 1900) return new Date(parts[0], parts[1] - 1, parts[2]); // YYYY/MM/DD
         return new Date(parts[2], parts[0] - 1, parts[1]); // MM/DD/YYYY
@@ -70,8 +73,17 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     return isNaN(d.getTime()) ? null : d;
   };
 
+  const parseTimeParts = (val?: string): [number, number] => {
+    if (!val) return [0, 0];
+    const match = /[T\s](\d{1,2}):(\d{2})/.exec(String(val).trim());
+    if (!match) return [0, 0];
+    return [Math.min(23, Math.max(0, Number(match[1]))), Math.min(59, Math.max(0, Number(match[2])))];
+  };
+
   const selectedDate = parseDate(value);
   const today = new Date();
+  const [selectedHour, setSelectedHour] = useState<number>(() => parseTimeParts(value)[0]);
+  const [selectedMinute, setSelectedMinute] = useState<number>(() => parseTimeParts(value)[1]);
 
   const [viewYear, setViewYear] = useState(selectedDate ? selectedDate.getFullYear() : today.getFullYear());
   const [viewMonth, setViewMonth] = useState(selectedDate ? selectedDate.getMonth() : today.getMonth());
@@ -85,8 +97,13 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         setViewMonth(d.getMonth());
         setYearPageStart(Math.floor(d.getFullYear() / 12) * 12);
       }
+      if (showTime) {
+        const [h, m] = parseTimeParts(value);
+        setSelectedHour(h);
+        setSelectedMinute(m);
+      }
     }
-  }, [value]);
+  }, [value, showTime]);
 
   // Calculate popup position with smart flip
   const updatePosition = () => {
@@ -191,10 +208,15 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     setViewYear(y => y + 1);
   };
 
-  const formatDateStr = (d: Date) => {
+  const formatDateStr = (d: Date, h = selectedHour, min = selectedMinute) => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
+    if (showTime) {
+      const hh = String(h).padStart(2, '0');
+      const mm = String(min).padStart(2, '0');
+      return `${y}-${m}-${day}${format === 'YYYY-MM-DDTHH:mm' ? 'T' : ' '}${hh}:${mm}`;
+    }
     if (format === 'MM/DD/YYYY') {
       return `${m}/${day}/${y}`;
     }
@@ -215,7 +237,14 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     const d = new Date(targetYear, targetMonth, day);
     const dateStr = formatDateStr(d);
     onChange && onChange(dateStr);
-    setOpen(false);
+    if (!showTime) setOpen(false);
+  };
+
+  const handleTimeChange = (nextH: number, nextM: number) => {
+    setSelectedHour(nextH);
+    setSelectedMinute(nextM);
+    const baseDate = selectedDate || new Date(viewYear, viewMonth, today.getDate());
+    onChange && onChange(formatDateStr(baseDate, nextH, nextM));
   };
 
   const handleClear = (e: React.MouseEvent) => {
@@ -227,10 +256,12 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const handleToday = (e: React.MouseEvent) => {
     e.stopPropagation();
     const now = new Date();
-    onChange && onChange(formatDateStr(now));
+    setSelectedHour(now.getHours());
+    setSelectedMinute(now.getMinutes());
+    onChange && onChange(formatDateStr(now, now.getHours(), now.getMinutes()));
     setViewYear(now.getFullYear());
     setViewMonth(now.getMonth());
-    setOpen(false);
+    if (!showTime) setOpen(false);
   };
 
   // Generate 42 calendar cells
@@ -718,7 +749,65 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                   })}
                 </div>
 
-                {/* Footer: Xóa | Hôm nay */}
+                {/* Time selector when showTime is enabled */}
+                {showTime && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      marginTop: 10,
+                      paddingTop: 8,
+                      borderTop: '1px solid #F1F5F9',
+                    }}
+                  >
+                    <span style={{ fontSize: 12.5, color: '#475569' }}>Giờ</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <select
+                        aria-label="Giờ"
+                        value={selectedHour}
+                        onChange={(e) => handleTimeChange(Number(e.target.value), selectedMinute)}
+                        style={{
+                          height: 32,
+                          padding: '2px 8px',
+                          fontSize: 13,
+                          border: '1px solid #D9D9D9',
+                          borderRadius: 6,
+                          color: '#0F172A',
+                          background: '#FFFFFF',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {Array.from({ length: 24 }, (_, h) => (
+                          <option key={h} value={h}>{String(h).padStart(2, '0')}</option>
+                        ))}
+                      </select>
+                      <span style={{ color: '#64748B' }}>:</span>
+                      <select
+                        aria-label="Phút"
+                        value={selectedMinute}
+                        onChange={(e) => handleTimeChange(selectedHour, Number(e.target.value))}
+                        style={{
+                          height: 32,
+                          padding: '2px 8px',
+                          fontSize: 13,
+                          border: '1px solid #D9D9D9',
+                          borderRadius: 6,
+                          color: '#0F172A',
+                          background: '#FFFFFF',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {Array.from({ length: 60 }, (_, m) => (
+                          <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Footer: Xóa | Hôm nay | Xong */}
                 <div
                   style={{
                     display: 'flex',
@@ -746,21 +835,41 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                   >
                     Xóa
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleToday}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#009688',
-                      fontSize: 12.5,
-                      cursor: 'pointer',
-                      padding: '2px 4px',
-                      fontWeight: 400,
-                    }}
-                  >
-                    Hôm nay
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={handleToday}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: '#009688',
+                        fontSize: 12.5,
+                        cursor: 'pointer',
+                        padding: '2px 4px',
+                        fontWeight: 400,
+                      }}
+                    >
+                      {showTime ? 'Bây giờ' : 'Hôm nay'}
+                    </button>
+                    {showTime && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setOpen(false); }}
+                        style={{
+                          background: '#009688',
+                          border: 'none',
+                          color: '#FFFFFF',
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          padding: '4px 10px',
+                          borderRadius: 6,
+                          fontWeight: 400,
+                        }}
+                      >
+                        Xong
+                      </button>
+                    )}
+                  </div>
                 </div>
               </>
             )}

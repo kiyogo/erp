@@ -892,6 +892,7 @@ export type FinanceBankAccount = {
   legalEntity?: string;
   currency?: string;
   ledgerAccountCode?: string;
+  accountCategory?: 'bank' | 'intermediary';
   openedAt?: string;
   closedAt?: string;
   manager?: string;
@@ -1053,6 +1054,7 @@ export type FinanceInternalTransfer = TransferReceipt & {
   ledgerRecorded?: boolean;
   executionStatus?: 'ledger_only' | 'posted_to_gl' | 'cash_only' | 'statement_received';
   bankTxId?: string;
+  sourceBankTxId?: string;
   transactionIds?: string[];
   canceledBy?: string;
   canceledAt?: string;
@@ -1067,6 +1069,7 @@ export type CreateFinanceInternalTransfer = TransferReceipt & {
   fee?: number;
   transferDate: string;
   withdrawnAt?: string;
+  sourceBankTxId?: string;
   purpose: string;
   transferMethod?: string;
 };
@@ -2774,8 +2777,20 @@ export const taxHubApi = {
     api.post<any>('/tax-hub/ledger/sync', payload),
   migrateLegacy: (payload: { dryRun: boolean; intermediaryCsv?: string; provider?: string }) =>
     api.post<any>('/tax-hub/migration/reclassify-legacy', payload),
-  listBankTransactions: (params?: { bankAccountId?: string; provider?: string; transferType?: string; reconcileStatus?: string; accountNumber?: string; from?: string; to?: string; limit?: number }) =>
+  listBankTransactions: (params?: { bankAccountId?: string; provider?: string; transferType?: string; reconcileStatus?: string; accountNumber?: string; from?: string; to?: string; limit?: number | string }) =>
     api.get<{ data: Array<TaxHubBankTx & { bankAccountId?: string; postedCashCode?: string; balanceAfter?: number | null; counterpartyName?: string; counterpartyAccount?: string; counterpartyBank?: string }> }>('/tax-hub/bank-transactions', { params }),
+  createBankTransaction: (payload: {
+    bankAccountId: string;
+    transferType: 'in' | 'out';
+    amount: number;
+    transactionDate: string;
+    referenceCode?: string;
+    content: string;
+    counterpartyName?: string;
+    counterpartyAccount?: string;
+    counterpartyBank?: string;
+    balanceAfter?: number | null;
+  }) => api.post<{ data: TaxHubBankTx & { bankAccountId?: string; postedCashCode?: string } }>('/tax-hub/bank-transactions', payload),
   getBankCashSyncSummary: (accountId?: string) =>
     api.get<{
       bankAccounts: TaxHubBankCashSummaryItem[];

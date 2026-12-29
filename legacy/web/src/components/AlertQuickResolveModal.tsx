@@ -552,6 +552,13 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
       setCheckedItemIds(allIds);
     }
     loadFormValues(data.initialValues || {});
+    const isEmptyWorkflow = (data.affectedItems || []).length === 0
+      && (data.alert?.entityType === 'workflow_summary' || data.dialogKind === 'record_einvoice_04ss_evidence');
+    if (isEmptyWorkflow) {
+      void dataService.refreshNotifications();
+      emitLocalDomainInvalidation(['alerts']);
+      onResolved();
+    }
   };
 
   const loadPrefillById = async (targetAlertId: string, aliveCheck?: () => boolean) => {
@@ -627,6 +634,14 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   // Strictly per-item resolution across the entire ERP (no blind batch apply-all popup dialogs)
   const isSharedBulk = false;
   const hasListMode = affectedItems.length > 0;
+  const isWorkflowListEmpty = Boolean(
+    prefill
+    && !hasListMode
+    && (
+      prefill.alert?.entityType === 'workflow_summary'
+      || prefill.dialogKind === 'record_einvoice_04ss_evidence'
+    ),
+  );
   const currentQueueItem = actionQueue[queueIndex] ? actionQueue[queueIndex] : null;
 
   const hasAmountColumn = useMemo(
@@ -2218,9 +2233,9 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <Button onClick={onClose} disabled={saving}>
-                Hủy
+                {isWorkflowListEmpty ? 'Đóng' : 'Hủy'}
               </Button>
-              {hasListMode ? (
+              {isWorkflowListEmpty ? null : hasListMode ? (
                 <Button
                   type="primary"
                   icon={<SaveOutlined />}
@@ -2358,6 +2373,10 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
                   </div>
                 </div>
               )}
+            </div>
+          ) : isWorkflowListEmpty ? (
+            <div style={{ padding: '24px 12px', textAlign: 'center', fontSize: 14, color: '#00796B' }}>
+              Đã xử lý xong, không còn mục nào cần thao tác. Danh sách cảnh báo đã được làm mới.
             </div>
           ) : (
             renderFormAndEvidenceBody()

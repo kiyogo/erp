@@ -790,8 +790,11 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
       <AlertQuickResolveModal
         open={Boolean(quickResolveTarget)}
         alert={quickResolveTarget}
-        onClose={() => setQuickResolveTarget(null)}
-        onResolved={() => void reloadAllViews(false)}
+        onClose={() => {
+          setQuickResolveTarget(null);
+          void reloadAllViews(true);
+        }}
+        onResolved={() => void reloadAllViews(true)}
       />
 
       <InlineBankCashSyncModal
@@ -799,7 +802,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
         transferType={bankSyncState.transferType}
         bankAccountId={bankSyncState.bankAccountId}
         onClose={() => setBankSyncState((prev) => ({ ...prev, open: false }))}
-        onPosted={() => void reloadAllViews(false)}
+        onPosted={() => void reloadAllViews(true)}
         onOpenSettings={(tab) => {
           setBankSyncState((prev) => ({ ...prev, open: false }));
           navigate(tab ? `/admin/finance/cash/settings?tab=${tab}` : '/admin/finance/cash/settings');
