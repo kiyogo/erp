@@ -346,10 +346,13 @@ function buildLiveTransformPreview(
   if (kind === 'record_einvoice_04ss_evidence') {
     const resType = String(v.resolutionType || 'auto_adjust_zero');
     const isAuto = resType === 'auto_adjust_zero';
+    const isRep = Boolean(v.isReplacementInvoice);
     const resLabel = isAuto
-      ? `Tự lập HĐ điều chỉnh giảm${amountText ? ` (-${amountText})` : ''} qua SePay`
+      ? (isRep
+          ? 'Tự lập HĐ thay thế về 0 đ qua SePay'
+          : `Tự lập HĐ điều chỉnh giảm${amountText ? ` (-${amountText})` : ''} qua SePay`)
       : resType === 'einvoice_adjust_zero'
-        ? 'Đã lập hóa đơn điều chỉnh giảm về 0'
+        ? 'Đã lập hóa đơn điều chỉnh giảm / thay thế về 0'
         : resType === 'einvoice_replace_proof'
           ? 'Đã lập hóa đơn thay thế hợp lệ'
           : 'Đã gửi Mẫu 04/SS-HĐĐT';
@@ -1202,7 +1205,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         || '',
       ).trim();
       if (!targetEinvoiceId) {
-        message.error('Không xác định được hóa đơn cần điều chỉnh giảm về 0.');
+        message.error('Không xác định được hóa đơn cần xử lý về 0.');
         return;
       }
       setSaving(true);
@@ -1211,7 +1214,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         const { data } = await taxHubApi.adjustEInvoiceToZero(targetEinvoiceId, {
           reason: String(mergedValues.note || '').trim() || undefined,
         });
-        message.success(data?.message || 'Đã gửi hóa đơn điều chỉnh giảm về 0 qua SePay.');
+        message.success(data?.message || 'Đã gửi xử lý hóa đơn về 0 qua SePay.');
         void dataService.refreshNotifications();
         emitLocalDomainInvalidation(['alerts', 'einvoices', 'tax', 'ledger', 'overviews']);
         onResolved();
@@ -1241,7 +1244,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
         setActionDialogOpen(false);
         onClose();
       } catch (err: any) {
-        message.error(err?.response?.data?.message || 'Không thể gửi hóa đơn điều chỉnh giảm về 0 qua SePay.');
+        message.error(err?.response?.data?.message || 'Không thể gửi xử lý hóa đơn về 0 qua SePay.');
       } finally {
         setSaving(false);
       }
@@ -1921,12 +1924,16 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
     ? `${baseActionTitle} (${queueIndex + 1}/${actionQueue.length})`
     : displayTitle;
 
+  const currentIs04ssReplacement = Boolean(
+    currentQueueItem?.values?.isReplacementInvoice ?? metaValues.isReplacementInvoice,
+  );
+  const auto04ssActionText = currentIs04ssReplacement ? 'Thay thế về 0' : 'Điều chỉnh giảm về 0';
   const actionSubmitLabel = is04ssAutoMode
     ? (actionQueue.length > 1
         ? (queueIndex + 1 < actionQueue.length
-            ? `Điều chỉnh giảm về 0 (${queueIndex + 1}/${actionQueue.length}) và tiếp`
-            : `Điều chỉnh giảm về 0 (${actionQueue.length}/${actionQueue.length})`)
-        : 'Điều chỉnh giảm về 0')
+            ? `${auto04ssActionText} (${queueIndex + 1}/${actionQueue.length}) và tiếp`
+            : `${auto04ssActionText} (${actionQueue.length}/${actionQueue.length})`)
+        : auto04ssActionText)
     : actionQueue.length > 1
       ? (queueIndex + 1 < actionQueue.length
           ? `Lưu mục ${queueIndex + 1}/${actionQueue.length} và tiếp`

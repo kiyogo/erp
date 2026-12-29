@@ -1298,7 +1298,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
   // IMPORTANT: Exclude invoices linked to Chuyen tien noi bo / non-sales transfers and raise EINVOICE_NON_SALES_INTERNAL instead!
   const zeroAdjustedParentIds = new Set(
     einvoices
-      .filter((inv) => inv.parent_einvoice_id && inv.adjustment_type === 'adjust' && toVndInt(inv.total_amount) < 0 && ['processing', 'issued', 'adjusted'].includes(inv.status))
+      .filter((inv) => inv.parent_einvoice_id && (
+        (inv.adjustment_type === 'adjust' && toVndInt(inv.total_amount) < 0)
+        || (inv.adjustment_type === 'replace' && toVndInt(inv.total_amount) === 0)
+      ) && ['processing', 'issued', 'adjusted'].includes(inv.status))
       .map((inv) => String(inv.parent_einvoice_id).trim()),
   );
   const einvWrongNonSales = einvoices.filter((inv) => {

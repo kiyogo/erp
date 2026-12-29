@@ -2125,3 +2125,103 @@ test('adjust-to-zero submits SePay decrease adjustment, preserves original invoi
     await new Promise((resolve) => mockServer.close(resolve));
   }
 });
+
+test('adjust-to-zero submits SePay 0-value replacement invoice when target is already a replacement invoice', async () => {
+  const { default: http } = await import('node:http');
+  const adjustCalls = [];
+  const replaceCalls = [];
+  const mockServer = http.createServer(async (reqStream, resStream) => {
+    const chunks = [];
+    for await (const ch of reqStream) chunks.push(ch);
+    const parsedBody = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+    const urlPath = (reqStream.url || '').split('?')[0];
+    resStream.setHeader('Content-Type', 'application/json');
+    if (reqStream.method === 'POST' && urlPath === '/v1/token') {
+      resStream.writeHead(200);
+      resStream.end(JSON.stringify({ access_token: 'mock-tok', expires_in: 3600 }));
+      return;
+    }
+    if (reqStream.method === 'POST' && urlPath === '/v1/invoices/adjust') {
+      adjustCalls.push(parsedBody);
+      resStream.writeHead(422);
+      resStream.end(JSON.stringify({ success: false, message: 'Hóa đơn thay thế chỉ được xử lý tiếp bằng hình thức thay thế' }));
+      return;
+    }
+    if (reqStream.method === 'POST' && urlPath === '/v1/invoices/replace') {
+      replaceCalls.push(parsedBody);
+      resStream.writeHead(202);
+      resStream.end(JSON.stringify({ success: true, data: { tracking_code: 'TRK_TT0_1609' } }));
+      return;
+    }
+    resStream.writeHead(404);
+    resStream.end(JSON.stringify({ message: 'not found' }));
+  });
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${mockServer.address().port}`;
+  const sql = new DatabaseSync(env.KIYOVN_DB_PATH);
+  try {
+    const nowStr = new Date().toISOString();
+    const rootId = 'tt0-root-1359';
+    const repId = 'tt0-rep-1609';
+    await req('/integrations/sepay/config', 'PUT', {
+      enabled: true,
+      webhookAuthMode: 'none',
+      einvoiceEnabled: true,
+      einvoiceEnvironment: 'production',
+      einvoiceBaseUrl: baseUrl,
+      einvoiceClientId: 'cid-tt0',
+      einvoiceClientSecret: 'sec-tt0',
+      einvoiceProviderAccountId: 'acc_tt0_1',
+      einvoiceTemplateCode: '1',
+      einvoiceSeries: 'C26TKN',
+    });
+    sql.prepare(`INSERT INTO tax_hub_einvoices (id, app_code, external_id, reference_code, provider, environment, template_code, invoice_series, invoice_number, cqt_code, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, adjustment_type, created_at, updated_at)
+      VALUES (?, 'erp', 'FT-TT0-1359', 'KIYO-TT0-ROOT-1359', 'sepay', 'production', '1', 'C26TKN', '1359', 'CQT-1359', ?, 'VND', 1853, 10, 185, 2038, '{"name":"Bán cho người tiêu dùng","type":"individual"}', '[]', 'replaced', 'replace', ?, ?)`)
+      .run(rootId, nowStr.slice(0, 10), nowStr, nowStr);
+    sql.prepare(`INSERT INTO tax_hub_einvoices (id, app_code, external_id, reference_code, provider, environment, template_code, invoice_series, invoice_number, cqt_code, issued_date, currency, subtotal_amount, vat_rate, vat_amount, total_amount, buyer_json, items_json, status, parent_einvoice_id, adjustment_type, created_at, updated_at)
+      VALUES (?, 'erp', 'FT-TT0-1609', 'KIYO-TT0-REP-1609', 'sepay', 'production', '1', 'C26TKN', '1609', 'CQT-1609', ?, 'VND', 1853, 10, 185, 2038, '{"name":"Bán cho người tiêu dùng","type":"individual"}', '[{"item_code":"DV1","item_name":"Dich vu","unit":"Lần","quantity":1,"unit_price":1853,"amount":1853,"tax_rate":10,"tax_amount":185,"total_amount":2038}]', 'issued', ?, 'replace', ?, ?)`)
+      .run(repId, nowStr.slice(0, 10), rootId, nowStr, nowStr);
+
+    const res = await req(`/tax-hub/einvoices/${repId}/adjust-to-zero`, 'POST', { reason: 'Xuất nhầm giao dịch nội bộ' }, 200);
+    assert.equal(res.ok, true);
+    assert.equal(res.mode, 'replace');
+    assert.equal(adjustCalls.length, 0, 'Must never call /v1/invoices/adjust for a replacement invoice');
+    assert.equal(replaceCalls.length, 1);
+    assert.equal(replaceCalls[0].original_invoice_reference_code, 'KIYO-TT0-REP-1609');
+    assert.equal(replaceCalls[0].reference_code, 'KIYO-TT0-REP-1609-TT0');
+    assert.equal(replaceCalls[0].is_draft, false);
+    assert.equal(replaceCalls[0].total_amount, 0);
+    assert.equal(replaceCalls[0].buyer.name, 'Bán cho người tiêu dùng');
+    assert.equal(replaceCalls[0].items[0].line_type, 1);
+    assert.equal(replaceCalls[0].items[0].quantity, 1);
+    assert.equal(replaceCalls[0].items[0].unit_price, 0);
+    assert.equal(replaceCalls[0].items[0].tax_rate, 10);
+    assert.equal(replaceCalls[0].items[0].tax_amount, 0);
+    assert.equal(replaceCalls[0].items[1].line_type, 4);
+
+    const parentAfter = sql.prepare('SELECT status, adjustment_type, cqt_code FROM tax_hub_einvoices WHERE id = ?').get(repId);
+    assert.equal(parentAfter.status, 'replaced');
+    assert.equal(parentAfter.adjustment_type, 'replace');
+    assert.equal(parentAfter.cqt_code, 'CQT-1609');
+
+    const childAfter = sql.prepare('SELECT parent_einvoice_id, adjustment_type, subtotal_amount, vat_amount, total_amount, status, tracking_code FROM tax_hub_einvoices WHERE reference_code = ?').get('KIYO-TT0-REP-1609-TT0');
+    assert.equal(childAfter.parent_einvoice_id, repId);
+    assert.equal(childAfter.adjustment_type, 'replace');
+    assert.equal(childAfter.subtotal_amount, 0);
+    assert.equal(childAfter.vat_amount, 0);
+    assert.equal(childAfter.total_amount, 0);
+    assert.equal(childAfter.status, 'processing');
+    assert.equal(childAfter.tracking_code, 'TRK_TT0_1609');
+
+    const evRow = sql.prepare('SELECT evidence_type, document_number FROM alert_evidence_attachments WHERE entity_type = ? AND entity_id = ?').get('tax_hub_einvoice', repId);
+    assert.equal(evRow.evidence_type, 'einvoice_replace_proof');
+    assert.equal(evRow.document_number, 'KIYO-TT0-REP-1609-TT0');
+
+    // Duplicate call must be blocked 409
+    await req(`/tax-hub/einvoices/${repId}/adjust-to-zero`, 'POST', {}, 409);
+    assert.equal(replaceCalls.length, 1);
+  } finally {
+    sql.close();
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
+});

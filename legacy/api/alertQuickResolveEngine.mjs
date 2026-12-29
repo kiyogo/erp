@@ -1118,7 +1118,10 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     const evidencedSet = new Set(existingEvidenceRows.map((ev) => `${ev.entity_type}:${ev.entity_id}`));
     const zeroAdjustedParentIds = new Set(
       einvs
-        .filter((inv) => inv.parent_einvoice_id && inv.adjustment_type === 'adjust' && toVndInt(inv.total_amount) < 0)
+        .filter((inv) => inv.parent_einvoice_id && (
+          (inv.adjustment_type === 'adjust' && toVndInt(inv.total_amount) < 0)
+          || (inv.adjustment_type === 'replace' && toVndInt(inv.total_amount) === 0)
+        ))
         .map((inv) => String(inv.parent_einvoice_id).trim()),
     );
     const wrongRows = einvs.filter((e) => {
@@ -1130,24 +1133,36 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       if (linkedCash && isNonSalesOrInternalCash(linkedCash, internalTransferIndex)) return true;
       return Boolean(e.bank_tx_id && internalTransferIndex?.bankTxIds?.has(String(e.bank_tx_id).trim()));
     });
+    const isRowReplacement = (inv) => {
+      const prov = safeJsonParse(inv.provider_response_json, {});
+      const docType = Number(prov?.data?.document_type ?? prov?.document_type ?? 0);
+      return Boolean(
+        (String(inv.parent_einvoice_id || '').trim() && String(inv.adjustment_type || '').trim() === 'replace')
+        || docType === 4,
+      );
+    };
     const affectedItems = wrongRows.map((e) => {
       const linkedCash = cashByIdMap.get(String(e.cash_transaction_id || '').trim())
         || (e.bank_tx_id ? cashByBankMap.get(String(e.bank_tx_id).trim()) : null);
       const amt = toVndInt(e.total_amount);
+      const isRep = isRowReplacement(e);
       const invCode = `HĐ ${e.invoice_series || ''}${e.invoice_number || e.reference_code}`;
       const searchToken = String(e.invoice_number || e.reference_code || '').trim();
       const directRoute = searchToken
         ? `/admin/finance/e-invoice/list?search=${encodeURIComponent(searchToken)}`
         : '/admin/finance/e-invoice/list';
+      const actionVerb = isRep ? 'Thay thế về 0' : 'Điều chỉnh giảm về 0';
       return {
         id: `tax_hub_einvoice:${e.id}`,
         code: invCode,
         date: String(e.issued_date || today).slice(0, 10),
         party: linkedCash?.category || 'Chuyển tiền nội bộ / Không phải doanh thu',
         summary: `Phát hành nhầm cho ${linkedCash?.code || e.reference_code}`,
-        issueText: 'Không lập Đơn bán; nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 rồi tải PDF xác nhận',
+        issueText: isRep
+          ? 'Hóa đơn thay thế chỉ xử lý tiếp bằng thay thế về 0 hoặc nộp Mẫu 04/SS-HĐĐT'
+          : 'Không lập Đơn bán; nộp Mẫu 04/SS-HĐĐT hoặc lập hóa đơn điều chỉnh giảm về 0 rồi tải PDF xác nhận',
         amount: amt,
-        status: 'Đã cấp mã CQT - Cần xử lý 04/SS',
+        status: isRep ? 'HĐ thay thế - Cần thay thế về 0' : 'Đã cấp mã CQT - Cần xử lý 04/SS',
         warningTag: 'Phát hành nhầm cho giao dịch không phải doanh thu',
         severity: 'blocker',
         entityType: 'tax_hub_einvoice',
@@ -1158,21 +1173,37 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           einvoiceId: e.id,
           invoiceCode: invCode,
           referenceCode: e.reference_code || '',
+          isReplacementInvoice: isRep,
           resolutionType: 'auto_adjust_zero',
           documentNumber: '',
           resolutionDate: today,
-          note: `Điều chỉnh giảm về 0 do xuất nhầm cho ${linkedCash?.category || 'giao dịch không phải doanh thu'} (${linkedCash?.code || e.reference_code})`,
+          note: `${actionVerb} do xuất nhầm cho ${linkedCash?.category || 'giao dịch không phải doanh thu'} (${linkedCash?.code || e.reference_code})`,
         },
         details: [
           { label: 'Số hóa đơn', value: `${invCode} (${e.reference_code})` },
+          { label: 'Loại hóa đơn', value: isRep ? 'Hóa đơn thay thế (chỉ xử lý tiếp bằng thay thế)' : 'Hóa đơn gốc' },
           { label: 'Mã CQT', value: e.cqt_code || 'Đã cấp mã CQT' },
           { label: 'Ngày lập', value: String(e.issued_date || '').slice(0, 19) },
           { label: 'Giao dịch gốc đang gắn', value: `${linkedCash?.code || '-'} (${linkedCash?.category || 'Chuyển tiền nội bộ'})` },
           { label: 'Số tiền hóa đơn', value: `${amt.toLocaleString('vi-VN')} đ (thuế GTGT ${toVndInt(e.vat_amount).toLocaleString('vi-VN')} đ)` },
-          { label: 'Hướng xử lý đúng luật', value: 'Không lập Đơn bán hàng. Gửi Mẫu 04/SS-HĐĐT hoặc lập Hóa đơn điều chỉnh giảm về 0 trên cổng nhà cung cấp HĐĐT / Cổng Thuế điện tử, sau đó tải PDF xác nhận để đóng cảnh báo.' },
+          { label: 'Hướng xử lý đúng luật', value: isRep
+            ? 'Không lập Đơn bán hàng. Hệ thống sẽ gửi hóa đơn thay thế về 0 đ qua SePay (đúng quy định: hóa đơn thay thế chỉ thay thế tiếp, không điều chỉnh được) hoặc nộp Mẫu 04/SS-HĐĐT.'
+            : 'Không lập Đơn bán hàng. Gửi Mẫu 04/SS-HĐĐT hoặc lập Hóa đơn điều chỉnh giảm về 0 trên cổng nhà cung cấp HĐĐT / Cổng Thuế điện tử.' },
         ],
       };
     });
+    const allReplacement = wrongRows.length > 0 && wrongRows.every((e) => isRowReplacement(e));
+    const anyReplacement = wrongRows.some((e) => isRowReplacement(e));
+    const autoOptionLabel = allReplacement
+      ? 'Tự động lập HĐ thay thế về 0 qua SePay (khuyên dùng)'
+      : anyReplacement
+        ? 'Tự động xử lý về 0 qua SePay (khuyên dùng)'
+        : 'Tự động lập HĐ điều chỉnh giảm về 0 qua SePay (khuyên dùng)';
+    const autoSubmitLabel = allReplacement
+      ? 'Thay thế về 0'
+      : anyReplacement
+        ? 'Xử lý về 0'
+        : 'Điều chỉnh giảm về 0';
     const wrongIdSet = new Set(wrongRows.map((w) => w.id));
     const adjustmentOptions = einvs
       .filter((inv) => !wrongIdSet.has(inv.id) && wrongIdSet.has(String(inv.parent_einvoice_id || '').trim()))
@@ -1189,22 +1220,22 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         required: true,
         span: 2,
         options: [
-          { value: 'auto_adjust_zero', label: 'Tự động lập HĐ điều chỉnh giảm về 0 qua SePay (khuyên dùng)' },
+          { value: 'auto_adjust_zero', label: autoOptionLabel },
           { value: 'einvoice_04ss_notice', label: 'Đã tự nộp Mẫu 04/SS-HĐĐT (tải PDF/XML lên)' },
-          { value: 'einvoice_adjust_zero', label: 'Đã tự lập HĐ điều chỉnh giảm về 0 (tải PDF/XML lên)' },
+          { value: 'einvoice_adjust_zero', label: 'Đã tự lập HĐ điều chỉnh / thay thế về 0 (tải PDF/XML lên)' },
         ],
       },
       ...(adjustmentOptions.length > 0 ? [{
         name: 'linkedAdjustmentInvoiceId',
-        label: 'Chọn hóa đơn điều chỉnh của hóa đơn này',
+        label: 'Chọn hóa đơn điều chỉnh / thay thế của hóa đơn này',
         type: 'select',
         span: 2,
-        placeholder: 'Chọn hóa đơn điều chỉnh liên quan',
+        placeholder: 'Chọn hóa đơn liên quan',
         options: adjustmentOptions,
       }] : []),
       { name: 'documentNumber', label: 'Số giấy tờ (không bắt buộc)', type: 'text', placeholder: 'Tự lấy theo tệp tải lên nếu để trống' },
       { name: 'resolutionDate', label: 'Ngày thực hiện', type: 'date', required: true },
-      { name: 'note', label: 'Ghi chú / Lý do điều chỉnh', type: 'text', span: 2 },
+      { name: 'note', label: 'Ghi chú / Lý do xử lý', type: 'text', span: 2 },
     ];
     return {
       alert: baseAlert,
@@ -1212,9 +1243,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       dialogTitle: `Hóa đơn xuất nhầm cho giao dịch không phải doanh thu (${affectedItems.length})`,
       affectedItems,
       totalAffectedCount: affectedItems.length,
-      submitLabel: 'Điều chỉnh giảm về 0',
-      problemSummary: 'Hóa đơn đã cấp mã CQT nhưng giao dịch gốc không phải doanh thu bán hàng. Bấm một lần để hệ thống tự gửi hóa đơn điều chỉnh giảm về 0 qua SePay.',
-      howToResolve: 'Chọn Tự động lập HĐ điều chỉnh giảm về 0 qua SePay rồi bấm lưu, không cần ra ngoài tải tệp.',
+      submitLabel: autoSubmitLabel,
+      problemSummary: allReplacement
+        ? 'Hóa đơn thay thế đã cấp mã CQT nhưng giao dịch gốc không phải doanh thu. Bấm một lần để hệ thống tự gửi hóa đơn thay thế về 0 đ qua SePay.'
+        : 'Hóa đơn đã cấp mã CQT nhưng giao dịch gốc không phải doanh thu bán hàng. Bấm một lần để hệ thống tự gửi chứng từ xử lý về 0 qua SePay.',
+      howToResolve: allReplacement
+        ? 'Chọn Tự động lập HĐ thay thế về 0 qua SePay rồi bấm lưu, không cần ra ngoài tải tệp.'
+        : 'Chọn cách tự động qua SePay rồi bấm lưu, không cần ra ngoài tải tệp.',
       route: affectedItems.length === 1 && affectedItems[0].directRoute
         ? affectedItems[0].directRoute
         : '/admin/finance/e-invoice/list',
