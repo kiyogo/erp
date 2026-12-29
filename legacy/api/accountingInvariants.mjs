@@ -60,6 +60,37 @@ function sumAccountNet(accountBalances, prefix) {
   return debit - credit;
 }
 
+export function evaluatePerSellerDayNonCashThreshold(orderLines = [], thresholdAmount = 5_000_000) {
+  const groups = new Map();
+  let totalAmount = 0;
+  for (const line of orderLines || []) {
+    const amt = toVndInt(line?.amount || 0);
+    if (amt <= 0) continue;
+    totalAmount += amt;
+    const sellerKey = normalizePlainVi(line?.partnerName || line?.sellerName || 'chua ro nguoi ban') || 'chua ro nguoi ban';
+    const dayKey = String(line?.orderDate || line?.docDate || '').slice(0, 10) || 'unknown';
+    const key = `${sellerKey}::${dayKey}`;
+    const cur = groups.get(key) || {
+      partnerName: String(line?.partnerName || line?.sellerName || '').trim(),
+      orderDate: dayKey,
+      total: 0,
+      orderCount: 0,
+    };
+    cur.total += amt;
+    cur.orderCount += 1;
+    groups.set(key, cur);
+  }
+  const sellerDayGroups = [...groups.values()];
+  const groupsAtOrOverLimit = sellerDayGroups.filter((g) => g.total >= toVndInt(thresholdAmount || 5_000_000));
+  return {
+    totalAmount,
+    thresholdAmount: toVndInt(thresholdAmount || 5_000_000),
+    hasCombinedPaymentSplit: (orderLines || []).length >= 2,
+    sellerDayGroups,
+    groupsAtOrOverLimit,
+  };
+}
+
 function computeVirtualWithdrawalAdjustments(bankAccounts = [], bankRows = [], internalTransferRows = []) {
   const activeTransfers = (internalTransferRows || [])
     .map((r) => safeJsonParse(r?.payload_json ?? r, {}))
@@ -116,6 +147,7 @@ export function evaluateAccountingInvariants({
   assetRows = [],
   taxObligationRows = [],
   internalTransferRows = [],
+  docMetaRows = [],
 } = {}) {
   const diagnostics = [];
   const push = (diag) => diagnostics.push({
@@ -590,6 +622,61 @@ export function evaluateAccountingInvariants({
     });
   }
 
+  // 10c. Non-deductible / without-invoice (B4) purchase docs must never claim deductible input VAT
+  const termsByDocId = new Map();
+  for (const mr of docMetaRows || []) {
+    const p = safeJsonParse(mr?.payload_json ?? mr, {});
+    const key = String(mr?.record_key || p?.key || '').trim();
+    if (key) termsByDocId.set(key, p?.terms && typeof p.terms === 'object' ? p.terms : {});
+  }
+  const deductibleInputInvById = new Map();
+  for (const ie of inputEinvs || []) {
+    if (ie.status !== 'cancelled' && Number(ie.deductible_vat) === 1 && toVndInt(ie.vat_amount || 0) > 0) {
+      deductibleInputInvById.set(String(ie.id), ie);
+    }
+  }
+  const b4CashIds = new Set(
+    (cashRows || [])
+      .filter((c) => c.status !== 'Đã hủy' && String(c.purchase_purpose || '').trim() === 'no_invoice_b4_non_deductible')
+      .map((c) => String(c.id)),
+  );
+  const badB4VatDocs = [];
+  let nonDeductibleB4PurchaseVnd = 0;
+  let nonDeductibleB4DocCount = 0;
+  for (const d of docs || []) {
+    if (d.status === 'Đã hủy') continue;
+    if (String(d.document_type || '').toLowerCase() !== 'purchase') continue;
+    const t = termsByDocId.get(String(d.id)) || {};
+    const isB4 = t.citNonDeductible === true
+      || String(t.taxAdjustmentTag || '').trim() === 'B4_NON_DEDUCTIBLE'
+      || String(t.invoiceMode || '').trim() === 'without_invoice';
+    if (!isB4) continue;
+    nonDeductibleB4DocCount += 1;
+    nonDeductibleB4PurchaseVnd += toVndInt(d.amount || 0);
+    if (toVndInt(d.vat_amount || 0) > 0) {
+      badB4VatDocs.push(String(d.code || d.id));
+    }
+  }
+  const badB4InputLinks = (allLinks || []).filter((l) => {
+    if (l.status !== 'active') return false;
+    const hitCashB4 = (l.source_type === 'cash_transaction' && b4CashIds.has(String(l.source_id)) && deductibleInputInvById.has(String(l.target_id)))
+      || (l.target_type === 'cash_transaction' && b4CashIds.has(String(l.target_id)) && deductibleInputInvById.has(String(l.source_id)));
+    return hitCashB4;
+  });
+  if (badB4VatDocs.length > 0 || badB4InputLinks.length > 0) {
+    push({
+      code: 'NON_DEDUCTIBLE_PURCHASE_HAS_VAT',
+      severity: 'error',
+      title: `${badB4VatDocs.length + badB4InputLinks.length} chứng từ không hóa đơn (loại trừ TNDN B4) vẫn ghi VAT khấu trừ`,
+      message: `Kiểm tra: ${badB4VatDocs.slice(0, 5).join(', ') || `${badB4InputLinks.length} liên kết hóa đơn khấu trừ`}. Chứng từ không có HĐĐT phải để thuế GTGT khấu trừ bằng 0 đ.`,
+      expected: 0,
+      actual: badB4VatDocs.length + badB4InputLinks.length,
+      delta: badB4VatDocs.length + badB4InputLinks.length,
+      route: '/admin/finance/purchasing/orders',
+      entityIds: badB4VatDocs.slice(0, 20),
+    });
+  }
+
   // 11. Diagnostic summary for GL 131 & intermediary gross-vs-net gap (informational, never fabricated)
   const gl131Net = sumAccountNet(glAccountBalances, '131');
   const intermediaryIds = new Set((bankAccounts || []).filter(isIntermediaryBankAccount).map((a) => String(a.id || a.key || '')));
@@ -630,6 +717,8 @@ export function evaluateAccountingInvariants({
       einvoiceDraftVat: draftVat,
       gl131Net,
       intermediaryDiscountGap: Math.max(0, intermEinvGross - intermBankNet),
+      nonDeductibleB4PurchaseVnd,
+      nonDeductibleB4DocCount,
     },
   };
 }

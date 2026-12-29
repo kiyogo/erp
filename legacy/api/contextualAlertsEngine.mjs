@@ -112,6 +112,7 @@ function isNonPurchasePayment(text) {
 
 export function needsPurchaseEvidence(c) {
   if (c.status !== 'Đã hoàn thành' || c.transaction_type !== 'Chi' || toVndInt(c.amount) <= 0) return false;
+  if (String(c.purchase_purpose || '').trim() === 'no_invoice_b4_non_deductible') return false;
   const source = String(c.source_document || '').trim().toLowerCase();
   if (source && !source.startsWith('bank-tx:')) return false;
   return ![c.category, c.note].some(isNonPurchasePayment);
@@ -291,6 +292,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   ASSET_COST_INCLUDES_DEDUCTIBLE_VAT: 'Sửa nguyên giá',
   EINV_VAT_MATH_OR_DUPLICATE: 'Kiểm tra HĐĐT',
   COLLECTION_ON_BEHALF_INVOICED_OR_SOLD: 'Kiểm tra thu hộ',
+  NON_DEDUCTIBLE_PURCHASE_HAS_VAT: 'Gỡ VAT không hợp lệ',
   CASH_BANK_VOUCHER_MISSING_STATEMENT: 'Kiểm tra phiếu NH',
   EINVOICE_UNDETERMINED_PAYMENT: 'Tạo Phiếu thu',
   AR_PARTIAL_OPEN: 'Thu tiếp tiền còn thiếu',
@@ -782,6 +784,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     internalTransferRows,
     wrongTransferRefundRows,
     existingAlerts,
+    docMetaRows,
   ] = await Promise.all([
     dbConn.prepare('SELECT * FROM finance_documents').all(),
     dbConn.prepare("SELECT * FROM document_links WHERE status = 'active'").all(),
@@ -826,6 +829,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
     dbConn.prepare('SELECT record_key, payload_json FROM collection_records WHERE scope = ?').all(WRONG_TRANSFER_REFUND_SCOPE).catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
+    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_document_terms'").all().catch(() => []),
   ]);
   const internalTransferIndex = buildInternalTransferIndex(internalTransferRows);
   const contractorTaxRecords = (contractorTaxRows || []).map((r) => safeJsonParse(r.payload_json, {})).filter(Boolean);
@@ -1404,7 +1408,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     const bankAtLimitCount = atLimitRows.length - pettyAtLimitCount;
     const thresholdNote = pettyAtLimitCount > 0
       ? ` (${pettyAtLimitCount} khoản tiền mặt đạt ngưỡng thanh toán không dùng tiền mặt)`
-      : (bankAtLimitCount > 0 ? ` (${bankAtLimitCount} khoản từ 5 triệu cần HĐĐT hợp lệ)` : '');
+      : (bankAtLimitCount > 0 ? ` (${bankAtLimitCount} khoản chuyển khoản từ 5 triệu: đã đáp ứng không dùng tiền mặt; kiểm tra theo từng đơn/từng người bán cùng ngày để lấy HĐĐT hoặc tách đơn và gắn loại trừ TNDN B4)` : '');
     const humanSamples = cashOutMissingPurchase
       .slice(0, 2)
       .map((c) => `${summarizeNoteForUser(c.note, c.category) || c.code} (${toVndInt(c.amount).toLocaleString('vi-VN')} đ)`)
@@ -3517,6 +3521,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     assetRows,
     taxObligationRows,
     internalTransferRows,
+    docMetaRows,
   });
   const duplicateInvariantCodes = new Set(['BANK_OUT_WITHOUT_CASH_VOUCHER', 'CASH_OUT_HAS_SHOP_SOURCE']);
   for (const diag of invariantReport.diagnostics) {

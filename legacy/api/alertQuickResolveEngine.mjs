@@ -40,6 +40,7 @@ import {
 } from './alertComplianceGuide.mjs';
 import { extractShopPaymentCodeMatch, resolveBestShopProductForShopTx } from './shopSourcesEngine.mjs';
 import { WRONG_TRANSFER_REFUND_SCOPE, createOrUpdatePendingWrongTransferRefund, extractCounterpartyFromBankRaw } from './wrongTransferRefunds.mjs';
+import { evaluatePerSellerDayNonCashThreshold } from './accountingInvariants.mjs';
 
 export const INFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
   { value: 'sale', label: 'Doanh thu bán hàng', category: 'Thu tiền bán hàng', creditAccount: '' },
@@ -66,6 +67,7 @@ export const OUTFLOW_CLASSIFICATION_OPTIONS = Object.freeze([
   { value: 'loan_or_interest_repayment', label: 'Trả nợ vay / Trả lãi vay', category: 'Chi trả nợ vay / Lãi vay', debitAccount: '341' },
   { value: 'payroll_tax_insurance', label: 'Chi lương / BHXH / Nộp thuế', category: 'Chi lương, bảo hiểm, thuế', debitAccount: '334' },
   { value: 'bank_or_platform_fee', label: 'Phí ngân hàng / Phí sàn / Giao dịch', category: 'Phí ngân hàng và phí giao dịch', debitAccount: '642' },
+  { value: 'no_invoice_b4_non_deductible', label: 'Mua thực tế không HĐĐT, không CCCD - loại trừ TNDN B4', category: 'Chi mua thực tế không có hóa đơn (loại trừ TNDN B4)', debitAccount: '' },
   { value: 'non_deductible_expense', label: 'Chi không phục vụ SXKD', category: 'Chi không được trừ thuế TNDN', debitAccount: '811' },
 ]);
 
@@ -120,6 +122,9 @@ async function syncCashReclassificationAndGl(dbConn, {
   nextCredit = '',
   clearShop = true,
   noteAppend = '',
+  citNonDeductible = null,
+  taxAdjustmentTag = '',
+  purchasePurpose = '',
   now,
 }) {
   let nextJournalJson = cashRow.journal_lines_json || '[]';
@@ -148,10 +153,11 @@ async function syncCashReclassificationAndGl(dbConn, {
         shop_id = ${clearShop ? "''" : 'shop_id'},
         allocations_json = ${clearShop ? "'[]'" : 'allocations_json'},
         journal_lines_json = ?,
+        purchase_purpose = COALESCE(NULLIF(?, ''), purchase_purpose),
         note = ?,
         updated_at = ?
     WHERE id = ?
-  `).run(category, nextJournalJson, nextNote, now, cashRow.id);
+  `).run(category, nextJournalJson, purchasePurpose || '', nextNote, now, cashRow.id);
 
   if (cashRow.status === 'Đã hoàn thành') {
     const glRows = await dbConn.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
@@ -171,6 +177,8 @@ async function syncCashReclassificationAndGl(dbConn, {
           });
         }
         p.category = category;
+        if (typeof citNonDeductible === 'boolean') p.citNonDeductible = citNonDeductible;
+        if (taxAdjustmentTag) p.taxAdjustmentTag = taxAdjustmentTag;
         await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
           .run(JSON.stringify(p), now, gl.id);
       } catch {}
@@ -1926,6 +1934,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
             { value: 'inventory', label: 'Mua hàng hóa, vật tư nhập kho (TK 156 / 152)' },
             { value: 'fixed_asset', label: 'Tài sản cố định từ 30 triệu (TK 211 - TT 45/2013)' },
             { value: 'individual_01tndn', label: 'Mua của cá nhân không có hóa đơn (Bảng kê 02/TNDN)' },
+            { value: 'no_invoice_b4_non_deductible', label: 'Không có HĐĐT, không CCCD - Loại trừ thuế TNDN chỉ tiêu B4, không khấu trừ GTGT' },
             { value: 'personal_non_deductible', label: 'Chi không phục vụ sản xuất kinh doanh (loại trừ TNDN)' },
           ],
         },
@@ -5031,6 +5040,13 @@ async function applyAlertResolution(dbConn, {
   }
 
   // Strictly enforce Vietnamese Accounting Law evidence requirement BEFORE executing any mutation!
+  const splitOrdersInput = Array.isArray(values.splitOrders) ? values.splitOrders : [];
+  const allSplitWithoutInvoiceB4 = splitOrdersInput.length >= 2 && splitOrdersInput.every((o) => (
+    o && String(o.invoiceMode || 'without_invoice') === 'without_invoice' && o.citNonDeductible !== false
+  ));
+  const singleWithoutInvoiceB4 = dialogKind === 'create_purchase_order'
+    && splitOrdersInput.length === 0
+    && normalizeText(values.purpose) === 'no_invoice_b4_non_deductible';
   const evidenceCheck = await verifyAndBindEvidence(dbConn, {
     alertId: cleanId,
     alertCode: alertRow.alert_code,
@@ -5041,6 +5057,7 @@ async function applyAlertResolution(dbConn, {
     evidenceNote,
     targetEntities,
     actorId,
+    allowNoInvoiceB4: allSplitWithoutInvoiceB4 || singleWithoutInvoiceB4,
   });
 
   let resultMessage = 'Đã xử lý cảnh báo thành công.';
@@ -5539,12 +5556,18 @@ async function applyAlertResolution(dbConn, {
         } else {
           const clsMeta = OUTFLOW_CLASS_MAP.get(clsKey);
           if (!clsMeta || clsKey === 'purchase_invoice') throw createLinkError(422, `Phân loại "${clsKey}" không hợp lệ cho khoản chi.`);
+          const isNoInvoiceB4 = clsKey === 'no_invoice_b4_non_deductible';
           await syncCashReclassificationAndGl(dbConn, {
             cashRow: cRow,
-            category: clsMeta.category,
+            category: isNoInvoiceB4 ? (cRow.category || clsMeta.category) : clsMeta.category,
             nextDebit: clsMeta.debitAccount,
             clearShop: true,
-            noteAppend: extraNote || `[Phân loại: ${clsMeta.category}]`,
+            citNonDeductible: isNoInvoiceB4 ? true : (clsKey === 'non_deductible_expense' ? true : null),
+            taxAdjustmentTag: (isNoInvoiceB4 || clsKey === 'non_deductible_expense') ? 'B4_NON_DEDUCTIBLE' : '',
+            purchasePurpose: isNoInvoiceB4 ? 'no_invoice_b4_non_deductible' : '',
+            noteAppend: isNoInvoiceB4
+              ? '[Không có HĐĐT / CCCD - Loại trừ thuế TNDN chỉ tiêu B4, không khấu trừ GTGT]'
+              : (extraNote || `[Phân loại: ${clsMeta.category}]`),
             now,
           });
         }
@@ -5594,6 +5617,7 @@ async function applyAlertResolution(dbConn, {
       business_expense: { label: 'Chi phí vận hành (TK 642)', debit: '642', category: 'Chi phí vận hành doanh nghiệp' },
       inventory: { label: 'Mua hàng hóa nhập kho (TK 156)', debit: '156', category: 'Chi mua hàng hóa nhập kho' },
       fixed_asset: { label: 'Tài sản cố định (TK 211)', debit: '211', category: 'Chi mua tài sản cố định' },
+      no_invoice_b4_non_deductible: { label: 'Không có HĐĐT / CCCD - loại trừ TNDN B4', debit: '', category: 'Chi mua thực tế không có hóa đơn (loại trừ TNDN B4)' },
       personal_non_deductible: { label: 'Chi không phục vụ SXKD (loại trừ TNDN)', debit: '811', category: 'Chi phí không được trừ thuế TNDN' },
     };
     const purposeMeta = ALLOWED_PURPOSES[purposeVal];
@@ -5621,7 +5645,7 @@ async function applyAlertResolution(dbConn, {
       let nextJournalJson = cRow.journal_lines_json || '[]';
       try {
         const lines = safeJsonParse(cRow.journal_lines_json, []);
-        if (Array.isArray(lines) && lines.length > 0) {
+        if (Array.isArray(lines) && lines.length > 0 && purposeMeta.debit) {
           const updatedLines = lines.map((ln) => ({
             ...ln,
             debitAccount: ln.debitAccount ? purposeMeta.debit : ln.debitAccount,
@@ -5646,11 +5670,15 @@ async function applyAlertResolution(dbConn, {
         for (const gl of glRows) {
           try {
             const p = JSON.parse(gl.payload_json || '{}');
-            if (p.debitAccount) p.debitAccount = purposeMeta.debit;
-            if (Array.isArray(p.lines)) {
+            if (purposeMeta.debit && p.debitAccount) p.debitAccount = purposeMeta.debit;
+            if (purposeMeta.debit && Array.isArray(p.lines)) {
               p.lines = p.lines.map((ln) => (
                 ln && ln.debitAccount ? { ...ln, debitAccount: purposeMeta.debit } : ln
               ));
+            }
+            if (purposeVal === 'no_invoice_b4_non_deductible' || purposeVal === 'personal_non_deductible') {
+              p.citNonDeductible = true;
+              p.taxAdjustmentTag = 'B4_NON_DEDUCTIBLE';
             }
             await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
               .run(JSON.stringify(p), now, gl.id);
@@ -5741,6 +5769,117 @@ async function applyAlertResolution(dbConn, {
         : `Đã đánh dấu không khấu trừ GTGT trên ${targetIds.length} phiếu chi. Đối chiếu riêng hóa đơn đầu vào và quyết toán TNDN.`;
   } else if (dialogKind === 'create_sales_order' || dialogKind === 'create_purchase_order') {
     const isSale = dialogKind === 'create_sales_order';
+    // Combined payment split: 1 bank/cash outflow -> N separate purchase orders / sellers
+    if (!isSale && Array.isArray(values.splitOrders) && values.splitOrders.length >= 2) {
+      const targetKey = batchIds[0] || (normalizeText(values.sourceEntityId) ? `${normalizeText(values.sourceEntityType || 'cash_transaction')}:${normalizeText(values.sourceEntityId)}` : '');
+      const sep = targetKey.indexOf(':');
+      const srcType = sep > 0 ? targetKey.slice(0, sep) : 'cash_transaction';
+      const srcId = sep > 0 ? targetKey.slice(sep + 1) : targetKey;
+      if (srcType !== 'cash_transaction' || !srcId) {
+        throw createLinkError(422, 'Tách nhiều đơn hàng chỉ áp dụng cho một phiếu chi cụ thể.');
+      }
+      const cRow = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+      if (!cRow) throw createLinkError(404, 'Không tìm thấy phiếu chi gốc.');
+      const cashTotal = toVndInt(cRow.amount);
+      const parsedSplits = values.splitOrders.map((row, idx) => {
+        const partner = normalizeText(row?.partnerName || row?.sellerName);
+        const amt = toVndInt(row?.amount);
+        if (!partner) throw createLinkError(422, `Dòng tách đơn #${idx + 1} thiếu tên nhà bán / nhà cung cấp.`);
+        if (amt <= 0) throw createLinkError(422, `Dòng tách đơn #${idx + 1} phải có số tiền lớn hơn 0.`);
+        const mode = normalizeText(row?.invoiceMode) || 'without_invoice';
+        if (!['with_invoice', 'without_invoice', 'pending_invoice'].includes(mode)) {
+          throw createLinkError(422, `Trạng thái hóa đơn ở dòng #${idx + 1} không hợp lệ.`);
+        }
+        return {
+          orderCode: normalizeText(row?.orderCode),
+          partnerName: partner,
+          itemName: normalizeText(row?.itemName || row?.description || `Đơn tách từ ${cRow.code}`),
+          amount: amt,
+          orderDate: normalizeText(row?.orderDate) || String(cRow.transaction_date || todayIsoVn()).slice(0, 10),
+          invoiceMode: mode,
+          citNonDeductible: mode === 'without_invoice' ? true : Boolean(row?.citNonDeductible),
+        };
+      });
+      const splitSum = parsedSplits.reduce((s, r) => s + r.amount, 0);
+      if (splitSum !== cashTotal) {
+        throw createLinkError(422, `Tổng tiền các đơn tách (${splitSum.toLocaleString('vi-VN')} đ) phải bằng đúng số tiền phiếu chi ${cRow.code} (${cashTotal.toLocaleString('vi-VN')} đ).`);
+      }
+      const thresholdCheck = evaluatePerSellerDayNonCashThreshold(
+        parsedSplits,
+        resolveNonCashThreshold(String(cRow.transaction_date || todayIsoVn()).slice(0, 10)).amount,
+      );
+      const sellerDayLookup = new Map(thresholdCheck.sellerDayGroups.map((g) => [`${g.partnerName.toLowerCase()}::${g.orderDate}`, g.total]));
+      const allNoInvB4 = parsedSplits.every((r) => r.invoiceMode === 'without_invoice' && r.citNonDeductible);
+      const createdCodes = [];
+      for (const sp of parsedSplits) {
+        const docId = randomUUID();
+        const docCode = `DMH-${sp.orderDate.replace(/-/g, '')}-${shortToken()}`;
+        const desc = sp.orderCode ? `[${sp.orderCode}] ${sp.itemName}` : sp.itemName;
+        await dbConn.prepare(`
+          INSERT INTO finance_documents (
+            id, document_type, code, subtype, partner_name, description,
+            amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount,
+            shop_id, created_by, created_at, updated_at
+          ) VALUES (?, 'purchase', ?, 'Đơn mua hàng', ?, ?, ?, ?, ?, ?, 'Đã nhận hàng', '', 0, 0, '', ?, ?, ?)
+        `).run(docId, docCode, sp.partnerName, desc, sp.amount, sp.amount, sp.orderDate, sp.orderDate, actorId, now, now);
+        const termsPayload = {
+          key: docId,
+          documentCode: docCode,
+          terms: {
+            purchaseMode: 'domestic_non_stock',
+            invoiceMode: sp.invoiceMode,
+            citNonDeductible: sp.citNonDeductible,
+            taxAdjustmentTag: sp.citNonDeductible ? 'B4_NON_DEDUCTIBLE' : '',
+            nonCashVatEligible: false,
+            orderCode: sp.orderCode,
+            combinedPaymentCode: cRow.code,
+            combinedPaymentAmount: cashTotal,
+            combinedPaymentOrderCount: parsedSplits.length,
+            sellerDayTotal: sellerDayLookup.get(`${sp.partnerName.toLowerCase()}::${sp.orderDate}`) || sp.amount,
+          },
+        };
+        await dbConn.prepare(`
+          INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_document_terms', ?, ?, ?, ?, ?)
+          ON CONFLICT(scope, record_key, owner_id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at
+        `).run(randomUUID(), docId, actorId, JSON.stringify(termsPayload), now, now);
+        await insertDocLink(dbConn, {
+          shopId: '',
+          direction: 'out',
+          sourceType: 'finance_document',
+          sourceId: docId,
+          targetType: 'cash_transaction',
+          targetId: cRow.id,
+          linkType: 'purchase_order_settlement',
+          allocatedAmount: sp.amount,
+          note: `Tách đơn thanh toán gộp ${cRow.code}${sp.orderCode ? ` (${sp.orderCode})` : ''}`,
+          actorId,
+          now,
+        });
+        createdCodes.push(docCode);
+      }
+      if (allNoInvB4) {
+        await syncCashReclassificationAndGl(dbConn, {
+          cashRow: cRow,
+          category: cRow.category || 'Chi mua thực tế không có hóa đơn (loại trừ TNDN B4)',
+          nextDebit: '',
+          clearShop: true,
+          citNonDeductible: true,
+          taxAdjustmentTag: 'B4_NON_DEDUCTIBLE',
+          purchasePurpose: 'no_invoice_b4_non_deductible',
+          noteAppend: `[Tách ${parsedSplits.length} đơn, không HĐĐT/CCCD - Loại trừ TNDN B4, không khấu trừ GTGT]`,
+          now,
+        });
+      }
+      return {
+        alertId: cleanId,
+        alertCode: alertRow.alert_code,
+        dialogKind,
+        message: `Đã tách phiếu chi ${cRow.code} (${cashTotal.toLocaleString('vi-VN')} đ) thành ${createdCodes.length} đơn mua hàng riêng (${createdCodes.join(', ')})${thresholdCheck.groupsAtOrOverLimit.length > 0 ? `. Có ${thresholdCheck.groupsAtOrOverLimit.length} nhóm cùng người bán trong ngày từ ${thresholdCheck.thresholdAmount.toLocaleString('vi-VN')} đ.` : '. Không có đơn/nhóm cùng người bán nào đạt ngưỡng 5 triệu đồng.'}`,
+        affectedModules: ['alerts', 'purchasing', 'cash', 'ledger', 'overviews'],
+        sellerDayGroups: thresholdCheck.sellerDayGroups,
+      };
+    }
     const itemsToProcess = batchIds.length > 0 ? batchIds : [null];
     let createdCount = 0;
     let linkedExistingCount = 0;
@@ -5988,8 +6127,42 @@ async function applyAlertResolution(dbConn, {
           }
         }
         if (!isSale && srcType === 'cash_transaction' && values.purpose) {
-          await dbConn.prepare('UPDATE finance_cash_transactions SET purchase_purpose = ?, updated_at = ? WHERE id = ?')
-            .run(normalizeText(values.purpose), now, srcId).catch(() => {});
+          const isB4Purpose = normalizeText(values.purpose) === 'no_invoice_b4_non_deductible' || normalizeText(values.purpose) === 'personal_non_deductible';
+          if (isB4Purpose) {
+            const termsPayload = {
+              key: docId,
+              documentCode: docCode,
+              terms: {
+                purchaseMode: 'domestic_non_stock',
+                invoiceMode: 'without_invoice',
+                citNonDeductible: true,
+                taxAdjustmentTag: 'B4_NON_DEDUCTIBLE',
+                nonCashVatEligible: false,
+              },
+            };
+            await dbConn.prepare(`
+              INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+              VALUES (?, 'finance_document_terms', ?, ?, ?, ?, ?)
+              ON CONFLICT(scope, record_key, owner_id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at
+            `).run(randomUUID(), docId, actorId, JSON.stringify(termsPayload), now, now);
+            const cRow = await dbConn.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(srcId).catch(() => null);
+            if (cRow) {
+              await syncCashReclassificationAndGl(dbConn, {
+                cashRow: cRow,
+                category: cRow.category || 'Chi mua thực tế không có hóa đơn (loại trừ TNDN B4)',
+                nextDebit: normalizeText(values.purpose) === 'personal_non_deductible' ? '811' : '',
+                clearShop: true,
+                citNonDeductible: true,
+                taxAdjustmentTag: 'B4_NON_DEDUCTIBLE',
+                purchasePurpose: normalizeText(values.purpose),
+                noteAppend: '[Không có HĐĐT / CCCD - Loại trừ thuế TNDN B4, không khấu trừ GTGT]',
+                now,
+              });
+            }
+          } else {
+            await dbConn.prepare('UPDATE finance_cash_transactions SET purchase_purpose = ?, updated_at = ? WHERE id = ?')
+              .run(normalizeText(values.purpose), now, srcId).catch(() => {});
+          }
         }
       }
       createdCount += 1;

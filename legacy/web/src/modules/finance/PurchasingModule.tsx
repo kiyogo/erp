@@ -312,7 +312,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
   const handleSave = async (values: any) => {
     if (saving) return;
     const net = Number(values.subTotal) || 0;
-    const rate = Number(values.vatRate) || 0;
+    const rate = invoiceMode === 'without_invoice' ? 0 : (Number(values.vatRate) || 0);
     const vat = vatOf(net, rate);
     const amount = net + vat;
     const linesProblem = linesDraftProblem(lines);
@@ -324,7 +324,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
       message.error('Chọn tài khoản tiền mặt hoặc ngân hàng để thanh toán ngay.');
       return;
     }
-    if (alertBridge?.requiresEvidence && uploadedAttachments.length === 0 && !linkedEvidenceId) {
+    if (invoiceMode !== 'without_invoice' && alertBridge?.requiresEvidence && uploadedAttachments.length === 0 && !linkedEvidenceId) {
       message.error('Cần tải tệp hóa đơn mua hàng hoặc chọn hóa đơn đã lưu trước khi lưu.');
       return;
     }
@@ -339,6 +339,8 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         invoiceMode,
         expenseAccount,
         nonCashVatEligible: nonCashEligible,
+        citNonDeductible: invoiceMode === 'without_invoice',
+        taxAdjustmentTag: invoiceMode === 'without_invoice' ? 'B4_NON_DEDUCTIBLE' : '',
       };
       if (editingDoc) {
         await financeDocumentsApi.update(editingDoc.key, {
@@ -597,11 +599,18 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
             <Select
               value={invoiceMode}
               style={{ width: '100%' }}
-              onChange={(val) => setInvoiceMode(val as 'with_invoice' | 'without_invoice' | 'pending_invoice')}
+              onChange={(val) => {
+                const nextMode = val as 'with_invoice' | 'without_invoice' | 'pending_invoice';
+                setInvoiceMode(nextMode);
+                if (nextMode === 'without_invoice') {
+                  setVatRate(0);
+                  form.setFieldsValue({ vatRate: 0 });
+                }
+              }}
               options={[
                 { value: 'with_invoice', label: 'Nhận kèm hóa đơn' },
-                { value: 'pending_invoice', label: 'Chưa nhận hóa đơn (nhận sau)' },
-                { value: 'without_invoice', label: 'Không kèm hóa đơn' },
+                { value: 'pending_invoice', label: 'Chưa nhận hóa đơn' },
+                { value: 'without_invoice', label: 'Không kèm hóa đơn - loại trừ TNDN B4' },
               ]}
             />
           </div>

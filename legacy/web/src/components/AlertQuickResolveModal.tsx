@@ -218,6 +218,7 @@ function buildLiveTransformPreview(
       business_expense: { label: 'Chi phí vận hành dùng ngay', account: 'TK 642 / 641' },
       inventory: { label: 'Hàng hóa, vật tư nhập kho', account: 'TK 156 / 152' },
       fixed_asset: { label: 'Tài sản cố định từ 30 triệu (TT 45/2013)', account: 'TK 211' },
+      no_invoice_b4_non_deductible: { label: 'Không HĐĐT, không CCCD - loại trừ TNDN B4', account: 'Giữ TK gốc (0 đ VAT khấu trừ)' },
       personal_non_deductible: { label: 'Chi không phục vụ SXKD (loại TNDN)', account: 'TK 811' },
     };
     const picked = purposeMap[String(v.purpose || 'tool_supply')] || purposeMap.tool_supply;

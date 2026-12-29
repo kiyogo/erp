@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateAccountingInvariants } from '../accountingInvariants.mjs';
+import { evaluateAccountingInvariants, evaluatePerSellerDayNonCashThreshold } from '../accountingInvariants.mjs';
 
 function cleanFixture() {
   return {
@@ -145,4 +145,41 @@ test('collection-on-behalf (TK 3388) passes clean and triggers COLLECTION_ON_BEH
   assert.ok(hit.message.includes('HĐĐT'));
   assert.ok(hit.message.includes('Đơn bán'));
   assert.ok(hit.message.includes('TK 511/33311'));
+});
+
+test('per-seller-day 5M threshold evaluates split combined payments accurately and B4 invariant blocks VAT', () => {
+  // Combined 5.437.800 đ bank checkout split across 3 distinct sellers: each seller-day < 5M
+  const split = evaluatePerSellerDayNonCashThreshold([
+    { partnerName: 'Seller A', orderDate: '2026-12-09', amount: 3600000 },
+    { partnerName: 'Seller B', orderDate: '2026-12-09', amount: 1387500 },
+    { partnerName: 'Seller C', orderDate: '2026-12-09', amount: 450300 },
+  ], 5000000);
+  assert.equal(split.totalAmount, 5437800);
+  assert.equal(split.hasCombinedPaymentSplit, true);
+  assert.equal(split.groupsAtOrOverLimit.length, 0);
+
+  // Same seller on same day totaling >= 5M MUST trigger groupsAtOrOverLimit
+  const sameSeller = evaluatePerSellerDayNonCashThreshold([
+    { partnerName: 'Seller A', orderDate: '2026-12-09', amount: 3000000 },
+    { partnerName: 'Seller A', orderDate: '2026-12-09', amount: 2200000 },
+  ], 5000000);
+  assert.equal(sameSeller.groupsAtOrOverLimit.length, 1);
+  assert.equal(sameSeller.groupsAtOrOverLimit[0].total, 5200000);
+
+  // Clean B4 purchase doc (0 VAT) passes and contributes to summary
+  const cleanB4 = cleanFixture();
+  cleanB4.docs.push({ id: 'd-b4', code: 'DMH-B4', document_type: 'purchase', status: 'Đã nhận hàng', amount: 3600000, vat_amount: 0, paid_amount: 3600000 });
+  cleanB4.docMetaRows = [
+    { record_key: 'd-b4', payload_json: JSON.stringify({ key: 'd-b4', terms: { invoiceMode: 'without_invoice', citNonDeductible: true, taxAdjustmentTag: 'B4_NON_DEDUCTIBLE' } }) },
+  ];
+  const okRes = evaluateAccountingInvariants(cleanB4);
+  assert.equal(okRes.ok, true, JSON.stringify(okRes.diagnostics));
+  assert.equal(okRes.summary.nonDeductibleB4DocCount, 1);
+  assert.equal(okRes.summary.nonDeductibleB4PurchaseVnd, 3600000);
+
+  // Violation: B4 no-invoice purchase doc erroneously claiming VAT
+  const badB4 = structuredClone(cleanB4);
+  badB4.docs[badB4.docs.length - 1].vat_amount = 288000;
+  const badRes = evaluateAccountingInvariants(badB4);
+  assert.ok(badRes.diagnostics.some((d) => d.code === 'NON_DEDUCTIBLE_PURCHASE_HAS_VAT'));
 });

@@ -116,6 +116,13 @@ export function normalizeTradeTerms(input) {
     expenseAccount: text(source.expenseAccount, 'Tài khoản chi phí', 20),
     saleMode: text(source.saleMode, 'Loại nghiệp vụ bán', 40),
     nonCashVatEligible: typeof source.nonCashVatEligible === 'boolean' ? source.nonCashVatEligible : null,
+    citNonDeductible: typeof source.citNonDeductible === 'boolean' ? source.citNonDeductible : null,
+    taxAdjustmentTag: text(source.taxAdjustmentTag, 'Nhãn điều chỉnh thuế TNDN', 40),
+    orderCode: text(source.orderCode, 'Mã đơn hàng', 80),
+    combinedPaymentCode: text(source.combinedPaymentCode, 'Mã thanh toán gộp', 80),
+    combinedPaymentAmount: number(source.combinedPaymentAmount, 'Tổng tiền thanh toán gộp', { min: 0, max: 1_000_000_000_000, integer: true }),
+    combinedPaymentOrderCount: number(source.combinedPaymentOrderCount, 'Số đơn thanh toán gộp', { min: 1, max: 500, integer: true }),
+    sellerDayTotal: number(source.sellerDayTotal, 'Tổng tiền cùng người bán trong ngày', { min: 0, max: 1_000_000_000_000, integer: true }),
   };
   if (terms.paymentMethod && !PAYMENT_METHODS.includes(terms.paymentMethod)) throw new Error('Hình thức thanh toán không hợp lệ.');
   if (terms.effectiveDate && terms.signedDate && terms.effectiveDate < terms.signedDate) throw new Error('Ngày hiệu lực không được trước ngày ký.');
@@ -137,6 +144,9 @@ export function tradeWarnings(document, terms = {}) {
   if (isContract && !terms.signedDate) warnings.push('Hợp đồng chưa ghi ngày ký.');
   if (terms.lateInterestRate > LATE_INTEREST_WARNING_RATE) {
     warnings.push(`Lãi chậm thanh toán ${terms.lateInterestRate}%/năm cao hơn trần 20%/năm của Bộ luật Dân sự 2015 (Điều 357, 468); tòa án có thể chỉ chấp nhận tới mức trần.`);
+  }
+  if ((document.documentType === 'purchase' || /Đầu vào/.test(document.subtype)) && (terms.invoiceMode === 'without_invoice' || terms.citNonDeductible === true) && document.vatAmount > 0) {
+    warnings.push('Chứng từ không kèm hóa đơn hợp lệ (loại trừ TNDN B4) không được ghi thuế GTGT đầu vào khấu trừ.');
   }
   if ((document.documentType === 'purchase' || /Đầu vào/.test(document.subtype)) && document.vatAmount > 0 && document.amount >= vatNonCashThreshold(document.documentDate)) {
     if (terms.paymentMethod === 'Tiền mặt') {

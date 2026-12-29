@@ -349,6 +349,7 @@ export async function verifyAndBindEvidence(dbConn = db, {
   evidenceNote = '',
   targetEntities = [],
   actorId = '',
+  allowNoInvoiceB4 = false,
 } = {}) {
   const cleanTargets = (Array.isArray(targetEntities) ? targetEntities : [])
     .filter((t) => t && t.entityType && t.entityId);
@@ -357,7 +358,12 @@ export async function verifyAndBindEvidence(dbConn = db, {
     ? await checkTargetsHaveExistingDbProof(dbConn, cleanTargets)
     : { covered: false, proofRef: null };
 
-  const guide = getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof: builtInProof.covered });
+  const b4ExplicitAccepted = Boolean(
+    allowNoInvoiceB4
+    && String(dialogKind || '').trim() === 'create_purchase_order'
+    && String(evidenceNote || '').trim().length >= 8,
+  );
+  const guide = getAlertComplianceGuide(alertCode, dialogKind, { hasBuiltInProof: builtInProof.covered || b4ExplicitAccepted });
   const cleanAttIds = Array.isArray(evidenceAttachmentIds)
     ? [...new Set(evidenceAttachmentIds.map((x) => String(x || '').trim()).filter(Boolean))]
     : [];
