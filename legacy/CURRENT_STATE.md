@@ -265,3 +265,7 @@ Tại đơn mua, chọn Chờ hóa đơn nếu người bán sẽ gửi sau. Kh�
 ## 2026-12-30 - Cuộn nội dung
 
 Khi dùng chuột, di chuyển vào nội dung chính, bảng, thanh bên hoặc hộp thoại để thấy tay kéo. Cuộn bằng bàn phím, chuột và cảm ứng vẫn do trình duyệt xử lý. Khi không có canvas, ở thiết bị chỉ có cảm ứng và khi dùng màu tương phản bắt buộc, giữ giao diện cuộn của trình duyệt.
+
+## 2026-12-30 - Điền biểu mẫu
+
+Ô bắt buộc chọn đơn trong nhóm danh mục, đơn vị tính, tiền tệ, phòng ban, chức danh và dự án có thể tự điền khi đủ một lựa chọn hợp lệ. Bỏ qua trường đã nhập, đang tải, chỉ đọc hoặc có xử lý thay đổi riêng. Phòng ban, chức danh và dự án cần tải danh sách thành công. Không suy ra thuế, tài khoản chi, người duyệt hay trạng thái. Vẫn cần bấm lưu.

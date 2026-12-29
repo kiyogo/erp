@@ -694,3 +694,7 @@ Bỏ mặc định 8% trong đơn mua, đơn bán và hóa đơn đầu vào nh�
 ## 2026-12-30 - Thanh cuộn nổi
 
 Vẽ hai tay kéo canvas theo vùng đang dùng, không chèn cột vào bố cục. Kiểm thử hành trình kéo, giới hạn đầu cuối và nội dung vừa khung.
+
+## 2026-12-30 - Hướng dẫn nhập
+
+Sau khi bấm lưu trên biểu mẫu chung, đưa con trỏ đến lỗi đầu tiên đang hiện. Có thể dùng phím mũi tên, Enter và Escape trên danh sách chọn. Không chọn dòng bị vô hiệu hóa. Bổ sung kiểm thử lựa chọn duy nhất và ngoại lệ nhạy cảm.

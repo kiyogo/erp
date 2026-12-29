@@ -1,3 +1,4 @@
+import { onlyChoice, canFillList, focusFirstError } from './formGuidance';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useId, createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -87,7 +88,7 @@ export function useOverlayAnimation(open: boolean, durationMs = 180) {
       }, durationMs);
       return () => clearTimeout(timer);
     }
-  }, [open]);
+  }, [open, shouldRender, durationMs]);
 
   // Synchronously compute and lock transform-origin relative to overlay element bounding box
   React.useLayoutEffect(() => {
@@ -1922,12 +1923,19 @@ export const DownOutlined: React.FC<{ style?: React.CSSProperties }> = ({ style 
   </svg>
 );
 
+const AutoFillContext = createContext<((value: string | number) => void) | null>(null);
+
 interface SelectOption {
+  disabled?: boolean;
   label: React.ReactNode;
   value: any;
 }
 
 interface SelectProps {
+  autoSelectOnly?: boolean;
+  id?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
   value?: any;
   onChange?: (value: any) => void;
   options?: SelectOption[];
@@ -1956,6 +1964,7 @@ const normalizeVietnameseSearch = (input: unknown): string =>
     .trim();
 
 export const Select: React.FC<SelectProps> = ({
+  autoSelectOnly, id, 'aria-invalid': invalid, 'aria-describedby': describedBy,
   value,
   onChange,
   options = [],
@@ -2007,6 +2016,16 @@ export const Select: React.FC<SelectProps> = ({
             ? value.split(',').map((s) => s.trim()).filter(Boolean)
             : (hasValue ? [value] : [])))
     : (hasValue ? [value] : []);
+
+  const fill = useContext(AutoFillContext);
+  const suggestion = fill && autoSelectOnly && !disabled && !loading && !mode && !open
+    ? onlyChoice(options, value) : undefined;
+  useEffect(() => {
+    if (suggestion === undefined || !fill) return;
+    // Form initial values and existing records are hydrated during mount.
+    const frame = requestAnimationFrame(() => fill(suggestion));
+    return () => cancelAnimationFrame(frame);
+  }, [suggestion, fill]);
 
   const displayedOptions = React.useMemo(() => {
     if (!effectiveShowSearch || !searchQuery.trim()) return options;
@@ -2168,7 +2187,7 @@ export const Select: React.FC<SelectProps> = ({
   }, [shouldRenderSelect]);
 
   const handleSelect = (val: any) => {
-    if (disabled) return;
+    if (disabled || options.some(option => option.value === val && option.disabled)) return;
     if (isMultiple) {
       const isAlreadySelected = values.some(v => String(v) === String(val));
       const nextValues = isAlreadySelected
@@ -2195,8 +2214,59 @@ export const Select: React.FC<SelectProps> = ({
     onChange && onChange(nextValues);
   };
 
+  const listId = useId();
+  const [active, setActive] = useState(-1);
+  useEffect(() => { if (!open) setActive(-1); }, [open]);
+  useEffect(() => { setActive(-1); }, [searchQuery]);
+  useLayoutEffect(() => {
+    const option = active >= 0 && open && document.getElementById(`${listId}-${active}`);
+    const list = dropdownRef.current;
+    if (!option || !list) return;
+    if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
+    else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
+    }
+  }, [listId, active, open]);
+
   return (
     <div
+      id={id}
+      aria-invalid={invalid}
+      aria-describedby={describedBy}
+      role="combobox"
+      aria-expanded={open}
+      tabIndex={disabled ? undefined : 0}
+      aria-controls={open ? listId : undefined}
+      aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+      onKeyDownCapture={(e) => {
+        if (disabled || e.nativeEvent.isComposing) return;
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          setOpen(false);
+          containerRef.current?.focus({ preventScroll: true });
+        } else if (e.key === 'Tab') {
+          setOpen(false);
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          setOpen(true);
+          const step = e.key === 'ArrowDown' ? 1 : -1;
+          const count = displayedOptions.length;
+          let next = active < 0 && step < 0 ? count : active;
+          for (let i = 0; i < count; i++) {
+            next = (next + step + count) % count;
+            if (!displayedOptions[next].disabled) { setActive(next); break; }
+          }
+        } else if (open && e.key === 'Enter' && displayedOptions[active]) {
+          e.stopPropagation();
+          e.preventDefault();
+          handleSelect(displayedOptions[active].value);
+          if (!isMultiple) containerRef.current?.focus({ preventScroll: true });
+        } else if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          if (open && displayedOptions.length === 1) handleSelect(displayedOptions[0].value);
+          else setOpen(true);
+        }
+      }}
       ref={containerRef}
       aria-label={ariaLabel}
       className={`ant-select ${open ? 'ant-select-open ant-select-focused' : ''} ${disabled ? 'ant-select-disabled' : ''} ${isMultiple ? 'ant-select-multiple' : ''} ${className}`}
@@ -2500,6 +2570,8 @@ export const Select: React.FC<SelectProps> = ({
             dropdownRef.current = node;
             selectOverlayRef.current = node;
           }}
+          id={listId}
+          role="listbox"
           className={`ant-select-dropdown ${size === 'small' ? 'ant-select-dropdown-small' : ''} ${selectAnimClass === 'enter' ? 'k-select-enter' : 'k-select-exit'}`}
           style={{
             position: portalContainer ? 'absolute' : 'fixed',
@@ -2529,11 +2601,15 @@ export const Select: React.FC<SelectProps> = ({
               Không có dữ liệu
             </div>
           ) : (
-            displayedOptions.map((opt) => {
+            displayedOptions.map((opt, index) => {
               const isSelected = values.some(v => String(v) === String(opt.value));
               return (
                 <div
                   key={String(opt.value)}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-disabled={opt.disabled}
                   title={typeof opt.label === 'string' ? opt.label : undefined}
                   className={`ant-select-item ${isSelected ? 'ant-select-item-selected' : ''}`}
                   style={{
@@ -2547,7 +2623,10 @@ export const Select: React.FC<SelectProps> = ({
                     margin: 0,
                     borderRadius: 4,
                     boxSizing: 'border-box',
-                    cursor: 'pointer',
+                    cursor: opt.disabled ? 'not-allowed' : 'pointer',
+                    opacity: opt.disabled ? 0.5 : 1,
+                    outline: index === active ? '1px solid var(--antd-primary, #009688)' : undefined,
+                    outlineOffset: -1,
                     color: isSelected ? 'var(--antd-primary, #009688)' : 'var(--antd-text, #000000e0)',
                     fontWeight: 400,
                     background: isSelected ? 'var(--antd-primary-bg, #E0F2F1)' : 'transparent',
@@ -2948,6 +3027,11 @@ class FormStore {
     this.notify();
   }
 
+  fillEmptyField(name: FormFieldName, value: string | number) {
+    const current = this.getFieldValue(name);
+    if (current == null || current === '') this.setFieldValue(name, value);
+  }
+
   setInitialValues(values: any) {
     this.initialValues = { ...this.initialValues, ...values };
     this.values = { ...values, ...this.values };
@@ -3063,6 +3147,7 @@ export const Form: React.FC<any> & { Item: React.FC<any>; useForm: typeof useFor
   autoComplete,
   style,
 }) => {
+  const formElement = useRef<HTMLFormElement>(null);
   const [localForm] = useForm();
   const form = formProp || localForm;
   const modalCtx = useContext(ModalContext);
@@ -3109,7 +3194,12 @@ export const Form: React.FC<any> & { Item: React.FC<any>; useForm: typeof useFor
       }
     } catch (error: any) {
       threw = true;
-      if (error?.errorFields) onFinishFailed?.(error);
+      if (error?.errorFields) {
+        onFinishFailed?.(error);
+        requestAnimationFrame(() => {
+          if (formElement.current) focusFirstError(formElement.current);
+        });
+      }
       else message.error(error?.message || 'Không thể gửi biểu mẫu.');
     } finally {
       setIsSubmitting(false);
@@ -3122,6 +3212,7 @@ export const Form: React.FC<any> & { Item: React.FC<any>; useForm: typeof useFor
   return (
     <FormContext.Provider value={{ values: form.getFieldsValue(), setFieldValue, form, isSubmitting: isSubmitting || Boolean(modalCtx?.isModalLoading) }}>
       <form
+        ref={formElement}
         onSubmit={handleSubmit}
         autoComplete={autoComplete}
         className={`ant-form ant-form-${layout || 'horizontal'}`}
@@ -3155,6 +3246,7 @@ Form.Item = ({ name, label, rules, initialValue, valuePropName = 'value', childr
     setFieldValue(name, createSystemCode(name, label));
   }, [isAutoGeneratedCode, label, name, setFieldValue, childVal]);
 
+  const isRequired = rules?.some((r: any) => r?.required);
   let child: React.ReactNode = children;
   if (name && formChild) {
     const childProps: any = {
@@ -3180,10 +3272,16 @@ Form.Item = ({ name, label, rules, initialValue, valuePropName = 'value', childr
         }
       }
     };
-    child = React.cloneElement(formChild, childProps);
+    const eligible = isRequired && canFillList(name) && !formChild.props.onChange && !formChild.props.readOnly;
+    if (eligible && formChild.type === Select) childProps.autoSelectOnly = true;
+    const fill = (value: string | number) => form.fillEmptyField(name, value);
+    child = (
+      <AutoFillContext.Provider value={eligible ? fill : null}>
+        {React.cloneElement(formChild, childProps)}
+      </AutoFillContext.Provider>
+    );
   }
 
-  const isRequired = rules?.some((r: any) => r?.required);
   const isFilled = childVal !== undefined && childVal !== null && String(childVal).trim() !== '';
 
   let labelNode = label;
@@ -3201,7 +3299,7 @@ Form.Item = ({ name, label, rules, initialValue, valuePropName = 'value', childr
   }
 
   return (
-    <div className="ant-form-item" style={style}>
+    <div className="ant-form-item" data-invalid={errors.length || undefined} style={style}>
       <div className="ant-form-item-row">
         {label && (
           <div className="ant-form-item-label">

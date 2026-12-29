@@ -103,3 +103,13 @@ test('re-registering nested controls does not duplicate rules or collide with a 
   form.resetFields();
   assert.deepEqual(form.getFieldsValue(), { details: { entityKind: 'organization' } });
 });
+
+test('late automatic choices never replace hydrated or manually entered data', () => {
+  const form = new FormStore();
+  form.setInitialValues({ currency: 'USD' });
+  form.setFieldValue('category', 0);
+  form.fillEmptyField('currency', 'VND');
+  form.fillEmptyField('category', 1);
+  form.fillEmptyField('unit', 'kg');
+  assert.deepEqual(form.getFieldsValue(), { currency: 'USD', category: 0, unit: 'kg' });
+});

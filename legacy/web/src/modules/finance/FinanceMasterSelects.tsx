@@ -526,15 +526,18 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
     (dataService.getGenericData('business_org_units') as OrgUnitRecord[]) || [],
   );
   const [loading, setLoading] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
+    setVerified(false);
     setLoading(true);
     try {
       const rows = await dataService.refreshGenericData('business_org_units');
       if (Array.isArray(rows)) setUnits(rows as OrgUnitRecord[]);
+      setVerified(Array.isArray(rows));
     } catch {
       // Giữ cache hiện có
     } finally {
@@ -608,6 +611,7 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
       <Select
         showSearch
+        autoSelectOnly={verified && !loading && !onSelectDepartment && units.every(u => !u.status || u.status === 'Đang hoạt động')}
         loading={loading && units.length === 0}
         mode={multiple ? 'multiple' : undefined}
         allowClear={allowClear}
@@ -702,15 +706,18 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
     (dataService.getGenericData('dropdown_positions') as PositionRecord[]) || [],
   );
   const [loading, setLoading] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
+    setVerified(false);
     setLoading(true);
     try {
       const rows = await dataService.refreshGenericData('dropdown_positions');
       if (Array.isArray(rows)) setPositions(rows as PositionRecord[]);
+      setVerified(Array.isArray(rows));
     } catch {
       // Giữ cache hiện có
     } finally {
@@ -779,6 +786,7 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
       <Select
         showSearch
+        autoSelectOnly={verified && !loading}
         loading={loading && positions.length === 0}
         mode={multiple ? 'multiple' : undefined}
         allowClear={allowClear}
@@ -1295,15 +1303,18 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
     (dataService.getGenericData('finance_costing') as CostingProjectRecord[]) || [],
   );
   const [loading, setLoading] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
+    setVerified(false);
     setLoading(true);
     try {
       const rows = await dataService.refreshGenericData('finance_costing');
       if (Array.isArray(rows)) setProjects(rows as CostingProjectRecord[]);
+      setVerified(Array.isArray(rows));
     } catch {
       // Giữ cache hiện có
     } finally {
@@ -1376,6 +1387,7 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', ...style }}>
       <Select
         showSearch
+        autoSelectOnly={verified && !loading && !onSelectProject && projects.every(p => p.status === 'Đang thực hiện')}
         loading={loading && projects.length === 0}
         allowClear={allowClear}
         disabled={disabled}
