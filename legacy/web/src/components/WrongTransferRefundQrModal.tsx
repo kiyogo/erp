@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckOutlined, CopyOutlined, QrcodeOutlined } from '@ant-design/icons';
-import { Button, Modal, message } from '../custom-ui';
+import { Button, Input, Modal, Select, message } from '../custom-ui';
 import type { AlertPrefillAffectedItem } from '../api/endpoints';
 
 export interface VietQrBankOption {
@@ -70,6 +70,19 @@ function removeDiacriticsClean(input: string): string {
     .trim();
 }
 
+function guessSenderNameFromContent(rawContent: string): string {
+  const text = String(rawContent || '').trim();
+  if (!text) return '';
+  const cleaned = text
+    .replace(/^BankAPINotify\s+/i, '')
+    .replace(/\s+(chuyen\s+tien|chuyen\s+khoan|ck|ct|ft\d+.*|ma\s+gd.*).*$/i, '')
+    .trim();
+  if (cleaned.length >= 3 && cleaned.length <= 60 && /^[A-Za-zÀ-ỹ\s]+$/.test(cleaned)) {
+    return removeDiacriticsClean(cleaned).toUpperCase();
+  }
+  return '';
+}
+
 export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProps> = ({
   open,
   item,
@@ -80,6 +93,10 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
   onConfirmSave,
 }) => {
   const [banks, setBanks] = useState<VietQrBankOption[]>(cachedVietQrBanks || []);
+  const [banksError, setBanksError] = useState('');
+  const [bankBin, setBankBin] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [accountName, setAccountName] = useState('');
   const [qrImgFailed, setQrImgFailed] = useState(false);
 
   const v = item?.values || {};
@@ -90,22 +107,26 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
   const statementBankRaw = String(v.counterpartyBank || '').trim();
   const transferContent = `Hoan tra chuyen nham ${removeDiacriticsClean(refCode).replace(/\s+/g, '')}`.slice(0, 50).trim();
 
+  const hasStatementAccount = Boolean(statementAccountNumber);
+  const hasStatementName = Boolean(statementAccountName);
+
   useEffect(() => {
-    if (!open || !statementBankRaw) return;
+    if (!open) return;
     let alive = true;
+    setBanksError('');
     fetchVietQrBanks()
       .then((list) => {
         if (alive) setBanks(list);
       })
       .catch(() => {
-        // Leave banks empty; UI explains statement data is incomplete.
+        if (alive) setBanksError('Không tải được danh sách ngân hàng VietQR.');
       });
     return () => {
       alive = false;
     };
-  }, [open, statementBankRaw]);
+  }, [open]);
 
-  const matchedBank = useMemo(() => {
+  const matchedStatementBank = useMemo(() => {
     if (!statementBankRaw || banks.length === 0) return null;
     const needle = statementBankRaw.toLowerCase();
     return banks.find((b) =>
@@ -116,23 +137,52 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
     ) || null;
   }, [banks, statementBankRaw]);
 
+  const hasStatementBank = Boolean(matchedStatementBank?.bin);
+
+  useEffect(() => {
+    if (!open || !item) return;
+    setAccountNumber(statementAccountNumber);
+    setAccountName(
+      statementAccountName
+        ? removeDiacriticsClean(statementAccountName).toUpperCase()
+        : guessSenderNameFromContent(String(item.summary || '')),
+    );
+    setQrImgFailed(false);
+  }, [open, item?.id, statementAccountNumber, statementAccountName]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (matchedStatementBank?.bin) {
+      setBankBin(matchedStatementBank.bin);
+    } else if (!statementBankRaw) {
+      setBankBin('');
+    }
+  }, [open, item?.id, matchedStatementBank?.bin, statementBankRaw]);
+
+  const effectiveBank = useMemo(
+    () => matchedStatementBank || banks.find((b) => b.bin === bankBin) || null,
+    [matchedStatementBank, banks, bankBin],
+  );
+  const effectiveAccountNo = (hasStatementAccount ? statementAccountNumber : accountNumber).replace(/[\s.-]+/g, '').trim();
+  const effectiveAccountName = (hasStatementName ? statementAccountName : accountName).trim();
+
   const canRenderQr = Boolean(
-    matchedBank?.bin
-    && /^[A-Za-z0-9]{4,34}$/.test(statementAccountNumber)
+    effectiveBank?.bin
+    && /^[A-Za-z0-9]{4,34}$/.test(effectiveAccountNo)
     && amount > 0,
   );
 
   const qrUrl = useMemo(() => {
-    if (!canRenderQr || !matchedBank) return '';
+    if (!canRenderQr || !effectiveBank) return '';
     const params = new URLSearchParams({
       amount: String(amount),
       addInfo: transferContent,
     });
-    if (statementAccountName) {
-      params.set('accountName', removeDiacriticsClean(statementAccountName).toUpperCase());
+    if (effectiveAccountName) {
+      params.set('accountName', removeDiacriticsClean(effectiveAccountName).toUpperCase());
     }
-    return `https://img.vietqr.io/image/${encodeURIComponent(matchedBank.bin)}-${encodeURIComponent(statementAccountNumber)}-compact2.png?${params.toString()}`;
-  }, [canRenderQr, matchedBank, statementAccountNumber, amount, transferContent, statementAccountName]);
+    return `https://img.vietqr.io/image/${encodeURIComponent(effectiveBank.bin)}-${encodeURIComponent(effectiveAccountNo)}-compact2.png?${params.toString()}`;
+  }, [canRenderQr, effectiveBank, effectiveAccountNo, amount, transferContent, effectiveAccountName]);
 
   useEffect(() => {
     setQrImgFailed(false);
@@ -142,18 +192,18 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
     if (!text) return;
     void navigator.clipboard?.writeText(text).then(
       () => message.success(`Đã sao chép ${label}.`),
-      () => message.warning(`Không sao chép tự động được, vui lòng chép tay: ${text}`),
+      () => message.warning(`Không sao chép tự động được: ${text}`),
     );
   };
 
   const handleConfirmPending = () => {
-    const bankLabel = matchedBank?.shortName || statementBankRaw;
-    const noteText = `[Chuyển nhầm - Chờ webhook/sao kê tiền ra xác nhận | ND bắt buộc: ${transferContent}${statementAccountNumber ? ` | TK đích từ sao kê: ${bankLabel} ${statementAccountNumber}` : ''}]`;
+    const bankLabel = effectiveBank?.shortName || statementBankRaw;
+    const noteText = `[Chuyển nhầm - Chờ webhook sao kê tiền ra xác nhận | ND: ${transferContent}${effectiveAccountNo ? ` | TK nhận lại: ${bankLabel} ${effectiveAccountNo}` : ''}]`;
     onConfirmSave({
       bankShortName: bankLabel,
-      bankBin: matchedBank?.bin || '',
-      accountNumber: statementAccountNumber,
-      accountName: statementAccountName,
+      bankBin: effectiveBank?.bin || '',
+      accountNumber: effectiveAccountNo,
+      accountName: effectiveAccountName,
       transferContent,
       markedTransferred: false,
       refundNote: noteText,
@@ -161,8 +211,8 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
   };
 
   const modalTitle = queueTotal > 1
-    ? `Hoàn trả tiền nhầm theo sao kê (${queueIndex + 1}/${queueTotal})`
-    : 'Hoàn trả tiền nhầm theo sao kê';
+    ? `Hoàn trả tiền nhầm ${queueIndex + 1}/${queueTotal}`
+    : 'Hoàn trả tiền nhầm';
 
   return (
     <Modal
@@ -191,38 +241,73 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(250px, 0.85fr)', gap: 14, alignItems: 'start', marginTop: 6 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontSize: 13.5, color: '#0F172A' }}>
-              <span>{`${refCode || item.code} (${item.date || ''})`}</span>
+              <span>{`${refCode || item.code} - ${item.date || ''}`}</span>
               <span style={{ color: '#009688', marginLeft: 8 }}>{`${amount.toLocaleString('vi-VN')} đ`}</span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 12.5, color: '#64748B' }}>Ngân hàng nhận lại (từ sao kê)</span>
-              <div style={{ fontSize: 14, color: matchedBank || statementBankRaw ? '#0F172A' : '#B45309' }}>
-                {matchedBank ? `${matchedBank.shortName} - ${matchedBank.code}` : (statementBankRaw || 'Sao kê chưa trả kèm tên ngân hàng người chuyển')}
-              </div>
+              <span style={{ fontSize: 13, color: '#334155' }}>Ngân hàng nhận lại</span>
+              {hasStatementBank && matchedStatementBank ? (
+                <div style={{ fontSize: 14, color: '#0F172A' }}>
+                  {`${matchedStatementBank.shortName} - ${matchedStatementBank.code}`}
+                </div>
+              ) : (
+                <>
+                  <Select
+                    showSearch
+                    allowClear
+                    value={bankBin || undefined}
+                    placeholder="Chọn ngân hàng nhận lại"
+                    onChange={(val: string) => setBankBin(String(val || ''))}
+                    filterOption={(input, option) =>
+                      String((option as any)?.searchText || (option as any)?.label || '')
+                        .toLowerCase()
+                        .includes(String(input || '').trim().toLowerCase())
+                    }
+                    options={banks.map((b) => ({
+                      value: b.bin,
+                      label: `${b.shortName} - ${b.code}`,
+                      searchText: `${b.shortName} ${b.code} ${b.name} ${b.bin}`,
+                    }))}
+                  />
+                  {banksError && <div style={{ fontSize: 12, color: '#DC2626' }}>{banksError}</div>}
+                </>
+              )}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 12.5, color: '#64748B' }}>Số tài khoản nhận lại (từ sao kê)</span>
-              <div style={{ fontSize: 14, color: statementAccountNumber ? '#0F172A' : '#B45309', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span>{statementAccountNumber || 'Sao kê chưa trả kèm số tài khoản người chuyển'}</span>
-                {statementAccountNumber && (
+              <span style={{ fontSize: 13, color: '#334155' }}>Số tài khoản nhận lại</span>
+              {hasStatementAccount ? (
+                <div style={{ fontSize: 14, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span>{statementAccountNumber}</span>
                   <Button icon={<CopyOutlined />} onClick={() => copyText(statementAccountNumber, 'số tài khoản')}>
                     Sao chép
                   </Button>
-                )}
-              </div>
+                </div>
+              ) : (
+                <Input
+                  value={accountNumber}
+                  placeholder="Nhập số tài khoản nhận lại"
+                  onChange={(e) => setAccountNumber(String(e.target.value || ''))}
+                />
+              )}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 12.5, color: '#64748B' }}>Người chuyển (từ sao kê)</span>
-              <div style={{ fontSize: 14, color: '#0F172A' }}>
-                {statementAccountName || item.summary || 'Chưa có thông tin'}
-              </div>
+              <span style={{ fontSize: 13, color: '#334155' }}>Người chuyển</span>
+              {hasStatementName ? (
+                <div style={{ fontSize: 14, color: '#0F172A' }}>{statementAccountName}</div>
+              ) : (
+                <Input
+                  value={accountName}
+                  placeholder="Tên chủ tài khoản không dấu"
+                  onChange={(e) => setAccountName(String(e.target.value || ''))}
+                />
+              )}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 12.5, color: '#64748B' }}>Nội dung bắt buộc khi chuyển trả (để webhook tự duyệt)</span>
+              <span style={{ fontSize: 13, color: '#334155' }}>Nội dung chuyển trả</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 14, color: '#00796B' }}>{transferContent}</span>
                 <Button icon={<CopyOutlined />} onClick={() => copyText(transferContent, 'nội dung chuyển trả')}>
@@ -232,7 +317,7 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
             </div>
 
             <div style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.5 }}>
-              Hệ thống không nhập tay số tài khoản và không tin nút xác nhận thủ công. Sau khi chuyển trả đúng số tiền và nội dung, hệ thống chỉ tự duyệt và ghi sổ khi webhook hoặc sao kê tiền ra từ ngân hàng khớp chính xác.
+              Hệ thống chỉ tự duyệt và ghi sổ khi webhook hoặc sao kê tiền ra từ ngân hàng khớp đúng số tiền và nội dung trên.
             </div>
           </div>
 
@@ -246,7 +331,7 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
                   style={{ width: 250, maxWidth: '100%', height: 'auto', borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF' }}
                 />
                 <div style={{ fontSize: 12.5, color: '#00796B', textAlign: 'center' }}>
-                  Quét bằng ứng dụng ngân hàng (tự động khớp qua webhook tiền ra)
+                  Quét mã bằng ứng dụng ngân hàng để chuyển trả
                 </div>
               </>
             ) : (
@@ -254,8 +339,8 @@ export const WrongTransferRefundQrModal: React.FC<WrongTransferRefundQrModalProp
                 <QrcodeOutlined style={{ fontSize: 36, color: '#94A3B8' }} />
                 <div>
                   {qrImgFailed
-                    ? 'Không tải được ảnh VietQR từ ngân hàng/STK trên sao kê.'
-                    : 'Cổng ngân hàng (ví dụ SePay) chưa trả kèm ngân hàng và STK người chuyển. Nhập tệp sao kê có cột TK đối ứng để hiện mã QR, hoặc chuyển đúng nội dung bên trái để hệ thống tự khớp webhook.'}
+                    ? 'Không tải được mã VietQR. Kiểm tra lại ngân hàng và số tài khoản.'
+                    : 'Chọn ngân hàng và nhập số tài khoản để hiện mã QR.'}
                 </div>
               </div>
             )}
