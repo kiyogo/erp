@@ -1,5 +1,6 @@
 // Pure, deterministic accounting invariant checks (fail-fast diagnostics across GL, bank, cash, e-invoices, tax, docs, and assets).
 import { safeJsonParse, toVndInt } from './documentLinksEngine.mjs';
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 
 const INTERMEDIARY_NAME_RE = /(thesieure|gachthe|momo|zalopay|vnpay|viettel\s*money|shopeepay|payoo|onepay|9pay|baokim|nganluong|trung gian)/i;
 const COLLECTION_ON_BEHALF_RE = /(thu ho|tien giu ho|giu ho)/i;
@@ -255,6 +256,32 @@ export function evaluateAccountingInvariants({
     });
   }
 
+  // 3b. Bank-linked cash vouchers missing source_account_id break cash subledger parity
+  const bankCashMissingAcc = (cashRows || []).filter((c) => {
+    if (c.status === 'Đã hủy') return false;
+    if (!Object.prototype.hasOwnProperty.call(c, 'source_account_id')) return false;
+    const isBankVoucher = String(c.source || '').toLowerCase() === 'bank'
+      || String(c.source_document || '').trim().startsWith('bank-tx:');
+    if (!isBankVoucher) return false;
+    // Allow synthetic non-bank settlements (e.g. direct intermediary/product clearing)
+    if (String(c.source_document || '').trim().startsWith('non-bank-settlement:')) return false;
+    return !String(c.source_account_id || '').trim();
+  });
+  if (bankCashMissingAcc.length > 0) {
+    const missingAmt = bankCashMissingAcc.reduce((s, c) => s + toVndInt(c.amount), 0);
+    push({
+      code: 'CASH_BANK_MISSING_ACCOUNT_ID',
+      severity: 'error',
+      title: `${bankCashMissingAcc.length} phiếu thu chi ngân hàng thiếu tài khoản nguồn (${missingAmt.toLocaleString('vi-VN')} đ)`,
+      message: `${bankCashMissingAcc.slice(0, 5).map((c) => `${c.code || c.id} (${toVndInt(c.amount).toLocaleString('vi-VN')} đ)`).join('; ')}. Thiếu source_account_id làm lệch sổ phụ tiền gửi ngân hàng.`,
+      expected: 0,
+      actual: missingAmt,
+      delta: missingAmt,
+      route: '/admin/finance/cash/transactions',
+      entityIds: bankCashMissingAcc.map((c) => String(c.id || '')).filter(Boolean),
+    });
+  }
+
   // 4. GL subledger parity for TK 112 (bank) and TK 1388 (intermediary + non-bank-settlement)
   const virtualWithdrawals = computeVirtualWithdrawalAdjustments(bankAccounts, bankRows, internalTransferRows);
   const bankNetByAcc = new Map();
@@ -328,11 +355,13 @@ export function evaluateAccountingInvariants({
   }
 
   // 5. Issued e-invoices vs GL 511 & 33311
+  const replacedParentIds = replacedInvoiceIds(einvoices || []);
   let issuedSub = 0;
   let issuedVat = 0;
   let draftVat = 0;
   let draftCount = 0;
   for (const e of einvoices || []) {
+    if (replacedParentIds.has(String(e.id || ''))) continue;
     if (e.status === 'issued' || e.status === 'adjusted') {
       issuedSub += toVndInt(e.subtotal_amount || 0);
       issuedVat += toVndInt(e.vat_amount || 0);
@@ -398,6 +427,7 @@ export function evaluateAccountingInvariants({
     if (!pStart || !pEnd) continue;
     let outVat = 0;
     for (const e of einvoices || []) {
+      if (replacedParentIds.has(String(e.id || ''))) continue;
       if (e.status !== 'issued' && e.status !== 'adjusted') continue;
       const dt = String(e.issued_date || '').slice(0, 10);
       if (dt >= pStart && dt <= pEnd) outVat += toVndInt(e.vat_amount || 0);

@@ -7,6 +7,7 @@ import { evaluateServerAssemblyBom } from './assetRules.mjs';
 import { classifyInputVatStatus, resolveHolidayAdjustedDeadline } from './taxRuleCatalog.mjs';
 import { computeSupplierWalletSummary } from './supplierWalletEngine.mjs';
 import { defaultTaxPolicy } from './taxPolicyEngine.mjs';
+import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 
 export const COMPILER_STATUS = Object.freeze({
   ERROR: 'ERROR',
@@ -18,7 +19,7 @@ export const COMPILER_STATUS = Object.freeze({
 });
 
 const INTERM_FEE_HINT_RE = /(thesieure|gachthe|nạp thẻ|nap the|phí\s*\d|phi\s*\d|chiết khấu|chiet khau)/i;
-const FOREIGN_HINT_RE = /(google|apple|anthropic|claude|openai|layer\s*shopping|cloudflare|hetzner|aws|azure|digitalocean|vultr|ovh|usd)/i;
+const FOREIGN_HINT_RE = /(google|apple|anthropic|claude|openai|layer\s*shopping|cloudflare|hetzner|contabo|aws|azure|digitalocean|vultr|ovh|usd)/i;
 
 function normPlain(str) {
   return String(str || '')
@@ -504,8 +505,11 @@ export function evaluateAccountingCompiler({
   // 5. ASSET-153-003 (TK 153 vs tracked asset/CCDC register + Server Node BOM)
   const gl153Net = glSumPrefix(glBalances, '153');
   const parsedAssets = (assetRows || []).map((r) => ({ key: String(r.record_key || r.id || ''), ...safeJsonParse(r.payload_json ?? r, {}) }));
-  const ccdc153Assets = parsedAssets.filter((a) => !/chữ ký số|chu ky so/i.test(String(a.name || '')) && String(a.assetClass || '') === 'Công cụ dụng cụ');
-  const ccdcValue = ccdc153Assets.reduce((s, a) => s + toVndInt(a.originalPrice ?? a.originalValue ?? 0), 0);
+  const ccdc153Assets = parsedAssets.filter((a) => (
+    !/chữ ký số|chu ky so/i.test(String(a.name || ''))
+    && (String(a.assetClass || '') === 'Công cụ dụng cụ' || String(a.assetType || '').toUpperCase() === 'CCDC')
+  ));
+  const ccdcValue = ccdc153Assets.reduce((s, a) => s + toVndInt(a.originalPrice ?? a.originalCost ?? a.originalValue ?? 0), 0);
   const bomCheck = evaluateServerAssemblyBom(parsedAssets, assetComponents);
   const missing153Value = Math.max(0, gl153Net - ccdcValue);
   if (bomCheck.issues.length > 0 || missing153Value > 0) {
@@ -627,7 +631,11 @@ export function evaluateAccountingCompiler({
   }
 
   // 9. REV-511-006 (Output e-invoices, 8% vs 10% Cloud Server review, GL 511/33311 parity)
-  const issuedEinvs = (einvoices || []).filter((e) => ['issued', 'adjusted'].includes(String(e.status || '')));
+  const replacedParentIds = replacedInvoiceIds(einvoices || []);
+  const issuedEinvs = (einvoices || []).filter((e) => (
+    ['issued', 'adjusted'].includes(String(e.status || ''))
+    && !replacedParentIds.has(String(e.id || ''))
+  ));
   const issuedSub = issuedEinvs.reduce((s, e) => s + toVndInt(e.subtotal_amount), 0);
   const issuedVat = issuedEinvs.reduce((s, e) => s + toVndInt(e.vat_amount), 0);
   const gl511Net = -glSumPrefix(glBalances, '511');
@@ -758,9 +766,52 @@ export function evaluateAccountingCompiler({
   const exp6425 = glSumPrefix(glBalances, '6425');
   const exp6427 = glSumPrefix(glBalances, '6427');
   const accountingProfitBeforeAlloc = rev511 + fin515 - exp6425 - exp6427;
-  // B4 portion that is actually inside 642 expenses right now
+  // B4 portion that is actually inside 642 expenses right now (check GL flags AND linked cash/purchase doc metadata)
+  const b4CashIds = new Set(
+    (cashRows || [])
+      .filter((c) => c.status !== 'Đã hủy' && String(c.purchase_purpose || '').trim() === 'no_invoice_b4_non_deductible')
+      .map((c) => String(c.id)),
+  );
+  const b4CashCodes = new Set(
+    (cashRows || [])
+      .filter((c) => b4CashIds.has(String(c.id)))
+      .map((c) => String(c.code || '').trim())
+      .filter(Boolean),
+  );
+  const b4DocIds = new Set(
+    (docs || [])
+      .filter((d) => d.status !== 'Đã hủy' && d.document_type === 'purchase')
+      .filter((d) => {
+        const t = purchaseMetaMap.get(String(d.id)) || {};
+        return t.citNonDeductible === true || String(t.taxAdjustmentTag || '').trim() === 'B4_NON_DEDUCTIBLE';
+      })
+      .map((d) => String(d.id)),
+  );
+  for (const l of allLinks || []) {
+    if (l.status && l.status !== 'active') continue;
+    if (l.source_type === 'finance_document' && l.target_type === 'cash_transaction' && b4DocIds.has(String(l.source_id))) {
+      b4CashIds.add(String(l.target_id));
+    } else if (l.target_type === 'finance_document' && l.source_type === 'cash_transaction' && b4DocIds.has(String(l.target_id))) {
+      b4CashIds.add(String(l.source_id));
+    }
+  }
+  const cashCodeByIdForB4 = new Map((cashRows || []).map((c) => [String(c.id), String(c.code || '').trim()]));
+  for (const cid of b4CashIds) {
+    const code = cashCodeByIdForB4.get(cid);
+    if (code) b4CashCodes.add(code);
+  }
+  const isB4GlEntry = (g) => {
+    if (g.citNonDeductible === true || g.taxAdjustmentTag === 'B4_NON_DEDUCTIBLE') return true;
+    const key = String(g.key || '');
+    if (key.startsWith('cash-voucher:')) {
+      const refCashId = key.split(':')[1] || '';
+      if (b4CashIds.has(refCashId)) return true;
+    }
+    const vc = String(g.voucherCode || '').trim();
+    return Boolean(vc && b4CashCodes.has(vc));
+  };
   const b4InExpenseDocs = activeGl
-    .filter((g) => (g.citNonDeductible === true || g.taxAdjustmentTag === 'B4_NON_DEDUCTIBLE') && extractGlLegs(g).some((l) => l.account.startsWith('642')))
+    .filter((g) => isB4GlEntry(g) && extractGlLegs(g).some((l) => l.account.startsWith('642')))
     .reduce((s, g) => s + extractGlLegs(g).filter((l) => l.account.startsWith('642')).reduce((ss, l) => ss + l.debit - l.credit, 0), 0);
   const taxableIncomeEst = Math.max(0, accountingProfitBeforeAlloc + b4InExpenseDocs);
   const citTiers = defaultTaxPolicy().cit?.tiers || [];

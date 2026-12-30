@@ -4595,6 +4595,7 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   // Doc hoa don dau vao thuc te tu finance_documents (loai bo don mua hang noi bo khong co hoa don/MST/VAT khoi chi tieu [23] 01/GTGT).
   const purchaseWhere = [
     "document_type IN ('purchase', 'bill')",
+    "status <> 'Đã hủy'",
     "(LOWER(COALESCE(subtype, '')) LIKE '%hóa đơn%' OR LOWER(COALESCE(subtype, '')) LIKE '%hoa don%' OR COALESCE(vat_amount, 0) > 0 OR TRIM(COALESCE(tax_code, '')) <> '' OR document_type = 'bill')",
   ];
   const purchaseParams = [];

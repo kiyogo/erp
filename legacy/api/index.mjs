@@ -23785,8 +23785,8 @@ async function handleRequest(request, response) {
     ] = await Promise.all([
       db.prepare('SELECT id, bank_name, account_holder, bank_code, ledger_account_code, opening_balance, provider, status, intermediary_config_json FROM finance_bank_accounts').all().catch(() => []),
       db.prepare('SELECT id, bank_account_id, account_number, transfer_type, amount, reference_code, provider_tx_id, reconcile_status FROM tax_hub_bank_transactions').all().catch(() => []),
-      db.prepare('SELECT id, code, transaction_type, amount, status, source_document, shop_id, category, note, purchase_purpose FROM finance_cash_transactions').all().catch(() => []),
-      db.prepare('SELECT id, invoice_number, reference_code, status, subtotal_amount, vat_amount, total_amount, issued_date, bank_tx_id, cash_transaction_id FROM tax_hub_einvoices').all().catch(() => []),
+      db.prepare('SELECT id, code, transaction_type, amount, status, source, source_document, source_account_id, shop_id, category, note, purchase_purpose FROM finance_cash_transactions').all().catch(() => []),
+      db.prepare('SELECT id, invoice_number, reference_code, status, subtotal_amount, vat_amount, total_amount, issued_date, bank_tx_id, cash_transaction_id, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices').all().catch(() => []),
       db.prepare('SELECT id, invoice_date, vat_amount, total_amount, deductible_vat, status, cash_transaction_id FROM finance_input_einvoices').all().catch(() => []),
       db.prepare('SELECT id, code, document_type, bank_tx_id, status, paid_amount, amount, vat_amount FROM finance_documents').all().catch(() => []),
       db.prepare("SELECT source_type, source_id, target_type, target_id, status FROM document_links WHERE status = 'active'").all().catch(() => []),
@@ -23816,8 +23816,8 @@ async function handleRequest(request, response) {
     ] = await Promise.all([
       db.prepare('SELECT id, bank_name, account_holder, bank_code, ledger_account_code, opening_balance, provider, status, intermediary_config_json FROM finance_bank_accounts').all().catch(() => []),
       db.prepare('SELECT id, bank_account_id, account_number, transfer_type, amount, reference_code, provider_tx_id, reconcile_status FROM tax_hub_bank_transactions').all().catch(() => []),
-      db.prepare('SELECT id, code, transaction_type, amount, status, source_document, shop_id, category, counterparty, note, transaction_date, purchase_purpose FROM finance_cash_transactions').all().catch(() => []),
-      db.prepare('SELECT id, invoice_number, reference_code, status, subtotal_amount, vat_rate, vat_amount, total_amount, issued_date, bank_tx_id, cash_transaction_id FROM tax_hub_einvoices').all().catch(() => []),
+      db.prepare('SELECT id, code, transaction_type, amount, status, source, source_document, source_account_id, shop_id, category, counterparty, note, transaction_date, purchase_purpose FROM finance_cash_transactions').all().catch(() => []),
+      db.prepare('SELECT id, invoice_number, reference_code, status, subtotal_amount, vat_rate, vat_amount, total_amount, issued_date, bank_tx_id, cash_transaction_id, adjustment_type, parent_einvoice_id FROM tax_hub_einvoices').all().catch(() => []),
       db.prepare('SELECT * FROM finance_input_einvoices').all().catch(() => []),
       db.prepare('SELECT id, code, document_type, bank_tx_id, partner_name, description, status, paid_amount, amount, vat_amount, document_date FROM finance_documents').all().catch(() => []),
       db.prepare("SELECT source_type, source_id, target_type, target_id, link_type, status FROM document_links WHERE status = 'active'").all().catch(() => []),
