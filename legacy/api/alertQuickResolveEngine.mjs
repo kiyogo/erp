@@ -4872,7 +4872,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       };
     }
 
-  if (alertCode === 'DUPLICATE_SHOP_SOURCE_NAME') {
+  if (code === 'DUPLICATE_SHOP_SOURCE_NAME') {
     const activeShops = await dbConn.prepare("SELECT id, code, name, status FROM shop_sources WHERE LOWER(COALESCE(status, '')) = 'active' ORDER BY created_at ASC").all().catch(() => []);
     const allProds = await dbConn.prepare('SELECT shop_id, code, name, payment_code_prefix FROM shop_source_products').all().catch(() => []);
     const prodsByShop = new Map();
@@ -4943,7 +4943,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
-  if (alertCode === 'BANK_OUT_WITHOUT_CASH_VOUCHER' || alertCode === 'GL_SUBLEDGER_BANK_MISMATCH') {
+  if (code === 'BANK_OUT_WITHOUT_CASH_VOUCHER' || code === 'GL_SUBLEDGER_BANK_MISMATCH') {
     const bankRowsAll = await dbConn.prepare("SELECT id, reference_code, provider_tx_id, transaction_date, amount, content, reconcile_status FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'out' AND LOWER(COALESCE(reconcile_status, '')) <> 'ignored' ORDER BY transaction_date DESC").all().catch(() => []);
     const cashSources = await dbConn.prepare("SELECT source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND source_document LIKE 'bank-tx:%'").all().catch(() => []);
     const postedBankIds = new Set(cashSources.map((c) => String(c.source_document || '').slice('bank-tx:'.length).trim()).filter(Boolean));
@@ -5001,7 +5001,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     'STOCK_IN_WITHOUT_PURCHASE_ORDER',
     'OVER_ALLOCATION_BLOCKED',
   ]);
-  if (INVARIANT_REVIEW_CODES.has(alertCode)) {
+  if (INVARIANT_REVIEW_CODES.has(code)) {
     const resolvedRoute = route === '/admin/finance/accounting/ledger'
       ? '/admin/finance/general/ledger?tab=compiler'
       : (route || '/admin/finance/general/ledger?tab=compiler');
@@ -5014,9 +5014,9 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       hint: 'Mở đúng phân hệ liên quan để đối chiếu từng chứng từ gốc và bút toán Sổ Cái.',
       route: resolvedRoute,
       affectedItems: [{
-        id: String(alertRow.id || alertCode),
+        id: String(alertRow.id || code),
         entityType: 'invariant_diagnostic',
-        code: alertCode,
+        code,
         docLines: [alertRow.title],
         party: alertRow.module_key || 'ledger',
         summary: alertRow.message || alertRow.title,

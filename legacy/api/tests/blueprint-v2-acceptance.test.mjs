@@ -277,3 +277,63 @@ test('Case 02, 11, 13, 17, 18, 20 & Screen 03/09/11/12: INV-02 diff, auto-match,
   assert.match(ctxSrc, /countBasedInvariantCodes/);
 });
 
+test('AlertQuickResolve runtime: buildAlertPrefill handles invariant alerts without ReferenceError or empty state', async () => {
+  const { buildAlertPrefill } = await import('../alertQuickResolveEngine.mjs');
+  const stubRows = {
+    'al-dup': { id: 'al-dup', alert_code: 'DUPLICATE_SHOP_SOURCE_NAME', module_key: 'ledger', entity_type: 'workflow_summary', entity_id: 'dup', severity: 'warning', title: '1 tên Nguồn thu đang bị trùng', message: 'KIYOMC <-> MAMMC', variance_amount: 0, action_payload_json: '{}' },
+    'al-out': { id: 'al-out', alert_code: 'BANK_OUT_WITHOUT_CASH_VOUCHER', module_key: 'bank', entity_type: 'workflow_summary', entity_id: 'out', severity: 'error', title: '2 khoản tiền ra chưa ghi sổ', message: 'FT1; FT2', variance_amount: 1911300, action_payload_json: '{}' },
+    'al-112': { id: 'al-112', alert_code: 'GL_SUBLEDGER_BANK_MISMATCH', module_key: 'ledger', entity_type: 'workflow_summary', entity_id: '112', severity: 'error', title: 'Sổ Cái TK 112 lệch', message: 'Lệch 1.911.300 đ', variance_amount: 1911300, action_payload_json: '{}' },
+    'al-gl': { id: 'al-gl', alert_code: 'GL_UNBALANCED_OR_EMPTY_ACCOUNT', module_key: 'ledger', entity_type: 'workflow_summary', entity_id: 'gl', severity: 'blocker', title: 'Bút toán mất cân đối', message: 'Nợ != Có', variance_amount: 50000, action_payload_json: '{"route":"/admin/finance/accounting/ledger"}' },
+  };
+  const stubDb = {
+    prepare(sql) {
+      return {
+        async get(arg) {
+          if (sql.includes('FROM contextual_alerts WHERE id = ?')) return stubRows[arg] || null;
+          return null;
+        },
+        async all() {
+          if (sql.includes('FROM shop_sources')) {
+            return [
+              { id: 's1', code: 'KIYOMC', name: 'Nguồn thu kiyomc', status: 'active' },
+              { id: 's2', code: 'SYS-20261226-248A39DC', name: 'KIYOMC', status: 'active' },
+            ];
+          }
+          if (sql.includes('FROM shop_source_products')) {
+            return [
+              { shop_id: 's1', code: 'DV1', name: 'Cloud Server KiyoMC', payment_code_prefix: 'KMCNAP' },
+              { shop_id: 's2', code: 'SP-01', name: 'Cloud Server MAMMC', payment_code_prefix: 'MAM' },
+            ];
+          }
+          if (sql.includes('FROM tax_hub_bank_transactions')) {
+            return [
+              { id: 'b1', reference_code: 'FT1', transaction_date: '2026-12-30', amount: 1581300, content: 'RAM X2 8GB', reconcile_status: 'pending' },
+              { id: 'b2', reference_code: 'FT2', transaction_date: '2026-12-30', amount: 330000, content: 'QG MBFT', reconcile_status: 'pending' },
+            ];
+          }
+          return [];
+        },
+      };
+    },
+  };
+
+  const dup = await buildAlertPrefill(stubDb, 'al-dup');
+  assert.equal(dup.dialogKind, 'rename_shop_source');
+  assert.equal(dup.affectedItems.length, 2);
+  assert.equal(dup.affectedItems[1].values.name, 'MAMMC');
+
+  const outPf = await buildAlertPrefill(stubDb, 'al-out');
+  assert.equal(outPf.dialogKind, 'navigate_invariant_review');
+  assert.equal(outPf.affectedItems.length, 2);
+  assert.match(outPf.route, /openBankSync=1&transferType=out/);
+
+  const gl112 = await buildAlertPrefill(stubDb, 'al-112');
+  assert.equal(gl112.dialogKind, 'navigate_invariant_review');
+  assert.equal(gl112.affectedItems.length, 2);
+
+  const glUnbal = await buildAlertPrefill(stubDb, 'al-gl');
+  assert.equal(glUnbal.dialogKind, 'navigate_invariant_review');
+  assert.equal(glUnbal.affectedItems.length, 1);
+  assert.equal(glUnbal.route, '/admin/finance/general/ledger?tab=compiler');
+});
+
