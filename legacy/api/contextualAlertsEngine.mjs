@@ -3497,7 +3497,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
       severity: 'error',
       surfaceLevel: 'banner',
       title: `${unpostedBankOuts.length} khoản tiền ra ngân hàng chưa ghi sổ chi (${totalUnpostedOutAmt.toLocaleString('vi-VN')} đ)`,
-      message: `${sampleOuts}${moreOut}`,
+      message: `${sampleOuts}${moreOut}. Đang làm lệch Sổ Cái TK 112 đúng ${totalUnpostedOutAmt.toLocaleString('vi-VN')} đ; ghi sổ chi xong TK 112 sẽ tự khớp.`,
       actionType: 'open_native_dialog',
       actionPayload: { route: '/admin/finance/cash/transactions?openBankSync=1&transferType=out' },
       expectedAmount: totalUnpostedOutAmt,
@@ -3539,6 +3539,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     const isBankOutRootCause = diag.code === 'GL_SUBLEDGER_BANK_MISMATCH'
       && unpostedBankOuts.length > 0
       && Math.abs(diag.delta) === totalUnpostedOutAmt;
+    // Blueprint V2 p.2 & p.27: one root cause produces one alert card (never duplicate BANK_OUT + GL_112 for the exact same unposted amount).
+    if (isBankOutRootCause) continue;
     addDetected({
       ruleKey: `${diag.code}:integrity`,
       alertCode: diag.code,

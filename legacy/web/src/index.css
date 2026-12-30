@@ -262,6 +262,20 @@ html.app-booting *,
   box-sizing: border-box !important;
 }
 
+.ant-modal .ant-modal-body .kiyovn-alert-center-scroll .transparent-table-card,
+.ant-modal .ant-modal-body .kiyovn-alert-center-scroll .transparent-table-card.modal-edge-to-edge {
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+.kiyovn-alert-center-scroll thead th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 3 !important;
+  background: var(--bg-subtle, #F8FAFC) !important;
+}
+
 .ant-modal .ant-modal-body .transparent-table-card .kiyovn-data-table-shell,
 .ant-modal .ant-modal-body .transparent-table-card .ant-table-wrapper,
 .ant-modal .ant-modal-body .transparent-table-card .ant-table-container,

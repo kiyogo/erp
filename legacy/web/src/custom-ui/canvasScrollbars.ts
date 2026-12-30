@@ -4,7 +4,7 @@ const hosts = [
   '.ant-modal-body', '.ant-drawer-body', '.ant-table-content', '.ant-table-body',
   '.kiyovn-data-table-shell', '.kiyovn-office-hub', '.kiyovn-office-sheet-scroll',
   '.kiyovn-office-word-canvas', '.kiyovn-office-slides-strip', '.kiyovn-office-tabbar',
-  '.kiyovn-os-start-results',
+  '.kiyovn-os-start-results', '.kiyovn-alert-center-scroll',
 ].join(',');
 
 export function scrollHandle(view: number, total: number, offset: number) {

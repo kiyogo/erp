@@ -23021,8 +23021,8 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/search/quick') {
     const actor = await requireUser(request);
     const qRaw = String(url.searchParams.get('q') || '').trim().slice(0, 120);
-    const settingsRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'company_settings' LIMIT 1").get().catch(() => null);
-    const companyName = parseJsonObject(settingsRow?.payload_json)?.companyName || 'KiyoVN';
+    const profileRow = await db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
+    const companyName = parseJsonObject(profileRow?.setting_value)?.companyName || 'KiyoVN';
     const currentPeriod = todayInVietnam().slice(0, 7);
     if (qRaw.length < 2) {
       sendJson(response, 200, { companyName, period: currentPeriod, items: [] });
@@ -23109,8 +23109,8 @@ async function handleRequest(request, response) {
     const docType = String(body?.docType || 'finance_document').trim().slice(0, 60);
     const docId = String(body?.docId || `draft-${randomUUID().slice(0, 8)}`).trim().slice(0, 120);
     const docCode = String(body?.docCode || 'Phiếu mua nháp').trim().slice(0, 120);
-    const settingsRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'company_settings' LIMIT 1").get().catch(() => null);
-    const companyName = parseJsonObject(settingsRow?.payload_json)?.companyName || 'KiyoVN';
+    const profileRow = await db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null);
+    const companyName = parseJsonObject(profileRow?.setting_value)?.companyName || 'KiyoVN';
     const token = randomBytes(18).toString('base64url');
     const shortCode = String(Math.floor(100000 + (randomBytes(3).readUIntBE(0, 3) % 900000)));
     const nowMs = Date.now();

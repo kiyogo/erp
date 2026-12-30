@@ -701,8 +701,8 @@ export function evaluateAccountingCompiler({
   // 11. TAX-PROFILE-011 (Company tax profile & holiday-adjusted deadlines)
   const missingProfile = [];
   if (!String(companyProfile?.taxCode || '').trim()) missingProfile.push('Mã số thuế');
-  if (!String(companyProfile?.registrationDate || '').trim()) missingProfile.push('Ngày thành lập / ĐKDN lần đầu');
-  if (!String(companyProfile?.businessType || '').trim()) missingProfile.push('Loại hình doanh nghiệp');
+  if (!String(companyProfile?.registrationDate || companyProfile?.establishedDate || '').trim()) missingProfile.push('Ngày thành lập / ĐKDN lần đầu');
+  if (!String(companyProfile?.businessType || companyProfile?.legalForm || '').trim()) missingProfile.push('Loại hình doanh nghiệp');
   add({
     code: 'TAX-PROFILE-011',
     title: missingProfile.length > 0 ? `Thiếu thông tin hồ sơ thuế để chốt thuế suất TNDN (${missingProfile.join(', ')})` : 'Hồ sơ thuế doanh nghiệp đầy đủ',

@@ -678,7 +678,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             const pagedCenterRows = centerDisplayRows.slice((safeCenterPage - 1) * centerPageSize, safeCenterPage * centerPageSize);
             return (
               <>
-          <div style={{ minWidth: 0, maxHeight: '54vh', overflowY: 'auto', overflowX: 'hidden', margin: '0 -22px', padding: '0 22px' }}>
+          <div className="kiyovn-alert-center-scroll" style={{ minWidth: 0, maxHeight: '54vh', overflowY: 'auto', overflowX: 'hidden', margin: '0 -22px' }}>
           <div className="transparent-table-card modal-edge-to-edge" style={{ minWidth: 0 }}>
           <KTable
             dataSource={pagedCenterRows}
