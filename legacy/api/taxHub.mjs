@@ -1107,6 +1107,9 @@ export async function runCqtAutoSyncCycle({ limit = 300 } = {}) {
         backfillRemaining -= 1;
       }
     }
+    if (pulledRemote > 0 || updated > 0 || confirmedCqt > 0) {
+      await syncOpenVatTaxObligations(db).catch(() => {});
+    }
     return { total: rows.length, pulledRemote, ranFullBackfill, updated, confirmedCqt, cachedFiles };
   } finally {
     cqtAutoSyncRunning = false;

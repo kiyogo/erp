@@ -432,7 +432,7 @@ export function evaluateAccountingInvariants({
       expected: first.expectedPayable,
       actual: first.actualPayable,
       delta: first.actualPayable - first.expectedPayable,
-      route: '/admin/finance/tax/declarations',
+      route: '/admin/finance/tax/declaration',
       entityIds: staleTaxObligations.map((x) => x.key).filter(Boolean),
     });
   }
