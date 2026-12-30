@@ -68,6 +68,7 @@ export interface InputEInvoiceCreateModalProps {
     expenseAccount?: string;
     cqtCode?: string;
     notes?: string;
+    assetId?: string;
     cashTransactionId?: string;
     bankTxId?: string;
   };
@@ -143,6 +144,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
         totalAmount: total,
         expenseAccount: values.expenseAccount || '6427',
         notes: values.notes || '',
+        ...(initialPreset?.assetId ? { assetId: initialPreset.assetId } : {}),
         ...(initialPreset?.bankTxId ? { bankTxId: initialPreset.bankTxId } : {}),
       });
       const created = (res.data as any)?.data || (res.data as any)?.invoice || res.data;
@@ -152,9 +154,9 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
           direction: 'out',
           sourceType: 'cash_transaction',
           sourceId: initialPreset.cashTransactionId,
-          targetType: 'tax_hub_input_einvoice',
+          targetType: 'finance_input_einvoice',
           targetId: createdId,
-          linkType: 'input_invoice_settlement',
+          linkType: 'payment_settlement',
           allocatedAmount: total,
           certainty: 'confirmed',
           matchRule: 'manual_input_invoice_modal',
@@ -162,13 +164,13 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
         }).catch(() => message.warning('Đã lưu hóa đơn. Kiểm tra lại liên kết với phiếu chi.'));
       }
       if (sourceHeadline || initialPreset?.cashTransactionId) {
-        await alertsApi.evaluate().catch(() => {});
+        await alertsApi.evaluate().catch(() => message.warning('Đã lưu hóa đơn. Tải lại danh sách cảnh báo để kiểm tra.'));
         emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'einvoices', 'overviews']);
       }
       message.success('Đã thêm hóa đơn đầu vào.');
       form.resetFields();
-      onSaved?.(created);
-      onCancel();
+      if (onSaved) onSaved(created);
+      else onCancel();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thêm được hóa đơn đầu vào.');
     } finally {
@@ -731,7 +733,7 @@ export const InputEInvoicePanel: React.FC = () => {
       <InputEInvoiceCreateModal
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
-        onSaved={() => void load()}
+        onSaved={() => { setCreateOpen(false); void load(); }}
       />
 
       <Modal

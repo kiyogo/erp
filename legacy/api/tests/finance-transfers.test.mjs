@@ -538,3 +538,20 @@ test('Ghi sổ giữ nguyên liên kết, tài khoản và thuế khi sửa ghi 
   const saved = (await request(path, 'PATCH', { notes: 'Đối chiếu' })).invoice;
   assert.deepEqual(saved, { ...posted, notes: 'Đối chiếu', updatedAt: saved.updatedAt });
 });
+
+test('Hóa đơn và liên kết mua tài sản phải lưu cùng giao dịch, không tự ghi sổ', async () => {
+  const assetId = randomUUID();
+  const route = '/finance/input-einvoices';
+  const data = { assetId, invoiceNumber: '414155', invoiceDate: '2026-11-11', sellerName: 'Nhà cung cấp',
+    sellerTaxCode: '0101234567', subtotalAmount: 20000000, vatRate: 10 };
+  await request(route, 'POST', data, 404);
+  const owner = storage.prepare("SELECT id FROM users WHERE role = 'ADMIN' LIMIT 1").get();
+  storage.prepare("INSERT INTO collection_records (id,scope,record_key,owner_id,payload_json,created_at,updated_at) VALUES (?, 'finance_fixed_assets', ?, ?, ?, '', '')")
+    .run(assetId, randomUUID(), owner.id, JSON.stringify({ originalCost: 20000000 }));
+  const { invoice } = await request(route, 'POST', data, 201);
+  assert.equal(invoice.glEntryKey, '');
+  assert.equal(invoice.status, 'pending_payment');
+  assert.equal(storage.prepare("SELECT source_id FROM document_links WHERE link_type = 'asset_acquisition' AND target_id = ? AND status = 'active'").get(assetId).source_id, invoice.id);
+  await request(route, 'POST', { ...data, invoiceNumber: '414156' }, 409);
+  assert.equal(storage.prepare("SELECT COUNT(*) AS n FROM finance_input_einvoices WHERE invoice_number = '414156'").get().n, 0);
+});

@@ -2492,89 +2492,49 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     };
   }
 
-  // 7. Input e-invoice / Asset acquisition doc
-  if (['TAX_INPUT_EINVOICE_UNPOSTED', 'INPUT_VAT_NONCASH_COMPLIANCE', 'ASSET_WITHOUT_ACQUISITION_DOC'].includes(code)) {
+  if (['TAX_INPUT_EINVOICE_UNPOSTED', 'INPUT_VAT_NONCASH_COMPLIANCE'].includes(code)) {
+    const payment = code === 'INPUT_VAT_NONCASH_COMPLIANCE';
+    const rows = payment
+      ? await dbConn.prepare("SELECT * FROM finance_input_einvoices WHERE id = ? AND status <> 'cancelled'").all(alertRow.entity_id)
+      : await dbConn.prepare("SELECT * FROM finance_input_einvoices WHERE COALESCE(gl_entry_key, '') = '' AND status <> 'cancelled' ORDER BY invoice_date DESC").all();
+    const route = '/admin/finance/purchasing/input-invoices';
+    return {
+      alert: baseAlert, dialogKind: 'navigate_invoice_review', route,
+      dialogTitle: payment ? 'Đối chiếu khoản chi' : 'Hóa đơn mua chưa ghi sổ',
+      submitLabel: 'Mở hóa đơn đầu vào',
+      hint: payment ? 'Chọn Gắn NH trên hóa đơn cần đối chiếu.' : 'Kiểm tra tài khoản và số tiền trước khi ghi sổ.',
+      fields: [], initialValues: {},
+      affectedItems: rows.map(row => ({
+        id: row.id, entityId: row.id, entityType: 'finance_input_einvoice', directRoute: route,
+        label: [row.invoice_series, row.invoice_number, row.seller_name].filter(Boolean).join(' - '),
+        date: row.invoice_date, amount: toVndInt(row.total_amount), values: { invoiceNumber: row.invoice_number },
+      })),
+    };
+  }
+
+  if (code === 'ASSET_WITHOUT_ACQUISITION_DOC') {
+    const assets = await dbConn.prepare(`SELECT id, record_key, payload_json FROM collection_records a
+      WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items') AND NOT EXISTS (
+        SELECT 1 FROM document_links l WHERE l.target_type = 'fixed_asset' AND l.target_id = a.id
+          AND l.link_type = 'asset_acquisition' AND l.status = 'active')`).all();
     const affectedItems = [];
-    if (code === 'ASSET_WITHOUT_ACQUISITION_DOC') {
-      const assets = await dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []);
-      for (const a of assets) {
-        const p = safeJsonParse(a.payload_json, {});
-        const cost = toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
-        if (cost <= 0) continue;
-        affectedItems.push({
-          id: a.record_key,
-          label: `${p.code || a.record_key} - ${p.name || 'Tài sản'} - ${cost.toLocaleString('vi-VN')} đ`,
-          values: {
-            assetKey: a.record_key,
-            invoiceNumber: p.invoiceCode || '',
-            invoiceSeries: '1C26T',
-            issuedDate: String(p.purchaseDate || today).slice(0, 10),
-            sellerName: normalizeText(p.supplier || p.vendor || ''),
-            sellerTaxCode: '',
-            totalAmount: cost,
-            vatRate: '10',
-            note: `Hóa đơn mua tài sản ${p.name || a.record_key}`,
-          },
-        });
-      }
-    } else {
-      const invs = await dbConn.prepare("SELECT * FROM finance_input_einvoices WHERE LOWER(COALESCE(status, '')) NOT IN ('posted', 'đã hạch toán', 'cancelled', 'đã hủy') ORDER BY invoice_date DESC").all().catch(() => []);
-      for (const ie of invs) {
-        affectedItems.push({
-          id: ie.id,
-          label: `HĐ ${ie.invoice_number || ie.id.slice(0, 8)} - ${ie.seller_name || 'NCC'} - ${toVndInt(ie.total_amount).toLocaleString('vi-VN')} đ`,
-          values: {
-            inputEinvoiceId: ie.id,
-            invoiceNumber: ie.invoice_number || '',
-            invoiceSeries: ie.invoice_series || '',
-            issuedDate: String(ie.invoice_date || today).slice(0, 10),
-            sellerName: normalizeText(ie.seller_name || ''),
-            sellerTaxCode: normalizeText(ie.seller_tax_code || ''),
-            totalAmount: toVndInt(ie.total_amount),
-            vatRate: String(ie.vat_rate ?? 10),
-            note: `Hạch toán hóa đơn đầu vào ${ie.invoice_number || ''}`,
-          },
-        });
-      }
+    for (const asset of assets) {
+      const p = safeJsonParse(asset.payload_json, {});
+      const cost = toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
+      if (cost <= 0 || p.invoiceCode || p.inputInvoiceId || p.sourceDocumentId || p.purchaseOrderId || p.cashTransactionId) continue;
+      affectedItems.push({
+        id: asset.id, entityId: asset.id, entityType: 'fixed_asset',
+        label: [p.code || asset.record_key, p.name].filter(Boolean).join(' - '),
+        values: {
+          assetId: asset.id, issuedDate: String(p.purchaseDate || '').slice(0, 10),
+          sellerName: normalizeText(p.supplier || p.vendor || ''), note: `Hóa đơn mua tài sản ${p.name || asset.record_key}`,
+        },
+      });
     }
     return {
-      alert: baseAlert,
-      dialogKind: 'create_or_post_input_invoice',
-      dialogTitle: code === 'ASSET_WITHOUT_ACQUISITION_DOC' ? 'Bổ sung Hóa đơn đầu vào cho Tài sản' : 'Hạch toán Hóa đơn đầu vào và khấu trừ thuế',
-      submitLabel: 'Lưu và hạch toán TK 133',
-      hint: 'Lưu thông tin hóa đơn mua hàng đầu vào, tự động gắn vào tài sản hoặc ghi bút toán khấu trừ thuế GTGT.',
-      route: '/admin/finance/purchasing/input-invoices',
-      affectedItems,
-      initialValues: affectedItems[0]?.values || {
-        invoiceNumber: '',
-        invoiceSeries: '1C26T',
-        issuedDate: today,
-        sellerName: '',
-        sellerTaxCode: '',
-        totalAmount: toVndInt(alertRow.expected_amount || alertRow.variance_amount || 0),
-        vatRate: '10',
-        note: alertRow.title,
-      },
-      fields: [
-        { name: 'invoiceNumber', label: 'Số hóa đơn đầu vào', type: 'text', required: true },
-        { name: 'invoiceSeries', label: 'Ký hiệu hóa đơn', type: 'text' },
-        { name: 'issuedDate', label: 'Ngày hóa đơn', type: 'date', required: true },
-        { name: 'totalAmount', label: 'Tổng tiền thanh toán (VND)', type: 'number', required: true },
-        { name: 'sellerName', label: 'Tên nhà cung cấp', type: 'text', required: true },
-        { name: 'sellerTaxCode', label: 'Mã số thuế NCC', type: 'text' },
-        {
-          name: 'vatRate',
-          label: 'Thuế suất GTGT',
-          type: 'select',
-          options: [
-            { value: '10', label: '10%' },
-            { value: '8', label: '8%' },
-            { value: '5', label: '5%' },
-            { value: '0', label: '0%' },
-          ],
-        },
-        { name: 'note', label: 'Diễn giải', type: 'text', span: 2 },
-      ],
+      alert: baseAlert, dialogKind: 'create_or_post_input_invoice', dialogTitle: 'Hóa đơn mua tài sản',
+      submitLabel: 'Thêm hóa đơn', hint: 'Nhập số tiền và thuế theo hóa đơn gốc. Ghi sổ sau khi kiểm tra.',
+      route: '/admin/finance/purchasing/input-invoices', affectedItems, initialValues: {}, fields: [],
     };
   }
 
@@ -4974,6 +4934,9 @@ function cashBankLabel(bank) {
 }
 
 export async function executeAlertQuickResolve(dbConn = db, options = {}) {
+  if (options.dialogKind === 'create_or_post_input_invoice') {
+    throw createLinkError(409, 'Mở Hóa đơn đầu vào để lưu và kiểm tra bút toán. Không ghi sổ trực tiếp từ cảnh báo.');
+  }
   if (['fix_einvoice_future_date', 'navigate_invoice_review'].includes(options.dialogKind)) {
     throw createLinkError(409, 'Mở danh sách hóa đơn để đối chiếu. Không sửa trực tiếp hóa đơn đã phát hành.');
   }
@@ -6463,97 +6426,6 @@ async function applyAlertResolution(dbConn, {
     }
     affectedModules = ['alerts', 'einvoices', 'overviews'];
     resultMessage = `Đã cập nhật tên hàng hóa thành "${itemName}" (VAT ${vatRate}%) cho ${updatedCount || 1} bản nháp.`;
-  } else if (dialogKind === 'create_or_post_input_invoice') {
-    const targetItems = batchIds.length > 1 ? batchIds : [null];
-    let savedCount = 0;
-    for (const rawKey of targetItems) {
-      const targetKey = rawKey ? (rawKey.includes(':') ? rawKey.slice(rawKey.indexOf(':') + 1) : rawKey) : '';
-      const targetEntityType = rawKey && rawKey.includes(':') ? rawKey.slice(0, rawKey.indexOf(':')) : '';
-      const invLookupId = normalizeText(values.inputEinvoiceId) || (targetEntityType === 'finance_input_einvoice' ? targetKey : '');
-      const assetLookupKey = normalizeText(values.assetKey) || ((targetEntityType && targetEntityType !== 'finance_input_einvoice') ? targetKey : '');
-      const existingInv = invLookupId
-        ? await dbConn.prepare('SELECT * FROM finance_input_einvoices WHERE id = ? LIMIT 1').get(invLookupId).catch(() => null)
-        : null;
-      const total = existingInv && targetItems.length > 1
-        ? Math.max(0, toVndInt(existingInv.total_amount))
-        : Math.max(0, toVndInt(values.totalAmount));
-      const vatRate = Number.isFinite(Number(values.vatRate)) ? Number(values.vatRate) : 10;
-      const sub = vatRate > 0 ? Math.round(total / (1 + vatRate / 100)) : total;
-      const vatAmt = total - sub;
-      if (invLookupId) {
-        await dbConn.prepare(`
-          UPDATE finance_input_einvoices
-          SET invoice_number = COALESCE(NULLIF(?, ''), invoice_number),
-              invoice_series = COALESCE(NULLIF(?, ''), invoice_series),
-              invoice_date = COALESCE(NULLIF(?, ''), invoice_date),
-              seller_name = COALESCE(NULLIF(?, ''), seller_name),
-              seller_tax_code = COALESCE(NULLIF(?, ''), seller_tax_code),
-              subtotal_amount = CASE WHEN ? > 0 THEN ? ELSE subtotal_amount END,
-              vat_rate = ?,
-              vat_amount = CASE WHEN ? > 0 THEN ? ELSE vat_amount END,
-              total_amount = CASE WHEN ? > 0 THEN ? ELSE total_amount END,
-              status = 'posted',
-              notes = COALESCE(NULLIF(?, ''), notes),
-              updated_at = ?
-          WHERE id = ?
-        `).run(
-          normalizeText(values.invoiceNumber),
-          normalizeText(values.invoiceSeries),
-          normalizeText(values.issuedDate) || (targetItems.length === 1 ? todayIsoVn() : ''),
-          normalizeText(values.sellerName),
-          normalizeText(values.sellerTaxCode),
-          total, sub,
-          vatRate,
-          total, vatAmt,
-          total, total,
-          normalizeText(values.note),
-          now,
-          invLookupId,
-        );
-      } else {
-        const invId = randomUUID();
-        const invNum = targetItems.length > 1 && normalizeText(values.invoiceNumber)
-          ? `${normalizeText(values.invoiceNumber)}-${shortToken()}`
-          : normalizeText(values.invoiceNumber);
-        const dedupKey = `${normalizeText(values.sellerTaxCode || 'NCC')}|${normalizeText(values.invoiceSeries || '1C')}|${normalizeText(invNum || shortToken())}|${invId.slice(0, 6)}`;
-        await dbConn.prepare(`
-          INSERT INTO finance_input_einvoices (
-            id, dedup_key, invoice_number, invoice_series, invoice_date, seller_name, seller_tax_code,
-            subtotal_amount, vat_rate, vat_amount, total_amount, status, notes, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?)
-        `).run(
-          invId,
-          dedupKey,
-          invNum,
-          normalizeText(values.invoiceSeries),
-          normalizeText(values.issuedDate) || todayIsoVn(),
-          normalizeText(values.sellerName),
-          normalizeText(values.sellerTaxCode),
-          sub,
-          vatRate,
-          vatAmt,
-          total,
-          normalizeText(values.note),
-          now,
-          now,
-        );
-        if (assetLookupKey) {
-          const aRow = await dbConn.prepare("SELECT scope, payload_json FROM collection_records WHERE record_key = ? AND scope IN ('finance_fixed_assets', 'assets', 'asset_items') LIMIT 1").get(assetLookupKey);
-          if (aRow) {
-            const p = safeJsonParse(aRow.payload_json, {});
-            p.invoiceCode = invNum;
-            p.inputInvoiceId = invId;
-            await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE scope = ? AND record_key = ?')
-              .run(JSON.stringify(p), now, aRow.scope, assetLookupKey);
-          }
-        }
-      }
-      savedCount += 1;
-    }
-    affectedModules = ['alerts', 'tax', 'purchasing', 'assets', 'ledger', 'overviews'];
-    resultMessage = savedCount > 1
-      ? `Đã lưu và hạch toán hàng loạt ${savedCount} hóa đơn đầu vào.`
-      : `Đã lưu và hạch toán hóa đơn đầu vào ${values.invoiceNumber || ''}.`;
   } else if (dialogKind === 'create_gl_adjustment') {
     const debit = normalizeText(values.debitAccount);
     const credit = normalizeText(values.creditAccount);

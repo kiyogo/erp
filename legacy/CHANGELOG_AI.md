@@ -723,3 +723,9 @@ Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và
 
 - Trong api/index.mjs, chuyển kiểm tra và đọc hóa đơn vào cùng giao dịch với khóa, ghi sổ và nhật ký. Xóa dùng cùng khóa. Trước đây hai thao tác có thể đọc cùng bản chưa ghi. Chặn tài khoản đối ứng trùng nhau và thay đổi tài khoản sau ghi sổ. Sửa ghi chú giữ nguyên số liệu đã chốt.
 - Kiểm tra trong api/tests/finance-transfers.test.mjs và api/tests/postgres-smoke.mjs. Cập nhật CURRENT_STATE.md, API_CONTRACT.md và ca 16 của tài liệu dễ dùng. Không sửa chứng từ lịch sử.
+
+## 30/12/2026 - Tách lưu hóa đơn khỏi ghi sổ tại Cảnh báo
+
+- api/alertQuickResolveEngine.mjs và api/contextualAlertsEngine.mjs dùng khóa sổ cái để tìm bản chưa ghi. Trước đây thao tác nhanh có thể gán posted mà chưa lập bút toán. Chuyển tới Hóa đơn đầu vào, chặn yêu cầu cũ và giữ nguyên dữ liệu lịch sử.
+- api/index.mjs và web/src/components/AlertQuickResolveModal.tsx chuyển ID tài sản thật vào web/src/modules/finance/InputEInvoicePanel.tsx. Lưu liên kết mua tài sản trong giao dịch tạo hóa đơn, không tự suy ra số tiền và thuế. Sửa tên loại liên kết phiếu chi và việc đóng nhầm hàng đợi sau khi lưu.
+- Kiểm tra trong api/tests/stage-d1-compliance-alerts.test.mjs và api/tests/finance-transfers.test.mjs. Cập nhật CURRENT_STATE.md và API_CONTRACT.md.

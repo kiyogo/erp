@@ -526,3 +526,7 @@ POST /finance/input-einvoices yêu cầu ngày, thuế suất rõ ràng và số
 ## 30/12/2026 - Ghi sổ hóa đơn đầu vào
 
 POST /finance/input-einvoices/:id/post-gl trả 201 khi ghi thành công, 409 nếu đã ghi hoặc đã hủy và 422 khi tài khoản đối ứng trùng. Tách thuế từ phiếu chi dùng mode split_from_paid. PATCH không thể đổi tài khoản hay liên kết của bản đã ghi sổ.
+
+## 30/12/2026 - Cảnh báo và tài sản
+
+POST /finance/input-einvoices nhận assetId tùy chọn là ID gốc của tài sản. Ghi liên kết asset_acquisition cùng giao dịch, từ chối khi khác đơn vị hoặc đã có chứng từ. Yêu cầu ghi sổ qua create_or_post_input_invoice cũ trả 409. Cảnh báo hóa đơn hiện có mở trang Hóa đơn đầu vào.

@@ -801,7 +801,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('payroll', 'finance_payroll_sheets')").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_general_ledger'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_inventory_movements', 'finance_warehouse_movements', 'finance_inventory_transactions')").all().catch(() => []),
-    dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []),
+    dbConn.prepare("SELECT id, record_key, payload_json FROM collection_records WHERE scope IN ('finance_fixed_assets', 'assets', 'asset_items')").all().catch(() => []),
     dbConn.prepare('SELECT id, code, name, status, default_item_name, default_buyer_name, buyer_name_template FROM shop_sources').all().catch(() => []),
     dbConn.prepare('SELECT id, name, contact_type, tax_code, phone, email, credit_limit, debt_balance FROM crm_contacts').all().catch(() => []),
     dbConn.prepare('SELECT id, title, status, due_date, assignee_id FROM tasks').all().catch(() => []),
@@ -1109,7 +1109,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
   }
 
   for (const ii of inputEinvs) {
-    if (Number(ii.non_cash_required) === 1 && Number(ii.non_cash_compliant) === 0) {
+    if (ii.status !== 'cancelled' && Number(ii.non_cash_required) === 1 && Number(ii.non_cash_compliant) === 0) {
       addDetected({
         ruleKey: `INPUT_VAT_NONCASH_COMPLIANCE:finance_input_einvoice:${ii.id}`,
         alertCode: 'INPUT_VAT_NONCASH_COMPLIANCE',
@@ -1535,7 +1535,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     const cost = toVndInt(p.originalCost ?? p.cost ?? p.purchasePrice ?? 0);
     if (cost <= 0) return false;
     const hasDoc = Boolean(p.invoiceCode || p.inputInvoiceId || p.sourceDocumentId || p.purchaseOrderId || p.cashTransactionId);
-    const hasLink = (linksByTarget.get(`asset:${ar.record_key}`) || []).length > 0
+    const hasLink = (linksByTarget.get(`fixed_asset:${ar.id}`) || []).some(link => link.link_type === 'asset_acquisition')
+      || (linksByTarget.get(`asset:${ar.record_key}`) || []).length > 0
       || (linksBySource.get(`asset:${ar.record_key}`) || []).length > 0
       || hasUploadedEvidence('asset', ar.record_key);
     return !hasDoc && !hasLink;
@@ -2104,7 +2105,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
   // H7. Tax: Input e-invoices not yet reconciled / posted
   const unpostedInputEinvs = (inputEinvs || []).filter((ie) => {
     const st = String(ie.status || '').toLowerCase();
-    return !st.includes('posted') && !st.includes('đã hạch toán') && !st.includes('hủy') && !st.includes('cancel');
+    return !ie.gl_entry_key && !st.includes('hủy') && !st.includes('cancel');
   });
   if (unpostedInputEinvs.length > 0) {
     const totalAmt = unpostedInputEinvs.reduce((s, ie) => s + toVndInt(ie.total_amount || 0), 0);

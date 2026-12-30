@@ -285,3 +285,7 @@ Trong Mua hàng, Hóa đơn đầu vào, nhập từng đợt tối đa 100 tệ
 ## 30/12/2026 - Hóa đơn đầu vào đã ghi sổ
 
 Luồng Hóa đơn đầu vào kiểm tra trạng thái khi đã có khóa ghi. Hai yêu cầu ghi sổ cùng một nguồn chỉ tạo một bút toán. Sau ghi sổ chỉ sửa ghi chú qua PATCH, giữ nguyên thanh toán, tài khoản và trạng thái khấu trừ.
+
+## 30/12/2026 - Cảnh báo hóa đơn mua
+
+Từ Cảnh báo, mở danh sách Hóa đơn đầu vào để đối chiếu tiền hoặc ghi sổ. Trạng thái posted thiếu khóa bút toán vẫn cần kiểm tra. Với tài sản chưa có chứng từ, chọn từng tài sản và nhập hóa đơn thật trên biểu mẫu chung. Chỉ khi lưu thành công cả hóa đơn và liên kết thì tài sản mới được tính là có chứng từ mua.

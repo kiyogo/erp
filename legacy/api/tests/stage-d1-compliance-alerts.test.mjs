@@ -429,3 +429,23 @@ test('Chênh lệch phiếu thu vẫn hiển thị khi sao kê khớp, không th
   sqliteConn.prepare("UPDATE finance_cash_transactions SET status = 'Đã hủy' WHERE id = 'cash-diff'").run();
   assert.equal((await prefill()).affectedItems.length, 0);
 });
+
+test('Cảnh báo không đánh dấu đã ghi sổ nếu chưa có bút toán thật', async () => {
+  const id = randomUUID();
+  const stamp = new Date().toISOString();
+  sqliteConn.prepare(`INSERT INTO finance_input_einvoices
+    (id,dedup_key,invoice_number,invoice_date,subtotal_amount,vat_amount,total_amount,status,created_at,updated_at)
+    VALUES (?,?, '1101','2026-10-12',100000,10000,110000,'posted',?,?)`).run(id, id, stamp, stamp);
+  await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} });
+  const alert = (await apiJson('/alerts?status=open', { token })).data.alerts.find(a => a.alertCode === 'TAX_INPUT_EINVOICE_UNPOSTED');
+  assert.ok(alert);
+  const path = '/alerts/' + alert.id;
+  const review = (await apiJson(path + '/prefill', { token })).data;
+  assert.equal(review.dialogKind, 'navigate_invoice_review');
+  assert.equal(review.route, '/admin/finance/purchasing/input-invoices');
+  assert.ok(review.affectedItems.some(item => item.id === id));
+  const attempt = await apiJson(path + '/quick-resolve', { method: 'POST', token,
+    body: { dialogKind: 'create_or_post_input_invoice', values: { inputEinvoiceId: id, totalAmount: 1 } } });
+  assert.equal(attempt.status, 409);
+  assert.equal(sqliteConn.prepare('SELECT total_amount FROM finance_input_einvoices WHERE id = ?').get(id).total_amount, 110000);
+});

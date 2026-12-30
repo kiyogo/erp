@@ -179,7 +179,7 @@ import { handleDocumentLinksAndEventsRequest } from './documentLinksRoutes.mjs';
 import { handleContextualAlertsRequest, invalidateAlertEvalCache } from './contextualAlertsRoutes.mjs';
 import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
 import { handleShopSourcesRequest, validateAndNormalizeShopFields, getUserAllowedShopSet } from './shopSourcesEngine.mjs';
-import { emitDomainEvent } from './documentLinksEngine.mjs';
+import { confirmLink, emitDomainEvent } from './documentLinksEngine.mjs';
 import {
   maskPhone,
   maskEmail,
@@ -13233,6 +13233,22 @@ async function handleRequest(request, response) {
         ts,
         ts,
       );
+    if (inv.assetId) {
+      const asset = await db.prepare(`SELECT payload_json FROM collection_records WHERE id = ?
+        AND scope IN ('finance_fixed_assets', 'assets', 'asset_items')${db.pool ? ' FOR UPDATE' : ''}`).get(inv.assetId);
+      if (!asset) throw new HttpError(404, 'Không tìm thấy tài sản đang bổ sung hóa đơn.');
+      const data = parseJsonObject(asset.payload_json);
+      if (String(data.companyId || data.company_id || '') !== String(inv.companyId || '')) throw new HttpError(409, 'Tài sản khác đơn vị nhận hóa đơn.');
+      const linked = await db.prepare(`SELECT id FROM document_links WHERE target_type = 'fixed_asset' AND target_id = ?
+        AND link_type = 'asset_acquisition' AND status = 'active' LIMIT 1`).get(inv.assetId);
+      if (linked || data.invoiceCode || data.inputInvoiceId || data.sourceDocumentId || data.purchaseOrderId || data.cashTransactionId) {
+        throw new HttpError(409, 'Tài sản đã có chứng từ mua. Kiểm tra lại trước khi thêm.');
+      }
+      await confirmLink(db, {
+        sourceType: 'finance_input_einvoice', sourceId: id, targetType: 'fixed_asset', targetId: inv.assetId,
+        linkType: 'asset_acquisition', direction: 'out', actorId,
+      });
+    }
     await recordAuditEvent(actorId, 'create_input_einvoice', 'finance_input_einvoices', id, {
       invoiceSeries: inv.invoiceSeries,
       invoiceNumber: inv.invoiceNumber,
@@ -13347,6 +13363,7 @@ async function handleRequest(request, response) {
       totalAmount,
       expenseAccount: payload.expenseAccount || '6427',
       payableAccount: payload.payableAccount || '331',
+      assetId: String(payload.assetId || '').trim(),
       bankTxId: payload.bankTxId || '',
       notes: payload.notes || '',
       source: 'manual',
