@@ -1904,7 +1904,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       hint: '',
       route: '/admin/finance/purchasing/orders',
       nativeDialogRoute: '/admin/finance/purchasing/orders?openCreate=1',
-      nativeDialogLabel: 'Mở form Hồ sơ mua hàng',
+      nativeDialogLabel: 'Mở form Đơn mua hàng',
       affectedItems,
       totalAffectedCount,
       classificationOptions: code === 'CASH_OUT_WITHOUT_PURCHASE_DOC' ? OUTFLOW_CLASSIFICATION_OPTIONS : undefined,
@@ -6120,9 +6120,9 @@ async function applyAlertResolution(dbConn, {
     resultMessage = linkedExistingCount > 0
       ? `Đã liên kết ${linkedExistingCount} phiếu chi với Hóa đơn GTGT đầu vào có sẵn.`
       : createdCount > 1
-        ? `Đã đính kèm bằng chứng và lập ${createdCount} ${isSale ? 'Chứng từ bán hàng' : 'Hồ sơ mua hàng'}${skippedDuplicateCount > 0 ? ` (bỏ qua ${skippedDuplicateCount} mục đã liên kết trước đó)` : ''}.`
+        ? `Đã đính kèm bằng chứng và lập ${createdCount} ${isSale ? 'Chứng từ bán hàng' : 'Đơn mua hàng'}${skippedDuplicateCount > 0 ? ` (bỏ qua ${skippedDuplicateCount} mục đã liên kết trước đó)` : ''}.`
         : createdCount === 1
-          ? `Đã đính kèm bằng chứng và lập ${isSale ? 'Chứng từ bán hàng' : 'Hồ sơ mua hàng'} ${lastCode}.`
+          ? `Đã đính kèm bằng chứng và lập ${isSale ? 'Chứng từ bán hàng' : 'Đơn mua hàng'} ${lastCode}.`
           : `Các mục đã chọn đều đã được liên kết chứng từ trước đó (${skippedDuplicateCount} mục).`;
   } else if (dialogKind === 'create_cash_voucher') {
     const bankAlert = alertRow.alert_code === 'BANK_INFLOW_UNCLASSIFIED';

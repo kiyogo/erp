@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateAccountingInvariants, evaluatePerSellerDayNonCashThreshold } from '../accountingInvariants.mjs';
 import { verifyAndBindEvidence } from '../alertComplianceGuide.mjs';
+import { documentLedgerLines } from '../ledgerPostingRules.mjs';
 
 function cleanFixture() {
   return {
@@ -212,4 +213,34 @@ test('verifyAndBindEvidence rejects unbacked purchase evidence and allows explic
     allowNoInvoiceB4: true,
   });
   assert.ok(ok);
+});
+
+test('documentLedgerLines honors non-stock expenseAccount and invariants catch duplicate shop names & evidence files', () => {
+  const serviceLines = documentLedgerLines(
+    { documentType: 'purchase', subtype: 'Đơn mua hàng', amount: 450000, vatAmount: 0 },
+    { purchaseMode: 'domestic_non_stock', expenseAccount: '6427' },
+  );
+  assert.equal(serviceLines[0].account, '6427');
+  assert.equal(serviceLines[0].debit, 450000);
+  assert.equal(serviceLines[1].account, '331');
+
+  const stockLines = documentLedgerLines(
+    { documentType: 'purchase', subtype: 'Đơn mua hàng', amount: 500000, vatAmount: 0 },
+    null,
+  );
+  assert.equal(stockLines[0].account, '156');
+
+  const dup = cleanFixture();
+  dup.shopRows = [
+    { id: 's1', code: 'KIYOMC', name: 'KIYOMC', status: 'active' },
+    { id: 's2', code: 'SYS-2', name: 'kiyomc', status: 'active' },
+  ];
+  dup.evidenceRows = [
+    { entity_type: 'cash_transaction', entity_id: 'c-1', file_name: 'FPT.pdf', file_size: 320452 },
+    { entity_type: 'cash_transaction', entity_id: 'c-2', file_name: 'FPT.pdf', file_size: 320452 },
+  ];
+  const res = evaluateAccountingInvariants(dup);
+  const codes = new Set(res.diagnostics.map((d) => d.code));
+  assert.ok(codes.has('DUPLICATE_SHOP_SOURCE_NAME'));
+  assert.ok(codes.has('DUPLICATE_EVIDENCE_FILE'));
 });

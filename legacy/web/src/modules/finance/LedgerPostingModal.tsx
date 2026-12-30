@@ -30,8 +30,8 @@ export const ledgerPostingColumn = (kind: LedgerSourceKind, posted: Set<string>,
   key: 'ledger',
   width: 120,
   render: (_: unknown, record: any) => (record.status === 'Đã hủy' ? '-' : isLedgerPosted(posted, kind, record.key)
-    ? <span style={{ color: '#16A34A' }}>Đã ghi sổ</span>
-    : <Button onClick={() => open(record.key, titleOf(record))}>Ghi sổ</Button>),
+    ? <span style={{ color: '#16A34A' }} title="Đã ghi sổ cái hoặc đã hạch toán trực tiếp qua phiếu thu, chi">Đã ghi sổ</span>
+    : <Button title="Chờ kết chuyển tài khoản trung gian (TK 331 hoặc 131) sang chi phí, tài sản hoặc doanh thu" onClick={() => open(record.key, titleOf(record))}>Ghi sổ</Button>),
 });
 
 type Props = { target: { kind: LedgerSourceKind; key: string; title: string } | null; onClose: () => void; onPosted: () => void };

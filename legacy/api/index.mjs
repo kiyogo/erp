@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { postLedgerReversal } from './ledgerReversal.mjs';
 import { evaluateAccountingInvariants } from './accountingInvariants.mjs';
+import { syncOpenVatTaxObligations } from './vatObligationSync.mjs';
 import { payrollIncomeInPeriod, payslipGross } from './pitPayroll.mjs';
 import { reconcileBooks } from './bookReconciliation.mjs';
 import { loadBooksAuditData } from './booksAuditData.mjs';
@@ -12209,7 +12210,9 @@ async function handleRequest(request, response) {
           }
         }
       }
-      source = { sourceModule: 'finance_document', sourceReference: `document:${sourceKey}`, voucherCode: document.code, entryDate: document.documentDate, description: `${document.subtype} ${document.code} - ${document.partnerName}`, lines: documentLedgerLines(document) };
+      const metaRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(sourceKey).catch(() => null);
+      const docTerms = metaRow ? parseJsonObject(metaRow.payload_json)?.terms || null : null;
+      source = { sourceModule: 'finance_document', sourceReference: `document:${sourceKey}`, voucherCode: document.code, entryDate: document.documentDate, description: `${document.subtype} ${document.code} - ${document.partnerName}`, lines: documentLedgerLines(document, docTerms) };
     } else {
       const row = await db.prepare("SELECT * FROM collection_records WHERE scope = 'asset_disposals' AND record_key = ? ORDER BY updated_at DESC LIMIT 1").get(sourceKey);
       const disposal = row && publicCollectionRecord(row);
@@ -13618,6 +13621,7 @@ async function handleRequest(request, response) {
         VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(record), ts, ts);
       await db.prepare('UPDATE finance_input_einvoices SET gl_entry_key = ?, expense_account = ?, vat_account = ?, payable_account = ?, status = ?, updated_at = ? WHERE id = ?')
         .run(glKey, expenseAccount, vatAccount, payableAccount, 'posted', ts, id);
+      await syncOpenVatTaxObligations(db, [entryDate, row.invoice_date]);
       await recordAuditEvent(actor.id, 'post_input_einvoice_gl', 'finance_input_einvoices', id, { voucherCode, total, deductible });
       const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       return { invoice: serializeInputEInvoice(updated), ledgerEntry: record };
@@ -13844,24 +13848,7 @@ async function handleRequest(request, response) {
       }
 
       // Sync matching open GTGT tax obligation immediately
-      const openTaxRows = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []);
-      for (const tr of openTaxRows) {
-        const tp = parseJsonObject(tr.payload_json);
-        if (!tp || !String(tp.taxType || '').includes('GTGT') || /đã nộp|hoàn thành|đã hủy/i.test(String(tp.status || ''))) continue;
-        const pStart = String(tp.periodStart || '').slice(0, 10);
-        const pEnd = String(tp.periodEnd || '').slice(0, 10);
-        if (!pStart || !pEnd || invoiceDate < pStart || invoiceDate > pEnd) continue;
-        const outEinvs = await db.prepare("SELECT vat_amount, issued_date FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted')").all().catch(() => []);
-        const outVat = outEinvs.filter((e) => { const d = String(e.issued_date || '').slice(0, 10); return d >= pStart && d <= pEnd; }).reduce((s, e) => s + Math.round(Number(e.vat_amount || 0)), 0);
-        const inEinvs = await db.prepare("SELECT vat_amount, invoice_date FROM finance_input_einvoices WHERE status = 'posted' AND deductible_vat = 1").all().catch(() => []);
-        const inVat = inEinvs.filter((e) => { const d = String(e.invoice_date || '').slice(0, 10); return d >= pStart && d <= pEnd; }).reduce((s, e) => s + Math.round(Number(e.vat_amount || 0)), 0);
-        const netVat = Math.max(0, outVat - inVat);
-        tp.outputVat = outVat;
-        tp.inputVat = inVat;
-        tp.amountPayable = netVat;
-        tp.amount = netVat;
-        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(tp), ts, tr.id);
-      }
+      await syncOpenVatTaxObligations(db, [invoiceDate]);
 
       const finalDoc = await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(docId);
       const finalInv = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(inputInvId);
@@ -23223,7 +23210,7 @@ async function handleRequest(request, response) {
   if (request.method === 'GET' && resource === '/finance/integrity-check') {
     await requireAdmin(request);
     const [
-      bankAccounts, bankRows, cashRows, einvoices, inputEinvs, docs, allLinks, glRows, assetRows, taxObligationRows, internalTransferRows, docMetaRows,
+      bankAccounts, bankRows, cashRows, einvoices, inputEinvs, docs, allLinks, glRows, assetRows, taxObligationRows, internalTransferRows, docMetaRows, shopRows, evidenceRows,
     ] = await Promise.all([
       db.prepare('SELECT id, bank_name, account_holder, bank_code, ledger_account_code, opening_balance, provider, status, intermediary_config_json FROM finance_bank_accounts').all().catch(() => []),
       db.prepare('SELECT id, bank_account_id, account_number, transfer_type, amount, reference_code, provider_tx_id, reconcile_status FROM tax_hub_bank_transactions').all().catch(() => []),
@@ -23237,9 +23224,11 @@ async function handleRequest(request, response) {
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
       db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_document_terms'").all().catch(() => []),
+      db.prepare('SELECT id, code, name, status FROM shop_sources').all().catch(() => []),
+      db.prepare('SELECT entity_type, entity_id, file_name, file_size FROM alert_evidence_attachments').all().catch(() => []),
     ]);
     const report = evaluateAccountingInvariants({
-      bankAccounts, bankRows, cashRows, einvoices, inputEinvs, docs, allLinks, glRows, assetRows, taxObligationRows, internalTransferRows, docMetaRows,
+      bankAccounts, bankRows, cashRows, einvoices, inputEinvs, docs, allLinks, glRows, assetRows, taxObligationRows, internalTransferRows, docMetaRows, shopRows, evidenceRows,
     });
     sendJson(response, 200, report);
     return;

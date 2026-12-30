@@ -8,6 +8,7 @@ import { payrollIncomeInPeriod } from './pitPayroll.mjs';
 import { declarationPeriod } from './pitDeclarationRules.mjs';
 import { replacedInvoiceIds, hasIssuedInvoiceStatus, replacesOriginal } from './invoiceLifecycle.mjs';
 import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
+import { syncOpenVatTaxObligations } from './vatObligationSync.mjs';
 import { tryAutoConfirmWrongTransferRefunds, listWrongTransferRefunds } from './wrongTransferRefunds.mjs';
 // Trung tam Thue, Doi soat Ngan hang (SePay, Pay2S), Hoa don dien tu va Chuan API Mo Kiyo Tax Hub v1.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -8050,6 +8051,7 @@ export async function handleTaxHubRequest({
       actorName: actor.name || actor.email || 'Hệ thống Hóa đơn điện tử',
       policy,
     });
+    await syncOpenVatTaxObligations(db);
     await recordAuditEvent(actor.id, 'tax_hub.einvoice.sync_to_ledger', 'finance_general_ledger', 'batch', syncRes);
     await emitDomainEvent(db, {
       eventType: 'einvoice.gl_synced',
@@ -8378,6 +8380,9 @@ export async function handleTaxHubRequest({
       actor,
       recordAuditEvent,
     });
+    if (body.dryRun === false) {
+      await syncOpenVatTaxObligations(db);
+    }
     sendJson(response, 200, result);
     return true;
   }
@@ -10385,6 +10390,7 @@ export async function handleTaxHubRequest({
         remoteHasMore: Boolean(pullRes.remoteHasMore),
       }));
     }
+    await syncOpenVatTaxObligations(db);
     await recordAuditEvent(actor.id, 'tax_hub.einvoice.sync_from_sepay', 'tax_hub_einvoices', 'sepay', pullRes);
     sendJson(response, 200, pullRes);
     return true;

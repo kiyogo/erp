@@ -1002,6 +1002,33 @@ export async function confirmLink(dbConn = db, {
     }
 
     if (inputInvoice) await refreshInputSettlement(dbConn, inputInvoice, now);
+    // Sync B4 no-invoice flag from linked purchase doc onto cash voucher & GL so UI direct links never drop CIT B4 status
+    if (linkType === 'purchase_order_settlement' && ((sourceType === 'cash_transaction' && targetType === 'finance_document') || (sourceType === 'finance_document' && targetType === 'cash_transaction'))) {
+      const cashId = sourceType === 'cash_transaction' ? cleanSrcId : cleanTgtId;
+      const docId = sourceType === 'finance_document' ? cleanSrcId : cleanTgtId;
+      const metaRow = await dbConn.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(docId).catch(() => null);
+      const docTerms = metaRow ? safeJsonParse(metaRow.payload_json, {})?.terms : null;
+      if (docTerms && (docTerms.citNonDeductible === true || String(docTerms.invoiceMode || '') === 'without_invoice')) {
+        const cashRow = await dbConn.prepare('SELECT id, note, purchase_purpose, status FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(cashId).catch(() => null);
+        if (cashRow && cashRow.status !== 'Đã hủy') {
+          const b4Tag = '[Không có HĐĐT / CCCD - Loại trừ thuế TNDN B4, không khấu trừ GTGT]';
+          const curNote = String(cashRow.note || '').trim();
+          const nextNote = curNote.includes('B4') ? curNote : `${curNote ? `${curNote} - ` : ''}${b4Tag}`;
+          await dbConn.prepare("UPDATE finance_cash_transactions SET purchase_purpose = 'no_invoice_b4_non_deductible', note = ?, updated_at = ? WHERE id = ?")
+            .run(nextNote, now, cashId).catch(() => {});
+          const cashGls = await dbConn.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
+            .all(`cash-voucher:${cashId}%`).catch(() => []);
+          for (const cg of cashGls) {
+            const gp = safeJsonParse(cg.payload_json, null);
+            if (!gp || gp.status === 'Đã hủy') continue;
+            gp.citNonDeductible = true;
+            gp.taxAdjustmentTag = 'B4_NON_DEDUCTIBLE';
+            await dbConn.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+              .run(JSON.stringify(gp), now, cg.id).catch(() => {});
+          }
+        }
+      }
+    }
     // Keep cached direct columns in sync when settling an e-invoice or updating bank_to_cash_sync
     if (targetType === 'tax_hub_einvoice' && linkType === 'payment_settlement') {
       if (sourceType === 'bank_transaction') {

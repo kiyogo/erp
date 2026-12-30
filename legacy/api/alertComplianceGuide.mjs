@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import db from './db.mjs';
@@ -237,8 +237,34 @@ export async function saveAlertEvidenceAttachment(dbConn = db, {
     throw createLinkError(422, 'Dung lượng tệp bằng chứng vượt quá giới hạn 10 MB.');
   }
 
-  const id = randomUUID();
+  const cleanEntityType = String(entityType || '').trim();
+  const cleanEntityId = String(entityId || '').trim();
   const dir = getEvidenceStorageDir();
+  if (cleanEntityType && cleanEntityId) {
+    const incomingHash = createHash('sha256').update(buf).digest('hex');
+    const sameMetaRows = await dbConn.prepare(
+      'SELECT id, entity_type, entity_id, file_name, stored_path FROM alert_evidence_attachments WHERE file_name = ? AND file_size = ? AND COALESCE(entity_id, \'\') <> \'\'',
+    ).all(safeName, buf.length).catch(() => []);
+    for (const ex of sameMetaRows) {
+      if (String(ex.entity_type || '') === cleanEntityType && String(ex.entity_id || '') === cleanEntityId) continue;
+      const exPath = path.join(dir, path.basename(ex.stored_path || ''));
+      if (!existsSync(exPath)) continue;
+      try {
+        const exHash = createHash('sha256').update(readFileSync(exPath)).digest('hex');
+        if (exHash === incomingHash) {
+          throw createLinkError(
+            409,
+            `Tệp "${safeName}" trùng nội dung với tệp đã đính kèm ở chứng từ khác (${ex.entity_type}:${ex.entity_id}). Vui lòng kiểm tra lại đúng hóa đơn của khoản này.`,
+            'DUPLICATE_EVIDENCE_FILE',
+          );
+        }
+      } catch (err) {
+        if (err?.statusCode === 409) throw err;
+      }
+    }
+  }
+
+  const id = randomUUID();
   const storedFile = `${id}_${safeName}`;
   const fullPath = path.join(dir, storedFile);
   writeFileSync(fullPath, buf);

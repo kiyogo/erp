@@ -34,7 +34,7 @@ export function documentPostingProblem(document) {
   return document.status === PURCHASE_RECEIVED_STATUS ? '' : 'Chỉ ghi sổ chứng từ mua đã nhận hàng hoặc hóa đơn đầu vào.';
 }
 
-export function documentLedgerLines(document) {
+export function documentLedgerLines(document, terms = null) {
   const kind = documentKind(document);
   const vat = document.vatAmount;
   const net = document.amount - vat;
@@ -45,7 +45,19 @@ export function documentLedgerLines(document) {
     add('511', 0, net, 'Doanh thu bán hàng chưa thuế');
     add('3331', 0, vat, 'Thuế GTGT đầu ra');
   } else if (kind === 'purchase') {
-    add('156', net, 0, 'Giá trị hàng mua chưa thuế (đổi sang 152, 153, 211, 642... theo mục đích mua)');
+    const cleanExp = String(terms?.expenseAccount || '').replace(/^TK\s*/i, '').trim();
+    const isNonStock = String(terms?.purchaseMode || '').includes('non_stock');
+    const defaultDebit = (/^\d{3,6}$/.test(cleanExp) && isNonStock) ? cleanExp : (/^\d{3,6}$/.test(cleanExp) && cleanExp !== '156' ? cleanExp : '156');
+    const debitNote = defaultDebit.startsWith('64')
+      ? 'Chi phí dịch vụ, vận hành chưa thuế'
+      : defaultDebit.startsWith('153')
+        ? 'Công cụ dụng cụ mua ngoài'
+        : defaultDebit.startsWith('242')
+          ? 'Chi phí trả trước chờ phân bổ'
+          : defaultDebit.startsWith('211')
+            ? 'Nguyên giá tài sản cố định'
+            : 'Giá trị hàng mua chưa thuế (đổi sang 152, 153, 211, 6427... theo mục đích mua)';
+    add(defaultDebit, net, 0, debitNote);
     add('1331', vat, 0, 'Thuế GTGT được khấu trừ');
     add('331', 0, document.amount, 'Phải trả nhà cung cấp');
   } else if (kind === 'saleAdjustment') {

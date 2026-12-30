@@ -293,6 +293,8 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   EINV_VAT_MATH_OR_DUPLICATE: 'Kiểm tra HĐĐT',
   COLLECTION_ON_BEHALF_INVOICED_OR_SOLD: 'Kiểm tra thu hộ',
   NON_DEDUCTIBLE_PURCHASE_HAS_VAT: 'Gỡ VAT không hợp lệ',
+  DUPLICATE_SHOP_SOURCE_NAME: 'Đổi tên Nguồn thu',
+  DUPLICATE_EVIDENCE_FILE: 'Kiểm tra tệp trùng',
   CASH_BANK_VOUCHER_MISSING_STATEMENT: 'Kiểm tra phiếu NH',
   EINVOICE_UNDETERMINED_PAYMENT: 'Tạo Phiếu thu',
   AR_PARTIAL_OPEN: 'Thu tiếp tiền còn thiếu',
@@ -823,7 +825,7 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'business_org_units'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_contractor_taxes'").all().catch(() => []),
-    dbConn.prepare('SELECT id, alert_code, entity_type, entity_id, evidence_type, document_number, file_name FROM alert_evidence_attachments').all().catch(() => []),
+    dbConn.prepare('SELECT id, alert_code, entity_type, entity_id, evidence_type, document_number, file_name, file_size FROM alert_evidence_attachments').all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_internal_transfers'").all().catch(() => []),
     dbConn.prepare('SELECT record_key, payload_json FROM collection_records WHERE scope = ?').all(WRONG_TRANSFER_REFUND_SCOPE).catch(() => []),
     dbConn.prepare('SELECT * FROM contextual_alerts').all(),
@@ -3518,6 +3520,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     taxObligationRows,
     internalTransferRows,
     docMetaRows,
+    shopRows: shopSourcesRows,
+    evidenceRows: evidenceAttachmentRows,
   });
   const duplicateInvariantCodes = new Set(['BANK_OUT_WITHOUT_CASH_VOUCHER', 'CASH_OUT_HAS_SHOP_SOURCE']);
   for (const diag of invariantReport.diagnostics) {

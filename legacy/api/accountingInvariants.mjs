@@ -148,6 +148,8 @@ export function evaluateAccountingInvariants({
   taxObligationRows = [],
   internalTransferRows = [],
   docMetaRows = [],
+  shopRows = [],
+  evidenceRows = [],
 } = {}) {
   const diagnostics = [];
   const push = (diag) => diagnostics.push({
@@ -673,6 +675,58 @@ export function evaluateAccountingInvariants({
       delta: badB4VatDocs.length + badB4InputLinks.length,
       route: '/admin/finance/purchasing/orders',
       entityIds: badB4VatDocs.slice(0, 20),
+    });
+  }
+
+  // 10d. Duplicate active shop_sources name check (prevents confusing report labels)
+  const activeShopNames = new Map();
+  for (const s of shopRows || []) {
+    if (String(s.status || '').toLowerCase() !== 'active') continue;
+    const nm = normalizePlainVi(s.name || '');
+    if (!nm) continue;
+    const list = activeShopNames.get(nm) || [];
+    list.push(String(s.code || s.id));
+    activeShopNames.set(nm, list);
+  }
+  const dupShopNames = [...activeShopNames.entries()].filter(([, list]) => list.length > 1);
+  if (dupShopNames.length > 0) {
+    push({
+      code: 'DUPLICATE_SHOP_SOURCE_NAME',
+      severity: 'warning',
+      title: `${dupShopNames.length} tên Nguồn thu đang bị trùng giữa nhiều mã`,
+      message: dupShopNames.map(([nm, codes]) => `"${nm}": ${codes.join(', ')}`).join('; '),
+      expected: 0,
+      actual: dupShopNames.length,
+      delta: dupShopNames.length,
+      route: '/admin/finance/sales/shops',
+    });
+  }
+
+  // 10e. Duplicate uploaded invoice PDF/XML file names attached across different cash/doc entities
+  const fileEntitiesMap = new Map();
+  for (const ev of evidenceRows || []) {
+    const fn = String(ev.file_name || '').trim();
+    const et = String(ev.entity_type || '').trim();
+    const eid = String(ev.entity_id || '').trim();
+    if (!fn || !eid || !/\.(pdf|xml|png|jpe?g|webp)$/i.test(fn)) continue;
+    if (et !== 'cash_transaction' && et !== 'finance_document') continue;
+    const sz = toVndInt(ev.file_size || 0);
+    const key = `${fn.toLowerCase()}::${sz}`;
+    const set = fileEntitiesMap.get(key) || { fileName: fn, entities: new Set() };
+    set.entities.add(`${et}:${eid}`);
+    fileEntitiesMap.set(key, set);
+  }
+  const dupEvFiles = [...fileEntitiesMap.values()].filter((x) => x.entities.size > 1);
+  if (dupEvFiles.length > 0) {
+    push({
+      code: 'DUPLICATE_EVIDENCE_FILE',
+      severity: 'warning',
+      title: `${dupEvFiles.length} tệp hóa đơn bị đính kèm trùng ở nhiều chứng từ khác nhau`,
+      message: dupEvFiles.slice(0, 3).map((x) => `${x.fileName} (${x.entities.size} chứng từ)`).join('; '),
+      expected: 0,
+      actual: dupEvFiles.length,
+      delta: dupEvFiles.length,
+      route: '/admin/finance/purchasing/orders',
     });
   }
 
