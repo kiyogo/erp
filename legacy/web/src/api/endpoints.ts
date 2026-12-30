@@ -797,6 +797,15 @@ export const financeDocumentsApi = {
     api.post<any>('/finance/purchase-decision/evaluate', payload),
   findByRequestKey: (requestKey: string) =>
     api.get<{ found: boolean; requestKey: string; document?: FinanceDocument; draftCount: number; linkedInvoiceCount?: number; duplicateInvoiceCount: number; glPostingCount: number }>(`/finance/documents/by-request-key/${encodeURIComponent(requestKey)}`),
+  getPaymentTranches: (key: string) =>
+    api.get<{
+      documentId: string;
+      code: string;
+      totalAmount: number;
+      totalPaid: number;
+      remainingAmount: number;
+      tranches: Array<{ id: string; code: string; date: string; amount: number; method: string; reference: string }>;
+    }>(`/finance/documents/${encodeURIComponent(key)}/payment-tranches`),
 };
 
 // Tạm ứng: cấp tiền lập phiếu chi Nợ 141; quyết toán ghi Nợ chi phí, 1331, Có 141 và lập phiếu thu hoặc chi phần chênh lệch (cần PIN nếu đã đặt).
@@ -1990,7 +1999,7 @@ export const inputEInvoicesApi = {
       bankOutCandidates: Array<{ id: string; date: string; amount: number; remainingAmount: number; companyId: string; shopId: string; content: string; referenceCode: string; accountNumber: string }>;
     }>('/finance/input-einvoices', { params }),
   importXml: (files: Array<{ fileName: string; xmlText: string }>) =>
-    api.post<{ totalFiles: number; createdCount: number; skippedCount: number; matchedBankCount: number; errors: Array<{ fileName: string; error: string }> }>('/finance/input-einvoices/import-xml', { files }, { timeout: 120000 }),
+    api.post<{ totalFiles: number; createdCount: number; skippedCount: number; matchedBankCount: number; errors: Array<{ fileName: string; error: string; code?: string; conflict?: any }> }>('/finance/input-einvoices/import-xml', { files }, { timeout: 120000 }),
   importRows: (rows: Array<Record<string, unknown>>) =>
     api.post<{ totalRows: number; createdCount: number; skippedCount: number; matchedBankCount: number; errors: Array<{ row: number; error: string }> }>('/finance/input-einvoices/import-rows', { rows }, { timeout: 120000 }),
   create: (payload: Record<string, unknown>) =>

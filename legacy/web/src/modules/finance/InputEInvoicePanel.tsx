@@ -87,6 +87,7 @@ export interface InputEInvoiceCreateModalProps {
   sourceHeadline?: string;
   purchaseDocumentId?: string;
   purchaseDocumentCode?: string;
+  initialFile?: File | null;
   onCancel: () => void;
   onSaved?: (created?: any) => void;
 }
@@ -98,6 +99,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
   sourceHeadline,
   purchaseDocumentId,
   purchaseDocumentCode,
+  initialFile = null,
   onCancel,
   onSaved,
 }) => {
@@ -147,10 +149,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
     });
   }, [form]);
 
-  const handlePdfPick = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const processPickedInvoiceFile = async (file: File) => {
     const prevSnapshot = {
       values: { ...(form.getFieldsValue() || {}) },
       watched: { ...watched },
@@ -239,6 +238,18 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
     } finally {
       setParsingPdf(false);
     }
+  };
+
+  useEffect(() => {
+    if (!open || !initialFile) return;
+    void processPickedInvoiceFile(initialFile);
+  }, [open, initialFile]);
+
+  const handlePdfPick = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    await processPickedInvoiceFile(file);
   };
 
   const handleManualCreate = async (values: any) => {
@@ -629,6 +640,10 @@ export const InputEInvoicePanel: React.FC = () => {
   const [complianceFilter, setComplianceFilter] = useState<'all' | 'risk_non_cash' | 'deductible' | 'unposted'>('all');
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [droppedPdfFile, setDroppedPdfFile] = useState<File | null>(null);
+  const [dropActive, setDropActive] = useState(false);
+  const [conflictDiffs, setConflictDiffs] = useState<Array<{ fileName: string; conflict: any }>>([]);
+  const [activeConflict, setActiveConflict] = useState<{ fileName: string; conflict: any } | null>(null);
 
   const [linkTarget, setLinkTarget] = useState<any>(null);
   const [selectedBankTxId, setSelectedBankTxId] = useState('');
@@ -712,6 +727,7 @@ export const InputEInvoicePanel: React.FC = () => {
     let totalSkipped = 0;
     let totalMatched = 0;
     const allErrors: string[] = [];
+    const foundConflicts: Array<{ fileName: string; conflict: any }> = [];
     const retryPool: Array<{ fileName: string; xmlText: string }> = [];
     try {
       for (let i = 0; i < chunks.length; i += 1) {
@@ -722,7 +738,10 @@ export const InputEInvoicePanel: React.FC = () => {
           totalSkipped += Number(data.skippedCount || 0);
           totalMatched += Number(data.matchedBankCount || 0);
           const errNames = new Set((data.errors || []).map((e: any) => e.fileName));
-          for (const e of data.errors || []) allErrors.push(`${e.fileName} - ${e.error}`);
+          for (const e of data.errors || []) {
+            allErrors.push(`${e.fileName} - ${e.error}`);
+            if (e.conflict) foundConflicts.push({ fileName: e.fileName, conflict: e.conflict });
+          }
           for (const f of chunks[i]) if (errNames.has(f.fileName)) retryPool.push(f);
         } catch (err: any) {
           const msg = err?.response?.data?.message || 'Lỗi mạng khi gửi lô XML.';
@@ -732,6 +751,7 @@ export const InputEInvoicePanel: React.FC = () => {
       }
       setFailedXmlFiles(retryPool);
       setImportErrors(allErrors);
+      setConflictDiffs(foundConflicts);
       persistBatch({
         id: `xml-${crypto.randomUUID()}`,
         kind: 'xml',
@@ -988,8 +1008,68 @@ export const InputEInvoicePanel: React.FC = () => {
     message.success('Đã xuất Bảng kê hóa đơn đầu vào Excel.');
   };
 
+  const handleUnifiedDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setDropActive(false);
+    const list = Array.from(e.dataTransfer?.files || []);
+    if (!list.length) return;
+    const xmlFiles = list.filter((f) => /\.xml$/i.test(f.name) || /xml/i.test(f.type || ''));
+    const excelFiles = list.filter((f) => /\.(xlsx|xls|csv)$/i.test(f.name));
+    const docFiles = list.filter((f) => /\.(pdf|png|jpe?g|webp)$/i.test(f.name));
+    if (xmlFiles.length > 0) {
+      const payload = await Promise.all(xmlFiles.map(async (f) => ({ fileName: f.name, xmlText: await f.text() })));
+      await runXmlBatches(payload);
+      if (docFiles.length > 0) {
+        message.info(`Đã nhập ${xmlFiles.length} XML gốc; phát hiện ${docFiles.length} bản PDF/ảnh đi kèm để đối chiếu.`);
+      }
+      return;
+    }
+    if (excelFiles.length > 0) {
+      const dt = new DataTransfer();
+      dt.items.add(excelFiles[0]);
+      await handleExcelUpload(dt.files);
+      return;
+    }
+    if (docFiles.length > 0) {
+      setDroppedPdfFile(docFiles[0]);
+      setCreateOpen(true);
+      return;
+    }
+    message.warning('Định dạng tệp chưa hỗ trợ. Vui lòng dùng XML, PDF, ảnh hóa đơn hoặc Excel.');
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDropActive(true); }}
+        onDragLeave={() => setDropActive(false)}
+        onDrop={(e) => void handleUnifiedDrop(e)}
+        style={{
+          padding: '14px 16px',
+          borderRadius: 8,
+          border: `1px dashed ${dropActive ? '#009688' : '#CBD5E1'}`,
+          background: dropActive ? '#F0FDFA' : 'var(--bg-surface, #FFFFFF)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 10,
+          fontSize: 13.5,
+          color: 'var(--text-secondary, #475569)',
+        }}
+      >
+        <span>
+          <UploadOutlined style={{ color: '#009688', marginRight: 8 }} />
+          Kéo thả một chỗ cho XML (tự chia lô), PDF, ảnh hóa đơn hoặc bảng kê Excel nhiều trang tính
+        </span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button disabled={busy} onClick={() => xmlInputRef.current?.click()}>Chọn XML</Button>
+          <Button disabled={busy} onClick={() => excelInputRef.current?.click()}>Chọn Excel</Button>
+          <Button type="primary" style={PRIMARY_BTN} onClick={() => { setDroppedPdfFile(null); setCreateOpen(true); }}>
+            Đọc PDF / Nhập tay
+          </Button>
+        </div>
+      </div>
       <input
         ref={xmlInputRef}
         type="file"
@@ -1027,6 +1107,15 @@ export const InputEInvoicePanel: React.FC = () => {
           <ul style={{ margin: '4px 0', paddingLeft: 20, overflowWrap: 'anywhere' }}>
             {importErrors.map((error, index) => <li key={index}>{error}</li>)}
           </ul>
+          {conflictDiffs.length > 0 && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              {conflictDiffs.map((c, idx) => (
+                <Button key={`${c.fileName}-${idx}`} onClick={() => setActiveConflict(c)}>
+                  So bản gốc ({c.fileName})
+                </Button>
+              ))}
+            </div>
+          )}
         </details>
       )}
       {importBatches.length > 0 && (
@@ -1234,9 +1323,52 @@ export const InputEInvoicePanel: React.FC = () => {
 
       <InputEInvoiceCreateModal
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
-        onSaved={() => { setCreateOpen(false); void load(); }}
+        initialFile={droppedPdfFile}
+        onCancel={() => { setCreateOpen(false); setDroppedPdfFile(null); }}
+        onSaved={() => { setCreateOpen(false); setDroppedPdfFile(null); void load(); }}
       />
+
+      <Modal
+        title={activeConflict ? `So bản gốc (INV-02) - ${activeConflict.fileName}` : 'So bản gốc hóa đơn trùng khóa'}
+        open={Boolean(activeConflict)}
+        onCancel={() => setActiveConflict(null)}
+        footer={null}
+        width={680}
+      >
+        {activeConflict?.conflict && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 10 }}>
+            <Alert
+              type="warning"
+              showIcon
+              message="Trùng người bán, ký hiệu và số hóa đơn nhưng khác số liệu. Đã dừng tự gộp và giữ nguyên bản đã lưu."
+            />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: 13.5 }}>
+              <div style={{ padding: 12, borderRadius: 6, background: '#F0FDF4' }}>
+                <div style={{ fontSize: 12.5, color: '#15803D', marginBottom: 6 }}>Bản đã lưu trên sổ</div>
+                <div>Số HĐ: {activeConflict.conflict.existing?.invoiceSeries}-{activeConflict.conflict.existing?.invoiceNumber}</div>
+                <div>Ngày lập: {activeConflict.conflict.existing?.invoiceDate}</div>
+                <div>Trước thuế: {money(activeConflict.conflict.existing?.subtotalAmount)}</div>
+                <div>Thuế GTGT: {money(activeConflict.conflict.existing?.vatAmount)}</div>
+                <div>Tổng cộng: {money(activeConflict.conflict.existing?.totalAmount)}</div>
+              </div>
+              <div style={{ padding: 12, borderRadius: 6, background: '#FEF2F2' }}>
+                <div style={{ fontSize: 12.5, color: '#B91C1C', marginBottom: 6 }}>Tệp vừa nhập ({activeConflict.fileName})</div>
+                <div>Số HĐ: {activeConflict.conflict.incoming?.invoiceSeries}-{activeConflict.conflict.incoming?.invoiceNumber}</div>
+                <div>Ngày lập: {activeConflict.conflict.incoming?.invoiceDate}</div>
+                <div>Trước thuế: {money(activeConflict.conflict.incoming?.subtotalAmount)}</div>
+                <div>Thuế GTGT: {money(activeConflict.conflict.incoming?.vatAmount)}</div>
+                <div>Tổng cộng: {money(activeConflict.conflict.incoming?.totalAmount)}</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 13, color: '#334155' }}>
+              Chênh lệch tổng tiền: {money(activeConflict.conflict.diff?.totalDiff)} (Trước thuế: {money(activeConflict.conflict.diff?.subtotalDiff)}, Thuế: {money(activeConflict.conflict.diff?.vatDiff)}).
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button type="primary" style={PRIMARY_BTN} onClick={() => setActiveConflict(null)}>Đã hiểu, giữ bản gốc</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         title={linkTarget ? `Gắn chứng từ thanh toán cho HĐ ${linkTarget.invoiceNumber}` : 'Gắn chứng từ thanh toán'}

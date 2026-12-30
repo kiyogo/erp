@@ -935,6 +935,7 @@ const PurchasingDocumentsModule: React.FC = () => {
   const [editingDoc, setEditingDoc] = useState<FinanceDocument | null>(null);
   const [attachInvTarget, setAttachInvTarget] = useState<FinanceDocument | null>(null);
   const [guidedWizardOpen, setGuidedWizardOpen] = useState(false);
+  const [guidedWizardDoc, setGuidedWizardDoc] = useState<FinanceDocument | null>(null);
   const [cancelTarget, setCancelTarget] = useState<FinanceDocument | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [landedCostOpen, setLandedCostOpen] = useState(false);
@@ -1020,7 +1021,10 @@ const PurchasingDocumentsModule: React.FC = () => {
         return (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
             {needsInvUpgrade && (
-              <Button onClick={() => setAttachInvTarget(record)}>Bổ sung HĐ</Button>
+              <>
+                <Button onClick={() => setAttachInvTarget(record)}>Bổ sung HĐ</Button>
+                <Button onClick={() => { setGuidedWizardDoc(record); setGuidedWizardOpen(true); }}>Gắn hướng dẫn</Button>
+              </>
             )}
             {!locked && (
               <>
@@ -1225,7 +1229,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             />
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
-              <Button onClick={() => setGuidedWizardOpen(true)}>Thêm có hướng dẫn</Button>
+              <Button onClick={() => { setGuidedWizardDoc(null); setGuidedWizardOpen(true); }}>Thêm có hướng dẫn</Button>
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
@@ -1259,9 +1263,9 @@ const PurchasingDocumentsModule: React.FC = () => {
       />
       <GuidedPurchaseWizardModal
         open={guidedWizardOpen}
-        onCancel={() => setGuidedWizardOpen(false)}
+        existingDocument={guidedWizardDoc}
+        onCancel={() => { setGuidedWizardOpen(false); setGuidedWizardDoc(null); }}
         onSaved={() => {
-          setGuidedWizardOpen(false);
           void loadData();
           void reloadLedgerPostings();
         }}

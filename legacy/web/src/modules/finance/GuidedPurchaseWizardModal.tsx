@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { UploadOutlined, CheckCircleOutlined, ReloadOutlined } from '@ant-design/icons';
+import { UploadOutlined, CheckCircleOutlined, ReloadOutlined, DownloadOutlined } from '@ant-design/icons';
 import { Alert, Button, DatePicker, Input, Modal, Select, Tag, message } from '../../custom-ui';
 import { financeDocumentsApi, type FinanceDocument } from '../../api/endpoints';
 import { extractInvoiceFieldsFromPdfFile } from '../../utils/invoicePdfParser';
+import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { todayVietnamIso } from '../../utils/vnDate';
 import { RustDiagnosticCard, type RustDiagnosticItem } from '../../components/common/RustDiagnosticCard';
 
@@ -10,13 +11,17 @@ const PRIMARY_BTN: React.CSSProperties = { backgroundColor: '#009688', borderCol
 const money = (v: number | null | undefined) => `${Math.round(Number(v || 0)).toLocaleString('vi-VN')} đ`;
 
 type WizardStep =
+  | 'waiting_doc_overview'
   | 'has_invoice'
   | 'invoice_preview'
   | 'mismatch_compare'
+  | 'payment_tranches'
   | 'who_seller'
   | 'seller_used_asset'
   | 'other_case'
   | 'branch_summary'
+  | 'draft_saved'
+  | 'attached_done'
   | 'network_unknown'
   | 'draft_found';
 
@@ -24,9 +29,33 @@ type InvoiceAnswer = 'xml' | 'pdf' | 'later' | 'none' | 'unknown';
 type SellerType = 'personal_asset' | 'not_issued' | 'household_business' | 'import_foreign' | 'employee_proxy' | 'direct_producer' | 'unknown';
 type UsedAssetAnswer = 'yes' | 'no' | 'unknown';
 
+interface PaymentTranche {
+  id: string;
+  code: string;
+  date: string;
+  amount: number;
+  method: string;
+  reference: string;
+}
+
+interface MatchedCandidate {
+  id: string;
+  code: string;
+  partnerName: string;
+  taxCode: string;
+  description: string;
+  documentDate: string;
+  status: string;
+  amount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  payments: PaymentTranche[];
+}
+
 export interface GuidedPurchaseWizardModalProps {
   open: boolean;
   existingDocument?: FinanceDocument | null;
+  initialFile?: File | null;
   onCancel: () => void;
   onSaved?: (doc?: FinanceDocument) => void;
 }
@@ -49,11 +78,13 @@ const OPTION_BTN_STYLE: React.CSSProperties = {
 export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps> = ({
   open,
   existingDocument = null,
+  initialFile = null,
   onCancel,
   onSaved,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [step, setStep] = useState<WizardStep>('has_invoice');
+  const [prevStepForTranches, setPrevStepForTranches] = useState<WizardStep>('invoice_preview');
   const [invoiceAnswer, setInvoiceAnswer] = useState<InvoiceAnswer>('unknown');
   const [sellerType, setSellerType] = useState<SellerType>('unknown');
   const [sellerUsedAsset, setSellerUsedAsset] = useState<UsedAssetAnswer>('unknown');
@@ -66,39 +97,72 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
   const [taxCode, setTaxCode] = useState('');
   const [description, setDescription] = useState('');
   const [documentDate, setDocumentDate] = useState(() => todayVietnamIso());
+  const [invoiceDueDate, setInvoiceDueDate] = useState('');
+  const [sellerIdNumber, setSellerIdNumber] = useState('');
+  const [sellerAddress, setSellerAddress] = useState('');
+  const [assetSerialNumber, setAssetSerialNumber] = useState('');
   const [amountText, setAmountText] = useState('');
   const [subtotalText, setSubtotalText] = useState('');
   const [vatText, setVatText] = useState('');
+  const [vatRateNum, setVatRateNum] = useState<number>(8);
   const [grossInvoiceText, setGrossInvoiceText] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [invoiceSeries, setInvoiceSeries] = useState('');
+  const [cqtCode, setCqtCode] = useState('');
   const [pickedFileName, setPickedFileName] = useState('');
   const [previousSubtotalSnapshot, setPreviousSubtotalSnapshot] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
 
   const [parsing, setParsing] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [evaluation, setEvaluation] = useState<any>(null);
+  const [selectedAttachDoc, setSelectedAttachDoc] = useState<MatchedCandidate | null>(null);
+  const [tranches, setTranches] = useState<PaymentTranche[]>([]);
+  const [tranchesSummary, setTranchesSummary] = useState<{ totalAmount: number; totalPaid: number; remainingAmount: number } | null>(null);
+  const [attachDryRun, setAttachDryRun] = useState<any>(null);
+  const [savedDocResult, setSavedDocResult] = useState<any>(null);
   const [requestKey, setRequestKey] = useState('');
   const [recoveryResult, setRecoveryResult] = useState<any>(null);
 
-  useEffect(() => {
-    if (!open) return;
+  const resetWizard = (doc: FinanceDocument | null) => {
     setRequestKey(crypto.randomUUID());
     setRecoveryResult(null);
     setEvaluation(null);
     setPickedFileName('');
     setPreviousSubtotalSnapshot(null);
     setKeepCashFactual(false);
-    if (existingDocument) {
-      setPartnerName(existingDocument.partnerName || '');
-      setTaxCode(existingDocument.taxCode || '');
-      setDescription(existingDocument.description || '');
-      setDocumentDate(existingDocument.documentDate || todayVietnamIso());
-      setAmountText(String(Math.round(Number(existingDocument.amount || 0))));
-      setGoodsReceived(existingDocument.status === 'Đã nhận hàng');
-      setPaid(Number(existingDocument.paidAmount || 0) >= Number(existingDocument.amount || 0) && Number(existingDocument.amount || 0) > 0);
-      setStep('has_invoice');
+    setSelectedAttachDoc(null);
+    setAttachDryRun(null);
+    setSavedDocResult(null);
+    setTranches([]);
+    setTranchesSummary(null);
+    setInvoiceDueDate('');
+    setSellerIdNumber('');
+    setSellerAddress('');
+    setAssetSerialNumber('');
+    setCqtCode('');
+    setVatRateNum(8);
+    if (doc) {
+      setPartnerName(doc.partnerName || '');
+      setTaxCode(doc.taxCode || '');
+      setDescription(doc.description || '');
+      setDocumentDate(doc.documentDate || todayVietnamIso());
+      setAmountText(String(Math.round(Number(doc.amount || 0))));
+      setGoodsReceived(doc.status === 'Đã nhận hàng');
+      setPaid(Number(doc.paidAmount || 0) >= Number(doc.amount || 0) && Number(doc.amount || 0) > 0);
+      setInvoiceAnswer('unknown');
+      setSellerType('unknown');
+      setSellerUsedAsset('unknown');
+      setStep('waiting_doc_overview');
+      void financeDocumentsApi.getPaymentTranches(doc.key)
+        .then(({ data }) => {
+          setTranches(data.tranches || []);
+          setTranchesSummary({ totalAmount: data.totalAmount, totalPaid: data.totalPaid, remainingAmount: data.remainingAmount });
+        })
+        .catch(() => {
+          setTranchesSummary({ totalAmount: Math.round(Number(doc.amount || 0)), totalPaid: Math.round(Number(doc.paidAmount || 0)), remainingAmount: Math.max(0, Math.round(Number(doc.amount || 0)) - Math.round(Number(doc.paidAmount || 0))) });
+        });
     } else {
       setPartnerName('');
       setTaxCode('');
@@ -118,7 +182,18 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
       setSellerUsedAsset('unknown');
       setStep('has_invoice');
     }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    resetWizard(existingDocument);
   }, [open, existingDocument]);
+
+  useEffect(() => {
+    if (!open || !initialFile) return;
+    const kind: 'xml' | 'pdf' = /\.xml$/i.test(initialFile.name) ? 'xml' : 'pdf';
+    void processPickedFile(initialFile, kind);
+  }, [open, initialFile]);
 
   const runEvaluation = async (override: Partial<Record<string, any>> = {}) => {
     setEvaluating(true);
@@ -132,6 +207,10 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
         paymentMethod: keepCashFactual ? 'TM' : (paymentMethod === 'unknown' ? '' : paymentMethod),
         partnerName,
         taxCode,
+        description,
+        sellerIdNumber,
+        sellerAddress,
+        assetSerialNumber,
         documentDate,
         amount: Math.round(Number(amountText || 0)),
         subtotalAmount: subtotalText !== '' ? Math.round(Number(subtotalText)) : undefined,
@@ -142,6 +221,15 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
       };
       const { data } = await financeDocumentsApi.evaluatePurchaseDecision(payload);
       setEvaluation(data);
+      if (!existingDocument && data?.autoSelectedCandidate) {
+        setSelectedAttachDoc(data.autoSelectedCandidate);
+        setTranches(data.autoSelectedCandidate.payments || []);
+        setTranchesSummary({
+          totalAmount: data.autoSelectedCandidate.amount,
+          totalPaid: data.autoSelectedCandidate.paidAmount,
+          remainingAmount: data.autoSelectedCandidate.remainingAmount,
+        });
+      }
       return data;
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không kiểm tra được điều kiện hồ sơ.');
@@ -151,12 +239,10 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
     }
   };
 
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>, kind: 'xml' | 'pdf') => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const processPickedFile = async (file: File, kind: 'xml' | 'pdf') => {
     setParsing(true);
     setInvoiceAnswer(kind);
+    setAttachDryRun(null);
     try {
       let parsed: Record<string, any> | null = null;
       if (kind === 'xml' || /\.xml$/i.test(file.name)) {
@@ -167,14 +253,18 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
         const sub = Math.round(Number((tag('TgTCThue') || '0').replace(/,/g, '')));
         const vat = Math.round(Number((tag('TgTThue') || '0').replace(/,/g, '')));
         const tot = Math.round(Number((tag('TgTTTBSo') || String(sub + vat)).replace(/,/g, '')));
+        const rawRate = (doc.getElementsByTagName('TSuat')[0]?.textContent || '').trim().toUpperCase();
+        const parsedRate = rawRate === 'KCT' ? -2 : rawRate === 'KKKNT' ? -1 : Number(rawRate.replace('%', '').replace(',', '.'));
         parsed = {
           invoiceSeries: tag('KHHDon'),
           invoiceNumber: tag('SHDon'),
           invoiceDate: tag('NLap').slice(0, 10),
+          cqtCode: tag('MCCQT'),
           sellerName: nBan?.getElementsByTagName('Ten')[0]?.textContent?.trim() || '',
           sellerTaxCode: nBan?.getElementsByTagName('MST')[0]?.textContent?.trim() || '',
           subtotalAmount: sub > 0 ? sub : undefined,
           vatAmount: vat,
+          vatRate: Number.isFinite(parsedRate) ? parsedRate : (sub > 0 && vat > 0 ? Math.round((vat * 100) / sub) : 0),
           totalAmount: tot > 0 ? tot : undefined,
         };
       } else {
@@ -184,25 +274,30 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
       if (parsed?.invoiceSeries) setInvoiceSeries(parsed.invoiceSeries);
       if (parsed?.invoiceNumber) setInvoiceNumber(parsed.invoiceNumber);
       if (parsed?.invoiceDate) setDocumentDate(parsed.invoiceDate);
+      if (parsed?.cqtCode) setCqtCode(parsed.cqtCode);
       if (parsed?.sellerName) setPartnerName(parsed.sellerName);
       if (parsed?.sellerTaxCode) setTaxCode(parsed.sellerTaxCode);
-      const docGross = Number(existingDocument?.amount || parsed?.totalAmount || amountText || 0);
+      const docGross = Number(parsed?.totalAmount || existingDocument?.amount || amountText || 0);
       if (docGross > 0) {
         setGrossInvoiceText(String(Math.round(docGross)));
         if (!amountText) setAmountText(String(Math.round(docGross)));
       }
-      if (parsed?.subtotalAmount && parsed.subtotalAmount > 0) {
-        setSubtotalText(String(Math.round(parsed.subtotalAmount)));
-      }
-      if (parsed?.vatAmount !== undefined) {
-        setVatText(String(Math.round(Number(parsed.vatAmount || 0))));
+      const subVal = parsed?.subtotalAmount && parsed.subtotalAmount > 0
+        ? Math.round(parsed.subtotalAmount)
+        : Math.round(Number(subtotalText || 0));
+      const vatVal = parsed?.vatAmount !== undefined
+        ? Math.round(Number(parsed.vatAmount || 0))
+        : Math.round(Number(vatText || 0));
+      if (subVal > 0) setSubtotalText(String(subVal));
+      if (parsed?.vatAmount !== undefined) setVatText(String(vatVal));
+      if (parsed?.vatRate !== undefined && Number.isFinite(Number(parsed.vatRate))) {
+        setVatRateNum(Number(parsed.vatRate));
+      } else if (subVal > 0 && vatVal > 0) {
+        setVatRateNum(Math.round((vatVal * 100) / subVal));
       }
       if (parsed?.incompleteRead) {
         message.warning(`Tệp có trang ảnh chưa đọc hết chữ (${parsed.scannedPages?.join(', ')}). Vui lòng đối chiếu bản gốc.`);
       }
-      // Check if existing gross accidentally equals subtotal while VAT > 0 (INV-04 double-VAT catch)
-      const subVal = parsed?.subtotalAmount ? Math.round(parsed.subtotalAmount) : Math.round(Number(subtotalText || 0));
-      const vatVal = parsed?.vatAmount !== undefined ? Math.round(Number(parsed.vatAmount || 0)) : Math.round(Number(vatText || 0));
       const totVal = Math.round(Number(parsed?.totalAmount || docGross || 0));
       if (subVal > 0 && vatVal > 0 && totVal > 0 && subVal === totVal) {
         setStep('mismatch_compare');
@@ -226,6 +321,88 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
     }
   };
 
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>, kind: 'xml' | 'pdf') => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processPickedFile(file, kind);
+  };
+
+  const handleDropFile = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    const kind: 'xml' | 'pdf' = /\.xml$/i.test(file.name) ? 'xml' : 'pdf';
+    void processPickedFile(file, kind);
+  };
+
+  const attachTargetId = existingDocument?.key || selectedAttachDoc?.id || '';
+  const attachTargetCode = existingDocument?.code || selectedAttachDoc?.code || '';
+
+  const buildAttachPayload = (dryRun: boolean) => {
+    const sub = Math.round(Number(subtotalText || 0));
+    const vat = Math.round(Number(vatText || 0));
+    const tot = Math.round(Number(grossInvoiceText || (sub + vat)));
+    return {
+      templateCode: '1',
+      invoiceSeries: invoiceSeries.trim(),
+      invoiceNumber: invoiceNumber.trim(),
+      invoiceDate: documentDate,
+      cqtCode: cqtCode.trim(),
+      sellerTaxCode: taxCode.trim(),
+      sellerName: partnerName.trim() || existingDocument?.partnerName || selectedAttachDoc?.partnerName || '',
+      paymentMethod: keepCashFactual ? 'TM' : (paymentMethod === 'unknown' ? 'CK' : paymentMethod),
+      subtotalAmount: sub > 0 ? sub : Math.max(0, tot - vat),
+      vatRate: vat > 0 ? vatRateNum : 0,
+      vatAmount: vat,
+      totalAmount: tot,
+      expenseAccount: '6427',
+      notes: description.trim() || `Bổ sung HĐ từ luồng hướng dẫn (${pickedFileName || 'nhập tay'})`,
+      dryRun,
+    };
+  };
+
+  const handleAttachPreview = async () => {
+    if (!attachTargetId) return;
+    if (!invoiceNumber.trim()) {
+      message.warning('Nhập số hóa đơn trước khi xem trước gắn phiếu.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { data } = await financeDocumentsApi.attachInvoice(attachTargetId, buildAttachPayload(true));
+      setAttachDryRun(data);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không xem trước được gắn hóa đơn.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAttachToExisting = async () => {
+    if (!attachTargetId) return;
+    if (!invoiceNumber.trim()) {
+      message.warning('Nhập số hóa đơn trước khi gắn vào phiếu.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { data } = await financeDocumentsApi.attachInvoice(attachTargetId, buildAttachPayload(false));
+      setSavedDocResult(data);
+      setStep('attached_done');
+      onSaved?.(data?.document);
+    } catch (err: any) {
+      if (!err?.response) {
+        setStep('network_unknown');
+        return;
+      }
+      message.error(err?.response?.data?.message || 'Chưa gắn được hóa đơn vào phiếu.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSaveDraft = async () => {
     const cleanPartner = partnerName.trim() || 'Chưa rõ người bán';
     const cleanAmount = Math.round(Number(amountText || grossInvoiceText || (Number(subtotalText || 0) + Number(vatText || 0)) || 0));
@@ -244,7 +421,7 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
         amount: cleanAmount,
         paidAmount: 0,
         documentDate,
-        dueDate: documentDate,
+        dueDate: invoiceDueDate || documentDate,
         status: 'Nháp',
         vatRate: 0,
         vatAmount: 0,
@@ -255,16 +432,19 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
           sellerUsedAsset: sellerType === 'personal_asset' ? sellerUsedAsset : '',
           invoiceNo: invoiceNumber,
           invoiceSymbol: invoiceSeries,
+          invoiceDueDate: invoiceDueDate || undefined,
+          sellerIdNumber: sellerIdNumber.trim() || undefined,
+          sellerAddress: sellerAddress.trim() || undefined,
+          assetSerialNumber: assetSerialNumber.trim() || undefined,
           keepCashFactual,
           requestKey,
         },
       };
       const res = await financeDocumentsApi.create(payload);
-      message.success(res.data?.replayed ? 'Đã tìm thấy bản nháp trước đó. Không tạo trùng.' : `Đã lưu nháp ${res.data?.document?.code || ''}. Chưa ghi sổ, chưa chi thêm tiền.`);
+      setSavedDocResult(res.data);
+      setStep('draft_saved');
       onSaved?.(res.data?.document);
-      onCancel();
     } catch (err: any) {
-      // Network loss or uncertain server response -> go to "Chưa rõ đã lưu chưa" recovery screen (PDF p.15)!
       if (!err?.response) {
         setStep('network_unknown');
         return;
@@ -293,6 +473,33 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
     }
   };
 
+  const handleExportList02Draft = () => {
+    const draft = evaluation?.list02TndnDraft;
+    if (!draft) return;
+    const rows = [
+      ['MẪU 02/TNDN - BẢNG KÊ THU MUA HÀNG HÓA, DỊCH VỤ KHÔNG CÓ HÓA ĐƠN (DỰ THẢO CHỜ KẾ TOÁN DUYỆT)'],
+      ['Căn cứ pháp lý', draft.legalBasis],
+      ['Doanh nghiệp', draft.companyName || 'Chưa cập nhật', 'MST', draft.companyTaxCode || 'Chưa cập nhật'],
+      [],
+      ['Ngày mua', 'Người bán', 'Địa chỉ', 'Số định danh (đã che)', 'Tên hàng hóa, tài sản', 'Số sê-ri', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Thuế GTGT khấu trừ', 'Tình trạng chứng từ trả tiền'],
+      [
+        draft.purchaseDate,
+        draft.sellerName || partnerName,
+        draft.sellerAddress || sellerAddress,
+        draft.sellerIdMasked || '-',
+        draft.itemName || description,
+        draft.assetSerialNumber || assetSerialNumber,
+        draft.quantity,
+        draft.unitPrice,
+        draft.totalAmount,
+        0,
+        draft.paymentProofStatus,
+      ],
+    ];
+    downloadFile(`du_thao_02_tndn_${draft.purchaseDate || todayVietnamIso()}.xlsx`, generateValidXlsxBlob(rows));
+    message.success('Đã tải dự thảo Bảng kê 02/TNDN để kế toán kiểm tra.');
+  };
+
   const handleDiagnosticAction = (act: { id: string; label: string; value?: unknown }) => {
     if (act.id === 'use_expected_subtotal' && act.value != null) {
       setPreviousSubtotalSnapshot(subtotalText);
@@ -317,6 +524,7 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
     : null;
   const currentTotalCalc = Math.round(Number(subtotalText || 0)) + Math.round(Number(vatText || 0));
   const diffCalc = grossInvoiceText ? currentTotalCalc - Math.round(Number(grossInvoiceText)) : 0;
+  const matchedList: MatchedCandidate[] = Array.isArray(evaluation?.matchedCandidates) ? evaluation.matchedCandidates : [];
 
   return (
     <Modal
@@ -324,7 +532,7 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
       open={open}
       onCancel={() => !saving && onCancel()}
       footer={null}
-      width={620}
+      width={660}
       destroyOnClose
     >
       <input
@@ -335,11 +543,39 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
         onChange={(e) => void handleFileSelected(e, invoiceAnswer === 'xml' ? 'xml' : 'pdf')}
       />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 8 }}>
-        {step !== 'has_invoice' && step !== 'network_unknown' && step !== 'draft_found' && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Button onClick={() => setStep('has_invoice')}>Chọn lại</Button>
+        {!['waiting_doc_overview', 'has_invoice', 'network_unknown', 'draft_found', 'draft_saved', 'attached_done'].includes(step) && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <Button onClick={() => setStep(existingDocument ? 'waiting_doc_overview' : 'has_invoice')}>Chọn lại</Button>
             {pickedFileName && <Tag color="cyan">{pickedFileName}</Tag>}
           </div>
+        )}
+
+        {step === 'waiting_doc_overview' && existingDocument && (
+          <>
+            <div style={{ fontSize: 18, color: '#0F172A' }}>Đợi hóa đơn</div>
+            <div style={{ fontSize: 13.5, color: '#64748B' }}>
+              {existingDocument.code} đã có thông tin giao nhận và thanh toán. Khi bên bán gửi tệp, gắn thẳng vào phiếu này để không tạo thêm phiếu hay chi thêm tiền.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13.5, color: '#0F172A' }}>
+              <div>Người bán: {existingDocument.partnerName}</div>
+              <div>Tổng tiền: {money(existingDocument.amount)}</div>
+              <div>Trạng thái hàng: {existingDocument.status}</div>
+              <div>Đã trả: {money(tranchesSummary?.totalPaid ?? existingDocument.paidAmount)} ({tranches.length} lần)</div>
+              <div>Còn phải trả: {money(tranchesSummary?.remainingAmount ?? Math.max(0, Number(existingDocument.amount || 0) - Number(existingDocument.paidAmount || 0)))}</div>
+              <div>Ngày chứng từ: {existingDocument.documentDate}</div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <Button onClick={() => { setPrevStepForTranches('waiting_doc_overview'); setStep('payment_tranches'); }}>
+                Xem các lần chuyển tiền ({tranches.length})
+              </Button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Button onClick={() => setStep('has_invoice')}>Chọn nhánh khác</Button>
+                <Button type="primary" style={PRIMARY_BTN} icon={<UploadOutlined />} onClick={() => { setInvoiceAnswer('xml'); fileRef.current?.click(); }}>
+                  Tải tệp hóa đơn vừa nhận
+                </Button>
+              </div>
+            </div>
+          </>
         )}
 
         {step === 'has_invoice' && (
@@ -348,12 +584,31 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
             <div style={{ fontSize: 13.5, color: '#64748B' }}>
               {existingDocument
                 ? `${existingDocument.description || existingDocument.partnerName} - ${money(existingDocument.amount)}. Đã lấy số tiền từ phiếu mua nên không cần nhập lại.`
-                : 'Chọn đúng tình trạng chứng từ hiện có. Chưa nhận hàng, đã trả tiền và hóa đơn luôn được giữ tách biệt.'}
+                : 'Chọn đúng tình trạng chứng từ hiện có hoặc thả tệp XML, PDF, ảnh hóa đơn vào khung bên dưới.'}
+            </div>
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleDropFile}
+              onClick={() => { setInvoiceAnswer('xml'); fileRef.current?.click(); }}
+              style={{
+                padding: '16px 14px',
+                borderRadius: 6,
+                border: `1px dashed ${dragActive ? '#009688' : '#CBD5E1'}`,
+                background: dragActive ? '#F0FDFA' : '#FFFFFF',
+                cursor: 'pointer',
+                textAlign: 'center',
+                fontSize: 13.5,
+                color: '#334155',
+              }}
+            >
+              <UploadOutlined style={{ color: '#009688', marginRight: 6 }} />
+              Thả tệp XML, PDF hoặc ảnh hóa đơn vào đây để đọc tự động
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button type="button" style={OPTION_BTN_STYLE} onClick={() => { setInvoiceAnswer('xml'); fileRef.current?.click(); }}>
                 <span style={{ fontSize: 14, color: '#0F172A' }}>Có tệp XML</span>
-                <span style={{ fontSize: 12.5, color: '#64748B' }}>Đọc trực tiếp tệp gốc từ nhà cung cấp</span>
+                <span style={{ fontSize: 12.5, color: '#64748B' }}>Đọc trực tiếp tệp gốc từ nhà cung cấp và tự tìm phiếu mua khớp</span>
               </button>
               <button type="button" style={OPTION_BTN_STYLE} onClick={() => { setInvoiceAnswer('pdf'); fileRef.current?.click(); }}>
                 <span style={{ fontSize: 14, color: '#0F172A' }}>Có ảnh hoặc PDF</span>
@@ -396,8 +651,30 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
 
         {step === 'invoice_preview' && (
           <>
-            <div style={{ fontSize: 18, color: '#0F172A' }}>Đã đọc hóa đơn</div>
+            <div style={{ fontSize: 18, color: '#0F172A' }}>
+              {attachTargetCode ? `Khớp phiếu ${attachTargetCode}` : 'Đã đọc hóa đơn'}
+            </div>
+            {previousSubtotalSnapshot !== null && diffCalc === 0 && (
+              <Alert
+                type="success"
+                showIcon
+                message="Đã khớp tổng (chênh lệch còn 0 đ). Bản gốc vẫn được giữ nguyên."
+                action={
+                  <Button onClick={() => { setSubtotalText(previousSubtotalSnapshot); setPreviousSubtotalSnapshot(null); }}>
+                    Hoàn tác sửa ô
+                  </Button>
+                }
+              />
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div>
+                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số hóa đơn</div>
+                <Input value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} placeholder="00000084" />
+              </div>
+              <div>
+                <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Ký hiệu</div>
+                <Input value={invoiceSeries} onChange={(e) => setInvoiceSeries(e.target.value)} placeholder="C26TAA" />
+              </div>
               <div>
                 <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Người bán</div>
                 <Input value={partnerName} onChange={(e) => setPartnerName(e.target.value)} placeholder="Tên nhà cung cấp" />
@@ -431,25 +708,106 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
                 action={<Button onClick={() => setStep('mismatch_compare')}>So hai số</Button>}
               />
             )}
-            {previousSubtotalSnapshot !== null && (
-              <Button onClick={() => { setSubtotalText(previousSubtotalSnapshot); setPreviousSubtotalSnapshot(null); }}>
-                Hoàn tác sửa ô trước thuế
-              </Button>
+            {!existingDocument && matchedList.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: 13, color: '#0F172A' }}>
+                  {matchedList.length === 1
+                    ? `Tự chọn đúng một phiếu mua khớp: ${matchedList[0].code} (${money(matchedList[0].amount)})`
+                    : `Tìm thấy ${matchedList.length} phiếu mua cùng tổng tiền. Hãy chọn đúng phiếu để gắn hoặc tạo nháp mới:`}
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {matchedList.map((cand) => (
+                    <Button
+                      key={cand.id}
+                      type={selectedAttachDoc?.id === cand.id ? 'primary' : 'default'}
+                      style={selectedAttachDoc?.id === cand.id ? PRIMARY_BTN : undefined}
+                      onClick={() => {
+                        setSelectedAttachDoc(cand);
+                        setTranches(cand.payments || []);
+                        setTranchesSummary({ totalAmount: cand.amount, totalPaid: cand.paidAmount, remainingAmount: cand.remainingAmount });
+                        setAttachDryRun(null);
+                      }}
+                    >
+                      {cand.code} - {cand.documentDate}
+                    </Button>
+                  ))}
+                  {selectedAttachDoc && (
+                    <Button onClick={() => { setSelectedAttachDoc(null); setAttachDryRun(null); }}>
+                      Không gắn, tạo nháp mới
+                    </Button>
+                  )}
+                </div>
+              </div>
             )}
-            {existingDocument && (
+            {attachTargetId && (
               <Alert
                 type="info"
                 showIcon
-                message={`Khớp phiếu ${existingDocument.code}: Đã trả ${money(existingDocument.paidAmount)} - Chi thêm 0 đ - Nhập thêm 0 máy`}
+                message={`Phiếu ${attachTargetCode}: Đã trả ${money(tranchesSummary?.totalPaid ?? existingDocument?.paidAmount ?? selectedAttachDoc?.paidAmount)} - Chi thêm 0 đ - Nhập thêm 0 máy`}
+                action={
+                  <Button onClick={() => { setPrevStepForTranches('invoice_preview'); setStep('payment_tranches'); }}>
+                    Xem các lần trả
+                  </Button>
+                }
+              />
+            )}
+            {attachDryRun?.after && (
+              <Alert
+                type={attachDryRun.after.duplicateDetected ? 'error' : 'info'}
+                showIcon
+                message={`Xem trước gắn HĐ: VAT ${money(attachDryRun.before?.vatAmount)} -> ${money(attachDryRun.after?.vatAmount)} | ${attachDryRun.after?.vatDeductionLabel || ''}`}
               />
             )}
             {(evaluation?.diagnostics || []).map((diag: RustDiagnosticItem, i: number) => (
               <RustDiagnosticCard key={`${diag.code}-${i}`} diagnostic={diag} onAction={handleDiagnosticAction} />
             ))}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
               <Button icon={<UploadOutlined />} onClick={() => fileRef.current?.click()}>Đổi tệp</Button>
               <Button onClick={() => void runEvaluation()} loading={evaluating}>Kiểm tra lại</Button>
-              <Button type="primary" style={PRIMARY_BTN} loading={saving} onClick={() => void handleSaveDraft()}>Lưu nháp</Button>
+              {attachTargetId ? (
+                <>
+                  <Button onClick={() => void handleAttachPreview()} loading={saving}>Xem trước ảnh hưởng</Button>
+                  <Button type="primary" style={PRIMARY_BTN} loading={saving} onClick={() => void handleAttachToExisting()}>
+                    Gắn vào phiếu {attachTargetCode}
+                  </Button>
+                </>
+              ) : (
+                <Button type="primary" style={PRIMARY_BTN} loading={saving} onClick={() => void handleSaveDraft()}>
+                  Lưu nháp
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+
+        {step === 'payment_tranches' && (
+          <>
+            <div style={{ fontSize: 18, color: '#0F172A' }}>
+              Các lần chuyển tiền {attachTargetCode ? `của ${attachTargetCode}` : ''}
+            </div>
+            <div style={{ fontSize: 13.5, color: '#64748B' }}>
+              Giữ nguyên tất cả các liên kết thanh toán đã xác nhận. Không sinh lệnh chi mới khi gắn hóa đơn.
+            </div>
+            {tranches.length === 0 ? (
+              <Alert type="info" showIcon message="Chưa có phiếu chi hoặc giao dịch ngân hàng gắn với phiếu mua này." />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {tranches.map((t, idx) => (
+                  <div key={t.id || idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13.5, padding: '8px 0' }}>
+                    <span>Lần {idx + 1}: {t.code || t.date} ({t.date} - {t.method})</span>
+                    <span>{money(t.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: '#0F172A' }}>
+              <span>Tổng đã trả: {money(tranchesSummary?.totalPaid ?? 0)}</span>
+              <span>Còn phải trả: {money(tranchesSummary?.remainingAmount ?? 0)}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button type="primary" style={PRIMARY_BTN} onClick={() => setStep(prevStepForTranches)}>
+                Trở lại hóa đơn
+              </Button>
             </div>
           </>
         )}
@@ -660,6 +1018,28 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
                   ]}
                 />
               </div>
+              {invoiceAnswer === 'later' && (
+                <div>
+                  <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Hạn nhắc bổ sung hóa đơn</div>
+                  <DatePicker value={invoiceDueDate} onChange={(d) => setInvoiceDueDate(d || '')} placeholder="Chọn hạn theo hợp đồng" />
+                </div>
+              )}
+              {evaluation?.list02TndnEligible && (
+                <>
+                  <div>
+                    <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số định danh người bán</div>
+                    <Input value={sellerIdNumber} onChange={(e) => setSellerIdNumber(e.target.value)} placeholder="CCCD 12 số (được che khi xuất)" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Địa chỉ người bán</div>
+                    <Input value={sellerAddress} onChange={(e) => setSellerAddress(e.target.value)} placeholder="Địa chỉ theo giấy tờ" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Số sê-ri tài sản</div>
+                    <Input value={assetSerialNumber} onChange={(e) => setAssetSerialNumber(e.target.value)} placeholder="Serial thiết bị nếu có" />
+                  </div>
+                </>
+              )}
             </div>
             <div>
               <div style={{ fontSize: 12.5, color: '#64748B', marginBottom: 4 }}>Nội dung mua hàng</div>
@@ -675,6 +1055,13 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
                 <span>Đã trả tiền (sự kiện độc lập)</span>
               </label>
             </div>
+            {invoiceAnswer === 'later' && (
+              <Alert
+                type="info"
+                showIcon
+                message="Chưa kết luận có được khấu trừ hoặc tính vào chi phí được trừ. Hệ thống không tự gửi tin cho người bán."
+              />
+            )}
             {evaluation && (
               <>
                 <div style={{ fontSize: 13, color: '#334155', display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -691,9 +1078,58 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
                 ))}
               </>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+              {evaluation?.list02TndnEligible && evaluation?.list02TndnDraft && (
+                <Button icon={<DownloadOutlined />} onClick={handleExportList02Draft}>
+                  Tải dự thảo 02/TNDN
+                </Button>
+              )}
               <Button icon={<ReloadOutlined />} loading={evaluating} onClick={() => void runEvaluation()}>Kiểm tra lại</Button>
               <Button type="primary" style={PRIMARY_BTN} loading={saving} onClick={() => void handleSaveDraft()}>Lưu nháp để bổ sung</Button>
+            </div>
+          </>
+        )}
+
+        {step === 'draft_saved' && (
+          <>
+            <div style={{ fontSize: 18, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <CheckCircleOutlined style={{ color: '#009688' }} />
+              {savedDocResult?.replayed ? 'Đã tìm thấy bản nháp trước đó' : 'Đã lưu nháp'}
+            </div>
+            <div style={{ fontSize: 13.5, color: '#64748B' }}>
+              Phiếu và dữ kiện đã nằm cùng một chỗ. Người có quyền sẽ kiểm tra trước khi ghi sổ.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, color: '#0F172A' }}>
+              <div>Mã phiếu: {savedDocResult?.document?.code || '-'}</div>
+              <div>Tổng tiền: {money(savedDocResult?.document?.amount)}</div>
+              <div>Chi thêm: 0 đ</div>
+              <div>Ghi sổ: Chưa ghi</div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => resetWizard(null)}>Thêm nhánh khác</Button>
+              <Button type="primary" style={PRIMARY_BTN} onClick={onCancel}>Về Hôm nay</Button>
+            </div>
+          </>
+        )}
+
+        {step === 'attached_done' && (
+          <>
+            <div style={{ fontSize: 18, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <CheckCircleOutlined style={{ color: '#009688' }} /> Đã gắn hóa đơn
+            </div>
+            <div style={{ fontSize: 13.5, color: '#64748B' }}>
+              Mọi thông tin giao nhận, thanh toán và hóa đơn thuộc cùng một phiếu. Không tạo thêm phiếu mới.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, color: '#0F172A' }}>
+              <div>Phiếu mua: {savedDocResult?.document?.code || attachTargetCode}</div>
+              <div>Hóa đơn: {savedDocResult?.invoice?.invoiceSeries ? `${savedDocResult.invoice.invoiceSeries}-` : ''}{savedDocResult?.invoice?.invoiceNumber || invoiceNumber}</div>
+              <div>Chi thêm: 0 đ</div>
+              <div>Nhập kho thêm: 0 máy</div>
+              <div>Điều kiện thuế: {savedDocResult?.beforeAfter?.after?.vatDeductionLabel || 'Đã cập nhật'}</div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => resetWizard(null)}>Thêm nhánh khác</Button>
+              <Button type="primary" style={PRIMARY_BTN} onClick={onCancel}>Hoàn tất</Button>
             </div>
           </>
         )}
