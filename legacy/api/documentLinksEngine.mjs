@@ -294,12 +294,10 @@ export async function emitDomainEvent(dbConn = db, {
 
 export function canSubscriberReceiveEvent(sub, evt) {
   if (!sub || !evt) return false;
-  if (sub.allowedCompanyIds && sub.allowedCompanyIds.size > 0 && evt.companyId) {
-    if (!sub.allowedCompanyIds.has(evt.companyId)) return false;
-  }
-  if (sub.allowedShopIds && sub.allowedShopIds.size > 0 && evt.shopId) {
-    if (!sub.allowedShopIds.has(evt.shopId)) return false;
-  }
+  if (evt.companyId && sub.companyId && sub.companyId !== evt.companyId) return false;
+  if (evt.shopId && sub.shopId && sub.shopId !== evt.shopId) return false;
+  if (evt.companyId && sub.allowedCompanyIds && !sub.allowedCompanyIds.has(evt.companyId)) return false;
+  if (evt.shopId && sub.allowedShopIds && !sub.allowedShopIds.has(evt.shopId)) return false;
   return true;
 }
 
@@ -314,6 +312,12 @@ function formatSseFrame(eventName, data, id = null) {
 export function broadcastDomainEventToSse(evt) {
   for (const sub of Array.from(sseSubscribers)) {
     try {
+      // Reconnect with current permissions before delivering further shop data.
+      if (sub.allowedShopIds && ['shop_source.created', 'shop_source.updated'].includes(evt.eventType)) {
+        sseSubscribers.delete(sub);
+        sub.response.end();
+        continue;
+      }
       if (!canSubscriberReceiveEvent(sub, evt)) continue;
       if (sub.response.destroyed || sub.response.writableEnded) {
         sseSubscribers.delete(sub);
@@ -351,15 +355,16 @@ export async function getEventsSince(dbConn = db, {
     conds.push("(shop_id = ? OR shop_id = '')");
     params.push(String(shopId));
   }
+  // Apply access restrictions before LIMIT so other shops cannot hide the next visible event.
+  for (const [column, allowed] of [['company_id', allowedCompanyIds], ['shop_id', allowedShopIds]]) {
+    if (!(allowed instanceof Set)) continue;
+    conds.push(allowed.size ? `(${column} = '' OR ${column} IN (${Array(allowed.size).fill('?').join(', ')}))` : `${column} = ''`);
+    params.push(...allowed);
+  }
   const rows = await dbConn.prepare(
     `SELECT * FROM domain_events WHERE ${conds.join(' AND ')} ORDER BY cursor_seq ASC LIMIT ?`,
   ).all(...params, safeLimit);
-
-  const subCtx = {
-    allowedCompanyIds: allowedCompanyIds instanceof Set ? allowedCompanyIds : null,
-    allowedShopIds: allowedShopIds instanceof Set ? allowedShopIds : null,
-  };
-  return rows.map(normalizeDomainEventRow).filter((evt) => canSubscriberReceiveEvent(subCtx, evt));
+  return rows.map(normalizeDomainEventRow);
 }
 
 export async function registerSseClient(request, response, actor, dbConn = db, {
@@ -381,7 +386,7 @@ export async function registerSseClient(request, response, actor, dbConn = db, {
 
   const latestCursor = await getLatestEventCursor(dbConn);
   const sub = {
-    response,
+    response, companyId, shopId,
     userId: actor?.id || '',
     role: actor?.role || 'USER',
     allowedCompanyIds: allowedCompanyIds instanceof Set ? allowedCompanyIds : null,

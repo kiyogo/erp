@@ -7,27 +7,11 @@ import {
   registerSseClient,
   rollbackBackfillBatch,
   runHistoricalLinkAuditAndBackfill,
-  safeJsonParse,
   suggestLinks,
   unlinkWithAudit,
 } from './documentLinksEngine.mjs';
 import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
-
-async function resolveActorAllowedScopes(actor) {
-  if (!actor || actor.role === 'ADMIN' || actor.delegatedRoleCode) {
-    return { allowedCompanyIds: null, allowedShopIds: null };
-  }
-  const shopRows = await db.prepare("SELECT id, allowed_user_ids_json FROM shop_sources WHERE status = 'active'").all().catch(() => []);
-  if (!shopRows.length) return { allowedCompanyIds: null, allowedShopIds: null };
-  const allowedShopIds = new Set();
-  for (const s of shopRows) {
-    const allowedUsers = safeJsonParse(s.allowed_user_ids_json, []);
-    if (!Array.isArray(allowedUsers) || allowedUsers.length === 0 || allowedUsers.includes(actor.id)) {
-      allowedShopIds.add(s.id);
-    }
-  }
-  return { allowedCompanyIds: null, allowedShopIds };
-}
+import { getUserAllowedShopSet } from './shopSourcesEngine.mjs';
 
 export async function handleDocumentLinksAndEventsRequest({
   request,
@@ -49,32 +33,31 @@ export async function handleDocumentLinksAndEventsRequest({
   try {
     if (method === 'GET' && resource === '/events/stream') {
       const actor = await requireUser(request);
-      const scopes = await resolveActorAllowedScopes(actor);
+      const allowedShopIds = await getUserAllowedShopSet(db, actor, { activeOnly: true });
       const sinceCursor = Number(url.searchParams.get('sinceCursor') || url.searchParams.get('cursor') || 0);
       const companyId = String(url.searchParams.get('companyId') || '').trim();
       const shopId = String(url.searchParams.get('shopId') || '').trim();
-      if (shopId && scopes.allowedShopIds && !scopes.allowedShopIds.has(shopId)) {
-        sendJson(response, 403, { message: 'Ban khong co quyen theo doi luong su kien cua shop nay.' });
+      if (shopId && allowedShopIds && !allowedShopIds.has(shopId)) {
+        sendJson(response, 403, { message: 'Bạn không có quyền theo dõi cập nhật của cửa hàng này.' });
         return true;
       }
       await registerSseClient(request, response, actor, db, {
         sinceCursor,
         companyId,
         shopId,
-        allowedCompanyIds: scopes.allowedCompanyIds,
-        allowedShopIds: scopes.allowedShopIds,
+        allowedShopIds,
       });
       return true;
     }
 
     if (method === 'GET' && resource === '/events/since') {
       const actor = await requireUser(request);
-      const scopes = await resolveActorAllowedScopes(actor);
+      const allowedShopIds = await getUserAllowedShopSet(db, actor, { activeOnly: true });
       const sinceCursor = Number(url.searchParams.get('sinceCursor') || url.searchParams.get('cursor') || 0);
       const companyId = String(url.searchParams.get('companyId') || '').trim();
       const shopId = String(url.searchParams.get('shopId') || '').trim();
-      if (shopId && scopes.allowedShopIds && !scopes.allowedShopIds.has(shopId)) {
-        sendJson(response, 403, { message: 'Ban khong co quyen doc su kien cua shop nay.' });
+      if (shopId && allowedShopIds && !allowedShopIds.has(shopId)) {
+        sendJson(response, 403, { message: 'Bạn không có quyền xem cập nhật của cửa hàng này.' });
         return true;
       }
       const [events, latestCursor] = await Promise.all([
@@ -82,8 +65,7 @@ export async function handleDocumentLinksAndEventsRequest({
           sinceCursor,
           companyId,
           shopId,
-          allowedCompanyIds: scopes.allowedCompanyIds,
-          allowedShopIds: scopes.allowedShopIds,
+          allowedShopIds,
           limit: Number(url.searchParams.get('limit') || 200),
         }),
         getLatestEventCursor(db),

@@ -18,6 +18,7 @@ import {
   readAlertEvidenceFile,
   saveAlertEvidenceAttachment,
 } from './alertComplianceGuide.mjs';
+import { getUserAllowedShopSet } from './shopSourcesEngine.mjs';
 import { parseAnyInvoiceDocumentXml } from './inputEInvoiceRules.mjs';
 
 let lastAutoEvaluatedAt = 0;
@@ -29,20 +30,10 @@ export function invalidateAlertEvalCache() {
 
 async function resolveActorAlertScope(actor) {
   if (!actor) return { allowedModules: new Set(), allowedShopIds: new Set(['__none__']) };
-  if (actor.role === 'ADMIN') {
+  if (actor.role === 'ADMIN' && !actor.delegatedRoleCode) {
     return { allowedModules: null, allowedShopIds: null };
   }
-  const shopRows = await db.prepare("SELECT id, allowed_user_ids_json FROM shop_sources WHERE status = 'active'").all().catch(() => []);
-  let allowedShopIds = null;
-  if (shopRows.length > 0) {
-    allowedShopIds = new Set();
-    for (const s of shopRows) {
-      const users = safeJsonParse(s.allowed_user_ids_json, []);
-      if (!Array.isArray(users) || users.length === 0 || users.includes(actor.id)) {
-        allowedShopIds.add(s.id);
-      }
-    }
-  }
+  const allowedShopIds = await getUserAllowedShopSet(db, actor, { activeOnly: true });
   const allowedModules = new Set();
   if (actor.role_code) {
     const roleRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'admin_roles' AND record_key = ? LIMIT 1")
@@ -226,6 +217,10 @@ export async function handleContextualAlertsRequest({
 
     if (method === 'GET' && resource === '/alerts/prefill-by-code') {
       const alertCode = String(url.searchParams.get('alertCode') || '').trim();
+      if (actor.delegatedRoleCode && alertCode === 'DOCUMENT_PENDING_REVIEW') {
+        sendJson(response, 403, { message: 'Chỉ quản trị viên được xem toàn bộ hợp đồng.' });
+        return true;
+      }
       const data = await buildAlertPrefillByCode(db, alertCode);
       sendJson(response, 200, data);
       return true;
@@ -234,6 +229,10 @@ export async function handleContextualAlertsRequest({
     const prefillMatch = /^\/alerts\/([^/]+)\/prefill$/.exec(resource);
     if (method === 'GET' && prefillMatch) {
       const alertId = decodeURIComponent(prefillMatch[1]);
+      if (actor.delegatedRoleCode && (await db.prepare('SELECT alert_code FROM contextual_alerts WHERE id = ?').get(alertId))?.alert_code === 'DOCUMENT_PENDING_REVIEW') {
+        sendJson(response, 403, { message: 'Chỉ quản trị viên được xem toàn bộ hợp đồng.' });
+        return true;
+      }
       const data = await buildAlertPrefill(db, alertId);
       sendJson(response, 200, data);
       return true;

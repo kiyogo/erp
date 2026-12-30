@@ -301,3 +301,7 @@ Hóa đơn đầu vào VND dưới ngưỡng được kiểm tra theo tổng tro
 ## 30/12/2026 - Văn bản
 
 Vào Văn bản, Tổng quan để xem hồ sơ theo quyền. Tỷ lệ có chữ ký tính theo số hợp đồng có ít nhất một bên ký, không đồng nghĩa đã đủ chữ ký. Nếu tài liệu hoặc hợp đồng chưa tải được, chọn Thử lại trước khi xuất Excel. Xem rồi chọn Xuất tóm tắt PDF để tải thông tin hồ sơ. Bản tóm tắt không thay thế bản gốc. Cảnh báo tổng hợp cho quản trị viên mở danh sách Hợp đồng để xử lý theo quyền hiện hành, không tự ký hoặc sửa trạng thái.
+
+## 30/12/2026 - Cập nhật theo cửa hàng
+
+Nhân viên chỉ nhận sự kiện chung và sự kiện của cửa hàng đang hoạt động được cấp quyền. Khi cấu hình cửa hàng thay đổi, trình duyệt kết nối lại để lấy quyền mới. Không phải chọn lại cửa hàng. Quyền xem tài chính không cấp quyền xem tổng hợp đồng toàn đơn vị.

@@ -468,17 +468,16 @@ export function normalizeShopRow(row, extra = {}) {
   };
 }
 
-export async function getUserAllowedShopSet(dbConn = db, actor) {
+export async function getUserAllowedShopSet(dbConn = db, actor, { activeOnly = false } = {}) {
   if (!actor) return new Set(['__none__']);
-  if (actor.role === 'ADMIN') return null;
+  if (actor.role === 'ADMIN' && !actor.delegatedRoleCode) return null;
   const rows = await dbConn.prepare('SELECT id, allowed_user_ids_json, status FROM shop_sources').all();
-  if (rows.length === 0) return null;
+  if (!activeOnly && rows.length === 0) return null;
   const allowed = new Set();
   for (const r of rows) {
-    const list = safeJsonParse(r.allowed_user_ids_json, []);
-    if (!Array.isArray(list) || list.length === 0 || list.includes(actor.id)) {
-      allowed.add(r.id);
-    }
+    if (activeOnly && r.status !== 'active') continue;
+    const list = safeJsonParse(r.allowed_user_ids_json, null);
+    if (Array.isArray(list) && (!list.length || list.includes(actor.id))) allowed.add(r.id);
   }
   return allowed;
 }

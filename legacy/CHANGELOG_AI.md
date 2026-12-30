@@ -752,3 +752,7 @@ Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và
 - Dùng hợp đồng thật để tính số chờ ký hoặc duyệt và tỷ lệ có chữ ký. Loại bỏ truy vấn cột không có trong bảng tài liệu và đường duyệt nhanh sai nguồn.
 - Tổng quan hiển thị ngày tải theo giờ Việt Nam, giới hạn hiệu lực theo ngày đầu và cuối, báo nguồn lỗi, hỗ trợ thử lại và chặn xuất bảng tổng hợp thiếu hồ sơ.
 - Bỏ tên tệp tự tạo và số tệp suy từ phiên bản. Nút xuất PDF ghi rõ đây là tóm tắt.
+
+## 30/12/2026 - Phạm vi cập nhật
+
+Dùng cùng danh sách cửa hàng cho cảnh báo, tải lại và cập nhật trực tiếp. Lọc trước khi phân trang, đóng luồng nhân viên khi cấu hình cửa hàng đổi để kiểm tra lại quyền. Phân biệt quản trị viên với người được ủy quyền tài chính khi mở cảnh báo hợp đồng.

@@ -542,3 +542,7 @@ GET /finance/input-einvoices trả allocations, allocatedAmount, remainingAmount
 ## 30/12/2026 - Cảnh báo hợp đồng
 
 `DOCUMENT_PENDING_REVIEW` đếm trạng thái Chờ ký và Chờ duyệt của hợp đồng. Chỉ quản trị viên nhận tổng toàn đơn vị. Prefill trả về `navigate_contract_review` và đường dẫn `/admin/documents/contracts`. Gửi quick-resolve với cảnh báo này hoặc thao tác cũ `approve_pending_documents` trả 409. Trạng thái được đánh giá lại từ hợp đồng gốc.
+
+## 30/12/2026 - Phạm vi sự kiện
+
+`GET /events/since` và `GET /events/stream` áp dụng quyền trước giới hạn số kết quả. Danh sách quyền rỗng chỉ cho phép sự kiện chung. Truy vấn đích danh cửa hàng ngoài quyền trả 403. Khi tạo hoặc cập nhật cấu hình cửa hàng, luồng của nhân viên đóng để kết nối lại và kiểm tra quyền mới.
