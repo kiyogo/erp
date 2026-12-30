@@ -3478,8 +3478,8 @@ export async function evaluateContextualAlerts(dbConn = db, {
     && String(b.reconcile_status || '').toLowerCase() !== 'ignored'
     && !cashByBankTxId.has(b.id)
   ));
+  const totalUnpostedOutAmt = unpostedBankOuts.reduce((s, b) => s + toVndInt(b.amount), 0);
   if (unpostedBankOuts.length > 0) {
-    const totalOutAmt = unpostedBankOuts.reduce((s, b) => s + toVndInt(b.amount), 0);
     const sampleOuts = unpostedBankOuts.slice(0, 2).map((b) => {
       const ref = String(b.reference_code || b.provider_tx_id || '').trim();
       const memo = summarizeNoteForUser(b.content);
@@ -3496,13 +3496,13 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'bank_out_unposted',
       severity: 'error',
       surfaceLevel: 'banner',
-      title: `${unpostedBankOuts.length} khoản tiền ra ngân hàng chưa ghi sổ chi (${totalOutAmt.toLocaleString('vi-VN')} đ)`,
+      title: `${unpostedBankOuts.length} khoản tiền ra ngân hàng chưa ghi sổ chi (${totalUnpostedOutAmt.toLocaleString('vi-VN')} đ)`,
       message: `${sampleOuts}${moreOut}`,
-      actionType: 'open_module',
+      actionType: 'open_native_dialog',
       actionPayload: { route: '/admin/finance/cash/transactions?openBankSync=1&transferType=out' },
-      expectedAmount: totalOutAmt,
+      expectedAmount: totalUnpostedOutAmt,
       actualAmount: 0,
-      varianceAmount: totalOutAmt,
+      varianceAmount: totalUnpostedOutAmt,
     });
   }
 
@@ -3524,8 +3524,21 @@ export async function evaluateContextualAlerts(dbConn = db, {
     evidenceRows: evidenceAttachmentRows,
   });
   const duplicateInvariantCodes = new Set(['BANK_OUT_WITHOUT_CASH_VOUCHER', 'CASH_OUT_HAS_SHOP_SOURCE']);
+  // Count-based invariants must NEVER display their item count (e.g. 1) as VND money ("1 đ").
+  const countBasedInvariantCodes = new Set([
+    'DUPLICATE_SHOP_SOURCE_NAME',
+    'DUPLICATE_EVIDENCE_FILE',
+    'CANCELLED_DOC_DIRTY_LINKS',
+    'NON_DEDUCTIBLE_PURCHASE_HAS_VAT',
+    'INTERMEDIARY_ACCOUNT_WRONG_LEDGER',
+    'EINV_VAT_MATH_OR_DUPLICATE',
+  ]);
   for (const diag of invariantReport.diagnostics) {
     if (duplicateInvariantCodes.has(diag.code)) continue;
+    const isCountBased = countBasedInvariantCodes.has(diag.code);
+    const isBankOutRootCause = diag.code === 'GL_SUBLEDGER_BANK_MISMATCH'
+      && unpostedBankOuts.length > 0
+      && Math.abs(diag.delta) === totalUnpostedOutAmt;
     addDetected({
       ruleKey: `${diag.code}:integrity`,
       alertCode: diag.code,
@@ -3537,12 +3550,18 @@ export async function evaluateContextualAlerts(dbConn = db, {
       severity: diag.severity === 'error' ? 'error' : 'warning',
       surfaceLevel: 'banner',
       title: diag.title,
-      message: diag.message,
-      actionType: 'open_module',
-      actionPayload: { route: diag.route },
-      expectedAmount: diag.expected,
-      actualAmount: diag.actual,
-      varianceAmount: Math.abs(diag.delta),
+      message: isBankOutRootCause
+        ? `${diag.message} Nguyên nhân: trùng khớp ${unpostedBankOuts.length} khoản tiền ra ngân hàng chưa ghi sổ chi (${totalUnpostedOutAmt.toLocaleString('vi-VN')} đ).`
+        : diag.message,
+      actionType: isBankOutRootCause ? 'open_native_dialog' : 'open_module',
+      actionPayload: {
+        route: isBankOutRootCause
+          ? '/admin/finance/cash/transactions?openBankSync=1&transferType=out'
+          : (diag.route === '/admin/finance/accounting/ledger' ? '/admin/finance/general/ledger?tab=compiler' : diag.route),
+      },
+      expectedAmount: isCountBased ? 0 : diag.expected,
+      actualAmount: isCountBased ? 0 : diag.actual,
+      varianceAmount: isCountBased ? 0 : Math.abs(diag.delta),
     });
   }
 

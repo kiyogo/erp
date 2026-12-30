@@ -133,7 +133,11 @@ function formatDateVnDisplay(iso?: string): string {
 }
 
 function isNavigationOnly(kind?: string) {
-  return kind === 'navigate_generic_issued' || kind === 'navigate_intermediary_issued' || kind === 'navigate_invoice_review' || kind === 'navigate_contract_review';
+  return kind === 'navigate_generic_issued'
+    || kind === 'navigate_intermediary_issued'
+    || kind === 'navigate_invoice_review'
+    || kind === 'navigate_contract_review'
+    || kind === 'navigate_invariant_review';
 }
 
 function buildLiveTransformPreview(
@@ -645,6 +649,8 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const isWorkflowListEmpty = Boolean(
     prefill
     && !hasListMode
+    && prefill.dialogKind !== 'generic_resolve'
+    && prefill.dialogKind !== 'navigate_invariant_review'
     && (
       prefill.alert?.entityType === 'workflow_summary'
       || prefill.dialogKind === 'record_einvoice_04ss_evidence'

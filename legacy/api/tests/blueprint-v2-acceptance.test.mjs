@@ -264,5 +264,16 @@ test('Case 02, 11, 13, 17, 18, 20 & Screen 03/09/11/12: INV-02 diff, auto-match,
   const indexSrc = readFileSync(new URL('../index.mjs', import.meta.url), 'utf8');
   assert.match(indexSrc, /'INV-02'/);
   assert.match(indexSrc, /payment-tranches/);
+
+  // Every accounting invariant alert code has an explicit resolver in alertQuickResolveEngine.mjs (never false empty state)
+  const invSrc = readFileSync(new URL('../accountingInvariants.mjs', import.meta.url), 'utf8');
+  const qrSrc = readFileSync(new URL('../alertQuickResolveEngine.mjs', import.meta.url), 'utf8');
+  const ctxSrc = readFileSync(new URL('../contextualAlertsEngine.mjs', import.meta.url), 'utf8');
+  const invariantCodes = [...new Set([...invSrc.matchAll(/code:\s*'([A-Z0-9_]+)'/g)].map((m) => m[1]))];
+  for (const code of invariantCodes) {
+    assert.ok(qrSrc.includes(code), `Invariant alert ${code} must be handled in alertQuickResolveEngine.mjs`);
+  }
+  assert.match(qrSrc, /dialogKind === 'rename_shop_source'/);
+  assert.match(ctxSrc, /countBasedInvariantCodes/);
 });
 

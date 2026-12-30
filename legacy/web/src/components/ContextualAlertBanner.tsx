@@ -270,6 +270,8 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   const [centerModule, setCenterModule] = useState(moduleKey || 'all');
   const [centerStatus, setCenterStatus] = useState('open');
   const [centerGrouped, setCenterGrouped] = useState<'grouped' | 'detailed'>('grouped');
+  const [centerPage, setCenterPage] = useState(1);
+  const [centerPageSize, setCenterPageSize] = useState(15);
   const [quickResolveTarget, setQuickResolveTarget] = useState<ContextualAlertRecord | null>(null);
   const [bankSyncState, setBankSyncState] = useState<{ open: boolean; transferType: 'all' | 'in' | 'out'; bankAccountId?: string }>({
     open: false,
@@ -386,16 +388,19 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
   };
 
   const handlePrimaryAlertAction = (al: ContextualAlertRecord) => {
-    if (al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.actionType === 'open_native_dialog') {
+    if (al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.alertCode === 'BANK_OUT_WITHOUT_CASH_VOUCHER' || al.actionType === 'open_native_dialog') {
+      const defaultRoute = al.alertCode === 'BANK_OUT_WITHOUT_CASH_VOUCHER'
+        ? '/admin/finance/cash/transactions?openBankSync=1&transferType=out'
+        : '/admin/finance/cash/transactions?openBankSync=1&transferType=in';
       const route = typeof al.actionPayload?.route === 'string' && al.actionPayload.route.trim()
         ? al.actionPayload.route.trim()
-        : '/admin/finance/cash/transactions?openBankSync=1&transferType=in';
+        : defaultRoute;
       const syncPreset = parseBankSyncPresetFromRoute(route);
-      if (syncPreset || al.alertCode === 'BANK_INFLOW_UNCLASSIFIED') {
+      if (syncPreset || al.alertCode === 'BANK_INFLOW_UNCLASSIFIED' || al.alertCode === 'BANK_OUT_WITHOUT_CASH_VOUCHER') {
         setCenterOpen(false);
         setBankSyncState({
           open: true,
-          transferType: syncPreset?.transferType || 'in',
+          transferType: syncPreset?.transferType || (al.alertCode === 'BANK_OUT_WITHOUT_CASH_VOUCHER' ? 'out' : 'in'),
           bankAccountId: syncPreset?.bankAccountId,
         });
         return;
@@ -606,13 +611,13 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
           </div>
         }
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
             <Select
               aria-label="Lọc theo phân hệ"
               value={centerModule}
               style={{ width: 220 }}
-              onChange={(v: string) => setCenterModule(v)}
+              onChange={(v: string) => { setCenterModule(v); setCenterPage(1); }}
               options={[
                 { value: 'all', label: 'Tất cả phân hệ' },
                 ...Object.entries(MODULE_LABELS).map(([k, label]) => ({ value: k, label })),
@@ -622,7 +627,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               aria-label="Lọc trạng thái cảnh báo"
               value={centerStatus}
               style={{ width: 185 }}
-              onChange={(v: string) => setCenterStatus(v)}
+              onChange={(v: string) => { setCenterStatus(v); setCenterPage(1); }}
               options={[
                 { value: 'open', label: 'Cần xử lý' },
                 { value: 'info', label: 'Lưu ý khác' },
@@ -635,7 +640,7 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
               aria-label="Chế độ hiển thị danh sách"
               value={centerGrouped}
               style={{ width: 210 }}
-              onChange={(v: any) => setCenterGrouped(v)}
+              onChange={(v: any) => { setCenterGrouped(v); setCenterPage(1); }}
               options={[
                 { value: 'grouped', label: 'Gộp theo loại nghiệp vụ' },
                 { value: 'detailed', label: 'Xem chi tiết từng dòng' },
@@ -667,15 +672,22 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             })()}
           </div>
 
+          {(() => {
+            const totalPages = Math.max(1, Math.ceil(centerDisplayRows.length / centerPageSize));
+            const safeCenterPage = Math.min(centerPage, totalPages);
+            const pagedCenterRows = centerDisplayRows.slice((safeCenterPage - 1) * centerPageSize, safeCenterPage * centerPageSize);
+            return (
+              <>
+          <div style={{ minWidth: 0, maxHeight: '54vh', overflowY: 'auto', overflowX: 'hidden', margin: '0 -22px', padding: '0 22px' }}>
           <div className="transparent-table-card modal-edge-to-edge" style={{ minWidth: 0 }}>
           <KTable
-            dataSource={centerDisplayRows}
+            dataSource={pagedCenterRows}
             rowKey="rowId"
             loading={centerLoading}
             enableFloatingActionBar={false}
             enableExport={false}
             locale={{ emptyText: 'Không có cảnh báo nào trong bộ lọc hiện tại.' }}
-            pagination={{ pageSize: 15 }}
+            pagination={false}
             columns={[
               {
                 title: 'Mức độ',
@@ -758,6 +770,37 @@ export const ContextualAlertBanner: React.FC<ContextualAlertBannerProps> = ({
             ]}
           />
           </div>
+          </div>
+          {centerDisplayRows.length > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#64748B', flexShrink: 0 }}>
+              <span>
+                {(safeCenterPage - 1) * centerPageSize + 1} - {Math.min(safeCenterPage * centerPageSize, centerDisplayRows.length)} / {centerDisplayRows.length} (Trang {safeCenterPage} / {totalPages})
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Button disabled={safeCenterPage <= 1} onClick={() => setCenterPage((p) => Math.max(1, p - 1))}>Trang trước</Button>
+                <Button disabled={safeCenterPage >= totalPages} onClick={() => setCenterPage((p) => Math.min(totalPages, p + 1))}>Trang sau</Button>
+                <Select
+                  value={centerPageSize}
+                  style={{ width: 136 }}
+                  onChange={(val: number) => {
+                    const next = Number(val);
+                    if (!Number.isFinite(next) || next <= 0) return;
+                    setCenterPageSize(next);
+                    setCenterPage(1);
+                  }}
+                  options={[
+                    { value: 15, label: '15 / trang' },
+                    { value: 30, label: '30 / trang' },
+                    { value: 50, label: '50 / trang' },
+                    { value: 200, label: 'Tất cả' },
+                  ]}
+                />
+              </div>
+            </div>
+          )}
+              </>
+            );
+          })()}
 
           {exceptionTarget && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

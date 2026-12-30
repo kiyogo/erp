@@ -4872,6 +4872,164 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       };
     }
 
+  if (alertCode === 'DUPLICATE_SHOP_SOURCE_NAME') {
+    const activeShops = await dbConn.prepare("SELECT id, code, name, status FROM shop_sources WHERE LOWER(COALESCE(status, '')) = 'active' ORDER BY created_at ASC").all().catch(() => []);
+    const allProds = await dbConn.prepare('SELECT shop_id, code, name, payment_code_prefix FROM shop_source_products').all().catch(() => []);
+    const prodsByShop = new Map();
+    for (const p of allProds) {
+      const list = prodsByShop.get(p.shop_id) || [];
+      list.push(p);
+      prodsByShop.set(p.shop_id, list);
+    }
+    const collidingIds = new Set();
+    for (let i = 0; i < activeShops.length; i += 1) {
+      for (let j = i + 1; j < activeShops.length; j += 1) {
+        const a = activeShops[i];
+        const b = activeShops[j];
+        const aNm = foldViBasic(a.name || '');
+        const bNm = foldViBasic(b.name || '');
+        const aCd = foldViBasic(a.code || '');
+        const bCd = foldViBasic(b.code || '');
+        if ((aNm && aNm === bNm) || (aNm && aNm === bCd) || (bNm && bNm === aCd)) {
+          collidingIds.add(a.id);
+          collidingIds.add(b.id);
+        }
+      }
+    }
+    const affectedItems = activeShops
+      .filter((s) => collidingIds.has(s.id))
+      .map((s) => {
+        const prods = prodsByShop.get(s.id) || [];
+        const firstProd = prods[0] || null;
+        const prodHint = firstProd ? `${firstProd.name || ''}${firstProd.payment_code_prefix ? ` (Tiền tố: ${firstProd.payment_code_prefix})` : ''}` : 'Chưa gắn sản phẩm';
+        let suggestedName = s.name || '';
+        const prodName = String(firstProd?.name || '');
+        const mammcMatch = /\b(MAMMC|KIYOMC|KISHOP|KIPAY)\b/i.exec(prodName);
+        if (mammcMatch && foldViBasic(mammcMatch[1]) !== foldViBasic(s.name || '')) {
+          suggestedName = mammcMatch[1].toUpperCase();
+        } else if (firstProd?.payment_code_prefix && foldViBasic(firstProd.payment_code_prefix) !== foldViBasic(s.name || '')) {
+          suggestedName = `${s.name} (${firstProd.payment_code_prefix})`;
+        }
+        return {
+          id: s.id,
+          entityType: 'shop_source',
+          code: s.code || s.id.slice(0, 8),
+          docLines: [s.code || s.id.slice(0, 8)],
+          party: s.name || '',
+          summary: prodHint,
+          issueText: `Tên "${s.name}" đang trùng với mã hoặc tên Nguồn thu khác`,
+          values: {
+            shopId: s.id,
+            name: suggestedName,
+            code: s.code || '',
+          },
+        };
+      });
+    return {
+      alert: baseAlert,
+      dialogKind: 'rename_shop_source',
+      dialogTitle: `Đổi tên Nguồn thu bị trùng (${affectedItems.length})`,
+      submitLabel: 'Lưu tên Nguồn thu',
+      problemSummary: 'Có nhiều Nguồn thu đang dùng trùng tên hoặc mã với nhau. Đổi tên một nguồn theo đúng tên dự án/dịch vụ để tránh gắn nhầm doanh thu.',
+      hint: alertRow.message,
+      route: '/admin/finance/cash/settings?tab=shops',
+      affectedItems,
+      totalAffectedCount: affectedItems.length,
+      initialValues: affectedItems[0]?.values || { shopId: '', name: '', code: '' },
+      fields: [
+        { name: 'name', label: 'Tên Nguồn thu mới', type: 'text', required: true, span: 1, placeholder: 'Ví dụ: MAMMC hoặc KiyoMC' },
+        { name: 'code', label: 'Mã Nguồn thu', type: 'text', span: 1, placeholder: 'Giữ nguyên hoặc đổi mã ngắn gọn' },
+      ],
+    };
+  }
+
+  if (alertCode === 'BANK_OUT_WITHOUT_CASH_VOUCHER' || alertCode === 'GL_SUBLEDGER_BANK_MISMATCH') {
+    const bankRowsAll = await dbConn.prepare("SELECT id, reference_code, provider_tx_id, transaction_date, amount, content, reconcile_status FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'out' AND LOWER(COALESCE(reconcile_status, '')) <> 'ignored' ORDER BY transaction_date DESC").all().catch(() => []);
+    const cashSources = await dbConn.prepare("SELECT source_document FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND source_document LIKE 'bank-tx:%'").all().catch(() => []);
+    const postedBankIds = new Set(cashSources.map((c) => String(c.source_document || '').slice('bank-tx:'.length).trim()).filter(Boolean));
+    const unpostedOuts = bankRowsAll.filter((b) => !postedBankIds.has(String(b.id)));
+    if (unpostedOuts.length > 0) {
+      const affectedItems = unpostedOuts.map((b) => ({
+        id: String(b.id),
+        entityType: 'bank_transaction',
+        code: String(b.reference_code || b.provider_tx_id || String(b.id).slice(0, 8)),
+        docLines: [String(b.reference_code || b.provider_tx_id || String(b.id).slice(0, 8)), formatDateVn(b.transaction_date)],
+        party: 'Tiền ra ngân hàng',
+        summary: String(b.content || '').slice(0, 120),
+        amount: toVndInt(b.amount || 0),
+        issueText: 'Chưa ghi phiếu chi vào Sổ Thu chi / Sổ Cái TK 112',
+        directRoute: '/admin/finance/cash/transactions?openBankSync=1&transferType=out',
+      }));
+      return {
+        alert: baseAlert,
+        dialogKind: 'navigate_invariant_review',
+        dialogTitle: `Đối chiếu tiền ra ngân hàng chưa ghi sổ (${affectedItems.length})`,
+        submitLabel: 'Mở ghi sổ tiền ra ngân hàng',
+        problemSummary: alertRow.message || 'Các khoản tiền ra ngân hàng dưới đây chưa có phiếu chi tương ứng nên làm lệch số dư Sổ Cái TK 112.',
+        hint: 'Bấm "Mở ghi sổ tiền ra ngân hàng" để đối chiếu và lập phiếu chi đúng từng giao dịch.',
+        route: '/admin/finance/cash/transactions?openBankSync=1&transferType=out',
+        nativeDialogRoute: '/admin/finance/cash/transactions?openBankSync=1&transferType=out',
+        nativeDialogLabel: 'Mở ghi sổ tiền ra ngân hàng',
+        affectedItems,
+        totalAffectedCount: affectedItems.length,
+        initialValues: {},
+        fields: [],
+      };
+    }
+  }
+
+  const INVARIANT_REVIEW_CODES = new Set([
+    'GL_UNBALANCED_OR_EMPTY_ACCOUNT',
+    'INTERMEDIARY_ACCOUNT_WRONG_LEDGER',
+    'GL_SUBLEDGER_BANK_MISMATCH',
+    'GL_SUBLEDGER_INTERMEDIARY_MISMATCH',
+    'GL_EINVOICE_REVENUE_VAT_MISMATCH',
+    'CANCELLED_DOC_DIRTY_LINKS',
+    'TAX_OBLIGATION_STALE_VAT',
+    'ASSET_COST_INCLUDES_DEDUCTIBLE_VAT',
+    'EINV_VAT_MATH_OR_DUPLICATE',
+    'CASH_OUT_HAS_SHOP_SOURCE',
+    'COLLECTION_ON_BEHALF_INVOICED_OR_SOLD',
+    'NON_DEDUCTIBLE_PURCHASE_HAS_VAT',
+    'DUPLICATE_EVIDENCE_FILE',
+    'NON_CASH_VAT_THRESHOLD',
+    'SOURCE_DOCUMENT_NOT_FOUND',
+    'SOURCE_DOCUMENT_CANCELLED',
+    'SOURCE_IS_BANK_ONLY',
+    'CASH_SHOP_UNASSIGNED',
+    'STOCK_OUT_WITHOUT_SALES_ORDER',
+    'STOCK_IN_WITHOUT_PURCHASE_ORDER',
+    'OVER_ALLOCATION_BLOCKED',
+  ]);
+  if (INVARIANT_REVIEW_CODES.has(alertCode)) {
+    const resolvedRoute = route === '/admin/finance/accounting/ledger'
+      ? '/admin/finance/general/ledger?tab=compiler'
+      : (route || '/admin/finance/general/ledger?tab=compiler');
+    return {
+      alert: baseAlert,
+      dialogKind: 'navigate_invariant_review',
+      dialogTitle: alertRow.title,
+      submitLabel: 'Mở trang đối chiếu',
+      problemSummary: alertRow.message || alertRow.title,
+      hint: 'Mở đúng phân hệ liên quan để đối chiếu từng chứng từ gốc và bút toán Sổ Cái.',
+      route: resolvedRoute,
+      affectedItems: [{
+        id: String(alertRow.id || alertCode),
+        entityType: 'invariant_diagnostic',
+        code: alertCode,
+        docLines: [alertRow.title],
+        party: alertRow.module_key || 'ledger',
+        summary: alertRow.message || alertRow.title,
+        amount: toVndInt(alertRow.variance_amount || 0),
+        issueText: 'Cần đối chiếu sổ sách và chứng từ gốc',
+        directRoute: resolvedRoute,
+      }],
+      totalAffectedCount: 1,
+      initialValues: {},
+      fields: [],
+    };
+  }
+
   return {
     alert: baseAlert,
     dialogKind: 'generic_resolve',
@@ -5045,6 +5203,28 @@ async function applyAlertResolution(dbConn, {
     }
     affectedModules = ['alerts', 'shops', 'einvoices', 'bank', 'cash', 'sales', 'ledger', 'overviews'];
     resultMessage = `Đã tạo Nguồn thu ${code} - ${name}${values.autoAssignUnassigned === 'yes' ? ' và tự động gắn cho các chứng từ chưa có nguồn' : ''}.`;
+  } else if (dialogKind === 'rename_shop_source') {
+    const targetId = batchIds[0] || normalizeText(values.shopId);
+    const nextName = normalizeText(values.name);
+    const nextCode = normalizeText(values.code);
+    if (!targetId || !nextName) throw createLinkError(422, 'Cần chọn Nguồn thu và nhập Tên Nguồn thu mới.');
+    const existing = await dbConn.prepare('SELECT id, code, name FROM shop_sources WHERE id = ? LIMIT 1').get(targetId);
+    if (!existing) throw createLinkError(404, 'Không tìm thấy Nguồn thu cần đổi tên.');
+    const finalCode = nextCode || existing.code;
+    const otherActive = await dbConn.prepare("SELECT id, code, name FROM shop_sources WHERE id <> ? AND LOWER(COALESCE(status, '')) = 'active'").all(targetId);
+    const normNewName = foldViBasic(nextName);
+    const normNewCode = foldViBasic(finalCode);
+    for (const o of otherActive) {
+      const oNm = foldViBasic(o.name || '');
+      const oCd = foldViBasic(o.code || '');
+      if (normNewName === oNm || normNewName === oCd || (normNewCode && (normNewCode === oCd || normNewCode === oNm))) {
+        throw createLinkError(409, `Tên "${nextName}" hoặc mã "${finalCode}" vẫn đang trùng với Nguồn thu "${o.name}" (${o.code}). Hãy chọn tên khác.`);
+      }
+    }
+    await dbConn.prepare('UPDATE shop_sources SET name = ?, code = ?, updated_at = ? WHERE id = ?')
+      .run(nextName, finalCode, now, targetId);
+    affectedModules = ['alerts', 'shops', 'einvoices', 'cash', 'sales', 'overviews'];
+    resultMessage = `Đã đổi tên Nguồn thu từ "${existing.name}" thành "${nextName}".`;
   } else if (dialogKind === 'update_shop_item') {
     const targetShopIds = batchIds.length > 0 ? batchIds : (normalizeText(values.shopId) ? [normalizeText(values.shopId)] : []);
     const defaultItemName = normalizeText(values.defaultItemName);
