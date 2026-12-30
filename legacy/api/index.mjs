@@ -181,6 +181,7 @@ import { handleDocumentLinksAndEventsRequest } from './documentLinksRoutes.mjs';
 import { handleContextualAlertsRequest, invalidateAlertEvalCache } from './contextualAlertsRoutes.mjs';
 import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
 import { handleShopSourcesRequest, validateAndNormalizeShopFields, getUserAllowedShopSet } from './shopSourcesEngine.mjs';
+import { startPersistentStream, drainPersistentStreams } from './persistentStreams.mjs';
 import { confirmLink, emitDomainEvent, hasInputAllocations, lockInputInvoices } from './documentLinksEngine.mjs';
 import {
   maskPhone,
@@ -25512,14 +25513,10 @@ async function handleRequest(request, response) {
     const docId = decodeURIComponent(docSseMatch[1]);
     const { doc, role } = await requireDocumentAccess(actor, docId, 'viewer');
 
-    response.writeHead(200, {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      'Connection': 'keep-alive',
+    if (!startPersistentStream(response, {
       'Access-Control-Allow-Origin': request.headers.origin || '*',
       'Access-Control-Allow-Headers': 'Authorization',
-      'X-Accel-Buffering': 'no',
-    });
+    })) return;
 
     if (!docSseClients.has(docId)) {
       docSseClients.set(docId, new Set());
@@ -25530,16 +25527,7 @@ async function handleRequest(request, response) {
     // Initial greeting
     response.write(`event: connected\ndata: ${JSON.stringify({ userId: actor.id, role, time: Date.now() })}\n\n`);
 
-    const heartbeat = setInterval(() => {
-      try {
-        response.write(': keepalive\n\n');
-      } catch {
-        clearInterval(heartbeat);
-      }
-    }, 20000);
-
-    request.on('close', () => {
-      clearInterval(heartbeat);
+    response.once('close', () => {
       clientSet.delete(response);
       if (clientSet.size === 0) docSseClients.delete(docId);
     });
@@ -26710,7 +26698,7 @@ await once(server.listen(PORT, HOST), 'listening');
 console.log(`KIYOVN API listening on http://${HOST}:${PORT}`);
 
 let runningReports = false;
-setInterval(async () => {
+const reportTimer = setInterval(async () => {
   if (runningReports) return;
   runningReports = true;
   try { await runSchedules(db, readCenterReport, sendSmtpEmail); }
@@ -26723,7 +26711,7 @@ workflowEscalationTimer.unref();
 void processOverdueWorkflowEscalations();
 const expiryReminderTimer = setInterval(() => { void processExpiryReminders(); }, REMINDER_INTERVAL_MS);
 expiryReminderTimer.unref();
-setTimeout(() => { void processExpiryReminders(); }, 15_000).unref();
+const initialReminderTimer = setTimeout(() => { void processExpiryReminders(); }, 15_000).unref();
 
 process.on('uncaughtException', (err) => {
   console.error('[Server Uncaught Exception]', err);
@@ -26733,10 +26721,16 @@ process.on('unhandledRejection', (reason) => {
   console.error('[Server Unhandled Rejection]', reason);
 });
 
+let shuttingDown = false;
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    clearInterval(reportTimer);
+    clearTimeout(initialReminderTimer);
     clearInterval(workflowEscalationTimer);
     clearInterval(expiryReminderTimer);
+    drainPersistentStreams();
     server.close(async () => {
       await db.close();
       process.exit(0);

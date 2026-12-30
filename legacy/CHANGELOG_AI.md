@@ -756,3 +756,7 @@ Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và
 ## 30/12/2026 - Phạm vi cập nhật
 
 Dùng cùng danh sách cửa hàng cho cảnh báo, tải lại và cập nhật trực tiếp. Lọc trước khi phân trang, đóng luồng nhân viên khi cấu hình cửa hàng đổi để kiểm tra lại quyền. Phân biệt quản trị viên với người được ủy quyền tài chính khi mở cảnh báo hợp đồng.
+
+## 30/12/2026 - Kết nối khi cập nhật máy chủ
+
+Tái hiện tiến trình không dừng được khi còn mở luồng cập nhật ERP và tài liệu. Đóng đúng các luồng dài hạn khi dừng máy chủ, hủy lịch chờ và để các yêu cầu thông thường hoàn tất trước khi đóng cơ sở dữ liệu.

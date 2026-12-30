@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
+import { startPersistentStream } from './persistentStreams.mjs';
 import { evaluateInputEInvoiceCompliance, refreshSupplierDay } from './inputEInvoiceRules.mjs';
 import { hasIssuedInvoiceStatus } from './invoiceLifecycle.mjs';
 
@@ -377,14 +378,8 @@ export async function registerSseClient(request, response, actor, dbConn = db, {
   const lastEventHeader = request?.headers?.['last-event-id'];
   const effectiveCursor = Math.max(0, Number(lastEventHeader ?? sinceCursor) || 0);
 
-  response.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-  });
-
   const latestCursor = await getLatestEventCursor(dbConn);
+  if (!startPersistentStream(response)) return;
   const sub = {
     response, companyId, shopId,
     userId: actor?.id || '',
@@ -393,6 +388,8 @@ export async function registerSseClient(request, response, actor, dbConn = db, {
     allowedShopIds: allowedShopIds instanceof Set ? allowedShopIds : null,
   };
   sseSubscribers.add(sub);
+  const cleanup = () => sseSubscribers.delete(sub);
+  response.once('close', cleanup);
 
   response.write(formatSseFrame('connected', {
     latestCursor,
@@ -421,27 +418,6 @@ export async function registerSseClient(request, response, actor, dbConn = db, {
     }
   }
 
-  const heartbeat = setInterval(() => {
-    try {
-      if (response.destroyed || response.writableEnded) {
-        clearInterval(heartbeat);
-        sseSubscribers.delete(sub);
-        return;
-      }
-      response.write(`: heartbeat ${Date.now()}\n\n`);
-    } catch {
-      clearInterval(heartbeat);
-      sseSubscribers.delete(sub);
-    }
-  }, 25000);
-  if (typeof heartbeat.unref === 'function') heartbeat.unref();
-
-  const cleanup = () => {
-    clearInterval(heartbeat);
-    sseSubscribers.delete(sub);
-  };
-  request?.on('close', cleanup);
-  response?.on('close', cleanup);
   return cleanup;
 }
 

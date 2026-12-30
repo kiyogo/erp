@@ -305,3 +305,7 @@ Vào Văn bản, Tổng quan để xem hồ sơ theo quyền. Tỷ lệ có ch�
 ## 30/12/2026 - Cập nhật theo cửa hàng
 
 Nhân viên chỉ nhận sự kiện chung và sự kiện của cửa hàng đang hoạt động được cấp quyền. Khi cấu hình cửa hàng thay đổi, trình duyệt kết nối lại để lấy quyền mới. Không phải chọn lại cửa hàng. Quyền xem tài chính không cấp quyền xem tổng hợp đồng toàn đơn vị.
+
+## 30/12/2026 - Khởi động lại API
+
+Máy chủ kết thúc các kết nối cập nhật dài hạn khi nhận tín hiệu dừng. Không cần đóng tất cả các tab ERP để tiến trình cũ thoát. Yêu cầu mở luồng mới trong lúc dừng nhận mã 503 để thử lại.
