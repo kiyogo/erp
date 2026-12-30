@@ -478,3 +478,51 @@ test('Contract alert lists only pending signatures and reviews, cannot approve a
   for (const id of ids.slice(0, 2)) sqliteConn.prepare("UPDATE contracts SET status = 'Còn hiệu lực' WHERE id = ?").run(id);
   assert.equal(await refresh(), undefined);
 });
+
+test('Purchase evidence reuses an existing cash payment and keeps an invoice-less cost under review', async () => {
+  const actorId = sqliteConn.prepare('SELECT id FROM users WHERE email = ?').get(env.SEED_ADMIN_EMAIL).id;
+  const createdAt = new Date().toISOString();
+  for (const disallowed of [false, true]) {
+    const linkType = 'payment_settlement';
+    const cashId = randomUUID();
+    sqliteConn.prepare(`INSERT INTO finance_cash_transactions
+      (id, code, source, transaction_type, category, amount, transaction_date, counterparty, note, account_name, status, created_by, created_at, updated_at)
+      VALUES (?, ?, 'bank', 'Chi', 'Chi phí dịch vụ', 1200000, '2026-12-15', 'NCC kiểm thử', 'Dịch vụ chưa có hóa đơn', 'Ngân hàng kiểm thử', 'Đã hoàn thành', ?, ?, ?)`)
+      .run(cashId, 'PC-TEST-' + cashId.slice(0, 8), actorId, createdAt, createdAt);
+    const glId = randomUUID();
+    sqliteConn.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`)
+      .run(glId, 'cash-voucher:' + cashId, actorId, JSON.stringify({ status: 'Đã ghi sổ', citNonDeductible: false }), createdAt, createdAt);
+    const beforeCash = sqliteConn.prepare('SELECT COUNT(*) AS n FROM finance_cash_transactions').get().n;
+    const beforeGl = sqliteConn.prepare("SELECT COUNT(*) AS n FROM collection_records WHERE scope = 'finance_general_ledger'").get().n;
+    const created = await apiJson('/finance/documents', { method: 'POST', token, body: {
+      documentType: 'purchase', subtype: 'Đơn mua hàng', partnerName: 'NCC kiểm thử', description: 'Lưu hồ sơ để xét chi phí',
+      amount: 1200000, paidAmount: 0, documentDate: '2026-12-15', status: 'Chờ xử lý', vatRate: 0, vatAmount: 0,
+      terms: { purchaseMode: 'domestic_non_stock', invoiceMode: 'without_invoice', invoiceAbsenceReason: 'unknown', citNonDeductible: disallowed, nonCashVatEligible: false },
+    } });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const documentId = created.data.document.key;
+    const body = { direction: 'out', sourceType: 'cash_transaction', sourceId: cashId, targetType: 'finance_document', targetId: documentId,
+      linkType, allocatedAmount: 1200000, certainty: 'confirmed' };
+    const attached = await apiJson('/document-links/confirm', { method: 'POST', token, body });
+    assert.equal(attached.status, 201, JSON.stringify(attached.data));
+    const repeat = await apiJson('/document-links/confirm', { method: 'POST', token, body });
+    assert.equal(repeat.status, 200);
+    if (linkType === 'payment_settlement') {
+      assert.equal(sqliteConn.prepare('SELECT paid_amount FROM finance_documents WHERE id = ?').get(documentId).paid_amount, 1200000);
+      assert.equal(sqliteConn.prepare('SELECT COUNT(*) AS n FROM document_links WHERE target_id = ? AND status = ?').get(documentId, 'active').n, 1);
+    }
+    const source = sqliteConn.prepare('SELECT purchase_purpose, note FROM finance_cash_transactions WHERE id = ?').get(cashId);
+    assert.equal(source.purchase_purpose === 'no_invoice_b4_non_deductible', disallowed);
+    assert.equal(source.note.includes('B4'), disallowed);
+    const ledger = JSON.parse(sqliteConn.prepare('SELECT payload_json FROM collection_records WHERE id = ?').get(glId).payload_json);
+    assert.equal(ledger.citNonDeductible, disallowed);
+    assert.equal(ledger.taxAdjustmentTag === 'B4_NON_DEDUCTIBLE', disallowed);
+    assert.equal(sqliteConn.prepare('SELECT COUNT(*) AS n FROM finance_cash_transactions').get().n, beforeCash);
+    assert.equal(sqliteConn.prepare("SELECT COUNT(*) AS n FROM collection_records WHERE scope = 'finance_general_ledger'").get().n, beforeGl);
+    const doc = created.data.document;
+    assert.equal(doc.vatAmount, 0);
+    assert.equal(doc.terms.nonCashVatEligible, false);
+    assert.equal(doc.terms.citNonDeductible, disallowed);
+  }
+});

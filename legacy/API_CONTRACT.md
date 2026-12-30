@@ -550,3 +550,7 @@ GET /finance/input-einvoices trả allocations, allocatedAmount, remainingAmount
 ## 30/12/2026 - Kỳ HTKK và phiên bản chốt
 
 Ba thao tác kiểm tra, xuất XML và chốt dùng chung mã tháng YYYY-MM, quý YYYY-Qn hoặc năm YYYY cho mẫu năm. Chỉ truyền mã kỳ thì máy chủ tự tính ngày đầu và cuối. Từ chối ngày không hợp lệ hoặc không thuộc kỳ với 422. Chốt tháng hoặc quý yêu cầu trọn kỳ và toàn bộ ứng dụng. Máy chủ bỏ qua snapshot từ trình duyệt, tính lại dữ liệu và lưu phiên bản. Cùng mẫu chồng kỳ, mở khi chưa chốt, hoặc số liệu khác bản chốt khi kiểm tra và xuất trả 409. Bản cũ không có phiên bản cần đối chiếu và chốt lại thủ công.
+
+## Bổ sung hồ sơ mua từ phiếu chi có sẵn
+
+POST /finance/documents vẫn yêu cầu paidAmount bằng 0 khi tạo. Sau khi tạo hồ sơ, POST /document-links/confirm dùng sourceType cash_transaction, targetType finance_document và linkType payment_settlement để đối chiếu tiền đã trả. Gửi lại cùng liên kết, số tiền không tạo thêm phân bổ. Không tạo phiếu chi hoặc bút toán mới. Liên kết hồ sơ mua chỉ lan cờ loại chi phí khi terms.citNonDeductible là true, không dùng riêng invoiceMode without_invoice làm căn cứ loại chi phí TNDN.

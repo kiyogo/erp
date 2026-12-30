@@ -325,3 +325,7 @@ Trong chế độ cửa sổ, thu màn hình xuống 992 px hoặc hẹp hơn s�
 ## 30/12/2026 - Kỳ nhanh trên tờ khai
 
 Ô kỳ nhanh nhận biết tháng, quý hiện tại hoặc liền trước và cả năm nay từ hai ngày đang hiển thị. Ngày nhập tay vẫn phải bấm Lọc. Mở khóa chỉ áp dụng cho kỳ đã chốt và vẫn cần lý do.
+
+## 30/12/2026 - Bổ sung hồ sơ khoản chi thiếu hóa đơn
+
+Từ Việc cần xử lý, chọn Xử lý khoản chi, Sửa rồi Không có hóa đơn. Chọn lý do hoặc Chưa rõ, đối chiếu tên người bán, ngày và số tiền. Hồ sơ dùng lại phiếu chi đã có qua liên kết thanh toán, không tạo thêm dòng tiền. Không khấu trừ GTGT khi chưa có hóa đơn. Việc thiếu hóa đơn tự nó chưa xác nhận loại chi phí TNDN. Phải có lựa chọn loại chi phí riêng và hồ sơ căn cứ phù hợp.

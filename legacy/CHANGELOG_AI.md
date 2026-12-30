@@ -778,3 +778,10 @@ Khi còn cửa sổ đang mở, kể cả cửa sổ thu nhỏ, giao diện thu 
 ## 30/12/2026 - Kỳ đã chọn và thao tác HTKK trên màn hình hẹp
 
 Hiện đúng kỳ nhanh khi hai ngày khớp trọn kỳ, dùng chung cách tính ngày cuối kỳ với đối chiếu thuế. Cho mẫu, nút chốt hoặc mở khóa và Xuất HTKK xuống dòng để giữ đủ chữ. Trạng thái chốt nằm cùng mã kỳ.
+
+## 30/12/2026 - Hồ sơ mua từ phiếu chi đã thanh toán
+
+- Sửa `PurchasingModule.tsx` để tạo chứng từ với số đã trả bằng 0, sau đó dùng liên kết thanh toán chung để lấy số đã trả từ phiếu chi có sẵn. Trước đây API từ chối lưu vì biểu mẫu tự gửi số đã trả khi tạo.
+- Sửa `documentLinksEngine.mjs` để chỉ chuyển cờ loại chi phí TNDN sang phiếu chi khi hồ sơ đã xác nhận `citNonDeductible`. Trạng thái không có hóa đơn riêng lẻ không tự xác nhận loại chi phí.
+- Bổ sung kiểm thử HTTP tạo hồ sơ, gắn phiếu, gửi lại liên kết, giữ số lượng phiếu và bút toán, giữ thuế đầu vào bằng 0 và phân biệt hồ sơ chờ xét với hồ sơ đã xác nhận loại.
+- Bổ sung ba nhãn nhật ký tiếng Việt còn thiếu cho bổ sung hóa đơn, phân loại trả trước và lập lịch phân bổ, được phát hiện khi chạy toàn bộ kiểm thử API.
