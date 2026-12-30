@@ -555,3 +555,39 @@ test('Hóa đơn và liên kết mua tài sản phải lưu cùng giao dịch, k
   await request(route, 'POST', { ...data, invoiceNumber: '414156' }, 409);
   assert.equal(storage.prepare("SELECT COUNT(*) AS n FROM finance_input_einvoices WHERE invoice_number = '414156'").get().n, 0);
 });
+
+test('XML ba nhóm thuế và chiết khấu chung giữ đúng số liệu khi nhập lại, xuất danh sách và ghi sổ', async () => {
+  const route = '/finance/input-einvoices';
+  const xml = `<HDon><DLHDon><TTChung><NLap>2026-12-02</NLap><SHDon>711213</SHDon><KHHDon>C26TXT</KHHDon></TTChung>
+    <NDHDon><NBan><MST>0101234567</MST><Ten>Nhà cung cấp</Ten></NBan><DSHHDVu>
+      <HHDVu><TSuat>8%</TSuat><ThTien>100000</ThTien></HHDVu>
+      <HHDVu><TSuat>10%</TSuat><ThTien>200000</ThTien></HHDVu>
+      <HHDVu><TSuat>KCT</TSuat><ThTien>50000</ThTien></HHDVu>
+      <HHDVu><TChat>3</TChat><ThTien>30000</ThTien></HHDVu>
+    </DSHHDVu><TToan><THTTLTSuat>
+      <LTSuat><TSuat>8%</TSuat><ThTien>90000</ThTien><TThue>7200</TThue></LTSuat>
+      <LTSuat><TSuat>10%</TSuat><ThTien>180000</ThTien><TThue>18000</TThue></LTSuat>
+      <LTSuat><TSuat>KCT</TSuat><ThTien>50000</ThTien><TThue>0</TThue></LTSuat>
+    </THTTLTSuat><TgTCThue>320000</TgTCThue><TgTThue>25200</TgTThue><TgTTTBSo>345200</TgTTTBSo></TToan>
+    </NDHDon></DLHDon></HDon>`;
+  const load = (...files) => request(route + '/import-xml', 'POST', { files: files.map(xmlText => ({ xmlText })) });
+  const result = await load(xml, xml, xml.replace('30000</ThTien>', '29999</ThTien>'),
+    xml.replace('2026-12-02','2027-01-02'), xml.replace('7200','7100').replace('>18000<','>18100<'),
+    xml.replace('>50000<','>40000<').replace('>100000<','>110000<'),
+    xml.replace('<TTChung>', '<TTChung><DVTTe>USD</DVTTe>'));
+  assert.equal(result.createdCount, 1, JSON.stringify(result));
+  assert.equal(result.skippedCount, 1);
+  assert.equal(result.errors.length, 5);
+  assert.match(result.errors[3].error, /không khớp/);
+  const { data, summary } = await request(route + '?search=711213');
+  assert.equal(data.length, 1);
+  const [inv] = data;
+  assert.equal(inv.items[3].amount, -30000);
+  assert.equal(inv.vatRate, null);
+  assert.deepEqual(inv.vatGroups.map(g => [g.vatRate, g.subtotalAmount, g.vatAmount, g.discountAmount]),
+    [[-2,50000,0,0],[8,90000,7200,10000],[10,180000,18000,20000]]);
+  assert.equal(summary.totalVat, 25200);
+  assert.equal(summary.totalAmount, 345200);
+  const { ledgerEntry } = await request(route + '/' + inv.id + '/post-gl', 'POST', {}, 201);
+  assert.deepEqual(ledgerEntry.lines.map(line => [line.debit, line.credit]), [[320000,0],[25200,0],[0,345200]]);
+});

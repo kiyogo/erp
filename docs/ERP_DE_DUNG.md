@@ -71,7 +71,7 @@ Không có thống kê tần suất lỗi của người dùng trong đợt này
 | 01 | Một phần | Phân biệt bản nhập trùng. Chưa ghép PDF và XML thành một hồ sơ nhiều tệp. |
 | 02 | Đã thử | Cùng khóa khác số tiền báo xung đột, giữ tổng cũ. Cần xác minh quan hệ thay thế với nhà cung cấp. |
 | 03 | Cần thử | PDF năm trang có trang ảnh, đối chiếu cả tổng trang cuối và nguồn từng ô. |
-| 04 | Một phần | Chặn XML nhiều nhóm thuế. Chưa hỗ trợ lưu riêng từng nhóm và phân bổ chiết khấu chung. |
+| 04 | Đã thử | XML có 8%, 10%, KCT và giảm chung 30.000 đồng. Tách theo tổng hợp của nhà cung cấp. Kiểm tra cả nhập lại, lệch tiền và bút toán cân. Không chia theo tỷ lệ tự suy diễn. |
 | 05 | Đã thử | Phân biệt thuế suất 0%, không chịu thuế, không kê khai và không đọc được trong luồng nhập đã sửa. |
 | 06 | Một phần | Chặn MST người mua được cung cấp khác hồ sơ. Chưa thử chuyển chứng từ giữa hai đơn vị có ủy quyền. |
 | 07 | Đã thử | Chọn Không có hóa đơn vẫn Chờ xử lý, ghi sổ tự động bị khóa. Kiểm tra trên web không ghi chứng từ thật. |

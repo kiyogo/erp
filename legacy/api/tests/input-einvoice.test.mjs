@@ -103,5 +103,18 @@ test('unknown rates and mixed groups cannot become an automatic zero or the firs
   assert.equal(parseVatRateValue('KKKNT'), -1);
   assert.throws(() => parseVietnameseEInvoiceXml(SAMPLE_TT78_XML.replace('<TSuat>8%</TSuat>', '<TSuat>?</TSuat>')), /Dòng 1/);
   assert.throws(() => parseVietnameseEInvoiceXml(SAMPLE_TT78_XML.replace('</THTTLTSuat>', '<LTSuat><TSuat>5%</TSuat></LTSuat></THTTLTSuat>')), /nhiều mức/);
-  assert.equal(parseVietnameseEInvoiceXml(SAMPLE_TT78_XML.replace('<TgTThue>480000', '<TgTThue>0')).vatAmount, 0);
+  assert.throws(() => parseVietnameseEInvoiceXml(SAMPLE_TT78_XML.replace('<TgTThue>480000', '<TgTThue>0')), /không khớp/);
+});
+
+test('Đối chiếu nhóm thuế, dòng ghi chú và số thập phân trong XML', () => {
+  const xml = SAMPLE_TT78_XML.replace('<SLuong>1', '<SLuong>1.000')
+    .replace('</DSHHDVu>', '<HHDVu><TChat>4</TChat><THHDVu>Ghi chú</THHDVu></HHDVu></DSHHDVu>');
+  const parsed = parseVietnameseEInvoiceXml(xml);
+  assert.equal(parsed.items[0].quantity, 1);
+  assert.equal(parsed.items[1].vatRate, null);
+  assert.deepEqual(parsed.vatGroups, [{ vatRate: 8, subtotalAmount: 6000000, vatAmount: 480000, discountAmount: 0 }]);
+  for (const invalid of [xml.replace('<ThTien>6000000', '<ThTien>1000'), xml.replace('<ThTien>6000000', '<ThTien>1..0'),
+    xml.replace('<TThue>480000', '<TThue>480001'), xml + xml]) {
+    assert.throws(() => parseVietnameseEInvoiceXml(invalid));
+  }
 });

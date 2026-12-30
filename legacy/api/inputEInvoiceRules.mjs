@@ -32,14 +32,67 @@ function getTagText(xml, tagName) {
   return decodeXmlEntities(getTagBlock(xml, tagName));
 }
 
-function parseVnNumber(raw) {
+// A single dot is the XML decimal separator, even for quantities such as 1.000.
+function parseVnNumber(raw, label) {
   const s = String(raw ?? '').trim();
   if (!s) return 0;
-  // Handle both "1,234,567.00" and "1.234.567,00" and "10000"
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
-    return Number(s.replace(/\./g, '').replace(',', '.')) || 0;
+  let value;
+  if (/^-?\d+(?:[.,]\d+)?$/.test(s)) value = Number(s.replace(',', '.'));
+  else if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(s)) value = Number(s.replace(/\./g, '').replace(',', '.'));
+  else if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s)) value = Number(s.replace(/,/g, ''));
+  if (!Number.isSafeInteger(Math.round(value))) throw new Error(`Không đọc được số tiền hoặc số lượng tại ${label}.`);
+  return value;
+}
+
+// The legacy non-null integer column cannot represent a set. Never expose this marker as a percentage.
+export const MIXED_INPUT_VAT = -3;
+
+function summarizeXmlVat(items, blocks, discountTotal) {
+  const lines = new Map();
+  let sharedDiscount = 0;
+  for (const item of items) {
+    if (item.vatRate === null) {
+      if (item.lineType === '3') sharedDiscount += -item.amount;
+      continue;
+    }
+    const group = lines.get(item.vatRate) || { base: 0, tax: 0, taxSpecified: true };
+    group.base += item.amount;
+    group.tax += item.vatAmount;
+    group.taxSpecified &&= item.taxSpecified;
+    lines.set(item.vatRate, group);
   }
-  return Number(s.replace(/,/g, '')) || 0;
+  const groups = new Map();
+  for (const block of blocks) {
+    const vatRate = parseVatRateValue(getTagText(block, 'TSuat'));
+    if (!Number.isFinite(vatRate)) throw new Error('Không đọc được thuế suất trong phần tổng hợp.');
+    if (groups.has(vatRate)) throw new Error('Trùng nhóm thuế suất. Kiểm tra bảng tổng hợp.');
+    const line = lines.get(vatRate);
+    const base = getTagText(block, 'ThTien');
+    const tax = getTagText(block, 'TThue');
+    if ((lines.size && !line) || (!base && (!line || blocks.length > 1)) || (!tax && vatRate > 0 && blocks.length > 1)) {
+      throw new Error('Hóa đơn có nhiều mức thuế thiếu số tiền hoặc không khớp dòng hàng.');
+    }
+    const subtotalAmount = base ? Math.round(parseVnNumber(base, 'ThTien')) : line.base;
+    const vatAmount = tax ? Math.round(parseVnNumber(tax, 'TThue')) : (line?.tax ?? 0);
+    const discountAmount = (line?.base ?? subtotalAmount) - subtotalAmount;
+    if (discountAmount < 0 || (!discountAmount && line?.taxSpecified && line.tax !== vatAmount)) {
+      throw new Error('Tổng hợp thuế không khớp với các dòng hàng.');
+    }
+    groups.set(vatRate, { vatRate, subtotalAmount, vatAmount, discountAmount });
+  }
+  if (!blocks.length) {
+    for (const [vatRate, line] of lines) {
+      groups.set(vatRate, { vatRate, subtotalAmount: line.base, vatAmount: line.tax, discountAmount: 0 });
+    }
+  }
+  if (!groups.size) throw new Error('Không tìm thấy thuế suất. Kiểm tra XML gốc.');
+  if (lines.size && groups.size !== lines.size) throw new Error('Có nhiều mức thuế nhưng thiếu nhóm trong bảng tổng hợp.');
+  const result = [...groups.values()].sort((a, b) => a.vatRate - b.vatRate);
+  const distributed = result.reduce((sum, group) => sum + group.discountAmount, 0);
+  if (distributed !== sharedDiscount && (sharedDiscount || distributed !== discountTotal)) {
+    throw new Error('Chiết khấu chung chưa khớp từng nhóm thuế. Kiểm tra XML gốc.');
+  }
+  return result;
 }
 
 export function normalizeIsoDate(raw) {
@@ -94,50 +147,47 @@ export function parseVietnameseEInvoiceXml(xmlText) {
   const buyerTaxCode = getTagText(nMua, 'MST').replace(/\s+/g, '');
 
   const rawItems = getTagBlocks(ndHDon, 'HHDVu');
-  const statedRates = getTagBlocks(tToan, 'LTSuat').map(block => parseVatRateValue(getTagText(block, 'TSuat')));
-  if (statedRates.some(rate => !Number.isFinite(rate))) throw new Error('Không đọc được thuế suất trong phần tổng hợp.');
-  const rates = new Set(statedRates);
+  if (getTagBlocks(raw, 'DLHDon').length > 1) throw new Error('Vui lòng nhập mỗi hóa đơn trong một tệp XML riêng.');
   const items = rawItems.map((block, idx) => {
-    const qty = parseVnNumber(getTagText(block, 'SLuong'));
-    const unitPrice = parseVnNumber(getTagText(block, 'DGia'));
+    const lineType = getTagText(block, 'TChat') || '1';
+    const read = tag => parseVnNumber(getTagText(block, tag), `dòng ${idx + 1}, ${tag}`);
+    const qty = read('SLuong');
+    const unitPrice = read('DGia');
     const rawAmount = getTagText(block, 'ThTien');
-    const amount = Math.round(rawAmount ? parseVnNumber(rawAmount) : qty * unitPrice);
+    const discount = Math.round(read('STCKhau'));
+    const rawNet = Math.round(rawAmount ? read('ThTien') : qty * unitPrice - discount);
+    const amount = lineType === '3' ? -Math.abs(rawNet) : rawNet;
     const rawRate = getTagText(block, 'TSuat');
-    const noteOnly = getTagText(block, 'TChat') === '4' && !amount && !rawRate;
-    const rate = noteOnly ? null : parseVatRateValue(rawRate);
-    if (!noteOnly) {
-      if (!Number.isFinite(rate)) throw new Error(`Dòng ${idx + 1} thiếu thuế suất hoặc không đọc được. Kiểm tra XML gốc.`);
-      rates.add(rate);
-    }
     const rawTax = getTagText(block, 'TThue');
-    const taxAmt = rawTax ? Math.round(parseVnNumber(rawTax)) : rate > 0 ? Math.round((amount * rate) / 100) : 0;
+    const exemptFromRate = !rawRate && ((lineType === '4' && !amount) || lineType === '3');
+    const rate = exemptFromRate ? null : parseVatRateValue(rawRate);
+    if (rate !== null && !Number.isFinite(rate)) throw new Error(`Dòng ${idx + 1} thiếu thuế suất hoặc không đọc được. Kiểm tra XML gốc.`);
+    const tax = rawTax ? Math.round(read('TThue')) : rate > 0 ? Math.round(amount * rate / 100) : 0;
+    const taxAmt = lineType === '3' ? -Math.abs(tax) : tax;
+    if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(taxAmt) || (rate <= 0 && taxAmt !== 0)) {
+      throw new Error(`Dòng ${idx + 1} có số tiền hoặc tiền thuế không hợp lệ.`);
+    }
     return {
       lineNumber: Number(getTagText(block, 'STT')) || idx + 1,
-      itemCode: getTagText(block, 'MHHDVu'),
-      itemName: getTagText(block, 'THHDVu'),
-      unit: getTagText(block, 'DVTinh'),
-      quantity: qty,
-      unitPrice,
-      amount,
-      vatRate: rate,
-      vatAmount: taxAmt,
-      totalAmount: amount + taxAmt,
+      lineType, itemCode: getTagText(block, 'MHHDVu'), itemName: getTagText(block, 'THHDVu'),
+      unit: getTagText(block, 'DVTinh'), quantity: qty, unitPrice, discountAmount: discount,
+      amount, vatRate: rate, vatAmount: taxAmt, taxSpecified: Boolean(rawTax), totalAmount: amount + taxAmt,
     };
   });
-
-  if (rates.size !== 1) throw new Error(rates.size
-    ? 'Có nhiều mức thuế hoặc thuế suất không khớp. Cần đối chiếu từng nhóm trước khi nhập.'
-    : 'Không tìm thấy thuế suất. Kiểm tra XML gốc.');
-  const [vatRate] = rates;
   const readTotal = (tag, fallback) => {
-    const rawValue = getTagText(tToan, tag);
-    if (!rawValue) return fallback;
-    if (!/^-?[0-9]+(?:[.,][0-9]+)*$/.test(rawValue)) throw new Error(`Không đọc được số tiền ${tag}.`);
-    return Math.round(parseVnNumber(rawValue));
+    const text = getTagText(tToan, tag);
+    return text ? Math.round(parseVnNumber(text, tag)) : fallback;
   };
-  const subtotalAmount = readTotal('TgTCThue', items.reduce((s, it) => s + it.amount, 0));
-  const vatAmount = readTotal('TgTThue', items.reduce((s, it) => s + it.vatAmount, 0));
+  const vatGroups = summarizeXmlVat(items, getTagBlocks(tToan, 'LTSuat'), readTotal('TTCKTMai', 0));
+  const vatRate = vatGroups.length === 1 ? vatGroups[0].vatRate : null;
+  const groupBase = vatGroups.reduce((sum, group) => sum + group.subtotalAmount, 0);
+  const groupTax = vatGroups.reduce((sum, group) => sum + group.vatAmount, 0);
+  const subtotalAmount = readTotal('TgTCThue', groupBase);
+  const vatAmount = readTotal('TgTThue', groupTax);
   const totalAmount = readTotal('TgTTTBSo', subtotalAmount + vatAmount);
+  if (groupBase !== subtotalAmount || groupTax !== vatAmount || totalAmount !== subtotalAmount + vatAmount) {
+    throw new Error('Tổng tiền trước thuế, tiền thuế hoặc thanh toán không khớp các nhóm thuế.');
+  }
 
   const hasDigitalSignature = /<(?:[A-Za-z0-9_]+:)?Signature\b/i.test(raw) && /<(?:[A-Za-z0-9_]+:)?SignatureValue\b/i.test(raw);
 
@@ -164,6 +214,7 @@ export function parseVietnameseEInvoiceXml(xmlText) {
     vatAmount,
     totalAmount,
     items,
+    vatGroups,
     hasDigitalSignature,
     source: 'xml_upload',
   };
@@ -222,7 +273,8 @@ export function parseAnyInvoiceDocumentXml(xmlText) {
         buyerName: parsedInv.buyerName || '',
         buyerTaxCode: parsedInv.buyerTaxCode || '',
         subtotalAmount: parsedInv.subtotalAmount || 0,
-        vatRate: parsedInv.vatRate || 0,
+        vatRate: parsedInv.vatRate,
+        vatGroups: parsedInv.vatGroups,
         vatAmount: parsedInv.vatAmount || 0,
         totalAmount: parsedInv.totalAmount || 0,
         currency: parsedInv.currency || 'VND',

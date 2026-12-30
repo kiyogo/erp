@@ -530,3 +530,7 @@ POST /finance/input-einvoices/:id/post-gl trả 201 khi ghi thành công, 409 n�
 ## 30/12/2026 - Cảnh báo và tài sản
 
 POST /finance/input-einvoices nhận assetId tùy chọn là ID gốc của tài sản. Ghi liên kết asset_acquisition cùng giao dịch, từ chối khi khác đơn vị hoặc đã có chứng từ. Yêu cầu ghi sổ qua create_or_post_input_invoice cũ trả 409. Cảnh báo hóa đơn hiện có mở trang Hóa đơn đầu vào.
+
+## 30/12/2026 - Nhập XML nhiều mức thuế
+
+Trong /finance/input-einvoices, items luôn là mảng. Hóa đơn XML nhiều nhóm trả vatRate bằng null cùng vatGroups gồm vatRate, subtotalAmount, vatAmount, discountAmount. Chỉ nhận phân nhóm do máy chủ đối chiếu từ XML. Dòng sai trả lỗi theo tệp. Tệp xuất vẫn giữ một hàng cho một hóa đơn.

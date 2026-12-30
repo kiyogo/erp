@@ -53,6 +53,14 @@ function parseExcelMoney(raw: string): number | undefined {
   return Math.round(amount);
 }
 
+type InvoiceTaxGroup = { vatRate: number; subtotalAmount: number; vatAmount: number; discountAmount: number };
+
+function taxGroupLabel(rate: number | null) {
+  if (rate === -2) return 'KCT';
+  if (rate === -1) return 'KKKNT';
+  return rate == null ? 'Chưa rõ' : `${rate}%`;
+}
+
 export interface InputEInvoiceCreateModalProps {
   open: boolean;
   initialPreset?: {
@@ -524,11 +532,13 @@ export const InputEInvoicePanel: React.FC = () => {
         r.sellerTaxCode,
         r.sellerName,
         r.subtotalAmount,
-        r.vatRate === -2 ? 'KCT' : r.vatRate === -1 ? 'KKKNT' : `${r.vatRate}%`,
+        r.vatGroups?.length > 1
+          ? r.vatGroups.map((g: InvoiceTaxGroup) => `${taxGroupLabel(g.vatRate)}: ${g.subtotalAmount} + ${g.vatAmount}`).join(' | ')
+          : taxGroupLabel(r.vatRate),
         r.vatAmount,
         r.totalAmount,
         r.deductibleVat ? 'Được khấu trừ' : 'Không khấu trừ',
-        r.nonCashRequired ? (r.nonCashCompliant ? 'Đạt (>=5tr có CK)' : 'Thiếu chứng từ NH') : 'Dưới ngưỡng',
+        r.nonCashRequired ? (r.nonCashCompliant ? 'Đã có chứng từ' : 'Thiếu chứng từ NH') : 'Dưới ngưỡng',
         r.cqtCode,
         r.glEntryKey ? 'Đã hạch toán' : 'Chưa hạch toán',
       ]),
@@ -664,9 +674,23 @@ export const InputEInvoicePanel: React.FC = () => {
               render: (_: unknown, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span>Tổng: {money(r.totalAmount)}</span>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-                    Chưa thuế {money(r.subtotalAmount)} - VAT {r.vatRate >= 0 ? `${r.vatRate}%` : 'KCT'} ({money(r.vatAmount)})
-                  </span>
+                  {r.vatGroups?.length > 1 ? (
+                    <details>
+                      <summary style={{ cursor: 'pointer' }}>
+                        {r.vatGroups.map((g: InvoiceTaxGroup) => taxGroupLabel(g.vatRate)).join(' - ')}
+                      </summary>
+                      {r.vatGroups.map((g: InvoiceTaxGroup) => (
+                        <div key={g.vatRate} style={{ fontSize: 12, marginTop: 4 }}>
+                          {taxGroupLabel(g.vatRate)} - {money(g.subtotalAmount)} + {money(g.vatAmount)}
+                          {g.discountAmount > 0 && <div>Đã giảm {money(g.discountAmount)}</div>}
+                        </div>
+                      ))}
+                    </details>
+                  ) : (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
+                      Chưa thuế {money(r.subtotalAmount)} - {taxGroupLabel(r.vatRate)} ({money(r.vatAmount)})
+                    </span>
+                  )}
                 </div>
               ),
             },

@@ -1,3 +1,4 @@
+import { MIXED_INPUT_VAT } from './inputEInvoiceRules.mjs';
 import { taxSourceReport } from './taxSourceReport.mjs';
 import { allocateCitLosses, citLedgerTotals } from './taxRules.mjs';
 import { postLedgerReversal } from './ledgerReversal.mjs';
@@ -4684,7 +4685,8 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
         vatAmount: Math.round(Number(inv.vat_amount || 0)),
         totalAmount: Math.round(Number(inv.total_amount || 0)),
         finalAmount: Math.round(Number(inv.total_amount || 0)),
-        vatRate: Number(inv.vat_rate || 0),
+        vatRate: Number(inv.vat_rate) === MIXED_INPUT_VAT ? null : Number(inv.vat_rate),
+        vatGroups: safeJsonParse(inv.vat_groups_json, []),
         status: inv.status === 'posted' ? 'Đã ghi sổ' : 'Đã duyệt',
         paymentMethod: pm,
         hasNonCashProof: hasBankProof,

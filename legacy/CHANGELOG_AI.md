@@ -729,3 +729,8 @@ Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và
 - api/alertQuickResolveEngine.mjs và api/contextualAlertsEngine.mjs dùng khóa sổ cái để tìm bản chưa ghi. Trước đây thao tác nhanh có thể gán posted mà chưa lập bút toán. Chuyển tới Hóa đơn đầu vào, chặn yêu cầu cũ và giữ nguyên dữ liệu lịch sử.
 - api/index.mjs và web/src/components/AlertQuickResolveModal.tsx chuyển ID tài sản thật vào web/src/modules/finance/InputEInvoicePanel.tsx. Lưu liên kết mua tài sản trong giao dịch tạo hóa đơn, không tự suy ra số tiền và thuế. Sửa tên loại liên kết phiếu chi và việc đóng nhầm hàng đợi sau khi lưu.
 - Kiểm tra trong api/tests/stage-d1-compliance-alerts.test.mjs và api/tests/finance-transfers.test.mjs. Cập nhật CURRENT_STATE.md và API_CONTRACT.md.
+
+## 30/12/2026 - Hóa đơn XML có nhiều nhóm thuế
+
+- api/inputEInvoiceRules.mjs đối chiếu từng nhóm và chiết khấu theo phần tổng hợp XML. Không chọn thuế suất đại diện. Từ chối tiền, ngày, thuế sai và ngoại tệ chưa quy đổi. api/index.mjs trả đúng mảng dòng hàng và so nhóm khi trùng khóa. api/db.mjs bổ sung cột tùy chọn. api/taxHub.mjs vẫn tính một hóa đơn một lần.
+- web/src/modules/finance/InputEInvoicePanel.tsx cho mở từng nhóm ngay trên bảng và liệt kê các nhóm trong tệp xuất. Kiểm tra nhập, trùng, chiết khấu, ghi sổ trong api/tests/input-einvoice.test.mjs và api/tests/finance-transfers.test.mjs. Cập nhật CURRENT_STATE.md, API_CONTRACT.md, DATABASE_SCHEMA.md và ca 04.

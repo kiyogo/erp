@@ -1927,7 +1927,7 @@ export async function initDatabaseSchema() {
     ['tax_hub_bank_transactions', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['tax_hub_events', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['finance_bank_accounts', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['default_shop_id', "TEXT NOT NULL DEFAULT ''"]]],
-    ['finance_input_einvoices', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
+    ['finance_input_einvoices', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['vat_groups_json', "TEXT NOT NULL DEFAULT '[]'"]]],
     ['finance_cash_auto_rules', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['shop_sources', [
       ['effective_from', "TEXT NOT NULL DEFAULT ''"],

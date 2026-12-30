@@ -96,6 +96,7 @@ import {
   serializePeriodLocksForYear,
 } from './accountingPeriodLockAndAudit.mjs';
 import {
+  MIXED_INPUT_VAT,
   buildInputEInvoiceDedupKey,
   evaluateInputEInvoiceCompliance,
   matchesInputInvoicePayment,
@@ -11954,7 +11955,8 @@ async function handleRequest(request, response) {
             code: inv.invoice_number || inv.id.slice(0, 8),
             taxCode: inv.seller_tax_code || '',
             partnerName: inv.seller_name || '',
-            vatRate: inv.vat_rate,
+            vatRate: Number(inv.vat_rate) === MIXED_INPUT_VAT ? null : inv.vat_rate,
+            vatGroups: parseJsonArray(inv.vat_groups_json),
             vatAmount: Number(inv.vat_amount || 0),
             amount: Number(inv.total_amount || 0),
             documentDate: String(inv.invoice_date || '').slice(0, 10),
@@ -13056,10 +13058,11 @@ async function handleRequest(request, response) {
     paymentMethod: row.payment_method,
     currency: row.currency,
     subtotalAmount: Number(row.subtotal_amount || 0),
-    vatRate: Number(row.vat_rate || 0),
+    vatRate: Number(row.vat_rate) === MIXED_INPUT_VAT ? null : Number(row.vat_rate),
+    vatGroups: parseJsonArray(row.vat_groups_json),
     vatAmount: Number(row.vat_amount || 0),
     totalAmount: Number(row.total_amount || 0),
-    items: parseJsonObject(row.items_json, []),
+    items: parseJsonArray(row.items_json),
     source: row.source,
     hasDigitalSignature: Boolean(row.has_digital_signature),
     nonCashRequired: Boolean(row.non_cash_required),
@@ -13160,25 +13163,35 @@ async function handleRequest(request, response) {
         throw new HttpError(422, 'Mã số thuế bên mua chưa khớp hồ sơ đơn vị. Kiểm tra lại đơn vị nhận hóa đơn.');
       }
     }
-    if (!Number.isFinite(inv.vatRate)) throw new HttpError(422, 'Thiếu thuế suất hoặc không đọc được. Kiểm tra hóa đơn gốc.');
-    const specialRate = [-1, -2].includes(inv.vatRate);
-    const rateError = !specialRate && vatRateProblem(inv.vatRate, date);
-    if (rateError) throw new HttpError(422, rateError);
+    if (inv.currency && inv.currency !== 'VND') throw new HttpError(422, 'Cần quy đổi ngoại tệ trước khi nhập vào sổ VND.');
+    const groups = inv.vatGroups || [];
+    const storedRate = groups.length > 1 ? MIXED_INPUT_VAT : inv.vatRate;
+    for (const group of groups.length ? groups : [inv]) {
+      const rate = group.vatRate;
+      if (!Number.isFinite(rate)) throw new HttpError(422, 'Thiếu thuế suất hoặc không đọc được. Kiểm tra hóa đơn gốc.');
+      const special = [-1, -2].includes(rate);
+      const rateError = !special && vatRateProblem(rate, date);
+      if (rateError) throw new HttpError(422, rateError);
+      if (![group.subtotalAmount, group.vatAmount].every(value => Number.isSafeInteger(value) && value >= 0)) {
+        throw new HttpError(422, 'Kiểm tra tiền trước thuế và tiền thuế từng nhóm.');
+      }
+      const taxError = vatConsistencyProblem({ amount: group.subtotalAmount + group.vatAmount, vatRate: special ? 0 : rate, vatAmount: group.vatAmount });
+      if (taxError) throw new HttpError(422, taxError);
+    }
     if (![inv.subtotalAmount, inv.vatAmount, inv.totalAmount].every(value => Number.isSafeInteger(value) && value >= 0)
       || inv.subtotalAmount + inv.vatAmount !== inv.totalAmount || inv.totalAmount <= 0) {
       throw new HttpError(422, 'Kiểm tra tiền trước thuế, thuế GTGT và tổng thanh toán. Chưa nhập hóa đơn này.');
     }
-    const taxError = vatConsistencyProblem({ amount: inv.totalAmount, vatRate: specialRate ? 0 : inv.vatRate, vatAmount: inv.vatAmount });
-    if (taxError) throw new HttpError(422, taxError);
     await lockInputInvoices();
     const dedupKey = buildInputEInvoiceDedupKey(inv);
     if (!dedupKey || dedupKey.endsWith('|')) {
       throw new HttpError(422, 'Thiếu số hóa đơn đầu vào.');
     }
-    const existing = await db.prepare('SELECT id, invoice_date, subtotal_amount, vat_rate, vat_amount, total_amount, currency FROM finance_input_einvoices WHERE dedup_key = ? LIMIT 1').get(dedupKey);
+    const existing = await db.prepare('SELECT id, invoice_date, subtotal_amount, vat_rate, vat_amount, total_amount, currency, vat_groups_json FROM finance_input_einvoices WHERE dedup_key = ? LIMIT 1').get(dedupKey);
     if (existing) {
       if (existing.invoice_date !== date || Number(existing.subtotal_amount) !== inv.subtotalAmount
-        || Number(existing.vat_rate) !== inv.vatRate || Number(existing.vat_amount) !== inv.vatAmount
+        || Number(existing.vat_rate) !== storedRate || Number(existing.vat_amount) !== inv.vatAmount
+        || (storedRate === MIXED_INPUT_VAT && JSON.stringify(parseJsonArray(existing.vat_groups_json)) !== JSON.stringify(groups))
         || Number(existing.total_amount) !== inv.totalAmount || existing.currency !== (inv.currency || 'VND')) {
         throw new HttpError(409, 'Trùng số hóa đơn nhưng khác ngày, tiền hoặc thuế. Đối chiếu bản gốc trước khi điều chỉnh.');
       }
@@ -13192,11 +13205,11 @@ async function handleRequest(request, response) {
     await db.prepare(`INSERT INTO finance_input_einvoices (
       id, dedup_key, template_code, invoice_series, invoice_number, invoice_date, cqt_code, lookup_code,
       seller_tax_code, seller_name, seller_address, buyer_tax_code, buyer_name, payment_method, currency,
-      subtotal_amount, vat_rate, vat_amount, total_amount, items_json, source, has_digital_signature,
+      subtotal_amount, vat_rate, vat_amount, total_amount, items_json, vat_groups_json, source, has_digital_signature,
       non_cash_required, non_cash_compliant, deductible_vat, compliance_note, status,
       bank_tx_id, cash_transaction_id, gl_entry_key, expense_account, vat_account, payable_account, notes,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, '1331', ?, ?, ?, ?)`)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, '1331', ?, ?, ?, ?)`)
       .run(
         id,
         dedupKey,
@@ -13214,10 +13227,11 @@ async function handleRequest(request, response) {
         String(inv.paymentMethod || 'TM/CK').trim(),
         String(inv.currency || 'VND').trim(),
         Math.round(Number(inv.subtotalAmount || 0)),
-        inv.vatRate,
+        storedRate,
         Math.round(Number(inv.vatAmount || 0)),
         Math.round(Number(inv.totalAmount || 0)),
         JSON.stringify(Array.isArray(inv.items) ? inv.items : []),
+        JSON.stringify(groups),
         String(inv.source || 'manual'),
         inv.hasDigitalSignature ? 1 : 0,
         comp.nonCashRequired ? 1 : 0,
