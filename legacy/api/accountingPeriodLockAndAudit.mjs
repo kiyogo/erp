@@ -3,6 +3,7 @@ import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
 import { loadPrepaids, prepaidAuditIssues } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 import { isFixedAsset } from './assetRules.mjs';
+import { evaluateAccountingCompiler } from './accountingCompiler.mjs';
 import crypto from 'node:crypto';
 import { resolveNonCashThreshold } from './taxPolicyEngine.mjs';
 
@@ -669,6 +670,31 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     guidance: 'Chạy Kết chuyển tự động sang TK 911 và TK 4212 khi chốt kỳ báo cáo.',
   });
 
+  // Strict Accounting Compiler pre-close summary (never silently converts NOT_CHECKED or REVIEW into PASS)
+  const compiler = evaluateAccountingCompiler({
+    bankAccounts: bankAccRows,
+    bankRows: await loadTable('SELECT id, bank_account_id, account_number, transfer_type, amount, reference_code, provider_tx_id, reconcile_status FROM tax_hub_bank_transactions'),
+    cashRows: cashTxTable,
+    einvoices: await loadTable('SELECT id, invoice_number, reference_code, status, subtotal_amount, vat_rate, vat_amount, total_amount, issued_date, bank_tx_id, cash_transaction_id FROM tax_hub_einvoices'),
+    inputEinvs: inputEinvoicesAll,
+    docs: [...salesDocsAll, ...purchaseDocsAll].map((d) => ({
+      id: d._key || d.id,
+      code: d.code || d.documentNumber,
+      document_type: d.documentType || (purchaseDocsAll.includes(d) ? 'purchase' : 'sale'),
+      partner_name: d.partnerName,
+      description: d.description,
+      amount: d.finalAmount ?? d.totalAmount ?? d.amount,
+      vat_amount: d.vatAmount,
+      status: d.status,
+      document_date: d.documentDate || d.date,
+    })),
+    allLinks: await loadTable("SELECT source_type, source_id, target_type, target_id, link_type, status FROM document_links WHERE status = 'active'"),
+    glRows: glAll.map((g) => ({ record_key: g._key, payload_json: g })),
+    assetRows: assetsAll.map((a) => ({ record_key: a._key, payload_json: a })),
+    prepaidItems: prepaidAll,
+    asOfDate: to,
+  });
+
   const summary = {
     totalRules: rules.length,
     errorCount: rules.filter((r) => r.effectiveStatus === 'error').length,
@@ -676,7 +702,9 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     warnCount: rules.filter((r) => r.effectiveStatus === 'warn').length,
     ignoredCount: rules.filter((r) => r.effectiveStatus === 'ignored').length,
     passedCount: rules.filter((r) => r.effectiveStatus === 'passed').length,
-    canLockPeriod: rules.every((r) => r.effectiveStatus !== 'error' && r.effectiveStatus !== 'block'),
+    compilerCounts: compiler.counts,
+    fullyVerified: compiler.fullyVerified,
+    canLockPeriod: compiler.preCloseReady && rules.every((r) => r.effectiveStatus !== 'error' && r.effectiveStatus !== 'block'),
   };
 
   return {
@@ -686,5 +714,6 @@ export async function runAccountingBooksAudit(db, opts = {}) {
     checkedAt: vietnamNowIso(),
     summary,
     rules,
+    compiler,
   };
 }

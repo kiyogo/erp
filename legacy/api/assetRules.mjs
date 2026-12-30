@@ -96,3 +96,50 @@ export function assetTaxWarnings({ originalPrice, taxCost, ownershipProof }) {
   if (taxCost < originalPrice) warnings.push(`Ô tô từ 9 chỗ trở xuống: chỉ khấu hao trên ${taxCost.toLocaleString('vi-VN')} đồng được trừ khi tính thuế TNDN, phần nguyên giá vượt ${(originalPrice - taxCost).toLocaleString('vi-VN')} đồng không được trừ.`);
   return warnings;
 }
+
+/**
+ * Validates parent Server Node assemblies (CPU + RAM + Mainboard + SSD + PSU)
+ * so component costs and parent asset book values are NEVER double-counted.
+ */
+export function evaluateServerAssemblyBom(assets = [], components = []) {
+  const byKey = new Map((assets || []).map((a) => [String(a.key || a.code || ''), a]));
+  const compByParent = new Map();
+  const issues = [];
+  let doubleCountedValue = 0;
+
+  for (const c of components || []) {
+    const parentKey = String(c.parent_asset_key || c.parentAssetKey || '').trim();
+    if (!parentKey) continue;
+    const list = compByParent.get(parentKey) || [];
+    list.push(c);
+    compByParent.set(parentKey, list);
+  }
+
+  const assemblies = [];
+  for (const [parentKey, list] of compByParent.entries()) {
+    const parent = byKey.get(parentKey);
+    const compSum = list.reduce((s, c) => s + Math.round(Number(c.original_cost ?? c.originalCost ?? 0)), 0);
+    const parentCost = parent ? Math.round(assetOriginalCost(parent)) : 0;
+    const isParentVirtualAssembly = Boolean(parent && (parent.isAssemblyParent || /server\s*node|may chu|cụm/i.test(String(parent.name || ''))));
+    // Double-count happens when standalone components remain counted separately in GL/register while parent also carries non-zero independent value
+    const flaggedDouble = parent && !isParentVirtualAssembly && parentCost > 0 && compSum > 0 && Math.abs(parentCost - compSum) <= 1;
+    if (flaggedDouble) {
+      doubleCountedValue += compSum;
+      issues.push({
+        parentKey,
+        parentCode: parent.code || parentKey,
+        message: `Cụm "${parent.name || parentKey}" có nguy cơ cộng trùng giá trị (${compSum.toLocaleString('vi-VN')} đ) giữa thẻ cha và ${list.length} linh kiện con.`,
+      });
+    }
+    assemblies.push({
+      parentKey,
+      parentName: parent?.name || parentKey,
+      parentCost,
+      componentCount: list.length,
+      componentTotalCost: compSum,
+      effectiveTotalValue: parentCost > 0 ? parentCost : compSum,
+    });
+  }
+
+  return { assemblies, issues, doubleCountedValue };
+}

@@ -103,6 +103,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
   const [parsingPdf, setParsingPdf] = useState(false);
   const [uploadedAttachmentId, setUploadedAttachmentId] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
+  const [attachPreview, setAttachPreview] = useState<any>(null);
   const [watched, setWatched] = useState<Record<string, any>>({});
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -145,7 +146,28 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
     if (!file) return;
     setParsingPdf(true);
     try {
-      const parsed = await extractInvoiceFieldsFromPdfFile(file).catch(() => null);
+      let parsed: Record<string, any> | null = null;
+      if (/\.xml$/i.test(file.name) || /xml/i.test(file.type || '')) {
+        const xmlText = await file.text();
+        const xmlDoc = new DOMParser().parseFromString(xmlText, 'text/xml');
+        const txt = (tag: string) => xmlDoc.getElementsByTagName(tag)[0]?.textContent?.trim() || '';
+        const nBan = xmlDoc.getElementsByTagName('NBan')[0];
+        const rawRate = (xmlDoc.getElementsByTagName('TSuat')[0]?.textContent || '').trim().toUpperCase();
+        const vatRateVal = rawRate === 'KCT' ? -2 : rawRate === 'KKKNT' ? -1 : (rawRate ? Number(rawRate.replace('%', '').replace(',', '.')) : NaN);
+        parsed = {
+          templateCode: txt('KHMSHDon') || '1',
+          invoiceSeries: txt('KHHDon'),
+          invoiceNumber: txt('SHDon'),
+          invoiceDate: txt('NLap').slice(0, 10),
+          cqtCode: txt('MCCQT'),
+          sellerTaxCode: nBan?.getElementsByTagName('MST')[0]?.textContent?.trim() || '',
+          sellerName: nBan?.getElementsByTagName('Ten')[0]?.textContent?.trim() || '',
+          subtotalAmount: Math.round(Number((txt('TgTCThue') || '0').replace(/,/g, ''))),
+          vatRate: Number.isFinite(vatRateVal) ? vatRateVal : undefined,
+        };
+      } else {
+        parsed = await extractInvoiceFieldsFromPdfFile(file).catch(() => null);
+      }
       if (parsed) {
         const patch: Record<string, any> = {};
         if (parsed.invoiceSeries) patch.invoiceSeries = parsed.invoiceSeries;
@@ -159,6 +181,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
         if (Object.keys(patch).length > 0) {
           form.setFieldsValue(patch);
           setWatched((prev) => ({ ...prev, ...patch }));
+          setAttachPreview(null);
         }
       }
       const b64 = await new Promise<string>((resolve, reject) => {
@@ -304,7 +327,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
             onChange={(e) => void handlePdfPick(e)}
           />
           <Button htmlType="button" icon={<UploadOutlined />} loading={parsingPdf} onClick={() => pdfInputRef.current?.click()}>
-            Chọn tệp hóa đơn PDF hoặc ảnh
+            Chọn tệp hóa đơn XML, PDF hoặc ảnh
           </Button>
           <span style={{ fontSize: 12.5, color: uploadedFileName ? '#059669' : '#64748B' }}>
             {uploadedFileName || 'Tự động trích xuất ký hiệu, số hóa đơn, MST và tiền thuế'}
@@ -416,8 +439,57 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
               />
             </div>
           )}
+          {attachPreview?.after && (
+            <div style={{ marginTop: 14 }}>
+              <Alert
+                type={attachPreview.after.duplicateDetected ? 'error' : (attachPreview.after.requiresSupplementaryFiling ? 'warning' : 'info')}
+                showIcon
+                message={`Xem trước trước và sau: VAT ${Number(attachPreview.before?.vatAmount || 0).toLocaleString('vi-VN')} đ -> ${Number(attachPreview.after?.vatAmount || 0).toLocaleString('vi-VN')} đ | Trạng thái: ${attachPreview.after.vatDeductionLabel}`}
+                description={
+                  attachPreview.after.duplicateDetected
+                    ? 'Cảnh báo: Hóa đơn này đã tồn tại trên hệ thống.'
+                    : `${attachPreview.after.requiresSupplementaryFiling ? 'Kỳ này đã khóa - có thể cần khai bổ sung. ' : ''}${Array.isArray(attachPreview.after.journalLines) && attachPreview.after.journalLines.length > 0 ? `Bút toán: ${attachPreview.after.journalLines.map((l: any) => `${l.debit > 0 ? 'Nợ' : 'Có'} ${l.account}: ${Number(l.debit || l.credit).toLocaleString('vi-VN')} đ`).join(' | ')}` : 'Không phát sinh bút toán mới.'}`
+                }
+              />
+            </div>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <Button htmlType="button" disabled={busy} onClick={onCancel}>Hủy</Button>
+            {purchaseDocumentId && (
+              <Button
+                htmlType="button"
+                disabled={busy}
+                onClick={async () => {
+                  try {
+                    const v = form.getFieldsValue();
+                    const sub = Math.round(Number(v.subtotalAmount || 0));
+                    const rate = Number(v.vatRate);
+                    const vat = v.vatAmount !== undefined && v.vatAmount !== '' ? Math.round(Number(v.vatAmount)) : (rate > 0 ? Math.round((sub * rate) / 100) : 0);
+                    const { data } = await financeDocumentsApi.attachInvoice(purchaseDocumentId, {
+                      templateCode: v.templateCode || '1',
+                      invoiceSeries: v.invoiceSeries || '',
+                      invoiceNumber: v.invoiceNumber || '',
+                      invoiceDate: v.invoiceDate || previewDate,
+                      cqtCode: v.cqtCode || '',
+                      sellerTaxCode: v.sellerTaxCode || '',
+                      sellerName: v.sellerName || '',
+                      paymentMethod: v.paymentMethod || 'CK',
+                      subtotalAmount: sub,
+                      vatRate: rate,
+                      vatAmount: vat,
+                      totalAmount: sub + vat,
+                      expenseAccount: v.expenseAccount || '6427',
+                      dryRun: true,
+                    });
+                    setAttachPreview(data);
+                  } catch (err: any) {
+                    message.error(err?.response?.data?.message || 'Không xem trước được ảnh hưởng hóa đơn.');
+                  }
+                }}
+              >
+                Xem trước ảnh hưởng
+              </Button>
+            )}
             <Button type="primary" htmlType="submit" style={PRIMARY_BTN} loading={busy}>Lưu hóa đơn đầu vào</Button>
           </div>
         </Form>

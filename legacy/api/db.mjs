@@ -1927,7 +1927,15 @@ export async function initDatabaseSchema() {
     ['tax_hub_bank_transactions', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['tax_hub_events', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['finance_bank_accounts', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['default_shop_id', "TEXT NOT NULL DEFAULT ''"]]],
-    ['finance_input_einvoices', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"], ['vat_groups_json', "TEXT NOT NULL DEFAULT '[]'"]]],
+    ['finance_input_einvoices', [
+      ['company_id', "TEXT NOT NULL DEFAULT ''"],
+      ['shop_id', "TEXT NOT NULL DEFAULT ''"],
+      ['vat_groups_json', "TEXT NOT NULL DEFAULT '[]'"],
+      ['vat_deduction_status', "TEXT NOT NULL DEFAULT 'pending_verification'"],
+      ['declared_period', "TEXT NOT NULL DEFAULT ''"],
+      ['requires_supplementary', 'INTEGER NOT NULL DEFAULT 0'],
+      ['verification_note', "TEXT NOT NULL DEFAULT ''"],
+    ]],
     ['finance_cash_auto_rules', [['company_id', "TEXT NOT NULL DEFAULT ''"], ['shop_id', "TEXT NOT NULL DEFAULT ''"]]],
     ['shop_sources', [
       ['effective_from', "TEXT NOT NULL DEFAULT ''"],
@@ -1968,6 +1976,113 @@ export async function initDatabaseSchema() {
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_einvoices_shop_idx ON tax_hub_einvoices(company_id, shop_id, issued_date DESC)');
   await exec('CREATE INDEX IF NOT EXISTS tax_hub_bank_tx_shop_idx ON tax_hub_bank_transactions(company_id, shop_id, transaction_date DESC)');
   await exec('CREATE INDEX IF NOT EXISTS shop_source_products_prefix_idx ON shop_source_products(LOWER(payment_code_prefix), status)');
+
+  // Accounting Compiler, Supplier Wallet, Server Node BOM, Daily/Monthly Prepaid Schedules, Versioned Tax Rules & Adjustment Preview Ledger
+  await exec(`
+    CREATE TABLE IF NOT EXISTS finance_supplier_wallet_ledger (
+      id TEXT PRIMARY KEY,
+      supplier_tax_code TEXT NOT NULL DEFAULT '',
+      supplier_name TEXT NOT NULL DEFAULT '',
+      entry_date TEXT NOT NULL,
+      entry_type TEXT NOT NULL CHECK (entry_type IN ('opening', 'topup', 'refund', 'usage', 'withdrawal')),
+      amount BIGINT NOT NULL DEFAULT 0,
+      cash_transaction_id TEXT NOT NULL DEFAULT '',
+      finance_document_id TEXT NOT NULL DEFAULT '',
+      input_invoice_id TEXT NOT NULL DEFAULT '',
+      reference_code TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      idempotency_key TEXT NOT NULL UNIQUE,
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS fin_sup_wallet_supplier_idx ON finance_supplier_wallet_ledger(supplier_tax_code, entry_date);
+
+    CREATE TABLE IF NOT EXISTS finance_asset_components (
+      id TEXT PRIMARY KEY,
+      parent_asset_key TEXT NOT NULL DEFAULT '',
+      component_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Linh kiện máy chủ',
+      serial_number TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      supplier_name TEXT NOT NULL DEFAULT '',
+      purchase_doc_id TEXT NOT NULL DEFAULT '',
+      invoice_ref TEXT NOT NULL DEFAULT '',
+      purchase_date TEXT NOT NULL DEFAULT '',
+      received_date TEXT NOT NULL DEFAULT '',
+      in_use_date TEXT NOT NULL DEFAULT '',
+      manager_name TEXT NOT NULL DEFAULT '',
+      location TEXT NOT NULL DEFAULT '',
+      node_name TEXT NOT NULL DEFAULT '',
+      original_cost BIGINT NOT NULL DEFAULT 0,
+      vat_amount BIGINT NOT NULL DEFAULT 0,
+      allocation_months INTEGER NOT NULL DEFAULT 0,
+      allocated_amount BIGINT NOT NULL DEFAULT 0,
+      remaining_amount BIGINT NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'Đang sử dụng',
+      history_json TEXT NOT NULL DEFAULT '[]',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS fin_asset_comp_parent_idx ON finance_asset_components(parent_asset_key);
+
+    CREATE TABLE IF NOT EXISTS finance_prepaid_schedules (
+      id TEXT PRIMARY KEY,
+      prepaid_key TEXT NOT NULL,
+      period TEXT NOT NULL,
+      from_date TEXT NOT NULL,
+      to_date TEXT NOT NULL,
+      days_in_slice INTEGER NOT NULL DEFAULT 0,
+      mode TEXT NOT NULL DEFAULT 'monthly' CHECK (mode IN ('daily', 'monthly')),
+      amount BIGINT NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'posted', 'cancelled')),
+      gl_entry_key TEXT NOT NULL DEFAULT '',
+      idempotency_key TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS fin_prepaid_sched_key_idx ON finance_prepaid_schedules(prepaid_key, period);
+
+    CREATE TABLE IF NOT EXISTS finance_tax_rule_versions (
+      id TEXT PRIMARY KEY,
+      rule_code TEXT NOT NULL,
+      domain TEXT NOT NULL,
+      title TEXT NOT NULL,
+      legal_document TEXT NOT NULL,
+      article TEXT NOT NULL DEFAULT '',
+      source_url TEXT NOT NULL DEFAULT '',
+      effective_from TEXT NOT NULL,
+      effective_to TEXT NOT NULL DEFAULT '',
+      conditions_json TEXT NOT NULL DEFAULT '{}',
+      parameters_json TEXT NOT NULL DEFAULT '{}',
+      version INTEGER NOT NULL DEFAULT 1,
+      active INTEGER NOT NULL DEFAULT 1,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(rule_code, version)
+    );
+    CREATE INDEX IF NOT EXISTS fin_tax_rules_domain_idx ON finance_tax_rule_versions(domain, effective_from);
+
+    CREATE TABLE IF NOT EXISTS finance_accounting_adjustments (
+      id TEXT PRIMARY KEY,
+      batch_code TEXT NOT NULL,
+      adjustment_type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'preview' CHECK (status IN ('preview', 'approved', 'applied', 'rolled_back')),
+      summary TEXT NOT NULL DEFAULT '',
+      before_snapshot_json TEXT NOT NULL DEFAULT '{}',
+      after_snapshot_json TEXT NOT NULL DEFAULT '{}',
+      journal_preview_json TEXT NOT NULL DEFAULT '[]',
+      created_by TEXT NOT NULL DEFAULT '',
+      approved_by TEXT NOT NULL DEFAULT '',
+      applied_at TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS fin_acct_adj_status_idx ON finance_accounting_adjustments(status, created_at DESC);
+  `);
 
   // Migrate any legacy shop-level payment_code_prefix onto the shop's default/first product
   const shopsWithLegacyPrefix = await queryAll(

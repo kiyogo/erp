@@ -243,4 +243,95 @@ test('documentLedgerLines honors non-stock expenseAccount and invariants catch d
   const codes = new Set(res.diagnostics.map((d) => d.code));
   assert.ok(codes.has('DUPLICATE_SHOP_SOURCE_NAME'));
   assert.ok(codes.has('DUPLICATE_EVIDENCE_FILE'));
+
+  // Code vs name collision check (e.g. code="KIYOMC" vs name="KIYOMC")
+  const col = cleanFixture();
+  col.shopRows = [
+    { id: '1', code: 'KIYOMC', name: 'Nguồn thu kiyomc', status: 'active' },
+    { id: '2', code: 'SYS-20261226-248A39DC', name: 'KIYOMC', status: 'active' },
+  ];
+  assert.ok(evaluateAccountingInvariants(col).diagnostics.some((d) => d.code === 'DUPLICATE_SHOP_SOURCE_NAME'));
+});
+
+test('Accounting Compiler, supplier wallet, daily/monthly 242 schedule, Server BOM, and 7-state VAT classifier', async () => {
+  const { evaluateAccountingCompiler, traceReceivable131, COMPILER_STATUS } = await import('../accountingCompiler.mjs');
+  const { computeSupplierWalletSummary, buildPrepaymentReclassificationPreview } = await import('../supplierWalletEngine.mjs');
+  const { buildPrepaidSchedule } = await import('../prepaidRules.mjs');
+  const { evaluateServerAssemblyBom } = await import('../assetRules.mjs');
+  const { classifyInputVatStatus, resolveHolidayAdjustedDeadline } = await import('../taxRuleCatalog.mjs');
+
+  const tr = traceReceivable131({
+    glRows: [
+      { record_key: 'einvoice:e1:rev', payload_json: { sourceModule: 'einvoice_revenue', debitAccount: '131', creditAccount: '511', amount: 181818 } },
+      { record_key: 'einvoice:e1:vat', payload_json: { sourceModule: 'einvoice_output_vat', debitAccount: '131', creditAccount: '33311', amount: 18182 } },
+      { record_key: 'cash-voucher:c1:1', payload_json: { sourceModule: 'cash_voucher', debitAccount: '1388', creditAccount: '131', amount: 170000 } },
+      { record_key: 'cash-voucher:c2:1', payload_json: { sourceModule: 'cash_voucher', debitAccount: '112', creditAccount: '131', amount: 5000 } },
+      { record_key: 'einvoice:e3:rev', payload_json: { sourceModule: 'einvoice_revenue', debitAccount: '131', creditAccount: '511', amount: 18183 } },
+      { record_key: 'einvoice:e3:vat', payload_json: { sourceModule: 'einvoice_output_vat', debitAccount: '131', creditAccount: '33311', amount: 1818 } },
+      { record_key: 'cash-voucher:c3:1', payload_json: { sourceModule: 'cash_voucher', debitAccount: '112', creditAccount: '131', amount: 20000 } },
+    ],
+    cashRows: [
+      { id: 'c1', code: 'PT1', note: 'Nạp thẻ VIETTEL - Phí 15%', counterparty: 'VIETTEL' },
+      { id: 'c2', code: 'PT2', note: 'MAM6F5B45', counterparty: 'Bán cho người tiêu dùng' },
+      { id: 'c3', code: 'PT3', note: 'KMCNAP123', counterparty: 'Bán cho người tiêu dùng' },
+    ],
+    einvoices: [
+      { id: 'e1', status: 'issued', cash_transaction_id: 'c1' },
+      { id: 'e2', status: 'draft', cash_transaction_id: 'c2' },
+      { id: 'e3', status: 'issued', cash_transaction_id: 'c3' },
+    ],
+  });
+  assert.equal(tr.total131, 25001);
+  assert.equal(tr.cardDiscountFeeTotal, 30000);
+  assert.equal(tr.draftOffsetTotal, -5000);
+  assert.equal(tr.roundingDiffTotal, 1);
+  assert.equal(tr.unexplainedTotal, 0);
+
+  const wallets = computeSupplierWalletSummary([
+    { id: 'w1', supplier_tax_code: '0103581701', supplier_name: 'iNET', entry_date: '2026-09-24', entry_type: 'topup', amount: 450000 },
+    { id: 'w2', supplier_tax_code: '0103581701', supplier_name: 'iNET', entry_date: '2026-09-25', entry_type: 'usage', amount: 450000 },
+  ]);
+  assert.equal(wallets[0].closing, 0);
+
+  const prev = buildPrepaymentReclassificationPreview({
+    amount: 450000,
+    usageChoice: 'used_now',
+    splitLines: [
+      { account: '6427', amount: 100000, note: 'Lệ phí đăng ký' },
+      { account: '242', amount: 350000, note: 'Phí duy trì 1 năm' },
+    ],
+  });
+  assert.equal(prev.postsGl, true);
+  assert.equal(prev.impact.tk331Delta, -450000);
+  assert.equal(prev.impact.tk6427Delta, 100000);
+  assert.equal(prev.impact.tk242Delta, 350000);
+
+  const daily = buildPrepaidSchedule({ prepaidKey: 'cks-1', totalAmount: 1272000, startDate: '2026-12-03', endDate: '2027-12-02', mode: 'daily' });
+  assert.equal(daily.reduce((s, x) => s + x.amount, 0), 1272000);
+  assert.equal(daily.length, 13);
+  const monthly = buildPrepaidSchedule({ prepaidKey: 'cks-1', totalAmount: 1272000, startDate: '2026-12-01', durationMonths: 12, mode: 'monthly' });
+  assert.equal(monthly.reduce((s, x) => s + x.amount, 0), 1272000);
+  assert.equal(monthly.length, 12);
+
+  const bom = evaluateServerAssemblyBom(
+    [{ key: 'srv-1', code: 'TS-SRV1', name: 'RAM DDR4', originalPrice: 3600000 }],
+    [{ parent_asset_key: 'srv-1', original_cost: 3600000 }],
+  );
+  assert.equal(bom.issues.length, 1);
+  assert.equal(bom.doubleCountedValue, 3600000);
+
+  assert.equal(classifyInputVatStatus({ vat_rate: -2, vat_amount: 0 }).code, 'non_deductible');
+  assert.equal(classifyInputVatStatus({ vat_rate: 10, vat_amount: 7500, total_amount: 82500, seller_tax_code: '4201999188', buyer_tax_code: '5901249295', cqt_code: '00DDB', has_digital_signature: 1, deductible_vat: 1 }).code, 'eligible');
+  assert.equal(classifyInputVatStatus({ vat_rate: 10, vat_amount: 90909, total_amount: 1000000, seller_tax_code: '0101778163', buyer_tax_code: '5901249295', source: 'pdf_upload', has_digital_signature: 1, deductible_vat: 1 }).code, 'pending_verification');
+  assert.equal(resolveHolidayAdjustedDeadline('2027-01-31'), '2027-02-01');
+
+  const report = evaluateAccountingCompiler({
+    employeeRows: [{ id: 'emp1', name: 'Nguyen Van A', status: 'Chính thức' }],
+    payrollRows: [],
+    companyProfile: { taxCode: '5901249295' },
+  });
+  assert.equal(report.fullyVerified, false);
+  assert.ok(report.counts.NOT_CHECKED >= 1);
+  assert.ok(report.counts.REVIEW >= 1);
+  assert.equal(report.checks.find((c) => c.code === 'PAYROLL-012')?.status, COMPILER_STATUS.NOT_CHECKED);
 });

@@ -1716,7 +1716,18 @@ export const generalLedgerApi = {
         guidance: string;
         samples: Array<{ ref: string; detail: string }>;
       }>;
+      compiler?: any;
     }>('/finance/books/audit-check', { params: { period } }),
+  getAccountingCompiler: () => api.get<any>('/finance/accounting-compiler'),
+  reconcile131: () => api.get<any>('/finance/reconcile-131'),
+  listSupplierWallets: () => api.get<{ wallets: any[]; totalEntries: number }>('/finance/supplier-wallets'),
+  recordSupplierWalletEntry: (payload: Record<string, any>) => api.post<any>('/finance/supplier-wallets/entry', payload),
+  reclassify331: (payload: Record<string, any>) => api.post<any>('/finance/supplier-wallets/reclassify-331', payload),
+  listPrepaidSchedules: (prepaidKey?: string) => api.get<{ items: any[] }>('/finance/prepaid-expenses/schedule', { params: prepaidKey ? { prepaidKey } : undefined }),
+  generatePrepaidSchedule: (payload: Record<string, any>) => api.post<any>('/finance/prepaid-expenses/generate-schedule', payload),
+  listAssetComponents: () => api.get<{ items: any[] }>('/finance/asset-components'),
+  createAssetComponent: (payload: Record<string, any>) => api.post<any>('/finance/asset-components', payload),
+  listTaxRuleVersions: () => api.get<{ items: any[] }>('/finance/tax-rule-versions'),
   ignoreBooksAuditRule: (payload: { period: string; ruleCode: string; fingerprint: string; reason: string }) =>
     api.post<any>('/finance/books/audit-ignore', payload),
   clearBooksAuditIgnore: (period: string, ruleCode: string) =>

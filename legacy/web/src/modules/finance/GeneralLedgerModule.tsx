@@ -26,6 +26,7 @@ import { getTT58RequiredBooks, tt58OptionalBooks } from './tt58AccountingBooks';
 import { AccountingProcessFlow } from './AccountingProcessFlow';
 import { HelpGuideButton } from '../../components/common/HelpGuideButton';
 import { OpeningBalancesTab, SubLedgerReconciliationTab } from './OpeningAndReconcilePanel';
+import { AccountingCompilerPanel } from './AccountingCompilerPanel';
 import { FinancialStatementsPanel } from './FinancialStatementsPanel';
 import { PeriodLockAndAuditPanel } from './PeriodLockAndAuditPanel';
 import { DeferredTaxAndCompliancePanel, ProvisionsAndSpecialVouchersPanel } from './ComplianceAndConsolidationPanels';
@@ -118,13 +119,13 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
   const isProfitLoss = Boolean(closeSubTabByPath[currentPath]);
   const isAdvance = currentPath === '/finance/general/advance';
   const urlTab = new URLSearchParams(location.search).get('tab');
-  const [glTab, setGlTab] = useState<'ledger' | 'process' | 'opening' | 'reconcile'>(() =>
-    urlTab === 'opening' ? 'opening' : urlTab === 'reconcile' ? 'reconcile' : urlTab === 'process' ? 'process' : 'ledger',
+  const [glTab, setGlTab] = useState<'ledger' | 'process' | 'opening' | 'reconcile' | 'compiler'>(() =>
+    urlTab === 'opening' ? 'opening' : urlTab === 'reconcile' ? 'reconcile' : urlTab === 'process' ? 'process' : urlTab === 'compiler' ? 'compiler' : 'ledger',
   );
 
   useEffect(() => {
     const next = new URLSearchParams(location.search).get('tab');
-    if (next === 'opening' || next === 'reconcile' || next === 'process' || next === 'ledger') {
+    if (next === 'opening' || next === 'reconcile' || next === 'process' || next === 'ledger' || next === 'compiler') {
       setGlTab(next);
     }
   }, [location.search]);
@@ -650,12 +651,13 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             const v = String(val);
             if (v === 'statements') { navigate('/admin/finance/general/statements'); return; }
             if (v === 'profit-loss') { navigate('/admin/finance/general/profit-loss'); return; }
-            setGlTab(v as 'ledger' | 'process' | 'opening' | 'reconcile');
+            setGlTab(v as 'ledger' | 'process' | 'opening' | 'reconcile' | 'compiler');
             if (isStatements || isProfitLoss || isAdvance) {
               navigate(`/admin/finance/general/ledger${v === 'ledger' ? '' : `?tab=${v}`}`);
             }
           }}
           options={[
+            { value: 'compiler', label: 'Kiểm tra và xử lý lỗi' },
             { value: 'process', label: 'Quy trình tổng hợp' },
             { value: 'ledger', label: 'Sổ cái và bút toán' },
             { value: 'opening', label: 'Số dư ban đầu' },
@@ -932,6 +934,10 @@ export const GeneralLedgerModule: React.FC<{ subType?: string }> = () => {
             { label: 'Tổng quan tài chính', path: '/admin/finance/overview' },
           ]}
         />
+      )}
+
+      {!isStatements && !isProfitLoss && !isAdvance && glTab === 'compiler' && (
+        <AccountingCompilerPanel />
       )}
 
       {!isStatements && !isProfitLoss && !isAdvance && glTab === 'opening' && (

@@ -678,23 +678,28 @@ export function evaluateAccountingInvariants({
     });
   }
 
-  // 10d. Duplicate active shop_sources name check (prevents confusing report labels)
-  const activeShopNames = new Map();
-  for (const s of shopRows || []) {
-    if (String(s.status || '').toLowerCase() !== 'active') continue;
-    const nm = normalizePlainVi(s.name || '');
-    if (!nm) continue;
-    const list = activeShopNames.get(nm) || [];
-    list.push(String(s.code || s.id));
-    activeShopNames.set(nm, list);
+  // 10d. Duplicate active shop_sources name or code-vs-name collision check
+  const activeShops = (shopRows || []).filter((s) => String(s.status || '').toLowerCase() === 'active');
+  const dupShopNames = [];
+  for (let i = 0; i < activeShops.length; i += 1) {
+    for (let j = i + 1; j < activeShops.length; j += 1) {
+      const a = activeShops[i];
+      const b = activeShops[j];
+      const aNm = normalizePlainVi(a.name || '');
+      const bNm = normalizePlainVi(b.name || '');
+      const aCd = normalizePlainVi(a.code || '');
+      const bCd = normalizePlainVi(b.code || '');
+      if ((aNm && aNm === bNm) || (aNm && aNm === bCd) || (bNm && bNm === aCd)) {
+        dupShopNames.push([`${a.code || a.id} ("${a.name}")`, `${b.code || b.id} ("${b.name}")`]);
+      }
+    }
   }
-  const dupShopNames = [...activeShopNames.entries()].filter(([, list]) => list.length > 1);
   if (dupShopNames.length > 0) {
     push({
       code: 'DUPLICATE_SHOP_SOURCE_NAME',
       severity: 'warning',
       title: `${dupShopNames.length} tên Nguồn thu đang bị trùng giữa nhiều mã`,
-      message: dupShopNames.map(([nm, codes]) => `"${nm}": ${codes.join(', ')}`).join('; '),
+      message: dupShopNames.map(([a, b]) => `${a} <-> ${b}`).join('; '),
       expected: 0,
       actual: dupShopNames.length,
       delta: dupShopNames.length,

@@ -65,3 +65,100 @@ export function prepaidAuditIssues(items, posted, from, to, today) {
   }
   return issues;
 }
+
+function parseUtcDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').slice(0, 10));
+  if (!m) return null;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+}
+
+function formatUtcIso(dt) {
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Generates an exact-sum integer VND amortization schedule (daily pro-rata or monthly)
+ * with zero rounding drift, idempotency keys, and full support for first/last partial months.
+ */
+export function buildPrepaidSchedule({
+  prepaidKey,
+  totalAmount,
+  startDate,
+  endDate = '',
+  durationMonths = 0,
+  mode = 'monthly', // 'daily' | 'monthly'
+  alreadyAllocated = 0,
+}) {
+  const total = Math.round(Number(totalAmount || 0));
+  const prior = Math.max(0, Math.round(Number(alreadyAllocated || 0)));
+  const remaining = total - prior;
+  if (!Number.isSafeInteger(total) || total <= 0 || remaining <= 0) return [];
+  const startDt = parseUtcDate(startDate);
+  if (!startDt) throw new Error('Ngày bắt đầu sử dụng không hợp lệ.');
+
+  let finalEndDt = parseUtcDate(endDate);
+  if (!finalEndDt) {
+    const months = Math.max(1, Math.round(Number(durationMonths || 0)));
+    if (!months) throw new Error('Cần ngày kết thúc hoặc số tháng phân bổ thực tế.');
+    finalEndDt = new Date(Date.UTC(startDt.getUTCFullYear(), startDt.getUTCMonth() + months, startDt.getUTCDate() - 1));
+  }
+  if (finalEndDt < startDt) throw new Error('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.');
+
+  const slices = [];
+  if (mode === 'daily') {
+    const msDay = 86_400_000;
+    const totalDays = Math.floor((finalEndDt - startDt) / msDay) + 1;
+    let cur = new Date(startDt.getTime());
+    let allocatedSoFar = 0;
+    while (cur <= finalEndDt) {
+      const y = cur.getUTCFullYear();
+      const m = cur.getUTCMonth();
+      const monthEnd = new Date(Date.UTC(y, m + 1, 0));
+      const sliceEnd = monthEnd < finalEndDt ? monthEnd : finalEndDt;
+      const days = Math.floor((sliceEnd - cur) / msDay) + 1;
+      const period = `${y}-${String(m + 1).padStart(2, '0')}`;
+      slices.push({ period, fromDate: formatUtcIso(cur), toDate: formatUtcIso(sliceEnd), daysInSlice: days, totalDays });
+      cur = new Date(sliceEnd.getTime() + msDay);
+    }
+    return slices.map((s, idx) => {
+      const isLast = idx === slices.length - 1;
+      const rawAmt = isLast
+        ? remaining - allocatedSoFar
+        : Number((BigInt(remaining) * BigInt(s.daysInSlice)) / BigInt(totalDays));
+      allocatedSoFar += rawAmt;
+      return {
+        ...s,
+        amount: rawAmt,
+        idempotencyKey: `prepaid-sched:${prepaidKey}:${s.period}:daily:${s.fromDate}:${s.toDate}`,
+      };
+    });
+  }
+
+  // Monthly equal schedule with exact rounding folded into final period
+  let cur = new Date(Date.UTC(startDt.getUTCFullYear(), startDt.getUTCMonth(), 1));
+  const endMonth = new Date(Date.UTC(finalEndDt.getUTCFullYear(), finalEndDt.getUTCMonth(), 1));
+  while (cur <= endMonth) {
+    const y = cur.getUTCFullYear();
+    const m = cur.getUTCMonth();
+    const mStart = new Date(Date.UTC(y, m, 1));
+    const mEnd = new Date(Date.UTC(y, m + 1, 0));
+    const fromDate = mStart < startDt ? formatUtcIso(startDt) : formatUtcIso(mStart);
+    const toDate = mEnd > finalEndDt ? formatUtcIso(finalEndDt) : formatUtcIso(mEnd);
+    const daysInSlice = Math.floor((parseUtcDate(toDate) - parseUtcDate(fromDate)) / 86_400_000) + 1;
+    slices.push({ period: `${y}-${String(m + 1).padStart(2, '0')}`, fromDate, toDate, daysInSlice });
+    cur = new Date(Date.UTC(y, m + 1, 1));
+  }
+  const n = slices.length;
+  const baseAmt = Number(BigInt(remaining) / BigInt(n));
+  let allocatedSoFar = 0;
+  return slices.map((s, idx) => {
+    const isLast = idx === n - 1;
+    const amt = isLast ? remaining - allocatedSoFar : baseAmt;
+    allocatedSoFar += amt;
+    return {
+      ...s,
+      amount: amt,
+      idempotencyKey: `prepaid-sched:${prepaidKey}:${s.period}:monthly`,
+    };
+  });
+}
