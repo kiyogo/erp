@@ -449,14 +449,24 @@ export function extractBankSearchTokens(bankRow, extraPrefixes = []) {
 
 export async function loadCashAutomationContext() {
   await ensureCashAutoRulesInitialized();
-  const [rulesRows, integrationsRows, extTxRows, draftDefaults, shopSourcesRows, shopProductsRows] = await Promise.all([
+  const [rulesRows, integrationsRows, extTxRows, draftDefaults, shopSourcesRows, shopProductsRows, visaOutRows] = await Promise.all([
     db.prepare('SELECT * FROM finance_cash_auto_rules ORDER BY priority ASC, created_at ASC').all().catch(() => []),
     db.prepare('SELECT * FROM finance_cash_web_integrations ORDER BY created_at ASC').all().catch(() => []),
     db.prepare("SELECT * FROM finance_cash_external_transactions WHERE status <> 'cancelled' ORDER BY occurred_at DESC, created_at DESC").all().catch(() => []),
     getCashDraftDefaultSettings(),
     db.prepare("SELECT * FROM shop_sources WHERE status = 'active' ORDER BY created_at ASC").all().catch(() => []),
     db.prepare("SELECT * FROM shop_source_products WHERE status = 'active' ORDER BY is_default DESC, created_at ASC").all().catch(() => []),
+    db.prepare("SELECT reference_code, amount FROM tax_hub_bank_transactions WHERE LOWER(COALESCE(transfer_type, '')) = 'out' AND UPPER(COALESCE(content, '')) LIKE '%RETAILVISADN%' AND COALESCE(reference_code, '') <> ''").all().catch(() => []),
   ]);
+  const retailVisaMaxByRef = new Map();
+  for (const vr of visaOutRows || []) {
+    const refKey = String(vr.reference_code || '').trim().toUpperCase();
+    const amt = Math.round(Math.abs(Number(vr.amount || 0)));
+    if (!refKey || !(amt > 0)) continue;
+    if (amt > (retailVisaMaxByRef.get(refKey) || 0)) {
+      retailVisaMaxByRef.set(refKey, amt);
+    }
+  }
   const shopProductsByShopId = new Map();
   for (const prod of shopProductsRows || []) {
     const arr = shopProductsByShopId.get(prod.shop_id) || [];
@@ -513,7 +523,33 @@ export async function loadCashAutomationContext() {
     shopSources: shopSourcesRows || [],
     shopProducts: shopProductsRows || [],
     shopProductsByShopId,
+    retailVisaMaxByRef,
   };
+}
+
+export function extractRetailVisaMerchant(content = '') {
+  const raw = String(content || '').trim();
+  if (!/RETAILVISADN-/i.test(raw)) return '';
+  const upper = raw.toUpperCase();
+  if (/CONTABO/.test(upper)) return 'Contabo GmbH';
+  if (/APPLE\.COM|APPLE INC/.test(upper)) return 'Apple Inc';
+  if (/CLAUDE|ANTHROPIC/.test(upper)) return 'Google / Anthropic';
+  if (/GOOGLE PLAY/.test(upper)) return 'Google Play';
+  if (/GOOGLE CLOUD|GOOGLE WORKSPACE|GOOGLE/.test(upper)) return 'Google';
+  if (/LAYER SHOPPING CART/.test(upper)) return 'Layer Shopping Cart';
+  if (/OPENAI|CHATGPT/.test(upper)) return 'OpenAI';
+  if (/CLOUDFLARE/.test(upper)) return 'Cloudflare Inc';
+  if (/HETZNER/.test(upper)) return 'Hetzner Online GmbH';
+  if (/DIGITALOCEAN/.test(upper)) return 'DigitalOcean';
+  if (/VULTR/.test(upper)) return 'Vultr';
+  if (/GITHUB/.test(upper)) return 'GitHub';
+  if (/VERCEL/.test(upper)) return 'Vercel';
+  const m = /RETAILVISADN-\d+-[\d.]+-[A-Z]{3}-\d+-([^-]+?)(?:-THE\b|$)/i.exec(raw);
+  if (m && m[1]) {
+    const cleaned = m[1].replace(/\bHOLD\s+ONLY\b/ig, '').replace(/\s+/g, ' ').trim();
+    if (cleaned) return cleaned;
+  }
+  return 'Nhà cung cấp nước ngoài';
 }
 
 export function matchExternalTxForBankRow(bankRow, automationCtx) {
@@ -675,7 +711,12 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       ? automationCtx.shopSources.find((s) => s.id === baseDraft.shopId) || null
       : null))
     : null;
-  const directMatchedProd = shopMatch?.product
+  const isDirectGenericCatchAll = Boolean(
+    shopMatch?.product
+    && Number(shopMatch.product.is_default || 0) === 1
+    && Math.round(Number(shopMatch.product.unit_price || 0)) === 0,
+  );
+  const directMatchedProd = (shopMatch?.product && !isDirectGenericCatchAll)
     ? {
         id: shopMatch.product.id,
         code: shopMatch.product.code || shopForProduct?.default_item_code || 'SP01',
@@ -872,10 +913,15 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
   // Priority 2: Revenue Source Payment Code Pattern (Cấu trúc mã thanh toán của Nguồn thu)
   if (isIn && shopMatch?.shop && !matchedRule) {
     const matchedShopObj = shopMatch.shop;
-    const category = 'Thu tiền bán hàng';
+    const isMarketplaceEscrow = String(matchedShopObj.channel_type || '').trim().toLowerCase() === 'marketplace';
     const customerName = String(matchedShopObj.default_buyer_name || '').trim() || resolvedBaseCounterparty;
-    const counterCode = matchedShopObj.default_receivable_account || incomeAccount;
     const productLabel = matchedProduct?.name || matchedShopObj.default_item_name || matchedShopObj.name;
+    const category = isMarketplaceEscrow
+      ? `Thu hộ tiền nạp ví sàn TMĐT ${matchedShopObj.name || 'KiShop'}`
+      : 'Thu tiền bán hàng';
+    const counterCode = isMarketplaceEscrow
+      ? '3388'
+      : (matchedShopObj.default_receivable_account || incomeAccount);
     const tplVars = {
       category,
       counterparty: customerName,
@@ -888,9 +934,11 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       amount: baseDraft.amount,
       date: baseDraft.date,
     };
-    const renderedDesc = productLabel
-      ? `Thu tiền bán ${productLabel}${shopMatch.paymentCode ? ` (${shopMatch.paymentCode})` : ''}`
-      : `${category} - ${matchedShopObj.name}${shopMatch.paymentCode ? ` (${shopMatch.paymentCode})` : ''}`;
+    const renderedDesc = isMarketplaceEscrow
+      ? `Thu hộ tiền nạp ví sàn TMĐT ${matchedShopObj.name || 'KiShop'}${shopMatch.paymentCode ? ` (${shopMatch.paymentCode})` : ''}`
+      : (productLabel
+        ? `Thu tiền bán ${productLabel}${shopMatch.paymentCode ? ` (${shopMatch.paymentCode})` : ''}`
+        : `${category} - ${matchedShopObj.name}${shopMatch.paymentCode ? ` (${shopMatch.paymentCode})` : ''}`);
 
     return applyVoucherExtras({
       ...baseDraft,
@@ -903,12 +951,12 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       recipientOrPayer: customerName,
       payerName: customerName,
       description: renderedDesc,
-      business: buildDefaultBusiness(category, tplVars),
+      business: isMarketplaceEscrow ? 'Thu hộ tiền nạp ví sàn TMĐT (TK 3388)' : buildDefaultBusiness(category, tplVars),
       debitAccount: bankLedgerCode,
       creditAccount: counterCode,
-      skipAutoDraftEInvoice: false,
+      skipAutoDraftEInvoice: isMarketplaceEscrow,
       autoPostToCash: true,
-      matchedBy: 'shop_payment_code',
+      matchedBy: isMarketplaceEscrow ? 'marketplace_escrow' : 'shop_payment_code',
       matchedRuleId: '',
       matchedRuleName: `Mẫu mã TT: ${matchedProduct?.code || matchedShopObj.code}${matchedProduct?.paymentCodePrefix || matchedShopObj.payment_code_prefix ? ` (${matchedProduct?.paymentCodePrefix || matchedShopObj.payment_code_prefix})` : ''}`,
       externalTxId: '',
@@ -917,6 +965,60 @@ export function applyCashAutomationToDraft(baseDraft, bankRow, matchedBank, acco
       externalIntegrationName: '',
       externalServiceName: productLabel || '',
       externalCustomerName: customerName,
+      externalAmountMismatch: false,
+    }, null, null, tplVars);
+  }
+
+  // Priority 2b: Outgoing International Card (RetailVISADN) & same-reference Visa FX bank fee
+  if (!isIn && !matchedRule && /RETAILVISADN-/i.test(String(bankRow.content || ''))) {
+    const refKey = String(bankRow.reference_code || '').trim().toUpperCase();
+    const siblingMax = (refKey && automationCtx?.retailVisaMaxByRef?.get(refKey)) || 0;
+    const isCardFxFee = siblingMax > baseDraft.amount
+      && siblingMax >= baseDraft.amount * 15
+      && (baseDraft.amount / siblingMax) <= 0.07;
+    const validCodes = accountingCtx?.validCodeSet;
+    const feeDebit = (!validCodes?.size || validCodes.has('6427'))
+      ? '6427'
+      : (validCodes.has('6425') ? '6425' : defaultCounter);
+    const merchantName = extractRetailVisaMerchant(bankRow.content) || resolvedBaseCounterparty;
+    const category = isCardFxFee
+      ? 'Phí ngân hàng / phí chuyển đổi ngoại tệ thẻ Visa'
+      : 'Chi phí phần mềm dịch vụ nước ngoài';
+    const counterparty = isCardFxFee ? bankName : merchantName;
+    const renderedDesc = isCardFxFee
+      ? `Phí giao dịch ngoại tệ thẻ Visa (${refKey || merchantName})`
+      : `Chi phí phần mềm dịch vụ nước ngoài - ${merchantName}${refKey ? ` (${refKey})` : ''}`;
+    const tplVars = {
+      category,
+      counterparty,
+      customerName: counterparty,
+      orderCode: refKey || baseDraft.referenceCode || '',
+      bankName,
+      provider: providerName,
+      content: bankRow.content || '',
+      amount: baseDraft.amount,
+      date: baseDraft.date,
+    };
+    return applyVoucherExtras({
+      ...baseDraft,
+      category,
+      recipientOrPayer: counterparty,
+      payerName: counterparty,
+      description: renderedDesc,
+      business: isCardFxFee ? 'Phí ngân hàng / phí giao dịch thẻ ngoại tệ' : 'Chi phí dịch vụ nhà cung cấp nước ngoài',
+      debitAccount: feeDebit,
+      creditAccount: bankLedgerCode,
+      skipAutoDraftEInvoice: true,
+      autoPostToCash: true,
+      matchedBy: isCardFxFee ? 'visa_fx_fee' : 'foreign_card_payment',
+      matchedRuleId: '',
+      matchedRuleName: isCardFxFee ? 'Phí chuyển đổi ngoại tệ thẻ Visa' : `Thanh toán thẻ quốc tế (${merchantName})`,
+      externalTxId: '',
+      externalOrderCode: '',
+      externalIntegrationId: '',
+      externalIntegrationName: '',
+      externalServiceName: '',
+      externalCustomerName: '',
       externalAmountMismatch: false,
     }, null, null, tplVars);
   }

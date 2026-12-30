@@ -118,7 +118,7 @@ export function needsPurchaseEvidence(c) {
   return ![c.category, c.note].some(isNonPurchasePayment);
 }
 
-const FOREIGN_CONTRACTOR_OUTFLOW_RE = /(phan mem dich vu nuoc ngoai|nha thau nuoc ngoai|retailvisadn-|\b\d+(?:\.\d+)?-(?:usd|eur|sgd|gbp|aud|jpy)-|\b(?:apple\.com|apple inc|google play|google cloud|google workspace|google claude|anthropic|openai|chatgpt|cloudflare|hetzner|digitalocean|vultr|amazon web services|aws emea|github|vercel|netlify|stripe|layer shopping cart|namecheap|godaddy|microsoft ireland|meta platforms|facebook ads|tiktok pte|adobe systems|figma|slack technologies|atlassian|notion labs|canva pty|zoom video)\b)/i;
+const FOREIGN_CONTRACTOR_OUTFLOW_RE = /(phan mem dich vu nuoc ngoai|nha thau nuoc ngoai|retailvisadn-|\b\d+(?:\.\d+)?-(?:usd|eur|sgd|gbp|aud|jpy)-|\b(?:apple\.com|apple inc|google play|google cloud|google workspace|google claude|anthropic|openai|chatgpt|cloudflare|hetzner|contabo|digitalocean|vultr|amazon web services|aws emea|github|vercel|netlify|stripe|layer shopping cart|namecheap|godaddy|microsoft ireland|meta platforms|facebook ads|tiktok pte|adobe systems|figma|slack technologies|atlassian|notion labs|canva pty|zoom video)\b)/i;
 
 export function isForeignContractorOutflow(c = {}, bankById = null) {
   if (!needsPurchaseEvidence(c)) return false;

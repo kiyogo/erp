@@ -3391,6 +3391,9 @@ async function saveBankCashVoucher(bankRow, actorId, options) {
     if (resolvedShopId && resolvedShopId !== String(bankRow.shop_id || '').trim()) {
       await db.prepare('UPDATE tax_hub_bank_transactions SET shop_id = ?, updated_at = ? WHERE id = ?').run(resolvedShopId, ts, bankRow.id);
     }
+    if (v.txType === 'Thu' && v.creditAccount.startsWith('3388') && String(bankRow.reconcile_status || '') === 'unmatched') {
+      await db.prepare("UPDATE tax_hub_bank_transactions SET reconcile_status = 'reconciled', updated_at = ? WHERE id = ?").run(ts, bankRow.id);
+    }
     await insertDocLinkIdempotent({
       companyId: bankRow.company_id || matchedBank?.companyId || '',
       shopId: resolvedShopId,

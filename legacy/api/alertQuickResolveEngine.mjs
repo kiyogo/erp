@@ -1981,6 +1981,7 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       if (/GOOGLE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Google Asia Pacific' };
       if (/OPENAI|CHATGPT/.test(txt)) return { name: normalizeText(c.counterparty) || 'OpenAI' };
       if (/CLOUDFLARE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Cloudflare Inc' };
+      if (/CONTABO/.test(txt)) return { name: normalizeText(c.counterparty) || 'Contabo GmbH' };
       if (/HETZNER/.test(txt)) return { name: normalizeText(c.counterparty) || 'Hetzner Online GmbH' };
       return { name: normalizeText(c.counterparty) || 'Nhà cung cấp nước ngoài' };
     };

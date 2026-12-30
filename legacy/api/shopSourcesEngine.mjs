@@ -168,6 +168,21 @@ export function extractShopPaymentCodeMatch({ paymentCode = '', content = '', re
   return null;
 }
 
+const HOURLY_UNIT_RE = /^(giờ|gio|hour|hours|hr|hrs|h)$/i;
+
+function isHourlyBillingUnit(unit = '') {
+  return HOURLY_UNIT_RE.test(String(unit || '').trim());
+}
+
+function findFixedPackagePriceMatch(activeProds = [], targetAmt = 0) {
+  if (!(targetAmt > 0) || !Array.isArray(activeProds) || activeProds.length === 0) return null;
+  return activeProds.find(
+    (p) => toVndInt(p.unit_price) > 0
+      && toVndInt(p.unit_price) === targetAmt
+      && !isHourlyBillingUnit(p.unit),
+  ) || null;
+}
+
 export function pickBestShopProductInList(shop, products = [], amount = 0, text = '') {
   const activeProds = (Array.isArray(products) ? products : []).filter((p) => p && p.status !== 'inactive');
   const normText = String(text || '').trim().toUpperCase();
@@ -177,16 +192,19 @@ export function pickBestShopProductInList(shop, products = [], amount = 0, text 
     const patternHit = extractShopPaymentCodeMatch({ paymentCode: text, content: text, referenceCode: text }, shop ? [shop] : [], activeProds);
     if (patternHit?.product) {
       const p = patternHit.product;
+      const isGenericZeroDefault = Number(p.is_default || 0) === 1 && toVndInt(p.unit_price) === 0;
+      const fixedPkg = isGenericZeroDefault ? findFixedPackagePriceMatch(activeProds, targetAmt) : null;
+      const chosen = fixedPkg || p;
       return {
-        id: p.id,
-        code: p.code || shop?.default_item_code || 'SP01',
-        name: p.name || shop?.default_item_name || '',
-        unit: p.unit || shop?.default_unit || 'Lần',
-        unitPrice: toVndInt(p.unit_price),
-        vatRate: p.vat_rate !== undefined && p.vat_rate !== null && Number.isFinite(Number(p.vat_rate))
-          ? Number(p.vat_rate)
+        id: chosen.id,
+        code: chosen.code || shop?.default_item_code || 'SP01',
+        name: chosen.name || shop?.default_item_name || '',
+        unit: chosen.unit || shop?.default_unit || 'Lần',
+        unitPrice: toVndInt(chosen.unit_price),
+        vatRate: chosen.vat_rate !== undefined && chosen.vat_rate !== null && Number.isFinite(Number(chosen.vat_rate))
+          ? Number(chosen.vat_rate)
           : (Number.isFinite(Number(shop?.default_vat_rate)) ? Number(shop.default_vat_rate) : 10),
-        paymentCodePrefix: String(p.payment_code_prefix || '').trim().toUpperCase(),
+        paymentCodePrefix: String(chosen.payment_code_prefix || p.payment_code_prefix || '').trim().toUpperCase(),
       };
     }
 
@@ -211,7 +229,7 @@ export function pickBestShopProductInList(shop, products = [], amount = 0, text 
   }
 
   if (targetAmt > 0 && activeProds.length > 0) {
-    const priceHit = activeProds.find((p) => toVndInt(p.unit_price) > 0 && toVndInt(p.unit_price) === targetAmt);
+    const priceHit = findFixedPackagePriceMatch(activeProds, targetAmt);
     if (priceHit) {
       return {
         id: priceHit.id,
