@@ -297,3 +297,7 @@ Quản trị viên mở Mua hàng, Hóa đơn đầu vào, Gắn NH. Chọn kho�
 ## 30/12/2026 - Chứng từ thanh toán cùng ngày
 
 Hóa đơn đầu vào VND dưới ngưỡng được kiểm tra theo tổng trong ngày cùng mã số thuế người bán và pháp nhân khi có thay đổi. Khi gắn hoặc gỡ một khoản chi, xem lại cảnh báo ngay trên hóa đơn. Chữ CK và nội dung ghi chú giống số hóa đơn không tự chứng minh đã chuyển tiền. Các hóa đơn đã ghi sổ cần người phụ trách kiểm tra điều chỉnh nếu phát sinh thêm lần mua sau đó. Điều kiện thanh toán chỉ là một phần của việc xác định thuế đủ điều kiện khấu trừ.
+
+## 30/12/2026 - Văn bản
+
+Vào Văn bản, Tổng quan để xem hồ sơ theo quyền. Tỷ lệ có chữ ký tính theo số hợp đồng có ít nhất một bên ký, không đồng nghĩa đã đủ chữ ký. Nếu tài liệu hoặc hợp đồng chưa tải được, chọn Thử lại trước khi xuất Excel. Xem rồi chọn Xuất tóm tắt PDF để tải thông tin hồ sơ. Bản tóm tắt không thay thế bản gốc. Cảnh báo tổng hợp cho quản trị viên mở danh sách Hợp đồng để xử lý theo quyền hiện hành, không tự ký hoặc sửa trạng thái.

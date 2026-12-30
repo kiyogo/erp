@@ -449,3 +449,32 @@ test('Cảnh báo không đánh dấu đã ghi sổ nếu chưa có bút toán t
   assert.equal(attempt.status, 409);
   assert.equal(sqliteConn.prepare('SELECT total_amount FROM finance_input_einvoices WHERE id = ?').get(id).total_amount, 110000);
 });
+
+test('Contract alert lists only pending signatures and reviews, cannot approve and closes after processing', async () => {
+  const stamp = new Date().toISOString();
+  const ids = ['Chờ ký', 'Chờ duyệt', 'Dự thảo', 'Đã hết hạn'].map(status => {
+    const id = randomUUID();
+    sqliteConn.prepare('INSERT INTO contracts (id,code,name,status,created_at,updated_at) VALUES (?,?,?,?,?,?)')
+      .run(id, id, 'Kiểm tra ký', status, stamp, stamp);
+    return id;
+  });
+  const refresh = async () => {
+    assert.equal((await apiJson('/alerts/evaluate', { method: 'POST', token, body: {} })).status, 200);
+    const list = await apiJson('/alerts?moduleKey=documents&status=open', { token });
+    return list.data.alerts.find(a => a.alertCode === 'DOCUMENT_PENDING_REVIEW');
+  };
+  const alert = await refresh();
+  assert.equal(alert.title, '2 hợp đồng chờ ký hoặc duyệt');
+  const path = '/alerts/' + alert.id;
+  const prefill = (await apiJson(path + '/prefill', { token })).data;
+  assert.equal(prefill.dialogKind, 'navigate_contract_review');
+  assert.equal(prefill.route, '/admin/documents/contracts');
+  assert.deepEqual(prefill.affectedItems.map(i => i.id).sort(), ids.slice(0, 2).sort());
+  for (const dialogKind of ['approve_pending_documents', 'navigate_contract_review', 'generic_resolve']) {
+    const attempt = await apiJson(path + '/quick-resolve', { method: 'POST', token, body: { dialogKind, values: { docId: ids[0] } } });
+    assert.equal(attempt.status, 409);
+  }
+  assert.equal(sqliteConn.prepare('SELECT status FROM contracts WHERE id = ?').get(ids[0]).status, 'Chờ ký');
+  for (const id of ids.slice(0, 2)) sqliteConn.prepare("UPDATE contracts SET status = 'Còn hiệu lực' WHERE id = ?").run(id);
+  assert.equal(await refresh(), undefined);
+});

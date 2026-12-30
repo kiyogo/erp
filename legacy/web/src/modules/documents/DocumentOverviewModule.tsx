@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { contractSummary } from './contractSummary';
+import { todayVietnamDMY } from '../../utils/vnDate';
 import { ContextualAlertBanner } from '../../components/ContextualAlertBanner';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -29,15 +31,14 @@ type OverviewDocumentItem = {
   effectiveDate: string;
   securityLevel: string;
   status: string;
-  fileCount: number;
   fileName: string;
-  fileSize: string;
   summary: string;
   source: 'document' | 'contract';
 };
 
-const TODAY = new Date();
-const TODAY_ISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(TODAY);
+function loadedRows<T>(result: PromiseSettledResult<{ data: { data: T[] } }>) {
+  return result.status === 'fulfilled' && Array.isArray(result.value.data?.data) ? result.value.data.data : null;
+}
 
 const formatSize = (sizeBytes: number) => {
   if (sizeBytes >= 1024 * 1024 * 1024) return `${(sizeBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
@@ -66,10 +67,8 @@ const normalizeDocument = (item: EnterpriseDocument): OverviewDocumentItem => ({
   effectiveDate: item.updatedAt?.slice(0, 10) || item.createdAt?.slice(0, 10) || '',
   securityLevel: String(item.settings?.securityLevel || 'Nội bộ'),
   status: item.currentRevision > 1 ? 'Đang cộng tác' : 'Mới tạo',
-  fileCount: Math.max(1, Number(item.currentRevision || 1)),
-  fileName: `${item.title || item.id}.docx`,
-  fileSize: 'Không xác định',
-  summary: `Tài liệu cộng tác do ${item.ownerName || item.ownerCode || 'người dùng'} quản lý. Revision hiện tại: ${item.currentRevision}.`,
+  fileName: '',
+  summary: `Tài liệu cộng tác do ${item.ownerName || item.ownerCode || 'người dùng'} quản lý. Phiên bản hiện tại: ${item.currentRevision}.`,
   source: 'document',
 });
 
@@ -85,48 +84,45 @@ const normalizeContract = (item: ContractPayload): OverviewDocumentItem => ({
   effectiveDate: item.startDate || item.updatedAt?.slice(0, 10) || '',
   securityLevel: item.ndaClause ? 'Mật' : 'Nội bộ',
   status: item.status || 'Chưa xác định',
-  fileCount: item.fileNodeId ? 1 : 0,
-  fileName: item.companySignedFileName || item.employeeSignedFileName || `${item.code || item.id || 'hop-dong'}.pdf`,
-  fileSize: 'Không xác định',
+  fileName: item.companySignedFileName || item.employeeSignedFileName || '',
   summary: `Hợp đồng thuộc mẫu ${item.contractTemplate}. Bên liên quan: ${item.employeeName || item.partyBName || 'chưa gắn đối tượng'}.`,
   source: 'contract',
 });
 
 export const DocumentOverviewModule: React.FC = () => {
   const navigate = useNavigate();
-  const [documents, setDocuments] = useState<EnterpriseDocument[]>([]);
-  const [contracts, setContracts] = useState<ContractPayload[]>([]);
-  const [files, setFiles] = useState<StoredFileNode[]>([]);
+  const [snapshot, setSnapshot] = useState<{
+    documents: EnterpriseDocument[] | null;
+    contracts: ContractPayload[] | null;
+    files: StoredFileNode[] | null;
+    loadedAt: Date;
+  } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [detailItem, setDetailItem] = useState<OverviewDocumentItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
-    Promise.allSettled([
-      documentsApi.getAll(),
-      contractsApi.getAll(),
-      filesApi.list(),
-    ]).then(([documentRes, contractRes, fileRes]) => {
-      if (documentRes.status === 'fulfilled') setDocuments(documentRes.value.data.data || []);
-      if (contractRes.status === 'fulfilled') setContracts(contractRes.value.data.data || []);
-      if (fileRes.status === 'fulfilled') setFiles(fileRes.value.data.data || []);
-    }).catch(() => {
-      message.error('Không thể tải tổng quan văn bản.');
-    });
-  }, []);
+    let cancelled = false;
+    Promise.allSettled([documentsApi.getAll(), contractsApi.getAll(), filesApi.list()])
+      .then(([docs, contracts, files]) => {
+        if (!cancelled) setSnapshot({
+          documents: loadedRows(docs), contracts: loadedRows(contracts), files: loadedRows(files), loadedAt: new Date(),
+        });
+      });
+    return () => { cancelled = true; };
+  }, [attempt]);
 
-  const data = useMemo(() => {
-    const merged = [
-      ...documents.map(normalizeDocument),
-      ...contracts.map(normalizeContract),
-    ];
-    return merged.sort((left, right) => right.effectiveDate.localeCompare(left.effectiveDate));
-  }, [contracts, documents]);
+  const { documents, contracts, files, loadedAt } = snapshot || {};
+  const missing = [!documents && 'tài liệu', !contracts && 'hợp đồng', !files && 'kho tệp'].filter(Boolean);
+  const complete = Boolean(documents && contracts);
+  const unavailable = snapshot ? 'Chưa đủ dữ liệu' : 'Đang tải...';
+  const data = useMemo(() => [
+    ...(documents || []).map(normalizeDocument),
+    ...(contracts || []).map(normalizeContract),
+  ].sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate)), [contracts, documents]);
 
-  const totalStorageBytes = files.reduce((sum, item) => sum + Number(item.sizeBytes || 0), 0);
-  const collaborativeDocs = documents.length;
-  const legalDocs = contracts.length;
-  const pendingDocuments = contracts.filter((item) => item.status === 'Chờ ký' || item.status === 'Chờ duyệt').length;
-  const signedContracts = contracts.filter((item) => item.employeeSignStatus === 'Đã ký' || item.companySignStatus === 'Đã ký').length;
+  const summary = contracts && loadedAt ? contractSummary(contracts, loadedAt) : null;
+  const totalStorageBytes = files?.reduce((sum, item) => sum + Number(item.sizeBytes || 0), 0);
 
   const breakdown = useMemo(() => {
     const groups = new Map<string, number>();
@@ -143,11 +139,17 @@ export const DocumentOverviewModule: React.FC = () => {
   return (
     <div style={{ padding: '16px 10px', width: '100%', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 12 }}><ContextualAlertBanner moduleKey="documents" /></div>
+      {snapshot && missing.length > 0 && (
+        <div role="alert" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+          <span>Chưa tải được {missing.join(', ')}.</span>
+          <Button onClick={() => { setSnapshot(null); setAttempt(n => n + 1); }}>Thử lại</Button>
+        </div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tổng hồ sơ tài liệu</div>
-            <div style={{ fontSize: 24, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{data.length}</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginTop: 4 }}>{complete ? data.length : '-'}</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#E0F2F1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <FileTextOutlined style={{ fontSize: 24, color: '#009688' }} />
@@ -157,7 +159,7 @@ export const DocumentOverviewModule: React.FC = () => {
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Tài liệu cộng tác</div>
-            <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{collaborativeDocs}</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#009688', marginTop: 4 }}>{documents?.length ?? '-'}</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: 'var(--color-accent-soft, #E0F2F1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <InboxOutlined style={{ fontSize: 24, color: '#009688' }} />
@@ -166,8 +168,8 @@ export const DocumentOverviewModule: React.FC = () => {
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hồ sơ chờ ký hoặc chờ duyệt</div>
-            <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>{pendingDocuments}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Hợp đồng chờ ký hoặc duyệt</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#D97706', marginTop: 4 }}>{summary?.pending ?? '-'}</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <SafetyCertificateOutlined style={{ fontSize: 24, color: '#D97706' }} />
@@ -176,8 +178,8 @@ export const DocumentOverviewModule: React.FC = () => {
 
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dung lượng tệp đang thấy ở kho gốc</div>
-            <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{formatSize(totalStorageBytes)}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748B)', fontWeight: 400 }}>Dung lượng tệp ở kho gốc</div>
+            <div style={{ fontSize: 24, fontWeight: 400, color: '#16A34A', marginTop: 4 }}>{files ? formatSize(totalStorageBytes) : '-'}</div>
           </div>
           <div style={{ width: 46, height: 46, borderRadius: 8, background: '#F0FDF4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <CloudServerOutlined style={{ fontSize: 24, color: '#16A34A' }} />
@@ -192,18 +194,20 @@ export const DocumentOverviewModule: React.FC = () => {
           </div>
           <div>
             <div style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>
-              Tình trạng lưu trữ tài liệu tính đến ngày {TODAY_ISO}
+              Chữ ký hợp đồng {loadedAt && todayVietnamDMY(loadedAt)}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-              {signedContracts} hợp đồng đã có ít nhất một lượt ký số hoặc xác nhận lưu dấu.
+              {summary ? (contracts.length ? `${summary.signed}/${contracts.length} hợp đồng có ít nhất một chữ ký` : 'Chưa có hợp đồng') : unavailable}
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 140 }}>
-            <Progress percent={data.length > 0 ? Math.min(100, Math.round((signedContracts / data.length) * 100)) : 0} size="small" strokeColor="#009688" />
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          {summary?.signedPercent != null && (
+            <div style={{ width: 140 }}>
+              <Progress percent={summary.signedPercent} strokeColor="#009688" />
+            </div>
+          )}
           <Button
             icon={<SafetyCertificateOutlined />}
             onClick={() => navigate('/admin/documents/settings')}
@@ -214,11 +218,11 @@ export const DocumentOverviewModule: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 16, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
             <h3 style={{ fontSize: 15, fontWeight: 400, margin: 0, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AuditOutlined style={{ color: '#009688' }} /> Hồ Sơ Gần Đây
+              <AuditOutlined style={{ color: '#009688' }} /> Hồ sơ gần đây
             </h3>
             <div style={{ display: 'flex', gap: 6 }}>
               <Button
@@ -237,7 +241,7 @@ export const DocumentOverviewModule: React.FC = () => {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {data.length === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có văn bản hoặc hợp đồng để hiển thị.</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>{complete ? 'Chưa có tài liệu hoặc hợp đồng.' : unavailable}</div>
             ) : data.slice(0, 8).map((item) => (
               <div
                 key={item.key}
@@ -293,14 +297,14 @@ export const DocumentOverviewModule: React.FC = () => {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <h3 style={{ fontSize: 15, fontWeight: 400, margin: 0, color: 'var(--text-primary, #0F172A)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <FolderOpenOutlined style={{ color: '#009688' }} /> Phân Bổ Theo Loại Hồ Sơ
+                <FolderOpenOutlined style={{ color: '#009688' }} /> Loại hồ sơ
               </h3>
-              <Tag color="blue">Dữ liệu thật</Tag>
+
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {breakdown.length === 0 ? (
-                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>Chưa có loại hồ sơ nào để tổng hợp.</div>
+              {!complete || breakdown.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>{complete ? 'Chưa có hồ sơ để tổng hợp.' : unavailable}</div>
               ) : breakdown.map((item) => (
                 <div key={item.name}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
@@ -309,7 +313,7 @@ export const DocumentOverviewModule: React.FC = () => {
                       {item.count} hồ sơ ({item.percent}%)
                     </span>
                   </div>
-                  <Progress percent={item.percent} strokeColor={item.color} showInfo={false} size="small" />
+                  <Progress percent={item.percent} strokeColor={item.color} showInfo={false} />
                 </div>
               ))}
             </div>
@@ -317,12 +321,13 @@ export const DocumentOverviewModule: React.FC = () => {
 
           <div style={{ marginTop: 20, borderTop: '1px solid var(--border-color, #E2E8F0)', paddingTop: 14 }}>
             <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', marginBottom: 8 }}>
-              Hợp đồng đang hiệu lực đến ngày 2026-08-29: <span style={{ color: 'var(--text-primary, #0F172A)' }}>{contracts.filter((item) => item.status === 'Còn hiệu lực').length}</span>
+              Hợp đồng còn hiệu lực {loadedAt && todayVietnamDMY(loadedAt)} <span style={{ color: 'var(--text-primary, #0F172A)' }}>{summary?.active ?? '-'}</span>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <Button
                 icon={<DownloadOutlined />}
-                onClick={() => { if (!data.length) { message.warning('Chưa có văn bản để xuất.'); return; } const count = exportRowsToXlsx('Bao_cao_van_ban', [{ title: 'Số hiệu', dataIndex: 'docNumber' }, { title: 'Tiêu đề', dataIndex: 'title' }, { title: 'Loại', dataIndex: 'docType' }, { title: 'Đơn vị ban hành', dataIndex: 'issuingDept' }, { title: 'Người ký', dataIndex: 'signer' }, { title: 'Chức vụ người ký', dataIndex: 'signerRole' }, { title: 'Ngày ban hành', dataIndex: 'issuedDate' }, { title: 'Ngày hiệu lực', dataIndex: 'effectiveDate' }, { title: 'Mức bảo mật', dataIndex: 'securityLevel' }, { title: 'Trạng thái', dataIndex: 'status' }, { title: 'Số tệp', dataIndex: 'fileCount' }, { title: 'Tên tệp', dataIndex: 'fileName' }, { title: 'Dung lượng', dataIndex: 'fileSize' }, { title: 'Nguồn', dataIndex: 'source' }], data); message.success(`Đã xuất ${count} văn bản ra tệp Excel.`); }}
+                disabled={!complete}
+                onClick={() => { if (!data.length) { message.warning('Chưa có văn bản để xuất.'); return; } const count = exportRowsToXlsx('Bao_cao_van_ban', [{ title: 'Số hiệu', dataIndex: 'docNumber' }, { title: 'Tiêu đề', dataIndex: 'title' }, { title: 'Loại', dataIndex: 'docType' }, { title: 'Đơn vị ban hành', dataIndex: 'issuingDept' }, { title: 'Người ký', dataIndex: 'signer' }, { title: 'Chức vụ người ký', dataIndex: 'signerRole' }, { title: 'Ngày ban hành', dataIndex: 'issuedDate' }, { title: 'Ngày hiệu lực', dataIndex: 'effectiveDate' }, { title: 'Mức bảo mật', dataIndex: 'securityLevel' }, { title: 'Trạng thái', dataIndex: 'status' }, { title: 'Tên tệp đã ký', dataIndex: 'fileName' }, { title: 'Nguồn', dataIndex: 'source' }], data); message.success(`Đã xuất ${count} văn bản ra tệp Excel.`); }}
                 style={{ flex: 1 }}
               >
                 Xuất báo cáo
@@ -387,22 +392,11 @@ export const DocumentOverviewModule: React.FC = () => {
               <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #475569)', lineHeight: 1.6 }}>{detailItem.summary}</div>
             </div>
 
-            <div style={{ border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FilePdfOutlined style={{ color: '#009688' }} /> Tệp liên quan
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <FilePdfOutlined style={{ color: '#DC2626', fontSize: 22 }} />
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)' }}>{detailItem.fileName}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)' }}>Bản ghi liên kết: {detailItem.fileCount} - Dung lượng: {detailItem.fileSize}</div>
-                  </div>
-                </div>
-                <Button icon={<DownloadOutlined />} onClick={() => exportRecordToPdf(`Van_ban_${detailItem.docNumber || detailItem.key}`, `THONG TIN VAN BAN ${detailItem.docNumber}`, [['Tiêu đề', detailItem.title], ['Loại', detailItem.docType], ['Đơn vị ban hành', detailItem.issuingDept], ['Người ký', detailItem.signer], ['Chức vụ người ký', detailItem.signerRole], ['Ngày ban hành', detailItem.issuedDate], ['Ngày hiệu lực', detailItem.effectiveDate], ['Mức bảo mật', detailItem.securityLevel], ['Trạng thái', detailItem.status], ['Tệp đính kèm', `${detailItem.fileName} (${detailItem.fileSize})`], ['Tóm tắt', detailItem.summary]])}>
-                  Tải
-                </Button>
-              </div>
+            <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+              {detailItem.fileName && <span>Tệp đã ký: {detailItem.fileName}</span>}
+              <Button icon={<FilePdfOutlined />} onClick={() => exportRecordToPdf(`Van_ban_${detailItem.docNumber || detailItem.key}`, `Thông tin văn bản ${detailItem.docNumber}`, [['Tiêu đề', detailItem.title], ['Loại', detailItem.docType], ['Đơn vị ban hành', detailItem.issuingDept], ['Người ký', detailItem.signer], ['Chức vụ người ký', detailItem.signerRole], ['Ngày ban hành', detailItem.issuedDate], ['Ngày hiệu lực', detailItem.effectiveDate], ['Mức bảo mật', detailItem.securityLevel], ['Trạng thái', detailItem.status], ['Tên tệp đã ký', detailItem.fileName], ['Tóm tắt', detailItem.summary]])}>
+                Xuất tóm tắt PDF
+              </Button>
             </div>
           </div>
         )}

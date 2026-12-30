@@ -1,11 +1,12 @@
 # KiyoERP dễ dùng cho người mới
 
-Bản kiểm tra ngày 30/12/2026 trên web cũ. Mã ứng dụng đã triển khai ở đợt này là `8323ca7`. Tài liệu phân biệt thay đổi đã phát hành với đề xuất theo 253 mục menu và 24 tình huống cần nghiệm thu.
+Bản kiểm tra ngày 30/12/2026 trên web cũ. Bản đầu tiên là `8323ca7`. Các ca kiểm tra được bổ sung sau từng đợt. Tài liệu phân biệt thay đổi đã phát hành với đề xuất theo 253 mục menu và 24 tình huống cần nghiệm thu.
 
 ## Cách dùng ngay
 
 | Tôi muốn | Thao tác | Kết quả |
 |---|---|---|
+| Kiểm tra hợp đồng | Vào Văn bản, Tổng quan. Mở cảnh báo chờ ký hoặc duyệt để xem từng hợp đồng. | Một bên ký được tính là có chữ ký. Muốn biết đã ký đủ chưa, xem trạng thái từng bên ở Hợp đồng. |
 | Xem sao kê | Bấm Tìm kiếm và gõ `sao ke`. Mở Tài khoản ngân hàng rồi chọn tài khoản và Sao kê. | Mở đúng khu vực. Không tự chọn tài khoản tiền. |
 | Ghi nhận rút ví nội bộ | Tìm `rut tien` rồi mở Chuyển tiền nội bộ. | Mở màn hình ERP. Tìm kiếm không tạo lệnh. Đối chiếu giao dịch đã nhận trước khi lập phiếu. |
 | Nhập hóa đơn mua | Gõ `hd mua`. Chọn nhập tay, XML hoặc bảng kê. | Xem lỗi theo tệp hoặc dòng. Dòng hợp lệ có thể đã được nhập. Chỉ sửa các mục lỗi rồi nhập lại. |

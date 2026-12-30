@@ -326,7 +326,7 @@ export const ALERT_ACTION_LABELS = Object.freeze({
   BUDGET_OVERRUN: 'Chỉnh Ngân sách',
   BANK_ACCOUNT_INCOMPLETE: 'Sửa TK Ngân hàng',
   TICKET_OVERDUE_OR_UNASSIGNED: 'Xử lý Yêu cầu hỗ trợ',
-  DOCUMENT_PENDING_REVIEW: 'Duyệt Văn bản',
+  DOCUMENT_PENDING_REVIEW: 'Kiểm tra hợp đồng',
   CERT_EXPIRED_OR_EXPIRING: 'Gia hạn Chữ ký số',
   SYSTEM_BACKUP_STALE_OR_MISSING: 'Sao lưu ngay',
   COMPANY_PROFILE_INCOMPLETE: 'Điền thông tin Công ty',
@@ -762,7 +762,6 @@ export async function evaluateContextualAlerts(dbConn = db, {
     taskRows,
     proposalRows,
     leaveRows,
-    docArchiveRows,
     loanRows,
     advanceRows,
     prepaidRows,
@@ -807,7 +806,6 @@ export async function evaluateContextualAlerts(dbConn = db, {
     dbConn.prepare('SELECT id, title, status, due_date, assignee_id FROM tasks').all().catch(() => []),
     dbConn.prepare('SELECT id, title, status, created_at FROM employee_proposals').all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope IN ('attendance_leave_requests', 'attendance_overtime_requests', 'attendance_overtime', 'attendance_explanations')").all().catch(() => []),
-    dbConn.prepare('SELECT id, title, status FROM documents').all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_loans'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_advances'").all().catch(() => []),
     dbConn.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'finance_prepaid'").all().catch(() => []),
@@ -2129,12 +2127,9 @@ export async function evaluateContextualAlerts(dbConn = db, {
     });
   }
 
-  // H8. Documents: Pending/draft official documents
-  const draftDocs = (docArchiveRows || []).filter((d) => {
-    const st = String(d.status || '').toLowerCase();
-    return st.includes('nháp') || st.includes('chờ') || st === 'draft' || st === 'pending';
-  });
-  if (draftDocs.length > 0) {
+  // H8. The contracts module owns approval and signature status.
+  const pendingContracts = contracts.filter(c => c.status === 'Chờ ký' || c.status === 'Chờ duyệt');
+  if (pendingContracts.length > 0) {
     addDetected({
       ruleKey: 'DOCUMENT_PENDING_REVIEW:documents',
       alertCode: 'DOCUMENT_PENDING_REVIEW',
@@ -2145,10 +2140,10 @@ export async function evaluateContextualAlerts(dbConn = db, {
       entityId: 'documents_pending',
       severity: 'info',
       surfaceLevel: 'banner',
-      title: `${draftDocs.length} văn bản chờ duyệt ban hành`,
+      title: `${pendingContracts.length} hợp đồng chờ ký hoặc duyệt`,
       message: '',
       actionType: 'open_module',
-      actionPayload: { route: '/admin/documents/overview' },
+      actionPayload: { route: '/admin/documents/contracts' },
       expectedAmount: 0,
       actualAmount: 0,
       varianceAmount: 0,
@@ -3717,7 +3712,8 @@ export async function listContextualAlerts(dbConn = db, {
     const a = normalizeAlertRow(row);
     if (companyId && a.companyId && a.companyId !== companyId) continue;
     if (shopId && a.shopId && a.shopId !== shopId) continue;
-    if (allowedModules instanceof Set && !allowedModules.has(a.moduleKey)) continue;
+    // Only admins see all contracts. Delegated readers see only their own records in /contracts.
+    if (allowedModules instanceof Set && (a.alertCode === 'DOCUMENT_PENDING_REVIEW' || !allowedModules.has(a.moduleKey))) continue;
     if (allowedShopIds instanceof Set && a.shopId && !allowedShopIds.has(a.shopId)) continue;
     scoped.push(a);
   }

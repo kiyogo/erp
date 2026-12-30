@@ -132,8 +132,8 @@ function formatDateVnDisplay(iso?: string): string {
   return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 }
 
-function isInvoiceReview(kind?: string) {
-  return kind === 'navigate_generic_issued' || kind === 'navigate_intermediary_issued' || kind === 'navigate_invoice_review';
+function isNavigationOnly(kind?: string) {
+  return kind === 'navigate_generic_issued' || kind === 'navigate_intermediary_issued' || kind === 'navigate_invoice_review' || kind === 'navigate_contract_review';
 }
 
 function buildLiveTransformPreview(
@@ -144,7 +144,7 @@ function buildLiveTransformPreview(
 ): LiveTransformSvgPreviewProps | null {
   if (!prefill) return null;
   const kind = prefill.dialogKind || '';
-  if (isInvoiceReview(kind)) return null;
+  if (isNavigationOnly(kind)) return null;
   const v = { ...meta, ...watched };
   const docCode = sampleItem?.docLines?.[0] || sampleItem?.code || 'Chứng từ đã chọn';
   const amountText = typeof sampleItem?.amount === 'number' && sampleItem.amount > 0
@@ -328,7 +328,7 @@ function buildLiveTransformPreview(
     };
   }
 
-  if (kind === 'approve_cash_vouchers' || kind === 'approve_pending_documents' || kind === 'cancel_duplicate_vouchers') {
+  if (kind === 'approve_cash_vouchers' || kind === 'cancel_duplicate_vouchers') {
     const decision = String(v.decision || v.status || (kind === 'cancel_duplicate_vouchers' ? 'Đã hủy' : 'Đã hoàn thành'));
     const decField = (prefill.fields || []).find((f) => f.type === 'select');
     const decOpts = decField?.options || [];
@@ -627,7 +627,7 @@ export const AlertQuickResolveModal: React.FC<AlertQuickResolveModalProps> = ({
   const requiresEvidence = Boolean(guide?.requiresEvidence);
   const allowOptionalEvidence = Boolean(guide?.allowOptionalEvidence);
   const existingEvidenceOptions = prefill?.existingEvidenceOptions || [];
-  const isNavOnly = isInvoiceReview(prefill?.dialogKind);
+  const isNavOnly = isNavigationOnly(prefill?.dialogKind);
   const is04ssAutoMode = prefill?.dialogKind === 'record_einvoice_04ss_evidence'
     && String(watchedFormValues.resolutionType ?? metaValues.resolutionType ?? 'auto_adjust_zero') === 'auto_adjust_zero';
   const showEvidenceSection = (requiresEvidence || allowOptionalEvidence) && !isNavOnly && !is04ssAutoMode;

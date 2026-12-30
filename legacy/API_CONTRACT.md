@@ -538,3 +538,7 @@ Trong /finance/input-einvoices, items luôn là mảng. Hóa đơn XML nhiều n
 ## 30/12/2026 - Phân bổ qua liên kết chứng từ
 
 GET /finance/input-einvoices trả allocations, allocatedAmount, remainingAmount cho từng dòng và remainingAmount cho tối đa 200 khoản chi còn tiền. PATCH cùng bankTxId và allocatedAmount nguyên dương tạo payment_settlement qua document_links. Cùng cặp và cùng tiền không ghi hai lần. Vượt nguồn hoặc hóa đơn trả 409. POST /document-links/unlink nhận linkId và reason. Hóa đơn đã ghi sổ không đổi phân bổ. Bỏ allocatedAmount giữ cách ghép toàn phần cũ.
+
+## 30/12/2026 - Cảnh báo hợp đồng
+
+`DOCUMENT_PENDING_REVIEW` đếm trạng thái Chờ ký và Chờ duyệt của hợp đồng. Chỉ quản trị viên nhận tổng toàn đơn vị. Prefill trả về `navigate_contract_review` và đường dẫn `/admin/documents/contracts`. Gửi quick-resolve với cảnh báo này hoặc thao tác cũ `approve_pending_documents` trả 409. Trạng thái được đánh giá lại từ hợp đồng gốc.

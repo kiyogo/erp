@@ -746,3 +746,9 @@ Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và
 - api/inputEInvoiceRules.mjs, api/documentLinksEngine.mjs và api/index.mjs tính lại nhóm dưới ngưỡng khi thêm, đổi thanh toán, phân bổ, gỡ, xóa, khôi phục hoặc ghi sổ. Không tự sửa bút toán đã ghi.
 - api/taxRules.mjs, api/taxPolicyEngine.mjs và api/taxHub.mjs tách pháp nhân, không lấy chữ CK hay nội dung gần giống thay bằng chứng. Trước đây lỗi đọc nguồn đầu vào có thể bị bỏ qua khi ước tính thuế. Nay dừng tính và báo lỗi.
 - Đã thử sát ngưỡng và hai nhà cung cấp trong api/tests/tax-rules.test.mjs, luồng gắn và gỡ thật trên dữ liệu cô lập trong api/tests/finance-transfers.test.mjs. Cập nhật CURRENT_STATE.md và ca 09, 10.
+
+## 30/12/2026 - Hợp đồng chờ ký và tổng quan văn bản
+
+- Dùng hợp đồng thật để tính số chờ ký hoặc duyệt và tỷ lệ có chữ ký. Loại bỏ truy vấn cột không có trong bảng tài liệu và đường duyệt nhanh sai nguồn.
+- Tổng quan hiển thị ngày tải theo giờ Việt Nam, giới hạn hiệu lực theo ngày đầu và cuối, báo nguồn lỗi, hỗ trợ thử lại và chặn xuất bảng tổng hợp thiếu hồ sơ.
+- Bỏ tên tệp tự tạo và số tệp suy từ phiên bản. Nút xuất PDF ghi rõ đây là tóm tắt.

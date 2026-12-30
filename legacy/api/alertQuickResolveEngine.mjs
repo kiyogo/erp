@@ -4081,40 +4081,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
   }
 
   if (code === 'DOCUMENT_PENDING_REVIEW') {
-    const rows = await dbConn.prepare('SELECT * FROM documents ORDER BY created_at DESC').all().catch(() => []);
-    const affectedItems = rows
-      .filter((d) => {
-        const st = normalizeText(d.status).toLowerCase();
-        return st.includes('chờ') || st === 'pending' || st === 'draft' || st.includes('nháp');
-      })
-      .map((d) => ({
-        id: d.id,
-        label: `${d.code || d.id.slice(0, 8)} - ${d.title || 'Văn bản'} - ${d.status || 'Chờ duyệt'}`,
-        values: { docId: d.id, title: d.title || '', status: 'Đã ban hành' },
-      }));
+    const rows = await dbConn.prepare("SELECT id, code, name, status FROM contracts WHERE status IN ('Chờ ký', 'Chờ duyệt') ORDER BY created_at DESC").all();
     return {
-      alert: baseAlert,
-      dialogKind: 'approve_pending_documents',
-      dialogTitle: 'Phê duyệt và ban hành Văn bản hành chính',
-      submitLabel: 'Cập nhật trạng thái văn bản',
-      hint: 'Chọn một hoặc nhiều văn bản đang chờ duyệt để ban hành chính thức.',
-      route: '/admin/documents/overview',
-      affectedItems,
-      initialValues: affectedItems[0]?.values || { docId: '', title: '', status: 'Đã ban hành' },
-      fields: [
-        { name: 'title', label: 'Tiêu đề văn bản', type: 'text', disabled: true, span: 2 },
-        {
-          name: 'status',
-          label: 'Trạng thái mới',
-          type: 'select',
-          required: true,
-          options: [
-            { value: 'Đã ban hành', label: 'Đã ban hành' },
-            { value: 'Đã duyệt', label: 'Đã duyệt' },
-            { value: 'Từ chối', label: 'Từ chối' },
-          ],
-        },
-      ],
+      alert: baseAlert, dialogKind: 'navigate_contract_review',
+      dialogTitle: 'Hợp đồng chờ ký hoặc duyệt', submitLabel: 'Mở hợp đồng',
+      hint: 'Kiểm tra từng hợp đồng trước khi ký hoặc duyệt.',
+      route: '/admin/documents/contracts', initialValues: {}, fields: [],
+      affectedItems: rows.map(row => ({
+        id: row.id, label: `${row.code} - ${row.name} - ${row.status}`, values: {},
+      })),
     };
   }
 
@@ -4969,6 +4944,9 @@ async function applyAlertResolution(dbConn, {
   const alertRow = await dbConn.prepare('SELECT * FROM contextual_alerts WHERE id = ? LIMIT 1').get(cleanId);
   if (!alertRow) throw createLinkError(404, 'Không tìm thấy cảnh báo.');
 
+  if (alertRow.alert_code === 'DOCUMENT_PENDING_REVIEW' || ['approve_pending_documents', 'navigate_contract_review'].includes(dialogKind)) {
+    throw createLinkError(409, 'Mở Hợp đồng để kiểm tra và xử lý từng hồ sơ.');
+  }
   const cashRiskAlert = alertRow.alert_code === 'INPUT_VAT_NONCASH_RISK';
   if ((dialogKind === 'fix_noncash_threshold_risk') !== cashRiskAlert || (cashRiskAlert && alertRow.status !== 'open')) {
     throw createLinkError(409, 'Cảnh báo không phù hợp hoặc đã được xử lý. Vui lòng tải lại danh sách.');
@@ -7081,14 +7059,6 @@ async function applyAlertResolution(dbConn, {
     }
     affectedModules = ['alerts', 'ledger', 'overviews'];
     resultMessage = `Đã cập nhật ngày hạch toán (${validDate}) cho ${targetKeys.length} bút toán Sổ cái.`;
-  } else if (dialogKind === 'approve_pending_documents') {
-    const targetIds = batchIds.length > 0 ? batchIds : (normalizeText(values.docId) ? [normalizeText(values.docId)] : []);
-    const nextStatus = normalizeText(values.status) || 'Đã ban hành';
-    for (const did of targetIds) {
-      await dbConn.prepare('UPDATE documents SET status = ?, updated_at = ? WHERE id = ?').run(nextStatus, now, did);
-    }
-    affectedModules = ['alerts', 'documents', 'overviews'];
-    resultMessage = `Đã chuyển ${targetIds.length} văn bản sang trạng thái "${nextStatus}".`;
   } else if (dialogKind === 'update_digital_cert') {
     const targetKeys = batchIds.length > 0 ? batchIds : (normalizeText(values.recordKey) ? [normalizeText(values.recordKey)] : []);
     const validTo = normalizeText(values.validTo) || addDaysIso(todayIsoVn(), 365);
