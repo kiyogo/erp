@@ -1,5 +1,5 @@
 import { taxFormPeriod, vatPeriodForDates } from '../../../../shared/finance-periods.mjs';
-import { filterTaxSourceRows, taxSourceFilterKind } from './taxWorkflowRules';
+import { taxSourceSelection } from './taxWorkflowRules';
 import { CoaAccountSelect } from './FinanceMasterSelects';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -670,17 +670,16 @@ export const TaxPolicyEditorPanel: React.FC = () => {
   );
 };
 
-function SourceReconciliation({ report }: { report: TaxSourceReport }) {
-  const [source, setSource] = useState('all');
+type SourceFilter = { source: string; kind: string; label: string };
+
+function SourceReconciliation({ report, filter, onChange }: {
+  report: TaxSourceReport;
+  filter: SourceFilter;
+  onChange: (filter: SourceFilter) => void;
+}) {
   const names = new Map(report.sources.map(item => [item.source, item.name]));
-  const [kind, setKind] = useState('all');
-  const sources = report.sources.filter(item => source === 'all' || source === item.source);
-  const rows = sources.flatMap(item => item.rows);
-  const kinds = new Map(rows.map(row => [taxSourceFilterKind(row.kind), row.label]));
-  const hasMonthly = filterTaxSourceRows(rows, 'monthly').length > 0;
-  const singleKind = kinds.size === 1 ? Array.from(kinds.keys())[0] : null;
-  const selected = singleKind || (kinds.has(kind) || (kind === 'monthly' && hasMonthly) ? kind : 'all');
-  const visible = filterTaxSourceRows(rows, selected);
+  const sources = report.sources.filter(item => filter.source === 'all' || filter.source === item.source);
+  const { options, selected, visible } = taxSourceSelection(sources.flatMap(item => item.rows), filter);
   const showSettlement = visible.some(row => row.gross !== undefined);
   const formatTime = (v: string) => new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
   const hasUnavailableSource = sources.some(item => item.status !== 'ok');
@@ -691,21 +690,19 @@ function SourceReconciliation({ report }: { report: TaxSourceReport }) {
         <span style={{ fontSize: 16 }}>Đối chiếu theo nguồn</span>
         <Select
           aria-label="Nguồn đối chiếu"
-          value={source}
+          value={filter.source}
           style={{ width: 170, maxWidth: '100%' }}
           options={[{ value: 'all', label: 'Tất cả nguồn' }, ...report.sources.map(item => ({ value: item.source, label: item.name }))]}
-          onChange={(value: string) => { setSource(value); setKind('all'); }}
+          onChange={(source: string) => onChange({ source, kind: 'all', label: '' })}
         />
-        {kinds.size > 1 && <Select
+        {options.length > 1 && <Select
           aria-label="Loại phát sinh"
           value={selected}
           style={{ width: 288, maxWidth: '100%' }}
-          options={[
-            { value: 'all', label: 'Tất cả loại phát sinh' },
-            ...(hasMonthly ? [{ value: 'monthly', label: 'Thuê tháng sau hoàn tiền' }] : []),
-            ...Array.from(kinds, ([value, label]) => ({ value, label })),
-          ]}
-          onChange={setKind}
+          options={options}
+          onChange={(kind: string) => onChange({
+            source: filter.source, kind, label: options.find(option => option.value === kind)?.label || '',
+          })}
         />}
         {selected !== 'all' && visible.length > 0 && !hasUnavailableSource && (
           <span>Tổng đã lọc {money(visible.reduce((sum, row) => sum + row.amount, 0))}</span>
@@ -725,7 +722,7 @@ function SourceReconciliation({ report }: { report: TaxSourceReport }) {
       {visible.length ? (
         <div className="transparent-table-card">
           <KTable<TaxSourceRow>
-            key={source + '-' + selected}
+            key={filter.source + '-' + selected}
             viewKeyPrefix="tax-source-reconciliation"
             rowKey={row => row.source + '-' + row.kind}
             dataSource={visible}
@@ -744,7 +741,7 @@ function SourceReconciliation({ report }: { report: TaxSourceReport }) {
           />
         </div>
       ) : (
-        <span>{hasUnavailableSource ? 'Chưa đủ dữ liệu đối chiếu. Kiểm tra nguồn và bấm Lọc để tải lại.' : 'Không có phát sinh trong kỳ. Chọn khoảng ngày khác và bấm Lọc.'}</span>
+        <span>{hasUnavailableSource ? 'Chưa đủ dữ liệu đối chiếu. Kiểm tra nguồn và bấm Lọc để tải lại.' : filter.kind !== 'all' ? 'Không có phát sinh loại này trong kỳ. Chọn Tất cả loại phát sinh để xem lại.' : 'Không có phát sinh trong kỳ.'}</span>
       )}
     </div>
   );
@@ -768,6 +765,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [citExemptIncome, setCitExemptIncome] = useState(0);
   const [citDecreaseAdj, setCitDecreaseAdj] = useState<number>(0);
   const [summary, setSummary] = useState<any>(null);
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>({ source: 'all', kind: 'all', label: '' });
   const [sourceReport, setSourceReport] = useState<TaxSourceReport | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [loadingReport, setLoadingReport] = useState(true);
@@ -1237,7 +1235,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             </Tag>
           </div>
           <div style={{ fontSize: 16, color: 'var(--text-primary, #0F172A)', marginTop: 2 }}>
-            {`${money(summary.citProjection?.payableCit || 0)} - ${pct(summary.citProjection?.baseRate || 0.2)}`}
+            {summary.citProjection?.payableCit == null ? 'Chưa có số liệu' : [money(summary.citProjection.payableCit), summary.citProjection.baseRate != null && pct(summary.citProjection.baseRate)].filter(Boolean).join(' - ')}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', marginTop: 2 }}>
             LNTT: {money(summary.citProjection?.preTaxAccountingProfit ?? summary.citProjection?.profitBeforeTax ?? 0)}
@@ -1248,7 +1246,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
 
       {appFilter === 'all' && (
         sourceReport && sourceReport.from === fromDate && sourceReport.to === toDate
-          ? <SourceReconciliation report={sourceReport} />
+          ? <SourceReconciliation report={sourceReport} filter={sourceFilter} onChange={setSourceFilter} />
           : sourceError ? <Alert type="warning" message="Không tải được đối chiếu theo nguồn. Bấm Lọc để thử lại." />
           : <span>Chọn đủ khoảng ngày và bấm Lọc để tải đối chiếu theo nguồn.</span>
       )}

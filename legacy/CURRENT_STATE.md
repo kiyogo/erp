@@ -313,3 +313,7 @@ Máy chủ kết thúc các kết nối cập nhật dài hạn khi nhận tín 
 ## 30/12/2026 - Kỳ khai thuế
 
 Vào Tài chính, Thuế, Khai thuế và HTKK. Chọn kỳ nhanh để tải trọn tháng hoặc quý. Khi đổi ngày bằng tay, bấm Lọc. Mẫu năm lấy cả năm quyết toán. Chọn tất cả ứng dụng để chốt toàn đơn vị. Nếu trạng thái chốt chưa tải được, bấm Lọc để thử lại. Mở khóa cần có lý do. Khi dữ liệu đổi sau chốt hoặc bản cũ thiếu thông tin đối chiếu, cần kiểm tra bản đã lưu trước khi mở và chốt lại. Tệp XML phải được đối chiếu trên HTKK chính thức. Chốt trong ERP không ký, gửi hoặc nộp thuế.
+
+## 30/12/2026 - Lọc theo nguồn
+
+Tại Khai thuế và HTKK, phần Đối chiếu theo nguồn ghi nhớ lựa chọn trong cửa sổ đang mở. Chọn KiyoMC rồi chọn thuê tháng sau hoàn tiền hoặc phí theo giờ. Chọn KiShop để xem phí sàn, tổng đơn và phần người bán nhận. MAM tự chọn theo giờ. Chọn Tất cả loại phát sinh để bỏ bộ lọc. Đổi nguồn sẽ xóa lựa chọn loại cũ. Không lưu bộ lọc vào dữ liệu doanh nghiệp.

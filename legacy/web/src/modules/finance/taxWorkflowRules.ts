@@ -81,3 +81,20 @@ export function filterTaxSourceRows<T extends { kind: string }>(rows: T[], kind:
   }
   return rows.filter(row => taxSourceFilterKind(row.kind) === kind);
 }
+
+export function taxSourceSelection<T extends { kind: string; label: string }>(
+  rows: T[], filter: { kind: string; label: string },
+) {
+  const kinds = new Map(rows.map(row => [taxSourceFilterKind(row.kind), row.label]));
+  const monthly = filterTaxSourceRows(rows, 'monthly');
+  if (kinds.size > 1 && monthly.length) kinds.set('monthly', 'Thuê tháng sau hoàn tiền');
+  // Keep an explicit choice visible even if the new period has no matching rows.
+  if (filter.kind !== 'all' && !kinds.has(filter.kind)) kinds.set(filter.kind, filter.label);
+  const auto = filter.kind === 'all' && kinds.size === 1;
+  const selected = auto ? Array.from(kinds.keys())[0] : filter.kind;
+  const options = auto || !kinds.size ? [] : [
+    { value: 'all', label: 'Tất cả loại phát sinh' },
+    ...Array.from(kinds, ([value, label]) => ({ value, label })),
+  ];
+  return { options, selected, visible: filterTaxSourceRows(rows, selected) };
+}

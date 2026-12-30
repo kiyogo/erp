@@ -6,6 +6,7 @@ Bản kiểm tra ngày 30/12/2026 trên web cũ. Bản đầu tiên là `8323ca7
 
 | Tôi muốn | Thao tác | Kết quả |
 |---|---|---|
+| Đối chiếu từng nguồn | Tìm `khai thue`. Tại Đối chiếu theo nguồn, chọn KiyoMC, KiShop hoặc MAM rồi bấm Lọc khi cần cập nhật. | Giữ nguồn và loại đang xem. Nếu kỳ mới không có loại đó, chọn Tất cả loại phát sinh để xem lại. |
 | Chốt tờ khai | Tìm `khai thue`, chọn kỳ nhanh, tất cả ứng dụng và đúng mẫu. | Quý dùng mã riêng. Chốt chỉ lưu bản đối chiếu trong ERP. Nếu số liệu thay đổi, kiểm tra nguyên nhân trước khi mở khóa. |
 | Kiểm tra hợp đồng | Vào Văn bản, Tổng quan. Mở cảnh báo chờ ký hoặc duyệt để xem từng hợp đồng. | Một bên ký được tính là có chữ ký. Muốn biết đã ký đủ chưa, xem trạng thái từng bên ở Hợp đồng. |
 | Xem sao kê | Bấm Tìm kiếm và gõ `sao ke`. Mở Tài khoản ngân hàng rồi chọn tài khoản và Sao kê. | Mở đúng khu vực. Không tự chọn tài khoản tiền. |
@@ -86,8 +87,8 @@ Không có thống kê tần suất lỗi của người dùng trong đợt này
 | 14 | Đã thử | Chi 9 triệu cho hai hóa đơn 4 và 5 triệu, gỡ riêng, chia một hóa đơn cho hai khoản chi, chặn vượt 1 đồng. Hai phiên PostgreSQL tranh cùng số dư, chỉ một phiên lưu được. |
 | 15 | Một phần | Kiểm tra ghép, gỡ và chặn tái sử dụng. Cần kiểm tra trọn luồng phiếu chi đã ghi sổ trước hóa đơn. |
 | 16 | Đã thử | Hai yêu cầu ghi sổ cùng lúc trên PostgreSQL cô lập trả 201 và 409. Kiểm tra đúng một bút toán theo khóa nguồn. Chưa mô phỏng hai vai trò khác nhau. |
-| 17 | Cần thử | Đối chiếu đủ chuỗi KiyoMC nạp, tặng, dùng theo giờ, đổi tháng và hoàn một phần. |
-| 18 | Cần thử | KiShop trung gian có tranh chấp và hoàn một phần, đối chiếu nghĩa vụ với người bán. |
+| 17 | Một phần | Đã so tổng thuê tháng sau hoàn và tiền tính theo giờ trên web với nguồn KiyoMC. Chưa có chuỗi từng giao dịch kèm phần tặng và hoàn một phần. |
+| 18 | Một phần | Đã so tổng đơn hoàn thành với phí sàn và tiền người bán nhận. Cần kiểm tra tranh chấp và hoàn một phần theo từng đơn KiShop. |
 | 19 | Cần thử | Sửa ca sau chốt công đã chạy lương. Phải duyệt lại đúng chênh lệch. |
 | 20 | Cần thử | Nhận thiếu và quét lại số sê-ri đã cấp phát. |
 | 21 | Cần thử | Mất phản hồi sau ký. Tra cứu bằng mã cũ trước khi thử lại ở môi trường nhà cung cấp. |

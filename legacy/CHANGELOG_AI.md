@@ -766,3 +766,7 @@ Tái hiện tiến trình không dừng được khi còn mở luồng cập nh�
 - Web, đối chiếu GTGT và API dùng chung kỳ tháng hoặc quý. Mẫu năm dùng dữ liệu cả năm. Ngăn hiển thị kết quả cũ dưới ngày mới, chặn thao tác khi chưa kiểm tra được trạng thái chốt.
 - Máy chủ tự tạo bản chốt theo số liệu tờ khai. Kiểm tra trùng kỳ, khoảng chồng nhau, mở nhầm và thay đổi sau chốt. Không dùng tên người nộp thuế giả trong XML.
 - Khi một nguồn chỉ có một loại phát sinh, tự chọn loại đó. Không hiển thị tổng đã lọc nếu nguồn đang trễ hoặc lỗi. Tính thử để trống số tiền và yêu cầu chọn kênh.
+
+## 30/12/2026 - Giữ bộ lọc đối chiếu
+
+Giữ nguồn và loại đã chọn khi bấm Lọc, đổi khoảng ngày hoặc tải lại báo cáo trong màn hình Khai thuế. Không chuyển sang loại phát sinh khác khi lựa chọn cũ không có dữ liệu. Không điền thuế suất TNDN khi nguồn thiếu số liệu.

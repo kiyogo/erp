@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling, filterTaxSourceRows, taxSourceFilterKind } from './taxWorkflowRules.ts';
+import { clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling, filterTaxSourceRows, taxSourceFilterKind, taxSourceSelection } from './taxWorkflowRules.ts';
 
 const validFiling = {
   code: 'TAX-2026-Q3',
@@ -70,4 +70,20 @@ test('Khai thuế dùng đúng mã tháng, quý, năm và không chốt theo th�
   assert.equal(taxFormPeriod('05_QTT_TNCN', '2026-12-01', '2026-12-30'), '2026');
   assert.equal(taxFormPeriod('03_TNDN', '2025-12-01', '2026-01-01'), '');
   assert.equal(taxFormPeriod('01_GTGT', '', ''), '');
+});
+
+test('Tự chọn loại duy nhất, giữ lựa chọn rõ ràng khi đổi kỳ, không đổi phí giờ thành nạp ví', () => {
+  const hour = { kind: 'hourly_charge', label: 'Phí máy chủ theo giờ' };
+  const topup = { kind: 'topup_bank', label: 'Nạp ví qua ngân hàng' };
+  const all = { kind: 'all', label: '' };
+  const mam = taxSourceSelection([hour], all);
+  assert.equal(mam.selected, hour.kind);
+  assert.equal(mam.options.length, 0);
+  assert.deepEqual(taxSourceSelection([hour, topup], hour).visible, [hour]);
+  const next = taxSourceSelection([topup], hour);
+  assert.equal(next.selected, hour.kind);
+  assert.deepEqual(next.visible, []);
+  assert.equal(next.options.find(o => o.value === hour.kind).label, hour.label);
+  assert.deepEqual(taxSourceSelection([topup], all).visible, [topup]);
+  assert.deepEqual(taxSourceSelection([], hour).options.map(o => o.value), ['all', hour.kind]);
 });
