@@ -5,11 +5,10 @@ import {
   DollarOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
-  ArrowUpOutlined,
-  CalendarOutlined,
   CloudServerOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, Tag, message } from '../../custom-ui';
 import { OsSidebarSvgIcon } from '../../os/osSidebarIcons';
 import { dataService, WorkflowItem } from '../../services/dataService';
@@ -22,6 +21,7 @@ import { InputEInvoiceCreateModal } from '../../modules/finance/InputEInvoicePan
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const companyName = useCompanyName();
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
@@ -32,9 +32,22 @@ export const DashboardPage: React.FC = () => {
   const [compilerError, setCompilerError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState('');
   const [guidedPurchaseOpen, setGuidedPurchaseOpen] = useState(false);
+  const [droppedFile, setDroppedFile] = useState<File | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const [importInvoiceOpen, setImportInvoiceOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => (typeof window === 'undefined' ? 1024 : window.innerWidth));
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('guidedPurchase') === '1') {
+      setDroppedFile(null);
+      setGuidedPurchaseOpen(true);
+      sp.delete('guidedPurchase');
+      const next = sp.toString();
+      navigate(`${location.pathname}${next ? `?${next}` : ''}`, { replace: true });
+    }
+  }, [location.search, location.pathname, navigate]);
 
   const loadData = async () => {
     setLoading(true);
@@ -229,6 +242,42 @@ export const DashboardPage: React.FC = () => {
             </Button>
           </div>
         </div>
+      </div>
+
+      {/* V2 Today Unified Dropzone (XML, PDF, Image -> Guided Purchase Wizard) */}
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDropActive(true); }}
+        onDragLeave={() => setDropActive(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDropActive(false);
+          const f = e.dataTransfer?.files?.[0];
+          if (!f) return;
+          setDroppedFile(f);
+          setGuidedPurchaseOpen(true);
+        }}
+        onClick={() => { setDroppedFile(null); setGuidedPurchaseOpen(true); }}
+        style={{
+          padding: '12px 16px',
+          marginBottom: 16,
+          borderRadius: 8,
+          border: `1px dashed ${dropActive ? '#009688' : 'var(--border-color, #CBD5E1)'}`,
+          background: dropActive ? '#F0FDFA' : 'var(--bg-surface, #FFFFFF)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 10,
+          cursor: 'pointer',
+          fontSize: 13.5,
+          color: 'var(--text-secondary, #475569)',
+        }}
+      >
+        <span>
+          <UploadOutlined style={{ color: '#009688', marginRight: 8 }} />
+          Kéo thả tệp hóa đơn XML, PDF hoặc ảnh vào đây để tự đọc, so khớp phiếu mua và kiểm tra thuế
+        </span>
+        <span style={{ fontSize: 12.5, color: '#009688' }}>Chọn tệp hoặc lập nháp →</span>
       </div>
 
       {/* V2 Today Priority Queue (real accounting compiler + workflow pending items) */}
@@ -503,7 +552,8 @@ export const DashboardPage: React.FC = () => {
       </div>
       <GuidedPurchaseWizardModal
         open={guidedPurchaseOpen}
-        onCancel={() => setGuidedPurchaseOpen(false)}
+        initialFile={droppedFile}
+        onCancel={() => { setGuidedPurchaseOpen(false); setDroppedFile(null); }}
         onSaved={() => void loadData()}
       />
       <InputEInvoiceCreateModal

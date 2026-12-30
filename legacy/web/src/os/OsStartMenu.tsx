@@ -29,6 +29,17 @@ const CATEGORY_ORDER: OsAppCategory[] = [
   'Hệ thống',
 ];
 
+const V2_BUSINESS_GROUP_LINKS: Array<{ group: string; subtitle: string; appId: string; path: string }> = [
+  { group: 'Hôm nay', subtitle: 'Việc của tôi, duyệt, cảnh báo và Vico', appId: 'dashboard', path: '/admin/dashboard' },
+  { group: 'Kinh doanh', subtitle: 'Mua, bán, đối tác, giá bán và sàn', appId: 'finance', path: '/admin/finance/purchasing/orders' },
+  { group: 'Tiền và sổ', subtitle: 'Thu chi, ngân hàng, công nợ và Sổ Cái', appId: 'finance', path: '/admin/finance/overview' },
+  { group: 'Thuế và hóa đơn', subtitle: 'HĐ đầu vào, đầu ra, kỳ kê khai và HTKK', appId: 'finance', path: '/admin/finance/tax/declaration' },
+  { group: 'Kho và tài sản', subtitle: 'Tồn kho, giao nhận, tài sản và khấu hao', appId: 'assets', path: '/admin/assets/overview' },
+  { group: 'Nhân sự', subtitle: 'Hồ sơ, chấm công, ca làm và bảng lương', appId: 'hr', path: '/admin/hr/overview' },
+  { group: 'Cộng tác', subtitle: 'Chat, tài liệu, tệp, phòng họp và dự án', appId: 'plans', path: '/admin/plans/list' },
+  { group: 'Hệ thống', subtitle: 'Tổ chức, phân quyền, chữ ký và sao lưu', appId: 'settings', path: '/admin/settings/appearance' },
+];
+
 export const OsStartMenu: React.FC<OsStartMenuProps> = ({
   apps,
   isEmployeePortal,
@@ -98,9 +109,9 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
       ];
     }
     return [
+      { label: 'Hôm nay', sub: 'Việc cần xử lý và nhập hóa đơn nhanh', appId: 'dashboard', path: '/admin/dashboard' },
+      { label: 'Thêm phiếu mua', sub: 'Đọc XML/PDF hoặc chọn hồ sơ không hóa đơn', appId: 'dashboard', path: '/admin/dashboard?guidedPurchase=1' },
       { label: 'KIYOVN Office', sub: 'Word, Excel, PowerPoint, AI', appId: 'office', path: '/admin/office' },
-      { label: 'Trình duyệt Chrome', sub: 'Duyệt web đa thẻ trên OS', appId: 'browser', path: '/admin/browser' },
-      { label: 'This PC - Tệp tin', sub: 'Desktop và kho lưu trữ ERP', appId: 'files', path: '/admin/files' },
       { label: 'Vico', sub: 'Hỏi đáp và thao tác ERP', appId: 'ai', path: '/admin/ai' },
     ];
   }, [isEmployeePortal]);
@@ -354,6 +365,39 @@ export const OsStartMenu: React.FC<OsStartMenuProps> = ({
                 Quay lại
               </button>
             </div>
+
+            {!isEmployeePortal && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)', paddingLeft: 6 }}>
+                  8 khu nghiệp vụ V2
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+                  {V2_BUSINESS_GROUP_LINKS.map((item) => {
+                    const target = apps.find((a) => a.id === item.appId);
+                    if (!target) return null;
+                    return (
+                      <button
+                        key={item.group}
+                        type="button"
+                        className="kiyovn-os-start-rec-btn"
+                        onClick={() => {
+                          openApp(target, item.path);
+                          setStartMenuOpen(false);
+                        }}
+                      >
+                        <OsAppIcon iconId={target.iconId} size={24} />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: 13, color: 'var(--text-primary, #0F172A)' }}>{item.group}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted, #64748B)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {item.subtitle}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {groupedApps.map((group) => (
               <div key={group.category} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

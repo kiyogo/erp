@@ -753,15 +753,14 @@ const AppLayout: React.FC = () => {
                 if (isMobile) setMobileDrawerOpen(false);
               }}
             />
-            {!isMobile && (
-              <QuickCommandPalette
-                items={currentMenuItems}
-                isDark={isDark}
-                onNavigate={() => {
-                  if (isMobile) setMobileDrawerOpen(false);
-                }}
-              />
-            )}
+            <QuickCommandPalette
+              items={currentMenuItems}
+              isDark={isDark}
+              hideTriggers={isMobile}
+              onNavigate={() => {
+                if (isMobile) setMobileDrawerOpen(false);
+              }}
+            />
           </div>
 
           {/* Right: Web OS toggle, Notification Center & User Dropdown */}
@@ -1098,6 +1097,8 @@ const AppLayout: React.FC = () => {
             isEmployeePortal={isEmployeePortal}
             mobileMenuOpen={mobileDrawerOpen}
             onToggleMobileMenu={() => setMobileDrawerOpen(!mobileDrawerOpen)}
+            onQuickAdd={() => navigate('/admin/dashboard?guidedPurchase=1')}
+            onOpenSearch={() => window.dispatchEvent(new CustomEvent('kiyovn-open-command-palette', { detail: { mode: 'search' } }))}
           />
         )}
       </div>

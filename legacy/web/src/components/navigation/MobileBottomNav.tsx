@@ -7,14 +7,16 @@ import {
   UserOutlined,
   MenuOutlined,
   DashboardOutlined,
-  TeamOutlined,
-  FolderOpenOutlined,
+  PlusOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 
 interface MobileBottomNavProps {
   isEmployeePortal: boolean;
   mobileMenuOpen: boolean;
   onToggleMobileMenu: () => void;
+  onQuickAdd?: () => void;
+  onOpenSearch?: () => void;
   unreadNotificationsCount?: number;
 }
 
@@ -22,6 +24,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   isEmployeePortal,
   mobileMenuOpen,
   onToggleMobileMenu,
+  onQuickAdd,
+  onOpenSearch,
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -72,36 +76,35 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   const adminNavItems = [
     {
-      key: 'dashboard',
-      label: 'Tổng quan',
+      key: 'today',
+      label: 'Hôm nay',
       icon: <DashboardOutlined />,
       active: currentPath === '/' || isActivePath('/admin/dashboard'),
       onClick: () => navigate('/admin/dashboard'),
     },
     {
-      key: 'employees',
-      label: 'Nhân sự',
-      icon: <TeamOutlined />,
-      active: isActivePath('/admin/hr'),
-      onClick: () => navigate('/admin/hr/employees'),
+      key: 'add',
+      label: 'Thêm',
+      icon: <PlusOutlined />,
+      active: false,
+      onClick: () => {
+        if (onQuickAdd) onQuickAdd();
+        else navigate('/admin/dashboard?guidedPurchase=1');
+      },
     },
     {
-      key: 'approvals',
-      label: 'Duyệt',
-      icon: <CheckSquareOutlined />,
-      active: isActivePath('/admin/workflows/requests'),
-      onClick: () => navigate('/admin/workflows/requests'),
+      key: 'search',
+      label: 'Tìm',
+      icon: <SearchOutlined />,
+      active: false,
+      onClick: () => {
+        if (onOpenSearch) onOpenSearch();
+        else window.dispatchEvent(new CustomEvent('kiyovn-open-command-palette', { detail: { mode: 'search' } }));
+      },
     },
     {
-      key: 'files',
-      label: 'Tài liệu',
-      icon: <FolderOpenOutlined />,
-      active: isActivePath('/admin/files') || isActivePath('/files'),
-      onClick: () => navigate('/admin/files'),
-    },
-    {
-      key: 'menu',
-      label: 'Danh mục',
+      key: 'all',
+      label: 'Tất cả',
       icon: <MenuOutlined />,
       active: mobileMenuOpen,
       onClick: onToggleMobileMenu,

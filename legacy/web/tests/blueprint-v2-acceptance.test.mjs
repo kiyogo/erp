@@ -10,6 +10,7 @@ import {
   getNavigationV2Breadcrumb,
 } from '../src/data/navigationMapV2.ts';
 import { searchMenu } from '../src/components/navigation/menuSearch.ts';
+import { buildLauncherEntries, filterLauncherEntries } from '../src/components/navigation/appLauncherRules.ts';
 import { computeDynamicDragOffset, isThumbFullyVisible } from '../src/custom-ui/canvasScrollbars.ts';
 import { classifyDialogButtonAction } from '../src/custom-ui/dialogAutoClose.ts';
 import { parseInvoiceFieldsFromText } from '../src/utils/invoicePdfParser.ts';
@@ -133,5 +134,27 @@ test('buildV2MenuTree renders exact 8 business groups, hides empty groups, and c
   assert.equal(tree[3].children?.[0]?.path, '/admin/finance/tax/declaration');
   // Empty groups (Nhân sự, Cộng tác, Hệ thống, Kho và tài sản) must be hidden
   assert.equal(tree.some((g) => g.title === 'Nhân sự'), false);
+
+  // AppLauncher supports multi-level V2 tree & searches by M-code / old title
+  const launcherEntries = buildLauncherEntries(tree);
+  assert.ok(launcherEntries.some((e) => e.path === '/admin/finance/tax/declaration' && e.category === 'Tài chính'));
+  assert.ok(launcherEntries.some((e) => e.path === '/admin/finance/purchasing/orders' && e.category === 'Kinh doanh'));
+  assert.equal(filterLauncherEntries(launcherEntries, { query: 'M109' })[0]?.path, '/admin/finance/tax/declaration');
+
+  // Web OS Start Menu, MobileBottomNav, GuidedPurchaseWizardModal, and InputEInvoicePanel V2 contracts
+  const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  assert.match(read('../src/os/OsStartMenu.tsx'), /8 khu nghiệp vụ V2/);
+  assert.match(read('../src/components/navigation/MobileBottomNav.tsx'), /label:\s*'Hôm nay'/);
+  assert.match(read('../src/components/navigation/MobileBottomNav.tsx'), /label:\s*'Thêm'/);
+  assert.match(read('../src/components/navigation/MobileBottomNav.tsx'), /label:\s*'Tìm'/);
+  assert.match(read('../src/components/navigation/MobileBottomNav.tsx'), /label:\s*'Tất cả'/);
+  const wizard = read('../src/modules/finance/GuidedPurchaseWizardModal.tsx');
+  assert.match(wizard, /payment_tranches/);
+  assert.match(wizard, /attached_done/);
+  assert.match(wizard, /draft_saved/);
+  assert.match(wizard, /handleExportList02Draft/);
+  const einvPanel = read('../src/modules/finance/InputEInvoicePanel.tsx');
+  assert.match(einvPanel, /So bản gốc \(INV-02\)/);
+  assert.match(einvPanel, /handleUnifiedDrop/);
 });
 

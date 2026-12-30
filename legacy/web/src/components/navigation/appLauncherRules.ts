@@ -1,4 +1,5 @@
 import type { MenuItem } from '../../types/menu';
+import { getNavigationV2AliasesForPath } from '../../data/navigationMapV2.ts';
 
 export type AppLauncherCategory = 'Tài chính' | 'Kinh doanh' | 'Nhân sự' | 'Văn phòng số' | 'Quản trị' | 'Điều hành';
 export type AppLauncherTab = 'all' | 'favorites';
@@ -53,6 +54,25 @@ const categoryByMenuId: Record<string, AppLauncherCategory> = {
   workflows: 'Văn phòng số',
   'meeting-rooms': 'Văn phòng số',
   services: 'Văn phòng số',
+  'v2-group-hom-nay': 'Điều hành',
+  'v2-group-kinh-doanh': 'Kinh doanh',
+  'v2-group-tien-va-so': 'Tài chính',
+  'v2-group-thue-va-hoa-don': 'Tài chính',
+  'v2-group-kho-va-tai-san': 'Tài chính',
+  'v2-group-nhan-su': 'Nhân sự',
+  'v2-group-cong-tac': 'Văn phòng số',
+  'v2-group-he-thong': 'Quản trị',
+};
+
+const categoryByV2Title: Record<string, AppLauncherCategory> = {
+  'Hôm nay': 'Điều hành',
+  'Kinh doanh': 'Kinh doanh',
+  'Tiền và sổ': 'Tài chính',
+  'Thuế và hóa đơn': 'Tài chính',
+  'Kho và tài sản': 'Tài chính',
+  'Nhân sự': 'Nhân sự',
+  'Cộng tác': 'Văn phòng số',
+  'Hệ thống': 'Quản trị',
 };
 
 export const APP_LAUNCHER_CATEGORIES: AppLauncherCategory[] = [
@@ -67,22 +87,37 @@ export const APP_LAUNCHER_CATEGORIES: AppLauncherCategory[] = [
 export function buildLauncherEntries(items: MenuItem[]): AppLauncherEntry[] {
   const entries: AppLauncherEntry[] = [];
 
+  const collectChildren = (
+    nodes: MenuItem[],
+    rootId: string,
+    rootIcon: MenuItem['icon'],
+    category: AppLauncherCategory,
+    parentTitle: string,
+  ) => {
+    for (const child of nodes) {
+      if (child.path) {
+        entries.push({
+          id: `${rootId}/${child.id}`,
+          title: child.title,
+          path: child.path,
+          icon: child.icon || rootIcon,
+          category,
+          parentTitle,
+        });
+      }
+      if (child.children && child.children.length > 0) {
+        collectChildren(child.children, rootId, child.icon || rootIcon, category, child.title || parentTitle);
+      }
+    }
+  };
+
   for (const root of items) {
-    const category = categoryByMenuId[root.id] || 'Văn phòng số';
+    const category = categoryByMenuId[root.id] || categoryByV2Title[root.title] || 'Văn phòng số';
     if (root.path) {
       entries.push({ id: root.id, title: root.title, path: root.path, icon: root.icon, category });
     }
-
-    for (const child of root.children || []) {
-      if (!child.path) continue;
-      entries.push({
-        id: `${root.id}/${child.id}`,
-        title: child.title,
-        path: child.path,
-        icon: child.icon || root.icon,
-        category,
-        parentTitle: root.title,
-      });
+    if (root.children && root.children.length > 0) {
+      collectChildren(root.children, root.id, root.icon, category, root.title);
     }
   }
 
@@ -109,7 +144,8 @@ export function filterLauncherEntries(
     if (options.tab === 'favorites' && !favoriteIds.has(entry.id)) return false;
     if (category !== 'Tất cả' && entry.category !== category) return false;
     if (!query) return true;
-    return normalizeLauncherSearch(`${entry.title} ${entry.parentTitle || ''} ${entry.category}`).includes(query);
+    const aliases = getNavigationV2AliasesForPath(entry.path).join(' ');
+    return normalizeLauncherSearch(`${entry.title} ${entry.parentTitle || ''} ${entry.category} ${aliases}`).includes(query);
   });
 }
 

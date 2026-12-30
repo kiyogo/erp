@@ -9,6 +9,7 @@ import type { MenuItem } from '../../types/menu';
 interface QuickCommandPaletteProps {
   items: MenuItem[];
   isDark?: boolean;
+  hideTriggers?: boolean;
   onNavigate?: () => void;
 }
 
@@ -80,6 +81,7 @@ const ACCOUNTING_SHORTCUTS: Array<{ keys: string; label: string; scope: string }
 export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
   items,
   isDark = false,
+  hideTriggers = false,
   onNavigate,
 }) => {
   const navigate = useNavigate();
@@ -106,6 +108,17 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
   useEffect(() => {
     setActiveIndex(0);
   }, [query, mode]);
+
+  useEffect(() => {
+    const onOpenPalette = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail || {};
+      const nextMode = detail.mode === 'quick-create' ? 'quick-create' : detail.mode === 'shortcuts' ? 'shortcuts' : 'search';
+      setQuery('');
+      setMode(nextMode);
+    };
+    window.addEventListener('kiyovn-open-command-palette', onOpenPalette as EventListener);
+    return () => window.removeEventListener('kiyovn-open-command-palette', onOpenPalette as EventListener);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -171,6 +184,7 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
 
   return (
     <>
+      {!hideTriggers && (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Button
           icon={<SearchOutlined />}
@@ -196,6 +210,7 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
           aria-label="Phím tắt kế toán"
         />
       </div>
+      )}
 
       <Modal
         title={mode === 'shortcuts' ? 'Bảng phím tắt kế toán và cú pháp gõ tắt tiền' : mode === 'quick-create' ? 'Lập nhanh chứng từ kế toán' : 'Tìm nhanh chức năng toàn hệ thống'}

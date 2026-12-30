@@ -8,15 +8,6 @@ import { generalLedgerApi } from '../../api/endpoints';
 
 const fmtVnd = (n?: number) => `${Math.round(Number(n || 0)).toLocaleString('vi-VN')} đ`;
 
-const STATUS_META: Record<string, { label: string; color: string }> = {
-  ERROR: { label: 'Lỗi', color: 'error' },
-  WARNING: { label: 'Cảnh báo', color: 'warning' },
-  REVIEW: { label: 'Cần xác minh', color: 'processing' },
-  INFO: { label: 'Đề xuất', color: 'blue' },
-  PASS: { label: 'Đạt', color: 'success' },
-  NOT_CHECKED: { label: 'Chưa kiểm tra', color: 'default' },
-};
-
 const TONE_COLOR: Record<string, string> = {
   error: '#DC2626',
   warning: '#D97706',
