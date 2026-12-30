@@ -450,7 +450,16 @@ const resolveGenericModuleView = ({
   if (p === '/finance/tax/contractor') return <ContractorTaxModule />;
   if (p === '/finance/tax/casual-income') return <CasualIncomeModule />;
   if (p === '/finance/tax/pit-declaration') return <PitDeclarationModule />;
-  if (p === '/finance/tax/hub' || p === '/finance/tax-hub') return <Navigate to="/admin/finance/tax/declaration" replace />;
+  if (p === '/finance/tax/hub' || p === '/finance/tax-hub') {
+    const allowedKeys = new Set(['period', 'from', 'to', 'form', 'status', 'filter', 'recordId', 'code', 'tab', 'appCode', 'filingType', 'supplementCount']);
+    const incoming = new URLSearchParams(location.search);
+    const preserved = new URLSearchParams();
+    incoming.forEach((value, key) => {
+      if (allowedKeys.has(key) && String(value || '').length <= 120) preserved.set(key, value);
+    });
+    const qs = preserved.toString();
+    return <Navigate to={`/admin/finance/tax/declaration${qs ? `?${qs}` : ''}${location.hash || ''}`} replace />;
+  }
   if (p.startsWith('/finance/tax')) return <TaxModule />;
   if (p.startsWith('/finance/budget')) return <BudgetModule />;
   if (p.startsWith('/finance/costing')) return <CostingModule />;

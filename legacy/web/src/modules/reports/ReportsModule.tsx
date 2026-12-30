@@ -505,12 +505,15 @@ export const ReportsModule: React.FC = () => {
           <Form.Item name="format" label="Định dạng trích xuất dữ liệu">
             <Select
               options={[
-                { label: 'Cả 2 định dạng', value: 'PDF + Excel' },
-                { label: 'Chỉ file PDF Báo cáo', value: 'PDF' },
-                { label: 'Chỉ file Excel Bảng tính (.xlsx)', value: 'Excel' },
+                { label: 'Cả 2 định dạng (PDF xem trước + Excel đầy đủ)', value: 'PDF + Excel' },
+                { label: 'Chỉ file PDF Báo cáo (xem trước tối đa 100 hồ sơ)', value: 'PDF' },
+                { label: 'Chỉ file Excel Bảng tính (.xlsx - đầy đủ)', value: 'Excel' },
               ]}
             />
           </Form.Item>
+          <div style={{ marginTop: -4, marginBottom: 10, padding: '8px 12px', borderRadius: 6, background: 'var(--bg-subtle, #F8FAFC)', fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
+            Phạm vi xuất: bản PDF chỉ hiển thị tối đa 100 hồ sơ đầu tiên để xem trước. Chọn Excel hoặc Cả 2 định dạng để tải đầy đủ toàn bộ hồ sơ và đối chiếu tổng số trong kỳ.
+          </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
             <Button onClick={() => setModalOpen(false)}>Hủy</Button>

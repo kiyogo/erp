@@ -107,6 +107,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
   const [uploadedAttachmentId, setUploadedAttachmentId] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
   const [stagedReplaceError, setStagedReplaceError] = useState<{ fileName: string; patch: Record<string, any>; reason: string } | null>(null);
+  const [unlinkedCreated, setUnlinkedCreated] = useState<{ invoiceId: string; invoiceLabel: string; cashId: string; total: number } | null>(null);
   const [attachPreview, setAttachPreview] = useState<any>(null);
   const [watched, setWatched] = useState<Record<string, any>>({});
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
@@ -116,6 +117,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
     setUploadedAttachmentId('');
     setUploadedFileName('');
     setStagedReplaceError(null);
+    setUnlinkedCreated(null);
     const invoiceDate = initialPreset?.invoiceDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     const defaults = {
       templateCode: initialPreset?.templateCode || '1',
@@ -294,24 +296,36 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
       });
       const created = (res.data as any)?.data || (res.data as any)?.invoice || res.data;
       const createdId = String(created?.id || '').trim();
+      const invLabel = `${values.invoiceSeries ? `${values.invoiceSeries}-` : ''}${values.invoiceNumber}`;
+      let linkFailed = false;
       if (createdId && initialPreset?.cashTransactionId) {
-        await documentLinksApi.confirm({
-          direction: 'out',
-          sourceType: 'cash_transaction',
-          sourceId: initialPreset.cashTransactionId,
-          targetType: 'finance_input_einvoice',
-          targetId: createdId,
-          linkType: 'payment_settlement',
-          allocatedAmount: total,
-          certainty: 'confirmed',
-          matchRule: 'manual_input_invoice_modal',
-          note: `HĐ đầu vào ${values.invoiceSeries ? `${values.invoiceSeries}-` : ''}${values.invoiceNumber}`,
-        }).catch(() => message.warning('Đã lưu hóa đơn. Kiểm tra lại liên kết với phiếu chi.'));
+        try {
+          await documentLinksApi.confirm({
+            direction: 'out',
+            sourceType: 'cash_transaction',
+            sourceId: initialPreset.cashTransactionId,
+            targetType: 'finance_input_einvoice',
+            targetId: createdId,
+            linkType: 'payment_settlement',
+            allocatedAmount: total,
+            certainty: 'confirmed',
+            matchRule: 'manual_input_invoice_modal',
+            note: `HĐ đầu vào ${invLabel}`,
+          });
+        } catch {
+          linkFailed = true;
+        }
+      }
+      if (linkFailed && createdId && initialPreset?.cashTransactionId) {
+        setUnlinkedCreated({ invoiceId: createdId, invoiceLabel: invLabel, cashId: initialPreset.cashTransactionId, total });
+        message.warning('Đã lưu hóa đơn nhưng chưa ghép được với phiếu chi. Bấm Ghép lại để hoàn tất.');
+        return;
       }
       if (sourceHeadline || initialPreset?.cashTransactionId) {
         await alertsApi.evaluate().catch(() => message.warning('Đã lưu hóa đơn. Tải lại danh sách cảnh báo để kiểm tra.'));
         emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'einvoices', 'overviews']);
       }
+      setUnlinkedCreated(null);
       message.success('Đã thêm hóa đơn đầu vào.');
       form.resetFields();
       if (onSaved) onSaved(created);
@@ -356,6 +370,51 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
             {uploadedFileName || 'Tự động trích xuất ký hiệu, số hóa đơn, MST và tiền thuế'}
           </span>
         </div>
+        {unlinkedCreated && (
+          <Alert
+            type="warning"
+            showIcon
+            message={`Đã lưu hóa đơn ${unlinkedCreated.invoiceLabel}, chưa ghép với phiếu chi`}
+            description="Không tạo thêm hóa đơn mới. Bấm Ghép lại để chỉ thực hiện bước liên kết với phiếu chi."
+            action={(
+              <Button
+                type="primary"
+                style={PRIMARY_BTN}
+                loading={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await documentLinksApi.confirm({
+                      direction: 'out',
+                      sourceType: 'cash_transaction',
+                      sourceId: unlinkedCreated.cashId,
+                      targetType: 'finance_input_einvoice',
+                      targetId: unlinkedCreated.invoiceId,
+                      linkType: 'payment_settlement',
+                      allocatedAmount: unlinkedCreated.total,
+                      certainty: 'confirmed',
+                      matchRule: 'manual_input_invoice_modal_retry',
+                      note: `HĐ đầu vào ${unlinkedCreated.invoiceLabel}`,
+                    });
+                    await alertsApi.evaluate().catch(() => message.warning('Đã ghép hóa đơn nhưng chưa cập nhật được cảnh báo.'));
+                    emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'einvoices', 'overviews']);
+                    setUnlinkedCreated(null);
+                    message.success(`Đã ghép hóa đơn ${unlinkedCreated.invoiceLabel} với phiếu chi.`);
+                    form.resetFields();
+                    if (onSaved) onSaved();
+                    else onCancel();
+                  } catch (err: any) {
+                    message.error(err?.response?.data?.message || 'Chưa ghép lại được hóa đơn. Thử lại sau.');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Ghép lại
+              </Button>
+            )}
+          />
+        )}
         {stagedReplaceError && (
           <Alert
             type="warning"
@@ -584,8 +643,27 @@ export const InputEInvoicePanel: React.FC = () => {
   const [postSplitFromPaid, setPostSplitFromPaid] = useState(false);
 
   const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [importProgress, setImportProgress] = useState('');
+  const [importBatches, setImportBatches] = useState<Array<{ id: string; kind: 'xml' | 'excel'; createdAt: string; createdCount: number; skippedCount: number; matchedBankCount: number; errors: string[] }>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('kiyovn_input_einv_batches_v1') || '[]');
+      return Array.isArray(saved) ? saved.slice(0, 15) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [failedXmlFiles, setFailedXmlFiles] = useState<Array<{ fileName: string; xmlText: string }>>([]);
+  const [failedExcelChunks, setFailedExcelChunks] = useState<Array<Array<Record<string, any>>>>([]);
   const xmlInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
+
+  const persistBatch = (entry: { id: string; kind: 'xml' | 'excel'; createdAt: string; createdCount: number; skippedCount: number; matchedBankCount: number; errors: string[] }) => {
+    setImportBatches((prev) => {
+      const next = [entry, ...prev].slice(0, 15);
+      try { localStorage.setItem('kiyovn_input_einv_batches_v1', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
 
   const load = async (nextCompliance = complianceFilter, nextSearch = search) => {
     setLoading(true);
@@ -608,29 +686,125 @@ export const InputEInvoicePanel: React.FC = () => {
     void load(complianceFilter, search);
   }, [complianceFilter]);
 
+  const runXmlBatches = async (items: Array<{ fileName: string; xmlText: string }>) => {
+    if (!items.length) return;
+    setBusy(true);
+    setImportErrors([]);
+    // Auto-chunk XML by both file count (<=100) and payload size (<=12 MB), preserving original order.
+    const MAX_FILES = 100;
+    const MAX_BYTES = 12 * 1024 * 1024;
+    const chunks: Array<Array<{ fileName: string; xmlText: string }>> = [];
+    let current: Array<{ fileName: string; xmlText: string }> = [];
+    let currentBytes = 0;
+    for (const item of items) {
+      const sz = item.xmlText.length * 2;
+      if (current.length > 0 && (current.length >= MAX_FILES || currentBytes + sz > MAX_BYTES)) {
+        chunks.push(current);
+        current = [];
+        currentBytes = 0;
+      }
+      current.push(item);
+      currentBytes += sz;
+    }
+    if (current.length) chunks.push(current);
+
+    let totalCreated = 0;
+    let totalSkipped = 0;
+    let totalMatched = 0;
+    const allErrors: string[] = [];
+    const retryPool: Array<{ fileName: string; xmlText: string }> = [];
+    try {
+      for (let i = 0; i < chunks.length; i += 1) {
+        setImportProgress(`Đang đọc lô XML ${i + 1}/${chunks.length} (${chunks[i].length} tệp)...`);
+        try {
+          const { data } = await inputEInvoicesApi.importXml(chunks[i]);
+          totalCreated += Number(data.createdCount || 0);
+          totalSkipped += Number(data.skippedCount || 0);
+          totalMatched += Number(data.matchedBankCount || 0);
+          const errNames = new Set((data.errors || []).map((e: any) => e.fileName));
+          for (const e of data.errors || []) allErrors.push(`${e.fileName} - ${e.error}`);
+          for (const f of chunks[i]) if (errNames.has(f.fileName)) retryPool.push(f);
+        } catch (err: any) {
+          const msg = err?.response?.data?.message || 'Lỗi mạng khi gửi lô XML.';
+          allErrors.push(`Lô ${i + 1}/${chunks.length} - ${msg}`);
+          retryPool.push(...chunks[i]);
+        }
+      }
+      setFailedXmlFiles(retryPool);
+      setImportErrors(allErrors);
+      persistBatch({
+        id: `xml-${crypto.randomUUID()}`,
+        kind: 'xml',
+        createdAt: new Date().toISOString(),
+        createdCount: totalCreated,
+        skippedCount: totalSkipped,
+        matchedBankCount: totalMatched,
+        errors: allErrors.slice(0, 50),
+      });
+      const summaryMsg = `Đã nhập ${totalCreated}. Trùng ${totalSkipped}. Khớp ngân hàng ${totalMatched}.${chunks.length > 1 ? ` (${chunks.length} lô)` : ''}`;
+      if (allErrors.length) message.warning(summaryMsg);
+      else message.success(summaryMsg);
+      await load();
+    } finally {
+      setImportProgress('');
+      setBusy(false);
+    }
+  };
+
   const handleXmlUpload = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    setImportErrors([]);
-    if (fileList.length > 100) return message.warning('Mỗi lần nhập tối đa 100 tệp XML.');
+    const files: Array<{ fileName: string; xmlText: string }> = [];
+    for (let i = 0; i < fileList.length; i += 1) {
+      const f = fileList[i];
+      files.push({ fileName: f.name, xmlText: await f.text() });
+    }
+    if (xmlInputRef.current) xmlInputRef.current.value = '';
+    await runXmlBatches(files);
+  };
+
+  const runExcelChunks = async (chunks: Array<Array<Record<string, any>>>, problems: string[], skippedSheets: string[]) => {
     setBusy(true);
+    let totalCreated = 0;
+    let totalSkipped = 0;
+    let totalMatched = 0;
+    const allErrors: string[] = [...problems];
+    const retryChunks: Array<Array<Record<string, any>>> = [];
     try {
-      const files: Array<{ fileName: string; xmlText: string }> = [];
-      for (let i = 0; i < fileList.length; i += 1) {
-        const f = fileList[i];
-        const text = await f.text();
-        files.push({ fileName: f.name, xmlText: text });
+      for (let i = 0; i < chunks.length; i += 1) {
+        setImportProgress(`Đang nhập bảng kê lô ${i + 1}/${chunks.length} (${chunks[i].length} dòng)...`);
+        try {
+          const { data } = await inputEInvoicesApi.importRows(chunks[i]);
+          totalCreated += Number(data.createdCount || 0);
+          totalSkipped += Number(data.skippedCount || 0);
+          totalMatched += Number(data.matchedBankCount || 0);
+          for (const e of data.errors || []) {
+            const srcRow = chunks[i][e.row - 1];
+            allErrors.push(`${srcRow?.sheetName ? `[${srcRow.sheetName}] ` : ''}Dòng ${srcRow?.sourceRow ?? e.row} - ${e.error}`);
+          }
+        } catch (err: any) {
+          allErrors.push(`Lô bảng kê ${i + 1}/${chunks.length} - ${err?.response?.data?.message || 'Lỗi mạng khi nhập bảng kê.'}`);
+          retryChunks.push(chunks[i]);
+        }
       }
-      const { data } = await inputEInvoicesApi.importXml(files);
-      setImportErrors(data.errors.map(e => `${e.fileName} - ${e.error}`));
-      const result = `Đã nhập ${data.createdCount}. Trùng ${data.skippedCount}. Khớp ngân hàng ${data.matchedBankCount}.`;
-      if (data.errors.length) message.warning(result);
+      setFailedExcelChunks(retryChunks);
+      setImportErrors(allErrors);
+      persistBatch({
+        id: `xlsx-${crypto.randomUUID()}`,
+        kind: 'excel',
+        createdAt: new Date().toISOString(),
+        createdCount: totalCreated,
+        skippedCount: totalSkipped,
+        matchedBankCount: totalMatched,
+        errors: allErrors.slice(0, 50),
+      });
+      const sheetNote = skippedSheets.length ? ` Đã bỏ qua trang không có cột hóa đơn: ${skippedSheets.join(', ')}.` : '';
+      const result = `Đã nhập ${totalCreated}. Trùng ${totalSkipped}. Khớp ngân hàng ${totalMatched}.${sheetNote}`;
+      if (allErrors.length) message.warning(result);
       else message.success(result);
       await load();
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Nhập tệp XML hóa đơn đầu vào thất bại.');
     } finally {
+      setImportProgress('');
       setBusy(false);
-      if (xmlInputRef.current) xmlInputRef.current.value = '';
     }
   };
 
@@ -642,11 +816,26 @@ export const InputEInvoicePanel: React.FC = () => {
     try {
       const buf = await file.arrayBuffer();
       const wb = read(buf, { type: 'array' });
-      const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const rawJson: Array<Record<string, any>> = utils.sheet_to_json(firstSheet, { defval: '', raw: false, dateNF: 'yyyy-mm-dd' });
       const problems: string[] = [];
-      const normalized = rawJson
-        .flatMap((r, index) => {
+      const skippedSheets: string[] = [];
+      const seenSheetKeys = new Set<string>();
+      const normalized: Array<Record<string, any>> = [];
+      // Scan ALL sheets so instruction sheet #1 never hides invoice data on sheet #2+.
+      for (const sheetName of wb.SheetNames) {
+        const sheet = wb.Sheets[sheetName];
+        if (!sheet) continue;
+        const rawJson: Array<Record<string, any>> = utils.sheet_to_json(sheet, { defval: '', raw: false, dateNF: 'yyyy-mm-dd' });
+        if (!rawJson.length) {
+          skippedSheets.push(sheetName);
+          continue;
+        }
+        const sampleKeys = Object.keys(rawJson[0] || {}).map((k) => k.trim().toLowerCase());
+        const hasInvoiceHeader = sampleKeys.some((k) => ['số hóa đơn', 'số hđ', 'shdon', 'invoice_number'].includes(k) || k.startsWith('số hóa đơn ('));
+        if (!hasInvoiceHeader) {
+          skippedSheets.push(sheetName);
+          continue;
+        }
+        rawJson.forEach((r, index) => {
           const sourceRow = Number(r.__rowNum__ ?? (index + 1)) + 1;
           const invoiceNumber = String(pickField(r, ['Số hóa đơn', 'Số HĐ', 'SHDon', 'invoice_number'])).trim();
           const sellerName = String(pickField(r, ['Tên người bán', 'Đơn vị bán', 'Nhà cung cấp', 'seller_name'])).trim();
@@ -662,10 +851,14 @@ export const InputEInvoicePanel: React.FC = () => {
           const totalAmount = parseExcelMoney(pickField(r, ['Tổng tiền thanh toán', 'Tổng cộng', 'TgTTTBSo', 'total']));
           const vatRate = pickField(r, ['Thuế suất', 'TSuat', 'vat_rate']);
           if (!invoiceNumber || [subtotalAmount, vatAmount, totalAmount].some(n => n !== undefined && !Number.isSafeInteger(n))) {
-            problems.push(`Dòng ${sourceRow} - ${!invoiceNumber ? 'Thiếu số hóa đơn.' : 'Kiểm tra lại định dạng số tiền.'}`);
-            return [];
+            problems.push(`[${sheetName}] Dòng ${sourceRow} - ${!invoiceNumber ? 'Thiếu số hóa đơn.' : 'Kiểm tra lại định dạng số tiền.'}`);
+            return;
           }
-          return [{
+          const dupKey = `${sellerTaxCode}|${invoiceSeries}|${invoiceNumber}|${invoiceDate}`;
+          if (seenSheetKeys.has(dupKey)) return;
+          seenSheetKeys.add(dupKey);
+          normalized.push({
+            sheetName,
             sourceRow,
             buyerTaxCode,
             templateCode,
@@ -680,23 +873,22 @@ export const InputEInvoicePanel: React.FC = () => {
             vatAmount,
             totalAmount,
             vatRate,
-          }];
+          });
         });
-
-      setImportErrors(problems);
-      if (normalized.length > 1000) return message.warning('Mỗi lần nhập tối đa 1.000 dòng. Hãy chia nhỏ bảng kê.');
-      if (!normalized.length) return message.warning('Chưa tìm thấy dòng hợp lệ. Kiểm tra bảng kê.');
-      const { data } = await inputEInvoicesApi.importRows(normalized);
-      const errors = [...problems, ...data.errors.map(e => `Dòng ${normalized[e.row - 1].sourceRow} - ${e.error}`)];
-      setImportErrors(errors);
-      const result = `Đã nhập ${data.createdCount}. Trùng ${data.skippedCount}. Khớp ngân hàng ${data.matchedBankCount}.`;
-      if (errors.length) message.warning(result);
-      else message.success(result);
-      await load();
+      }
+      if (!normalized.length) {
+        setImportErrors(problems);
+        setBusy(false);
+        return message.warning('Chưa tìm thấy dòng hợp lệ trên các trang tính. Kiểm tra bảng kê.');
+      }
+      // Auto-chunk rows into <=1000 per request.
+      const chunks: Array<Array<Record<string, any>>> = [];
+      for (let i = 0; i < normalized.length; i += 1000) chunks.push(normalized.slice(i, i + 1000));
+      await runExcelChunks(chunks, problems, skippedSheets);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không đọc được tệp bảng kê Excel Cổng Cục Thuế.');
-    } finally {
       setBusy(false);
+    } finally {
       if (excelInputRef.current) excelInputRef.current.value = '';
     }
   };
@@ -814,11 +1006,40 @@ export const InputEInvoicePanel: React.FC = () => {
         onChange={(e) => void handleExcelUpload(e.target.files)}
       />
 
+      {importProgress && (
+        <Alert type="info" showIcon message={importProgress} />
+      )}
       {importErrors.length > 0 && (
         <details open>
           <summary style={{ cursor: 'pointer', color: 'var(--text-primary)' }}>Cần kiểm tra {importErrors.length} mục chưa nhập</summary>
+          <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+            {failedXmlFiles.length > 0 && (
+              <Button disabled={busy} onClick={() => void runXmlBatches(failedXmlFiles)}>
+                Thử lại {failedXmlFiles.length} tệp XML lỗi
+              </Button>
+            )}
+            {failedExcelChunks.length > 0 && (
+              <Button disabled={busy} onClick={() => void runExcelChunks(failedExcelChunks, [], [])}>
+                Thử lại {failedExcelChunks.length} lô bảng kê lỗi
+              </Button>
+            )}
+          </div>
           <ul style={{ margin: '4px 0', paddingLeft: 20, overflowWrap: 'anywhere' }}>
             {importErrors.map((error, index) => <li key={index}>{error}</li>)}
+          </ul>
+        </details>
+      )}
+      {importBatches.length > 0 && (
+        <details>
+          <summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
+            Lịch sử nhập gần đây ({importBatches.length} lô)
+          </summary>
+          <ul style={{ margin: '6px 0', paddingLeft: 20, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
+            {importBatches.map((b) => (
+              <li key={b.id}>
+                {b.kind.toUpperCase()} - {new Date(b.createdAt).toLocaleString('vi-VN')} - Nhập {b.createdCount}, trùng {b.skippedCount}, lỗi {b.errors.length}
+              </li>
+            ))}
           </ul>
         </details>
       )}

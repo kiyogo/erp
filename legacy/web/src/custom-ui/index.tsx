@@ -1253,6 +1253,7 @@ export const Button: React.FC<ButtonProps> = ({
   const modalCtx = useContext(ModalContext);
   const busyId = useId();
   const isInternalModalOk = Boolean((rest as any)['data-modal-default-ok']);
+  const explicitDialogIntent = (rest as any)['data-dialog-intent'] as ('explicit_close' | 'commit' | 'keep_open_commit' | 'delete_commit' | 'neutral' | undefined);
   const isAutoLoading = htmlType === 'submit' && modalCtx?.isModalLoading;
   const isLoading = Boolean(loading || isAutoLoading);
   const isDisabled = Boolean(disabled || isLoading || modalCtx?.isModalLoading);
@@ -1275,8 +1276,8 @@ export const Button: React.FC<ButtonProps> = ({
   }, [modalCtx, busyId, loading, inferredBusyMode, isInternalModalOk]);
 
   const actionKind = useMemo(
-    () => classifyDialogButtonAction({ label: labelText, type, htmlType, danger, isInternalModalOk }),
-    [labelText, type, htmlType, danger, isInternalModalOk],
+    () => classifyDialogButtonAction({ label: labelText, intent: explicitDialogIntent, type, htmlType, danger, isInternalModalOk }),
+    [labelText, explicitDialogIntent, type, htmlType, danger, isInternalModalOk],
   );
 
   const handleButtonClick = (e: any) => {

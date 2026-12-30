@@ -144,9 +144,11 @@ export const ShiftRegistrationModule: React.FC = () => {
   const handleOpenCreate = () => {
     const range = monthRangeDMY();
     form.resetFields();
+    // Only prefill orgUnit when exactly one unambiguous unit exists; never silently guess first unit or company name.
+    const defaultOrgUnit = orgUnits.length === 1 ? orgUnits[0] : undefined;
     form.setFieldsValue({
-      name: `Yêu cầu đăng ký ca từ ${range.start} đến ${range.end}${companyName ? ` - ${companyName}` : ''}`,
-      orgUnit: companyName || orgUnits[0] || '',
+      name: `Yêu cầu đăng ký ca từ ${range.start} đến ${range.end}${defaultOrgUnit ? ` - ${defaultOrgUnit}` : ''}`,
+      orgUnit: defaultOrgUnit,
       periodType: 'Tháng này',
       startDate: range.start,
       endDate: range.end,
@@ -158,6 +160,11 @@ export const ShiftRegistrationModule: React.FC = () => {
 
   const handleSaveCampaign = async (values: any) => {
     if (saving) return;
+    const chosenOrgUnit = String(values.orgUnit || '').trim();
+    if (!chosenOrgUnit) {
+      message.error('Vui lòng chọn đơn vị áp dụng trước khi mở đợt đăng ký ca.');
+      return;
+    }
     setSaving(true);
     try {
       const range = monthRangeDMY();
@@ -165,7 +172,7 @@ export const ShiftRegistrationModule: React.FC = () => {
         key: `camp-${crypto.randomUUID()}`,
         code: `DK-${new Date().getFullYear()}-${String(data.length + 1).padStart(2, '0')}`,
         name: values.name,
-        orgUnit: values.orgUnit || companyName || orgUnits[0] || '',
+        orgUnit: chosenOrgUnit,
         periodType: values.periodType || 'Tháng này',
         startDate: values.startDate || range.start,
         endDate: values.endDate || range.end,

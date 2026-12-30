@@ -29,6 +29,8 @@ export const PlanReportsModule: React.FC = () => {
   const [savedReportsPageSize, setSavedReportsPageSize] = useState(8);
   const [savedReportsTotal, setSavedReportsTotal] = useState(0);
   const [savedReportsLoading, setSavedReportsLoading] = useState(false);
+  const [savedReportsError, setSavedReportsError] = useState('');
+  const [savedReportsRetry, setSavedReportsRetry] = useState(0);
   const savedReportsReqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -68,6 +70,7 @@ export const PlanReportsModule: React.FC = () => {
     if (!historyOpen) return;
     const reqId = ++savedReportsReqRef.current;
     setSavedReportsLoading(true);
+    setSavedReportsError('');
     void collectionsApi.get<PlanReportRow & { reportPeriod?: string; generatedAt?: string }>('plan_reports', {
       page: savedReportsPage,
       limit: savedReportsPageSize,
@@ -76,15 +79,15 @@ export const PlanReportsModule: React.FC = () => {
       const rows = Array.isArray(res.data?.data) ? res.data.data : [];
       setSavedReports(rows);
       setSavedReportsTotal(Number(res.data?.pagination?.total ?? rows.length));
+      setSavedReportsError('');
     }).catch(() => {
       if (reqId !== savedReportsReqRef.current) return;
-      setSavedReports([]);
-      setSavedReportsTotal(0);
+      setSavedReportsError('Chưa tải được lịch sử báo cáo.');
     }).finally(() => {
       if (reqId === savedReportsReqRef.current) setSavedReportsLoading(false);
     });
     return () => { savedReportsReqRef.current += 1; };
-  }, [historyOpen, savedReportsPage, savedReportsPageSize]);
+  }, [historyOpen, savedReportsPage, savedReportsPageSize, savedReportsRetry]);
   const [form] = Form.useForm();
   const reportRows = buildPlanReportRows(plans, progress, budgets, period);
   const years = availablePlanReportYears(plans, budgets);
@@ -495,6 +498,12 @@ export const PlanReportsModule: React.FC = () => {
       </Modal>
 
       <Modal title="Báo cáo đã lưu" open={historyOpen} onCancel={() => setHistoryOpen(false)} footer={null} width={900}>
+        {savedReportsError && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 12px', marginBottom: 10, borderRadius: 6, background: '#FEF2F2', color: '#991B1B' }}>
+            <span>{savedReportsError} Giữ nguyên trang hiện tại.</span>
+            <Button onClick={() => setSavedReportsRetry((n) => n + 1)}>Thử lại</Button>
+          </div>
+        )}
         <KTable
           loading={savedReportsLoading}
           dataSource={savedReports}

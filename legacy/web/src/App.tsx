@@ -73,10 +73,10 @@ const readSidebarCollapsed = () => {
 };
 
 // ===== Error Boundary =====
-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: Error | null }> {
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: Error | null; resetCount: number }> {
   constructor(props: any) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, resetCount: 0 };
   }
   static getDerivedStateFromError(error: Error) {
     return { hasError: true, error };
@@ -91,36 +91,60 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
           <div style={{
             boxSizing: 'border-box',
             padding: '20px 24px',
-            color: '#DC2626',
+            color: '#991B1B',
             background: '#FEF2F2',
-            borderRadius: 8,
+            borderRadius: 6,
             width: '100%',
-            border: '1px solid #FECACA',
           }}>
-            <h2 style={{ fontSize: 18, fontWeight: 400, margin: '0 0 10px 0' }}>Đã xảy ra lỗi giao diện</h2>
-            <pre style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: '#FFFFFF', padding: 14, borderRadius: 6, border: '1px solid #FCA5A5' }}>
-              {this.state.error?.toString()}
-            </pre>
-            <button
-              onClick={() => window.location.reload()}
-              style={{
-                marginTop: 12,
-                padding: '6px 14px',
-                borderRadius: 6,
-                background: '#DC2626',
-                color: '#FFFFFF',
-                border: 'none',
-                cursor: 'pointer',
-                fontWeight: 400,
-              }}
-            >
-              Tải lại trang
-            </button>
+            <div style={{ fontSize: 16, fontWeight: 400, marginBottom: 8 }}>Không mở được phần này</div>
+            <div style={{ fontSize: 13.5, color: '#475569', marginBottom: 14 }}>
+              Các phần khác và bản nháp đang lưu trên máy vẫn được giữ nguyên. Không cần gửi lại giao dịch đã lưu.
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                onClick={() => this.setState((prev) => ({ hasError: false, error: null, resetCount: prev.resetCount + 1 }))}
+                style={{
+                  height: 32,
+                  padding: '4px 14px',
+                  borderRadius: 6,
+                  background: '#009688',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: 14,
+                  fontWeight: 400,
+                }}
+              >
+                Mở lại
+              </button>
+              <button
+                onClick={() => window.location.reload()}
+                style={{
+                  height: 32,
+                  padding: '4px 14px',
+                  borderRadius: 6,
+                  background: '#FFFFFF',
+                  color: '#334155',
+                  border: '1px solid #CBD5E1',
+                  cursor: 'pointer',
+                  fontSize: 14,
+                  fontWeight: 400,
+                }}
+              >
+                Tải lại trang
+              </button>
+            </div>
+            <details style={{ marginTop: 12 }}>
+              <summary style={{ cursor: 'pointer', fontSize: 12.5, color: '#64748B' }}>Xem chi tiết kỹ thuật</summary>
+              <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#FFFFFF', padding: 10, borderRadius: 6, marginTop: 6, color: '#334155' }}>
+                {this.state.error?.message || this.state.error?.toString()}
+              </pre>
+            </details>
           </div>
         </div>
       );
     }
-    return this.props.children;
+    return <React.Fragment key={this.state.resetCount}>{this.props.children}</React.Fragment>;
   }
 }
 

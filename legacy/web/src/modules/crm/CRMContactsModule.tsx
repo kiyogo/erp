@@ -123,6 +123,7 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
   const [addressRows, setAddressRows] = useState<string[]>([]);
   const [customRows, setCustomRows] = useState<Array<{ name: string; value: string }>>([]);
   const [paymentTerms, setPaymentTerms] = useState<Array<{ key: string; code: string; name: string; creditDays: number; discountDays: number; discountRate: number }>>([]);
+  const [paymentTermsError, setPaymentTermsError] = useState(false);
   const [paymentTermOpen, setPaymentTermOpen] = useState(false);
   const [paymentTermForm] = Form.useForm();
 
@@ -227,7 +228,11 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
       const response = await collectionsApi.get<{ key: string; code: string; name: string; creditDays: number; discountDays: number; discountRate: number }>('crm_payment_terms', { limit: 500 });
       if (!Array.isArray(response.data?.data)) throw new Error('Dữ liệu điều khoản thanh toán không hợp lệ.');
       setPaymentTerms(response.data.data);
-    } catch { setPaymentTerms([]); }
+      setPaymentTermsError(false);
+    } catch {
+      // Preserve previously loaded payment terms so editing other fields cannot silently wipe them.
+      setPaymentTermsError(true);
+    }
   };
 
   useEffect(() => {
@@ -594,7 +599,20 @@ export const CRMContactsModule: React.FC<{ type?: ContactFilter; createDialogOpe
               <div><Form.Item name={['details', 'dataConsentPurposes']} label="Mục đích đã đồng ý"><Input placeholder="Ví dụ: chăm sóc khách hàng, giao hàng" /></Form.Item><Form.Item name={['details', 'marketingOptIn']} valuePropName="checked"><Checkbox>Đồng ý nhận tin quảng cáo, khuyến mại</Checkbox></Form.Item></div>
             </div> },
             { key: 'payment', label: 'Điều khoản thanh toán', children: <div className="crm-contact-tab-panel crm-contact-payment-grid">
-              <Form.Item label="Điều khoản thanh toán"><div style={{ display: 'flex', gap: 4 }}><Form.Item name={['details', 'paymentTerm']} style={{ flex: 1, marginBottom: 0 }}><Select showSearch placeholder="Chọn điều khoản" options={paymentTerms.map(term => ({ value: term.code, label: `${term.code} - ${term.name}` }))} onChange={(value: string) => { const term = paymentTerms.find(item => item.code === value); if (term) form.setFieldsValue({ details: { ...form.getFieldValue('details'), creditDays: term.creditDays } }); }} /></Form.Item><Button aria-label="Thêm điều khoản thanh toán" icon={<PlusOutlined />} onClick={() => { paymentTermForm.resetFields(); setPaymentTermOpen(true); }} /></div></Form.Item>
+              <Form.Item label="Điều khoản thanh toán">
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <Form.Item name={['details', 'paymentTerm']} style={{ flex: 1, marginBottom: 0 }}>
+                    <Select showSearch placeholder={paymentTermsError ? 'Thiếu dữ liệu thanh toán' : 'Chọn điều khoản'} options={paymentTerms.map(term => ({ value: term.code, label: `${term.code} - ${term.name}` }))} onChange={(value: string) => { const term = paymentTerms.find(item => item.code === value); if (term) form.setFieldsValue({ details: { ...form.getFieldValue('details'), creditDays: term.creditDays } }); }} />
+                  </Form.Item>
+                  <Button aria-label="Thêm điều khoản thanh toán" icon={<PlusOutlined />} onClick={() => { paymentTermForm.resetFields(); setPaymentTermOpen(true); }} />
+                </div>
+                {paymentTermsError && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 12, color: '#B45309' }}>
+                    <span>Thiếu dữ liệu thanh toán. Điều khoản đã lưu vẫn được giữ nguyên.</span>
+                    <Button onClick={() => void loadPaymentTerms()}>Tải lại</Button>
+                  </div>
+                )}
+              </Form.Item>
               <Form.Item name={['details', 'creditDays']} label="Số ngày được nợ"><Input type="number" min={0} /></Form.Item>
               <Form.Item name={['details', 'maxDebt']} label="Số nợ tối đa"><Input type="number" min={0} /></Form.Item>
               <Form.Item name={['details', 'receivableAccount']} label="Tài khoản công nợ phải thu"><CoaAccountSelect placeholder="131" /></Form.Item>

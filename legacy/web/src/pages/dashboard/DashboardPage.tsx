@@ -19,6 +19,7 @@ export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
   const [serverStats, setServerStats] = useState<DashboardStatsData | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => (typeof window === 'undefined' ? 1024 : window.innerWidth));
 
@@ -28,9 +29,13 @@ export const DashboardPage: React.FC = () => {
       const res = await dashboardApi.getStats();
       if (res.data) {
         setServerStats(res.data);
+        setStatsError(null);
+      } else {
+        setStatsError('Chưa nhận được dữ liệu thống kê từ máy chủ.');
       }
     } catch (e) {
       console.warn('Load dashboard stats failed:', e);
+      setStatsError('Chưa tải được dữ liệu thống kê.');
     } finally {
       setLoading(false);
     }
@@ -52,22 +57,32 @@ export const DashboardPage: React.FC = () => {
   }, []);
 
   const openWorkflowQueue = (wf?: any) => {
+    const reqId = String(wf?.id || wf?.key || '').trim();
+    const code = String(wf?.code || '').trim();
+    const params = new URLSearchParams();
+    if (reqId) params.set('requestId', reqId);
+    if (code) params.set('code', code);
+    const qs = params.toString();
     if (wf?.code || wf?.title) {
-      message.info(`Đang mở hồ sơ ${wf.code || wf.title} trong hàng chờ xử lý thực tế.`);
+      message.info(`Đang mở hồ sơ ${wf.code || wf.title}.`);
     }
-    navigate('/admin/workflows/requests');
+    navigate(`/admin/workflows/requests${qs ? `?${qs}` : ''}`);
   };
 
-  const pendingList = serverStats?.pendingWorkflows && serverStats.pendingWorkflows.length > 0
-    ? serverStats.pendingWorkflows
-    : workflows.filter((w) => w.status === 'Đang xử lý');
+  // Never replace an empty list returned by the server with stale local pending workflows.
+  const hasServerPending = Boolean(serverStats && Array.isArray(serverStats.pendingWorkflows));
+  const pendingList = hasServerPending
+    ? serverStats!.pendingWorkflows!
+    : (statsError ? [] : workflows.filter((w) => w.status === 'Đang xử lý'));
 
-  const totalEmp = serverStats?.totalEmployees ?? 0;
-  const newEmp = serverStats?.newEmployeesThisMonth ?? 0;
-  const revenue = serverStats?.monthlyRevenue ?? 0;
-  const pendingCount = serverStats?.pendingApprovalsCount ?? pendingList.length;
+  const totalEmp = serverStats ? (serverStats.totalEmployees ?? 0) : null;
+  const newEmp = serverStats ? (serverStats.newEmployeesThisMonth ?? 0) : 0;
+  const revenue = serverStats ? (serverStats.monthlyRevenue ?? 0) : null;
+  const activeUsers = serverStats ? (serverStats.activeUsers ?? 0) : null;
+  const pendingCount = serverStats ? (serverStats.pendingApprovalsCount ?? pendingList.length) : (statsError ? null : pendingList.length);
 
-  const formatMoney = (amount: number) => {
+  const formatMoney = (amount: number | null) => {
+    if (amount === null) return statsError ? 'Chưa tải được' : '...';
     if (amount >= 1000000000) return `${(amount / 1000000000).toFixed(2)} tỷ ₫`;
     if (amount >= 1000000) return `${(amount / 1000000).toFixed(1)} tr ₫`;
     return `${(Number(amount) || 0).toLocaleString('vi-VN')} ₫`;
@@ -76,8 +91,8 @@ export const DashboardPage: React.FC = () => {
   const stats = [
     {
       title: 'Tổng số cán bộ nhân viên',
-      value: `${totalEmp} nhân sự`,
-      change: newEmp > 0 ? `+${newEmp} tuyển dụng mới` : 'Hồ sơ nhân sự',
+      value: totalEmp === null ? (statsError ? 'Chưa tải được' : '...') : `${totalEmp} nhân sự`,
+      change: totalEmp === null ? 'Bấm thử lại để cập nhật' : (newEmp > 0 ? `+${newEmp} tuyển dụng mới` : 'Hồ sơ nhân sự'),
       icon: <TeamOutlined style={{ fontSize: 20, color: '#009688' }} />,
       bg: '#E0F2F1',
       link: '/admin/hr/employees',
@@ -85,26 +100,26 @@ export const DashboardPage: React.FC = () => {
     {
       title: 'Doanh thu phát sinh thực tế',
       value: formatMoney(revenue),
-      change: revenue > 0 ? 'Thu chi tài chính thực tế' : 'Chưa có phát sinh thu',
+      change: revenue === null ? 'Chưa tải được doanh thu' : (revenue > 0 ? 'Thu chi tài chính thực tế' : 'Chưa có phát sinh thu'),
       icon: <DollarOutlined style={{ fontSize: 20, color: '#10B981' }} />,
       bg: '#D1FAE5',
       link: '/admin/finance/overview',
     },
     {
       title: 'Hồ sơ chờ phê duyệt',
-      value: `${pendingCount} hồ sơ`,
-      change: pendingCount > 0 ? 'Cần giải quyết' : 'Đã xử lý toàn bộ',
+      value: pendingCount === null ? 'Chưa tải được' : `${pendingCount} hồ sơ`,
+      change: pendingCount === null ? 'Chưa xác định' : (pendingCount > 0 ? 'Cần giải quyết' : 'Không còn việc chờ'),
       icon: <ClockCircleOutlined style={{ fontSize: 20, color: '#F59E0B' }} />,
       bg: '#FEF3C7',
       link: '/admin/workflows/requests',
     },
     {
       title: 'Tài khoản đang hoạt động',
-      value: `${serverStats?.activeUsers ?? 0} tài khoản`,
+      value: activeUsers === null ? (statsError ? 'Chưa tải được' : '...') : `${activeUsers} tài khoản`,
       change: 'Được phép đăng nhập hệ thống',
       icon: <CheckCircleOutlined style={{ fontSize: 20, color: '#6366F1' }} />,
       bg: '#EEF2FF',
-      link: '/admin/hr/employees',
+      link: '/admin/users',
     },
   ];
 
@@ -159,12 +174,23 @@ export const DashboardPage: React.FC = () => {
               Tổng quan vận hành ngày {new Date().toISOString().slice(0, 10)}
             </div>
             <div style={{ fontSize: 12, color: '#E0F2F1', whiteSpace: 'normal', wordBreak: 'break-word', marginTop: 2 }}>
-              {serverStats?.activeUsers ?? 0} tài khoản hoạt động - {pendingCount} hồ sơ chờ xử lý - Thu tháng {formatMoney(revenue)}
+              {statsError
+                ? `${statsError} Chưa thể hiển thị số liệu 0 thay cho dữ liệu lỗi.`
+                : `${activeUsers ?? '...'} tài khoản hoạt động - ${pendingCount ?? '...'} hồ sơ chờ xử lý - Thu tháng ${formatMoney(revenue)}`}
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
           <div className="kiyovn-dashboard-banner-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {statsError && (
+              <Button
+                loading={loading}
+                onClick={() => void loadData()}
+                style={{ background: 'rgba(255,255,255,0.2)', borderColor: 'rgba(255,255,255,0.45)', color: '#FFFFFF' }}
+              >
+                Thử lại
+              </Button>
+            )}
             <Button
               icon={<CalendarOutlined />}
               onClick={() => navigate('/admin/meeting-rooms/calendar')}

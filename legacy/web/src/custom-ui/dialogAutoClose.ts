@@ -3,11 +3,14 @@ export type DialogButtonActionKind = 'explicit_close' | DialogCommitKind | 'neut
 
 export function classifyDialogButtonAction(params: {
   label: string;
+  intent?: DialogButtonActionKind;
   type?: string;
   htmlType?: string;
   danger?: boolean;
   isInternalModalOk?: boolean;
 }): DialogButtonActionKind {
+  // Explicit intent always wins over button label text (changing label must not change close behavior).
+  if (params.intent) return params.intent;
   const text = String(params.label || '').trim();
   if (!text) return params.htmlType === 'submit' ? 'commit' : 'neutral';
 

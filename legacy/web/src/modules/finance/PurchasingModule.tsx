@@ -149,6 +149,8 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
   const [vatRate, setVatRate] = useState<number>();
   const [documentDate, setDocumentDate] = useState(currentBusinessDate());
   const [watchedPartner, setWatchedPartner] = useState('');
+  const [stockInProgress, setStockInProgress] = useState<{ docCode: string; doneIds: string[]; failedNames: string[]; total: number } | null>(null);
+  const [absenceReason, setAbsenceReason] = useState('');
 
   useEffect(() => {
     if (!open || externalPaymentAccounts) return;
@@ -182,6 +184,8 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
       setFreightCost(Number(termsMeta.freightCost || 0));
       setPurchaseMode(termsMeta.purchaseMode || 'domestic_stock');
       setInvoiceMode(termsMeta.invoiceMode || 'with_invoice');
+      setAbsenceReason(String(termsMeta.invoiceAbsenceReason || ''));
+      setStockInProgress(null);
       setExpenseAccount(termsMeta.expenseAccount || '6427');
       setPaymentMode('credit');
       setPaymentAccountId('');
@@ -424,8 +428,15 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
              }).catch((error) => followUpErrors.push(error?.response?.data?.message || 'Chưa liên kết được chứng từ.'));
           }
         }
-        await alertsApi.evaluate().catch(() => {});
+        let alertsRefreshFailed = false;
+        await alertsApi.evaluate().catch(() => {
+          alertsRefreshFailed = true;
+          followUpErrors.push('Chưa cập nhật được danh sách cảnh báo. Bấm Tải lại ở mục Cảnh báo.');
+        });
         emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'einvoices', 'overviews']);
+        if (alertsRefreshFailed) {
+          message.warning('Đã lưu chứng từ nhưng chưa cập nhật được danh sách cảnh báo.');
+        }
       }
 
       if (createdDoc && !alertBridge && paymentMode === 'immediate' && paymentAccountId && createdDoc.status !== 'Đã hủy') {
@@ -443,10 +454,18 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         }
       }
 
+      let stockInIncomplete = false;
+      let stockInDoneCount = 0;
+      let stockInTotalCount = 0;
       const isStockPurchase = purchaseMode === 'domestic_stock' || purchaseMode === 'import_stock';
       if (createdDoc && values.status === 'Đã nhận hàng' && isStockPurchase && autoStockIn && lines.some((l) => l.itemKey)) {
         const stockLines = lines.filter((l) => l.itemKey);
+        stockInTotalCount = stockLines.length;
+        const alreadyDone = stockInProgress?.docCode === createdDoc.code ? new Set(stockInProgress.doneIds) : new Set<string>();
+        const nextDone = [...alreadyDone];
+        const nextFailed: string[] = [];
         for (const line of stockLines) {
+          if (alreadyDone.has(line.id)) continue;
           const alloc = allocatedFreight.find((a) => a.id === line.id);
           const qty = Number(line.quantity) || 1;
           const landedUnitPrice = alloc && qty > 0 ? Math.round(alloc.landedCost / qty) : Number(line.unitPrice) || 0;
@@ -461,14 +480,23 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
               reference: createdDoc.code,
               notes: `Nhập kho theo ${createdDoc.code}${alloc?.allocatedFreight ? ` (gồm phân bổ chi phí mua ${formatMoney(alloc.allocatedFreight)})` : ''}`,
             });
+            nextDone.push(line.id);
             completedSteps.push(`Nhập kho ${line.name}`);
           } catch (err: any) {
+            stockInIncomplete = true;
+            nextFailed.push(line.name);
             followUpErrors.push(`Nhập kho ${line.name}: ${err?.response?.data?.message || 'chưa tạo được phiếu'}`);
           }
         }
+        stockInDoneCount = nextDone.length;
+        if (stockInIncomplete) {
+          setStockInProgress({ docCode: createdDoc.code, doneIds: nextDone, failedNames: nextFailed, total: stockLines.length });
+        } else {
+          setStockInProgress(null);
+        }
       }
 
-      if (createdDoc && autoPostLedger && !missingInvoice && values.status === 'Đã nhận hàng') {
+      if (createdDoc && autoPostLedger && !missingInvoice && values.status === 'Đã nhận hàng' && !stockInIncomplete) {
         try {
           const accountMap: Record<string, string> = {};
           if (!isStockPurchase && expenseAccount) accountMap['156'] = expenseAccount;
@@ -480,11 +508,17 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         }
       }
 
+      if (stockInIncomplete) {
+        message.warning(`Đã nhập ${stockInDoneCount}/${stockInTotalCount} dòng. Giữ mở cửa sổ để tiếp tục các dòng còn thiếu.`);
+        onSaved?.(createdDoc);
+        return;
+      }
       if (followUpErrors.length > 0) {
         message.warning(`Đã lưu ${completedSteps.join(', ')}. Còn bước cần xử lý lại: ${followUpErrors.join('; ')}.`);
       } else {
         message.success(`Đã hoàn tất đồng bộ: ${completedSteps.join(' - ')}.`);
       }
+      setStockInProgress(null);
       onSaved?.(createdDoc);
       onCancel();
     } catch (error: any) {
@@ -504,6 +538,15 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
       destroyOnClose
     >
       <Form form={form} layout="vertical" onFinish={handleSave} style={{ marginTop: 10 }}>
+        {stockInProgress && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 14 }}
+            message={`Đã nhập ${stockInProgress.doneIds.length}/${stockInProgress.total} dòng vào kho cho ${stockInProgress.docCode}`}
+            description={`Chưa nhập được: ${stockInProgress.failedNames.join(', ')}. Cửa sổ vẫn giữ mở để bạn bấm Lưu tiếp tục riêng các dòng còn thiếu.`}
+          />
+        )}
         {alertBridge && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 14 }}>
             {alertBridge.sourceCashLabel && (
@@ -632,15 +675,36 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
               ]}
             />
             {invoiceMode === 'without_invoice' && (
-              <Form.Item name="invoiceAbsenceReason" label="Vì sao chưa có hóa đơn?" rules={[{ required: true, message: 'Chọn lý do hoặc Chưa rõ.' }]}>
-                <Select placeholder="Chọn lý do" options={[
-                  { value: 'personal_asset', label: 'Cá nhân bán tài sản của họ' },
-                  { value: 'direct_producer', label: 'Hộ kinh doanh hoặc người sản xuất' },
-                  { value: 'not_issued', label: 'Người bán chưa xuất' },
-                  { value: 'alternative_document', label: 'Có chứng từ khác' },
-                  { value: 'unknown', label: 'Chưa rõ' },
-                ]} />
-              </Form.Item>
+              <>
+                <Form.Item name="invoiceAbsenceReason" label="Bạn mua của ai?" rules={[{ required: true, message: 'Chọn người bán hoặc Chưa rõ.' }]}>
+                  <Select
+                    placeholder="Chọn nhóm người bán"
+                    onChange={(val: string) => setAbsenceReason(val)}
+                    options={[
+                      { value: 'personal_asset', label: 'Cá nhân bán lại đồ dùng hoặc tài sản họ từng dùng' },
+                      { value: 'household_business', label: 'Hộ hoặc cá nhân kinh doanh (cần kiểm tra ngưỡng doanh thu)' },
+                      { value: 'direct_producer', label: 'Người trực tiếp sản xuất, đánh bắt, thu nhặt' },
+                      { value: 'not_issued', label: 'Cửa hàng có nghĩa vụ xuất hóa đơn nhưng chưa gửi' },
+                      { value: 'import_foreign', label: 'Bên bán ở nước ngoài hoặc nhập khẩu' },
+                      { value: 'employee_proxy', label: 'Nhân viên mua hộ' },
+                      { value: 'alternative_document', label: 'Có chứng từ hợp lệ khác thay thế' },
+                      { value: 'unknown', label: 'Chưa rõ trường hợp nào' },
+                    ]}
+                  />
+                </Form.Item>
+                {absenceReason === 'personal_asset' && (
+                  <Form.Item name="sellerUsedAsset" label="Máy hoặc đồ này người bán từng dùng trực tiếp?" rules={[{ required: true, message: 'Chọn có, không hoặc chưa rõ.' }]}>
+                    <Select
+                      placeholder="Chọn tình trạng sử dụng của người bán"
+                      options={[
+                        { value: 'yes', label: 'Có, họ bán lại tài sản từng dùng' },
+                        { value: 'no', label: 'Không, họ mua đi bán lại thường xuyên' },
+                        { value: 'unknown', label: 'Chưa rõ, cần hỏi lại người bán' },
+                      ]}
+                    />
+                  </Form.Item>
+                )}
+              </>
             )}
           </div>
           {!alertBridge && (

@@ -16,6 +16,39 @@ export function scrollHandle(view: number, total: number, offset: number) {
   return { start: 4 + Math.min(range, Math.max(0, offset)) * scale, length, scale };
 }
 
+export function isThumbFullyVisible(
+  host: Pick<HTMLElement, 'contains'>,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  pointLookup: (px: number, py: number) => Element | null = (px, py) => document.elementFromPoint(px, py),
+) {
+  const samplePoints = [
+    [x + w / 2, y + h / 2],
+    [x + Math.min(w / 2, 2), y + Math.min(h / 2, 2)],
+    [x + w - Math.min(w / 2, 2), y + Math.min(h / 2, 2)],
+    [x + Math.min(w / 2, 2), y + h - Math.min(h / 2, 2)],
+    [x + w - Math.min(w / 2, 2), y + h - Math.min(h / 2, 2)],
+  ];
+  return samplePoints.every(([px, py]) => {
+    const hit = pointLookup(px, py);
+    return Boolean(hit && host.contains(hit));
+  });
+}
+
+export function computeDynamicDragOffset(
+  originOffset: number,
+  pointerDelta: number,
+  view: number,
+  total: number,
+  fallbackScale: number,
+) {
+  const live = scrollHandle(view, total, originOffset);
+  const scale = live?.scale || fallbackScale || 1;
+  return originOffset + pointerDelta / scale;
+}
+
 export function installCanvasScrollbars() {
   const media = matchMedia('(any-pointer: fine) and (forced-colors: none)');
   const style = document.createElement('style');
@@ -59,8 +92,8 @@ export function installCanvasScrollbars() {
       const y = rect.top + host.clientTop + (vertical ? handle.start : host.clientHeight - 11);
       const w = vertical ? 11 : handle.length;
       const h = vertical ? handle.length : 11;
-      // Do not paint over another window, a pinned header or a dialog above this region.
-      if (!host.contains(document.elementFromPoint(x + w / 2, y + h / 2))) continue;
+      // Check all 4 corners + midpoint so a floating dialog covering either end blocks dragging through it.
+      if (!isThumbFullyVisible(host, x, y, w, h)) continue;
       Object.assign(el.style, { display: 'block', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
       const ratio = window.devicePixelRatio || 1;
       el.width = Math.ceil(w * ratio);
@@ -116,9 +149,13 @@ export function installCanvasScrollbars() {
     if (!drag) return show(e.target, true);
     if (e.pointerId !== drag.pointer) return;
     const { bar, origin, offset } = drag;
-    const next = offset + ((bar.vertical ? e.clientY : e.clientX) - origin) / bar.scale;
-    if (bar.vertical) bar.host.scrollTop = next;
-    else bar.host.scrollLeft = next;
+    const host = bar.host;
+    if (!host?.isConnected) return;
+    const next = bar.vertical
+      ? computeDynamicDragOffset(offset, e.clientY - origin, host.clientHeight, host.scrollHeight, bar.scale)
+      : computeDynamicDragOffset(offset, e.clientX - origin, host.clientWidth, host.scrollWidth, bar.scale);
+    if (bar.vertical) host.scrollTop = next;
+    else host.scrollLeft = next;
     schedule();
   }
   function start(e: PointerEvent) {

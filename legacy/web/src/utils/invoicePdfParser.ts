@@ -18,6 +18,10 @@ export interface ParsedInvoiceDocument {
   currency?: string;
   note?: string;
   source?: string;
+  pageCount?: number;
+  readPageCount?: number;
+  scannedPages?: number[];
+  incompleteRead?: boolean;
 }
 
 function normalizeIsoDateFromText(raw: string): string {
@@ -124,18 +128,33 @@ export async function extractInvoiceFieldsFromPdfFile(file: File): Promise<Parse
       maxImageSize: 8000000,
     });
     doc = await loadingTask.promise;
-    const maxPages = Math.min(3, Number(doc.numPages || 1));
+    const totalPages = Math.max(1, Number(doc.numPages || 1));
     const chunks: string[] = [];
-    for (let p = 1; p <= maxPages; p += 1) {
+    const scannedPages: number[] = [];
+    for (let p = 1; p <= totalPages; p += 1) {
       const page = await doc.getPage(p);
       const tc = await page.getTextContent();
       const pageText = (tc.items || [])
         .map((it: any) => (typeof it?.str === 'string' ? it.str : ''))
         .filter(Boolean)
-        .join(' ');
+        .join(' ')
+        .trim();
       if (pageText) chunks.push(pageText);
+      else scannedPages.push(p);
     }
-    return parseInvoiceFieldsFromText(chunks.join('\n'));
+    const parsed = parseInvoiceFieldsFromText(chunks.join('\n'));
+    if (!parsed) {
+      return scannedPages.length > 0
+        ? { kind: 'pdf', pageCount: totalPages, readPageCount: totalPages - scannedPages.length, scannedPages, incompleteRead: true, source: 'pdf_image_only' }
+        : null;
+    }
+    return {
+      ...parsed,
+      pageCount: totalPages,
+      readPageCount: totalPages - scannedPages.length,
+      scannedPages,
+      incompleteRead: scannedPages.length > 0,
+    };
   } catch {
     return null;
   } finally {

@@ -1,4 +1,5 @@
 import { formatStandardCode } from '../../utils/systemCode';
+import { todayVietnamIso } from '../../utils/vnDate';
 import React, { useEffect, useState } from 'react';
 import { Form, Input, Select, Button, Modal, message } from '../../custom-ui';
 import { EmployeePayload, EnterpriseEmployee, employeesApi } from '../../api/endpoints';
@@ -76,8 +77,10 @@ export const EmployeeQuickCreateDialog: React.FC<Props> = ({ open, onClose, onCr
       code: formatStandardCode('NV'),
       department: [],
       position: [],
-      status: workStatusOptions.find(item => item.value === 'Chính thức')?.value || workStatusOptions[0]?.value,
-      joinDate: new Date().toISOString().slice(0, 10),
+      // Do not default probation/candidate status to 'Chính thức'; require explicit contract status.
+      status: undefined,
+      // Use Vietnam local date (Asia/Ho_Chi_Minh), not UTC date.
+      joinDate: todayVietnamIso(),
     });
   }, [open, form, workStatusOptions]);
 
