@@ -522,3 +522,7 @@ POST và PATCH /finance/input-einvoices kiểm tra khoản chi cùng đơn vị,
 ## 2026-12-30 - Hóa đơn đầu vào
 
 POST /finance/input-einvoices yêu cầu ngày, thuế suất rõ ràng và số tiền khớp. Mã bên mua nếu truyền phải khớp hồ sơ. Dữ liệu thiếu hoặc sai trả 422, trùng khóa khác giá trị trả 409. Hai điểm nhập lô import-xml và import-rows giới hạn lần lượt 100 tệp và 1.000 dòng, trả 422 trước khi xử lý lô quá lớn. Lô hợp lệ trả kết quả từng lỗi trong errors, số dòng API bắt đầu từ 1. Chỉ bản trùng khớp mới tính vào skippedCount.
+
+## 30/12/2026 - Ghi sổ hóa đơn đầu vào
+
+POST /finance/input-einvoices/:id/post-gl trả 201 khi ghi thành công, 409 nếu đã ghi hoặc đã hủy và 422 khi tài khoản đối ứng trùng. Tách thuế từ phiếu chi dùng mode split_from_paid. PATCH không thể đổi tài khoản hay liên kết của bản đã ghi sổ.

@@ -521,3 +521,20 @@ test('kiểm tra từng dòng nhập, phân biệt trùng khớp và xung đột
   await request(route + '/import-rows', 'POST', { rows: Array(1001).fill(item) }, 422);
   await request(route + '/import-xml', 'POST', { files: Array(101).fill({}) }, 422);
 });
+
+test('Ghi sổ giữ nguyên liên kết, tài khoản và thuế khi sửa ghi chú', async () => {
+  const route = '/finance/input-einvoices';
+  const { invoice } = await request(route, 'POST', { invoiceNumber: '414112', invoiceDate: '2026-11-11',
+    sellerName: 'Nhà cung cấp', sellerTaxCode: '0101234567', subtotalAmount: 110000, vatRate: 10 }, 201);
+  const path = route + '/' + invoice.id;
+  await request(path + '/post-gl', 'POST', { expenseAccount: '6427', payableAccount: '6427' }, 422);
+  await request(path + '/post-gl', 'POST', { expenseAccount: '1331' }, 422);
+  const posted = (await request(path + '/post-gl', 'POST', {}, 201)).invoice;
+  await request(path + '/post-gl', 'POST', {}, 409);
+  await request(path, 'DELETE', {}, 409);
+  for (const change of [{ expenseAccount: '1561' }, { payableAccount: '1121' }, { bankTxId: 'other' }, { paymentMethod: 'CK' }]) {
+    await request(path, 'PATCH', change, 409);
+  }
+  const saved = (await request(path, 'PATCH', { notes: 'Đối chiếu' })).invoice;
+  assert.deepEqual(saved, { ...posted, notes: 'Đối chiếu', updatedAt: saved.updatedAt });
+});

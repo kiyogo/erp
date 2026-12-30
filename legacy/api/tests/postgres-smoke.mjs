@@ -92,6 +92,21 @@ try {
   assert.equal(configuredCompanyProfile.accountingProfileComplete, true);
   await request('/finance/chart-of-accounts/templates/import', 'POST', {}, 201);
   completed++;
+  const inputRoute = '/finance/input-einvoices';
+  const postingInvoice = (await request(inputRoute, 'POST', {
+    invoiceNumber: '610031', invoiceDate: '2026-03-10', sellerName: 'Nhà cung cấp thử', sellerTaxCode: '0101234567',
+    subtotalAmount: 200000, vatRate: 10, totalAmount: 220000,
+  }, 201)).invoice;
+  const postInput = () => fetch(base + inputRoute + '/' + postingInvoice.id + '/post-gl', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Security-Pin': securityPin },
+    body: '{}',
+  });
+  const concurrent = await Promise.all([postInput(), postInput()]);
+  assert.deepEqual(concurrent.map(r => r.status).sort(), [201, 409]);
+  const posted = (await concurrent.find(r => r.status === 201).json()).invoice;
+  assert.equal(posted.status, 'posted');
+  assert.equal((await testDatabase.query("SELECT id FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = $1", [posted.glEntryKey])).rowCount, 1);
+  completed++;
   const journal = (await request('/finance/general-ledger/entries', 'POST', {
     voucherCode: `PG-JOURNAL-${randomUUID().slice(0, 8)}`, entryDate: '2026-10-10', description: 'Bút toán nhiều dòng PostgreSQL',
     lines: [

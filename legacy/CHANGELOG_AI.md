@@ -718,3 +718,8 @@ Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và
 ## 2026-12-30 - Đề xuất và phạm vi kiểm chứng
 
 Đã đối chiếu 253 mã và 252 đường dẫn. Tài liệu docs/ERP_DE_DUNG.md ghi hướng dẫn, rủi ro mở, 24 tình huống cần nghiệm thu và ưu tiên cho từng khu vực.
+
+## 30/12/2026 - Ghi sổ một lần cho hóa đơn mua
+
+- Trong api/index.mjs, chuyển kiểm tra và đọc hóa đơn vào cùng giao dịch với khóa, ghi sổ và nhật ký. Xóa dùng cùng khóa. Trước đây hai thao tác có thể đọc cùng bản chưa ghi. Chặn tài khoản đối ứng trùng nhau và thay đổi tài khoản sau ghi sổ. Sửa ghi chú giữ nguyên số liệu đã chốt.
+- Kiểm tra trong api/tests/finance-transfers.test.mjs và api/tests/postgres-smoke.mjs. Cập nhật CURRENT_STATE.md, API_CONTRACT.md và ca 16 của tài liệu dễ dùng. Không sửa chứng từ lịch sử.

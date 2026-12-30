@@ -281,3 +281,7 @@ Trong chứng từ mua, bán và hóa đơn, xóa dòng cuối sẽ xóa số ti
 ## 2026-12-30 - Nhập hóa đơn đầu vào
 
 Trong Mua hàng, Hóa đơn đầu vào, nhập từng đợt tối đa 100 tệp XML hoặc 1.000 dòng bảng kê. Xem danh sách chưa nhập theo tên tệp hoặc số dòng trên trang tính đầu tiên. Dòng đúng có thể đã lưu. Khi nhập lại, cùng khóa nhưng khác ngày, tiền hoặc thuế sẽ được báo riêng. Đối chiếu mã số thuế bên mua với hồ sơ đơn vị khi được cung cấp. Luồng nhập hiện lưu một mức thuế. XML có nhiều nhóm cần đối chiếu, chưa tự tách nhóm.
+
+## 30/12/2026 - Hóa đơn đầu vào đã ghi sổ
+
+Luồng Hóa đơn đầu vào kiểm tra trạng thái khi đã có khóa ghi. Hai yêu cầu ghi sổ cùng một nguồn chỉ tạo một bút toán. Sau ghi sổ chỉ sửa ghi chú qua PATCH, giữ nguyên thanh toán, tài khoản và trạng thái khấu trừ.

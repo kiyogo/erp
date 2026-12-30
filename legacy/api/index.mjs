@@ -13367,8 +13367,20 @@ async function handleRequest(request, response) {
       const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
       const nextBankTxId = payload.bankTxId !== undefined ? String(payload.bankTxId || '').trim() : (row.bank_tx_id || '');
-      if (row.gl_entry_key && (nextBankTxId !== row.bank_tx_id || (payload.paymentMethod !== undefined && payload.paymentMethod !== row.payment_method))) {
-        throw new HttpError(409, 'Hóa đơn đã ghi sổ. Hãy kiểm tra bút toán trước khi đổi thanh toán.');
+      if (row.status === 'cancelled') throw new HttpError(409, 'Hóa đơn đã hủy.');
+      if (row.gl_entry_key) {
+        if (nextBankTxId !== row.bank_tx_id || (payload.paymentMethod !== undefined && payload.paymentMethod !== row.payment_method)
+          || (payload.cashTransactionId !== undefined && payload.cashTransactionId !== row.cash_transaction_id)
+          || (payload.expenseAccount !== undefined && payload.expenseAccount !== row.expense_account)
+          || (payload.payableAccount !== undefined && payload.payableAccount !== row.payable_account)) {
+          throw new HttpError(409, 'Đã ghi sổ. Hãy kiểm tra bút toán trước khi đổi thanh toán hoặc tài khoản.');
+        }
+        if (payload.notes !== undefined) {
+          await db.prepare('UPDATE finance_input_einvoices SET notes = ?, updated_at = ? WHERE id = ?')
+            .run(String(payload.notes || '').trim(), now(), id);
+          await recordAuditEvent(actor.id, 'update_input_einvoice', 'finance_input_einvoices', id, { notesUpdated: true });
+        }
+        return db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       }
       const { cashTransactionId: nextCashTxId } = await inputPayment({
         bankTxId: nextBankTxId, totalAmount: row.total_amount, companyId: row.company_id,
@@ -13388,7 +13400,7 @@ async function handleRequest(request, response) {
         },
         { hasBankPayment: Boolean(nextBankTxId || nextCashTxId) },
       );
-      const nextStatus = row.gl_entry_key ? 'posted' : (comp.nonCashRequired && !comp.nonCashCompliant ? 'pending_payment' : 'verified');
+      const nextStatus = comp.nonCashRequired && !comp.nonCashCompliant ? 'pending_payment' : 'verified';
       const ts = now();
       await db.prepare(`UPDATE finance_input_einvoices SET
         payment_method = ?, bank_tx_id = ?, cash_transaction_id = ?,
@@ -13414,6 +13426,7 @@ async function handleRequest(request, response) {
     const id = decodeURIComponent(inputInvMatch[1]);
     let trashItemId = '';
     await db.transaction(async () => {
+      await lockInputInvoices();
       const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
       if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào đã hạch toán Sổ Cái; hãy đảo bút toán trước khi xóa.');
@@ -13440,75 +13453,82 @@ async function handleRequest(request, response) {
     const actor = await requireAdmin(request);
     const profile = await requireAccountingProfile();
     const id = decodeURIComponent(inputInvPostMatch[1]);
-    const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
-    if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
-    if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào này đã được hạch toán vào Sổ Cái.');
     const payload = await readJson(request, 16 * 1024);
-    const entryDate = requiredIsoDate(payload.entryDate || row.invoice_date || todayInVietnam(), 'Ngày hạch toán');
-    const expenseAccount = String(payload.expenseAccount || row.expense_account || '6427').replace(/^TK\s*/i, '').trim();
-    const payableAccount = String(payload.payableAccount || row.payable_account || (row.bank_tx_id ? '1121' : '331')).replace(/^TK\s*/i, '').trim();
-    const vatAccount = String(payload.vatAccount || row.vat_account || '1331').replace(/^TK\s*/i, '').trim();
-    const subtotal = Math.round(Number(row.subtotal_amount || 0));
-    const vat = Math.round(Number(row.vat_amount || 0));
-    const total = Math.round(Number(row.total_amount || (subtotal + vat)));
-    if (total <= 0) throw new HttpError(422, 'Tổng tiền hóa đơn đầu vào phải lớn hơn 0.');
+    const result = await db.transaction(async () => {
+      await lockInputInvoices();
+      const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+      if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
+      if (row.status === 'cancelled') throw new HttpError(409, 'Hóa đơn đã hủy.');
+      if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào này đã được hạch toán vào Sổ Cái.');
+      const entryDate = requiredIsoDate(payload.entryDate || row.invoice_date || todayInVietnam(), 'Ngày hạch toán');
+      const expenseAccount = String(payload.expenseAccount || row.expense_account || '6427').replace(/^TK\s*/i, '').trim();
+      const payableAccount = String(payload.payableAccount || row.payable_account || (row.bank_tx_id ? '1121' : '331')).replace(/^TK\s*/i, '').trim();
+      const vatAccount = String(payload.vatAccount || row.vat_account || '1331').replace(/^TK\s*/i, '').trim();
+      const subtotal = Math.round(Number(row.subtotal_amount || 0));
+      const vat = Math.round(Number(row.vat_amount || 0));
+      const total = Math.round(Number(row.total_amount || (subtotal + vat)));
+      if (total <= 0) throw new HttpError(422, 'Tổng tiền hóa đơn đầu vào phải lớn hơn 0.');
 
-    const deductible = Boolean(row.deductible_vat) && vat > 0;
-    const isSplitFromPaidVoucher = payload.mode === 'split_from_paid' || payableAccount === expenseAccount;
-    const journalLines = isSplitFromPaidVoucher
-      ? (deductible
-        ? [
-          { account: vatAccount, debit: vat, credit: 0 },
-          { account: expenseAccount, debit: 0, credit: vat },
-        ]
-        : [])
-      : (deductible
-        ? [
-          { account: expenseAccount, debit: subtotal, credit: 0 },
-          { account: vatAccount, debit: vat, credit: 0 },
-          { account: payableAccount, debit: 0, credit: total },
-        ]
-        : [
-          { account: expenseAccount, debit: total, credit: 0 },
-          { account: payableAccount, debit: 0, credit: total },
-        ]);
-    if (journalLines.length === 0) {
-      throw new HttpError(422, 'Hóa đơn không có thuế GTGT đầu vào được khấu trừ nên không cần tách bút toán từ chứng từ đã hạch toán chi phí.');
-    }
-    const glKey = `input-einv:${id}`;
-    const voucherCode = `HDMV-${String(row.invoice_series || '').replace(/[^A-Za-z0-9]/g, '')}-${String(row.invoice_number || id.slice(0, 6))}`;
-    const description = isSplitFromPaidVoucher
-      ? `Tách VAT đầu vào HĐ ${row.invoice_series || ''} số ${row.invoice_number || ''} - ${row.seller_name || ''} từ TK ${expenseAccount}`
-      : `HĐ đầu vào ${row.invoice_series || ''} số ${row.invoice_number || ''} - ${row.seller_name || ''}${deductible ? '' : ' (VAT không khấu trừ tính vào chi phí)'}`;
-    const glAmount = isSplitFromPaidVoucher ? vat : total;
-    const ts = now();
-    const record = {
-      key: glKey,
-      voucherCode,
-      entryDate,
-      description,
-      amount: glAmount,
-      lines: journalLines,
-      partnerName: row.seller_name || '',
-      partnerTaxCode: row.seller_tax_code || '',
-      author: actor.name,
-      authorId: actor.id,
-      status: 'Đã ghi sổ cái',
-      sourceModule: 'input_einvoice',
-      sourceReference: `input_einvoice:${id}`,
-      accountingRegime: profile.accountingRegime,
-      createdAt: ts,
-    };
-    await db.transaction(async () => {
+      const deductible = Boolean(row.deductible_vat) && vat > 0;
+      const isSplitFromPaidVoucher = payload.mode === 'split_from_paid';
+      if (!isSplitFromPaidVoucher && expenseAccount === payableAccount) throw new HttpError(422, 'Tài khoản Nợ và Có phải khác nhau.');
+      if (deductible && (expenseAccount === vatAccount || (!isSplitFromPaidVoucher && payableAccount === vatAccount))) {
+        throw new HttpError(422, 'Tài khoản thuế không được trùng tài khoản đối ứng.');
+      }
+      const journalLines = isSplitFromPaidVoucher
+        ? (deductible
+          ? [
+            { account: vatAccount, debit: vat, credit: 0 },
+            { account: expenseAccount, debit: 0, credit: vat },
+          ]
+          : [])
+        : (deductible
+          ? [
+            { account: expenseAccount, debit: subtotal, credit: 0 },
+            { account: vatAccount, debit: vat, credit: 0 },
+            { account: payableAccount, debit: 0, credit: total },
+          ]
+          : [
+            { account: expenseAccount, debit: total, credit: 0 },
+            { account: payableAccount, debit: 0, credit: total },
+          ]);
+      if (journalLines.length === 0) {
+        throw new HttpError(422, 'Hóa đơn không có thuế GTGT đầu vào được khấu trừ nên không cần tách bút toán từ chứng từ đã hạch toán chi phí.');
+      }
+      const glKey = `input-einv:${id}`;
+      const voucherCode = `HDMV-${String(row.invoice_series || '').replace(/[^A-Za-z0-9]/g, '')}-${String(row.invoice_number || id.slice(0, 6))}`;
+      const description = isSplitFromPaidVoucher
+        ? `Tách VAT đầu vào HĐ ${row.invoice_series || ''} số ${row.invoice_number || ''} - ${row.seller_name || ''} từ TK ${expenseAccount}`
+        : `HĐ đầu vào ${row.invoice_series || ''} số ${row.invoice_number || ''} - ${row.seller_name || ''}${deductible ? '' : ' (VAT không khấu trừ tính vào chi phí)'}`;
+      const glAmount = isSplitFromPaidVoucher ? vat : total;
+      const ts = now();
+      const record = {
+        key: glKey,
+        voucherCode,
+        entryDate,
+        description,
+        amount: glAmount,
+        lines: journalLines,
+        partnerName: row.seller_name || '',
+        partnerTaxCode: row.seller_tax_code || '',
+        author: actor.name,
+        authorId: actor.id,
+        status: 'Đã ghi sổ cái',
+        sourceModule: 'input_einvoice',
+        sourceReference: `input_einvoice:${id}`,
+        accountingRegime: profile.accountingRegime,
+        createdAt: ts,
+      };
       await requireOpenLedgerPeriod(entryDate, profile, actor);
       await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
         VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(record), ts, ts);
       await db.prepare('UPDATE finance_input_einvoices SET gl_entry_key = ?, expense_account = ?, vat_account = ?, payable_account = ?, status = ?, updated_at = ? WHERE id = ?')
         .run(glKey, expenseAccount, vatAccount, payableAccount, 'posted', ts, id);
       await recordAuditEvent(actor.id, 'post_input_einvoice_gl', 'finance_input_einvoices', id, { voucherCode, total, deductible });
+      const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+      return { invoice: serializeInputEInvoice(updated), ledgerEntry: record };
     });
-    const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
-    sendJson(response, 201, { invoice: serializeInputEInvoice(updated), ledgerEntry: record });
+    sendJson(response, 201, result);
     return;
   }
 
