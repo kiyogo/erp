@@ -4,6 +4,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { PlusOutlined, QuestionCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { Button, Input, Modal, Tag } from '../../custom-ui';
+import { getNavigationV2AliasesForPath } from '../../data/navigationMapV2';
+import { quickSearchApi, type QuickSearchHit } from '../../api/endpoints';
+import { useCompanyName } from '../../hooks/useCompanyName';
+import { todayVietnamIso } from '../../utils/vnDate';
 import type { MenuItem } from '../../types/menu';
 
 interface QuickCommandPaletteProps {
@@ -18,6 +22,7 @@ interface FlatMenuEntry {
   title: string;
   group: string;
   path: string;
+  aliases?: string[];
 }
 
 interface QuickVoucherAction {
@@ -56,6 +61,7 @@ export function flattenMenuEntries(items: MenuItem[], parents: string[] = []): F
         title: item.title,
         group,
         path: item.path,
+        aliases: getNavigationV2AliasesForPath(item.path),
       });
     }
   }
@@ -85,9 +91,13 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
   onNavigate,
 }) => {
   const navigate = useNavigate();
+  const companyName = useCompanyName();
+  const currentPeriodLabel = `Tháng ${todayVietnamIso().slice(5, 7)}-${todayVietnamIso().slice(0, 4)}`;
   const [mode, setMode] = useState<'closed' | 'search' | 'quick-create' | 'shortcuts'>('closed');
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [recordHits, setRecordHits] = useState<QuickSearchHit[]>([]);
+  const [recordLoading, setRecordLoading] = useState(false);
 
   const flatEntries = useMemo(() => flattenMenuEntries(items), [items]);
   const availablePaths = useMemo(() => new Set(flatEntries.map((e) => e.path.split('?')[0])), [flatEntries]);
@@ -97,7 +107,46 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
     return searchMenu(filtered, query);
   }, [availablePaths, query]);
 
-  const visibleSearchEntries = useMemo(() => searchMenu(flatEntries, query), [flatEntries, query]);
+  const visibleSearchEntries = useMemo(() => {
+    const q = query.trim();
+    if (!q) return flatEntries;
+    const baseHits = searchMenu(flatEntries, q);
+    const seen = new Set(baseHits.map((e) => e.id));
+    const qNorm = q.toLowerCase();
+    const aliasHits = flatEntries.filter((e) => !seen.has(e.id) && (e.aliases || []).some((a) => a.toLowerCase().includes(qNorm)));
+    return [...baseHits, ...aliasHits];
+  }, [flatEntries, query]);
+
+  useEffect(() => {
+    if (mode !== 'search') {
+      setRecordHits([]);
+      return;
+    }
+    const q = query.trim();
+    if (q.length < 2) {
+      setRecordHits([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      setRecordLoading(true);
+      void quickSearchApi.search(q)
+        .then((res) => {
+          if (!alive) return;
+          setRecordHits(Array.isArray(res.data?.items) ? res.data.items : []);
+        })
+        .catch(() => {
+          if (alive) setRecordHits([]);
+        })
+        .finally(() => {
+          if (alive) setRecordLoading(false);
+        });
+    }, 220);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [mode, query]);
   const resultsRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     resultsRef.current?.children[activeIndex]?.scrollIntoView({ block: 'nearest' });
@@ -213,11 +262,15 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
       )}
 
       <Modal
-        title={mode === 'shortcuts' ? 'Bảng phím tắt kế toán và cú pháp gõ tắt tiền' : mode === 'quick-create' ? 'Lập nhanh chứng từ kế toán' : 'Tìm nhanh chức năng toàn hệ thống'}
+        title={mode === 'shortcuts'
+          ? 'Bảng phím tắt kế toán và cú pháp gõ tắt tiền'
+          : mode === 'quick-create'
+            ? `Lập nhanh chứng từ (${companyName || 'KiyoVN'})`
+            : `Tìm việc, số tiền, mã phiếu (${companyName || 'KiyoVN'} / ${currentPeriodLabel})`}
         open={mode !== 'closed'}
         onCancel={() => setMode('closed')}
         footer={null}
-        width={mode === 'shortcuts' ? 680 : 620}
+        width={mode === 'shortcuts' ? 680 : 660}
       >
         {mode === 'shortcuts' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
@@ -253,9 +306,44 @@ export const QuickCommandPalette: React.FC<QuickCommandPaletteProps> = ({
             prefix={<SearchOutlined />}
             value={query}
             onChange={(e: any) => setQuery(e.target.value)}
-            placeholder={mode === 'quick-create' ? 'Tìm chứng từ' : 'Tìm việc cần làm, ví dụ sao kê'}
+            placeholder={mode === 'quick-create' ? 'Tìm chứng từ' : 'Tìm tên chức năng cũ, mã M077, số hóa đơn, mã phiếu hoặc số tiền...'}
             allowClear
           />
+
+          {mode === 'search' && (recordLoading || recordHits.length > 0) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ fontSize: 12, color: subText }}>
+                {recordLoading ? 'Đang tìm chứng từ và hóa đơn...' : `Chứng từ khớp (${recordHits.length})`}
+              </div>
+              {recordHits.map((hit) => (
+                <button
+                  key={hit.id}
+                  type="button"
+                  onClick={() => jumpTo(hit.route)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '7px 10px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border-color, #E2E8F0)',
+                    background: 'var(--bg-surface, #FFFFFF)',
+                    cursor: 'pointer',
+                    color: primaryText,
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                    <span style={{ fontSize: 13.5, color: primaryText }}>{hit.title}</span>
+                    <span style={{ fontSize: 12, color: subText }}>{hit.subtitle} - {hit.companyName} ({hit.period})</span>
+                  </div>
+                  <Tag color="processing">{hit.kind}</Tag>
+                </button>
+              ))}
+            </div>
+          )}
 
           <div ref={resultsRef} className="kiyovn-os-start-results" style={{ maxHeight: 380, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
             {mode === 'quick-create' ? (

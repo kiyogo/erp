@@ -34,6 +34,7 @@ import { OsOfficeApp } from './os/office/OsOfficeApp';
 import FileSharePage from './pages/FileSharePage';
 import Login from './pages/Login';
 import ActivateAccount from './pages/ActivateAccount';
+import { MobileCapturePage } from './pages/MobileCapturePage';
 import NotFoundPage from './pages/NotFoundPage';
 import { DocumentEditorPage } from './pages/DocumentEditorPage';
 import { WorkspaceTab, MenuItem } from './types/menu';
@@ -1073,6 +1074,8 @@ const AppLayout: React.FC = () => {
               <Route path="/settings/account" element={isAdmin ? <Navigate to="/admin/settings/account" replace /> : <Navigate to="/employee/settings/account" replace />} />
               <Route path="/admin/settings/appearance" element={isAdmin ? <AppearanceSettingsModule /> : <Navigate to="/employee/settings/appearance" replace />} />
               <Route path="/employee/settings/appearance" element={!isAdmin && canAccessEmployeePortal ? <AppearanceSettingsModule /> : <Navigate to={isAdmin ? "/admin/dashboard" : "/login"} replace />} />
+              <Route path="/admin/mobile-capture" element={<MobileCapturePage />} />
+              <Route path="/employee/mobile-capture" element={<MobileCapturePage />} />
               <Route path="/404" element={<NotFoundPage />} />
               <Route path="/not-found" element={<NotFoundPage />} />
               <Route path="/admin/*" element={isAdmin ? <GenericModulePage /> : canOpenAdminPath(delegatedPermissions, location.pathname) ? <ElevatedAuthScope><GenericModulePage /></ElevatedAuthScope> : <Navigate to="/employee/home" replace />} />

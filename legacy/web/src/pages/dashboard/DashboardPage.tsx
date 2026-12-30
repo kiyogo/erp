@@ -9,7 +9,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Button, Tag, message } from '../../custom-ui';
+import { Button, Input, Modal, Select, Tag, message } from '../../custom-ui';
 import { OsSidebarSvgIcon } from '../../os/osSidebarIcons';
 import { dataService, WorkflowItem } from '../../services/dataService';
 import { dashboardApi, generalLedgerApi, type DashboardStatsData } from '../../api/endpoints';
@@ -32,11 +32,94 @@ export const DashboardPage: React.FC = () => {
   const [compilerError, setCompilerError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState('');
   const [guidedPurchaseOpen, setGuidedPurchaseOpen] = useState(false);
+  const [practiceSandboxOpen, setPracticeSandboxOpen] = useState(false);
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [importInvoiceOpen, setImportInvoiceOpen] = useState(false);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [pinSlotIndex, setPinSlotIndex] = useState<0 | 1>(0);
+  const [pinLabelInput, setPinLabelInput] = useState('');
+  const [pinPathInput, setPinPathInput] = useState('/admin/finance/cash/bank/accounts');
   const [loading, setLoading] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => (typeof window === 'undefined' ? 1024 : window.innerWidth));
+
+  // Blueprint V2 Page 2 & 10: 2 default shortcuts by role, user can pin/rename without reordering during work
+  const roleDefaultShortcuts = React.useMemo<Array<{ label: string; path: string }>>(() => {
+    const pos = String((user as any)?.position || (user as any)?.roleCode || '').toLowerCase();
+    if (/kho|warehouse/.test(pos)) {
+      return [
+        { label: 'Nhận hàng', path: '/admin/finance/inventory/import' },
+        { label: 'Kiểm kê', path: '/admin/assets/audit' },
+      ];
+    }
+    if (/thu ngan|cashier/.test(pos)) {
+      return [
+        { label: 'Thu tiền', path: '/admin/finance/cash/transactions?type=Thu' },
+        { label: 'Đóng ca', path: '/admin/finance/cash/audit' },
+      ];
+    }
+    if (/nhan su|hr/.test(pos)) {
+      return [
+        { label: 'Tiếp nhận', path: '/admin/hr/employees' },
+        { label: 'Chốt công', path: '/admin/attendance/timesheet/summary' },
+      ];
+    }
+    if (/mua|purchas/.test(pos)) {
+      return [
+        { label: 'Thêm tệp', path: '/admin/finance/purchasing/input-invoices' },
+        { label: 'Chờ hóa đơn', path: '/admin/finance/purchasing/orders' },
+      ];
+    }
+    return [
+      { label: 'Đối chiếu', path: '/admin/finance/cash/bank/accounts' },
+      { label: 'Kiểm tra kỳ', path: '/admin/finance/general/profit-loss' },
+    ];
+  }, [user]);
+
+  const pinStorageKey = `kiyovn_v2_pinned_shortcuts_${user?.id || 'default'}`;
+  const [pinnedShortcuts, setPinnedShortcuts] = useState<Array<{ label: string; path: string }>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(`kiyovn_v2_pinned_shortcuts_${user?.id || 'default'}`) || 'null');
+      if (Array.isArray(raw) && raw.length === 2 && raw.every((x: any) => x?.label && x?.path)) return raw;
+    } catch {}
+    return roleDefaultShortcuts;
+  });
+
+  const PINNABLE_ROUTES = [
+    { value: '/admin/finance/cash/bank/accounts', label: 'Đối chiếu ngân hàng' },
+    { value: '/admin/finance/general/profit-loss', label: 'Kiểm tra kỳ và Khóa sổ' },
+    { value: '/admin/finance/purchasing/input-invoices', label: 'Hộp hóa đơn đầu vào' },
+    { value: '/admin/finance/purchasing/orders', label: 'Chứng từ mua hàng' },
+    { value: '/admin/finance/sales/orders', label: 'Chứng từ bán hàng' },
+    { value: '/admin/finance/e-invoice/list', label: 'Hóa đơn điện tử đầu ra' },
+    { value: '/admin/finance/tax/declaration', label: 'Khai thuế và HTKK' },
+    { value: '/admin/finance/inventory/import', label: 'Nhập xuất kho' },
+    { value: '/admin/workflows/requests', label: 'Hồ sơ chờ duyệt' },
+    { value: '/admin/hr/employees', label: 'Hồ sơ nhân sự' },
+    { value: '/admin/attendance/timesheet/summary', label: 'Chốt công' },
+    { value: '/admin/users', label: 'Người dùng và quyền' },
+  ];
+
+  const openPinEditor = (idx: 0 | 1) => {
+    setPinSlotIndex(idx);
+    setPinLabelInput(pinnedShortcuts[idx]?.label || '');
+    setPinPathInput(pinnedShortcuts[idx]?.path || '/admin/finance/cash/bank/accounts');
+    setPinModalOpen(true);
+  };
+
+  const savePinnedShortcut = () => {
+    const cleanLabel = pinLabelInput.trim();
+    if (!cleanLabel) {
+      message.warning('Nhập tên hiển thị cho lối tắt.');
+      return;
+    }
+    const next = [...pinnedShortcuts];
+    next[pinSlotIndex] = { label: cleanLabel, path: pinPathInput };
+    setPinnedShortcuts(next);
+    try { localStorage.setItem(pinStorageKey, JSON.stringify(next)); } catch {}
+    setPinModalOpen(false);
+    message.success(`Đã ghim lối tắt "${cleanLabel}".`);
+  };
 
   useEffect(() => {
     const sp = new URLSearchParams(location.search || '');
@@ -228,6 +311,12 @@ export const DashboardPage: React.FC = () => {
               </Button>
             )}
             <Button
+              onClick={() => setPracticeSandboxOpen(true)}
+              style={{ background: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.32)', color: '#FFFFFF' }}
+            >
+              Thử với mẫu
+            </Button>
+            <Button
               onClick={() => setGuidedPurchaseOpen(true)}
               style={{ background: 'rgba(255,255,255,0.15)', borderColor: 'rgba(255,255,255,0.35)', color: '#FFFFFF' }}
             >
@@ -286,7 +375,13 @@ export const DashboardPage: React.FC = () => {
           <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>
             Việc cần xử lý ({compilerChecks.length + pendingList.length})
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {pinnedShortcuts.map((sc, idx) => (
+              <Button key={`${sc.path}-${idx}`} type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={() => navigate(sc.path)}>
+                {sc.label}
+              </Button>
+            ))}
+            <Button onClick={() => openPinEditor(0)}>Ghim lối tắt</Button>
             <Button onClick={() => navigate('/admin/finance/purchasing/orders')}>Mua hàng</Button>
             <Button onClick={() => navigate('/admin/finance/sales/orders')}>Bán hàng</Button>
             <Button onClick={() => navigate('/admin/finance/cash/transactions?type=Thu')}>Thu tiền</Button>
@@ -556,11 +651,57 @@ export const DashboardPage: React.FC = () => {
         onCancel={() => { setGuidedPurchaseOpen(false); setDroppedFile(null); }}
         onSaved={() => void loadData()}
       />
+      <GuidedPurchaseWizardModal
+        open={practiceSandboxOpen}
+        practiceMode
+        onCancel={() => setPracticeSandboxOpen(false)}
+      />
       <InputEInvoiceCreateModal
         open={importInvoiceOpen}
         onCancel={() => setImportInvoiceOpen(false)}
         onSaved={() => void loadData()}
       />
+      <Modal
+        open={pinModalOpen}
+        title="Ghim và đổi tên lối tắt trên Hôm nay"
+        onCancel={() => setPinModalOpen(false)}
+        footer={null}
+        width={480}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>
+            Chọn vị trí lối tắt, trang đích và tên hiển thị ngắn gọn. Quyền truy cập gốc vẫn được giữ nguyên.
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button type={pinSlotIndex === 0 ? 'primary' : 'default'} style={pinSlotIndex === 0 ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined} onClick={() => openPinEditor(0)}>
+              Lối tắt 1: {pinnedShortcuts[0]?.label}
+            </Button>
+            <Button type={pinSlotIndex === 1 ? 'primary' : 'default'} style={pinSlotIndex === 1 ? { backgroundColor: '#009688', borderColor: '#009688' } : undefined} onClick={() => openPinEditor(1)}>
+              Lối tắt 2: {pinnedShortcuts[1]?.label}
+            </Button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Trang đích</span>
+            <Select
+              value={pinPathInput}
+              options={PINNABLE_ROUTES}
+              onChange={(val: string) => {
+                setPinPathInput(val);
+                const found = PINNABLE_ROUTES.find((r) => r.value === val);
+                if (found && !pinLabelInput.trim()) setPinLabelInput(found.label);
+              }}
+            />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary, #475569)' }}>Tên hiển thị</span>
+            <Input value={pinLabelInput} onChange={(e) => setPinLabelInput(e.target.value)} placeholder="Ví dụ: Đối chiếu, Nhận hàng, Chốt công" />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setPinModalOpen(false)}>Hủy</Button>
+            <Button type="primary" style={{ backgroundColor: '#009688', borderColor: '#009688' }} onClick={savePinnedShortcut}>Lưu lối tắt</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

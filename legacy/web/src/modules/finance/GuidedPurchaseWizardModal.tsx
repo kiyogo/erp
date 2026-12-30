@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { UploadOutlined, CheckCircleOutlined, ReloadOutlined, DownloadOutlined } from '@ant-design/icons';
+import { UploadOutlined, CheckCircleOutlined, ReloadOutlined, DownloadOutlined, CameraOutlined } from '@ant-design/icons';
 import { Alert, Button, DatePicker, Input, Modal, Select, Tag, message } from '../../custom-ui';
 import { financeDocumentsApi, type FinanceDocument } from '../../api/endpoints';
 import { extractInvoiceFieldsFromPdfFile } from '../../utils/invoicePdfParser';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
 import { todayVietnamIso } from '../../utils/vnDate';
 import { RustDiagnosticCard, type RustDiagnosticItem } from '../../components/common/RustDiagnosticCard';
+import { PhoneCameraHandoffModal } from '../../components/common/PhoneCameraHandoffModal';
 
 const PRIMARY_BTN: React.CSSProperties = { backgroundColor: '#009688', borderColor: '#009688' };
 const money = (v: number | null | undefined) => `${Math.round(Number(v || 0)).toLocaleString('vi-VN')} đ`;
 
 type WizardStep =
+  | 'practice_home'
   | 'waiting_doc_overview'
   | 'has_invoice'
   | 'invoice_preview'
@@ -56,6 +58,7 @@ export interface GuidedPurchaseWizardModalProps {
   open: boolean;
   existingDocument?: FinanceDocument | null;
   initialFile?: File | null;
+  practiceMode?: boolean;
   onCancel: () => void;
   onSaved?: (doc?: FinanceDocument) => void;
 }
@@ -79,11 +82,14 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
   open,
   existingDocument = null,
   initialFile = null,
+  practiceMode = false,
   onCancel,
   onSaved,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const [step, setStep] = useState<WizardStep>('has_invoice');
+  const [step, setStep] = useState<WizardStep>(practiceMode ? 'practice_home' : 'has_invoice');
+  const [phoneCaptureOpen, setPhoneCaptureOpen] = useState(false);
+  const [phonePhotos, setPhonePhotos] = useState<Array<{ id: string; fileName: string; fileSize: number }>>([]);
   const [prevStepForTranches, setPrevStepForTranches] = useState<WizardStep>('invoice_preview');
   const [invoiceAnswer, setInvoiceAnswer] = useState<InvoiceAnswer>('unknown');
   const [sellerType, setSellerType] = useState<SellerType>('unknown');
@@ -143,6 +149,28 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
     setAssetSerialNumber('');
     setCqtCode('');
     setVatRateNum(8);
+    setPhonePhotos([]);
+    setPhoneCaptureOpen(false);
+    if (practiceMode) {
+      setPartnerName('Máy tính A');
+      setTaxCode('0101234567');
+      setDescription('Máy chủ cũ (dữ liệu tập thử)');
+      setDocumentDate(todayVietnamIso());
+      setAmountText('5400000');
+      setSubtotalText('5000000');
+      setVatText('400000');
+      setGrossInvoiceText('5400000');
+      setInvoiceNumber('0084');
+      setInvoiceSeries('C26TAA');
+      setGoodsReceived(true);
+      setPaid(true);
+      setPaymentMethod('CK');
+      setInvoiceAnswer('unknown');
+      setSellerType('unknown');
+      setSellerUsedAsset('unknown');
+      setStep('practice_home');
+      return;
+    }
     if (doc) {
       setPartnerName(doc.partnerName || '');
       setTaxCode(doc.taxCode || '');
@@ -381,6 +409,11 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
   };
 
   const handleAttachToExisting = async () => {
+    if (practiceMode) {
+      setSavedDocResult({ document: { code: 'MH-052 (mẫu)' }, practiceOnly: true });
+      setStep('attached_done');
+      return;
+    }
     if (!attachTargetId) return;
     if (!invoiceNumber.trim()) {
       message.warning('Nhập số hóa đơn trước khi gắn vào phiếu.');
@@ -404,6 +437,11 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
   };
 
   const handleSaveDraft = async () => {
+    if (practiceMode) {
+      setSavedDocResult({ document: { code: 'MH-052 (mẫu)' }, practiceOnly: true });
+      setStep('draft_saved');
+      return;
+    }
     const cleanPartner = partnerName.trim() || 'Chưa rõ người bán';
     const cleanAmount = Math.round(Number(amountText || grossInvoiceText || (Number(subtotalText || 0) + Number(vatText || 0)) || 0));
     if (!(cleanAmount > 0)) {
@@ -456,6 +494,17 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
   };
 
   const handleCheckRecovery = async () => {
+    if (practiceMode) {
+      setRecoveryResult({
+        found: true,
+        document: { code: 'MH-052 (mẫu)' },
+        draftCount: 1,
+        duplicateInvoiceCount: 0,
+        glPostingCount: 0,
+      });
+      setStep('draft_found');
+      return;
+    }
     setSaving(true);
     try {
       const { data } = await financeDocumentsApi.findByRequestKey(requestKey);
@@ -526,9 +575,58 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
   const diffCalc = grossInvoiceText ? currentTotalCalc - Math.round(Number(grossInvoiceText)) : 0;
   const matchedList: MatchedCandidate[] = Array.isArray(evaluation?.matchedCandidates) ? evaluation.matchedCandidates : [];
 
+  const launchPracticeScenario = (scenario: 'mismatch_308' | 'waiting_052' | 'network_drop' | 'new_purchase') => {
+    setPreviousSubtotalSnapshot(null);
+    if (scenario === 'mismatch_308') {
+      setPartnerName('Máy tính A');
+      setDescription('Máy chủ cũ (MH-308)');
+      setInvoiceNumber('0084');
+      setInvoiceSeries('C26TAA');
+      setPickedFileName('0084_scan.pdf');
+      setGrossInvoiceText('5400000');
+      setSubtotalText('5400000');
+      setVatText('432000');
+      setAmountText('5400000');
+      setInvoiceAnswer('pdf');
+      setStep('mismatch_compare');
+      return;
+    }
+    if (scenario === 'waiting_052') {
+      setPartnerName('Máy tính A');
+      setDescription('Máy chủ cũ (MH-052)');
+      setInvoiceNumber('0084');
+      setInvoiceSeries('C26TAA');
+      setPickedFileName('0084.xml');
+      setGrossInvoiceText('5400000');
+      setSubtotalText('5000000');
+      setVatText('400000');
+      setAmountText('5400000');
+      setTranches([
+        { id: 'p1', code: 'PCNH-M01', date: todayVietnamIso(), amount: 2000000, method: 'Chuyển khoản ngân hàng', reference: 'Lần 1' },
+        { id: 'p2', code: 'PCNH-M02', date: todayVietnamIso(), amount: 3400000, method: 'Chuyển khoản ngân hàng', reference: 'Lần 2' },
+      ]);
+      setTranchesSummary({ totalAmount: 5400000, totalPaid: 5400000, remainingAmount: 0 });
+      setInvoiceAnswer('xml');
+      setStep('invoice_preview');
+      return;
+    }
+    if (scenario === 'network_drop') {
+      setPartnerName('Máy tính A');
+      setPickedFileName('0084.xml');
+      setAmountText('5400000');
+      setStep('network_unknown');
+      return;
+    }
+    setPartnerName('Máy tính A');
+    setDescription('Máy chủ cũ');
+    setAmountText('5400000');
+    setPickedFileName('');
+    setStep('has_invoice');
+  };
+
   return (
     <Modal
-      title={existingDocument ? `Phiếu mua ${existingDocument.code}` : 'Thêm phiếu mua có hướng dẫn'}
+      title={practiceMode ? 'Thử với mẫu - Không ghi vào sổ thật' : (existingDocument ? `Phiếu mua ${existingDocument.code}` : 'Thêm phiếu mua có hướng dẫn')}
       open={open}
       onCancel={() => !saving && onCancel()}
       footer={null}
@@ -543,7 +641,46 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
         onChange={(e) => void handleFileSelected(e, invoiceAnswer === 'xml' ? 'xml' : 'pdf')}
       />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 8 }}>
-        {!['waiting_doc_overview', 'has_invoice', 'network_unknown', 'draft_found', 'draft_saved', 'attached_done'].includes(step) && (
+        {practiceMode && (
+          <div style={{ padding: '8px 12px', borderRadius: 6, background: '#F0FDFA', color: '#0F766E', fontSize: 12.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span>BẢN BẤM THỬ - Dữ liệu mẫu - Thoát là bỏ mẫu, không ghi vào sổ thật</span>
+            {step !== 'practice_home' && (
+              <Button onClick={() => setStep('practice_home')}>Về màn hình thử</Button>
+            )}
+          </div>
+        )}
+
+        {step === 'practice_home' && practiceMode && (
+          <>
+            <div style={{ fontSize: 18, color: '#0F172A' }}>Chọn tình huống bấm thử</div>
+            <div style={{ fontSize: 13.5, color: '#64748B' }}>
+              Thử từng luồng mua hàng của KiyoERP mà không chạm vào sổ sách thật. Thoát ra là xóa sạch bản tập.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button type="button" style={OPTION_BTN_STYLE} onClick={() => launchPracticeScenario('mismatch_308')}>
+                <span style={{ fontSize: 14, color: '#B91C1C' }}>Lệch 432.000 đ (MH-308)</span>
+                <span style={{ fontSize: 12.5, color: '#64748B' }}>Bản đọc thử dùng nhầm 5.400.000 đ đã gồm thuế làm tiền trước thuế - So đúng 1 ô</span>
+              </button>
+              <button type="button" style={OPTION_BTN_STYLE} onClick={() => launchPracticeScenario('waiting_052')}>
+                <span style={{ fontSize: 14, color: '#0F172A' }}>Đợi hóa đơn (MH-052 - Máy chủ đã nhận)</span>
+                <span style={{ fontSize: 12.5, color: '#64748B' }}>Gắn hóa đơn về sau, giữ nguyên 2 lần trả 2.000.000 đ và 3.400.000 đ, không chi thêm</span>
+              </button>
+              <button type="button" style={OPTION_BTN_STYLE} onClick={() => launchPracticeScenario('network_drop')}>
+                <span style={{ fontSize: 14, color: '#0F766E' }}>Thử mất mạng khi lưu</span>
+                <span style={{ fontSize: 12.5, color: '#64748B' }}>Xem cách tra lại kết quả bằng mã thao tác cũ để tránh tạo phiếu hoặc hóa đơn trùng</span>
+              </button>
+              <button type="button" style={OPTION_BTN_STYLE} onClick={() => launchPracticeScenario('new_purchase')}>
+                <span style={{ fontSize: 14, color: '#0F172A' }}>Thêm phiếu mua (11 nhánh có hoặc không hóa đơn)</span>
+                <span style={{ fontSize: 12.5, color: '#64748B' }}>Thử mua máy chủ cũ từ cá nhân, cửa hàng, hộ kinh doanh, nhập khẩu hoặc nhân viên mua hộ</span>
+              </button>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button onClick={onCancel}>Thoát bản tập thử</Button>
+            </div>
+          </>
+        )}
+
+        {!['practice_home', 'waiting_doc_overview', 'has_invoice', 'network_unknown', 'draft_found', 'draft_saved', 'attached_done'].includes(step) && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <Button onClick={() => setStep(existingDocument ? 'waiting_doc_overview' : 'has_invoice')}>Chọn lại</Button>
             {pickedFileName && <Tag color="cyan">{pickedFileName}</Tag>}
@@ -614,6 +751,20 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
                 <span style={{ fontSize: 14, color: '#0F172A' }}>Có ảnh hoặc PDF</span>
                 <span style={{ fontSize: 12.5, color: '#64748B' }}>Đọc toàn bộ trang và so lại nếu có ô lệch</span>
               </button>
+              {!practiceMode && (
+                <button type="button" style={OPTION_BTN_STYLE} onClick={() => setPhoneCaptureOpen(true)}>
+                  <span style={{ fontSize: 14, color: '#0F766E' }}>
+                    <CameraOutlined style={{ marginRight: 6 }} />
+                    Chụp bằng điện thoại
+                  </span>
+                  <span style={{ fontSize: 12.5, color: '#64748B' }}>Quét mã QR dùng một lần để chụp nhiều trang hóa đơn gửi thẳng vào nháp này</span>
+                </button>
+              )}
+              {phonePhotos.length > 0 && (
+                <div style={{ fontSize: 12.5, color: '#0F766E' }}>
+                  Đã nhận {phonePhotos.length} ảnh từ điện thoại: {phonePhotos.map((p) => p.fileName).join(', ')}
+                </div>
+              )}
               <button
                 type="button"
                 style={OPTION_BTN_STYLE}
@@ -1177,6 +1328,17 @@ export const GuidedPurchaseWizardModal: React.FC<GuidedPurchaseWizardModalProps>
           </>
         )}
       </div>
+      <PhoneCameraHandoffModal
+        open={phoneCaptureOpen}
+        docType="finance_document"
+        docId={existingDocument?.key || requestKey}
+        docCode={existingDocument?.code || 'Phiếu mua nháp'}
+        onCancel={() => setPhoneCaptureOpen(false)}
+        onPhotoReceived={(att) => {
+          setPhonePhotos((prev) => [...prev, { id: att.id, fileName: att.fileName, fileSize: att.fileSize }]);
+          if (!pickedFileName) setPickedFileName(att.fileName);
+        }}
+      />
     </Modal>
   );
 };

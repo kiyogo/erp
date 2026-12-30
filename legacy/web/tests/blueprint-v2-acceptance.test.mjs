@@ -156,5 +156,31 @@ test('buildV2MenuTree renders exact 8 business groups, hides empty groups, and c
   const einvPanel = read('../src/modules/finance/InputEInvoicePanel.tsx');
   assert.match(einvPanel, /So bản gốc \(INV-02\)/);
   assert.match(einvPanel, /handleUnifiedDrop/);
+  // #08 & Page 5: batch queue abort, 4-bucket accounting, history drill-down & XLSX error export
+  assert.match(einvPanel, /Dừng hàng chờ/);
+  assert.match(einvPanel, /exportBatchErrorsXlsx/);
+  assert.match(einvPanel, /Mở lô trước/);
+  // #21 PurchasingModule alert refresh retry banner
+  assert.match(read('../src/modules/finance/PurchasingModule.tsx'), /retryAlertsEvaluation/);
+  // #28 ReportsModule offers both 100-row preview PDF and full all-rows PDF
+  assert.match(read('../src/modules/reports/ReportsModule.tsx'), /PDF_FULL/);
+  // Page 33 TaxModule 4-track missing-work checklist
+  assert.match(read('../src/modules/finance/TaxModule.tsx'), /Kê khai theo việc còn thiếu/);
+  // Page 2 & 10 DashboardPage role shortcuts, pin/rename, and isolated practice sandbox
+  const dash = read('../src/pages/dashboard/DashboardPage.tsx');
+  assert.match(dash, /Thử với mẫu/);
+  assert.match(dash, /Ghim lối tắt/);
+  assert.match(dash, /practiceMode/);
+  // Page 10 Phone-to-desktop camera handoff modal + mobile capture routes
+  assert.match(read('../src/components/common/PhoneCameraHandoffModal.tsx'), /Chụp hóa đơn bằng điện thoại/);
+  assert.match(read('../src/pages/MobileCapturePage.tsx'), /capture="environment"/);
+  assert.match(read('../src/App.tsx'), /\/admin\/mobile-capture/);
+  assert.match(read('../src/App.tsx'), /\/employee\/mobile-capture/);
+  assert.match(wizard, /practice_home/);
+  assert.match(wizard, /PhoneCameraHandoffModal/);
+  // Page 2 & 21 Ctrl+K QuickCommandPalette searches M-codes, old titles, AND live records with company/period context
+  const palette = read('../src/components/navigation/QuickCommandPalette.tsx');
+  assert.match(palette, /getNavigationV2AliasesForPath/);
+  assert.match(palette, /quickSearchApi\.search/);
 });
 
