@@ -25,7 +25,7 @@ import {
 } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Modal, Form, Input, Select, Button, message, Card, Tag, Alert, DatePicker, FileUploadDialog } from '../../custom-ui';
-import { CrmContact, FinancePaymentAccount, FinancePaymentRequest, TaxEstimate, crmContactsApi, filesApi, financePaymentAccountsApi, financePaymentsApi, financeTaxEstimateApi } from '../../api/endpoints';
+import { CrmContact, FinancePaymentAccount, FinancePaymentRequest, TaxEstimate, crmContactsApi, filesApi, financePaymentAccountsApi, financePaymentsApi, financeTaxEstimateApi, generalLedgerApi } from '../../api/endpoints';
 import { clearAutoFilledTaxFields, hasOpenTaxPayment, isValidTaxPaymentAmount, taxEstimateKey, validateTaxFiling, type TaxFilingInput } from './taxWorkflowRules';
 import { useAuth } from '../../context/AuthContext';
 import { downloadFile, exportRowsToXlsx } from '../../utils/fileExporter';
@@ -121,6 +121,25 @@ export const TaxModule: React.FC = () => {
   const [suppliers, setSuppliers] = useState<CrmContact[]>([]);
   const [suppliersLoadError, setSuppliersLoadError] = useState('');
   const [showLegacyLicenseFee, setShowLegacyLicenseFee] = useState(false);
+  const [taxMissingChecks, setTaxMissingChecks] = useState<any[]>([]);
+  const [taxMissingError, setTaxMissingError] = useState('');
+
+  const loadTaxMissingSummary = async () => {
+    setTaxMissingError('');
+    try {
+      const { data: comp } = await generalLedgerApi.getAccountingCompiler();
+      const list = Array.isArray(comp?.checks) ? comp.checks : [];
+      setTaxMissingChecks(list.filter((c: any) => ['ERROR', 'WARNING', 'REVIEW'].includes(String(c.status || ''))));
+    } catch {
+      setTaxMissingError('Chưa tải được danh sách việc còn thiếu trước khi kê khai.');
+    }
+  };
+
+  useEffect(() => {
+    if (isDeclaration || (!isTypes && !isPeriods && !isDeadlines && !isOrders && !isRisky)) {
+      void loadTaxMissingSummary();
+    }
+  }, [currentPath]);
 
   const loadSuppliers = async () => {
     setSuppliersLoadError('');
@@ -818,6 +837,66 @@ export const TaxModule: React.FC = () => {
       {/* VIEW: DECLARATION & DEFAULT */}
       {!isTypes && !isPeriods && !isDeadlines && !isOrders && !isRisky && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Blueprint V2 Page 33: Kê khai theo việc còn thiếu (tách riêng 4 luồng GTGT, TNDN, TNCN, Nộp tiền) */}
+          <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: 14.5, color: 'var(--text-primary, #0F172A)' }}>Kê khai theo việc còn thiếu</div>
+              <Button onClick={() => void loadTaxMissingSummary()}>Kiểm tra lại</Button>
+            </div>
+            {taxMissingError ? (
+              <div style={{ fontSize: 13, color: '#B45309' }}>{taxMissingError}</div>
+            ) : (() => {
+              const vatIssues = taxMissingChecks.filter((c) => /VAT|1331|EINV/i.test(String(c.code || c.compilerCode || '')));
+              const citIssues = taxMissingChecks.filter((c) => /B4|CIT|331|242|153|PURCHASE/i.test(String(c.code || c.compilerCode || '')));
+              const pitIssues = taxMissingChecks.filter((c) => /PIT|PAYROLL|TNCN|BHXH/i.test(String(c.code || c.compilerCode || '')));
+              const pendingOrders = payments.filter((p) => p.status !== 'Đã thanh toán' && p.status !== 'Đã hủy');
+              const rows4 = [
+                {
+                  key: 'GTGT',
+                  tagColor: vatIssues.length > 0 ? 'error' : 'success',
+                  summary: vatIssues.length > 0 ? `${vatIssues.length} mục GTGT cần bổ sung hoặc đối chiếu` : 'Chưa phát hiện lỗi chặn GTGT',
+                  btn: vatIssues.length > 0 ? 'Mở phiếu' : 'Xem đầu vào',
+                  route: '/admin/finance/purchasing/input-invoices',
+                },
+                {
+                  key: 'TNDN',
+                  tagColor: citIssues.length > 0 ? 'warning' : 'success',
+                  summary: citIssues.length > 0 ? `${citIssues.length} khoản mua hoặc chi phí cần kiểm tra B4 / 02-TNDN` : 'Hồ sơ chi phí và B4 đã khớp',
+                  btn: citIssues.length > 0 ? 'Bổ sung hồ sơ' : 'Xem mua hàng',
+                  route: '/admin/finance/purchasing/orders',
+                },
+                {
+                  key: 'TNCN',
+                  tagColor: pitIssues.length > 0 ? 'warning' : 'success',
+                  summary: pitIssues.length > 0 ? `${pitIssues.length} mục tiền lương hoặc khấu trừ TNCN cần rà soát` : 'Số đã khấu trừ khớp bảng chi trả',
+                  btn: 'Xem chi tiết',
+                  route: '/admin/finance/tax/pit-declaration',
+                },
+                {
+                  key: 'Nộp tiền',
+                  tagColor: pendingOrders.length > 0 ? 'warning' : 'default',
+                  summary: pendingOrders.length > 0
+                    ? `${pendingOrders.length} lệnh nộp thuế đã lập, chờ xác nhận trích tiền (tách riêng trạng thái tờ khai)`
+                    : 'Chưa có lệnh nộp thuế đang chờ xác nhận',
+                  btn: 'Kiểm tra lệnh',
+                  route: '/admin/finance/tax/orders',
+                },
+              ];
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {rows4.map((r) => (
+                    <div key={r.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '6px 0' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 280px', minWidth: 0 }}>
+                        <Tag color={r.tagColor} style={{ minWidth: 74, textAlign: 'center' }}>{r.key}</Tag>
+                        <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{r.summary}</span>
+                      </div>
+                      <Button onClick={() => navigate(r.route)}>{r.btn}</Button>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
           <TaxEcosystemDeclarationPanel />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <Input

@@ -659,7 +659,17 @@ export const InputEInvoicePanel: React.FC = () => {
 
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [importProgress, setImportProgress] = useState('');
-  const [importBatches, setImportBatches] = useState<Array<{ id: string; kind: 'xml' | 'excel'; createdAt: string; createdCount: number; skippedCount: number; matchedBankCount: number; errors: string[] }>>(() => {
+  const [importBatches, setImportBatches] = useState<Array<{
+    id: string;
+    kind: 'xml' | 'excel';
+    createdAt: string;
+    totalInputCount?: number;
+    createdCount: number;
+    skippedCount: number;
+    pendingCount?: number;
+    matchedBankCount: number;
+    errors: string[];
+  }>>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('kiyovn_input_einv_batches_v1') || '[]');
       return Array.isArray(saved) ? saved.slice(0, 15) : [];
@@ -667,17 +677,37 @@ export const InputEInvoicePanel: React.FC = () => {
       return [];
     }
   });
+  const [selectedHistoryBatchId, setSelectedHistoryBatchId] = useState<string | null>(null);
   const [failedXmlFiles, setFailedXmlFiles] = useState<Array<{ fileName: string; xmlText: string }>>([]);
   const [failedExcelChunks, setFailedExcelChunks] = useState<Array<Array<Record<string, any>>>>([]);
+  const abortImportRef = useRef(false);
   const xmlInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
 
-  const persistBatch = (entry: { id: string; kind: 'xml' | 'excel'; createdAt: string; createdCount: number; skippedCount: number; matchedBankCount: number; errors: string[] }) => {
+  const persistBatch = (entry: {
+    id: string;
+    kind: 'xml' | 'excel';
+    createdAt: string;
+    totalInputCount?: number;
+    createdCount: number;
+    skippedCount: number;
+    pendingCount?: number;
+    matchedBankCount: number;
+    errors: string[];
+  }) => {
     setImportBatches((prev) => {
       const next = [entry, ...prev].slice(0, 15);
       try { localStorage.setItem('kiyovn_input_einv_batches_v1', JSON.stringify(next)); } catch {}
       return next;
     });
+  };
+
+  const exportBatchErrorsXlsx = (batchLabel: string, errors: string[]) => {
+    if (!errors.length) return;
+    const rowsData: Array<Array<string | number | boolean>> = [['STT', 'Mã lô', 'Chi tiết lỗi cần kiểm tra']];
+    errors.forEach((errText, idx) => rowsData.push([idx + 1, batchLabel, errText]));
+    downloadFile(`loi_nhap_hoa_don_${batchLabel}.xlsx`, generateValidXlsxBlob(rowsData));
+    message.success(`Đã tải danh sách ${errors.length} lỗi của lô ${batchLabel}.`);
   };
 
   const load = async (nextCompliance = complianceFilter, nextSearch = search) => {
@@ -726,11 +756,20 @@ export const InputEInvoicePanel: React.FC = () => {
     let totalCreated = 0;
     let totalSkipped = 0;
     let totalMatched = 0;
+    let pendingStoppedCount = 0;
     const allErrors: string[] = [];
     const foundConflicts: Array<{ fileName: string; conflict: any }> = [];
     const retryPool: Array<{ fileName: string; xmlText: string }> = [];
+    abortImportRef.current = false;
     try {
       for (let i = 0; i < chunks.length; i += 1) {
+        if (abortImportRef.current) {
+          for (let j = i; j < chunks.length; j += 1) {
+            pendingStoppedCount += chunks[j].length;
+            retryPool.push(...chunks[j]);
+          }
+          break;
+        }
         setImportProgress(`Đang đọc lô XML ${i + 1}/${chunks.length} (${chunks[i].length} tệp)...`);
         try {
           const { data } = await inputEInvoicesApi.importXml(chunks[i]);
@@ -753,19 +792,22 @@ export const InputEInvoicePanel: React.FC = () => {
       setImportErrors(allErrors);
       setConflictDiffs(foundConflicts);
       persistBatch({
-        id: `xml-${crypto.randomUUID()}`,
+        id: `XML-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
         kind: 'xml',
         createdAt: new Date().toISOString(),
+        totalInputCount: items.length,
         createdCount: totalCreated,
         skippedCount: totalSkipped,
+        pendingCount: pendingStoppedCount,
         matchedBankCount: totalMatched,
-        errors: allErrors.slice(0, 50),
+        errors: allErrors.slice(0, 100),
       });
-      const summaryMsg = `Đã nhập ${totalCreated}. Trùng ${totalSkipped}. Khớp ngân hàng ${totalMatched}.${chunks.length > 1 ? ` (${chunks.length} lô)` : ''}`;
-      if (allErrors.length) message.warning(summaryMsg);
+      const summaryMsg = `Tổng ${items.length} tệp: đã xử lý ${totalCreated}, trùng ${totalSkipped}, cần xem ${allErrors.length}, đang chờ ${pendingStoppedCount}. Khớp ngân hàng ${totalMatched}.${chunks.length > 1 ? ` (${chunks.length} lô)` : ''}`;
+      if (allErrors.length || pendingStoppedCount > 0) message.warning(summaryMsg);
       else message.success(summaryMsg);
       await load();
     } finally {
+      abortImportRef.current = false;
       setImportProgress('');
       setBusy(false);
     }
@@ -787,10 +829,20 @@ export const InputEInvoicePanel: React.FC = () => {
     let totalCreated = 0;
     let totalSkipped = 0;
     let totalMatched = 0;
+    let pendingStoppedRows = 0;
+    const totalRowsInput = chunks.reduce((s, c) => s + c.length, 0);
     const allErrors: string[] = [...problems];
     const retryChunks: Array<Array<Record<string, any>>> = [];
+    abortImportRef.current = false;
     try {
       for (let i = 0; i < chunks.length; i += 1) {
+        if (abortImportRef.current) {
+          for (let j = i; j < chunks.length; j += 1) {
+            pendingStoppedRows += chunks[j].length;
+            retryChunks.push(chunks[j]);
+          }
+          break;
+        }
         setImportProgress(`Đang nhập bảng kê lô ${i + 1}/${chunks.length} (${chunks[i].length} dòng)...`);
         try {
           const { data } = await inputEInvoicesApi.importRows(chunks[i]);
@@ -809,20 +861,23 @@ export const InputEInvoicePanel: React.FC = () => {
       setFailedExcelChunks(retryChunks);
       setImportErrors(allErrors);
       persistBatch({
-        id: `xlsx-${crypto.randomUUID()}`,
+        id: `XLSX-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
         kind: 'excel',
         createdAt: new Date().toISOString(),
+        totalInputCount: totalRowsInput,
         createdCount: totalCreated,
         skippedCount: totalSkipped,
+        pendingCount: pendingStoppedRows,
         matchedBankCount: totalMatched,
-        errors: allErrors.slice(0, 50),
+        errors: allErrors.slice(0, 100),
       });
       const sheetNote = skippedSheets.length ? ` Đã bỏ qua trang không có cột hóa đơn: ${skippedSheets.join(', ')}.` : '';
-      const result = `Đã nhập ${totalCreated}. Trùng ${totalSkipped}. Khớp ngân hàng ${totalMatched}.${sheetNote}`;
-      if (allErrors.length) message.warning(result);
+      const result = `Tổng ${totalRowsInput} dòng: đã xử lý ${totalCreated}, trùng ${totalSkipped}, cần xem ${allErrors.length}, đang chờ ${pendingStoppedRows}. Khớp NH ${totalMatched}.${sheetNote}`;
+      if (allErrors.length || pendingStoppedRows > 0) message.warning(result);
       else message.success(result);
       await load();
     } finally {
+      abortImportRef.current = false;
       setImportProgress('');
       setBusy(false);
     }
@@ -1087,7 +1142,12 @@ export const InputEInvoicePanel: React.FC = () => {
       />
 
       {importProgress && (
-        <Alert type="info" showIcon message={importProgress} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderRadius: 6, background: '#EFF6FF', color: '#1D4ED8', fontSize: 13.5 }}>
+          <span>{importProgress}</span>
+          <Button onClick={() => { abortImportRef.current = true; message.info('Đang dừng các lô chưa gửi; phần đã ghi được giữ nguyên.'); }}>
+            Dừng hàng chờ
+          </Button>
+        </div>
       )}
       {importErrors.length > 0 && (
         <details open>
@@ -1103,6 +1163,9 @@ export const InputEInvoicePanel: React.FC = () => {
                 Thử lại {failedExcelChunks.length} lô bảng kê lỗi
               </Button>
             )}
+            <Button onClick={() => exportBatchErrorsXlsx('hien_tai', importErrors)}>
+              Tải danh sách lỗi (XLSX)
+            </Button>
           </div>
           <ul style={{ margin: '4px 0', paddingLeft: 20, overflowWrap: 'anywhere' }}>
             {importErrors.map((error, index) => <li key={index}>{error}</li>)}
@@ -1121,15 +1184,40 @@ export const InputEInvoicePanel: React.FC = () => {
       {importBatches.length > 0 && (
         <details>
           <summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--text-muted, #64748B)' }}>
-            Lịch sử nhập gần đây ({importBatches.length} lô)
+            Lịch sử nhập gần đây ({importBatches.length} lô) - Bấm để mở lô trước
           </summary>
-          <ul style={{ margin: '6px 0', paddingLeft: 20, fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
-            {importBatches.map((b) => (
-              <li key={b.id}>
-                {b.kind.toUpperCase()} - {new Date(b.createdAt).toLocaleString('vi-VN')} - Nhập {b.createdCount}, trùng {b.skippedCount}, lỗi {b.errors.length}
-              </li>
-            ))}
-          </ul>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+            {importBatches.map((b) => {
+              const isOpen = selectedHistoryBatchId === b.id;
+              const totalCount = b.totalInputCount ?? (b.createdCount + b.skippedCount + b.errors.length + (b.pendingCount || 0));
+              return (
+                <div key={b.id} style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--border-color, #E2E8F0)', background: 'var(--bg-surface, #FFFFFF)', fontSize: 12.5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>
+                      {b.id} ({b.kind.toUpperCase()}) - {new Date(b.createdAt).toLocaleString('vi-VN')} - Tổng {totalCount}: đã xử lý {b.createdCount}, trùng {b.skippedCount}, cần xem {b.errors.length}, đang chờ {b.pendingCount || 0}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {b.errors.length > 0 && (
+                        <>
+                          <Button onClick={() => setSelectedHistoryBatchId(isOpen ? null : b.id)}>
+                            {isOpen ? 'Ẩn lỗi' : `Mở lô trước (${b.errors.length} lỗi)`}
+                          </Button>
+                          <Button onClick={() => exportBatchErrorsXlsx(b.id, b.errors)}>
+                            Tải lỗi
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {isOpen && b.errors.length > 0 && (
+                    <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: '#B91C1C' }}>
+                      {b.errors.map((errItem, idx) => <li key={idx}>{errItem}</li>)}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </details>
       )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>

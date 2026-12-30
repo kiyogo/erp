@@ -185,6 +185,9 @@ export const ReportsModule: React.FC = () => {
         ...reportXlsxRows(rows, config.fields),
       ];
       const workbook = generateValidXlsxBlob(workbookRows);
+      const format = String(values.format || 'PDF + Excel');
+      const includeAllPdfRows = format === 'PDF_FULL';
+      const pdfRows = includeAllPdfRows ? rows : rows.slice(0, 100);
       const previewLines = [
         `Phan he: ${type}`,
         `Nguon du lieu: ${config.label}`,
@@ -193,15 +196,16 @@ export const ReportsModule: React.FC = () => {
         `So ho so trong ky: ${rows.length}`,
         `Ho so thieu ngay: ${missingDateCount}`,
         ...summary.metrics.map((metric) => `${metric.label}: ${metric.value}`),
-        'PDF liet ke toi da 100 ho so dau tien; XLSX chua toan bo ho so trong ky.',
-        ...rows.slice(0, 100).flatMap((row, index) => [
+        includeAllPdfRows
+          ? `PDF day du gom toan bo ${rows.length}/${rows.length} ho so trong ky.`
+          : `PDF xem truoc gom ${pdfRows.length}/${rows.length} ho so dau tien; chon PDF day du hoac Excel de tai toan bo.`,
+        ...pdfRows.flatMap((row, index) => [
           `Ho so ${index + 1}`,
           ...config.fields.filter((field) => Object.prototype.hasOwnProperty.call(row, field)).map((field) => `${field}: ${String(row[field] ?? '')}`),
         ]),
       ];
       const pdf = generateValidPdfBlob(title, `${code} | ${period} | ${author}`, previewLines);
-      const format = String(values.format || 'PDF + Excel');
-      const outputs = format === 'PDF'
+      const outputs = (format === 'PDF' || format === 'PDF_FULL')
         ? [{ name: `${code}.pdf`, format: 'PDF' as const, blob: pdf }]
         : format === 'Excel'
           ? [{ name: `${code}.xlsx`, format: 'Excel' as const, blob: workbook }]
@@ -505,14 +509,15 @@ export const ReportsModule: React.FC = () => {
           <Form.Item name="format" label="Định dạng trích xuất dữ liệu">
             <Select
               options={[
-                { label: 'Cả 2 định dạng (PDF xem trước + Excel đầy đủ)', value: 'PDF + Excel' },
-                { label: 'Chỉ file PDF Báo cáo (xem trước tối đa 100 hồ sơ)', value: 'PDF' },
+                { label: 'Cả 2 định dạng (PDF xem trước 100 dòng + Excel đầy đủ)', value: 'PDF + Excel' },
+                { label: 'PDF đầy đủ (toàn bộ hồ sơ trong kỳ)', value: 'PDF_FULL' },
+                { label: 'PDF xem trước (100 dòng đầu)', value: 'PDF' },
                 { label: 'Chỉ file Excel Bảng tính (.xlsx - đầy đủ)', value: 'Excel' },
               ]}
             />
           </Form.Item>
           <div style={{ marginTop: -4, marginBottom: 10, padding: '8px 12px', borderRadius: 6, background: 'var(--bg-subtle, #F8FAFC)', fontSize: 12.5, color: 'var(--text-secondary, #475569)' }}>
-            Phạm vi xuất: bản PDF chỉ hiển thị tối đa 100 hồ sơ đầu tiên để xem trước. Chọn Excel hoặc Cả 2 định dạng để tải đầy đủ toàn bộ hồ sơ và đối chiếu tổng số trong kỳ.
+            Phạm vi xuất: PDF xem trước chỉ gồm 100 dòng đầu để mở nhanh; chọn PDF đầy đủ hoặc Excel để tải 100% hồ sơ và tổng số chính xác trong kỳ.
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>

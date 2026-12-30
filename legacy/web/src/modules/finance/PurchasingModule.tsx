@@ -382,7 +382,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         partnerName: values.partnerName,
         description: values.description || '',
         amount,
-        paidAmount: alertBridge?.sourceCashId ? amount : 0,
+        paidAmount: 0,
         documentDate: docDate,
         dueDate: values.dueDate || '',
         status: values.status || 'Chờ xử lý',
@@ -404,7 +404,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
           sourceId: alertBridge.sourceCashId,
           targetType: 'finance_document',
           targetId: createdDoc.key,
-          linkType: 'purchase_order_settlement',
+          linkType: 'payment_settlement',
           allocatedAmount: createdDoc.amount,
           certainty: 'confirmed',
           matchRule: 'manual_purchase_modal',
@@ -436,6 +436,7 @@ export const PurchaseVoucherModal: React.FC<PurchaseVoucherModalProps> = ({
         });
         emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'einvoices', 'overviews']);
         if (alertsRefreshFailed) {
+          window.dispatchEvent(new CustomEvent('kiyovn-purchasing-alert-refresh-error'));
           message.warning('Đã lưu chứng từ nhưng chưa cập nhật được danh sách cảnh báo.');
         }
       }
@@ -938,6 +939,28 @@ const PurchasingDocumentsModule: React.FC = () => {
   const [guidedWizardDoc, setGuidedWizardDoc] = useState<FinanceDocument | null>(null);
   const [cancelTarget, setCancelTarget] = useState<FinanceDocument | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [alertRefreshError, setAlertRefreshError] = useState(false);
+  const [retryingAlerts, setRetryingAlerts] = useState(false);
+
+  useEffect(() => {
+    const onRefreshErr = () => setAlertRefreshError(true);
+    window.addEventListener('kiyovn-purchasing-alert-refresh-error', onRefreshErr);
+    return () => window.removeEventListener('kiyovn-purchasing-alert-refresh-error', onRefreshErr);
+  }, []);
+
+  const retryAlertsEvaluation = async () => {
+    setRetryingAlerts(true);
+    try {
+      await alertsApi.evaluate();
+      setAlertRefreshError(false);
+      emitLocalDomainInvalidation(['alerts']);
+      message.success('Đã cập nhật lại danh sách cảnh báo.');
+    } catch {
+      message.error('Chưa cập nhật được danh sách cảnh báo. Vui lòng thử lại.');
+    } finally {
+      setRetryingAlerts(false);
+    }
+  };
   const [landedCostOpen, setLandedCostOpen] = useState(false);
 
   const isCharts = currentPath === '/finance/purchasing/charts';
@@ -1116,6 +1139,13 @@ const PurchasingDocumentsModule: React.FC = () => {
           <HelpGuideButton guideKey="purchasing_orders" />
         </div>
       </div>
+
+      {alertRefreshError && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', marginBottom: 14, borderRadius: 6, background: '#FFFBEB', color: '#B45309', fontSize: 13.5 }}>
+          <span>Chưa cập nhật cảnh báo sau khi lưu chứng từ. Không cần lưu lại phiếu mua, chỉ cần tải lại cảnh báo.</span>
+          <Button loading={retryingAlerts} onClick={() => void retryAlertsEvaluation()}>Tải lại</Button>
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: 16 }}>

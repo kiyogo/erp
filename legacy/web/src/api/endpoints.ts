@@ -4031,4 +4031,48 @@ export const accountingDepthApi = {
   transitionComplianceDossier: (key: string, payload: Record<string, unknown>) =>
     api.post<{ item: any; glRecord?: any }>(`/finance/compliance/dossiers/${encodeURIComponent(key)}/transition`, payload),
   getArchiveRetention: () => api.get<{ classes: Record<string, any>; schedule: any[]; backupCount: number; latestBackup: any }>('/finance/compliance/archive-retention'),
+  evaluate2026Rules: (rule: string, params: Record<string, unknown>) =>
+    api.post<{ rule: string; result: any }>('/finance/policy/evaluate-2026-rules', { rule, params }),
+};
+
+export interface QuickSearchHit {
+  id: string;
+  kind: string;
+  code: string;
+  title: string;
+  subtitle: string;
+  amount: number;
+  date: string;
+  period: string;
+  companyName: string;
+  route: string;
+}
+
+export const quickSearchApi = {
+  search: (q: string) =>
+    api.get<{ companyName: string; period: string; items: QuickSearchHit[] }>('/search/quick', { params: { q } }),
+};
+
+export interface CameraHandoffSession {
+  token: string;
+  shortCode: string;
+  userId: string;
+  userName: string;
+  companyName: string;
+  docType: string;
+  docId: string;
+  docCode: string;
+  status: string;
+  attachments: Array<{ id: string; fileName: string; mimeType: string; fileSize: number; uploadedAt: string }>;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export const cameraHandoffApi = {
+  createSession: (payload: { docType?: string; docId?: string; docCode?: string }) =>
+    api.post<{ session: CameraHandoffSession; mobilePath: string }>('/finance/camera-handoff/sessions', payload),
+  getSession: (token: string) =>
+    api.get<{ session: CameraHandoffSession; expired: boolean }>(`/finance/camera-handoff/sessions/${encodeURIComponent(token)}`),
+  attachPhoto: (token: string, payload: { fileName: string; mimeType: string; contentBase64: string }) =>
+    api.post<{ attachment: any; session: CameraHandoffSession }>(`/finance/camera-handoff/sessions/${encodeURIComponent(token)}/attach`, payload),
 };
