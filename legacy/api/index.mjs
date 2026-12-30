@@ -4,7 +4,17 @@ import { evaluateAccountingInvariants } from './accountingInvariants.mjs';
 import { evaluateAccountingCompiler, traceReceivable131 } from './accountingCompiler.mjs';
 import { buildPrepaymentReclassificationPreview, computeSupplierWalletSummary, recordSupplierWalletEntry } from './supplierWalletEngine.mjs';
 import { classifyInputVatStatus, seedTaxRuleVersions, OFFICIAL_TAX_RULE_VERSIONS } from './taxRuleCatalog.mjs';
-import { evaluatePurchaseDecision } from './purchaseDecisionEngine.mjs';
+import {
+  evaluatePurchaseDecision,
+  evaluateCitNonCashException,
+  evaluateCitExemption1B,
+  evaluateCitReduction30Pct,
+  resolveEInvoiceErrorBranch,
+  reevaluateCopiedLineVatRates,
+  evaluatePayrollPostApprovalVariance,
+  resolveEInvoicePendingDispatch,
+} from './purchaseDecisionEngine.mjs';
+import { saveAlertEvidenceAttachment } from './alertComplianceGuide.mjs';
 import { syncOpenVatTaxObligations } from './vatObligationSync.mjs';
 import { payrollIncomeInPeriod, payslipGross } from './pitPayroll.mjs';
 import { reconcileBooks } from './bookReconciliation.mjs';
@@ -9647,7 +9657,18 @@ async function validatedRoleCode(value) {
 
 async function activeRolePermissions(roleCode) {
   const record = await loadRoleRecord(roleCode);
-  return record && record.status === 'Kích hoạt' ? sanitizeRolePermissions(record.permissions) : null;
+  if (!record || record.status !== 'Kích hoạt') return null;
+  // Case 24: Reject expired delegated role on BOTH data endpoints and file/attachment downloads.
+  const rawExpiry = String(record.expiresAt || record.validUntil || record.validTo || '').trim();
+  if (rawExpiry) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawExpiry)) {
+      if (todayInVietnam() > rawExpiry) return null;
+    } else {
+      const expMs = Date.parse(rawExpiry);
+      if (Number.isFinite(expMs) && Date.now() > expMs) return null;
+    }
+  }
+  return sanitizeRolePermissions(record.permissions);
 }
 
 async function applyDelegatedRole(user, request) {
@@ -22974,6 +22995,211 @@ async function handleRequest(request, response) {
       remainingAmount: Math.max(0, totalAmount - totalPaid),
       tranches,
     });
+    return;
+  }
+
+  // Evaluate 2026 Vietnam legal rules & Blueprint V2 cases (NĐ 441, NĐ 141, NĐ 398, NĐ 254/TT 91, NQ 204 Case 12, Case 19, Case 21)
+  if (request.method === 'POST' && resource === '/finance/policy/evaluate-2026-rules') {
+    await requireAdmin(request);
+    const body = await readJson(request, 64 * 1024);
+    const rule = String(body?.rule || '').trim();
+    const params = body?.params && typeof body.params === 'object' ? body.params : body;
+    let result = null;
+    if (rule === 'cit_exception_441') result = evaluateCitNonCashException(params);
+    else if (rule === 'cit_exempt_1b') result = evaluateCitExemption1B(params);
+    else if (rule === 'cit_reduction_30pct') result = evaluateCitReduction30Pct(params);
+    else if (rule === 'einvoice_error_branch') result = resolveEInvoiceErrorBranch(params);
+    else if (rule === 'copy_8pct_reeval') result = reevaluateCopiedLineVatRates(params);
+    else if (rule === 'payroll_variance') result = evaluatePayrollPostApprovalVariance(params);
+    else if (rule === 'einvoice_pending_dispatch') result = resolveEInvoicePendingDispatch(params);
+    else throw new HttpError(422, 'Mã quy tắc đánh giá không hợp lệ.');
+    sendJson(response, 200, { rule, result });
+    return;
+  }
+
+  // Permission-gated global quick record search (Ctrl+K: search by code, invoice number, partner name, or VND amount)
+  if (request.method === 'GET' && resource === '/search/quick') {
+    const actor = await requireUser(request);
+    const qRaw = String(url.searchParams.get('q') || '').trim().slice(0, 120);
+    const settingsRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'company_settings' LIMIT 1").get().catch(() => null);
+    const companyName = parseJsonObject(settingsRow?.payload_json)?.companyName || 'KiyoVN';
+    const currentPeriod = todayInVietnam().slice(0, 7);
+    if (qRaw.length < 2) {
+      sendJson(response, 200, { companyName, period: currentPeriod, items: [] });
+      return;
+    }
+    const isAdminActor = actor.role === 'ADMIN';
+    const perms = isAdminActor ? null : (actor.role_code ? await activeRolePermissions(actor.role_code) : null);
+    const canReadFinance = isAdminActor || Boolean(perms?.finance?.read || perms?.finance?.view);
+    const items = [];
+    const likeTerm = `%${qRaw}%`;
+    const numericOnly = qRaw.replace(/[.,\sđ₫vnd]/gi, '');
+    const exactAmount = /^\d{4,12}$/.test(numericOnly) ? Number(numericOnly) : null;
+
+    if (canReadFinance) {
+      const docRows = exactAmount !== null
+        ? await db.prepare("SELECT id, document_type, code, partner_name, description, amount, document_date, status FROM finance_documents WHERE status <> 'Đã hủy' AND (CAST(ROUND(amount) AS BIGINT) = ? OR code LIKE ? OR partner_name LIKE ? OR description LIKE ?) ORDER BY document_date DESC LIMIT 8").all(exactAmount, likeTerm, likeTerm, likeTerm).catch(() => [])
+        : await db.prepare("SELECT id, document_type, code, partner_name, description, amount, document_date, status FROM finance_documents WHERE status <> 'Đã hủy' AND (code LIKE ? OR partner_name LIKE ? OR description LIKE ?) ORDER BY document_date DESC LIMIT 8").all(likeTerm, likeTerm, likeTerm).catch(() => []);
+      for (const d of docRows) {
+        const isPur = d.document_type === 'purchase';
+        items.push({
+          id: `doc:${d.id}`,
+          kind: isPur ? 'Chứng từ mua' : 'Chứng từ bán',
+          code: d.code || d.id.slice(0, 8),
+          title: `${d.code || ''} - ${d.partner_name || (isPur ? 'Nhà cung cấp' : 'Khách hàng')}`.trim(),
+          subtitle: `${String(d.document_date || '').slice(0, 10)} - ${Math.round(Number(d.amount || 0)).toLocaleString('vi-VN')} đ`,
+          amount: Math.round(Number(d.amount || 0)),
+          date: String(d.document_date || '').slice(0, 10),
+          period: String(d.document_date || currentPeriod).slice(0, 7),
+          companyName,
+          route: `${isPur ? '/admin/finance/purchasing/orders' : '/admin/finance/sales/orders'}?search=${encodeURIComponent(d.code || '')}`,
+        });
+      }
+
+      const inInvRows = exactAmount !== null
+        ? await db.prepare("SELECT id, invoice_series, invoice_number, seller_name, total_amount, invoice_date FROM finance_input_einvoices WHERE CAST(ROUND(total_amount) AS BIGINT) = ? OR invoice_number LIKE ? OR seller_name LIKE ? ORDER BY invoice_date DESC LIMIT 6").all(exactAmount, likeTerm, likeTerm).catch(() => [])
+        : await db.prepare("SELECT id, invoice_series, invoice_number, seller_name, total_amount, invoice_date FROM finance_input_einvoices WHERE invoice_number LIKE ? OR seller_name LIKE ? OR invoice_series LIKE ? ORDER BY invoice_date DESC LIMIT 6").all(likeTerm, likeTerm, likeTerm).catch(() => []);
+      for (const inv of inInvRows) {
+        const num = `${inv.invoice_series ? `${inv.invoice_series}-` : ''}${inv.invoice_number || ''}`;
+        items.push({
+          id: `ininv:${inv.id}`,
+          kind: 'HĐ đầu vào',
+          code: num,
+          title: `HĐ ${num} - ${inv.seller_name || ''}`.trim(),
+          subtitle: `${String(inv.invoice_date || '').slice(0, 10)} - ${Math.round(Number(inv.total_amount || 0)).toLocaleString('vi-VN')} đ`,
+          amount: Math.round(Number(inv.total_amount || 0)),
+          date: String(inv.invoice_date || '').slice(0, 10),
+          period: String(inv.invoice_date || currentPeriod).slice(0, 7),
+          companyName,
+          route: `/admin/finance/purchasing/input-invoices?search=${encodeURIComponent(inv.invoice_number || '')}`,
+        });
+      }
+
+      const cashRows = exactAmount !== null
+        ? await db.prepare("SELECT id, code, transaction_type, counterparty, note, amount, transaction_date FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND (CAST(ROUND(amount) AS BIGINT) = ? OR code LIKE ? OR counterparty LIKE ? OR note LIKE ?) ORDER BY transaction_date DESC LIMIT 6").all(exactAmount, likeTerm, likeTerm, likeTerm).catch(() => [])
+        : await db.prepare("SELECT id, code, transaction_type, counterparty, note, amount, transaction_date FROM finance_cash_transactions WHERE status <> 'Đã hủy' AND (code LIKE ? OR counterparty LIKE ? OR note LIKE ?) ORDER BY transaction_date DESC LIMIT 6").all(likeTerm, likeTerm, likeTerm).catch(() => []);
+      for (const c of cashRows) {
+        items.push({
+          id: `cash:${c.id}`,
+          kind: c.transaction_type === 'Chi' ? 'Phiếu chi' : 'Phiếu thu',
+          code: c.code || c.id.slice(0, 8),
+          title: `${c.code || ''} - ${c.counterparty || c.note || ''}`.trim().slice(0, 80),
+          subtitle: `${String(c.transaction_date || '').slice(0, 10)} - ${Math.round(Number(c.amount || 0)).toLocaleString('vi-VN')} đ`,
+          amount: Math.round(Number(c.amount || 0)),
+          date: String(c.transaction_date || '').slice(0, 10),
+          period: String(c.transaction_date || currentPeriod).slice(0, 7),
+          companyName,
+          route: `/admin/finance/cash/transactions?search=${encodeURIComponent(c.code || '')}`,
+        });
+      }
+    }
+    sendJson(response, 200, { companyName, period: currentPeriod, items: items.slice(0, 15) });
+    return;
+  }
+
+  // Phone-to-desktop secure one-time camera handoff (Blueprint V2 p.10: attach-only, same-user, 10-min TTL)
+  if (request.method === 'POST' && resource === '/finance/camera-handoff/sessions') {
+    const actor = await requireUser(request);
+    const isAdminActor = actor.role === 'ADMIN';
+    const perms = isAdminActor ? null : (actor.role_code ? await activeRolePermissions(actor.role_code) : null);
+    if (!isAdminActor && !perms?.finance?.create && !perms?.finance?.write && !perms?.finance?.view) {
+      throw new HttpError(403, 'Bạn chưa được cấp quyền chụp đính kèm chứng từ.');
+    }
+    const body = await readJson(request, 16 * 1024);
+    const docType = String(body?.docType || 'finance_document').trim().slice(0, 60);
+    const docId = String(body?.docId || `draft-${randomUUID().slice(0, 8)}`).trim().slice(0, 120);
+    const docCode = String(body?.docCode || 'Phiếu mua nháp').trim().slice(0, 120);
+    const settingsRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'company_settings' LIMIT 1").get().catch(() => null);
+    const companyName = parseJsonObject(settingsRow?.payload_json)?.companyName || 'KiyoVN';
+    const token = randomBytes(18).toString('base64url');
+    const shortCode = String(Math.floor(100000 + (randomBytes(3).readUIntBE(0, 3) % 900000)));
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresAt = new Date(nowMs + 10 * 60 * 1000).toISOString();
+    const session = {
+      token,
+      shortCode,
+      userId: actor.id,
+      userName: actor.name || '',
+      companyName,
+      docType,
+      docId,
+      docCode,
+      status: 'active',
+      attachments: [],
+      createdAt: nowIso,
+      expiresAt,
+    };
+    await db.prepare(`
+      INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+      VALUES (?, 'camera_handoff_sessions', ?, ?, ?, ?, ?)
+    `).run(randomUUID(), token, actor.id, JSON.stringify(session), nowIso, nowIso);
+    const mobilePath = `${actor.role === 'ADMIN' ? '/admin' : '/employee'}/mobile-capture?token=${encodeURIComponent(token)}`;
+    sendJson(response, 201, { session, mobilePath });
+    return;
+  }
+
+  const handoffGetMatch = /^\/finance\/camera-handoff\/sessions\/([^/]+)$/.exec(resource);
+  if (request.method === 'GET' && handoffGetMatch) {
+    const actor = await requireUser(request);
+    const token = decodeURIComponent(handoffGetMatch[1]).trim();
+    const row = await db.prepare("SELECT id, owner_id, payload_json FROM collection_records WHERE scope = 'camera_handoff_sessions' AND record_key = ? LIMIT 1").get(token).catch(() => null);
+    if (!row) throw new HttpError(404, 'Không tìm thấy phiên chụp ảnh.');
+    const session = parseJsonObject(row.payload_json) || {};
+    if (String(session.userId || row.owner_id) !== String(actor.id)) {
+      throw new HttpError(403, 'Phiên chụp ảnh này thuộc tài khoản khác. Không cho phép đồng bộ chéo tài khoản.');
+    }
+    const isAdminActor = actor.role === 'ADMIN';
+    const perms = isAdminActor ? null : (actor.role_code ? await activeRolePermissions(actor.role_code) : null);
+    if (!isAdminActor && !perms?.finance?.create && !perms?.finance?.write && !perms?.finance?.view) {
+      throw new HttpError(403, 'Quyền chụp đính kèm của tài khoản đã bị thu hồi hoặc hết hạn.');
+    }
+    const expired = Boolean(session.expiresAt && Date.now() > Date.parse(session.expiresAt));
+    sendJson(response, 200, { session: { ...session, status: expired ? 'expired' : session.status }, expired });
+    return;
+  }
+
+  const handoffAttachMatch = /^\/finance\/camera-handoff\/sessions\/([^/]+)\/attach$/.exec(resource);
+  if (request.method === 'POST' && handoffAttachMatch) {
+    const actor = await requireUser(request);
+    const token = decodeURIComponent(handoffAttachMatch[1]).trim();
+    const row = await db.prepare("SELECT id, owner_id, payload_json FROM collection_records WHERE scope = 'camera_handoff_sessions' AND record_key = ? LIMIT 1").get(token).catch(() => null);
+    if (!row) throw new HttpError(404, 'Không tìm thấy phiên chụp ảnh.');
+    const session = parseJsonObject(row.payload_json) || {};
+    if (String(session.userId || row.owner_id) !== String(actor.id)) {
+      throw new HttpError(403, 'Phải đăng nhập đúng cùng tài khoản để gửi ảnh vào phiếu này.');
+    }
+    const isAdminActor = actor.role === 'ADMIN';
+    const perms = isAdminActor ? null : (actor.role_code ? await activeRolePermissions(actor.role_code) : null);
+    if (!isAdminActor && !perms?.finance?.create && !perms?.finance?.write && !perms?.finance?.view) {
+      throw new HttpError(403, 'Tài khoản đã hết quyền đồng bộ cho phiên chụp ảnh này.');
+    }
+    if (session.expiresAt && Date.now() > Date.parse(session.expiresAt)) {
+      throw new HttpError(410, 'Mã chụp ảnh đã hết hạn sau 10 phút. Tạo mã mới trên máy tính mà không mất nháp.');
+    }
+    const body = await readJson(request, 14 * 1024 * 1024);
+    const savedAtt = await saveAlertEvidenceAttachment(db, {
+      alertCode: 'PHONE_CAMERA_HANDOFF',
+      entityType: session.docType || 'finance_document',
+      entityId: session.docId || token,
+      evidenceType: 'phone_capture',
+      fileName: String(body?.fileName || `chup_hoa_don_${Date.now()}.jpg`),
+      mimeType: String(body?.mimeType || 'image/jpeg'),
+      contentBase64: String(body?.contentBase64 || ''),
+      note: `Chụp từ điện thoại cho ${session.docCode || session.docId}`,
+      actorId: actor.id,
+    });
+    const nextAttachments = [...(Array.isArray(session.attachments) ? session.attachments : []), {
+      id: savedAtt.id,
+      fileName: savedAtt.fileName,
+      mimeType: savedAtt.mimeType,
+      fileSize: savedAtt.fileSize,
+      uploadedAt: savedAtt.createdAt,
+    }];
+    const updatedSession = { ...session, attachments: nextAttachments };
+    await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(updatedSession), new Date().toISOString(), row.id);
+    sendJson(response, 201, { attachment: savedAtt, session: updatedSession });
     return;
   }
 

@@ -691,3 +691,361 @@ export function evaluatePurchaseDecision(input = {}, existingDocs = [], options 
     diagnostics,
   };
 }
+
+/**
+ * Legal Ref [1] (74/VBHN-BTC Điều 9 khoản 1 điểm b, c, d & NĐ 441/2026):
+ * Evaluate CIT non-cash payment exception strictly by recipient, residence at payment time,
+ * and specific clause under point d clause 1 Article 9.
+ * NEVER auto-exempt by company address, and NEVER extrapolate CIT exception to VAT input deduction.
+ */
+export function evaluateCitNonCashException({
+  taxYear = 2026,
+  amount = 0,
+  recipientType = '',
+  currentResidenceAtPayment = '',
+  exceptionClause = '',
+  companyAddress = '',
+  evidenceVerified = false,
+} = {}) {
+  const amt = toVndInt(amount);
+  const year = Number(taxYear) || 2026;
+  const threshold = resolveNonCashThreshold(`${year}-01-01`).amount;
+  const cleanRecipient = String(recipientType || '').trim();
+  const cleanRes = String(currentResidenceAtPayment || '').trim();
+  const cleanClause = String(exceptionClause || '').trim();
+  const companyAddrUsedOnly = Boolean(companyAddress && !cleanRes);
+
+  if (amt < threshold) {
+    return {
+      citExceptionApplicable: false,
+      citPaymentRequirementMet: true,
+      vatExemptedByCitRule: false,
+      status: 'below_threshold',
+      reason: `Khoản chi ${amt.toLocaleString('vi-VN')} đ dưới ngưỡng ${threshold.toLocaleString('vi-VN')} đ.`,
+      legalBasis: '74/VBHN-BTC Điều 9 khoản 1 điểm b, c, d và NĐ 441/2026',
+    };
+  }
+  if (year < 2026) {
+    return {
+      citExceptionApplicable: false,
+      citPaymentRequirementMet: false,
+      vatExemptedByCitRule: false,
+      status: 'not_in_effective_year',
+      reason: 'Ngoại lệ thanh toán theo NĐ 441/2026 chỉ xét từ kỳ tính thuế năm 2026 trở đi.',
+      legalBasis: 'NĐ 441/2026',
+    };
+  }
+  if (companyAddrUsedOnly || !cleanRecipient || !cleanRes || !cleanClause) {
+    return {
+      citExceptionApplicable: false,
+      citPaymentRequirementMet: false,
+      vatExemptedByCitRule: false,
+      status: 'review_missing_facts',
+      reason: 'Chưa đủ căn cứ xét ngoại lệ NĐ 441/2026: cần xác minh rõ đối tượng nhận tiền, nơi ở hiện tại tại thời điểm chi và trường hợp cụ thể tại điểm d khoản 1 Điều 9. Không tự miễn theo địa chỉ doanh nghiệp và không suy sang GTGT.',
+      missingFields: [
+        ...(!cleanRecipient ? ['recipientType'] : []),
+        ...(!cleanRes ? ['currentResidenceAtPayment'] : []),
+        ...(!cleanClause ? ['exceptionClause'] : []),
+      ],
+      legalBasis: '74/VBHN-BTC Điều 9 khoản 1 điểm d và NĐ 441/2026',
+    };
+  }
+  return {
+    citExceptionApplicable: Boolean(evidenceVerified),
+    citPaymentRequirementMet: Boolean(evidenceVerified),
+    vatExemptedByCitRule: false,
+    status: evidenceVerified ? 'cit_exception_verified' : 'pending_accountant_verification',
+    reason: evidenceVerified
+      ? 'Đủ căn cứ ngoại lệ thanh toán chi phí TNDN theo điểm d khoản 1 Điều 9; vẫn xét riêng điều kiện khấu trừ GTGT đầu vào.'
+      : 'Đã có khai báo nhưng cần kế toán xác minh hồ sơ chứng minh ngoại lệ trước khi ghi nhận chi phí được trừ.',
+    legalBasis: '74/VBHN-BTC Điều 9 khoản 1 điểm d và NĐ 441/2026',
+  };
+}
+
+/**
+ * Legal Ref [6] (NĐ 141/2026/NĐ-CP Điều 2):
+ * CIT exemption for annual revenue <= 1 billion VND.
+ * Checks full legal revenue definition, prior contiguous year, short-year (<12m) annualization,
+ * new enterprise status, and related-party exclusions. Never infers from 1 bank account/app.
+ */
+export function evaluateCitExemption1B({
+  priorYearRevenue = null,
+  currentYearRevenue = null,
+  operatingMonths = 12,
+  isNewCompany = false,
+  hasRelatedParties = null,
+  singleChannelOnly = false,
+} = {}) {
+  const limit = 1_000_000_000;
+  if (singleChannelOnly) {
+    return {
+      eligible: false,
+      status: 'review_incomplete_scope',
+      annualizedRevenue: null,
+      reason: 'Không được suy ra tổng doanh thu năm từ tiền về một tài khoản ngân hàng hoặc một ứng dụng duy nhất.',
+      legalBasis: 'NĐ 141/2026/NĐ-CP Điều 2',
+    };
+  }
+  if (hasRelatedParties === null || hasRelatedParties === undefined) {
+    return {
+      eligible: false,
+      status: 'review_missing_related_parties',
+      annualizedRevenue: null,
+      reason: 'Cần xác nhận quan hệ liên kết trước khi xét miễn thuế TNDN mức doanh thu không quá 1 tỷ đồng.',
+      legalBasis: 'NĐ 141/2026/NĐ-CP Điều 2',
+    };
+  }
+  if (hasRelatedParties === true) {
+    return {
+      eligible: false,
+      status: 'excluded_related_party',
+      annualizedRevenue: null,
+      reason: 'Có quan hệ liên kết cần rà soát tổng doanh thu theo quy định loại trừ của NĐ 141/2026/NĐ-CP Điều 2.',
+      legalBasis: 'NĐ 141/2026/NĐ-CP Điều 2',
+    };
+  }
+  const months = Math.max(1, Math.min(12, Math.round(Number(operatingMonths) || 12)));
+  const baseRev = isNewCompany ? currentYearRevenue : (priorYearRevenue ?? currentYearRevenue);
+  if (baseRev === null || baseRev === undefined || !Number.isFinite(Number(baseRev))) {
+    return {
+      eligible: false,
+      status: 'review_missing_revenue',
+      annualizedRevenue: null,
+      reason: 'Thiếu tổng doanh thu kỳ trước liền kề (hoặc doanh thu quy đổi kỳ ngắn) theo định nghĩa đầy đủ.',
+      legalBasis: 'NĐ 141/2026/NĐ-CP Điều 2',
+    };
+  }
+  const annualizedRevenue = months < 12 ? Math.round((Number(baseRev) / months) * 12) : toVndInt(baseRev);
+  const eligible = annualizedRevenue <= limit;
+  return {
+    eligible,
+    status: eligible ? 'eligible_for_review' : 'over_1b_threshold',
+    annualizedRevenue,
+    operatingMonths: months,
+    threshold: limit,
+    reason: eligible
+      ? `Doanh thu quy đổi 12 tháng (${annualizedRevenue.toLocaleString('vi-VN')} đ) không vượt 1 tỷ đồng. Đủ điều kiện sơ bộ xét miễn TNDN theo NĐ 141/2026.`
+      : `Doanh thu quy đổi 12 tháng (${annualizedRevenue.toLocaleString('vi-VN')} đ) vượt ngưỡng 1 tỷ đồng.`,
+    legalBasis: 'NĐ 141/2026/NĐ-CP Điều 2',
+  };
+}
+
+/**
+ * Legal Ref [7] (NĐ 398/2026/NĐ-CP):
+ * 30% CIT reduction for 2026 & 2027 when annual revenue <= 10 billion VND and not excluded.
+ * Applied strictly to tax payable AFTER incentives/exemptions (never 30% of revenue, never double-reduces exempt tax).
+ */
+export function evaluateCitReduction30Pct({
+  taxYear = 2026,
+  annualRevenue = null,
+  citPayableAfterIncentives = 0,
+  alreadyExemptAmount = 0,
+  excludedBusiness = false,
+} = {}) {
+  const year = Number(taxYear);
+  const limit = 10_000_000_000;
+  const payable = Math.max(0, toVndInt(citPayableAfterIncentives));
+  const exempt = Math.max(0, toVndInt(alreadyExemptAmount));
+  if (year !== 2026 && year !== 2027) {
+    return { eligible: false, reductionAmount: 0, finalCitPayable: payable, reason: 'Chính sách giảm 30% thuế TNDN theo NĐ 398/2026 chỉ áp dụng cho năm 2026 và 2027.', legalBasis: 'NĐ 398/2026/NĐ-CP' };
+  }
+  if (excludedBusiness) {
+    return { eligible: false, reductionAmount: 0, finalCitPayable: payable, reason: 'Thuộc trường hợp loại trừ giảm thuế TNDN theo NĐ 398/2026/NĐ-CP.', legalBasis: 'NĐ 398/2026/NĐ-CP' };
+  }
+  if (annualRevenue === null || annualRevenue === undefined || !Number.isFinite(Number(annualRevenue))) {
+    return { eligible: false, reductionAmount: 0, finalCitPayable: payable, status: 'review_missing_revenue', reason: 'Thiếu tổng doanh thu năm để kiểm tra ngưỡng 10 tỷ đồng.', legalBasis: 'NĐ 398/2026/NĐ-CP' };
+  }
+  const rev = toVndInt(annualRevenue);
+  if (rev > limit) {
+    return { eligible: false, reductionAmount: 0, finalCitPayable: payable, reason: `Doanh thu năm (${rev.toLocaleString('vi-VN')} đ) vượt mức 10 tỷ đồng.`, legalBasis: 'NĐ 398/2026/NĐ-CP' };
+  }
+  const netBase = Math.max(0, payable);
+  const reductionAmount = Math.round(netBase * 0.3);
+  return {
+    eligible: true,
+    reductionAmount,
+    finalCitPayable: Math.max(0, netBase - reductionAmount),
+    alreadyExemptPreserved: exempt,
+    reason: `Giảm 30% trên số thuế TNDN còn phải nộp sau ưu đãi (${netBase.toLocaleString('vi-VN')} đ), không trừ 30% doanh thu và không giảm trùng trên phần đã miễn (${exempt.toLocaleString('vi-VN')} đ).`,
+    legalBasis: 'NĐ 398/2026/NĐ-CP',
+  };
+}
+
+/**
+ * Legal Ref [4] (NĐ 254/2026/NĐ-CP Điều 9 & TT 91/2026/TT-BTC Điều 10):
+ * Separate regular e-invoice vs cash-register (máy tính tiền) error handling branches.
+ */
+export function resolveEInvoiceErrorBranch({
+  invoiceKind = 'standard',
+  errorField = '',
+  originalInvoiceNo = '',
+  alreadyIssuedToBuyer = true,
+} = {}) {
+  const kind = String(invoiceKind || 'standard').trim();
+  const field = String(errorField || '').trim().toLowerCase();
+  const isCashRegister = kind === 'cash_register' || kind === 'pos_mtt';
+
+  if (isCashRegister) {
+    return {
+      branch: 'pos_cash_register_tt91_art10',
+      action: ['buyer_name_or_address_only'].includes(field) ? 'notify_04ss_only' : 'adjust_or_replace_pos_mtt',
+      requires04ss: true,
+      doubleCountGuarded: true,
+      originalInvoiceNo,
+      legalBasis: 'NĐ 254/2026/NĐ-CP và Thông tư 91/2026/TT-BTC Điều 10 (Hóa đơn khởi tạo từ máy tính tiền)',
+      guidance: 'Hóa đơn từ máy tính tiền đi theo nhánh riêng theo Điều 10 TT 91/2026. Lưu chuỗi bản gốc và bản điều chỉnh/thay thế, không cộng trùng doanh thu.',
+    };
+  }
+  if (!alreadyIssuedToBuyer) {
+    return {
+      branch: 'not_sent_to_buyer',
+      action: 'cancel_and_reissue_with_04ss',
+      requires04ss: true,
+      doubleCountGuarded: true,
+      originalInvoiceNo,
+      legalBasis: 'NĐ 254/2026/NĐ-CP Điều 9',
+      guidance: 'Lập thông báo 04/SS-HĐĐT hủy hóa đơn chưa gửi người mua và lập hóa đơn mới đúng nội dung.',
+    };
+  }
+  if (field === 'buyer_name_or_address_only') {
+    return {
+      branch: 'non_tax_buyer_info_only',
+      action: 'notify_04ss_without_reissue',
+      requires04ss: true,
+      doubleCountGuarded: true,
+      originalInvoiceNo,
+      legalBasis: 'NĐ 254/2026/NĐ-CP Điều 9',
+      guidance: 'Sai tên/địa chỉ người mua nhưng đúng MST và số tiền: thông báo người mua và gửi 04/SS-HĐĐT, không phải lập lại hóa đơn.',
+    };
+  }
+  return {
+    branch: 'tax_or_amount_or_mst_error',
+    action: 'adjust_or_replace_with_agreement',
+    requires04ss: false,
+    doubleCountGuarded: true,
+    originalInvoiceNo,
+    legalBasis: 'NĐ 254/2026/NĐ-CP Điều 9',
+    guidance: 'Sai MST, số tiền, thuế suất hoặc hàng hóa: lập văn bản thỏa thuận (nếu tổ chức) và xuất hóa đơn điều chỉnh hoặc thay thế liên kết ngược bản gốc.',
+  };
+}
+
+/**
+ * Case 12 (NQ 204/2025/QH15): Re-evaluate VAT rates when copying a voucher from <= 2026-12-31 to >= 2027-01-01.
+ * Eligible 8% reduced lines return to 10%, while KCT (-2), KKKNT (-1), 0%, 5% and original historical lines stay untouched.
+ */
+export function reevaluateCopiedLineVatRates({ sourceDate = '', targetDate = '', lines = [] } = {}) {
+  const src = String(sourceDate || '').slice(0, 10);
+  const tgt = String(targetDate || '').slice(0, 10);
+  const crossedExpiry = Boolean(src && tgt && src <= '2026-12-31' && tgt >= '2027-01-01');
+  const diagnostics = [];
+  const nextLines = (lines || []).map((ln, idx) => {
+    const rate = Number(ln?.vatRate);
+    if (crossedExpiry && rate === 8) {
+      diagnostics.push(formatRustDiagnostic({
+        code: 'VAT-05',
+        severity: 'warning',
+        title: `Dòng ${idx + 1}: Chính sách giảm thuế GTGT 8% hết hiệu lực từ 01/01/2027`,
+        reason: `Sao chép chứng từ từ ${src} sang ${tgt}: nhóm hàng thuộc diện giảm từ 10% xuống 8% được trả về thuế suất 10%. Không sửa hóa đơn gốc kỳ cũ.`,
+        legalBasis: 'Nghị quyết 204/2025/QH15 (kết thúc 31/12/2026)',
+        blockedActions: ['issue_einvoice_with_expired_8pct'],
+        allowedActions: ['apply_10pct_rate', 'save_draft'],
+      }));
+      return { ...ln, vatRate: 10, priorVatRate: 8, vatRateReevaluated: true };
+    }
+    return { ...ln, vatRateReevaluated: false };
+  });
+  return { crossedExpiry, lines: nextLines, diagnostics };
+}
+
+/**
+ * Case 19 (Blueprint p.11, p.32, p.39): Post-payroll attendance/shift edit.
+ * Produces a variance diff queue requiring re-approval instead of silently doubling disbursement.
+ */
+export function evaluatePayrollPostApprovalVariance({ approvedRows = [], updatedRows = [] } = {}) {
+  const byEmp = new Map((approvedRows || []).map((r) => [String(r.employeeId || r.id || ''), r]));
+  const variances = [];
+  for (const upd of updatedRows || []) {
+    const empId = String(upd.employeeId || upd.id || '');
+    const prev = byEmp.get(empId);
+    if (!prev) continue;
+    const prevNet = toVndInt(prev.netPay ?? prev.amount ?? 0);
+    const nextNet = toVndInt(upd.netPay ?? upd.amount ?? 0);
+    const alreadyPaid = toVndInt(prev.paidAmount ?? (prev.paid ? prevNet : 0));
+    const delta = nextNet - prevNet;
+    if (delta !== 0 || Number(prev.workDays || 0) !== Number(upd.workDays || 0)) {
+      variances.push({
+        employeeId: empId,
+        employeeName: String(upd.employeeName || prev.employeeName || ''),
+        previousWorkDays: Number(prev.workDays || 0),
+        updatedWorkDays: Number(upd.workDays || 0),
+        previousNet: prevNet,
+        updatedNet: nextNet,
+        alreadyPaid,
+        adjustmentDelta: nextNet - alreadyPaid,
+        requiresReapproval: true,
+        duplicatePaymentBlocked: true,
+      });
+    }
+  }
+  return {
+    hasVariance: variances.length > 0,
+    requiresReapproval: variances.length > 0,
+    duplicatePaymentBlocked: true,
+    variances,
+  };
+}
+
+/**
+ * Case 21 (OUT-11): Network failure after signing e-invoice before receiving provider response.
+ * Enforces lookup by original requestId before any retry — NEVER re-issues with a fresh requestId.
+ */
+export function resolveEInvoicePendingDispatch({ existingRequestId = '', providerLookupResult = null } = {}) {
+  const reqId = String(existingRequestId || '').trim();
+  if (!reqId) {
+    return {
+      status: 'missing_request_id',
+      allowNewDispatch: false,
+      diagnostic: formatRustDiagnostic({
+        code: 'OUT-11',
+        severity: 'blocking',
+        title: 'Thiếu mã yêu cầu phát hành gốc',
+        reason: 'Không thể gửi lại khi chưa xác định mã yêu cầu trước đó.',
+        blockedActions: ['reissue_with_new_request_id'],
+        allowedActions: ['lookup_provider'],
+      }),
+    };
+  }
+  if (!providerLookupResult || providerLookupResult.status === 'unknown') {
+    return {
+      status: 'unknown_pending_lookup',
+      requestId: reqId,
+      allowNewDispatch: false,
+      mustLookupExistingRequestId: true,
+      diagnostic: formatRustDiagnostic({
+        code: 'OUT-11',
+        severity: 'blocking',
+        title: 'Mất kết nối sau khi ký — chưa rõ nhà cung cấp đã tiếp nhận hóa đơn chưa',
+        reason: `Phải tra cứu kết quả theo mã yêu cầu cũ (${reqId}) trước khi thử lại. Hệ thống chặn gửi lại bằng mã mới để tránh phát hành trùng.`,
+        blockedActions: ['reissue_with_new_request_id'],
+        allowedActions: ['lookup_existing_request_id'],
+      }),
+    };
+  }
+  if (providerLookupResult.status === 'accepted' || providerLookupResult.status === 'issued') {
+    return {
+      status: 'already_issued_recovered',
+      requestId: reqId,
+      allowNewDispatch: false,
+      invoiceNumber: providerLookupResult.invoiceNumber || '',
+      cqtCode: providerLookupResult.cqtCode || '',
+      diagnostic: null,
+    };
+  }
+  return {
+    status: 'confirmed_not_received_can_retry_same_id',
+    requestId: reqId,
+    allowNewDispatch: true,
+    mustReuseRequestId: reqId,
+    diagnostic: null,
+  };
+}

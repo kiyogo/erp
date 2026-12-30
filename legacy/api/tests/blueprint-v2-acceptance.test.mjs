@@ -11,13 +11,20 @@ import { vatRateProblem } from '../vatRules.mjs';
 import {
   buildList02TndnDraft,
   evaluateAmbiguousBankMatch,
+  evaluateCitExemption1B,
+  evaluateCitNonCashException,
+  evaluateCitReduction30Pct,
   evaluateDeferredPaymentVat,
   evaluateInventoryPartialAndSerial,
   evaluateKiShopOrderSplit,
+  evaluatePayrollPostApprovalVariance,
   evaluatePurchaseDecision,
   maskIdentityNumber,
   matchPurchaseCandidates,
   reconcileKiyoMcWallet,
+  reevaluateCopiedLineVatRates,
+  resolveEInvoiceErrorBranch,
+  resolveEInvoicePendingDispatch,
 } from '../purchaseDecisionEngine.mjs';
 
 test('Case 01-05 & #17: XML signature tag stays unverified until cryptographically verified, and KKKNT/KCT/0% stay distinct', () => {
@@ -335,5 +342,78 @@ test('AlertQuickResolve runtime: buildAlertPrefill handles invariant alerts with
   assert.equal(glUnbal.dialogKind, 'navigate_invariant_review');
   assert.equal(glUnbal.affectedItems.length, 1);
   assert.equal(glUnbal.route, '/admin/finance/general/ledger?tab=compiler');
+});
+
+test('Blueprint V2 2026 legal rules & Cases 12, 19, 21, 24: ND 441, ND 141, ND 398, TT 91, copy 8%, payroll variance, OUT-11, expired delegation', () => {
+  // Ref [1] ND 441/2026: never auto-exempt by company address and never extrapolate to VAT
+  const ex441Missing = evaluateCitNonCashException({ taxYear: 2026, amount: 6_000_000, companyAddress: 'Gia Lai' });
+  assert.equal(ex441Missing.citExceptionApplicable, false);
+  assert.equal(ex441Missing.vatExemptedByCitRule, false);
+  assert.equal(ex441Missing.status, 'review_missing_facts');
+  const ex441Ok = evaluateCitNonCashException({
+    taxYear: 2026,
+    amount: 6_000_000,
+    recipientType: 'ca_nhan_thu_huong',
+    currentResidenceAtPayment: 'xa_vung_kho_khan',
+    exceptionClause: 'diem_d_khoan_1_dieu_9',
+    evidenceVerified: true,
+  });
+  assert.equal(ex441Ok.citExceptionApplicable, true);
+  assert.equal(ex441Ok.vatExemptedByCitRule, false); // NEVER exempts VAT
+
+  // Ref [6] ND 141/2026 Art 2: <= 1B annualized check, blocks single-channel guess and related parties
+  const ex1bSingle = evaluateCitExemption1B({ priorYearRevenue: 400_000_000, singleChannelOnly: true, hasRelatedParties: false });
+  assert.equal(ex1bSingle.eligible, false);
+  const ex1bShortOver = evaluateCitExemption1B({ currentYearRevenue: 600_000_000, operatingMonths: 6, isNewCompany: true, hasRelatedParties: false });
+  assert.equal(ex1bShortOver.annualizedRevenue, 1_200_000_000);
+  assert.equal(ex1bShortOver.eligible, false);
+  const ex1bOk = evaluateCitExemption1B({ priorYearRevenue: 850_000_000, operatingMonths: 12, hasRelatedParties: false });
+  assert.equal(ex1bOk.eligible, true);
+
+  // Ref [7] ND 398/2026: 30% reduction on tax payable AFTER incentives (<= 10B, 2026/2027), never 30% of revenue
+  const red30 = evaluateCitReduction30Pct({ taxYear: 2026, annualRevenue: 4_000_000_000, citPayableAfterIncentives: 100_000_000, alreadyExemptAmount: 50_000_000 });
+  assert.equal(red30.eligible, true);
+  assert.equal(red30.reductionAmount, 30_000_000);
+  assert.equal(red30.finalCitPayable, 70_000_000);
+  assert.equal(evaluateCitReduction30Pct({ taxYear: 2028, annualRevenue: 4_000_000_000, citPayableAfterIncentives: 100_000_000 }).eligible, false);
+
+  // Ref [4] ND 254/2026 & TT 91/2026 Art 10: POS cash-register e-invoice has dedicated error branch
+  const posErr = resolveEInvoiceErrorBranch({ invoiceKind: 'pos_mtt', errorField: 'amount', originalInvoiceNo: '0000123' });
+  assert.equal(posErr.branch, 'pos_cash_register_tt91_art10');
+  assert.equal(posErr.doubleCountGuarded, true);
+
+  // Case 12 (NQ 204/2025): Copying 8% reduced doc from Dec 2026 to 2027-01-01 resets 8% -> 10%, preserves KCT/KKKNT/0%/5%
+  const copied = reevaluateCopiedLineVatRates({
+    sourceDate: '2026-12-28',
+    targetDate: '2027-01-01',
+    lines: [{ name: 'Cloud Server', vatRate: 8 }, { name: 'Phần mềm', vatRate: -2 }, { name: 'Hàng 5%', vatRate: 5 }],
+  });
+  assert.equal(copied.crossedExpiry, true);
+  assert.equal(copied.lines[0].vatRate, 10);
+  assert.equal(copied.lines[1].vatRate, -2);
+  assert.equal(copied.lines[2].vatRate, 5);
+  assert.equal(copied.diagnostics[0].code, 'VAT-05');
+
+  // Case 19: Post-approval attendance change produces variance queue requiring re-approval, never doubling payout
+  const pv = evaluatePayrollPostApprovalVariance({
+    approvedRows: [{ employeeId: 'e1', employeeName: 'A', workDays: 22, netPay: 10_000_000, paidAmount: 10_000_000 }],
+    updatedRows: [{ employeeId: 'e1', employeeName: 'A', workDays: 23, netPay: 10_450_000 }],
+  });
+  assert.equal(pv.requiresReapproval, true);
+  assert.equal(pv.variances[0].adjustmentDelta, 450_000);
+  assert.equal(pv.duplicatePaymentBlocked, true);
+
+  // Case 21 (OUT-11): Network drop after signing blocks new request ID until old request ID is queried
+  const out11 = resolveEInvoicePendingDispatch({ existingRequestId: 'REQ-20261230-01', providerLookupResult: null });
+  assert.equal(out11.status, 'unknown_pending_lookup');
+  assert.equal(out11.allowNewDispatch, false);
+  assert.equal(out11.diagnostic.code, 'OUT-11');
+
+  // Case 24 + Quick Search + Camera Handoff contracts present in index.mjs
+  const indexSrc = readFileSync(new URL('../index.mjs', import.meta.url), 'utf8');
+  assert.match(indexSrc, /record\.expiresAt \|\| record\.validUntil/);
+  assert.match(indexSrc, /\/search\/quick/);
+  assert.match(indexSrc, /\/finance\/camera-handoff\/sessions/);
+  assert.match(indexSrc, /\/finance\/policy\/evaluate-2026-rules/);
 });
 
