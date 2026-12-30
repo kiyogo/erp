@@ -734,3 +734,9 @@ Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và
 
 - api/inputEInvoiceRules.mjs đối chiếu từng nhóm và chiết khấu theo phần tổng hợp XML. Không chọn thuế suất đại diện. Từ chối tiền, ngày, thuế sai và ngoại tệ chưa quy đổi. api/index.mjs trả đúng mảng dòng hàng và so nhóm khi trùng khóa. api/db.mjs bổ sung cột tùy chọn. api/taxHub.mjs vẫn tính một hóa đơn một lần.
 - web/src/modules/finance/InputEInvoicePanel.tsx cho mở từng nhóm ngay trên bảng và liệt kê các nhóm trong tệp xuất. Kiểm tra nhập, trùng, chiết khấu, ghi sổ trong api/tests/input-einvoice.test.mjs và api/tests/finance-transfers.test.mjs. Cập nhật CURRENT_STATE.md, API_CONTRACT.md, DATABASE_SCHEMA.md và ca 04.
+
+## 30/12/2026 - Phân bổ khoản chi cho hóa đơn đầu vào
+
+- api/documentLinksEngine.mjs và api/index.mjs dùng document_links để phân bổ từng phần. Trước đây chỉ ghép trọn một khoản. Kiểm tra số còn lại ở cả hai đầu trong giao dịch, khóa khi ghi sổ, gỡ có lý do và cập nhật bằng chứng khi đã thanh toán đủ. Liên kết không ghi giảm tiền lần nữa.
+- web/src/api/endpoints.ts và web/src/modules/finance/InputEInvoicePanel.tsx hiển thị số còn lại, gợi ý phần có thể gắn trong hộp Gắn NH và cho xem, gỡ từng khoản. Giữ đường gỡ trực tiếp trên hồ sơ cũ.
+- Kiểm tra API trong api/tests/finance-transfers.test.mjs và api/tests/postgres-smoke.mjs. Cập nhật CURRENT_STATE.md, API_CONTRACT.md và ca 14.

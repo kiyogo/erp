@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
+import { evaluateInputEInvoiceCompliance } from './inputEInvoiceRules.mjs';
 import { hasIssuedInvoiceStatus } from './invoiceLifecycle.mjs';
 
 export const ENTITY_TYPES = Object.freeze([
@@ -714,6 +715,82 @@ async function loadCashToBankMap(dbConn = db, cashIds = []) {
   return indexBankCashVouchers(cashRows, syncLinks).cashToBankMap;
 }
 
+export async function lockInputInvoices(dbConn) {
+  if (dbConn.pool) await dbConn.exec('LOCK TABLE finance_input_einvoices IN SHARE ROW EXCLUSIVE MODE');
+}
+
+async function editableInputInvoice(dbConn, id) {
+  const invoice = await dbConn.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+  if (!invoice) throw createLinkError(404, 'Không tìm thấy hóa đơn đầu vào.');
+  if (invoice.gl_entry_key || invoice.status === 'cancelled') throw createLinkError(409, 'Không thể phân bổ khi hóa đơn đã ghi sổ hoặc đã hủy.');
+  return invoice;
+}
+
+// Only fully covered bank payments provide a reference for the older, single-reference reports.
+async function refreshInputSettlement(dbConn, invoice, now) {
+  const links = await dbConn.prepare(`SELECT source_type, source_id, allocated_amount FROM document_links
+    WHERE target_type = 'finance_input_einvoice' AND target_id = ? AND link_type = 'payment_settlement'
+      AND status = 'active' AND certainty = 'confirmed' ORDER BY created_at, id`).all(invoice.id);
+  const bank = links.filter(link => link.source_type === 'bank_transaction');
+  const covered = bank.reduce((sum, link) => sum + Number(link.allocated_amount), 0) === Number(invoice.total_amount);
+  const proof = covered ? bank[0]?.source_id || '' : '';
+  const comp = evaluateInputEInvoiceCompliance(invoice, { hasBankPayment: Boolean(proof) });
+  await dbConn.prepare(`UPDATE finance_input_einvoices SET bank_tx_id = ?, cash_transaction_id = '',
+    non_cash_required = ?, non_cash_compliant = ?, deductible_vat = ?, compliance_note = ?, status = ?, updated_at = ? WHERE id = ?`)
+    .run(proof, Number(comp.nonCashRequired), Number(comp.nonCashCompliant), Number(comp.deductibleVat),
+      comp.complianceNote, comp.nonCashCompliant ? 'verified' : 'pending_payment', now, invoice.id);
+}
+
+export async function hasInputAllocations(dbConn, invoiceId) {
+  return Boolean(await dbConn.prepare(`SELECT id FROM document_links WHERE target_type = 'finance_input_einvoice'
+    AND target_id = ? AND link_type = 'payment_settlement' AND status = 'active' LIMIT 1`).get(invoiceId));
+}
+
+async function validatePaymentSource(dbConn, source, target, requested) {
+  const bankId = source.entityType === 'bank_transaction' ? source.entityId
+    : (await loadCashToBankMap(dbConn, [source.entityId])).get(source.entityId);
+  const isInput = target.entityType === 'finance_input_einvoice';
+  if (bankId) {
+    const legacy = await dbConn.prepare(`SELECT i.id FROM finance_input_einvoices i WHERE i.bank_tx_id = ?
+      AND i.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM document_links l
+        WHERE l.target_type = 'finance_input_einvoice' AND l.target_id = i.id AND l.link_type = 'payment_settlement'
+          AND l.status = 'active' AND l.source_type = 'bank_transaction' AND l.source_id = i.bank_tx_id) LIMIT 1`).get(bankId);
+    if (legacy) throw createLinkError(409, 'Khoản chi đã được gắn trực tiếp với hóa đơn khác.');
+    if (isInput && source.entityType === 'cash_transaction') throw createLinkError(409, 'Phiếu chi đã có sao kê. Hãy phân bổ từ giao dịch ngân hàng tương ứng.');
+    if (isInput) {
+      const bank = await dbConn.prepare(`SELECT id FROM tax_hub_bank_transactions WHERE id = ? AND transfer_type = 'out'
+        AND COALESCE(reconcile_status, '') <> 'ignored' AND COALESCE(matched_event_id, '') = ''`).get(bankId);
+      if (!bank) throw createLinkError(409, 'Khoản chi không còn khả dụng.');
+    }
+    const paired = await dbConn.prepare(`SELECT id FROM finance_cash_transactions c WHERE c.status <> 'Đã hủy'
+      AND (c.source_document = ? OR EXISTS (SELECT 1 FROM document_links p WHERE p.link_type = 'bank_to_cash_sync'
+        AND p.status = 'active' AND p.certainty = 'confirmed' AND ((p.source_id = ? AND p.target_id = c.id)
+          OR (p.target_id = ? AND p.source_id = c.id))))`).all('bank-tx:' + bankId, bankId, bankId);
+    const ids = paired.map(row => row.id);
+    const used = await dbConn.prepare(`SELECT source_type, target_type, target_id FROM document_links
+      WHERE status = 'active' AND link_type = 'payment_settlement' AND (
+        (source_type = 'bank_transaction' AND source_id = ?)
+        ${ids.length ? "OR (source_type = 'cash_transaction' AND source_id IN (" + ids.map(() => '?').join(',') + '))' : ''})`).all(bankId, ...ids);
+    if (used.some(row => (isInput || row.target_type === 'finance_input_einvoice') && row.source_type !== source.entityType)) {
+      throw createLinkError(409, 'Phiếu chi và sao kê cùng một khoản tiền. Gỡ liên kết cũ trước khi phân bổ.');
+    }
+  }
+  if (!isInput) return null;
+  const invoice = await editableInputInvoice(dbConn, target.entityId);
+  if ((invoice.bank_tx_id || invoice.cash_transaction_id) && !await hasInputAllocations(dbConn, invoice.id)) {
+    throw createLinkError(409, 'Hóa đơn đã gắn chứng từ trực tiếp. Gỡ liên kết cũ trước khi phân bổ.');
+  }
+  if (source.direction !== 'out' || source.companyId !== target.companyId || source.currency !== 'VND' || target.currency !== 'VND'
+    || (source.entityType === 'cash_transaction' && source.status !== 'Đã hoàn thành')
+    || (bankId && /^(tm|tiền mặt)$/i.test(invoice.payment_method))) {
+    throw createLinkError(422, 'Kiểm tra đơn vị, hình thức thanh toán và khoản chi VND.');
+  }
+  if (requested > source.amount || requested > target.amount || source.amount <= 0 || target.amount <= 0) {
+    throw createLinkError(409, 'Số tiền vượt khoản chi hoặc giá trị hóa đơn.');
+  }
+  return invoice;
+}
+
 export async function confirmLink(dbConn = db, {
   companyId = '',
   shopId = '',
@@ -758,11 +835,26 @@ export async function confirmLink(dbConn = db, {
   }
 
   return dbConn.transaction(async () => {
+    const settlement = linkType === 'payment_settlement';
+    const input = settlement && targetType === 'finance_input_einvoice';
+    const paymentSource = ['bank_transaction', 'cash_transaction'].includes(sourceType);
+    if (input && (!paymentSource || !Number.isSafeInteger(allocatedAmount) || allocatedAmount <= 0
+      || currency !== 'VND' || Number(exchangeRate) !== 1 || certainty !== 'confirmed' || allowOverpaymentCredit
+      || metadata?.isRefund || metadata?.allowCrossShopConsolidated || (direction && direction !== 'out'))) {
+      throw createLinkError(422, 'Chọn khoản chi đã xác nhận và số tiền nguyên dương bằng đồng Việt Nam.');
+    }
+    if (settlement && paymentSource) await lockInputInvoices(dbConn);
     const srcSnap = await loadEntitySnapshot(dbConn, sourceType, cleanSrcId);
     const tgtSnap = await loadEntitySnapshot(dbConn, targetType, cleanTgtId);
     if (!srcSnap) throw createLinkError(404, `Khong tim thay chung tu nguon ${sourceType}:${cleanSrcId}`, 'SOURCE_NOT_FOUND');
     if (!tgtSnap) throw createLinkError(404, `Khong tim thay chung tu dich ${targetType}:${cleanTgtId}`, 'TARGET_NOT_FOUND');
 
+    if (settlement && paymentSource && (srcSnap.entityId !== cleanSrcId || (input && tgtSnap.entityId !== cleanTgtId))) {
+      throw createLinkError(422, 'Vui lòng chọn đúng mã định danh của chứng từ.');
+    }
+    const inputInvoice = settlement && paymentSource && srcSnap.direction === 'out'
+      ? await validatePaymentSource(dbConn, srcSnap, tgtSnap, amtInt) : null;
+    if (input && !inputInvoice) throw createLinkError(422, 'Chỉ chọn khoản chi.');
     const resolvedCompanyId = String(companyId || srcSnap.companyId || tgtSnap.companyId || '').trim();
     if (srcSnap.companyId && tgtSnap.companyId && srcSnap.companyId !== tgtSnap.companyId) {
       throw createLinkError(409, 'Khong the lien ket chung tu thuoc hai phap nhan / cong ty khac nhau', 'CROSS_COMPANY_FORBIDDEN', {
@@ -805,6 +897,8 @@ export async function confirmLink(dbConn = db, {
       }
     }
 
+    if (input && existingActive) throw createLinkError(409, 'Đã phân bổ khoản chi này. Gỡ liên kết trước khi thay đổi số tiền.');
+
     // Double-count & over-allocation guards for payment_settlement
     if (linkType === 'payment_settlement') {
       const targetLinks = await dbConn.prepare(`
@@ -839,7 +933,7 @@ export async function confirmLink(dbConn = db, {
         : 0;
       const dedup = computeDeduplicatedSettledVnd(otherTargetLinks, { cashToBankMap });
       if (tgtSnap.amount > 0 && !allowOverpaymentCredit && (legacyUnlinkedPaid + dedup.settledVnd + amtInt) > tgtSnap.amount) {
-        throw createLinkError(409, `Tong tien phan bo (${legacyUnlinkedPaid + dedup.settledVnd + amtInt}) vuot qua gia tri chung tu dich (${tgtSnap.amount})`, 'TARGET_OVER_ALLOCATION', {
+        throw createLinkError(409, input ? 'Số tiền vượt phần còn lại của hóa đơn.' : `Tong tien phan bo (${legacyUnlinkedPaid + dedup.settledVnd + amtInt}) vuot qua gia tri chung tu dich (${tgtSnap.amount})`, 'TARGET_OVER_ALLOCATION', {
           targetAmount: tgtSnap.amount,
           alreadySettled: legacyUnlinkedPaid + dedup.settledVnd,
           requestedAmount: amtInt,
@@ -854,7 +948,7 @@ export async function confirmLink(dbConn = db, {
         const otherSrcLinks = existingActive ? srcLinks.filter((l) => l.id !== existingActive.id) : srcLinks;
         const usedFromSrc = otherSrcLinks.reduce((s, r) => s + toVndInt(r.allocated_amount), 0);
         if ((usedFromSrc + amtInt) > srcSnap.amount) {
-          throw createLinkError(409, `Tong tien phan bo tu nguon (${usedFromSrc + amtInt}) vuot qua so tien chung tu nguon (${srcSnap.amount})`, 'SOURCE_OVER_ALLOCATION', {
+          throw createLinkError(409, input ? 'Số tiền vượt phần còn lại của khoản chi.' : `Tong tien phan bo tu nguon (${usedFromSrc + amtInt}) vuot qua so tien chung tu nguon (${srcSnap.amount})`, 'SOURCE_OVER_ALLOCATION', {
             sourceAmount: srcSnap.amount,
             alreadyAllocated: usedFromSrc,
             requestedAmount: amtInt,
@@ -925,6 +1019,7 @@ export async function confirmLink(dbConn = db, {
       );
     }
 
+    if (inputInvoice) await refreshInputSettlement(dbConn, inputInvoice, now);
     // Keep cached direct columns in sync when settling an e-invoice or updating bank_to_cash_sync
     if (targetType === 'tax_hub_einvoice' && linkType === 'payment_settlement') {
       if (sourceType === 'bank_transaction') {
@@ -1001,12 +1096,15 @@ export async function unlinkWithAudit(dbConn = db, { linkId, reason, actorId = '
   }
 
   return dbConn.transaction(async () => {
+    await lockInputInvoices(dbConn);
     const existing = await dbConn.prepare('SELECT * FROM document_links WHERE id = ? LIMIT 1').get(cleanId);
     if (!existing) throw createLinkError(404, 'Khong tim thay lien ket', 'LINK_NOT_FOUND');
     if (existing.status !== 'active') {
       return { unlinked: false, alreadyUnlinked: true, link: normalizeLinkRow(existing) };
     }
 
+    const inputInvoice = existing.target_type === 'finance_input_einvoice' && existing.link_type === 'payment_settlement'
+      ? await editableInputInvoice(dbConn, existing.target_id) : null;
     const now = new Date().toISOString();
     const nextVersion = Number(existing.version || 1) + 1;
     await dbConn.prepare(`
@@ -1015,6 +1113,7 @@ export async function unlinkWithAudit(dbConn = db, { linkId, reason, actorId = '
       WHERE id = ?
     `).run(String(actorId || 'system'), now, cleanReason, nextVersion, now, cleanId);
 
+    if (inputInvoice) await refreshInputSettlement(dbConn, inputInvoice, now);
     if (existing.target_type === 'tax_hub_einvoice' && existing.link_type === 'payment_settlement') {
       if (existing.source_type === 'bank_transaction') {
         await dbConn.prepare("UPDATE tax_hub_einvoices SET bank_tx_id = '', updated_at = ? WHERE id = ? AND bank_tx_id = ?")

@@ -289,3 +289,7 @@ Luồng Hóa đơn đầu vào kiểm tra trạng thái khi đã có khóa ghi. 
 ## 30/12/2026 - Cảnh báo hóa đơn mua
 
 Từ Cảnh báo, mở danh sách Hóa đơn đầu vào để đối chiếu tiền hoặc ghi sổ. Trạng thái posted thiếu khóa bút toán vẫn cần kiểm tra. Với tài sản chưa có chứng từ, chọn từng tài sản và nhập hóa đơn thật trên biểu mẫu chung. Chỉ khi lưu thành công cả hóa đơn và liên kết thì tài sản mới được tính là có chứng từ mua.
+
+## 30/12/2026 - Phân bổ thanh toán
+
+Quản trị viên mở Mua hàng, Hóa đơn đầu vào, Gắn NH. Chọn khoản chi VND. Số tiền gợi ý bằng số nhỏ hơn giữa phần còn lại của khoản chi và hóa đơn. Sửa số tiền nếu cần rồi lưu. Lặp lại cho các khoản khác. Chọn Gỡ và nhập lý do từ 3 ký tự để bỏ một phân bổ. Hóa đơn đã ghi sổ chỉ xem. Liên kết trực tiếp cũ cần gỡ trước khi chia. Không tự tạo phiếu chi, thay đổi số dư hoặc tự quyết khấu trừ cho khoản mới thanh toán một phần.

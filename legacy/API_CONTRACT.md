@@ -534,3 +534,7 @@ POST /finance/input-einvoices nhận assetId tùy chọn là ID gốc của tài
 ## 30/12/2026 - Nhập XML nhiều mức thuế
 
 Trong /finance/input-einvoices, items luôn là mảng. Hóa đơn XML nhiều nhóm trả vatRate bằng null cùng vatGroups gồm vatRate, subtotalAmount, vatAmount, discountAmount. Chỉ nhận phân nhóm do máy chủ đối chiếu từ XML. Dòng sai trả lỗi theo tệp. Tệp xuất vẫn giữ một hàng cho một hóa đơn.
+
+## 30/12/2026 - Phân bổ qua liên kết chứng từ
+
+GET /finance/input-einvoices trả allocations, allocatedAmount, remainingAmount cho từng dòng và remainingAmount cho tối đa 200 khoản chi còn tiền. PATCH cùng bankTxId và allocatedAmount nguyên dương tạo payment_settlement qua document_links. Cùng cặp và cùng tiền không ghi hai lần. Vượt nguồn hoặc hóa đơn trả 409. POST /document-links/unlink nhận linkId và reason. Hóa đơn đã ghi sổ không đổi phân bổ. Bỏ allocatedAmount giữ cách ghép toàn phần cũ.

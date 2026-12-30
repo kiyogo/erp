@@ -81,7 +81,7 @@ Không có thống kê tần suất lỗi của người dùng trong đợt này
 | 11 | Cần thử | Trả chậm, đến hạn thiếu một phần, sau đó có chứng từ bổ sung. Kiểm tra từng kỳ. |
 | 12 | Đã thử | Chọn lại thuế suất theo ngày và từ chối mức 8% ngoài khoảng hiện cấu hình. Cần cập nhật khi có chính sách mới. |
 | 13 | Đã thử | Hai khoản chi cùng tiền hoặc sai tham chiếu không tự ghép. |
-| 14 | Cần thử | Phân bổ 9 triệu cho hai hóa đơn 4 và 5 triệu. Hộp ghép hiện tại chỉ hỗ trợ thanh toán trọn một hóa đơn. |
+| 14 | Đã thử | Chi 9 triệu cho hai hóa đơn 4 và 5 triệu, gỡ riêng, chia một hóa đơn cho hai khoản chi, chặn vượt 1 đồng. Hai phiên PostgreSQL tranh cùng số dư, chỉ một phiên lưu được. |
 | 15 | Một phần | Kiểm tra ghép, gỡ và chặn tái sử dụng. Cần kiểm tra trọn luồng phiếu chi đã ghi sổ trước hóa đơn. |
 | 16 | Đã thử | Hai yêu cầu ghi sổ cùng lúc trên PostgreSQL cô lập trả 201 và 409. Kiểm tra đúng một bút toán theo khóa nguồn. Chưa mô phỏng hai vai trò khác nhau. |
 | 17 | Cần thử | Đối chiếu đủ chuỗi KiyoMC nạp, tặng, dùng theo giờ, đổi tháng và hoàn một phần. |

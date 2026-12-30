@@ -180,7 +180,7 @@ import { handleDocumentLinksAndEventsRequest } from './documentLinksRoutes.mjs';
 import { handleContextualAlertsRequest, invalidateAlertEvalCache } from './contextualAlertsRoutes.mjs';
 import { evaluateContextualAlerts } from './contextualAlertsEngine.mjs';
 import { handleShopSourcesRequest, validateAndNormalizeShopFields, getUserAllowedShopSet } from './shopSourcesEngine.mjs';
-import { confirmLink, emitDomainEvent } from './documentLinksEngine.mjs';
+import { confirmLink, emitDomainEvent, hasInputAllocations, lockInputInvoices } from './documentLinksEngine.mjs';
 import {
   maskPhone,
   maskEmail,
@@ -13081,10 +13081,6 @@ async function handleRequest(request, response) {
     updatedAt: row.updated_at,
   });
 
-  const lockInputInvoices = async () => {
-    if (db.pool) await db.exec('LOCK TABLE finance_input_einvoices IN SHARE ROW EXCLUSIVE MODE');
-  };
-
   const inputPayment = async (inv, currentId = '', auto = true) => {
     const bankId = String(inv.bankTxId || '').trim();
     const empty = { bankTxId: '', cashTransactionId: '' };
@@ -13096,6 +13092,11 @@ async function handleRequest(request, response) {
       FROM tax_hub_bank_transactions b
       WHERE b.transfer_type = 'out' AND b.amount = ? AND COALESCE(b.company_id, '') = ?
         AND COALESCE(b.reconcile_status, '') <> 'ignored' AND COALESCE(b.matched_event_id, '') = ''
+        AND NOT EXISTS (SELECT 1 FROM document_links l WHERE l.source_type = 'bank_transaction'
+          AND l.source_id = b.id AND l.link_type = 'payment_settlement' AND l.status = 'active')
+        AND NOT EXISTS (SELECT 1 FROM document_links l JOIN finance_cash_transactions c ON c.id = l.source_id
+          WHERE l.source_type = 'cash_transaction' AND l.link_type = 'payment_settlement' AND l.status = 'active'
+            AND c.source_document = 'bank-tx:' || b.id)
         AND NOT EXISTS (SELECT 1 FROM finance_input_einvoices i WHERE i.bank_tx_id = b.id AND i.id <> ? AND i.status <> 'cancelled')
         ${bankId ? 'AND b.id = ?' : ''}`).all(amount, inv.companyId || '', currentId, ...(bankId ? [bankId] : []));
     const matches = bankId ? candidates : candidates.filter(row => matchesInputInvoicePayment(inv, row));
@@ -13117,7 +13118,27 @@ async function handleRequest(request, response) {
     const search = String(url.searchParams.get('search') || '').trim().toLowerCase();
     const compliance = String(url.searchParams.get('compliance') || 'all').trim();
     const rows = await db.prepare('SELECT * FROM finance_input_einvoices ORDER BY invoice_date DESC, created_at DESC').all();
-    let list = rows.map(serializeInputEInvoice);
+    const links = await db.prepare(`SELECT l.id, l.source_type, l.source_id, l.target_id, l.allocated_amount,
+      b.reference_code, b.transaction_date, c.code FROM document_links l
+      LEFT JOIN tax_hub_bank_transactions b ON l.source_type = 'bank_transaction' AND l.source_id = b.id
+      LEFT JOIN finance_cash_transactions c ON l.source_type = 'cash_transaction' AND l.source_id = c.id
+      WHERE l.link_type = 'payment_settlement' AND l.status = 'active' AND l.target_type = 'finance_input_einvoice'
+      ORDER BY l.created_at, l.id`).all();
+    const byInvoice = new Map();
+    for (const link of links) {
+      const allocations = byInvoice.get(link.target_id) || [];
+      allocations.push({ id: link.id, sourceId: link.source_id, sourceType: link.source_type,
+        amount: Number(link.allocated_amount), date: String(link.transaction_date || '').slice(0, 10), reference: link.reference_code || link.code || '' });
+      byInvoice.set(link.target_id, allocations);
+    }
+    let list = rows.map(row => {
+      const invoice = serializeInputEInvoice(row);
+      const allocations = byInvoice.get(row.id) || [];
+      const allocatedAmount = allocations.length ? allocations.reduce((sum, item) => sum + item.amount, 0)
+        : invoice.bankTxId || invoice.cashTransactionId ? invoice.totalAmount : 0;
+      return { ...invoice, companyId: row.company_id || '', shopId: row.shop_id || '', allocations, allocatedAmount,
+        remainingAmount: Math.max(0, invoice.totalAmount - allocatedAmount) };
+    });
     if (from) list = list.filter((r) => r.invoiceDate >= from);
     if (to) list = list.filter((r) => r.invoiceDate <= to);
     if (search) {
@@ -13129,7 +13150,21 @@ async function handleRequest(request, response) {
     else if (compliance === 'deductible') list = list.filter((r) => r.deductibleVat);
     else if (compliance === 'unposted') list = list.filter((r) => !r.glEntryKey && r.status !== 'cancelled');
 
-    const bankOutCandidates = await db.prepare("SELECT id, transaction_date, amount, content, reference_code, account_number FROM tax_hub_bank_transactions WHERE transfer_type = 'out' ORDER BY transaction_date DESC LIMIT 200").all();
+    const bankOutCandidates = await db.prepare(`SELECT b.id, b.transaction_date, b.amount, b.content, b.reference_code,
+      b.account_number, b.company_id, b.shop_id, b.amount - COALESCE(used.paid, 0) AS remaining
+      FROM tax_hub_bank_transactions b LEFT JOIN (
+        SELECT source_id, SUM(allocated_amount) AS paid FROM document_links
+        WHERE source_type = 'bank_transaction' AND link_type = 'payment_settlement' AND status = 'active' GROUP BY source_id
+      ) used ON used.source_id = b.id
+      WHERE b.transfer_type = 'out' AND b.amount > COALESCE(used.paid, 0)
+        AND COALESCE(b.reconcile_status, '') <> 'ignored' AND COALESCE(b.matched_event_id, '') = ''
+        AND NOT EXISTS (SELECT 1 FROM finance_input_einvoices i WHERE i.bank_tx_id = b.id AND i.status <> 'cancelled'
+          AND NOT EXISTS (SELECT 1 FROM document_links l WHERE l.source_type = 'bank_transaction' AND l.source_id = b.id
+            AND l.target_type = 'finance_input_einvoice' AND l.target_id = i.id AND l.link_type = 'payment_settlement' AND l.status = 'active'))
+        AND NOT EXISTS (SELECT 1 FROM document_links l JOIN finance_cash_transactions c ON c.id = l.source_id
+          WHERE l.source_type = 'cash_transaction' AND l.link_type = 'payment_settlement' AND l.status = 'active'
+            AND c.source_document = 'bank-tx:' || b.id)
+      ORDER BY b.transaction_date DESC, b.id LIMIT 200`).all();
     const summary = {
       totalCount: list.length,
       totalSubtotal: list.reduce((s, r) => s + r.subtotalAmount, 0),
@@ -13145,6 +13180,9 @@ async function handleRequest(request, response) {
       bankOutCandidates: bankOutCandidates.map((b) => ({
         id: b.id,
         date: String(b.transaction_date || '').slice(0, 10),
+        remainingAmount: Number(b.remaining),
+        companyId: b.company_id || '',
+        shopId: b.shop_id || '',
         amount: Number(b.amount || 0),
         content: b.content || '',
         referenceCode: b.reference_code || '',
@@ -13182,7 +13220,7 @@ async function handleRequest(request, response) {
       || inv.subtotalAmount + inv.vatAmount !== inv.totalAmount || inv.totalAmount <= 0) {
       throw new HttpError(422, 'Kiểm tra tiền trước thuế, thuế GTGT và tổng thanh toán. Chưa nhập hóa đơn này.');
     }
-    await lockInputInvoices();
+    await lockInputInvoices(db);
     const dedupKey = buildInputEInvoiceDedupKey(inv);
     if (!dedupKey || dedupKey.endsWith('|')) {
       throw new HttpError(422, 'Thiếu số hóa đơn đầu vào.');
@@ -13394,13 +13432,13 @@ async function handleRequest(request, response) {
     const id = decodeURIComponent(inputInvMatch[1]);
     const payload = await readJson(request, 32 * 1024);
     const updated = await db.transaction(async () => {
-      await lockInputInvoices();
+      await lockInputInvoices(db);
       const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
       const nextBankTxId = payload.bankTxId !== undefined ? String(payload.bankTxId || '').trim() : (row.bank_tx_id || '');
       if (row.status === 'cancelled') throw new HttpError(409, 'Hóa đơn đã hủy.');
       if (row.gl_entry_key) {
-        if (nextBankTxId !== row.bank_tx_id || (payload.paymentMethod !== undefined && payload.paymentMethod !== row.payment_method)
+        if (payload.allocatedAmount !== undefined || nextBankTxId !== row.bank_tx_id || (payload.paymentMethod !== undefined && payload.paymentMethod !== row.payment_method)
           || (payload.cashTransactionId !== undefined && payload.cashTransactionId !== row.cash_transaction_id)
           || (payload.expenseAccount !== undefined && payload.expenseAccount !== row.expense_account)
           || (payload.payableAccount !== undefined && payload.payableAccount !== row.payable_account)) {
@@ -13413,6 +13451,24 @@ async function handleRequest(request, response) {
         }
         return db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       }
+      if (payload.allocatedAmount !== undefined) {
+        if (!payload.bankTxId || !nextBankTxId) throw new HttpError(422, 'Chọn khoản chi để phân bổ.');
+        const method = String(payload.paymentMethod ?? row.payment_method).trim();
+        if (method !== row.payment_method) {
+          if (!['CK', 'TM/CK'].includes(method)) throw new HttpError(422, 'Kiểm tra hình thức thanh toán qua ngân hàng.');
+          if (row.bank_tx_id || row.cash_transaction_id || await hasInputAllocations(db, id)) throw new HttpError(409, 'Kiểm tra lại các khoản đã gắn trước khi đổi hình thức thanh toán.');
+          await db.prepare('UPDATE finance_input_einvoices SET payment_method = ? WHERE id = ?').run(method, id);
+        }
+        await confirmLink(db, {
+          sourceType: 'bank_transaction', sourceId: nextBankTxId, targetType: 'finance_input_einvoice',
+          targetId: id, allocatedAmount: payload.allocatedAmount, actorId: actor.id,
+        }).catch(error => {
+          if (error.statusCode) throw new HttpError(error.statusCode, error.message);
+          throw error;
+        });
+        return db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+      }
+      if (await hasInputAllocations(db, id)) throw new HttpError(409, 'Gỡ phân bổ trước khi đổi thanh toán trực tiếp.');
       const { cashTransactionId: nextCashTxId } = await inputPayment({
         bankTxId: nextBankTxId, totalAmount: row.total_amount, companyId: row.company_id,
       }, id, false);
@@ -13457,10 +13513,11 @@ async function handleRequest(request, response) {
     const id = decodeURIComponent(inputInvMatch[1]);
     let trashItemId = '';
     await db.transaction(async () => {
-      await lockInputInvoices();
+      await lockInputInvoices(db);
       const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
       if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào đã hạch toán Sổ Cái; hãy đảo bút toán trước khi xóa.');
+      if (await hasInputAllocations(db, id)) throw new HttpError(409, 'Gỡ phân bổ trước khi xóa hóa đơn.');
       trashItemId = await archiveSqlRecordToTrash(actor, {
         scope: 'sql_input_einvoices',
         recordKey: id,
@@ -13486,7 +13543,7 @@ async function handleRequest(request, response) {
     const id = decodeURIComponent(inputInvPostMatch[1]);
     const payload = await readJson(request, 16 * 1024);
     const result = await db.transaction(async () => {
-      await lockInputInvoices();
+      await lockInputInvoices(db);
       const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
       if (row.status === 'cancelled') throw new HttpError(409, 'Hóa đơn đã hủy.');
@@ -18944,6 +19001,8 @@ async function handleRequest(request, response) {
     }
     if (entry.scope === 'sql_input_einvoices') {
       const row = payload.row || payload;
+      await lockInputInvoices(db);
+      if (row.bank_tx_id) await inputPayment({ bankTxId: row.bank_tx_id, totalAmount: row.total_amount, companyId: row.company_id }, row.id, false);
       await restoreSqlRowFromSnapshot('finance_input_einvoices', row);
       await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
       await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: entry.id });

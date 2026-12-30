@@ -591,3 +591,73 @@ test('XML ba nhóm thuế và chiết khấu chung giữ đúng số liệu khi 
   const { ledgerEntry } = await request(route + '/' + inv.id + '/post-gl', 'POST', {}, 201);
   assert.deepEqual(ledgerEntry.lines.map(line => [line.debit, line.credit]), [[320000,0],[25200,0],[0,345200]]);
 });
+
+test('Chi 9 triệu cho hai hóa đơn, gỡ riêng và không vượt 1 đồng từ hai đầu', async () => {
+  const route = '/finance/input-einvoices';
+  const sourceId = randomUUID();
+  const seedBank = (id, amount) => storage.prepare(`INSERT INTO tax_hub_bank_transactions
+    (id,provider,provider_tx_id,transaction_date,transfer_type,amount,content,created_at,updated_at)
+    VALUES (?, 'bank', ?, '2026-11-13', 'out', ?, 'Chi mua', '', '')`).run(id, id, amount);
+  seedBank(sourceId, 9000000);
+  const add = async (invoiceNumber, totalAmount) => (await request(route, 'POST', {
+    invoiceDate: '2026-11-13', invoiceNumber, sellerName: 'Nhà cung cấp', sellerTaxCode: '0101234567',
+    subtotalAmount: totalAmount, vatRate: 0, paymentMethod: 'CK',
+  }, 201)).invoice.id;
+  const left = await add('201141', 4000000);
+  const right = await add('201142', 5000000);
+  const over = await add('201143', 5000001);
+  const link = (targetId, allocatedAmount, status, extra) => request('/document-links/confirm', 'POST', {
+    sourceType: 'bank_transaction', sourceId, targetType: 'finance_input_einvoice', targetId, allocatedAmount, ...extra,
+  }, status);
+  const list = () => request(route + '?search=20114');
+  const invoice = async id => (await list()).data.find(item => item.id === id);
+  const remaining = async () => (await list()).bankOutCandidates.find(item => item.id === sourceId)?.remainingAmount || 0;
+  await link(left, 4000001, 409);
+  for (const invalid of [0, 1.1, '4']) await link(left, invalid, 422);
+  await link(left, 4000000, 422, { allowOverpaymentCredit: true });
+  const first = await link(left, 4000000, 201);
+  assert.equal((await link(left, 4000000, 200)).idempotent, true);
+  assert.equal(await remaining(), 5000000);
+  await link(over, 5000001, 409);
+  await request(route + '/' + left, 'DELETE', {}, 409);
+  await request(route + '/' + left, 'PATCH', { bankTxId: '' }, 409);
+  const second = await link(right, 5000000, 201);
+  assert.equal(await remaining(), 0);
+  assert.equal((await invoice(right)).nonCashCompliant, true);
+  assert.equal((await invoice(left)).allocatedAmount, 4000000);
+  const release = linkId => request('/document-links/unlink', 'POST', { linkId, reason: 'Đối chiếu lại' });
+  await release(second.link.id);
+  assert.equal(await remaining(), 5000000);
+  assert.equal((await invoice(left)).allocations[0].id, first.link.id);
+  assert.equal((await invoice(right)).nonCashCompliant, false);
+  const another = randomUUID();
+  seedBank(another, 2000000);
+  await link(right, 3000000, 201);
+  assert.equal((await invoice(right)).remainingAmount, 2000000);
+  assert.equal((await invoice(right)).bankTxId, '');
+  await link(right, 2000000, 201, { sourceId: another });
+  assert.equal((await invoice(right)).remainingAmount, 0);
+  assert.equal((await invoice(right)).nonCashCompliant, true);
+  await request(route + '/' + right + '/post-gl', 'POST', {}, 201);
+  await request('/document-links/unlink', 'POST', { linkId: (await invoice(right)).allocations[0].id, reason: 'Thử gỡ' }, 409);
+  assert.equal(storage.prepare('SELECT amount FROM tax_hub_bank_transactions WHERE id = ?').get(sourceId).amount, 9000000);
+});
+
+test('Gắn từ hộp thanh toán, sai tiền hoàn tác cả phương thức và chặn ghép lại trực tiếp', async () => {
+  const route = '/finance/input-einvoices';
+  const data = { invoiceNumber: '640900', invoiceDate: '2026-08-03', sellerName: 'Nhà cung cấp',
+    sellerTaxCode: '0101234567', subtotalAmount: 6000000, vatRate: 10, paymentMethod: 'TM' };
+  const { invoice } = await request(route, 'POST', data, 201);
+  const bankTxId = randomUUID();
+  storage.prepare(`INSERT INTO tax_hub_bank_transactions
+    (id,provider,provider_tx_id,transaction_date,transfer_type,amount,content,created_at,updated_at)
+    VALUES (?, 'bank', ?, '2026-08-03', 'out', 6600000, 'Chi mua', '', '')`).run(bankTxId,bankTxId);
+  const allocate = (allocatedAmount, status) => request(route + '/' + invoice.id, 'PATCH', { bankTxId, paymentMethod: 'CK', allocatedAmount }, status);
+  await allocate(6600001, 409);
+  assert.equal(storage.prepare('SELECT payment_method FROM finance_input_einvoices WHERE id = ?').get(invoice.id).payment_method, 'TM');
+  assert.equal((await allocate(4000000, 200)).invoice.deductibleVat, false);
+  await request(route, 'POST', { ...data, invoiceNumber: '640901', paymentMethod: 'CK', bankTxId }, 422);
+  const next = await request(route + '?search=640900');
+  assert.equal(next.data[0].remainingAmount, 2600000);
+  assert.equal(next.bankOutCandidates.find(b => b.id === bankTxId).remainingAmount, 2600000);
+});

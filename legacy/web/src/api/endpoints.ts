@@ -1970,7 +1970,7 @@ export const inputEInvoicesApi = {
         riskNonCashCount: number;
         postedCount: number;
       };
-      bankOutCandidates: Array<{ id: string; date: string; amount: number; content: string; referenceCode: string; accountNumber: string }>;
+      bankOutCandidates: Array<{ id: string; date: string; amount: number; remainingAmount: number; companyId: string; shopId: string; content: string; referenceCode: string; accountNumber: string }>;
     }>('/finance/input-einvoices', { params }),
   importXml: (files: Array<{ fileName: string; xmlText: string }>) =>
     api.post<{ totalFiles: number; createdCount: number; skippedCount: number; matchedBankCount: number; errors: Array<{ fileName: string; error: string }> }>('/finance/input-einvoices/import-xml', { files }, { timeout: 120000 }),

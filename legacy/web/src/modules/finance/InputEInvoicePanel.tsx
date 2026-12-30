@@ -341,6 +341,9 @@ export const InputEInvoicePanel: React.FC = () => {
 
   const [linkTarget, setLinkTarget] = useState<any>(null);
   const [selectedBankTxId, setSelectedBankTxId] = useState('');
+  const [allocationAmount, setAllocationAmount] = useState('');
+  const [removingLink, setRemovingLink] = useState('');
+  const [unlinkReason, setUnlinkReason] = useState('');
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('CK');
 
   const [postTarget, setPostTarget] = useState<any>(null);
@@ -466,15 +469,29 @@ export const InputEInvoicePanel: React.FC = () => {
     }
   };
 
+  const allocations: Array<{ id: string; sourceId: string; amount: number; date: string; reference: string }> = linkTarget?.allocations || [];
+  const directLink = !allocations.length && Boolean(linkTarget?.bankTxId || linkTarget?.cashTransactionId);
+  const availablePayments = bankOutCandidates.filter(b => b.companyId === linkTarget?.companyId
+    && (!b.shopId || !linkTarget?.shopId || b.shopId === linkTarget.shopId)
+    && !allocations.some(item => item.sourceId === b.id));
+  const chosen = availablePayments.find(b => b.id === selectedBankTxId);
+  const maxAllocation = Math.min(chosen?.remainingAmount || 0, linkTarget?.remainingAmount || 0);
+  const amountValid = Number.isSafeInteger(Number(allocationAmount)) && Number(allocationAmount) > 0 && Number(allocationAmount) <= maxAllocation;
+
   const handleSaveBankLink = async () => {
-    if (!linkTarget || busy) return;
+    if (!linkTarget || busy || linkTarget.glEntryKey) return;
     setBusy(true);
     try {
-      await inputEInvoicesApi.update(linkTarget.id, {
-        bankTxId: selectedBankTxId,
-        paymentMethod: selectedPaymentMethod,
-      });
-      message.success('Đã cập nhật chứng từ thanh toán ngân hàng và tính lại điều kiện khấu trừ GTGT.');
+      if (removingLink) {
+        await documentLinksApi.unlink({ linkId: removingLink, reason: unlinkReason.trim() });
+      } else {
+        await inputEInvoicesApi.update(linkTarget.id, {
+          bankTxId: directLink ? '' : selectedBankTxId,
+          paymentMethod: selectedPaymentMethod,
+          ...(chosen ? { allocatedAmount: Number(allocationAmount) } : {}),
+        });
+      }
+      message.success(removingLink || directLink ? 'Đã gỡ liên kết.' : 'Đã cập nhật thanh toán.');
       setLinkTarget(null);
       await load();
     } catch (err: any) {
@@ -723,12 +740,15 @@ export const InputEInvoicePanel: React.FC = () => {
                   <Button
                     icon={<LinkOutlined />}
                     onClick={() => {
-                      setSelectedBankTxId(r.bankTxId || '');
+                      setSelectedBankTxId('');
+                      setAllocationAmount('');
+                      setRemovingLink('');
+                      setUnlinkReason('');
                       setSelectedPaymentMethod(r.paymentMethod || 'CK');
                       setLinkTarget(r);
                     }}
                   >
-                    {r.bankTxId ? 'Đã gắn NH' : 'Gắn NH'}
+                    {r.allocatedAmount ? (r.remainingAmount ? 'Đã gắn một phần' : 'Đã gắn') : 'Gắn NH'}
                   </Button>
                   {!r.glEntryKey && (
                     <Button
@@ -768,37 +788,58 @@ export const InputEInvoicePanel: React.FC = () => {
         width={620}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <div>
-            <div style={{ fontSize: 13, marginBottom: 4 }}>Hình thức thanh toán</div>
-            <Select
-              value={selectedPaymentMethod}
-              style={{ width: '100%' }}
-              onChange={(val: string) => setSelectedPaymentMethod(val)}
-              options={[
-                { value: 'CK', label: 'Chuyển khoản ngân hàng (đủ ĐK không tiền mặt)' },
-                { value: 'TM/CK', label: 'Tiền mặt / Chuyển khoản' },
-                { value: 'TM', label: 'Tiền mặt' },
-              ]}
-            />
-          </div>
-          <div>
-            <div style={{ fontSize: 13, marginBottom: 4 }}>Giao dịch chi trên sao kê ngân hàng</div>
-            <Select
-              allowClear
-              showSearch
-              value={selectedBankTxId || undefined}
-              placeholder="Chọn khoản chi đúng số tiền"
-              style={{ width: '100%' }}
-              onChange={(val: string) => setSelectedBankTxId(val || '')}
-              options={bankOutCandidates.filter(b => b.id === selectedBankTxId || Number(b.amount) === Number(linkTarget?.totalAmount)).map((b) => ({
-                value: b.id,
-                label: `${b.date} - ${money(b.amount)} - ${String(b.content || b.referenceCode || '').slice(0, 65)}`,
-              }))}
-            />
-          </div>
+          <div>Đã gắn {money(linkTarget?.allocatedAmount)} - Còn lại {money(linkTarget?.remainingAmount)}</div>
+          {allocations.map(item => (
+            <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{[item.date, item.reference || item.sourceId, money(item.amount)].filter(Boolean).join(' - ')}</span>
+              {!linkTarget?.glEntryKey && <Button disabled={busy} onClick={() => { setRemovingLink(item.id); setUnlinkReason(''); }}>Gỡ</Button>}
+            </div>
+          ))}
+          {linkTarget?.glEntryKey ? <div>Đã ghi sổ. Chỉ xem thanh toán.</div> : removingLink ? (
+            <Input value={unlinkReason} placeholder="Lý do gỡ, ít nhất 3 ký tự" aria-label="Lý do gỡ"
+              onChange={e => setUnlinkReason(e.target.value)} />
+          ) : directLink ? (
+            <div>Đã gắn toàn bộ hóa đơn với {linkTarget.bankTxId || linkTarget.cashTransactionId}.</div>
+          ) : linkTarget?.remainingAmount > 0 && (
+            <>
+              {!allocations.length && <div>
+                <div style={{ marginBottom: 3 }}>Hình thức thanh toán</div>
+                <Select value={selectedPaymentMethod} style={{ width: '100%' }}
+                  onChange={(val: string) => { setSelectedPaymentMethod(val); setSelectedBankTxId(''); setAllocationAmount(''); }}
+                  options={[{ value: 'CK', label: 'Chuyển khoản' }, { value: 'TM/CK', label: 'Tiền mặt hoặc chuyển khoản' }, { value: 'TM', label: 'Tiền mặt' }]} />
+              </div>}
+              {!/^(tm|tiền mặt)$/i.test(selectedPaymentMethod) && <div>
+                <div style={{ marginBottom: 3 }}>Khoản chi</div>
+                <Select allowClear showSearch value={selectedBankTxId || undefined} placeholder="Chọn giao dịch trên sao kê"
+                  style={{ width: '100%' }}
+                  onChange={(val: string) => {
+                    setSelectedBankTxId(val || '');
+                    const bank = availablePayments.find(b => b.id === val);
+                    setAllocationAmount(bank ? String(Math.min(bank.remainingAmount, linkTarget.remainingAmount)) : '');
+                  }}
+                  options={availablePayments.map(b => ({ value: b.id,
+                    label: `${b.date} - Còn ${money(b.remainingAmount)} - ${String(b.content || b.referenceCode || '').slice(0, 65)}`,
+                  }))} />
+              </div>}
+              {chosen && <div>
+                <div style={{ marginBottom: 3 }}>Số tiền phân bổ (VND)</div>
+                <Input type="number" min={1} max={maxAllocation} step={1} value={allocationAmount}
+                  aria-label="Số tiền phân bổ" onChange={e => setAllocationAmount(e.target.value)} />
+                <div role="status" style={{ marginTop: 3 }}>
+                  {amountValid ? `Sau khi lưu, khoản chi còn ${money(chosen.remainingAmount - Number(allocationAmount))}, hóa đơn còn ${money(linkTarget.remainingAmount - Number(allocationAmount))}.` : `Nhập số nguyên từ 1 đến ${money(maxAllocation)}.`}
+                </div>
+              </div>}
+            </>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button disabled={busy} onClick={() => setLinkTarget(null)}>Hủy</Button>
-            <Button type="primary" style={PRIMARY_BTN} loading={busy} onClick={() => void handleSaveBankLink()}>Lưu liên kết</Button>
+            <Button disabled={busy} onClick={() => removingLink ? setRemovingLink('') : setLinkTarget(null)}>{removingLink ? 'Quay lại' : 'Đóng'}</Button>
+            {!linkTarget?.glEntryKey && (removingLink || directLink || linkTarget?.remainingAmount > 0) && (
+              <Button type="primary" style={PRIMARY_BTN} loading={busy}
+                disabled={removingLink ? unlinkReason.trim().length < 3 : directLink ? false : chosen ? !amountValid : Boolean(allocations.length || selectedPaymentMethod === linkTarget?.paymentMethod)}
+                onClick={() => void handleSaveBankLink()}>
+                {removingLink || directLink ? 'Gỡ liên kết' : chosen ? 'Lưu phân bổ' : 'Lưu'}
+              </Button>
+            )}
           </div>
         </div>
       </Modal>

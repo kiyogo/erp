@@ -107,6 +107,25 @@ try {
   assert.equal(posted.status, 'posted');
   assert.equal((await testDatabase.query("SELECT id FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key = $1", [posted.glEntryKey])).rowCount, 1);
   completed++;
+  const settlementBank = randomUUID();
+  await testDatabase.query(`INSERT INTO tax_hub_bank_transactions
+    (id,provider,provider_tx_id,transaction_date,transfer_type,amount,content,created_at,updated_at)
+    VALUES ($1, 'bank', $1, '2026-11-11', 'out', 9000000, 'Chi mua', '', '')`, [settlementBank]);
+  const allocate = async (invoiceNumber) => {
+    const { invoice } = await request(inputRoute, 'POST', { invoiceNumber, invoiceDate: '2026-11-11',
+      sellerName: 'Nhà cung cấp', sellerTaxCode: '0101234567', subtotalAmount: 5000000, vatRate: 0 }, 201);
+    return invoice.id;
+  };
+  const targets = [await allocate('610034'), await allocate('610035')];
+  const attempts = await Promise.all(targets.map(targetId => fetch(base + '/document-links/confirm', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Security-Pin': securityPin },
+    body: JSON.stringify({ sourceType: 'bank_transaction', sourceId: settlementBank, targetType: 'finance_input_einvoice',
+      targetId, allocatedAmount: 5000000 }),
+  })));
+  assert.deepEqual(attempts.map(r => r.status).sort(), [201, 409]);
+  const remainingBank = (await request(inputRoute)).bankOutCandidates.find(b => b.id === settlementBank);
+  assert.equal(remainingBank.remainingAmount, 4000000);
+  completed++;
   const journal = (await request('/finance/general-ledger/entries', 'POST', {
     voucherCode: `PG-JOURNAL-${randomUUID().slice(0, 8)}`, entryDate: '2026-10-10', description: 'Bút toán nhiều dòng PostgreSQL',
     lines: [
