@@ -7,6 +7,7 @@ import { OS_WALLPAPER_PRESETS, OS_ACCENT_PRESETS, getWallpaperPreset } from '../
 import {
   DEFAULT_OS_PREFERENCES,
   computeInitialWindowRect,
+  resolveOsLayout,
   useOsStore,
 } from '../src/os/osStore.ts';
 import {
@@ -154,6 +155,25 @@ test('Window manager supports open, single-instance focus, drag rect, snap, maxi
   assert.equal(store.getState().activeWindowId, w1);
 
   store.getState().closeAllWindows();
+});
+
+test('Changing viewport never replaces a running desktop or mobile application', () => {
+  const os = useOsStore.getState;
+  os().closeAllWindows();
+  const layout = (narrow) => resolveOsLayout(narrow, false, os().windows.length > 0);
+  assert.equal(layout(true), 'mobile');
+  const id = os().openApp(mockFinanceApp);
+  const original = os().windows[0];
+  assert.equal(layout(false), 'desktop');
+  assert.equal(layout(true), 'compact');
+  assert.equal(layout(false), 'desktop');
+  assert.equal(os().windows[0], original);
+  os().minimizeWindow(id);
+  assert.equal(layout(true), 'compact');
+  os().closeWindow(id);
+  assert.equal(layout(true), 'mobile');
+  assert.equal(resolveOsLayout(false, true, false), 'mobile');
+  assert.equal(layout(false), 'desktop');
 });
 
 test('computeInitialWindowRect keeps new windows comfortably inside viewport bounds', () => {

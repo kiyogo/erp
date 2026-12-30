@@ -131,6 +131,12 @@ export function applyOsAccentToDocument(accentColor: string): void {
 
 const TASKBAR_HEIGHT = 48;
 
+// Keep the same React tree until the user closes the current workspace.
+export function resolveOsLayout(narrow: boolean, mobileAppOpen: boolean, desktopInUse: boolean) {
+  if (mobileAppOpen || (narrow && !desktopInUse)) return 'mobile';
+  return narrow ? 'compact' : 'desktop';
+}
+
 export function isDockedWindowState(state: OsWindowState): boolean {
   return state !== 'normal' && state !== 'minimized';
 }

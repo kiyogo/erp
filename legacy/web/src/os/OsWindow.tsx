@@ -28,6 +28,7 @@ import { HelpGuideButton, resolveHelpGuideForPath } from '../components/common/H
 
 interface OsWindowProps {
   win: OsWindowInstance;
+  compact: boolean;
   app: OsAppDefinition;
   isFocused: boolean;
   isEmployeePortal: boolean;
@@ -163,6 +164,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
 const OsWindowInner: React.FC<OsWindowProps> = ({
   win,
   app,
+  compact,
   isFocused,
   isEmployeePortal,
   delegatedPermissions,
@@ -186,7 +188,10 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
 
   const windowRef = useRef<HTMLDivElement>(null);
   const [portalEl, setPortalEl] = useState<HTMLDivElement | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [compactMenuOpen, setCompactMenuOpen] = useState(false);
+  const sidebarCollapsed = compact ? !compactMenuOpen : desktopCollapsed;
+  const menuButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (isFocused && portalEl) {
@@ -216,7 +221,7 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
     const halfH = `calc((100% - ${TASKBAR_OFFSET}px) / 2)`;
     const fullH = `calc(100% - ${TASKBAR_OFFSET}px)`;
 
-    switch (win.state) {
+    switch (compact ? 'maximized' : win.state) {
       case 'maximized':
         return { left: 0, top: 0, right: 0, width: '100%', maxWidth: '100%', height: fullH, zIndex: win.zIndex };
       case 'snapped-left':
@@ -244,7 +249,7 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
           zIndex: win.zIndex,
         };
     }
-  }, [win.state, win.rect, win.zIndex]);
+  }, [compact, win.state, win.rect, win.zIndex]);
 
   const handleTitlebarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -454,8 +459,8 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
       className={[
         'kiyovn-os-window',
         isFocused ? 'is-focused' : '',
-        win.state === 'maximized' ? 'is-maximized' : '',
-        isDocked && win.state !== 'maximized' ? 'is-snapped' : '',
+        compact || win.state === 'maximized' ? 'is-maximized' : '',
+        !compact && isDocked && win.state !== 'maximized' ? 'is-snapped' : '',
         win.state === 'minimized' ? 'is-minimized' : '',
         windowAnimation ? 'is-animated' : '',
         isInteracting ? 'is-interacting' : '',
@@ -464,6 +469,13 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
         .filter(Boolean)
         .join(' ')}
       style={computedBoxStyle}
+      onKeyDown={(event) => {
+        if (compact && compactMenuOpen && event.key === 'Escape') {
+          event.stopPropagation();
+          setCompactMenuOpen(false);
+          menuButton.current?.focus();
+        }
+      }}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && (win.animPhase === 'opening' || win.animPhase === 'restoring')) {
           clearWindowAnim(win.id);
@@ -477,9 +489,9 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
       <PortalContainerContext.Provider value={portalEl}>
       <div
         className="kiyovn-os-titlebar"
-        onPointerDown={handleTitlebarPointerDown}
+        onPointerDown={compact ? undefined : handleTitlebarPointerDown}
         onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).closest('button')) return;
+          if (compact || (e.target as HTMLElement).closest('button')) return;
           toggleMaximizeWindow(win.id);
         }}
       >
@@ -510,7 +522,9 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
                 type="button"
                 className="kiyovn-os-titlebar-nav-btn"
                 title={sidebarCollapsed ? 'Hiện danh mục ứng dụng' : 'Thu gọn danh mục ứng dụng'}
-                onClick={() => setSidebarCollapsed((c) => !c)}
+                ref={menuButton}
+                aria-expanded={!sidebarCollapsed}
+                onClick={() => compact ? setCompactMenuOpen((v) => !v) : setDesktopCollapsed((v) => !v)}
               >
                 {sidebarCollapsed ? <MenuUnfoldOutlined style={{ fontSize: 11 }} /> : <MenuFoldOutlined style={{ fontSize: 11 }} />}
               </button>
@@ -542,15 +556,17 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
             <CaptionMinimizeIcon />
           </button>
 
-          <button
-            type="button"
-            className="kiyovn-os-caption-btn"
-            title={isDocked ? 'Khôi phục' : 'Phóng to'}
-            aria-label={isDocked ? 'Khôi phục' : 'Phóng to'}
-            onClick={() => toggleMaximizeWindow(win.id)}
-          >
-            {isDocked ? <CaptionRestoreIcon /> : <CaptionMaximizeIcon />}
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              className="kiyovn-os-caption-btn"
+              title={isDocked ? 'Khôi phục' : 'Phóng to'}
+              aria-label={isDocked ? 'Khôi phục' : 'Phóng to'}
+              onClick={() => toggleMaximizeWindow(win.id)}
+            >
+              {isDocked ? <CaptionRestoreIcon /> : <CaptionMaximizeIcon />}
+            </button>
+          )}
 
           <button
             type="button"
@@ -579,12 +595,17 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
               <SidebarNavTree
                 items={sidebarItems}
                 currentPath={win.currentPath.split('?')[0]}
-                onSelect={(nextPath) => navigateWindow(win.id, nextPath)}
+                onSelect={(nextPath) => {
+                  setCompactMenuOpen(false);
+                  navigateWindow(win.id, nextPath);
+                }}
               />
             </aside>
           )}
 
           <div
+            onFocusCapture={compact && compactMenuOpen ? () => setCompactMenuOpen(false) : undefined}
+            onPointerDownCapture={compact && compactMenuOpen ? () => setCompactMenuOpen(false) : undefined}
             className={[
               'kiyovn-os-app-content',
               isFullbleedChrome ? 'is-fullbleed' : 'kiyovn-main-content',
@@ -607,7 +628,7 @@ const OsWindowInner: React.FC<OsWindowProps> = ({
       <div ref={setPortalEl} className="kiyovn-os-window-portal-layer" />
 
       {/* 8-direction resize handles */}
-      {win.state === 'normal' && (
+      {!compact && win.state === 'normal' && (
         <>
           <div className="kiyovn-os-resize-handle kiyovn-os-resize-n" onPointerDown={startResize('n')} />
           <div className="kiyovn-os-resize-handle kiyovn-os-resize-s" onPointerDown={startResize('s')} />

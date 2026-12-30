@@ -317,3 +317,7 @@ Vào Tài chính, Thuế, Khai thuế và HTKK. Chọn kỳ nhanh để tải tr
 ## 30/12/2026 - Lọc theo nguồn
 
 Tại Khai thuế và HTKK, phần Đối chiếu theo nguồn ghi nhớ lựa chọn trong cửa sổ đang mở. Chọn KiyoMC rồi chọn thuê tháng sau hoàn tiền hoặc phí theo giờ. Chọn KiShop để xem phí sàn, tổng đơn và phần người bán nhận. MAM tự chọn theo giờ. Chọn Tất cả loại phát sinh để bỏ bộ lọc. Đổi nguồn sẽ xóa lựa chọn loại cũ. Không lưu bộ lọc vào dữ liệu doanh nghiệp.
+
+## 30/12/2026 - Cửa sổ trên màn hình hẹp
+
+Trong chế độ cửa sổ, thu màn hình xuống 992 px hoặc hẹp hơn sẽ mở rộng ứng dụng vừa khung. Dùng nút Hiện danh mục ứng dụng để điều hướng. Khi kéo rộng lại, khôi phục vị trí cũ. Ứng dụng mở từ điện thoại vẫn giữ điều hướng điện thoại đến khi về màn hình chính. Đóng ứng dụng, tải lại trang hoặc đổi phiên vẫn có thể làm mất dữ liệu chưa lưu.

@@ -44,6 +44,7 @@ import {
 import type { MenuItem } from '../types/menu';
 import {
   applyOsAccentToDocument,
+  resolveOsLayout,
   useOsStore,
   type OsSnapZone,
 } from './osStore';
@@ -144,7 +145,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   const updatePreferences = useOsStore((s) => s.updatePreferences);
   const syncPreferencesFromStorage = useOsStore((s) => s.syncPreferencesFromStorage);
 
-  const [isMobile, setIsMobile] = useState(
+  const [narrow, setNarrow] = useState(
     () => typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT,
   );
   const [mobileOpenApp, setMobileOpenApp] = useState<{ app: OsAppDefinition; path: string; history: string[] } | null>(null);
@@ -152,13 +153,13 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   useEffect(() => {
-    if (isMobile && mobileOpenApp && mobilePortalEl) {
+    if (mobileOpenApp && mobilePortalEl) {
       setActiveOsWindowPortalTarget(mobilePortalEl);
     }
     return () => {
       if (mobilePortalEl) clearActiveOsWindowPortalTarget(mobilePortalEl);
     };
-  }, [isMobile, mobileOpenApp, mobilePortalEl]);
+  }, [mobileOpenApp, mobilePortalEl]);
   const [mobileExpandedGroups, setMobileExpandedGroups] = useState<Record<string, boolean>>({});
   const [contextMenu, setContextMenu] = useState<DesktopContextState | null>(null);
   const [newSubmenuOpen, setNewSubmenuOpen] = useState(false);
@@ -184,6 +185,11 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   const [propertiesNode, setPropertiesNode] = useState<StoredFileNode | null>(null);
   const [deleteNodes, setDeleteNodes] = useState<StoredFileNode[] | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const layout = resolveOsLayout(
+    narrow,
+    Boolean(mobileOpenApp),
+    Boolean(windows.length || createDialog || renameNode || propertiesNode || deleteNodes),
+  );
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const iconButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -259,7 +265,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
   }, [syncPreferencesFromStorage]);
 
   useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth <= MOBILE_BREAKPOINT);
+    const handleResize = () => setNarrow(window.innerWidth <= MOBILE_BREAKPOINT);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
@@ -461,14 +467,14 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
     if (!isLandingDesktop) {
       const target = findOsAppForPath(clean, availableApps);
       if (target) {
-        if (window.innerWidth <= MOBILE_BREAKPOINT) {
+        if (layout === 'mobile') {
           setMobileOpenApp({ app: target, path: initialPath, history: [initialPath] });
         } else {
           openApp(target, initialPath);
         }
       }
     }
-  }, [availableApps, initialPath, openApp]);
+  }, [availableApps, initialPath, layout, openApp]);
 
   const activePreset = useMemo(() => getWallpaperPreset(preferences.wallpaperId), [preferences.wallpaperId]);
   const isSystemDark =
@@ -654,7 +660,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  if (isMobile) {
+  if (layout === 'mobile') {
     const mobileSidebarItems = mobileOpenApp
       ? getAppSidebarMenuItems(mobileOpenApp.app, isEmployeePortal, delegatedPermissions)
       : [];
@@ -1260,6 +1266,7 @@ export const OsDesktopShell: React.FC<OsDesktopShellProps> = ({
           <OsWindow
             key={win.id}
             win={win}
+            compact={layout === 'compact'}
             app={app}
             isFocused={win.id === activeWindowId}
             isEmployeePortal={isEmployeePortal}

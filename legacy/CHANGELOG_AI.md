@@ -770,3 +770,7 @@ Tái hiện tiến trình không dừng được khi còn mở luồng cập nh�
 ## 30/12/2026 - Giữ bộ lọc đối chiếu
 
 Giữ nguồn và loại đã chọn khi bấm Lọc, đổi khoảng ngày hoặc tải lại báo cáo trong màn hình Khai thuế. Không chuyển sang loại phát sinh khác khi lựa chọn cũ không có dữ liệu. Không điền thuế suất TNDN khi nguồn thiếu số liệu.
+
+## 30/12/2026 - Giữ ứng dụng khi thay đổi chiều rộng
+
+Khi còn cửa sổ đang mở, kể cả cửa sổ thu nhỏ, giao diện thu gọn trong cùng cây React. Giữ bộ lọc, nội dung đang nhập và vị trí cửa sổ cũ. Danh mục mở theo yêu cầu trên màn hình hẹp và đóng bằng Esc. Không ghi nội dung biểu mẫu vào trình duyệt.
