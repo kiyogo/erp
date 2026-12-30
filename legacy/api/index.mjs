@@ -13626,6 +13626,252 @@ async function handleRequest(request, response) {
     return;
   }
 
+  // Upgrade an existing purchase document (e.g. without_invoice B4 / pending_invoice) with a real input VAT invoice
+  const docAttachInvMatch = /^\/finance\/documents\/([^/]+)\/attach-invoice$/.exec(resource);
+  if (request.method === 'POST' && docAttachInvMatch) {
+    const actor = await requireAdmin(request);
+    const profile = await requireAccountingProfile();
+    const docId = decodeURIComponent(docAttachInvMatch[1]);
+    const payload = await readJson(request, 64 * 1024);
+    const docRow = await db.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(docId);
+    if (!docRow) throw new HttpError(404, 'Không tìm thấy chứng từ mua hàng.');
+    if (docRow.document_type !== 'purchase') throw new HttpError(422, 'Chỉ chứng từ mua hàng mới bổ sung hóa đơn đầu vào.');
+    if (docRow.status === 'Đã hủy') throw new HttpError(409, 'Chứng từ đã hủy không thể bổ sung hóa đơn.');
+
+    const invoiceNumber = requiredText(payload.invoiceNumber, 'Số hóa đơn', 60);
+    const sellerName = requiredText(payload.sellerName, 'Tên người bán', 255);
+    const invoiceDate = requiredIsoDate(payload.invoiceDate, 'Ngày hóa đơn');
+    const invoiceSeries = String(payload.invoiceSeries || '').trim();
+    const sellerTaxCode = String(payload.sellerTaxCode || '').trim();
+    const subtotalAmount = Math.round(Number(payload.subtotalAmount));
+    const vatRate = parseVatRateValue(payload.vatRate);
+    const vatAmount = payload.vatAmount != null && payload.vatAmount !== ''
+      ? Math.round(Number(payload.vatAmount))
+      : (vatRate > 0 ? Math.round((subtotalAmount * vatRate) / 100) : 0);
+    const totalAmount = Math.round(Number(payload.totalAmount ?? (subtotalAmount + vatAmount)));
+    if (!(subtotalAmount > 0) || totalAmount <= 0) {
+      throw new HttpError(422, 'Tiền hàng chưa thuế và tổng tiền hóa đơn phải lớn hơn 0.');
+    }
+    if (Math.abs(subtotalAmount + vatAmount - totalAmount) > 1) {
+      throw new HttpError(422, `Tổng tiền hóa đơn (${totalAmount.toLocaleString('vi-VN')} đ) không khớp tiền chưa thuế (${subtotalAmount.toLocaleString('vi-VN')} đ) + VAT (${vatAmount.toLocaleString('vi-VN')} đ).`);
+    }
+    const docAmount = Math.round(Number(docRow.amount || 0));
+    if (docAmount > 0 && Math.abs(totalAmount - docAmount) > 1) {
+      throw new HttpError(422, `Tổng tiền hóa đơn (${totalAmount.toLocaleString('vi-VN')} đ) phải khớp số tiền chứng từ mua hàng (${docAmount.toLocaleString('vi-VN')} đ).`);
+    }
+
+    const linkRows = await db.prepare(`
+      SELECT source_type, source_id, target_type, target_id
+      FROM document_links
+      WHERE status = 'active'
+        AND ((source_type = 'finance_document' AND source_id = ? AND target_type = 'cash_transaction')
+          OR (target_type = 'finance_document' AND target_id = ? AND source_type = 'cash_transaction'))
+    `).all(docId, docId).catch(() => []);
+    const linkedCashId = linkRows[0]
+      ? (linkRows[0].source_type === 'cash_transaction' ? String(linkRows[0].source_id) : String(linkRows[0].target_id))
+      : '';
+    const linkedCash = linkedCashId
+      ? await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(linkedCashId).catch(() => null)
+      : null;
+    const bankTxId = String(payload.bankTxId || '').trim()
+      || (linkedCash && String(linkedCash.source_document || '').startsWith('bank-tx:')
+        ? String(linkedCash.source_document).slice('bank-tx:'.length).trim()
+        : '');
+
+    const up = await upsertNormalizedInputInvoice({
+      templateCode: payload.templateCode || '1',
+      invoiceSeries,
+      invoiceNumber,
+      invoiceDate,
+      cqtCode: payload.cqtCode || '',
+      sellerTaxCode,
+      buyerTaxCode: payload.buyerTaxCode || '',
+      sellerName,
+      sellerAddress: payload.sellerAddress || '',
+      paymentMethod: payload.paymentMethod || (bankTxId ? 'CK' : 'TM/CK'),
+      subtotalAmount,
+      vatRate,
+      vatAmount,
+      totalAmount,
+      expenseAccount: String(payload.expenseAccount || '6427').replace(/^TK\s*/i, '').trim() || '6427',
+      payableAccount: String(payload.payableAccount || (bankTxId ? '1121' : '331')).replace(/^TK\s*/i, '').trim() || '331',
+      bankTxId,
+      notes: payload.notes || `Bổ sung HĐ cho ${docRow.code}`,
+      source: 'manual_attach',
+    }, actor.id);
+    const inputInvId = up.id;
+    const ts = now();
+
+    const result = await db.transaction(async () => {
+      await lockInputInvoices(db);
+      await refreshSupplierDay(db, {
+        id: inputInvId,
+        sellerTaxCode,
+        sellerName,
+        invoiceDate,
+      });
+      if (linkedCash) {
+        await db.prepare('UPDATE finance_input_einvoices SET cash_transaction_id = ?, updated_at = ? WHERE id = ?')
+          .run(linkedCash.id, ts, inputInvId);
+      }
+      // Link input e-invoice <-> purchase document (and cash voucher) idempotently
+      const linkTargets = [
+        { type: 'finance_document', id: docId, linkType: 'input_einvoice_document' },
+        ...(linkedCash ? [{ type: 'cash_transaction', id: linkedCash.id, linkType: 'payment_settlement' }] : []),
+      ];
+      for (const tgt of linkTargets) {
+        const exists = await db.prepare(`
+          SELECT id FROM document_links
+          WHERE status = 'active'
+            AND ((source_type = 'finance_input_einvoice' AND source_id = ? AND target_type = ? AND target_id = ?)
+              OR (target_type = 'finance_input_einvoice' AND target_id = ? AND source_type = ? AND source_id = ?))
+          LIMIT 1
+        `).get(inputInvId, tgt.type, tgt.id, inputInvId, tgt.type, tgt.id).catch(() => null);
+        if (!exists) {
+          await db.prepare(`
+            INSERT INTO document_links (
+              id, company_id, shop_id, direction, source_type, source_id, target_type, target_id,
+              link_type, allocated_amount, currency, exchange_rate, certainty, status, match_rule,
+              version, note, metadata_json, confirmed_by, confirmed_at, unlinked_by, unlinked_at, unlink_reason, created_at, updated_at
+            ) VALUES (?, '', '', 'out', 'finance_input_einvoice', ?, ?, ?, ?, ?, 'VND', 1, 'confirmed', 'active', 'attach_invoice_to_doc', 1, ?, '{}', ?, ?, '', '', '', ?, ?)
+          `).run(randomUUID(), inputInvId, tgt.type, tgt.id, tgt.linkType, totalAmount, `Gắn HĐ ${invoiceSeries ? `${invoiceSeries}-` : ''}${invoiceNumber} cho ${docRow.code}`, actor.id, ts, ts, ts);
+        }
+      }
+
+      // Upgrade finance_document & terms (clear B4 flag)
+      const invMetaRow = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(docId).catch(() => null);
+      const prevMeta = invMetaRow ? parseJsonObject(invMetaRow.payload_json) : { key: docId, documentCode: docRow.code, terms: {} };
+      const nextTerms = {
+        ...(prevMeta.terms || {}),
+        invoiceMode: 'with_invoice',
+        invoiceNo: invoiceNumber,
+        invoiceSymbol: invoiceSeries,
+        citNonDeductible: false,
+        taxAdjustmentTag: '',
+        nonCashVatEligible: Boolean(bankTxId || String(payload.paymentMethod || '').toUpperCase().includes('CK')),
+      };
+      if (invMetaRow) {
+        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify({ ...prevMeta, terms: nextTerms }), ts, invMetaRow.id);
+      } else {
+        await db.prepare(`
+          INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_document_terms', ?, ?, ?, ?, ?)
+        `).run(randomUUID(), docId, actor.id, JSON.stringify({ key: docId, documentCode: docRow.code, terms: nextTerms }), ts, ts);
+      }
+      await db.prepare('UPDATE finance_documents SET partner_name = ?, tax_code = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ?')
+        .run(sellerName, sellerTaxCode, Math.max(0, vatRate), vatAmount, ts, docId);
+
+      // Clear B4 tag on linked cash voucher and its GL entry
+      let directCashExpenseAcc = '';
+      if (linkedCash) {
+        const cleanedNote = String(linkedCash.note || '')
+          .replace(/\s*-?\s*\[Không có HĐĐT[^\]]*\]/gi, '')
+          .replace(/\s*-?\s*\[Tách \d+ đơn[^\]]*\]/gi, '')
+          .trim();
+        await db.prepare("UPDATE finance_cash_transactions SET purchase_purpose = CASE WHEN purchase_purpose = 'no_invoice_b4_non_deductible' THEN '' ELSE purchase_purpose END, note = ?, updated_at = ? WHERE id = ?")
+          .run(cleanedNote, ts, linkedCash.id);
+        const cashGls = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
+          .all(`cash-voucher:${linkedCash.id}%`).catch(() => []);
+        for (const cg of cashGls) {
+          const gp = parseJsonObject(cg.payload_json);
+          if (!gp || gp.status === 'Đã hủy') continue;
+          const dr = String(gp.debitAccount || '').replace(/^TK\s*/i, '').trim();
+          if (dr && !dr.startsWith('331')) directCashExpenseAcc = dr;
+          if (gp.citNonDeductible || gp.taxAdjustmentTag === 'B4_NON_DEDUCTIBLE') {
+            delete gp.citNonDeductible;
+            gp.taxAdjustmentTag = '';
+            await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+              .run(JSON.stringify(gp), ts, cg.id);
+          }
+        }
+      }
+
+      // Bind optional evidence attachment uploaded right before submit
+      const attId = String(payload.attachmentId || '').trim();
+      if (attId) {
+        const targetEntityType = linkedCash ? 'cash_transaction' : 'finance_document';
+        const targetEntityId = linkedCash ? linkedCash.id : docId;
+        await db.prepare('UPDATE alert_evidence_attachments SET entity_type = ?, entity_id = ?, document_number = ? WHERE id = ?')
+          .run(targetEntityType, targetEntityId, `${invoiceSeries ? `${invoiceSeries}-` : ''}${invoiceNumber}`, attId).catch(() => {});
+      }
+
+      // Auto-post deductible input VAT GL split when cash voucher already booked direct expense/asset
+      let row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(inputInvId);
+      let ledgerEntry = null;
+      const deductible = Boolean(row?.deductible_vat) && vatAmount > 0;
+      if (row && !row.gl_entry_key && deductible) {
+        const expenseAcc = directCashExpenseAcc || String(payload.expenseAccount || row.expense_account || '6427').replace(/^TK\s*/i, '').trim() || '6427';
+        const vatAcc = String(row.vat_account || '1331').replace(/^TK\s*/i, '').trim() || '1331';
+        const payableAcc = directCashExpenseAcc ? expenseAcc : (String(payload.payableAccount || '331').replace(/^TK\s*/i, '').trim() || '331');
+        const journalLines = directCashExpenseAcc
+          ? [
+            { account: vatAcc, debit: vatAmount, credit: 0 },
+            { account: expenseAcc, debit: 0, credit: vatAmount },
+          ]
+          : [
+            { account: expenseAcc, debit: subtotalAmount, credit: 0 },
+            { account: vatAcc, debit: vatAmount, credit: 0 },
+            { account: payableAcc, debit: 0, credit: totalAmount },
+          ];
+        await requireOpenLedgerPeriod(invoiceDate, profile, actor);
+        const glKey = `input-einv:${inputInvId}`;
+        const voucherCode = `HDMV-${invoiceSeries.replace(/[^A-Za-z0-9]/g, '')}-${invoiceNumber}`;
+        const desc = directCashExpenseAcc
+          ? `Tách VAT đầu vào HĐ ${invoiceSeries} số ${invoiceNumber} - ${sellerName} từ TK ${expenseAcc}`
+          : `HĐ đầu vào ${invoiceSeries} số ${invoiceNumber} - ${sellerName}`;
+        ledgerEntry = {
+          key: glKey,
+          voucherCode,
+          entryDate: invoiceDate,
+          description: desc,
+          amount: directCashExpenseAcc ? vatAmount : totalAmount,
+          lines: journalLines,
+          partnerName: sellerName,
+          partnerTaxCode: sellerTaxCode,
+          author: actor.name,
+          authorId: actor.id,
+          status: 'Đã ghi sổ cái',
+          sourceModule: 'input_einvoice',
+          sourceReference: `input_einvoice:${inputInvId}`,
+          accountingRegime: profile.accountingRegime,
+          createdAt: ts,
+        };
+        await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+          VALUES (?, 'finance_general_ledger', ?, ?, ?, ?, ?)`).run(randomUUID(), glKey, actor.id, JSON.stringify(ledgerEntry), ts, ts);
+        await db.prepare('UPDATE finance_input_einvoices SET gl_entry_key = ?, expense_account = ?, vat_account = ?, payable_account = ?, status = ?, updated_at = ? WHERE id = ?')
+          .run(glKey, expenseAcc, vatAcc, payableAcc, 'posted', ts, inputInvId);
+      }
+
+      // Sync matching open GTGT tax obligation immediately
+      const openTaxRows = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_tax'").all().catch(() => []);
+      for (const tr of openTaxRows) {
+        const tp = parseJsonObject(tr.payload_json);
+        if (!tp || !String(tp.taxType || '').includes('GTGT') || /đã nộp|hoàn thành|đã hủy/i.test(String(tp.status || ''))) continue;
+        const pStart = String(tp.periodStart || '').slice(0, 10);
+        const pEnd = String(tp.periodEnd || '').slice(0, 10);
+        if (!pStart || !pEnd || invoiceDate < pStart || invoiceDate > pEnd) continue;
+        const outEinvs = await db.prepare("SELECT vat_amount, issued_date FROM tax_hub_einvoices WHERE status IN ('issued', 'adjusted')").all().catch(() => []);
+        const outVat = outEinvs.filter((e) => { const d = String(e.issued_date || '').slice(0, 10); return d >= pStart && d <= pEnd; }).reduce((s, e) => s + Math.round(Number(e.vat_amount || 0)), 0);
+        const inEinvs = await db.prepare("SELECT vat_amount, invoice_date FROM finance_input_einvoices WHERE status = 'posted' AND deductible_vat = 1").all().catch(() => []);
+        const inVat = inEinvs.filter((e) => { const d = String(e.invoice_date || '').slice(0, 10); return d >= pStart && d <= pEnd; }).reduce((s, e) => s + Math.round(Number(e.vat_amount || 0)), 0);
+        const netVat = Math.max(0, outVat - inVat);
+        tp.outputVat = outVat;
+        tp.inputVat = inVat;
+        tp.amountPayable = netVat;
+        tp.amount = netVat;
+        await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(tp), ts, tr.id);
+      }
+
+      const finalDoc = await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(docId);
+      const finalInv = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(inputInvId);
+      await recordAuditEvent(actor.id, 'attach_invoice_to_purchase_doc', 'finance_documents', docId, { inputInvId, invoiceSeries, invoiceNumber, vatAmount });
+      return { document: publicFinanceDocument(finalDoc), invoice: serializeInputEInvoice(finalInv), ledgerEntry };
+    });
+    sendJson(response, 200, result);
+    return;
+  }
+
   // Debt Offsetting (131 <-> 331) & Multi-Fiscal-Year Management / Opening Balance Rollover
   if (request.method === 'GET' && resource === '/finance/debt-offsets/candidates') {
     await requireAdmin(request);

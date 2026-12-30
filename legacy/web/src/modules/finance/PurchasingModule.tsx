@@ -47,7 +47,7 @@ import type { LedgerSourceKind } from '../../api/endpoints';
 import { AccountingProcessFlow } from './AccountingProcessFlow';
 import { useTradeDocuments } from '../../hooks/useTradeDocuments';
 import { DebtReconciliationPanel } from './DebtReconciliationPanel';
-import { InputEInvoicePanel } from './InputEInvoicePanel';
+import { InputEInvoiceCreateModal, InputEInvoicePanel } from './InputEInvoicePanel';
 import { CustomsImportExportPanel } from './CustomsImportExportPanel';
 import { GoodsInTransit151Panel } from './AccountingDepthPanels';
 import {
@@ -868,6 +868,7 @@ const PurchasingDocumentsModule: React.FC = () => {
   const [ledgerTarget, setLedgerTarget] = useState<{ kind: LedgerSourceKind; key: string; title: string } | null>(null);
   const [payTarget, setPayTarget] = useState<PayableDocument | null>(null);
   const [editingDoc, setEditingDoc] = useState<FinanceDocument | null>(null);
+  const [attachInvTarget, setAttachInvTarget] = useState<FinanceDocument | null>(null);
   const [cancelTarget, setCancelTarget] = useState<FinanceDocument | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [landedCostOpen, setLandedCostOpen] = useState(false);
@@ -944,14 +945,23 @@ const PurchasingDocumentsModule: React.FC = () => {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 140,
+      width: 196,
       render: (_: unknown, record: FinanceDocument) => {
+        const invMode = String((record.terms as Record<string, unknown> | undefined)?.invoiceMode || '');
+        const needsInvUpgrade = record.status !== 'Đã hủy' && (invMode === 'without_invoice' || invMode === 'pending_invoice');
         const locked = record.status === 'Đã hủy' || record.paidAmount > 0 || isLedgerPosted(ledgerPosted, 'documents', record.key);
-        if (locked) return '-';
+        if (locked && !needsInvUpgrade) return '-';
         return (
-          <div style={{ display: 'flex', gap: 6 }}>
-            <Button onClick={() => openEditModal(record)}>Sửa</Button>
-            <Button danger onClick={() => { setCancelReason(''); setCancelTarget(record); }}>Hủy</Button>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
+            {needsInvUpgrade && (
+              <Button onClick={() => setAttachInvTarget(record)}>Bổ sung HĐ</Button>
+            )}
+            {!locked && (
+              <>
+                <Button onClick={() => openEditModal(record)}>Sửa</Button>
+                <Button danger onClick={() => { setCancelReason(''); setCancelTarget(record); }}>Hủy</Button>
+              </>
+            )}
           </div>
         );
       },
@@ -1176,6 +1186,28 @@ const PurchasingDocumentsModule: React.FC = () => {
         paymentAccounts={paymentAccounts}
         onCancel={() => { setModalOpen(false); setEditingDoc(null); setCreatePreset(null); }}
         onSaved={() => {
+          void loadData();
+          void reloadLedgerPostings();
+        }}
+      />
+      <InputEInvoiceCreateModal
+        open={Boolean(attachInvTarget)}
+        purchaseDocumentId={attachInvTarget?.key}
+        purchaseDocumentCode={attachInvTarget?.code}
+        sourceHeadline={attachInvTarget ? `${attachInvTarget.code} - ${attachInvTarget.partnerName} - ${formatMoney(attachInvTarget.amount)}` : undefined}
+        initialPreset={attachInvTarget ? {
+          invoiceDate: attachInvTarget.documentDate,
+          sellerName: attachInvTarget.partnerName,
+          sellerTaxCode: attachInvTarget.taxCode || '',
+          subtotalAmount: attachInvTarget.amount,
+          vatRate: undefined,
+          paymentMethod: 'CK',
+          expenseAccount: String((attachInvTarget.terms as Record<string, unknown> | undefined)?.expenseAccount || '6427'),
+          notes: attachInvTarget.description || `Bổ sung HĐ cho ${attachInvTarget.code}`,
+        } : undefined}
+        onCancel={() => setAttachInvTarget(null)}
+        onSaved={() => {
+          setAttachInvTarget(null);
           void loadData();
           void reloadLedgerPostings();
         }}

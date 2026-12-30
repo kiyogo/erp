@@ -26,8 +26,9 @@ import {
   Tag,
   message,
 } from '../../custom-ui';
-import { alertsApi, documentLinksApi, inputEInvoicesApi } from '../../api/endpoints';
+import { alertsApi, documentLinksApi, financeDocumentsApi, inputEInvoicesApi } from '../../api/endpoints';
 import { downloadFile, generateValidXlsxBlob } from '../../utils/fileExporter';
+import { extractInvoiceFieldsFromPdfFile } from '../../utils/invoicePdfParser';
 import { LiveTransformSvgPreview } from '../../components/common/HelpVisualScene';
 import { emitLocalDomainInvalidation } from '../../services/domainEvents';
 
@@ -81,24 +82,34 @@ export interface InputEInvoiceCreateModalProps {
     bankTxId?: string;
   };
   sourceHeadline?: string;
+  purchaseDocumentId?: string;
+  purchaseDocumentCode?: string;
   onCancel: () => void;
   onSaved?: (created?: any) => void;
 }
 
-/** Dialog gốc dùng chung cho nhập Hóa đơn điện tử đầu vào (dùng tại Hóa đơn đầu vào và Cảnh báo). */
+/** Dialog gốc dùng chung cho nhập Hóa đơn điện tử đầu vào (dùng tại Hóa đơn đầu vào, Chứng từ mua và Cảnh báo). */
 export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> = ({
   open,
   initialPreset,
   sourceHeadline,
+  purchaseDocumentId,
+  purchaseDocumentCode,
   onCancel,
   onSaved,
 }) => {
   const [form] = Form.useForm();
   const [busy, setBusy] = useState(false);
+  const [parsingPdf, setParsingPdf] = useState(false);
+  const [uploadedAttachmentId, setUploadedAttachmentId] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState('');
   const [watched, setWatched] = useState<Record<string, any>>({});
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setUploadedAttachmentId('');
+    setUploadedFileName('');
     const invoiceDate = initialPreset?.invoiceDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     const defaults = {
       templateCode: initialPreset?.templateCode || '1',
@@ -128,6 +139,60 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
     });
   }, [form]);
 
+  const handlePdfPick = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setParsingPdf(true);
+    try {
+      const parsed = await extractInvoiceFieldsFromPdfFile(file).catch(() => null);
+      if (parsed) {
+        const patch: Record<string, any> = {};
+        if (parsed.invoiceSeries) patch.invoiceSeries = parsed.invoiceSeries;
+        if (parsed.invoiceNumber) patch.invoiceNumber = parsed.invoiceNumber;
+        if (parsed.invoiceDate) patch.invoiceDate = parsed.invoiceDate;
+        if (parsed.sellerTaxCode) patch.sellerTaxCode = parsed.sellerTaxCode;
+        if (parsed.sellerName) patch.sellerName = parsed.sellerName;
+        if (parsed.cqtCode) patch.cqtCode = parsed.cqtCode;
+        if (parsed.subtotalAmount && parsed.subtotalAmount > 0) patch.subtotalAmount = parsed.subtotalAmount;
+        if (parsed.vatRate !== undefined && Number.isFinite(parsed.vatRate)) patch.vatRate = parsed.vatRate;
+        if (Object.keys(patch).length > 0) {
+          form.setFieldsValue(patch);
+          setWatched((prev) => ({ ...prev, ...patch }));
+        }
+      }
+      const b64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không đọc được tệp.'));
+        reader.onload = () => {
+          const s = String(reader.result || '');
+          const idx = s.indexOf(',');
+          resolve(idx >= 0 ? s.slice(idx + 1) : s);
+        };
+        reader.readAsDataURL(file);
+      });
+      const upRes = await alertsApi.uploadEvidence({
+        alertCode: 'INPUT_EINVOICE_ATTACH',
+        entityType: purchaseDocumentId ? 'finance_document' : 'cash_transaction',
+        entityId: purchaseDocumentId || initialPreset?.cashTransactionId || '',
+        evidenceType: 'input_invoice',
+        fileName: file.name,
+        mimeType: file.type || 'application/pdf',
+        contentBase64: b64,
+      });
+      const attId = String(upRes.data?.attachment?.id || '').trim();
+      if (attId) {
+        setUploadedAttachmentId(attId);
+        setUploadedFileName(file.name);
+        message.success(parsed?.invoiceNumber ? `Đã đọc HĐ số ${parsed.invoiceNumber} từ ${file.name}.` : `Đã đính kèm tệp ${file.name}.`);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không đọc hoặc tải lên được tệp hóa đơn.');
+    } finally {
+      setParsingPdf(false);
+    }
+  };
+
   const handleManualCreate = async (values: any) => {
     setBusy(true);
     try {
@@ -137,6 +202,32 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
         ? Math.round(Number(values.vatAmount))
         : (rate > 0 ? Math.round((subtotal * rate) / 100) : 0);
       const total = subtotal + vat;
+      if (purchaseDocumentId) {
+        const attachRes = await financeDocumentsApi.attachInvoice(purchaseDocumentId, {
+          templateCode: values.templateCode || '1',
+          invoiceSeries: values.invoiceSeries || '',
+          invoiceNumber: values.invoiceNumber,
+          invoiceDate: values.invoiceDate,
+          cqtCode: values.cqtCode || '',
+          sellerTaxCode: values.sellerTaxCode || '',
+          sellerName: values.sellerName,
+          paymentMethod: values.paymentMethod || 'CK',
+          subtotalAmount: subtotal,
+          vatRate: rate,
+          vatAmount: vat,
+          totalAmount: total,
+          expenseAccount: values.expenseAccount || '6427',
+          notes: values.notes || '',
+          ...(uploadedAttachmentId ? { attachmentId: uploadedAttachmentId } : {}),
+        });
+        await alertsApi.evaluate().catch(() => {});
+        emitLocalDomainInvalidation(['alerts', 'purchasing', 'cash', 'einvoices', 'tax', 'ledger', 'overviews']);
+        message.success(`Đã bổ sung hóa đơn ${values.invoiceNumber} cho ${purchaseDocumentCode || 'chứng từ mua'}.`);
+        form.resetFields();
+        if (onSaved) onSaved(attachRes.data);
+        else onCancel();
+        return;
+      }
       const res = await inputEInvoicesApi.create({
         templateCode: values.templateCode || '1',
         invoiceSeries: values.invoiceSeries || '',
@@ -196,7 +287,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
 
   return (
     <Modal
-      title="Nhập hóa đơn điện tử đầu vào"
+      title={purchaseDocumentCode ? `Bổ sung hóa đơn cho ${purchaseDocumentCode}` : 'Nhập hóa đơn điện tử đầu vào'}
       open={open}
       onCancel={() => !busy && onCancel()}
       footer={null}
@@ -204,6 +295,21 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
       destroyOnClose
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <input
+            ref={pdfInputRef}
+            type="file"
+            accept=".pdf,.xml,.png,.jpg,.jpeg,.webp"
+            style={{ display: 'none' }}
+            onChange={(e) => void handlePdfPick(e)}
+          />
+          <Button htmlType="button" icon={<UploadOutlined />} loading={parsingPdf} onClick={() => pdfInputRef.current?.click()}>
+            Chọn tệp hóa đơn PDF hoặc ảnh
+          </Button>
+          <span style={{ fontSize: 12.5, color: uploadedFileName ? '#059669' : '#64748B' }}>
+            {uploadedFileName || 'Tự động trích xuất ký hiệu, số hóa đơn, MST và tiền thuế'}
+          </span>
+        </div>
         {sourceHeadline && (
           <div style={{ fontSize: 13.5, color: '#0F172A' }}>{sourceHeadline}</div>
         )}
