@@ -167,7 +167,383 @@ export function formatRustDiagnostic({
   };
 }
 
-export function evaluatePurchaseDecision(input = {}, existingDocs = []) {
+export function maskIdentityNumber(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean) return '';
+  if (clean.length <= 4) return '*'.repeat(clean.length);
+  return `${clean.slice(0, 2)}${'*'.repeat(Math.max(2, clean.length - 5))}${clean.slice(-3)}`;
+}
+
+export function matchPurchaseCandidates(input = {}, existingDocs = [], options = {}) {
+  const linkedInvoiceDocIds = options.linkedInvoiceDocIds instanceof Set ? options.linkedInvoiceDocIds : new Set();
+  const paymentsByDocId = options.paymentsByDocId instanceof Map ? options.paymentsByDocId : new Map();
+  const targetAmount = toVndInt(input.grossInvoiceAmount || input.amount || ((Number(input.subtotalAmount || 0) + Number(input.vatAmount || 0))));
+  const targetMst = String(input.taxCode || '').trim().replace(/\s+/g, '');
+  const targetSeller = normSeller(input.partnerName);
+  const excludeDocId = String(input.excludeDocId || '').trim();
+
+  if (!(targetAmount > 0)) return { candidates: [], autoSelected: null };
+
+  const candidates = [];
+  for (const d of existingDocs || []) {
+    if (d.document_type && d.document_type !== 'purchase') continue;
+    if (String(d.status || '') === 'Đã hủy') continue;
+    const docId = String(d.id || d.key || '');
+    if (!docId || (excludeDocId && docId === excludeDocId)) continue;
+    if (linkedInvoiceDocIds.has(docId)) continue;
+
+    const docAmount = toVndInt(d.amount || 0);
+    if (Math.abs(docAmount - targetAmount) > 1) continue;
+
+    const docMst = String(d.tax_code || '').trim().replace(/\s+/g, '');
+    const docSeller = normSeller(d.partner_name);
+    let score = 1;
+    let sellerMatched = false;
+    if (targetMst && docMst && targetMst === docMst) {
+      score += 4;
+      sellerMatched = true;
+    } else if (targetSeller && docSeller && (docSeller === targetSeller || docSeller.includes(targetSeller) || targetSeller.includes(docSeller))) {
+      score += 2;
+      sellerMatched = true;
+    }
+    if ((targetMst || targetSeller) && !sellerMatched && (docMst || docSeller)) continue;
+
+    const payments = (paymentsByDocId.get(docId) || []).map((p) => ({
+      id: String(p.id || ''),
+      code: String(p.code || ''),
+      date: String(p.date || p.transaction_date || '').slice(0, 10),
+      amount: toVndInt(p.amount || 0),
+      method: String(p.method || ''),
+      reference: String(p.reference || ''),
+    }));
+    const paidFromLinks = payments.reduce((s, p) => s + p.amount, 0);
+    const paidAmount = paidFromLinks > 0 ? paidFromLinks : toVndInt(d.paid_amount || d.paidAmount || 0);
+    candidates.push({
+      id: docId,
+      code: String(d.code || ''),
+      partnerName: String(d.partner_name || d.partnerName || ''),
+      taxCode: docMst,
+      description: String(d.description || ''),
+      documentDate: String(d.document_date || d.documentDate || '').slice(0, 10),
+      status: String(d.status || ''),
+      amount: docAmount,
+      paidAmount,
+      remainingAmount: Math.max(0, docAmount - paidAmount),
+      payments,
+      score,
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score || `${b.documentDate}|${b.code}`.localeCompare(`${a.documentDate}|${a.code}`));
+  // Rule #2 & #3: auto-select ONLY when there is a single unambiguous candidate.
+  const autoSelected = candidates.length === 1 ? candidates[0] : null;
+  return { candidates: candidates.slice(0, 10), autoSelected };
+}
+
+export function buildList02TndnDraft(input = {}, companyProfile = {}) {
+  const amount = toVndInt(input.amount || 0);
+  const qty = Math.max(1, Number(input.quantity || 1));
+  const unitPrice = qty > 0 ? Math.round(amount / qty) : amount;
+  return {
+    formCode: '02/TNDN',
+    legalBasis: 'Thông tư 20/2026/TT-BTC Mẫu 02/TNDN và 74/VBHN-BTC Điều 9',
+    companyName: String(companyProfile?.companyName || companyProfile?.company_name || ''),
+    companyTaxCode: String(companyProfile?.taxCode || companyProfile?.tax_code || ''),
+    purchaseDate: String(input.documentDate || '').slice(0, 10),
+    sellerName: String(input.partnerName || ''),
+    sellerAddress: String(input.sellerAddress || ''),
+    sellerIdMasked: maskIdentityNumber(input.sellerIdNumber || ''),
+    itemName: String(input.description || 'Tài sản mua lại từ cá nhân'),
+    assetSerialNumber: String(input.assetSerialNumber || ''),
+    quantity: qty,
+    unitPrice,
+    totalAmount: amount,
+    deductibleVat: 0,
+    paymentProofStatus: input.paymentMethod === 'CK' ? 'Chuyển khoản ngân hàng (đối chiếu sao kê)' : (input.paid ? 'Đã ghi nhận chi trả - cần đính kèm chứng từ' : 'Chưa thanh toán'),
+    approvalStatus: 'draft_pending_accountant_review',
+  };
+}
+
+/**
+ * Case 11 (67/VBHN-BTC Điều 25, 26): Deferred payment VAT lifecycle.
+ * - Before due date with written contract + valid VAT invoice -> deductible.
+ * - At/after due date with unpaid or cash-only portion -> reduce input VAT proportionally in due-date period.
+ * - When non-cash payment proof arrives in a later period -> eligible to re-deduct in that later period.
+ */
+export function evaluateDeferredPaymentVat({
+  contractWritten = false,
+  invoiceValid = true,
+  totalAmount = 0,
+  vatAmount = 0,
+  dueDate = '',
+  asOfDate = '',
+  paidNonCashByDueDate = 0,
+  paidNonCashLater = 0,
+  laterPaymentPeriod = '',
+} = {}) {
+  const total = toVndInt(totalAmount);
+  const vat = toVndInt(vatAmount);
+  const due = String(dueDate || '').slice(0, 10);
+  const nowDate = String(asOfDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const threshold = resolveNonCashThreshold(due || nowDate).amount;
+  const duePeriod = due ? due.slice(0, 7) : '';
+
+  if (!invoiceValid || vat <= 0) {
+    return { phase: 'not_eligible', deductibleVatNow: 0, adjustmentDownInDuePeriod: 0, reDeductibleInLaterPeriod: 0, duePeriod, laterPaymentPeriod };
+  }
+  if (total < threshold) {
+    return { phase: 'below_threshold', deductibleVatNow: vat, adjustmentDownInDuePeriod: 0, reDeductibleInLaterPeriod: 0, duePeriod, laterPaymentPeriod };
+  }
+  if (!contractWritten) {
+    return { phase: 'missing_written_contract', deductibleVatNow: 0, adjustmentDownInDuePeriod: 0, reDeductibleInLaterPeriod: 0, duePeriod, laterPaymentPeriod, code: 'VAT-026' };
+  }
+  if (due && nowDate < due) {
+    return { phase: 'before_due_date', deductibleVatNow: vat, adjustmentDownInDuePeriod: 0, reDeductibleInLaterPeriod: 0, duePeriod, laterPaymentPeriod };
+  }
+  const paidOnTime = Math.min(total, Math.max(0, toVndInt(paidNonCashByDueDate)));
+  const shortfallAtDue = Math.max(0, total - paidOnTime);
+  const adjustmentDown = total > 0 ? Math.round((vat * shortfallAtDue) / total) : 0;
+  const laterPaid = Math.min(shortfallAtDue, Math.max(0, toVndInt(paidNonCashLater)));
+  const reDeductible = total > 0 ? Math.round((vat * laterPaid) / total) : 0;
+  return {
+    phase: shortfallAtDue === 0 ? 'settled_on_time' : (laterPaid > 0 ? 'later_settled_redeductible' : 'due_date_shortfall'),
+    deductibleVatNow: Math.max(0, vat - adjustmentDown),
+    adjustmentDownInDuePeriod: adjustmentDown,
+    reDeductibleInLaterPeriod: reDeductible,
+    unpaidRemaining: Math.max(0, shortfallAtDue - laterPaid),
+    duePeriod,
+    laterPaymentPeriod,
+    code: shortfallAtDue > 0 ? 'VAT-026' : '',
+  };
+}
+
+/**
+ * Case 13 (PAY-08): Block auto-matching when 2+ payment candidates match amount/near date with different payees.
+ */
+export function evaluateAmbiguousBankMatch(candidates = [], target = {}) {
+  const list = Array.isArray(candidates) ? candidates : [];
+  if (list.length === 0) return { status: 'no_match', autoMatchAllowed: false, diagnostic: null };
+  if (list.length === 1) {
+    const only = list[0];
+    const targetPayee = normSeller(target.partnerName);
+    const candPayee = normSeller(only.payeeName || only.counterparty);
+    if (targetPayee && candPayee && !candPayee.includes(targetPayee) && !targetPayee.includes(candPayee)) {
+      return {
+        status: 'payee_mismatch',
+        autoMatchAllowed: false,
+        diagnostic: formatRustDiagnostic({
+          code: 'PAY-08',
+          severity: 'blocking',
+          title: 'Người thụ hưởng trên sao kê khác nhà cung cấp trên hóa đơn',
+          reason: `Sao kê ghi "${only.payeeName || only.counterparty}" nhưng hóa đơn ghi "${target.partnerName}".`,
+          affectedAmount: target.amount || only.amount,
+          blockedActions: ['auto_match_payment'],
+          allowedActions: ['manual_review'],
+        }),
+      };
+    }
+    return { status: 'single_match', autoMatchAllowed: true, matched: only, diagnostic: null };
+  }
+  return {
+    status: 'ambiguous_multiple',
+    autoMatchAllowed: false,
+    candidates: list,
+    diagnostic: formatRustDiagnostic({
+      code: 'PAY-08',
+      severity: 'blocking',
+      title: `Có ${list.length} giao dịch chi cùng số tiền gần ngày nhưng khác người nhận`,
+      reason: 'Không tự ghép theo dòng đầu tiên. Vui lòng đối chiếu số tài khoản nhận và chọn đúng giao dịch.',
+      affectedAmount: target.amount || list[0]?.amount || 0,
+      affectedVouchers: list.map((c) => `${c.code || c.id} (${c.payeeName || c.counterparty || 'Chưa rõ'})`),
+      blockedActions: ['auto_match_payment'],
+      allowedActions: ['select_candidate'],
+    }),
+  };
+}
+
+/**
+ * Case 17 (Blueprint p.11, p.29): KiyoMC real cash vs promo bonus wallet reconciliation.
+ * Deduplicates gateway webhooks by (providerTxId, accountId), splits real vs promo bonus,
+ * applies consumption without creating duplicate bank inflow, and caps cash refund at remaining real cash.
+ */
+export function reconcileKiyoMcWallet({ events = [], deductionPolicy = 'real_first' } = {}) {
+  const seenGateways = new Map();
+  let realBankInflow = 0;
+  let realBalance = 0;
+  let bonusBalance = 0;
+  let serviceRecognizedFromReal = 0;
+  let promoUsed = 0;
+  let refundedRealCash = 0;
+  const duplicateEvents = [];
+  const conflicts = [];
+
+  for (const ev of events || []) {
+    const type = String(ev?.type || '');
+    const amt = toVndInt(ev?.amount || 0);
+    if (type === 'gateway_topup') {
+      const txKey = `${String(ev.providerTxId || '')}|${String(ev.accountId || '')}`;
+      if (ev.providerTxId && seenGateways.has(txKey)) {
+        const prev = seenGateways.get(txKey);
+        if (prev.amount !== amt || String(prev.customerId || '') !== String(ev.customerId || '')) {
+          conflicts.push({ code: 'PAY-08', providerTxId: ev.providerTxId, prev, incoming: ev });
+        } else {
+          duplicateEvents.push(ev.providerTxId);
+        }
+        continue;
+      }
+      if (ev.providerTxId) seenGateways.set(txKey, { amount: amt, customerId: ev.customerId || '' });
+      realBankInflow += amt;
+      realBalance += amt;
+      const bonus = toVndInt(ev.promoBonus || 0);
+      if (bonus > 0) bonusBalance += bonus;
+    } else if (type === 'usage' || type === 'plan_switch_charge') {
+      let need = amt;
+      if (deductionPolicy === 'bonus_first') {
+        const fromBonus = Math.min(bonusBalance, need);
+        bonusBalance -= fromBonus;
+        promoUsed += fromBonus;
+        need -= fromBonus;
+        const fromReal = Math.min(realBalance, need);
+        realBalance -= fromReal;
+        serviceRecognizedFromReal += fromReal;
+      } else {
+        const fromReal = Math.min(realBalance, need);
+        realBalance -= fromReal;
+        serviceRecognizedFromReal += fromReal;
+        need -= fromReal;
+        const fromBonus = Math.min(bonusBalance, need);
+        bonusBalance -= fromBonus;
+        promoUsed += fromBonus;
+      }
+    } else if (type === 'partial_refund') {
+      const refundable = Math.min(realBalance, amt);
+      realBalance -= refundable;
+      refundedRealCash += refundable;
+    }
+  }
+
+  return {
+    realBankInflow,
+    realBalance,
+    bonusBalance,
+    usableBalance: realBalance + bonusBalance,
+    serviceRecognizedFromReal,
+    promoUsed,
+    refundedRealCash,
+    duplicateEvents,
+    conflicts,
+    invariantsBalanced: realBankInflow === realBalance + serviceRecognizedFromReal + refundedRealCash,
+  };
+}
+
+/**
+ * Case 18 (Blueprint p.11, p.29): KiShop intermediary vs direct split with affiliate base rule guard.
+ * Never guesses between gross vs net-after-labor when contract rule is missing (shows exact diff, e.g. 10.800 đ).
+ */
+export function evaluateKiShopOrderSplit({
+  orderAmount = 0,
+  model = 'intermediary',
+  laborRate = 0,
+  platformFeeRate = 0,
+  affiliateRate = 0,
+  affiliateBaseRule = '',
+  disputeHoldAmount = 0,
+  refundedAmount = 0,
+} = {}) {
+  const gross = toVndInt(orderAmount);
+  const refunded = Math.min(gross, Math.max(0, toVndInt(refundedAmount)));
+  const netOrder = Math.max(0, gross - refunded);
+  const laborOnGross = Math.round((gross * Number(laborRate || 0)) / 100);
+  const laborNet = Math.round((netOrder * Number(laborRate || 0)) / 100);
+  const platformFeeGross = Math.round((gross * Number(platformFeeRate || 0)) / 100);
+  const platformFeeNet = Math.round((netOrder * Number(platformFeeRate || 0)) / 100);
+
+  if (Number(affiliateRate || 0) > 0 && Number(laborRate || 0) > 0 && !['gross', 'net_after_labor'].includes(affiliateBaseRule)) {
+    const onGross = Math.round((gross * Number(affiliateRate)) / 100);
+    const remAfterLabor = Math.max(0, gross - laborOnGross);
+    const onRemainder = Math.round((remAfterLabor * Number(affiliateRate)) / 100);
+    return {
+      needsRuleConfirmation: true,
+      question: `Tính ${affiliateRate}% hoa hồng trên khoản nào?`,
+      options: [
+        { rule: 'gross', label: `Trên giá đơn (${gross.toLocaleString('vi-VN')} đ)`, affiliateAmount: onGross, remainingBeforeOther: gross - laborOnGross - onGross },
+        { rule: 'net_after_labor', label: `Trên phần còn lại sau công (${remAfterLabor.toLocaleString('vi-VN')} đ)`, affiliateAmount: onRemainder, remainingBeforeOther: remAfterLabor - onRemainder },
+      ],
+      differenceAmount: Math.abs(onGross - onRemainder),
+      recognizedRevenue: 0,
+      note: 'Không tự suy luận khi thiếu hợp đồng rõ ràng. Không coi phần còn lại là lợi nhuận hay doanh thu chịu thuế.',
+    };
+  }
+
+  const affBase = affiliateBaseRule === 'net_after_labor' ? Math.max(0, netOrder - laborNet) : netOrder;
+  const affiliateNet = Math.round((affBase * Number(affiliateRate || 0)) / 100);
+  const escrowGrossLiability = model === 'intermediary' ? Math.max(0, netOrder - platformFeeNet) : 0;
+  const disputeHeld = Math.min(netOrder, Math.max(0, toVndInt(disputeHoldAmount)));
+  const sellerPayableNet = model === 'intermediary'
+    ? Math.max(0, netOrder - platformFeeNet - disputeHeld)
+    : 0;
+
+  return {
+    needsRuleConfirmation: false,
+    model,
+    grossOrder: gross,
+    refundedAmount: refunded,
+    netOrder,
+    laborAmount: laborNet,
+    affiliateAmount: affiliateNet,
+    platformFee: platformFeeNet,
+    disputeHeld,
+    sellerPayableNet,
+    escrowGrossLiability,
+    // In intermediary model, gross escrow collection is NEVER added into platform revenue!
+    platformRevenueCandidate: model === 'intermediary' ? platformFeeNet : netOrder,
+    refundReversalSummary: refunded > 0 ? {
+      reversedGross: refunded,
+      reversedPlatformFee: platformFeeGross - platformFeeNet,
+      reversedLabor: laborOnGross - laborNet,
+    } : null,
+  };
+}
+
+/**
+ * Case 20 (Blueprint p.31, p.39): Inventory partial receipt + duplicate serial allocation guard.
+ */
+export function evaluateInventoryPartialAndSerial({
+  orderedQty = 0,
+  receivedQty = 0,
+  scannedSerials = [],
+  alreadyAssignedSerials = [],
+} = {}) {
+  const ordered = Math.max(0, Math.floor(Number(orderedQty || 0)));
+  const received = Math.max(0, Math.floor(Number(receivedQty || 0)));
+  const assignedSet = new Set((alreadyAssignedSerials || []).map((s) => String(s || '').trim().toUpperCase()).filter(Boolean));
+  const seenInBatch = new Set();
+  const duplicateSerials = [];
+  const validSerials = [];
+  for (const raw of scannedSerials || []) {
+    const s = String(raw || '').trim().toUpperCase();
+    if (!s) continue;
+    if (assignedSet.has(s) || seenInBatch.has(s)) duplicateSerials.push(s);
+    else {
+      seenInBatch.add(s);
+      validSerials.push(s);
+    }
+  }
+  const openRemainingQty = Math.max(0, ordered - received);
+  const overReceivedQty = Math.max(0, received - ordered);
+  return {
+    orderedQty: ordered,
+    acceptedStockQty: duplicateSerials.length > 0 ? validSerials.length : received,
+    openRemainingQty,
+    overReceivedQty,
+    duplicateSerials,
+    blocked: duplicateSerials.length > 0,
+    warning: openRemainingQty > 0 ? `Còn thiếu ${openRemainingQty} sản phẩm so với đơn đặt (${received}/${ordered}).` : '',
+    error: duplicateSerials.length > 0 ? `Số sê-ri đã được cấp hoặc quét trùng: ${duplicateSerials.join(', ')}. Không được cấp lần hai.` : '',
+  };
+}
+
+export function evaluatePurchaseDecision(input = {}, existingDocs = [], options = {}) {
   const invoiceAnswer = String(input.invoiceAnswer || 'unknown').trim();
   const sellerType = String(input.sellerType || 'unknown').trim();
   const sellerUsedAsset = String(input.sellerUsedAsset || 'unknown').trim();
@@ -280,6 +656,9 @@ export function evaluatePurchaseDecision(input = {}, existingDocs = []) {
     }));
   }
 
+  const matching = matchPurchaseCandidates(input, existingDocs, options);
+  const list02TndnDraft = list02Eligible ? buildList02TndnDraft(input, options.companyProfile || {}) : null;
+
   return {
     branchKey,
     branchLabel: branch.label,
@@ -287,6 +666,7 @@ export function evaluatePurchaseDecision(input = {}, existingDocs = []) {
     vatPolicy: branch.vatPolicy,
     citPolicy: branch.citPolicy,
     list02TndnEligible: list02Eligible,
+    list02TndnDraft,
     deductibleVatFromList02: 0,
     independentEvents: {
       invoiceStatus: invoiceAnswer,
@@ -298,6 +678,8 @@ export function evaluatePurchaseDecision(input = {}, existingDocs = []) {
       autoCreatePayment: false,
       autoPostGl: false,
     },
+    matchedCandidates: matching.candidates,
+    autoSelectedCandidate: matching.autoSelected,
     sameSellerDay: {
       documentDate,
       threshold,

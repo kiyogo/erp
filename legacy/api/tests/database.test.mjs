@@ -18,6 +18,10 @@ after(async () => {
 
 test('PostgreSQL conversion casts stored JSON text and keeps literal question marks', () => {
   assert.equal(convertSql("SELECT json_extract(payload_json, '$.name') FROM sample WHERE id = ? AND '?' = '?'"), "SELECT (payload_json::jsonb->>'name') FROM sample WHERE id = $1 AND '?' = '?'");
+  assert.equal(
+    convertSql("SELECT record_key FROM collection_records WHERE json_extract(payload_json, '$.terms.requestKey') = ?"),
+    "SELECT record_key FROM collection_records WHERE (payload_json::jsonb#>>'{terms,requestKey}') = $1",
+  );
 });
 
 test('simultaneous transactions commit independently and support nested helpers', async () => {

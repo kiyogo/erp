@@ -108,7 +108,11 @@ export function convertSql(sql) {
   }
   return result
     .replace(/COLLATE\s+NOCASE/gi, '')
-    .replace(/json_extract\s*\(\s*([a-zA-Z0-9_]+)\s*,\s*'\$\.([^']+)'\s*\)/gi, "($1::jsonb->>'$2')");
+    .replace(/json_extract\s*\(\s*([a-zA-Z0-9_]+)\s*,\s*'\$\.([^']+)'\s*\)/gi, (_m, col, pathStr) => {
+      if (!pathStr.includes('.')) return `(${col}::jsonb->>'${pathStr}')`;
+      const parts = pathStr.split('.').map((p) => p.trim()).filter(Boolean);
+      return `(${col}::jsonb#>>'{${parts.join(',')}}')`;
+    });
 }
 
 export async function query(sql, params = []) {

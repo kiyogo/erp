@@ -100,5 +100,11 @@ test('Thiếu hóa đơn không tự kết luận chi phí bị loại', () => {
   assert.equal(terms.invoiceAbsenceReason, 'personal_asset');
   assert.equal(terms.citNonDeductible, undefined);
   assert.equal(terms.taxAdjustmentTag, undefined);
+  const hhTerms = normalizeTradeTerms({ invoiceMode: 'without_invoice', invoiceAbsenceReason: 'household_business', requestKey: 'req-123', sellerUsedAsset: 'yes' });
+  assert.equal(hhTerms.invoiceAbsenceReason, 'household_business');
+  assert.equal(hhTerms.requestKey, 'req-123');
+  assert.equal(hhTerms.sellerUsedAsset, 'yes');
+  assert.equal(normalizeTradeTerms({ invoiceMode: 'without_invoice', invoiceAbsenceReason: 'import_foreign' }).invoiceAbsenceReason, 'import_foreign');
+  assert.equal(normalizeTradeTerms({ invoiceMode: 'without_invoice', invoiceAbsenceReason: 'employee_proxy' }).invoiceAbsenceReason, 'employee_proxy');
   assert.throws(() => normalizeTradeTerms({ invoiceMode: 'with_invoice', invoiceAbsenceReason: 'unknown' }), /Lý do/);
 });

@@ -13238,13 +13238,49 @@ async function handleRequest(request, response) {
     if (!dedupKey || dedupKey.endsWith('|')) {
       throw new HttpError(422, 'Thiếu số hóa đơn đầu vào.');
     }
-    const existing = await db.prepare('SELECT id, invoice_date, subtotal_amount, vat_rate, vat_amount, total_amount, currency, vat_groups_json FROM finance_input_einvoices WHERE dedup_key = ? LIMIT 1').get(dedupKey);
+    const existing = await db.prepare('SELECT id, invoice_series, invoice_number, invoice_date, seller_name, seller_tax_code, subtotal_amount, vat_rate, vat_amount, total_amount, currency, vat_groups_json FROM finance_input_einvoices WHERE dedup_key = ? LIMIT 1').get(dedupKey);
     if (existing) {
       if (existing.invoice_date !== date || Number(existing.subtotal_amount) !== inv.subtotalAmount
         || Number(existing.vat_rate) !== storedRate || Number(existing.vat_amount) !== inv.vatAmount
         || (storedRate === MIXED_INPUT_VAT && JSON.stringify(parseJsonArray(existing.vat_groups_json)) !== JSON.stringify(groups))
         || Number(existing.total_amount) !== inv.totalAmount || existing.currency !== (inv.currency || 'VND')) {
-        throw new HttpError(409, 'Trùng số hóa đơn nhưng khác ngày, tiền hoặc thuế. Đối chiếu bản gốc trước khi điều chỉnh.');
+        throw new HttpError(
+          409,
+          'Trùng số hóa đơn nhưng khác ngày, tiền hoặc thuế. Đối chiếu bản gốc trước khi điều chỉnh.',
+          'INV-02',
+          {
+            conflict: {
+              code: 'INV-02',
+              existing: {
+                id: existing.id,
+                invoiceSeries: existing.invoice_series || '',
+                invoiceNumber: existing.invoice_number || '',
+                invoiceDate: existing.invoice_date || '',
+                sellerName: existing.seller_name || '',
+                sellerTaxCode: existing.seller_tax_code || '',
+                subtotalAmount: Number(existing.subtotal_amount || 0),
+                vatAmount: Number(existing.vat_amount || 0),
+                totalAmount: Number(existing.total_amount || 0),
+              },
+              incoming: {
+                invoiceSeries: String(inv.invoiceSeries || ''),
+                invoiceNumber: String(inv.invoiceNumber || ''),
+                invoiceDate: date,
+                sellerName: String(inv.sellerName || ''),
+                sellerTaxCode: String(inv.sellerTaxCode || ''),
+                subtotalAmount: Number(inv.subtotalAmount || 0),
+                vatAmount: Number(inv.vatAmount || 0),
+                totalAmount: Number(inv.totalAmount || 0),
+              },
+              diff: {
+                totalDiff: Number(inv.totalAmount || 0) - Number(existing.total_amount || 0),
+                subtotalDiff: Number(inv.subtotalAmount || 0) - Number(existing.subtotal_amount || 0),
+                vatDiff: Number(inv.vatAmount || 0) - Number(existing.vat_amount || 0),
+                dateChanged: existing.invoice_date !== date,
+              },
+            },
+          },
+        );
       }
       return { created: false, skipped: true, id: existing.id };
     }
@@ -13348,7 +13384,12 @@ async function handleRequest(request, response) {
           skippedCount += 1;
         }
       } catch (err) {
-        errors.push({ fileName, error: err?.message || 'Lỗi đọc tệp XML.' });
+        errors.push({
+          fileName,
+          error: err?.message || 'Lỗi đọc tệp XML.',
+          ...(err?.code ? { code: err.code } : {}),
+          ...(err?.extra?.conflict ? { conflict: err.extra.conflict } : {}),
+        });
       }
     }
     sendJson(response, 200, { totalFiles: files.length, createdCount, skippedCount, matchedBankCount, errors });
@@ -22849,13 +22890,90 @@ async function handleRequest(request, response) {
     return;
   }
 
-  // Read-only V2 purchase decision evaluator (10-branch table + VAT-026 / INV-04 / CIT-07 diagnostics)
+  // Read-only V2 purchase decision evaluator (11-branch table + open doc matching + payment tranches + 02/TNDN draft + Rust diagnostics)
   if (request.method === 'POST' && resource === '/finance/purchase-decision/evaluate') {
     await requireAdmin(request);
     const input = await readJson(request, 32 * 1024);
-    const existingDocs = await db.prepare("SELECT id, document_type, code, partner_name, tax_code, amount, document_date, status FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'").all().catch(() => []);
-    const evaluation = evaluatePurchaseDecision(input, existingDocs);
+    const [existingDocs, invLinks, payLinks, cashRows, companyProfile] = await Promise.all([
+      db.prepare("SELECT id, document_type, code, partner_name, tax_code, description, amount, paid_amount, document_date, status FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'").all().catch(() => []),
+      db.prepare("SELECT source_type, source_id, target_type, target_id FROM document_links WHERE status = 'active' AND ((source_type = 'finance_document' AND target_type = 'finance_input_einvoice') OR (target_type = 'finance_document' AND source_type = 'finance_input_einvoice'))").all().catch(() => []),
+      db.prepare("SELECT source_type, source_id, target_type, target_id, allocated_amount FROM document_links WHERE status = 'active' AND ((source_type = 'finance_document' AND target_type IN ('cash_transaction', 'bank_transaction')) OR (target_type = 'finance_document' AND source_type IN ('cash_transaction', 'bank_transaction'))) ORDER BY id ASC").all().catch(() => []),
+      db.prepare("SELECT id, code, transaction_date, amount, source_document, payment_method, status FROM finance_cash_transactions WHERE status <> 'Đã hủy'").all().catch(() => []),
+      getCompanyProfile().catch(() => ({})),
+    ]);
+    const linkedInvoiceDocIds = new Set(invLinks.map((l) => (l.source_type === 'finance_document' ? String(l.source_id) : String(l.target_id))).filter(Boolean));
+    const cashById = new Map(cashRows.map((c) => [String(c.id), c]));
+    const paymentsByDocId = new Map();
+    for (const l of payLinks) {
+      const docId = l.source_type === 'finance_document' ? String(l.source_id) : String(l.target_id);
+      const otherType = l.source_type === 'finance_document' ? l.target_type : l.source_type;
+      const otherId = l.source_type === 'finance_document' ? String(l.target_id) : String(l.source_id);
+      if (!docId || !otherId) continue;
+      const list = paymentsByDocId.get(docId) || [];
+      if (otherType === 'cash_transaction') {
+        const c = cashById.get(otherId);
+        if (c && !list.some((x) => x.id === c.id)) {
+          list.push({
+            id: c.id,
+            code: c.code || '',
+            date: String(c.transaction_date || '').slice(0, 10),
+            amount: Math.round(Number(l.allocated_amount || c.amount || 0)),
+            method: String(c.source_document || '').startsWith('bank-tx:') ? 'Chuyển khoản ngân hàng' : (c.payment_method || 'Tiền mặt'),
+            reference: String(c.source_document || ''),
+          });
+        }
+      }
+      paymentsByDocId.set(docId, list);
+    }
+    const evaluation = evaluatePurchaseDecision(input, existingDocs, { linkedInvoiceDocIds, paymentsByDocId, companyProfile });
     sendJson(response, 200, evaluation);
+    return;
+  }
+
+  // Read-only payment tranches for an existing purchase/sale document (used by Screen 12 "Hai lần trả")
+  const docPaymentTranchesMatch = /^\/finance\/documents\/([^/]+)\/payment-tranches$/.exec(resource);
+  if (request.method === 'GET' && docPaymentTranchesMatch) {
+    await requireAdmin(request);
+    const docId = decodeURIComponent(docPaymentTranchesMatch[1]).trim();
+    const docRow = await db.prepare('SELECT id, code, partner_name, amount, paid_amount, status, document_date FROM finance_documents WHERE id = ? LIMIT 1').get(docId).catch(() => null);
+    if (!docRow) throw new HttpError(404, 'Không tìm thấy chứng từ.');
+    const links = await db.prepare(`
+      SELECT id, source_type, source_id, target_type, target_id, allocated_amount
+      FROM document_links
+      WHERE status = 'active'
+        AND ((source_type = 'finance_document' AND source_id = ? AND target_type IN ('cash_transaction', 'bank_transaction'))
+          OR (target_type = 'finance_document' AND target_id = ? AND source_type IN ('cash_transaction', 'bank_transaction')))
+      ORDER BY id ASC
+    `).all(docId, docId).catch(() => []);
+    const tranches = [];
+    const seen = new Set();
+    for (const l of links) {
+      const otherType = l.source_type === 'finance_document' ? l.target_type : l.source_type;
+      const otherId = l.source_type === 'finance_document' ? String(l.target_id) : String(l.source_id);
+      if (otherType !== 'cash_transaction' || seen.has(otherId)) continue;
+      seen.add(otherId);
+      const c = await db.prepare("SELECT id, code, transaction_date, amount, source_document, payment_method, status FROM finance_cash_transactions WHERE id = ? AND status <> 'Đã hủy' LIMIT 1").get(otherId).catch(() => null);
+      if (!c) continue;
+      tranches.push({
+        id: c.id,
+        code: c.code || '',
+        date: String(c.transaction_date || '').slice(0, 10),
+        amount: Math.round(Number(l.allocated_amount || c.amount || 0)),
+        method: String(c.source_document || '').startsWith('bank-tx:') ? 'Chuyển khoản ngân hàng' : (c.payment_method || 'Tiền mặt'),
+        reference: String(c.source_document || ''),
+      });
+    }
+    tranches.sort((a, b) => `${a.date}|${a.code}`.localeCompare(`${b.date}|${b.code}`));
+    const totalPaid = tranches.length ? tranches.reduce((s, t) => s + t.amount, 0) : Math.round(Number(docRow.paid_amount || 0));
+    const totalAmount = Math.round(Number(docRow.amount || 0));
+    sendJson(response, 200, {
+      documentId: docRow.id,
+      code: docRow.code,
+      totalAmount,
+      totalPaid,
+      remainingAmount: Math.max(0, totalAmount - totalPaid),
+      tranches,
+    });
     return;
   }
 

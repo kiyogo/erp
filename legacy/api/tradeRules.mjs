@@ -124,10 +124,35 @@ export function normalizeTradeTerms(input) {
     combinedPaymentAmount: number(source.combinedPaymentAmount, 'Tổng tiền thanh toán gộp', { min: 0, max: 1_000_000_000_000, integer: true }),
     combinedPaymentOrderCount: number(source.combinedPaymentOrderCount, 'Số đơn thanh toán gộp', { min: 1, max: 500, integer: true }),
     sellerDayTotal: number(source.sellerDayTotal, 'Tổng tiền cùng người bán trong ngày', { min: 0, max: 1_000_000_000_000, integer: true }),
+    requestKey: text(source.requestKey, 'Mã thao tác', 120),
+    sellerUsedAsset: text(source.sellerUsedAsset, 'Nguồn gốc tài sản người bán', 20),
+    keepCashFactual: typeof source.keepCashFactual === 'boolean' ? source.keepCashFactual : null,
+    invoiceDueDate: isoDate(source.invoiceDueDate, 'Hạn bổ sung hóa đơn'),
+    b4Reasons: Array.isArray(source.b4Reasons)
+      ? source.b4Reasons.map((x) => text(x, 'Lý do loại chi phí', 80)).filter(Boolean)
+      : null,
+    sellerIdNumber: text(source.sellerIdNumber, 'Số định danh người bán', 32),
+    sellerAddress: text(source.sellerAddress, 'Địa chỉ người bán', 300),
+    assetSerialNumber: text(source.assetSerialNumber, 'Số sê-ri tài sản', 120),
+    assetModel: text(source.assetModel, 'Model tài sản', 120),
+    usagePurpose: text(source.usagePurpose, 'Mục đích sử dụng', 200),
+    expectedUsageMonths: number(source.expectedUsageMonths, 'Thời gian sử dụng dự kiến (tháng)', { min: 0, max: 600, integer: true }),
+    assignedReviewer: text(source.assignedReviewer, 'Người phụ trách rà soát', 160),
   };
-  if (terms.invoiceAbsenceReason && (terms.invoiceMode !== 'without_invoice' || !['personal_asset', 'direct_producer', 'not_issued', 'alternative_document', 'unknown'].includes(terms.invoiceAbsenceReason))) {
+  const VALID_INVOICE_ABSENCE_REASONS = [
+    'personal_asset',
+    'direct_producer',
+    'not_issued',
+    'household_business',
+    'import_foreign',
+    'employee_proxy',
+    'alternative_document',
+    'unknown',
+  ];
+  if (terms.invoiceAbsenceReason && (terms.invoiceMode !== 'without_invoice' || !VALID_INVOICE_ABSENCE_REASONS.includes(terms.invoiceAbsenceReason))) {
     throw new Error('Lý do thiếu hóa đơn không hợp lệ.');
   }
+  if (terms.b4Reasons && terms.b4Reasons.length === 0) terms.b4Reasons = null;
   if (terms.paymentMethod && !PAYMENT_METHODS.includes(terms.paymentMethod)) throw new Error('Hình thức thanh toán không hợp lệ.');
   if (terms.effectiveDate && terms.signedDate && terms.effectiveDate < terms.signedDate) throw new Error('Ngày hiệu lực không được trước ngày ký.');
   if (terms.expiryDate && terms.expiryDate < (terms.effectiveDate || terms.signedDate || '0000-01-01')) throw new Error('Ngày hết hạn không được trước ngày hiệu lực hoặc ngày ký.');

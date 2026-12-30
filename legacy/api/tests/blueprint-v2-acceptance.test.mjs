@@ -8,7 +8,17 @@ import { buildPrepaidSchedule } from '../prepaidRules.mjs';
 import { evaluateServerAssemblyBom } from '../assetRules.mjs';
 import { buildHtkkXml, defaultTaxPolicy, validateHtkkXml } from '../taxPolicyEngine.mjs';
 import { vatRateProblem } from '../vatRules.mjs';
-import { evaluatePurchaseDecision } from '../purchaseDecisionEngine.mjs';
+import {
+  buildList02TndnDraft,
+  evaluateAmbiguousBankMatch,
+  evaluateDeferredPaymentVat,
+  evaluateInventoryPartialAndSerial,
+  evaluateKiShopOrderSplit,
+  evaluatePurchaseDecision,
+  maskIdentityNumber,
+  matchPurchaseCandidates,
+  reconcileKiyoMcWallet,
+} from '../purchaseDecisionEngine.mjs';
 
 test('Case 01-05 & #17: XML signature tag stays unverified until cryptographically verified, and KKKNT/KCT/0% stay distinct', () => {
   const xml = `
@@ -165,5 +175,94 @@ test('Purchase Decision Engine: INV-04 double VAT 432k, VAT-026 5.3M same-seller
   const prod = evaluatePurchaseDecision({ invoiceAnswer: 'none', sellerType: 'direct_producer', amount: 6_000_000 });
   assert.equal(prod.branchKey, 'direct_producer');
   assert.ok(prod.diagnostics.some((d) => d.code === 'CIT-07'));
+});
+
+test('Case 02, 11, 13, 17, 18, 20 & Screen 03/09/11/12: INV-02 diff, auto-match, 02/TNDN draft, deferred VAT, KiyoMC, KiShop, and serial guard', () => {
+  // Screen 03 / 11 / 12: auto-match single open purchase doc with 2 real payment tranches; never auto-pick when 2+ docs match
+  const docs = [
+    { id: 'doc-52', document_type: 'purchase', code: 'MH-052', partner_name: 'Máy tính A', tax_code: '0101234567', amount: 5_400_000, paid_amount: 5_400_000, document_date: '2026-12-15', status: 'Đã nhận hàng' },
+  ];
+  const payMap = new Map([['doc-52', [
+    { id: 'p1', code: 'PC-1', date: '2026-12-14', amount: 2_000_000, method: 'Chuyển khoản ngân hàng' },
+    { id: 'p2', code: 'PC-2', date: '2026-12-15', amount: 3_400_000, method: 'Chuyển khoản ngân hàng' },
+  ]]]);
+  const oneHit = matchPurchaseCandidates({ partnerName: 'Máy tính A', taxCode: '0101234567', grossInvoiceAmount: 5_400_000 }, docs, { paymentsByDocId: payMap });
+  assert.equal(oneHit.autoSelected?.code, 'MH-052');
+  assert.equal(oneHit.autoSelected?.payments.length, 2);
+  assert.equal(oneHit.autoSelected?.remainingAmount, 0);
+
+  const twoDocs = [
+    ...docs,
+    { id: 'doc-53', document_type: 'purchase', code: 'MH-053', partner_name: 'Máy tính A', tax_code: '0101234567', amount: 5_400_000, paid_amount: 0, document_date: '2026-12-16', status: 'Đã nhận hàng' },
+  ];
+  const twoHits = matchPurchaseCandidates({ partnerName: 'Máy tính A', taxCode: '0101234567', grossInvoiceAmount: 5_400_000 }, twoDocs);
+  assert.equal(twoHits.candidates.length, 2);
+  assert.equal(twoHits.autoSelected, null);
+
+  // Screen 09: 02/TNDN draft masks personal ID number & sets deductible VAT = 0
+  assert.equal(maskIdentityNumber('079123456789'), '07*******789');
+  const draft02 = buildList02TndnDraft({ partnerName: 'Nguyễn Văn B', sellerIdNumber: '079123456789', amount: 6_000_000, documentDate: '2026-12-20', description: 'Máy chủ cũ' }, { companyName: 'KiyoVN', taxCode: '0109999999' });
+  assert.equal(draft02.formCode, '02/TNDN');
+  assert.equal(draft02.deductibleVat, 0);
+  assert.equal(draft02.sellerIdMasked, '07*******789');
+
+  // Case 11: Deferred payment contract before due date -> due date partial shortfall -> later settlement
+  const defBefore = evaluateDeferredPaymentVat({ contractWritten: true, totalAmount: 10_800_000, vatAmount: 800_000, dueDate: '2027-01-31', asOfDate: '2026-12-30' });
+  assert.equal(defBefore.phase, 'before_due_date');
+  assert.equal(defBefore.deductibleVatNow, 800_000);
+  const defShort = evaluateDeferredPaymentVat({ contractWritten: true, totalAmount: 10_800_000, vatAmount: 800_000, dueDate: '2027-01-31', asOfDate: '2027-02-05', paidNonCashByDueDate: 5_400_000 });
+  assert.equal(defShort.phase, 'due_date_shortfall');
+  assert.equal(defShort.adjustmentDownInDuePeriod, 400_000);
+  const defLater = evaluateDeferredPaymentVat({ contractWritten: true, totalAmount: 10_800_000, vatAmount: 800_000, dueDate: '2027-01-31', asOfDate: '2027-03-05', paidNonCashByDueDate: 5_400_000, paidNonCashLater: 5_400_000, laterPaymentPeriod: '2027-03' });
+  assert.equal(defLater.phase, 'later_settled_redeductible');
+  assert.equal(defLater.reDeductibleInLaterPeriod, 400_000);
+
+  // Case 13: Two payment outflows same amount near date different payees -> block auto-match
+  const ambig = evaluateAmbiguousBankMatch([
+    { id: 'b1', code: 'PC-1', amount: 5_400_000, payeeName: 'NCC Alpha' },
+    { id: 'b2', code: 'PC-2', amount: 5_400_000, payeeName: 'NCC Beta' },
+  ], { partnerName: 'NCC Alpha', amount: 5_400_000 });
+  assert.equal(ambig.autoMatchAllowed, false);
+  assert.equal(ambig.diagnostic?.code, 'PAY-08');
+
+  // Case 17: KiyoMC duplicate gateway topup 100k + bonus 100k -> use 30k -> partial refund 20k
+  const kmc = reconcileKiyoMcWallet({
+    events: [
+      { type: 'gateway_topup', providerTxId: 'TX1', accountId: 'MB', customerId: 'C1', amount: 100_000, promoBonus: 100_000 },
+      { type: 'gateway_topup', providerTxId: 'TX1', accountId: 'MB', customerId: 'C1', amount: 100_000, promoBonus: 100_000 },
+      { type: 'usage', amount: 30_000 },
+      { type: 'partial_refund', amount: 20_000 },
+    ],
+  });
+  assert.equal(kmc.realBankInflow, 100_000);
+  assert.equal(kmc.realBalance, 50_000);
+  assert.equal(kmc.bonusBalance, 100_000);
+  assert.equal(kmc.usableBalance, 150_000);
+  assert.equal(kmc.duplicateEvents.length, 1);
+  assert.equal(kmc.invariantsBalanced, true);
+
+  // Case 18: KiShop 90k order, 60% labor, 20% affiliate -> missing base rule triggers 10.800 đ comparison; intermediary holds dispute & reverses partial refund
+  const ksAsk = evaluateKiShopOrderSplit({ orderAmount: 90_000, laborRate: 60, affiliateRate: 20 });
+  assert.equal(ksAsk.needsRuleConfirmation, true);
+  assert.equal(ksAsk.differenceAmount, 10_800);
+  const ksEscrow = evaluateKiShopOrderSplit({ orderAmount: 100_000, model: 'intermediary', platformFeeRate: 15, disputeHoldAmount: 10_000, refundedAmount: 20_000 });
+  assert.equal(ksEscrow.platformRevenueCandidate, 12_000); // 15% of 80k net, NEVER 100k gross!
+  assert.equal(ksEscrow.sellerPayableNet, 58_000); // 80k - 12k fee - 10k dispute hold
+
+  // Case 20: Order 10, receive 8, duplicate serial scan blocked
+  const inv20 = evaluateInventoryPartialAndSerial({
+    orderedQty: 10,
+    receivedQty: 8,
+    scannedSerials: ['SN-01', 'SN-02', 'SN-09'],
+    alreadyAssignedSerials: ['SN-09'],
+  });
+  assert.equal(inv20.openRemainingQty, 2);
+  assert.equal(inv20.blocked, true);
+  assert.deepEqual(inv20.duplicateSerials, ['SN-09']);
+
+  // Case 02 contract in index.mjs returns structured INV-02 conflict diff
+  const indexSrc = readFileSync(new URL('../index.mjs', import.meta.url), 'utf8');
+  assert.match(indexSrc, /'INV-02'/);
+  assert.match(indexSrc, /payment-tranches/);
 });
 
