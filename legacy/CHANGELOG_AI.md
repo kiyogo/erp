@@ -785,3 +785,9 @@ Hiện đúng kỳ nhanh khi hai ngày khớp trọn kỳ, dùng chung cách tí
 - Sửa `documentLinksEngine.mjs` để chỉ chuyển cờ loại chi phí TNDN sang phiếu chi khi hồ sơ đã xác nhận `citNonDeductible`. Trạng thái không có hóa đơn riêng lẻ không tự xác nhận loại chi phí.
 - Bổ sung kiểm thử HTTP tạo hồ sơ, gắn phiếu, gửi lại liên kết, giữ số lượng phiếu và bút toán, giữ thuế đầu vào bằng 0 và phân biệt hồ sơ chờ xét với hồ sơ đã xác nhận loại.
 - Bổ sung ba nhãn nhật ký tiếng Việt còn thiếu cho bổ sung hóa đơn, phân loại trả trước và lập lịch phân bổ, được phát hiện khi chạy toàn bộ kiểm thử API.
+
+## 30/12/2026 - Không suy đoán thuế nhà thầu từ thương hiệu
+
+- Bỏ tự chọn quốc gia, ngành nghề, giá đã gồm thuế và điều kiện GTGT khi mở cảnh báo chi nước ngoài hoặc lấy khoản chi từ sao kê trong sổ thuế nhà thầu. Tên hãng chỉ hỗ trợ nhận diện người nhận.
+- Chặn lưu xử lý nhanh nếu thiếu các lựa chọn trên hoặc cách xử lý không hợp lệ. Giữ số tiền và ngày thanh toán đã biết. Đổi nhãn mã tham chiếu để phân biệt mã thanh toán với số Invoice thực.
+- Kiểm thử phiếu chi Apple không tự thành tiền bản quyền, từ chối từng trường thiếu và không tạo hồ sơ thuế trong các yêu cầu bị từ chối.

@@ -45,23 +45,23 @@ export const ContractorTaxModule: React.FC = () => {
   const pickBankTxForFct = (tx: TaxHubBankTx) => {
     const contentUpper = String(tx.content || '').toUpperCase();
     const matchedVendor = /APPLE/.test(contentUpper)
-      ? { name: 'Apple Inc', country: 'US', businessType: 'royalty' }
+      ? { name: 'Apple Inc' }
       : /CLAUDE|ANTHROPIC/.test(contentUpper)
-        ? { name: 'Anthropic (Claude)', country: 'US', businessType: 'services' }
+        ? { name: 'Anthropic (Claude)' }
         : /GOOGLE/.test(contentUpper)
-          ? { name: 'Google Asia Pacific', country: 'SG', businessType: 'services' }
+          ? { name: 'Google Asia Pacific' }
           : /LAYER/.test(contentUpper)
-            ? { name: 'Layer Shopping Cart', country: 'US', businessType: 'services' }
-            : { name: 'Nhà cung cấp nước ngoài', country: 'US', businessType: 'services' };
+            ? { name: 'Layer Shopping Cart' }
+            : { name: 'Nhà cung cấp nước ngoài' };
     form.resetFields();
     form.setFieldsValue({
       contractorName: matchedVendor.name,
-      country: matchedVendor.country,
+      country: '',
       contractNo: tx.referenceCode || tx.id.slice(0, 10),
-      businessType: matchedVendor.businessType,
+      businessType: '',
       amount: Math.round(Number(tx.amount || 0)),
-      priceIncludesTax: 'no',
-      vatApplicable: matchedVendor.businessType === 'royalty' ? 'no' : 'yes',
+      priceIncludesTax: '',
+      vatApplicable: '',
       paymentDate: String(tx.transactionDate || today()).slice(0, 10),
       filingMode: 'occurrence',
     });
@@ -169,7 +169,7 @@ export const ContractorTaxModule: React.FC = () => {
             message.success(`Đã xuất ${count} dòng.`);
           }}>Xuất sổ</Button>
           <Button onClick={() => void openBankFctPicker()}>Lấy từ sao kê nước ngoài</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ businessType: 'services', priceIncludesTax: 'yes', vatApplicable: 'yes', paymentDate: today(), filingMode: 'occurrence' }); setPreview(null); setOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm lần thanh toán</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); form.setFieldsValue({ paymentDate: today(), filingMode: 'occurrence' }); setPreview(null); setOpen(true); }} style={{ backgroundColor: '#009688', borderColor: '#009688' }}>Thêm lần thanh toán</Button>
         </div>
       </div>
       <ForeignVendorFctPanel />

@@ -1976,13 +1976,13 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
     });
     const inferForeignVendor = (c, bRow) => {
       const txt = `${c.counterparty || ''} ${c.note || ''} ${bRow?.content || ''}`.toUpperCase();
-      if (/APPLE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Apple Inc', country: 'US', businessType: 'royalty', vatApplicable: 'no' };
-      if (/CLAUDE|ANTHROPIC/.test(txt)) return { name: normalizeText(c.counterparty) || 'Anthropic / Google', country: 'US', businessType: 'services', vatApplicable: 'yes' };
-      if (/GOOGLE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Google Asia Pacific', country: 'SG', businessType: 'services', vatApplicable: 'yes' };
-      if (/OPENAI|CHATGPT/.test(txt)) return { name: normalizeText(c.counterparty) || 'OpenAI', country: 'US', businessType: 'services', vatApplicable: 'yes' };
-      if (/CLOUDFLARE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Cloudflare Inc', country: 'US', businessType: 'services', vatApplicable: 'yes' };
-      if (/HETZNER/.test(txt)) return { name: normalizeText(c.counterparty) || 'Hetzner Online GmbH', country: 'DE', businessType: 'services', vatApplicable: 'yes' };
-      return { name: normalizeText(c.counterparty) || 'Nhà cung cấp nước ngoài', country: 'US', businessType: 'services', vatApplicable: 'yes' };
+      if (/APPLE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Apple Inc' };
+      if (/CLAUDE|ANTHROPIC/.test(txt)) return { name: normalizeText(c.counterparty) || 'Anthropic / Google' };
+      if (/GOOGLE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Google Asia Pacific' };
+      if (/OPENAI|CHATGPT/.test(txt)) return { name: normalizeText(c.counterparty) || 'OpenAI' };
+      if (/CLOUDFLARE/.test(txt)) return { name: normalizeText(c.counterparty) || 'Cloudflare Inc' };
+      if (/HETZNER/.test(txt)) return { name: normalizeText(c.counterparty) || 'Hetzner Online GmbH' };
+      return { name: normalizeText(c.counterparty) || 'Nhà cung cấp nước ngoài' };
     };
     const affectedItems = unresolved.slice(0, 500).map((c) => {
       const amt = toVndInt(c.amount);
@@ -2018,12 +2018,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           cashTransactionId: c.id,
           bankTxId: bId,
           contractorName: vendor.name,
-          country: vendor.country,
+          country: '',
           contractNo,
-          businessType: vendor.businessType,
+          businessType: '',
           amount: amt,
-          priceIncludesTax: 'no',
-          vatApplicable: vendor.vatApplicable,
+          priceIncludesTax: '',
+          vatApplicable: '',
           paymentDate: String(c.transaction_date || today).slice(0, 10),
           filingMode: 'occurrence',
           note: '',
@@ -2049,12 +2049,12 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
       initialValues: affectedItems[0]?.values || {
         actionMode: 'create_fct_record',
         contractorName: '',
-        country: 'US',
+        country: '',
         contractNo: '',
-        businessType: 'services',
+        businessType: '',
         amount: 0,
-        priceIncludesTax: 'no',
-        vatApplicable: 'yes',
+        priceIncludesTax: '',
+        vatApplicable: '',
         paymentDate: today,
         filingMode: 'occurrence',
         note: '',
@@ -2074,14 +2074,15 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
         },
         { name: 'contractorName', label: 'Tên nhà cung cấp nước ngoài', type: 'text', required: true },
         { name: 'country', label: 'Quốc gia', type: 'select', required: true, options: FOREIGN_COUNTRY_OPTIONS },
-        { name: 'contractNo', label: 'Số Invoice / hợp đồng', type: 'text', placeholder: 'Tự lấy theo mã phiếu nếu để trống' },
+        { name: 'contractNo', label: 'Mã tham chiếu', type: 'text', placeholder: 'Số Invoice, hợp đồng hoặc mã thanh toán' },
         { name: 'paymentDate', label: 'Ngày thanh toán', type: 'date', required: true },
-        { name: 'businessType', label: 'Ngành nghề tính thuế NTNN', type: 'select', span: 2, options: businessTypeOptions },
+        { name: 'businessType', label: 'Ngành nghề tính thuế NTNN', type: 'select', required: true, span: 2, options: businessTypeOptions },
         { name: 'amount', label: 'Số tiền thanh toán (VND)', type: 'number', required: true },
         {
           name: 'priceIncludesTax',
           label: 'Giá thanh toán',
           type: 'select',
+          required: true,
           options: [
             { value: 'no', label: 'Thực trả, chưa gồm thuế nhà thầu' },
             { value: 'yes', label: 'Đã gồm thuế nhà thầu' },
@@ -2091,9 +2092,10 @@ async function buildAlertPrefillInner(dbConn = db, alertId) {
           name: 'vatApplicable',
           label: 'Thuế GTGT nhà thầu',
           type: 'select',
+          required: true,
           options: [
             { value: 'yes', label: 'Chịu thuế GTGT' },
-            { value: 'no', label: 'Không chịu thuế GTGT (phần mềm / bản quyền)' },
+            { value: 'no', label: 'Không chịu thuế GTGT theo hồ sơ' },
           ],
         },
         {
@@ -7805,7 +7807,14 @@ async function applyAlertResolution(dbConn, {
     affectedModules = ['alerts', 'einvoices', 'tax', 'overviews'];
     resultMessage = `Đã lưu bằng chứng xử lý${derivedDocNum ? ` (${derivedDocNum})` : ''} cho ${invLabel}. Giữ nguyên dữ liệu hóa đơn gốc theo đúng quy định CQT.`;
   } else if (dialogKind === 'declare_foreign_contractor_tax') {
-    const mode = normalizeText(values.actionMode) || 'create_fct_record';
+    const mode = normalizeText(values.actionMode);
+    if (!['create_fct_record', 'foreign_vendor_self_declared', 'not_foreign_fct'].includes(mode)) {
+      throw createLinkError(422, 'Chọn cách xử lý khoản chi nước ngoài.');
+    }
+    if (mode === 'create_fct_record' && (!normalizeText(values.country) || !CONTRACTOR_BUSINESS_TYPES[normalizeText(values.businessType)]
+      || ![true, false, 'yes', 'no'].includes(values.priceIncludesTax) || ![true, false, 'yes', 'no'].includes(values.vatApplicable))) {
+      throw createLinkError(422, 'Chọn quốc gia, ngành nghề, giá đã gồm thuế hay chưa và điều kiện GTGT theo hồ sơ thực tế.');
+    }
     const rawKey = batchIds[0] || '';
     const cashId = rawKey.startsWith('cash_transaction:')
       ? rawKey.slice('cash_transaction:'.length)
@@ -7876,8 +7885,8 @@ async function applyAlertResolution(dbConn, {
       affectedModules = ['alerts', 'tax', 'cash', 'overviews'];
       resultMessage = `Đã lưu xác nhận Invoice quốc tế ${contractNo} cho ${contractorName}.`;
     } else {
-      const country = normalizeText(values.country) || 'US';
-      const businessType = normalizeText(values.businessType) || 'services';
+      const country = normalizeText(values.country);
+      const businessType = normalizeText(values.businessType);
       const amount = Math.round(Number(values.amount || cashRow.amount || 0));
       const paymentDate = normalizeText(values.paymentDate) || String(cashRow.transaction_date || todayIsoVn()).slice(0, 10);
       const filingMode = normalizeText(values.filingMode) === 'monthly' ? 'monthly' : 'occurrence';

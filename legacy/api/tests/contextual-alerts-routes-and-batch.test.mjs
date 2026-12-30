@@ -1855,6 +1855,17 @@ test('HR_ACTIVE_NO_CONTRACT prefill works, foreign outflows separate to CASH_OUT
   assert.ok(fctAlert, 'Expected CASH_OUT_FOREIGN_FCT_REQUIRED for Apple Inc USD payment');
   const fctPf = (await apiJson(`/alerts/${fctAlert.id}/prefill`, { token })).data;
   assert.equal(fctPf.dialogKind, 'declare_foreign_contractor_tax');
+  const foreignPrefill = fctPf.affectedItems.find(item => item.entityId === foreignCashId).values;
+  for (const key of ['country', 'businessType', 'priceIncludesTax', 'vatApplicable']) assert.equal(foreignPrefill[key], '', key);
+  const incompleteFct = { ...foreignPrefill, contractorName: 'Apple Inc', country: 'US', businessType: 'services', priceIncludesTax: 'no', vatApplicable: 'yes' };
+  const beforeIncomplete = sqliteConn.prepare("SELECT COUNT(*) AS n FROM collection_records WHERE scope = 'finance_contractor_taxes'").get().n;
+  for (const key of ['country', 'businessType', 'priceIncludesTax', 'vatApplicable', 'actionMode']) {
+    const rejected = await apiJson(`/alerts/${fctAlert.id}/quick-resolve`, {
+      method: 'POST', token, body: { dialogKind: 'declare_foreign_contractor_tax', selectedItemIds: [`cash_transaction:${foreignCashId}`], values: { ...incompleteFct, [key]: '' } },
+    });
+    assert.equal(rejected.status, 422, key);
+    assert.equal(sqliteConn.prepare("SELECT COUNT(*) AS n FROM collection_records WHERE scope = 'finance_contractor_taxes'").get().n, beforeIncomplete);
+  }
   assert.ok(fctPf.affectedItems.some((it) => it.entityId === foreignCashId));
   const domAlert = openAlerts.find((a) => a.alertCode === 'CASH_OUT_WITHOUT_PURCHASE_DOC');
   assert.ok(domAlert, 'Expected domestic CASH_OUT_WITHOUT_PURCHASE_DOC for FPT');
