@@ -774,3 +774,7 @@ Giữ nguồn và loại đã chọn khi bấm Lọc, đổi khoảng ngày ho�
 ## 30/12/2026 - Giữ ứng dụng khi thay đổi chiều rộng
 
 Khi còn cửa sổ đang mở, kể cả cửa sổ thu nhỏ, giao diện thu gọn trong cùng cây React. Giữ bộ lọc, nội dung đang nhập và vị trí cửa sổ cũ. Danh mục mở theo yêu cầu trên màn hình hẹp và đóng bằng Esc. Không ghi nội dung biểu mẫu vào trình duyệt.
+
+## 30/12/2026 - Kỳ đã chọn và thao tác HTKK trên màn hình hẹp
+
+Hiện đúng kỳ nhanh khi hai ngày khớp trọn kỳ, dùng chung cách tính ngày cuối kỳ với đối chiếu thuế. Cho mẫu, nút chốt hoặc mở khóa và Xuất HTKK xuống dòng để giữ đủ chữ. Trạng thái chốt nằm cùng mã kỳ.

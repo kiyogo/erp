@@ -1,5 +1,5 @@
 import { taxFormPeriod, vatPeriodForDates } from '../../../../shared/finance-periods.mjs';
-import { taxSourceSelection } from './taxWorkflowRules';
+import { quickTaxPeriods, taxSourceSelection } from './taxWorkflowRules';
 import { CoaAccountSelect } from './FinanceMasterSelects';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -43,32 +43,6 @@ const money = (v: number) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN
 const pct = (v: number) => `${Number(((Number(v) || 0) * 100).toFixed(2))}%`;
 const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 const monthStartIso = () => `${todayIso().slice(0, 8)}01`;
-
-function getQuickTaxPeriodRange(preset: string): { from: string; to: string } {
-  const today = todayIso();
-  const [yStr, mStr] = today.split('-');
-  const y = Number(yStr);
-  const m = Number(mStr);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const lastDay = (yr: number, mo: number) => `${yr}-${pad(mo)}-${pad(new Date(Date.UTC(yr, mo, 0)).getUTCDate())}`;
-  if (preset === 'this_month') return { from: `${y}-${pad(m)}-01`, to: lastDay(y, m) };
-  if (preset === 'last_month') {
-    const pm = m === 1 ? 12 : m - 1;
-    const py = m === 1 ? y - 1 : y;
-    return { from: `${py}-${pad(pm)}-01`, to: lastDay(py, pm) };
-  }
-  if (preset === 'this_quarter') {
-    const qStart = Math.floor((m - 1) / 3) * 3 + 1;
-    return { from: `${y}-${pad(qStart)}-01`, to: lastDay(y, qStart + 2) };
-  }
-  if (preset === 'last_quarter') {
-    const qIdx = Math.floor((m - 1) / 3);
-    const pqStart = qIdx === 0 ? 10 : (qIdx - 1) * 3 + 1;
-    const py = qIdx === 0 ? y - 1 : y;
-    return { from: `${py}-${pad(pqStart)}-01`, to: lastDay(py, pqStart + 2) };
-  }
-  return { from: `${y}-01-01`, to: `${y}-12-31` };
-}
 
 const RECONCILE_TAG: Record<string, { color: string; label: string }> = {
   matched: { color: 'success', label: 'Khớp NH' },
@@ -908,6 +882,8 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const reportReady = !loadingReport && !loadError && loadedApp === appFilter &&
     summary?.period?.from === fromDate && summary?.period?.to === toDate;
   const activeAppParam = appFilter !== 'all' ? appFilter : undefined;
+  const quickPeriods = quickTaxPeriods(todayIso());
+  const selectedPeriod = quickPeriods.find(period => period.from === fromDate && period.to === toDate);
   const currentPeriodKey = taxFormPeriod(htkkForm, fromDate, toDate);
   const fullPeriod = vatPeriodForDates(fromDate, toDate);
   const activeReturnLock = returnLocks?.find(l => l.formCode === htkkForm && l.period === currentPeriodKey && l.locked);
@@ -1114,20 +1090,15 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             aria-label="Chọn kỳ kê khai nhanh"
             placeholder="Chọn kỳ nhanh"
             style={{ width: 145 }}
+            value={selectedPeriod?.value}
+            options={quickPeriods}
             onChange={(preset: string) => {
-              if (!preset) return;
-              const range = getQuickTaxPeriodRange(preset);
+              const range = quickPeriods.find(period => period.value === preset);
+              if (!range) return;
               setFromDate(range.from);
               setToDate(range.to);
               void load(range.from, range.to, appFilter);
             }}
-            options={[
-              { value: 'this_quarter', label: 'Quý hiện tại' },
-              { value: 'last_quarter', label: 'Quý trước' },
-              { value: 'this_month', label: 'Tháng hiện tại' },
-              { value: 'last_month', label: 'Tháng trước' },
-              { value: 'this_year', label: 'Cả năm nay' },
-            ]}
           />
           <Input aria-label="Từ ngày" disabled={filterBusy} type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
           <Input aria-label="Đến ngày" disabled={filterBusy} type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
@@ -1159,7 +1130,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           </Button>
           <Button disabled={!reportReady} onClick={() => setShowEvents((v) => !v)}>{showEvents ? 'Ẩn giao dịch' : 'Giao dịch'}</Button>
         </div>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>
           <Select
             disabled={filterBusy}
             aria-label="Mẫu tờ khai"
@@ -1176,7 +1147,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             ]}
           />
           {activeReturnLock ? (
-            <Button disabled={!canManageReturn} onClick={() => { setUnlockReason(''); setUnlockModalOpen(true); }}>Đã chốt kỳ {currentPeriodKey} - Mở khóa</Button>
+            <Button disabled={!canManageReturn} onClick={() => { setUnlockReason(''); setUnlockModalOpen(true); }}>Mở khóa kỳ {currentPeriodKey}</Button>
           ) : (
             <Button disabled={!canManageReturn} onClick={() => void handleLockCurrentReturn()}>Chốt tờ khai</Button>
           )}
@@ -1191,7 +1162,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         {!returnLocks ? 'Chưa kiểm tra được trạng thái chốt. Bấm Lọc để thử lại.'
           : !currentPeriodKey ? (annualForm ? 'Chọn ngày trong cùng năm quyết toán.' : 'Để chốt hoặc xuất, chọn trọn tháng hoặc quý ở Chọn kỳ nhanh.')
           : activeAppParam ? 'Đang lọc một ứng dụng. Chọn tất cả ứng dụng để chốt tờ khai.'
-          : `Kỳ ${currentPeriodKey}. Kiểm tra XML trên HTKK chính thức trước khi nộp.`}
+          : `${activeReturnLock ? 'Đã chốt kỳ' : 'Kỳ'} ${currentPeriodKey}. Kiểm tra XML trên HTKK chính thức trước khi nộp.`}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 10 }}>

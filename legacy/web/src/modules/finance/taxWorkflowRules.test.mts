@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling, filterTaxSourceRows, taxSourceFilterKind, taxSourceSelection } from './taxWorkflowRules.ts';
+import { quickTaxPeriods, clearAutoFilledTaxFields, taxEstimateKey, validateTaxFiling, filterTaxSourceRows, taxSourceFilterKind, taxSourceSelection } from './taxWorkflowRules.ts';
 
 const validFiling = {
   code: 'TAX-2026-Q3',
@@ -86,4 +86,19 @@ test('Tự chọn loại duy nhất, giữ lựa chọn rõ ràng khi đổi k�
   assert.equal(next.options.find(o => o.value === hour.kind).label, hour.label);
   assert.deepEqual(taxSourceSelection([topup], all).visible, [topup]);
   assert.deepEqual(taxSourceSelection([], hour).options.map(o => o.value), ['all', hour.kind]);
+});
+
+test('Quick tax periods use complete Vietnamese calendar ranges, including cross-year and leap dates', () => {
+  const periods = quickTaxPeriods('2026-01-01');
+  assert.deepEqual(periods.map(({ value, from, to }) => [value, from, to]), [
+    ['2026-Q1', '2026-01-01', '2026-03-31'],
+    ['2025-Q4', '2025-10-01', '2025-12-31'],
+    ['2026-01', '2026-01-01', '2026-01-31'],
+    ['2025-12', '2025-12-01', '2025-12-31'],
+    ['2026', '2026-01-01', '2026-12-31'],
+  ]);
+  assert.equal(quickTaxPeriods('2024-03-31').find(p => p.value === '2024-02')?.to, '2024-02-29');
+  const december = quickTaxPeriods('2026-12-30');
+  assert.equal(december.find(p => p.from === '2026-10-01' && p.to === '2026-12-31')?.label, 'Quý hiện tại');
+  assert.equal(december.find(p => p.from === '2026-10-01' && p.to === '2026-12-30'), undefined);
 });

@@ -8,7 +8,7 @@ Bản kiểm tra ngày 30/12/2026 trên web cũ. Bản đầu tiên là `8323ca7
 |---|---|---|
 | Giữ việc đang làm khi đổi chiều rộng | Kéo hẹp cửa sổ. Bấm Hiện danh mục ứng dụng nếu cần, Esc để đóng danh mục. | Giữ kỳ, bộ lọc và ô nhập. Đóng ứng dụng hoặc tải lại trang vẫn cần lưu trước. |
 | Đối chiếu từng nguồn | Tìm `khai thue`. Tại Đối chiếu theo nguồn, chọn KiyoMC, KiShop hoặc MAM rồi bấm Lọc khi cần cập nhật. | Giữ nguồn và loại đang xem. Nếu kỳ mới không có loại đó, chọn Tất cả loại phát sinh để xem lại. |
-| Chốt tờ khai | Tìm `khai thue`, chọn kỳ nhanh, tất cả ứng dụng và đúng mẫu. | Quý dùng mã riêng. Chốt chỉ lưu bản đối chiếu trong ERP. Nếu số liệu thay đổi, kiểm tra nguyên nhân trước khi mở khóa. |
+| Chốt tờ khai | Tìm `khai thue`, chọn kỳ nhanh, tất cả ứng dụng và đúng mẫu. | Ô kỳ nhanh hiện tên khi ngày khớp trọn kỳ. Chốt chỉ lưu bản đối chiếu trong ERP. Nếu số liệu thay đổi, kiểm tra nguyên nhân trước khi mở khóa. |
 | Kiểm tra hợp đồng | Vào Văn bản, Tổng quan. Mở cảnh báo chờ ký hoặc duyệt để xem từng hợp đồng. | Một bên ký được tính là có chữ ký. Muốn biết đã ký đủ chưa, xem trạng thái từng bên ở Hợp đồng. |
 | Xem sao kê | Bấm Tìm kiếm và gõ `sao ke`. Mở Tài khoản ngân hàng rồi chọn tài khoản và Sao kê. | Mở đúng khu vực. Không tự chọn tài khoản tiền. |
 | Ghi nhận rút ví nội bộ | Tìm `rut tien` rồi mở Chuyển tiền nội bộ. | Mở màn hình ERP. Tìm kiếm không tạo lệnh. Đối chiếu giao dịch đã nhận trước khi lập phiếu. |

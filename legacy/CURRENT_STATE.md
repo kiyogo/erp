@@ -321,3 +321,7 @@ Tại Khai thuế và HTKK, phần Đối chiếu theo nguồn ghi nhớ lựa c
 ## 30/12/2026 - Cửa sổ trên màn hình hẹp
 
 Trong chế độ cửa sổ, thu màn hình xuống 992 px hoặc hẹp hơn sẽ mở rộng ứng dụng vừa khung. Dùng nút Hiện danh mục ứng dụng để điều hướng. Khi kéo rộng lại, khôi phục vị trí cũ. Ứng dụng mở từ điện thoại vẫn giữ điều hướng điện thoại đến khi về màn hình chính. Đóng ứng dụng, tải lại trang hoặc đổi phiên vẫn có thể làm mất dữ liệu chưa lưu.
+
+## 30/12/2026 - Kỳ nhanh trên tờ khai
+
+Ô kỳ nhanh nhận biết tháng, quý hiện tại hoặc liền trước và cả năm nay từ hai ngày đang hiển thị. Ngày nhập tay vẫn phải bấm Lọc. Mở khóa chỉ áp dụng cho kỳ đã chốt và vẫn cần lý do.

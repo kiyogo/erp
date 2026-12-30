@@ -1,3 +1,21 @@
+import { vatPeriodRange } from '../../../../shared/finance-periods.mjs';
+
+export function quickTaxPeriods(today: string) {
+  const [year, month] = today.split('-').map(Number);
+  const quarter = Math.ceil(month / 3);
+  const previousMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
+  const options = [
+    { value: `${year}-Q${quarter}`, label: 'Quý hiện tại' },
+    { value: quarter === 1 ? `${year - 1}-Q4` : `${year}-Q${quarter - 1}`, label: 'Quý trước' },
+    { value: today.slice(0, 7), label: 'Tháng hiện tại' },
+    { value: previousMonth, label: 'Tháng trước' },
+  ].flatMap(option => {
+    const range = vatPeriodRange(option.value);
+    return range ? [{ ...option, ...range }] : [];
+  });
+  return [...options, { value: String(year), label: 'Cả năm nay', from: `${year}-01-01`, to: `${year}-12-31` }];
+}
+
 export interface TaxPaymentRecord {
   sourceModule?: string;
   sourceReference?: string;
