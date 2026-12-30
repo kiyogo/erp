@@ -23368,7 +23368,7 @@ async function handleRequest(request, response) {
       db.prepare('SELECT id, code, name, status FROM shop_sources').all().catch(() => []),
       db.prepare('SELECT entity_type, entity_id, file_name, file_size FROM alert_evidence_attachments').all().catch(() => []),
       db.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'company_profile' LIMIT 1").get().catch(() => null),
-      db.prepare('SELECT id, name, status FROM employee_profiles').all().catch(() => []),
+      db.prepare('SELECT user_id AS id, employment_status AS status FROM employee_profiles').all().catch(() => []),
       db.prepare("SELECT record_key FROM collection_records WHERE scope IN ('payroll', 'finance_payroll_sheets')").all().catch(() => []),
       getPeriodLocksMap(db).catch(() => ({})),
     ]);
