@@ -1,4 +1,5 @@
 import terms from '../../data/menuSearchTerms.json' with { type: 'json' };
+import { getNavigationV2AliasesForPath } from '../../data/navigationMapV2.ts';
 
 export function normalizeVietnameseSearch(text: string) {
   return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -18,7 +19,10 @@ export function searchMenu<T extends { path: string; title: string; group?: stri
   const words = q.split(' ');
   return items.map(item => {
     const title = normalizeVietnameseSearch(item.title);
-    const extra = aliases.get(item.path) || [];
+    const extra = [
+      ...(aliases.get(item.path) || []),
+      ...getNavigationV2AliasesForPath(item.path).map(normalizeVietnameseSearch),
+    ];
     const context = [item.group, item.subtitle, item.breadcrumb, item.path].filter(Boolean).join(' ');
     const text = [title, ...extra, normalizeVietnameseSearch(context)].join(' ');
     const rank = title === q ? 0 : title.startsWith(q) ? 1 : extra.includes(q) ? 2

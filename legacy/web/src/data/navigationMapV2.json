@@ -1,0 +1,2279 @@
+[
+  {
+    "code": "M001",
+    "oldTitle": "Bảng điều khiển",
+    "oldId": "dashboard",
+    "oldPath": "/admin/dashboard",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Việc của tôi"
+  },
+  {
+    "code": "M002",
+    "oldTitle": "Chat",
+    "oldId": "chat",
+    "oldPath": "/admin/chat",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Trao đổi"
+  },
+  {
+    "code": "M003",
+    "oldTitle": "Vico",
+    "oldId": "ai",
+    "oldPath": "/admin/ai",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Hỏi Vico"
+  },
+  {
+    "code": "M004",
+    "oldTitle": "Đơn vị tổ chức",
+    "oldId": "business-org-units",
+    "oldPath": "/admin/business/org-units",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Tổ chức"
+  },
+  {
+    "code": "M005",
+    "oldTitle": "Sơ đồ doanh nghiệp",
+    "oldId": "business-org-chart",
+    "oldPath": "/admin/business/org-chart",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Tổ chức"
+  },
+  {
+    "code": "M006",
+    "oldTitle": "Công tác",
+    "oldId": "business-travel",
+    "oldPath": "/admin/business/travel",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Công tác"
+  },
+  {
+    "code": "M007",
+    "oldTitle": "Doanh nghiệp",
+    "oldId": "business",
+    "oldPath": "/admin/business",
+    "isGroup": true,
+    "v2Group": "Hệ thống",
+    "v2Section": "Tổ chức"
+  },
+  {
+    "code": "M008",
+    "oldTitle": "Tổng quan",
+    "oldId": "hr-overview",
+    "oldPath": "/admin/hr/overview",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Hồ sơ"
+  },
+  {
+    "code": "M009",
+    "oldTitle": "Nhân viên",
+    "oldId": "hr-employees",
+    "oldPath": "/admin/hr/employees",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Hồ sơ"
+  },
+  {
+    "code": "M010",
+    "oldTitle": "Hội nhập",
+    "oldId": "hr-onboarding",
+    "oldPath": "/admin/hr/onboarding",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Tiếp nhận"
+  },
+  {
+    "code": "M011",
+    "oldTitle": "Hợp đồng",
+    "oldId": "hr-contracts",
+    "oldPath": "/admin/hr/contracts",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Hợp đồng lao động"
+  },
+  {
+    "code": "M012",
+    "oldTitle": "Đồng phục",
+    "oldId": "hr-uniforms",
+    "oldPath": "/admin/hr/uniforms",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Cấp phát"
+  },
+  {
+    "code": "M013",
+    "oldTitle": "Đề xuất",
+    "oldId": "hr-proposals",
+    "oldPath": "/admin/hr/proposals",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Duyệt đề xuất"
+  },
+  {
+    "code": "M014",
+    "oldTitle": "Định biên",
+    "oldId": "hr-headcount",
+    "oldPath": "/admin/hr/headcount",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Định biên"
+  },
+  {
+    "code": "M015",
+    "oldTitle": "Lao động nước ngoài",
+    "oldId": "hr-foreign-workers",
+    "oldPath": "/admin/hr/foreign-workers",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Hồ sơ quốc tế"
+  },
+  {
+    "code": "M016",
+    "oldTitle": "Tuyển dụng",
+    "oldId": "hr-recruitment",
+    "oldPath": "/admin/hr/recruitment",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Tuyển dụng"
+  },
+  {
+    "code": "M017",
+    "oldTitle": "Đào tạo",
+    "oldId": "hr-training",
+    "oldPath": "/admin/hr/training",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Năng lực"
+  },
+  {
+    "code": "M018",
+    "oldTitle": "Đánh giá nhân sự",
+    "oldId": "hr-performance",
+    "oldPath": "/admin/hr/performance",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Năng lực"
+  },
+  {
+    "code": "M019",
+    "oldTitle": "Chứng chỉ",
+    "oldId": "hr-certificates",
+    "oldPath": "/admin/hr/certificates",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Năng lực"
+  },
+  {
+    "code": "M020",
+    "oldTitle": "Quyết định khen thưởng",
+    "oldId": "hr-rewards",
+    "oldPath": "/admin/hr/rewards",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Thưởng và phụ cấp"
+  },
+  {
+    "code": "M021",
+    "oldTitle": "Lịch sử nhân viên › Chức vụ",
+    "oldId": "hr-hist-position",
+    "oldPath": "/admin/hr/history/position",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Biến động"
+  },
+  {
+    "code": "M022",
+    "oldTitle": "Lịch sử nhân viên › Thuyên chuyển",
+    "oldId": "hr-hist-transfer",
+    "oldPath": "/admin/hr/history/transfer",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Biến động"
+  },
+  {
+    "code": "M023",
+    "oldTitle": "Lịch sử nhân viên › Nghỉ việc",
+    "oldId": "hr-hist-resignation",
+    "oldPath": "/admin/hr/history/resignation",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Nghỉ việc"
+  },
+  {
+    "code": "M024",
+    "oldTitle": "Lịch sử nhân viên › Kỷ luật sự cố",
+    "oldId": "hr-hist-discipline",
+    "oldPath": "/admin/hr/history/discipline",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Hồ sơ hạn chế"
+  },
+  {
+    "code": "M025",
+    "oldTitle": "Lịch sử nhân viên › Ngân hàng",
+    "oldId": "hr-hist-bank",
+    "oldPath": "/admin/hr/history/bank",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Xác minh hồ sơ"
+  },
+  {
+    "code": "M026",
+    "oldTitle": "Lịch sử nhân viên › Xác thực danh tính",
+    "oldId": "hr-hist-identity",
+    "oldPath": "/admin/hr/history/identity",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Xác minh hồ sơ"
+  },
+  {
+    "code": "M027",
+    "oldTitle": "Lịch sử nhân viên",
+    "oldId": "hr-history",
+    "oldPath": "/admin/hr/history",
+    "isGroup": true,
+    "v2Group": "Nhân sự",
+    "v2Section": "Hồ sơ và lịch sử"
+  },
+  {
+    "code": "M028",
+    "oldTitle": "Nhân sự",
+    "oldId": "hr",
+    "oldPath": "/admin/hr",
+    "isGroup": true,
+    "v2Group": "Nhân sự",
+    "v2Section": "Hồ sơ và lịch sử"
+  },
+  {
+    "code": "M029",
+    "oldTitle": "Tổng quan",
+    "oldId": "ins-overview",
+    "oldPath": "/admin/insurance/overview",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bảo hiểm"
+  },
+  {
+    "code": "M030",
+    "oldTitle": "Quản lý lao động",
+    "oldId": "ins-labor",
+    "oldPath": "/admin/insurance/labor",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bảo hiểm"
+  },
+  {
+    "code": "M031",
+    "oldTitle": "Tăng giảm điều chỉnh",
+    "oldId": "ins-adjustments",
+    "oldPath": "/admin/insurance/adjustments",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bảo hiểm"
+  },
+  {
+    "code": "M032",
+    "oldTitle": "Chế độ BHXH",
+    "oldId": "ins-regimes",
+    "oldPath": "/admin/insurance/regimes",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bảo hiểm"
+  },
+  {
+    "code": "M033",
+    "oldTitle": "Đổi số thẻ",
+    "oldId": "ins-card",
+    "oldPath": "/admin/insurance/card",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bảo hiểm"
+  },
+  {
+    "code": "M034",
+    "oldTitle": "BH tự nguyện",
+    "oldId": "ins-voluntary",
+    "oldPath": "/admin/insurance/voluntary",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bảo hiểm"
+  },
+  {
+    "code": "M035",
+    "oldTitle": "Theo dõi đóng BHXH",
+    "oldId": "ins-contributions",
+    "oldPath": "/admin/insurance/contributions",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Đối chiếu bảo hiểm"
+  },
+  {
+    "code": "M036",
+    "oldTitle": "Theo dõi chi BHXH",
+    "oldId": "ins-expenses",
+    "oldPath": "/admin/insurance/expenses",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Đối chiếu bảo hiểm"
+  },
+  {
+    "code": "M037",
+    "oldTitle": "Bảo hiểm xã hội",
+    "oldId": "insurance",
+    "oldPath": "/admin/insurance",
+    "isGroup": true,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bảo hiểm"
+  },
+  {
+    "code": "M038",
+    "oldTitle": "Tổng quan",
+    "oldId": "att-overview",
+    "oldPath": "/admin/attendance/overview",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bất thường công"
+  },
+  {
+    "code": "M039",
+    "oldTitle": "Giám sát tổng quan",
+    "oldId": "att-monitoring",
+    "oldPath": "/admin/attendance/monitoring",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bất thường công"
+  },
+  {
+    "code": "M040",
+    "oldTitle": "Cảnh báo dữ liệu",
+    "oldId": "att-alerts",
+    "oldPath": "/admin/attendance/alerts",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Bất thường công"
+  },
+  {
+    "code": "M041",
+    "oldTitle": "Ca làm việc › Danh mục ca",
+    "oldId": "att-shifts-cat",
+    "oldPath": "/admin/attendance/shifts/categories",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Lịch ca"
+  },
+  {
+    "code": "M042",
+    "oldTitle": "Ca làm việc › Phân ca chi tiết",
+    "oldId": "att-shifts-detail",
+    "oldPath": "/admin/attendance/shifts/detail",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Lịch ca"
+  },
+  {
+    "code": "M043",
+    "oldTitle": "Ca làm việc › Bảng phân ca tổng hợp",
+    "oldId": "att-shifts-sum",
+    "oldPath": "/admin/attendance/shifts/summary",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Lịch ca"
+  },
+  {
+    "code": "M044",
+    "oldTitle": "Ca làm việc › Đăng ký ca",
+    "oldId": "att-shifts-reg",
+    "oldPath": "/admin/attendance/shifts/registration",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Lịch ca"
+  },
+  {
+    "code": "M045",
+    "oldTitle": "Ca làm việc",
+    "oldId": "att-shifts",
+    "oldPath": "/admin/attendance/shifts",
+    "isGroup": true,
+    "v2Group": "Nhân sự",
+    "v2Section": "Lịch ca"
+  },
+  {
+    "code": "M046",
+    "oldTitle": "Chấm công › Bảng chấm công chi tiết",
+    "oldId": "att-ts-detail",
+    "oldPath": "/admin/attendance/timesheet/detail",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Chốt công"
+  },
+  {
+    "code": "M047",
+    "oldTitle": "Chấm công › Bảng chấm công tổng hợp",
+    "oldId": "att-ts-sum",
+    "oldPath": "/admin/attendance/timesheet/summary",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Chốt công"
+  },
+  {
+    "code": "M048",
+    "oldTitle": "Chấm công › Dữ liệu chấm công",
+    "oldId": "att-ts-data",
+    "oldPath": "/admin/attendance/timesheet/data",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Chốt công"
+  },
+  {
+    "code": "M049",
+    "oldTitle": "Chấm công",
+    "oldId": "att-timesheet",
+    "oldPath": "/admin/attendance/timesheet",
+    "isGroup": true,
+    "v2Group": "Nhân sự",
+    "v2Section": "Chốt công"
+  },
+  {
+    "code": "M050",
+    "oldTitle": "Quản lý đơn › Đơn",
+    "oldId": "att-req-list",
+    "oldPath": "/admin/attendance/requests/list",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Nghỉ và làm thêm"
+  },
+  {
+    "code": "M051",
+    "oldTitle": "Quản lý đơn › Bảng tổng hợp ngày nghỉ",
+    "oldId": "att-req-leaves",
+    "oldPath": "/admin/attendance/requests/leaves",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Nghỉ và làm thêm"
+  },
+  {
+    "code": "M052",
+    "oldTitle": "Quản lý đơn › Bảng tổng hợp làm thêm",
+    "oldId": "att-req-overtime",
+    "oldPath": "/admin/attendance/requests/overtime",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Nghỉ và làm thêm"
+  },
+  {
+    "code": "M053",
+    "oldTitle": "Quản lý đơn › Kế hoạch nghỉ phép",
+    "oldId": "att-req-plans",
+    "oldPath": "/admin/attendance/requests/plans",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Nghỉ và làm thêm"
+  },
+  {
+    "code": "M054",
+    "oldTitle": "Quản lý đơn › Lịch nghỉ lễ",
+    "oldId": "att-req-holidays",
+    "oldPath": "/admin/attendance/requests/holidays",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Nghỉ và làm thêm"
+  },
+  {
+    "code": "M055",
+    "oldTitle": "Quản lý đơn",
+    "oldId": "att-requests",
+    "oldPath": "/admin/attendance/requests",
+    "isGroup": true,
+    "v2Group": "Nhân sự",
+    "v2Section": "Nghỉ và làm thêm"
+  },
+  {
+    "code": "M056",
+    "oldTitle": "Chấm công",
+    "oldId": "attendance",
+    "oldPath": "/admin/attendance",
+    "isGroup": true,
+    "v2Group": "Nhân sự",
+    "v2Section": "Công và phép"
+  },
+  {
+    "code": "M057",
+    "oldTitle": "Tổng quan",
+    "oldId": "crm-overview",
+    "oldPath": "/admin/crm/overview",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Đối tác"
+  },
+  {
+    "code": "M058",
+    "oldTitle": "Khách hàng",
+    "oldId": "crm-customers",
+    "oldPath": "/admin/crm/customers",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Đối tác"
+  },
+  {
+    "code": "M059",
+    "oldTitle": "Nhà cung cấp",
+    "oldId": "crm-suppliers",
+    "oldPath": "/admin/crm/suppliers",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Đối tác"
+  },
+  {
+    "code": "M060",
+    "oldTitle": "Đối tác",
+    "oldId": "crm-partners",
+    "oldPath": "/admin/crm/partners",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Đối tác"
+  },
+  {
+    "code": "M061",
+    "oldTitle": "Khuyến mại",
+    "oldId": "crm-promotions",
+    "oldPath": "/admin/crm/promotions",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Chính sách khách hàng"
+  },
+  {
+    "code": "M062",
+    "oldTitle": "Khách hàng thân thiết",
+    "oldId": "crm-loyalty",
+    "oldPath": "/admin/crm/loyalty",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Chính sách khách hàng"
+  },
+  {
+    "code": "M063",
+    "oldTitle": "Phản hồi khách hàng",
+    "oldId": "crm-feedback",
+    "oldPath": "/admin/crm/feedback",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Chăm sóc"
+  },
+  {
+    "code": "M064",
+    "oldTitle": "Đánh giá nhà cung cấp",
+    "oldId": "crm-suppliers-eval",
+    "oldPath": "/admin/crm/suppliers-eval",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Nhà cung cấp"
+  },
+  {
+    "code": "M065",
+    "oldTitle": "Hoa hồng bán hàng",
+    "oldId": "crm-commissions",
+    "oldPath": "/admin/crm/commissions",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Hoa hồng"
+  },
+  {
+    "code": "M066",
+    "oldTitle": "Khách hàng và đối tác",
+    "oldId": "crm",
+    "oldPath": "/admin/crm",
+    "isGroup": true,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Đối tác"
+  },
+  {
+    "code": "M067",
+    "oldTitle": "Tổng quan",
+    "oldId": "fin-overview",
+    "oldPath": "/admin/finance/overview",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Tổng quan"
+  },
+  {
+    "code": "M068",
+    "oldTitle": "Tiền và Ngân hàng › Tổng quan dòng tiền",
+    "oldId": "fin-cash-flow",
+    "oldPath": "/admin/finance/cash/flow",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Dòng tiền"
+  },
+  {
+    "code": "M069",
+    "oldTitle": "Tiền và Ngân hàng › Thu, chi tiền",
+    "oldId": "fin-cash-trx",
+    "oldPath": "/admin/finance/cash/transactions",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Thu chi"
+  },
+  {
+    "code": "M070",
+    "oldTitle": "Tiền và Ngân hàng › Tài khoản ngân hàng",
+    "oldId": "fin-cash-bank",
+    "oldPath": "/admin/finance/cash/bank/accounts",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Đối chiếu ngân hàng"
+  },
+  {
+    "code": "M071",
+    "oldTitle": "Tiền và Ngân hàng › Chuyển tiền nội bộ",
+    "oldId": "fin-cash-transfer",
+    "oldPath": "/admin/finance/cash/transfer",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Chuyển nội bộ"
+  },
+  {
+    "code": "M072",
+    "oldTitle": "Tiền và Ngân hàng › Kiểm kê quỹ",
+    "oldId": "fin-cash-audit",
+    "oldPath": "/admin/finance/cash/audit",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Kiểm kê quỹ"
+  },
+  {
+    "code": "M073",
+    "oldTitle": "Tiền và Ngân hàng › Khoản vay",
+    "oldId": "fin-cash-loans",
+    "oldPath": "/admin/finance/cash/loans",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Khoản vay"
+  },
+  {
+    "code": "M074",
+    "oldTitle": "Tiền và Ngân hàng › Tự động thu chi và Nguồn thu",
+    "oldId": "fin-cash-settings",
+    "oldPath": "/admin/finance/cash/settings",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kết nối thu chi"
+  },
+  {
+    "code": "M075",
+    "oldTitle": "Tiền và Ngân hàng",
+    "oldId": "fin-cash",
+    "oldPath": "/admin/finance/cash",
+    "isGroup": true,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Tiền"
+  },
+  {
+    "code": "M076",
+    "oldTitle": "Mua hàng › Đề nghị mua sắm",
+    "oldId": "fin-pur-requests",
+    "oldPath": "/admin/finance/purchasing/requests",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Đề nghị mua"
+  },
+  {
+    "code": "M077",
+    "oldTitle": "Mua hàng › Chứng từ mua hàng",
+    "oldId": "fin-pur-orders",
+    "oldPath": "/admin/finance/purchasing/orders",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Mua hàng"
+  },
+  {
+    "code": "M078",
+    "oldTitle": "Mua hàng › Hóa đơn đầu vào",
+    "oldId": "fin-pur-input",
+    "oldPath": "/admin/finance/purchasing/input-invoices",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Hộp chứng từ"
+  },
+  {
+    "code": "M079",
+    "oldTitle": "Mua hàng › Nhập khẩu và Thuế đặc biệt",
+    "oldId": "fin-pur-customs",
+    "oldPath": "/admin/finance/purchasing/customs",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Nhập khẩu"
+  },
+  {
+    "code": "M080",
+    "oldTitle": "Mua hàng › Công nợ phải trả",
+    "oldId": "fin-pur-debt",
+    "oldPath": "/admin/finance/purchasing/debt",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Phải trả"
+  },
+  {
+    "code": "M081",
+    "oldTitle": "Mua hàng",
+    "oldId": "fin-purchasing",
+    "oldPath": "/admin/finance/purchasing",
+    "isGroup": true,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Mua hàng"
+  },
+  {
+    "code": "M082",
+    "oldTitle": "Bán hàng › Chứng từ bán hàng",
+    "oldId": "fin-sale-orders",
+    "oldPath": "/admin/finance/sales/orders",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Bán hàng"
+  },
+  {
+    "code": "M083",
+    "oldTitle": "Bán hàng › Hóa đơn đầu ra",
+    "oldId": "fin-sale-out",
+    "oldPath": "/admin/finance/sales/output-invoices",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Đầu ra"
+  },
+  {
+    "code": "M084",
+    "oldTitle": "Bán hàng › Chính sách giá bán",
+    "oldId": "fin-sale-price",
+    "oldPath": "/admin/finance/sales/price-policies",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Giá bán"
+  },
+  {
+    "code": "M085",
+    "oldTitle": "Bán hàng › Doanh thu nhận trước",
+    "oldId": "fin-sale-3387",
+    "oldPath": "/admin/finance/sales/deferred-revenue",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Tiền nhận trước"
+  },
+  {
+    "code": "M086",
+    "oldTitle": "Bán hàng › Bán quầy POS",
+    "oldId": "fin-sale-pos",
+    "oldPath": "/admin/finance/sales/pos",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Bán tại quầy"
+  },
+  {
+    "code": "M087",
+    "oldTitle": "Bán hàng › Sàn thương mại điện tử",
+    "oldId": "fin-sale-ecom",
+    "oldPath": "/admin/finance/sales/ecommerce",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Sàn"
+  },
+  {
+    "code": "M088",
+    "oldTitle": "Bán hàng › Bảo hành và Đổi trả",
+    "oldId": "fin-sale-rma",
+    "oldPath": "/admin/finance/sales/rma",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Đổi trả và bảo hành"
+  },
+  {
+    "code": "M089",
+    "oldTitle": "Bán hàng › Công nợ phải thu",
+    "oldId": "fin-sale-debt",
+    "oldPath": "/admin/finance/sales/debt",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Phải thu"
+  },
+  {
+    "code": "M090",
+    "oldTitle": "Bán hàng",
+    "oldId": "fin-sales",
+    "oldPath": "/admin/finance/sales",
+    "isGroup": true,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Bán hàng"
+  },
+  {
+    "code": "M091",
+    "oldTitle": "Hóa đơn › Hóa đơn điện tử",
+    "oldId": "fin-einv-list",
+    "oldPath": "/admin/finance/e-invoice/list",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Đầu ra"
+  },
+  {
+    "code": "M092",
+    "oldTitle": "Hóa đơn › Mẫu hóa đơn",
+    "oldId": "fin-einv-tpl",
+    "oldPath": "/admin/finance/e-invoice/templates",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Mẫu hóa đơn"
+  },
+  {
+    "code": "M093",
+    "oldTitle": "Hóa đơn › Tra cứu hóa đơn",
+    "oldId": "fin-einv-lookup",
+    "oldPath": "/admin/finance/e-invoice/lookup",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Tra cứu"
+  },
+  {
+    "code": "M094",
+    "oldTitle": "Hóa đơn",
+    "oldId": "fin-einvoice",
+    "oldPath": "/admin/finance/e-invoice",
+    "isGroup": true,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Hóa đơn"
+  },
+  {
+    "code": "M095",
+    "oldTitle": "Kho hàng › Danh mục hàng hóa",
+    "oldId": "fin-inv-catalog",
+    "oldPath": "/admin/finance/inventory/catalog",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Danh mục"
+  },
+  {
+    "code": "M096",
+    "oldTitle": "Kho hàng › Nhập, Xuất và Chuyển kho",
+    "oldId": "fin-inv-in",
+    "oldPath": "/admin/finance/inventory/import",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Phiếu kho"
+  },
+  {
+    "code": "M097",
+    "oldTitle": "Kho hàng › Tính giá xuất kho",
+    "oldId": "fin-inv-audit",
+    "oldPath": "/admin/finance/inventory/costing",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Giá xuất"
+  },
+  {
+    "code": "M098",
+    "oldTitle": "Kho hàng › Sơ đồ kho và Giao hàng",
+    "oldId": "fin-inv-map",
+    "oldPath": "/admin/finance/inventory/map",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Giao nhận"
+  },
+  {
+    "code": "M099",
+    "oldTitle": "Kho hàng",
+    "oldId": "fin-inventory",
+    "oldPath": "/admin/finance/inventory",
+    "isGroup": true,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Kho"
+  },
+  {
+    "code": "M100",
+    "oldTitle": "Tiền lương › Bảng công chuyển lương",
+    "oldId": "fin-pay-timesheet-summary",
+    "oldPath": "/admin/finance/payroll/timesheet",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Chuyển công"
+  },
+  {
+    "code": "M101",
+    "oldTitle": "Tiền lương › Bảng lương và Chi trả",
+    "oldId": "fin-pay-calc",
+    "oldPath": "/admin/finance/payroll/calculate",
+    "isGroup": false,
+    "v2Group": "Nhân sự",
+    "v2Section": "Lương và chi trả"
+  },
+  {
+    "code": "M102",
+    "oldTitle": "Tiền lương",
+    "oldId": "fin-payroll",
+    "oldPath": "/admin/finance/payroll",
+    "isGroup": true,
+    "v2Group": "Nhân sự",
+    "v2Section": "Lương và chi trả"
+  },
+  {
+    "code": "M103",
+    "oldTitle": "Tài sản và Chi phí › Chi phí trả trước",
+    "oldId": "fin-prepaid",
+    "oldPath": "/admin/finance/prepaid-expenses",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Phân bổ"
+  },
+  {
+    "code": "M104",
+    "oldTitle": "Tài sản và Chi phí › Tạm ứng",
+    "oldId": "fin-advances",
+    "oldPath": "/admin/finance/advances",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Tạm ứng"
+  },
+  {
+    "code": "M105",
+    "oldTitle": "Tài sản và Chi phí › Tính giá thành",
+    "oldId": "fin-costing",
+    "oldPath": "/admin/finance/costing",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Giá thành"
+  },
+  {
+    "code": "M106",
+    "oldTitle": "Tài sản và Chi phí › Khấu hao tài sản cố định",
+    "oldId": "fin-fixed-deprec",
+    "oldPath": "/admin/finance/depreciation",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Sổ tài sản"
+  },
+  {
+    "code": "M107",
+    "oldTitle": "Tài sản và Chi phí › Đánh giá và Kiểm kê TSCĐ",
+    "oldId": "fin-asset-depth",
+    "oldPath": "/admin/finance/general/asset-depth",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Sổ tài sản"
+  },
+  {
+    "code": "M108",
+    "oldTitle": "Tài sản và Chi phí",
+    "oldId": "fin-assets-costs",
+    "oldPath": "/admin/finance/assets-costs",
+    "isGroup": true,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Chi phí"
+  },
+  {
+    "code": "M109",
+    "oldTitle": "Thuế › Khai thuế và HTKK",
+    "oldId": "fin-tax-decl",
+    "oldPath": "/admin/finance/tax/declaration",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Kỳ kê khai"
+  },
+  {
+    "code": "M110",
+    "oldTitle": "Thuế › Giấy nộp tiền thuế",
+    "oldId": "fin-tax-orders",
+    "oldPath": "/admin/finance/tax/orders",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Nộp tiền"
+  },
+  {
+    "code": "M111",
+    "oldTitle": "Thuế › NCC rủi ro về thuế",
+    "oldId": "fin-tax-risky",
+    "oldPath": "/admin/finance/tax/risky",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Rà soát đối tác"
+  },
+  {
+    "code": "M112",
+    "oldTitle": "Thuế › Quyết toán và Chứng từ TNCN",
+    "oldId": "fin-tax-pit-declaration",
+    "oldPath": "/admin/finance/tax/pit-declaration",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "TNCN"
+  },
+  {
+    "code": "M113",
+    "oldTitle": "Thuế › Thuế nhà thầu và Vãng lai",
+    "oldId": "fin-tax-contractor",
+    "oldPath": "/admin/finance/tax/contractor",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Nhà thầu và khoản khác"
+  },
+  {
+    "code": "M114",
+    "oldTitle": "Thuế",
+    "oldId": "fin-tax",
+    "oldPath": "/admin/finance/tax",
+    "isGroup": true,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Theo kỳ"
+  },
+  {
+    "code": "M115",
+    "oldTitle": "Kế toán tổng hợp › Sổ Cái và Chứng từ khác",
+    "oldId": "fin-gen-other",
+    "oldPath": "/admin/finance/general/other",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Nhật ký và Sổ Cái"
+  },
+  {
+    "code": "M116",
+    "oldTitle": "Kế toán tổng hợp › Kết chuyển và Khóa sổ kỳ",
+    "oldId": "fin-gen-pl",
+    "oldPath": "/admin/finance/general/profit-loss",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Khóa kỳ"
+  },
+  {
+    "code": "M117",
+    "oldTitle": "Kế toán tổng hợp › Kiểm tra đối chiếu sổ sách",
+    "oldId": "fin-gen-11audit",
+    "oldPath": "/admin/finance/general/eleven-audit",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Kiểm tra sổ"
+  },
+  {
+    "code": "M118",
+    "oldTitle": "Kế toán tổng hợp › Ghi sổ và Chuẩn hóa",
+    "oldId": "fin-gen-batch-merge",
+    "oldPath": "/admin/finance/general/batch-merge",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Ghi sổ hàng loạt"
+  },
+  {
+    "code": "M119",
+    "oldTitle": "Kế toán tổng hợp › Tỷ giá ngoại tệ",
+    "oldId": "fin-gen-fx",
+    "oldPath": "/admin/finance/general/fx-revaluation",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Ngoại tệ"
+  },
+  {
+    "code": "M120",
+    "oldTitle": "Kế toán tổng hợp › Bút toán định kỳ",
+    "oldId": "fin-gen-rec-ai",
+    "oldPath": "/admin/finance/general/recurring-ai",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Bút toán định kỳ"
+  },
+  {
+    "code": "M121",
+    "oldTitle": "Kế toán tổng hợp › Sổ quản trị và Hợp nhất",
+    "oldId": "fin-gen-dual",
+    "oldPath": "/admin/finance/general/dual-book-branch",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Hợp nhất"
+  },
+  {
+    "code": "M122",
+    "oldTitle": "Kế toán tổng hợp › Quản lý số chứng từ",
+    "oldId": "fin-gen-vctrl",
+    "oldPath": "/admin/finance/general/voucher-control",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Danh mục kế toán"
+  },
+  {
+    "code": "M123",
+    "oldTitle": "Kế toán tổng hợp › Mã phân tích kế toán",
+    "oldId": "fin-gen-codes",
+    "oldPath": "/admin/finance/general/accounting-codes",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Danh mục kế toán"
+  },
+  {
+    "code": "M124",
+    "oldTitle": "Kế toán tổng hợp › Quy tắc đánh mã",
+    "oldId": "fin-gen-catcodes",
+    "oldPath": "/admin/finance/general/catalog-codes",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Danh mục kế toán"
+  },
+  {
+    "code": "M125",
+    "oldTitle": "Kế toán tổng hợp › Vốn góp cổ đông",
+    "oldId": "fin-equity",
+    "oldPath": "/admin/finance/equity",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Vốn góp"
+  },
+  {
+    "code": "M126",
+    "oldTitle": "Kế toán tổng hợp",
+    "oldId": "fin-general",
+    "oldPath": "/admin/finance/general",
+    "isGroup": true,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Kế toán tổng hợp"
+  },
+  {
+    "code": "M127",
+    "oldTitle": "Báo cáo › Trung tâm báo cáo",
+    "oldId": "fin-rep-center",
+    "oldPath": "/admin/finance/reports/center",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Trung tâm báo cáo"
+  },
+  {
+    "code": "M128",
+    "oldTitle": "Báo cáo › Lịch gửi báo cáo tự động",
+    "oldId": "fin-rep-schedules",
+    "oldPath": "/admin/finance/reports/schedules",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Trung tâm báo cáo"
+  },
+  {
+    "code": "M129",
+    "oldTitle": "Báo cáo › Báo cáo tài chính",
+    "oldId": "fin-gen-fs",
+    "oldPath": "/admin/finance/general/statements",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Báo cáo tài chính"
+  },
+  {
+    "code": "M130",
+    "oldTitle": "Báo cáo › Phân tích tài chính",
+    "oldId": "fin-analysis",
+    "oldPath": "/admin/finance/analysis",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Phân tích"
+  },
+  {
+    "code": "M131",
+    "oldTitle": "Báo cáo › Dự báo dòng tiền",
+    "oldId": "fin-cash-forecast",
+    "oldPath": "/admin/finance/cash/forecast",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Phân tích"
+  },
+  {
+    "code": "M132",
+    "oldTitle": "Báo cáo › Ngân sách",
+    "oldId": "fin-bud-plans",
+    "oldPath": "/admin/finance/budget/plans",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Ngân sách"
+  },
+  {
+    "code": "M133",
+    "oldTitle": "Báo cáo › Báo cáo kho và Hóa đơn",
+    "oldId": "fin-inv-reports",
+    "oldPath": "/admin/finance/inventory/reports",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Trung tâm báo cáo"
+  },
+  {
+    "code": "M134",
+    "oldTitle": "Báo cáo",
+    "oldId": "fin-reports",
+    "oldPath": "/admin/finance/reports",
+    "isGroup": true,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Trung tâm báo cáo"
+  },
+  {
+    "code": "M135",
+    "oldTitle": "Thiết lập › Hệ thống tài khoản và Số dư",
+    "oldId": "fin-set-coa",
+    "oldPath": "/admin/finance/general/ledger?tab=opening",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kế toán"
+  },
+  {
+    "code": "M136",
+    "oldTitle": "Thiết lập › Chính sách thuế và Loại thuế",
+    "oldId": "fin-tax-types",
+    "oldPath": "/admin/finance/tax/types",
+    "isGroup": false,
+    "v2Group": "Thuế và hóa đơn",
+    "v2Section": "Chính sách"
+  },
+  {
+    "code": "M137",
+    "oldTitle": "Thiết lập › Cấu hình HĐĐT",
+    "oldId": "fin-set-integrations",
+    "oldPath": "/admin/finance/settings",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kết nối hóa đơn"
+  },
+  {
+    "code": "M138",
+    "oldTitle": "Thiết lập › Chữ ký số",
+    "oldId": "fin-set-digisig",
+    "oldPath": "/admin/finance/digital-signature",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chữ ký số"
+  },
+  {
+    "code": "M139",
+    "oldTitle": "Thiết lập › Cấu hình kho",
+    "oldId": "fin-inv-settings",
+    "oldPath": "/admin/finance/inventory/settings",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kho"
+  },
+  {
+    "code": "M140",
+    "oldTitle": "Thiết lập",
+    "oldId": "fin-settings",
+    "oldPath": "/admin/finance/settings-group",
+    "isGroup": true,
+    "v2Group": "Hệ thống",
+    "v2Section": "Cấu hình tài chính"
+  },
+  {
+    "code": "M141",
+    "oldTitle": "Tài chính",
+    "oldId": "finance",
+    "oldPath": "/admin/finance",
+    "isGroup": true,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Tổng quan"
+  },
+  {
+    "code": "M142",
+    "oldTitle": "Tổng quan",
+    "oldId": "ast-overview",
+    "oldPath": "/admin/assets/overview",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Hồ sơ tài sản"
+  },
+  {
+    "code": "M143",
+    "oldTitle": "Tài sản",
+    "oldId": "ast-list",
+    "oldPath": "/admin/assets/list",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Hồ sơ tài sản"
+  },
+  {
+    "code": "M144",
+    "oldTitle": "Vật tư, linh kiện",
+    "oldId": "ast-materials",
+    "oldPath": "/admin/assets/materials",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Hồ sơ tài sản"
+  },
+  {
+    "code": "M145",
+    "oldTitle": "Cấp phát, thu hồi",
+    "oldId": "ast-allocation",
+    "oldPath": "/admin/assets/allocation",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Bàn giao"
+  },
+  {
+    "code": "M146",
+    "oldTitle": "Điều chuyển",
+    "oldId": "ast-transfer",
+    "oldPath": "/admin/assets/transfer",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Bàn giao"
+  },
+  {
+    "code": "M147",
+    "oldTitle": "Sửa chữa",
+    "oldId": "ast-repairs",
+    "oldPath": "/admin/assets/repairs",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Bảo trì"
+  },
+  {
+    "code": "M148",
+    "oldTitle": "Bảo dưỡng",
+    "oldId": "ast-maint",
+    "oldPath": "/admin/assets/maintenance",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Bảo trì"
+  },
+  {
+    "code": "M149",
+    "oldTitle": "Mất, hủy, thanh lý",
+    "oldId": "ast-disposal",
+    "oldPath": "/admin/assets/disposal",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Giảm tài sản"
+  },
+  {
+    "code": "M150",
+    "oldTitle": "Bản quyền phần mềm",
+    "oldId": "ast-licenses",
+    "oldPath": "/admin/assets/licenses",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Bản quyền"
+  },
+  {
+    "code": "M151",
+    "oldTitle": "Vật phẩm tiêu hao",
+    "oldId": "ast-consumables",
+    "oldPath": "/admin/assets/consumables",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Vật tư"
+  },
+  {
+    "code": "M152",
+    "oldTitle": "Việc cần làm",
+    "oldId": "ast-todo",
+    "oldPath": "/admin/assets/todo",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Việc của tôi"
+  },
+  {
+    "code": "M153",
+    "oldTitle": "Kiểm kê",
+    "oldId": "ast-audit",
+    "oldPath": "/admin/assets/audit",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Kiểm kê"
+  },
+  {
+    "code": "M154",
+    "oldTitle": "Khấu hao, phân bổ",
+    "oldId": "ast-deprec",
+    "oldPath": "/admin/assets/depreciation",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Sổ tài sản"
+  },
+  {
+    "code": "M155",
+    "oldTitle": "Báo cáo",
+    "oldId": "ast-reports",
+    "oldPath": "/admin/assets/reports",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Lịch sử sử dụng"
+  },
+  {
+    "code": "M156",
+    "oldTitle": "Quá trình sử dụng",
+    "oldId": "ast-usage",
+    "oldPath": "/admin/assets/usage",
+    "isGroup": false,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Lịch sử sử dụng"
+  },
+  {
+    "code": "M157",
+    "oldTitle": "Hệ thống › Loại tài sản",
+    "oldId": "ast-sys-types",
+    "oldPath": "/admin/assets/system/types",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Danh mục tài sản"
+  },
+  {
+    "code": "M158",
+    "oldTitle": "Hệ thống › Nhóm tài sản",
+    "oldId": "ast-sys-groups",
+    "oldPath": "/admin/assets/system/groups",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Danh mục tài sản"
+  },
+  {
+    "code": "M159",
+    "oldTitle": "Hệ thống › Cơ cấu tổ chức",
+    "oldId": "ast-sys-org",
+    "oldPath": "/admin/assets/system/org",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Tổ chức"
+  },
+  {
+    "code": "M160",
+    "oldTitle": "Hệ thống › Vị trí tài sản",
+    "oldId": "ast-sys-loc",
+    "oldPath": "/admin/assets/system/locations",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Vị trí"
+  },
+  {
+    "code": "M161",
+    "oldTitle": "Hệ thống › Nhà cung cấp",
+    "oldId": "ast-sys-prov",
+    "oldPath": "/admin/assets/system/suppliers",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Nhà cung cấp"
+  },
+  {
+    "code": "M162",
+    "oldTitle": "Hệ thống › Định mức cấp phát",
+    "oldId": "ast-sys-quota",
+    "oldPath": "/admin/assets/system/quotas",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chính sách tài sản"
+  },
+  {
+    "code": "M163",
+    "oldTitle": "Hệ thống › Mẫu văn bản",
+    "oldId": "ast-sys-tpl",
+    "oldPath": "/admin/assets/system/templates",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chính sách tài sản"
+  },
+  {
+    "code": "M164",
+    "oldTitle": "Hệ thống",
+    "oldId": "ast-system",
+    "oldPath": "/admin/assets/system",
+    "isGroup": true,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chính sách tài sản"
+  },
+  {
+    "code": "M165",
+    "oldTitle": "Tài sản",
+    "oldId": "assets",
+    "oldPath": "/admin/assets",
+    "isGroup": true,
+    "v2Group": "Kho và tài sản",
+    "v2Section": "Tài sản"
+  },
+  {
+    "code": "M166",
+    "oldTitle": "Tổng quan",
+    "oldId": "wf-overview",
+    "oldPath": "/admin/workflows/overview",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Duyệt và theo dõi"
+  },
+  {
+    "code": "M167",
+    "oldTitle": "Danh sách quy trình",
+    "oldId": "wf-list",
+    "oldPath": "/admin/workflows/list",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Duyệt và theo dõi"
+  },
+  {
+    "code": "M168",
+    "oldTitle": "Yêu cầu",
+    "oldId": "wf-requests",
+    "oldPath": "/admin/workflows/requests",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Duyệt và theo dõi"
+  },
+  {
+    "code": "M169",
+    "oldTitle": "Lịch sử xử lý",
+    "oldId": "wf-history",
+    "oldPath": "/admin/workflows/history",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Duyệt và theo dõi"
+  },
+  {
+    "code": "M170",
+    "oldTitle": "Thiết lập",
+    "oldId": "wf-settings",
+    "oldPath": "/admin/workflows/settings",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Luồng duyệt"
+  },
+  {
+    "code": "M171",
+    "oldTitle": "Quy trình",
+    "oldId": "workflows",
+    "oldPath": "/admin/workflows",
+    "isGroup": true,
+    "v2Group": "Hôm nay",
+    "v2Section": "Yêu cầu"
+  },
+  {
+    "code": "M172",
+    "oldTitle": "Tổng quan",
+    "oldId": "mr-overview",
+    "oldPath": "/admin/meeting-rooms/overview",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Phòng họp"
+  },
+  {
+    "code": "M173",
+    "oldTitle": "Danh sách phòng họp",
+    "oldId": "mr-list",
+    "oldPath": "/admin/meeting-rooms/list",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Phòng họp"
+  },
+  {
+    "code": "M174",
+    "oldTitle": "Lịch phòng họp",
+    "oldId": "mr-calendar",
+    "oldPath": "/admin/meeting-rooms/calendar",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Phòng họp"
+  },
+  {
+    "code": "M175",
+    "oldTitle": "Lịch sử đặt phòng",
+    "oldId": "mr-history",
+    "oldPath": "/admin/meeting-rooms/history",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Phòng họp"
+  },
+  {
+    "code": "M176",
+    "oldTitle": "Thiết lập",
+    "oldId": "mr-settings",
+    "oldPath": "/admin/meeting-rooms/settings",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Phòng họp"
+  },
+  {
+    "code": "M177",
+    "oldTitle": "Phòng họp",
+    "oldId": "meeting-rooms",
+    "oldPath": "/admin/meeting-rooms",
+    "isGroup": true,
+    "v2Group": "Cộng tác",
+    "v2Section": "Phòng họp"
+  },
+  {
+    "code": "M178",
+    "oldTitle": "Danh mục dịch vụ",
+    "oldId": "svc-catalog",
+    "oldPath": "/admin/services/catalog",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Dịch vụ"
+  },
+  {
+    "code": "M179",
+    "oldTitle": "Cam kết SLA",
+    "oldId": "svc-sla",
+    "oldPath": "/admin/services/sla",
+    "isGroup": false,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Dịch vụ"
+  },
+  {
+    "code": "M180",
+    "oldTitle": "Dịch vụ doanh nghiệp",
+    "oldId": "services",
+    "oldPath": "/admin/services",
+    "isGroup": true,
+    "v2Group": "Kinh doanh",
+    "v2Section": "Dịch vụ"
+  },
+  {
+    "code": "M181",
+    "oldTitle": "Tổng quan",
+    "oldId": "doc-overview",
+    "oldPath": "/admin/documents/overview",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Văn bản"
+  },
+  {
+    "code": "M182",
+    "oldTitle": "Tài liệu",
+    "oldId": "doc-list",
+    "oldPath": "/admin/documents/list",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Văn bản"
+  },
+  {
+    "code": "M183",
+    "oldTitle": "Hợp đồng",
+    "oldId": "doc-contracts",
+    "oldPath": "/admin/documents/contracts",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Hợp đồng"
+  },
+  {
+    "code": "M184",
+    "oldTitle": "Ghi chép",
+    "oldId": "doc-notes",
+    "oldPath": "/admin/documents/notes",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Ghi chép và văn thư"
+  },
+  {
+    "code": "M185",
+    "oldTitle": "Văn thư",
+    "oldId": "doc-archives",
+    "oldPath": "/admin/documents/archives",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Ghi chép và văn thư"
+  },
+  {
+    "code": "M186",
+    "oldTitle": "Thiết lập › Mẫu hợp đồng",
+    "oldId": "doc-set-contract-templates",
+    "oldPath": "/admin/documents/settings/contract-templates",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Mẫu hợp đồng"
+  },
+  {
+    "code": "M187",
+    "oldTitle": "Thiết lập › Chữ ký số",
+    "oldId": "doc-set-sig",
+    "oldPath": "/admin/documents/settings/digital-signature",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chữ ký số"
+  },
+  {
+    "code": "M188",
+    "oldTitle": "Thiết lập",
+    "oldId": "doc-settings",
+    "oldPath": "/admin/documents/settings",
+    "isGroup": true,
+    "v2Group": "Hệ thống",
+    "v2Section": "Cấu hình tài liệu"
+  },
+  {
+    "code": "M189",
+    "oldTitle": "Tài liệu",
+    "oldId": "documents",
+    "oldPath": "/admin/documents",
+    "isGroup": true,
+    "v2Group": "Cộng tác",
+    "v2Section": "Tài liệu và tệp"
+  },
+  {
+    "code": "M190",
+    "oldTitle": "Tệp tin",
+    "oldId": "files",
+    "oldPath": "/admin/files",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Tài liệu và tệp"
+  },
+  {
+    "code": "M191",
+    "oldTitle": "Danh sách ticket",
+    "oldId": "ticket-list",
+    "oldPath": "/admin/tickets/list",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Hỗ trợ và sự cố"
+  },
+  {
+    "code": "M192",
+    "oldTitle": "Sự cố",
+    "oldId": "ticket-incidents",
+    "oldPath": "/admin/tickets/incidents",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Hỗ trợ và sự cố"
+  },
+  {
+    "code": "M193",
+    "oldTitle": "Ticket",
+    "oldId": "tickets",
+    "oldPath": "/admin/tickets",
+    "isGroup": true,
+    "v2Group": "Cộng tác",
+    "v2Section": "Hỗ trợ và sự cố"
+  },
+  {
+    "code": "M194",
+    "oldTitle": "Nhiệm vụ",
+    "oldId": "plan-tasks",
+    "oldPath": "/admin/tasks",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Dự án"
+  },
+  {
+    "code": "M195",
+    "oldTitle": "Danh sách kế hoạch",
+    "oldId": "plan-list",
+    "oldPath": "/admin/plans/list",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Dự án"
+  },
+  {
+    "code": "M196",
+    "oldTitle": "Tiến độ thực hiện",
+    "oldId": "plan-progress",
+    "oldPath": "/admin/plans/progress",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Dự án"
+  },
+  {
+    "code": "M197",
+    "oldTitle": "Mốc quan trọng",
+    "oldId": "plan-milestones",
+    "oldPath": "/admin/plans/milestones",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Dự án"
+  },
+  {
+    "code": "M198",
+    "oldTitle": "Báo cáo",
+    "oldId": "plan-reports",
+    "oldPath": "/admin/plans/reports",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Dự án"
+  },
+  {
+    "code": "M199",
+    "oldTitle": "OKR, lộ trình",
+    "oldId": "plan-okr",
+    "oldPath": "/admin/plans/okr",
+    "isGroup": false,
+    "v2Group": "Cộng tác",
+    "v2Section": "Dự án"
+  },
+  {
+    "code": "M200",
+    "oldTitle": "Kế hoạch",
+    "oldId": "plans",
+    "oldPath": "/admin/plans",
+    "isGroup": true,
+    "v2Group": "Cộng tác",
+    "v2Section": "Dự án"
+  },
+  {
+    "code": "M201",
+    "oldTitle": "Báo cáo",
+    "oldId": "reports",
+    "oldPath": "/admin/reports",
+    "isGroup": false,
+    "v2Group": "Tiền và sổ",
+    "v2Section": "Trung tâm báo cáo"
+  },
+  {
+    "code": "M202",
+    "oldTitle": "Tổng quan quản trị",
+    "oldId": "adm-overview",
+    "oldPath": "/admin/overview",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Người dùng và quyền"
+  },
+  {
+    "code": "M203",
+    "oldTitle": "Quản lý người dùng",
+    "oldId": "adm-users",
+    "oldPath": "/admin/users",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Người dùng và quyền"
+  },
+  {
+    "code": "M204",
+    "oldTitle": "Quản lý vị trí công việc",
+    "oldId": "adm-job-positions",
+    "oldPath": "/admin/system/job-positions",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Người dùng và quyền"
+  },
+  {
+    "code": "M205",
+    "oldTitle": "Nhóm quyền và vai trò",
+    "oldId": "adm-roles",
+    "oldPath": "/admin/roles",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Người dùng và quyền"
+  },
+  {
+    "code": "M206",
+    "oldTitle": "Phân quyền chức năng",
+    "oldId": "adm-permissions",
+    "oldPath": "/admin/permissions",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Người dùng và quyền"
+  },
+  {
+    "code": "M207",
+    "oldTitle": "Nhật ký kiểm toán",
+    "oldId": "adm-audit",
+    "oldPath": "/admin/audit-logs",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Nhật ký"
+  },
+  {
+    "code": "M208",
+    "oldTitle": "Thùng rác",
+    "oldId": "adm-trash",
+    "oldPath": "/admin/trash",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Thùng rác"
+  },
+  {
+    "code": "M209",
+    "oldTitle": "Phiên đăng nhập",
+    "oldId": "adm-sessions",
+    "oldPath": "/admin/sessions",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Phiên và sử dụng"
+  },
+  {
+    "code": "M210",
+    "oldTitle": "Tình hình sử dụng",
+    "oldId": "adm-usage",
+    "oldPath": "/admin/system/usage",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Phiên và sử dụng"
+  },
+  {
+    "code": "M211",
+    "oldTitle": "Sao lưu và phục hồi",
+    "oldId": "adm-backup",
+    "oldPath": "/admin/backup",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Sao lưu"
+  },
+  {
+    "code": "M212",
+    "oldTitle": "Cấu hình menu thả",
+    "oldId": "adm-drop-menu",
+    "oldPath": "/admin/drop-menu",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Quản trị"
+  },
+  {
+    "code": "M213",
+    "oldTitle": "Quản trị hệ thống",
+    "oldId": "admin",
+    "oldPath": "",
+    "isGroup": true,
+    "v2Group": "Hệ thống",
+    "v2Section": "Quản trị"
+  },
+  {
+    "code": "M214",
+    "oldTitle": "Danh sách chữ ký số",
+    "oldId": "set-sig-list",
+    "oldPath": "/admin/digital-signature/list",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chữ ký số"
+  },
+  {
+    "code": "M215",
+    "oldTitle": "Thông tin chứng thư số",
+    "oldId": "set-sig-cert",
+    "oldPath": "/admin/digital-signature/certs",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chữ ký số"
+  },
+  {
+    "code": "M216",
+    "oldTitle": "Nhà cung cấp chữ ký số",
+    "oldId": "set-sig-prov",
+    "oldPath": "/admin/digital-signature/providers",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chữ ký số"
+  },
+  {
+    "code": "M217",
+    "oldTitle": "Người được quyền ký",
+    "oldId": "set-sig-signers",
+    "oldPath": "/admin/digital-signature/signers",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Chữ ký số"
+  },
+  {
+    "code": "M218",
+    "oldTitle": "Kiểm tra chữ ký số",
+    "oldId": "set-sig-verify",
+    "oldPath": "/admin/digital-signature/verify",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kiểm tra chữ ký"
+  },
+  {
+    "code": "M219",
+    "oldTitle": "Lịch sử ký số",
+    "oldId": "set-sig-hist",
+    "oldPath": "/admin/digital-signature/history",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kiểm tra chữ ký"
+  },
+  {
+    "code": "M220",
+    "oldTitle": "Cảnh báo hết hạn",
+    "oldId": "set-sig-alert",
+    "oldPath": "/admin/digital-signature/alerts",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kiểm tra chữ ký"
+  },
+  {
+    "code": "M221",
+    "oldTitle": "Gia hạn chữ ký số",
+    "oldId": "set-sig-renew",
+    "oldPath": "/admin/digital-signature/renew",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kiểm tra chữ ký"
+  },
+  {
+    "code": "M222",
+    "oldTitle": "Chữ ký số",
+    "oldId": "digisig",
+    "oldPath": "/admin/digital-signature",
+    "isGroup": true,
+    "v2Group": "Hệ thống",
+    "v2Section": "Kiểm tra chữ ký"
+  },
+  {
+    "code": "M223",
+    "oldTitle": "Thông báo của tôi",
+    "oldId": "notif-my",
+    "oldPath": "/admin/notifications/my",
+    "isGroup": false,
+    "v2Group": "Hôm nay",
+    "v2Section": "Thông báo"
+  },
+  {
+    "code": "M224",
+    "oldTitle": "Thông báo hệ thống",
+    "oldId": "notif-system",
+    "oldPath": "/admin/system/notifications",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Thông báo hệ thống"
+  },
+  {
+    "code": "M225",
+    "oldTitle": "Thông báo",
+    "oldId": "notifications",
+    "oldPath": "/admin/notifications",
+    "isGroup": true,
+    "v2Group": "Hôm nay",
+    "v2Section": "Thông báo"
+  },
+  {
+    "code": "M226",
+    "oldTitle": "Tài khoản",
+    "oldId": "set-account",
+    "oldPath": "/admin/settings/account",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Cá nhân"
+  },
+  {
+    "code": "M227",
+    "oldTitle": "Bảo mật",
+    "oldId": "set-security",
+    "oldPath": "/admin/settings/security",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Cá nhân"
+  },
+  {
+    "code": "M228",
+    "oldTitle": "Giao diện",
+    "oldId": "set-appearance",
+    "oldPath": "/admin/settings/appearance",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Cá nhân"
+  },
+  {
+    "code": "M229",
+    "oldTitle": "Hệ thống",
+    "oldId": "set-system",
+    "oldPath": "/admin/settings/system",
+    "isGroup": false,
+    "v2Group": "Hệ thống",
+    "v2Section": "Cấu hình"
+  },
+  {
+    "code": "M230",
+    "oldTitle": "Cài đặt",
+    "oldId": "settings",
+    "oldPath": "/admin/settings",
+    "isGroup": true,
+    "v2Group": "Hệ thống",
+    "v2Section": "Cấu hình"
+  },
+  {
+    "code": "M231",
+    "oldTitle": "Trang chủ",
+    "oldId": "emp-home",
+    "oldPath": "/employee/home",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Hôm nay"
+  },
+  {
+    "code": "M232",
+    "oldTitle": "Hồ sơ cá nhân",
+    "oldId": "emp-profile",
+    "oldPath": "/employee/profile",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Hồ sơ"
+  },
+  {
+    "code": "M233",
+    "oldTitle": "Nhiệm vụ",
+    "oldId": "emp-tasks",
+    "oldPath": "/employee/tasks",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Nhiệm vụ"
+  },
+  {
+    "code": "M234",
+    "oldTitle": "Phiếu lương điện tử",
+    "oldId": "emp-payslip",
+    "oldPath": "/employee/payslip",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Phiếu lương"
+  },
+  {
+    "code": "M235",
+    "oldTitle": "Chấm công",
+    "oldId": "emp-timesheet",
+    "oldPath": "/employee/timesheet",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Công và phép"
+  },
+  {
+    "code": "M236",
+    "oldTitle": "Nghỉ phép",
+    "oldId": "emp-leaves",
+    "oldPath": "/employee/leaves",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Công và phép"
+  },
+  {
+    "code": "M237",
+    "oldTitle": "Làm thêm giờ",
+    "oldId": "emp-overtime",
+    "oldPath": "/employee/overtime",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Công và phép"
+  },
+  {
+    "code": "M238",
+    "oldTitle": "Hợp đồng",
+    "oldId": "emp-contracts",
+    "oldPath": "/employee/contracts",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Hợp đồng"
+  },
+  {
+    "code": "M239",
+    "oldTitle": "Kiến nghị",
+    "oldId": "emp-proposals",
+    "oldPath": "/employee/proposals",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Yêu cầu"
+  },
+  {
+    "code": "M240",
+    "oldTitle": "Yêu cầu phê duyệt",
+    "oldId": "emp-workflow-requests",
+    "oldPath": "/employee/workflows/requests",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Yêu cầu"
+  },
+  {
+    "code": "M241",
+    "oldTitle": "Tài sản được giao",
+    "oldId": "emp-assets",
+    "oldPath": "/employee/assets",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Thiết bị"
+  },
+  {
+    "code": "M242",
+    "oldTitle": "Nhiệm vụ tài sản",
+    "oldId": "emp-asset-tasks",
+    "oldPath": "/employee/assets/tasks",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Thiết bị"
+  },
+  {
+    "code": "M243",
+    "oldTitle": "Tài liệu",
+    "oldId": "emp-files",
+    "oldPath": "/employee/files",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Tài liệu"
+  },
+  {
+    "code": "M244",
+    "oldTitle": "Thông báo",
+    "oldId": "emp-notifications",
+    "oldPath": "/employee/notifications",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Thông báo"
+  },
+  {
+    "code": "M245",
+    "oldTitle": "Chữ ký của tôi",
+    "oldId": "emp-sig-my",
+    "oldPath": "/employee/digital-signature/my-signature",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Chữ ký"
+  },
+  {
+    "code": "M246",
+    "oldTitle": "Kiểm tra chữ ký số",
+    "oldId": "emp-sig-verify",
+    "oldPath": "/employee/digital-signature/verify",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Chữ ký"
+  },
+  {
+    "code": "M247",
+    "oldTitle": "Lịch sử ký số",
+    "oldId": "emp-sig-history",
+    "oldPath": "/employee/digital-signature/history",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Chữ ký"
+  },
+  {
+    "code": "M248",
+    "oldTitle": "Chữ ký số",
+    "oldId": "emp-digisig",
+    "oldPath": "/employee/digital-signature",
+    "isGroup": true,
+    "v2Group": "Của tôi",
+    "v2Section": "Chữ ký"
+  },
+  {
+    "code": "M249",
+    "oldTitle": "Tài khoản",
+    "oldId": "emp-set-account",
+    "oldPath": "/employee/settings/account",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Cài đặt"
+  },
+  {
+    "code": "M250",
+    "oldTitle": "Bảo mật",
+    "oldId": "emp-set-security",
+    "oldPath": "/employee/settings/security",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Cài đặt"
+  },
+  {
+    "code": "M251",
+    "oldTitle": "Giao diện",
+    "oldId": "emp-set-appearance",
+    "oldPath": "/employee/settings/appearance",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Cài đặt"
+  },
+  {
+    "code": "M252",
+    "oldTitle": "Nhật ký hệ thống",
+    "oldId": "emp-set-logs",
+    "oldPath": "/employee/settings/logs",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Cài đặt"
+  },
+  {
+    "code": "M253",
+    "oldTitle": "Cài đặt",
+    "oldId": "emp-settings",
+    "oldPath": "/employee/settings",
+    "isGroup": true,
+    "v2Group": "Của tôi",
+    "v2Section": "Cài đặt"
+  }
+]

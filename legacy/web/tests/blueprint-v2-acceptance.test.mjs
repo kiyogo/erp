@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+  NAVIGATION_V2_BUSINESS_GROUPS,
+  NAVIGATION_V2_EMPLOYEE_GROUP,
+  NAVIGATION_V2_ENTRIES,
+  collapseSingleChildGroup,
+  getNavigationV2Breadcrumb,
+} from '../src/data/navigationMapV2.ts';
+import { searchMenu } from '../src/components/navigation/menuSearch.ts';
+import { computeDynamicDragOffset, isThumbFullyVisible } from '../src/custom-ui/canvasScrollbars.ts';
+import { classifyDialogButtonAction } from '../src/custom-ui/dialogAutoClose.ts';
+import { parseInvoiceFieldsFromText } from '../src/utils/invoicePdfParser.ts';
+
+test('Navigation V2 map contains exactly 253 entries (217 leaves, 36 groups) across 8 business groups plus employee portal', () => {
+  assert.equal(NAVIGATION_V2_ENTRIES.length, 253);
+  const groups = NAVIGATION_V2_ENTRIES.filter((e) => e.isGroup);
+  const leaves = NAVIGATION_V2_ENTRIES.filter((e) => !e.isGroup);
+  assert.equal(groups.length, 36);
+  assert.equal(leaves.length, 217);
+
+  const allowedTop = new Set([...NAVIGATION_V2_BUSINESS_GROUPS, NAVIGATION_V2_EMPLOYEE_GROUP]);
+  for (const e of NAVIGATION_V2_ENTRIES) {
+    assert.ok(allowedTop.has(e.v2Group), `Unexpected V2 group: ${e.v2Group}`);
+  }
+  assert.equal(getNavigationV2Breadcrumb('/admin/finance/tax/declaration'), 'Thuế và hóa đơn / Kỳ kê khai');
+});
+
+test('Navigation V2 alias search resolves old title, M-code, and destination strictly inside permitted items', () => {
+  const tax = { title: 'Kỳ kê khai', path: '/admin/finance/tax/declaration' };
+  const leaves = { title: 'Nghỉ phép', path: '/employee/leaves' };
+  assert.equal(searchMenu([leaves, tax], 'Khai thuế và HTKK')[0], tax);
+  assert.equal(searchMenu([leaves, tax], 'M109')[0], tax);
+  assert.equal(searchMenu([leaves, tax], 'Thuế và hóa đơn')[0], tax);
+  // Unauthorized route must never appear even when searching exact M-code
+  assert.deepEqual(searchMenu([leaves], 'M109'), []);
+  assert.deepEqual(searchMenu([], 'M109'), []);
+});
+
+test('collapseSingleChildGroup removes redundant 1-item folder wrappers', () => {
+  const tree = [
+    { id: 'folder', children: [{ id: 'only-child' }] },
+    { id: 'pair', children: [{ id: 'a' }, { id: 'b' }] },
+  ];
+  const out = collapseSingleChildGroup(tree);
+  assert.equal(out[0].id, 'only-child');
+  assert.equal(out[1].id, 'pair');
+  assert.equal(out[1].children?.length, 2);
+});
+
+test('canvasScrollbars recomputes drag scale dynamically (#25) and checks all thumb corners for occlusion (#26)', () => {
+  const baseOffset = 100;
+  const deltaPx = 50;
+  const offsetBefore = computeDynamicDragOffset(baseOffset, deltaPx, 500, 1000, 0.5);
+  // Content grew from 1000 to 2000 mid-drag; live scale shrinks so scroll moves proportionally without stale jump
+  const offsetAfterAppend = computeDynamicDragOffset(baseOffset, deltaPx, 500, 2000, 0.5);
+  assert.ok(offsetAfterAppend > offsetBefore);
+
+  const host = { contains: (el) => el?.tag === 'host' };
+  assert.equal(isThumbFullyVisible(host, 10, 10, 10, 60, () => ({ tag: 'host' })), true);
+  // Occlude ONLY the top edge of the scrollbar thumb (midpoint is still visible)
+  assert.equal(
+    isThumbFullyVisible(host, 10, 10, 10, 60, (_x, y) => ({ tag: y < 20 ? 'modal' : 'host' })),
+    false,
+  );
+});
+
+test('dialogAutoClose honors explicit intent over changed button labels (#29)', () => {
+  assert.equal(
+    classifyDialogButtonAction({ label: 'Gửi kế toán xem', intent: 'keep_open_commit', type: 'primary' }),
+    'keep_open_commit',
+  );
+  assert.equal(
+    classifyDialogButtonAction({ label: 'Lưu nháp', intent: 'explicit_close', htmlType: 'submit' }),
+    'explicit_close',
+  );
+  assert.equal(
+    classifyDialogButtonAction({ label: 'Tiếp tục xem', intent: 'commit' }),
+    'commit',
+  );
+});
+
+test('invoicePdfParser never invents 0 when total is missing (#12) and P0/P1/P2 source contracts stay intact', () => {
+  const partial = parseInvoiceFieldsFromText('HÓA ĐƠN GIÁ TRỊ GIA TĂNG Ký hiệu: 1C26TAA Số hóa đơn: 00001234');
+  assert.ok(partial);
+  assert.equal(partial.totalAmount, undefined);
+
+  const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  // #13 no gross amount pre-filled into subtotalAmount
+  assert.match(read('../src/modules/finance/PurchasingModule.tsx'), /subtotalAmount:\s*undefined,\s*\n\s*grossHintAmount:\s*attachInvTarget\.amount/);
+  // #16 taxGroupLabel used in preview
+  assert.match(read('../src/modules/finance/InputEInvoicePanel.tsx'), /taxGroupLabel\(previewRate\)/);
+  // #20 persistent unlinked banner instead of silent success
+  assert.match(read('../src/modules/finance/InputEInvoicePanel.tsx'), /chưa ghép với phiếu chi/);
+  // #23 LoansModule never auto-picks cashAccounts[0] when >1 account exists
+  assert.match(read('../src/modules/finance/LoansModule.tsx'), /cashAccounts\.length === 1 \? cashAccounts\[0\]\.key : undefined/);
+  // #36 Files.tsx uses Promise.allSettled for batch delete
+  assert.match(read('../src/pages/Files.tsx'), /Promise\.allSettled/);
+  // #31 EmployeeQuickCreateDialog uses Vietnam local date
+  assert.match(read('../src/modules/hr/EmployeeQuickCreateDialog.tsx'), /todayVietnamIso\(\)/);
+  // #35 CRMContactsModule never clears paymentTerms on error
+  assert.doesNotMatch(read('../src/modules/crm/CRMContactsModule.tsx'), /catch\s*\{\s*setPaymentTerms\(\[\]\)/);
+  // #01/#02/#03/#04 DashboardPage contracts
+  const dash = read('../src/pages/dashboard/DashboardPage.tsx');
+  assert.match(dash, /statsError/);
+  assert.match(dash, /\/admin\/users/);
+  assert.match(dash, /requestId/);
+  // #30 GenericModulePage preserves validated query params on tax alias redirect
+  assert.match(read('../src/components/generic/GenericModulePage.tsx'), /allowedKeys/);
+  // #06 ErrorBoundary supports local reset without full reload
+  assert.match(read('../src/App.tsx'), /Không mở được phần này/);
+});

@@ -1,4 +1,5 @@
 import { KIYOVN_MENU_ITEMS, EMPLOYEE_PORTAL_MENU_ITEMS } from '../data/menuData';
+import { getNavigationV2Breadcrumb } from '../data/navigationMapV2';
 import { delegatedMenuItems, canOpenAdminPath } from '../modules/admin/delegatedAccess';
 import type { MenuItem } from '../types/menu';
 import type { OsAppIconId } from './osIcons';
@@ -671,10 +672,11 @@ export function buildOsSearchIndex(
         const nextTrail = [...trail, item.title];
         if (item.path && !seen.has(item.path)) {
           seen.add(item.path);
+          const v2Crumb = getNavigationV2Breadcrumb(item.path);
           results.push({
             key: `route:${item.id}:${item.path}`,
             title: item.title,
-            breadcrumb: nextTrail.slice(0, -1).join(' / ') || app.title,
+            breadcrumb: v2Crumb || nextTrail.slice(0, -1).join(' / ') || app.title,
             path: item.path,
             appId: app.id,
             iconId: app.iconId,
