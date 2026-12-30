@@ -292,6 +292,7 @@ test('calculateGlBackedCit uses General Ledger P&L accounts and explicitly marks
 
 test('buildHtkkXml & validateHtkkXml enforce official indicators, cross-formulas, appendices, and pending Windows check', () => {
   const policy = defaultTaxPolicy();
+  policy.companyTaxProfile.companyName = 'Đơn vị kiểm thử';
   policy.companyTaxProfile.taxCode = '0109998887';
 
   const gtgtXml = buildHtkkXml('01_GTGT', {
@@ -491,7 +492,13 @@ test('Unified E-Invoice API paginates >200 rows without truncation, deduplicates
     assert.ok('postingStatus' in searchData.data[0]);
     assert.ok('links' in searchData.data[0]);
 
-    // 4. HTKK export JSON validation endpoint
+    // 4. XML must use a real configured taxpayer name.
+    const { policy } = await (await fetch(`${base}/tax-hub/policy`, { headers })).json();
+    policy.companyTaxProfile.companyName = 'Đơn vị kiểm thử';
+    const saved = await fetch(`${base}/tax-hub/policy`, {
+      method: 'PUT', headers, body: JSON.stringify({ policy, note: 'Kiểm tra tên trên tờ khai' }),
+    });
+    assert.equal(saved.status, 200);
     const htkkJsonRes = await fetch(`${base}/tax-hub/htkk-export?form=01_GTGT&from=2026-12-01&to=2026-12-31&format=json`, { headers });
     assert.equal(htkkJsonRes.status, 200);
     const htkkJson = await htkkJsonRes.json();

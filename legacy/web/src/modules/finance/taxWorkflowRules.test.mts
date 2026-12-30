@@ -60,3 +60,14 @@ test('Hai nguồn dùng chung lựa chọn nạp theo kênh, không lẫn đơn 
   assert.deepEqual(filterTaxSourceRows(rows, 'topup_card'), rows.slice(2, 4));
   assert.deepEqual(filterTaxSourceRows(rows.slice(1), 'topup_bank'), [rows[1]]);
 });
+
+test('Khai thuế dùng đúng mã tháng, quý, năm và không chốt theo tháng đầu của khoảng tùy ý', async () => {
+  const { taxFormPeriod } = await import('../../../../shared/finance-periods.mjs');
+  assert.equal(taxFormPeriod('01_GTGT', '2026-10-01', '2026-12-31'), '2026-Q4');
+  assert.equal(taxFormPeriod('05_KK_TNCN', '2028-02-01', '2028-02-29'), '2028-02');
+  assert.equal(taxFormPeriod('01_GTGT', '2028-02-01', '2028-02-28'), '');
+  assert.equal(taxFormPeriod('01_GTGT', '2026-01-01', '2026-12-31'), '');
+  assert.equal(taxFormPeriod('05_QTT_TNCN', '2026-12-01', '2026-12-30'), '2026');
+  assert.equal(taxFormPeriod('03_TNDN', '2025-12-01', '2026-01-01'), '');
+  assert.equal(taxFormPeriod('01_GTGT', '', ''), '');
+});

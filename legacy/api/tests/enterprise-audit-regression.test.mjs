@@ -1046,6 +1046,10 @@ test('Stage 2: Tax policy engine (same-day 5M VAT rule, bankProofVerified, HTKK 
   assert.deepEqual(batch.ineligibleItems.map((i) => i.id).sort(), ['sd-1', 'sd-2']);
   assert.ok(batch.reasonSummary.some((r) => r.code === 'SAME_DAY_AGGREGATE_OVER_THRESHOLD' && r.count === 2));
 
+  const blankProfile = buildHtkkXml('01_GTGT', { period: '12/2026' }, policy);
+  assert.equal(validateHtkkXml('01_GTGT', blankProfile).valid, false);
+  policy.companyTaxProfile.companyName = 'Đơn vị kiểm thử';
+
   // 2. HTKK XML 01_GTGT spelling & 05_KK_TNCN resident/non-resident formula check
   const gtgtXml = buildHtkkXml('01_GTGT', {
     period: '12/2026',

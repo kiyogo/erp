@@ -4,6 +4,7 @@ import { buildHtkkXml, defaultTaxPolicy, validateHtkkXml } from '../taxPolicyEng
 
 test('buildHtkkXml and validateHtkkXml generate structurally valid 03_TNDN XML with 03-1A and 03-2 appendices', () => {
   const policy = defaultTaxPolicy();
+  policy.companyTaxProfile.companyName = 'Đơn vị kiểm thử';
   policy.companyTaxProfile.taxCode = '5901249295';
   const xml = buildHtkkXml('03_TNDN', {
     period: '2026',
@@ -32,6 +33,7 @@ test('buildHtkkXml and validateHtkkXml generate structurally valid 03_TNDN XML w
 
 test('buildHtkkXml and validateHtkkXml generate structurally valid 05_QTT_TNCN XML with 05-1 appendix', () => {
   const policy = defaultTaxPolicy();
+  policy.companyTaxProfile.companyName = 'Đơn vị kiểm thử';
   policy.companyTaxProfile.taxCode = '5901249295';
   const xml = buildHtkkXml('05_QTT_TNCN', {
     period: '2026',
@@ -52,6 +54,7 @@ test('buildHtkkXml and validateHtkkXml generate structurally valid 05_QTT_TNCN X
 
 test('03/TNDN kiểm tra chéo C2, C3 và C4 kể cả khi số thuế bằng 0', () => {
   const policy = defaultTaxPolicy();
+  policy.companyTaxProfile.companyName = 'Đơn vị kiểm thử';
   policy.companyTaxProfile.taxCode = '5901249295';
   const payload = { period: '2026', from: '2026-01-01', to: '2026-12-31', accountingProfitBeforeTax: 90, exemptIncome: 20, lossCarryforwardUsed: 60 };
   const xml = buildHtkkXml('03_TNDN', payload, policy);

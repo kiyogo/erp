@@ -309,3 +309,7 @@ Nhân viên chỉ nhận sự kiện chung và sự kiện của cửa hàng đa
 ## 30/12/2026 - Khởi động lại API
 
 Máy chủ kết thúc các kết nối cập nhật dài hạn khi nhận tín hiệu dừng. Không cần đóng tất cả các tab ERP để tiến trình cũ thoát. Yêu cầu mở luồng mới trong lúc dừng nhận mã 503 để thử lại.
+
+## 30/12/2026 - Kỳ khai thuế
+
+Vào Tài chính, Thuế, Khai thuế và HTKK. Chọn kỳ nhanh để tải trọn tháng hoặc quý. Khi đổi ngày bằng tay, bấm Lọc. Mẫu năm lấy cả năm quyết toán. Chọn tất cả ứng dụng để chốt toàn đơn vị. Nếu trạng thái chốt chưa tải được, bấm Lọc để thử lại. Mở khóa cần có lý do. Khi dữ liệu đổi sau chốt hoặc bản cũ thiếu thông tin đối chiếu, cần kiểm tra bản đã lưu trước khi mở và chốt lại. Tệp XML phải được đối chiếu trên HTKK chính thức. Chốt trong ERP không ký, gửi hoặc nộp thuế.

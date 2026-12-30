@@ -760,3 +760,9 @@ Dùng cùng danh sách cửa hàng cho cảnh báo, tải lại và cập nhật
 ## 30/12/2026 - Kết nối khi cập nhật máy chủ
 
 Tái hiện tiến trình không dừng được khi còn mở luồng cập nhật ERP và tài liệu. Đóng đúng các luồng dài hạn khi dừng máy chủ, hủy lịch chờ và để các yêu cầu thông thường hoàn tất trước khi đóng cơ sở dữ liệu.
+
+## 30/12/2026 - Kỳ kê khai và chốt tờ khai
+
+- Web, đối chiếu GTGT và API dùng chung kỳ tháng hoặc quý. Mẫu năm dùng dữ liệu cả năm. Ngăn hiển thị kết quả cũ dưới ngày mới, chặn thao tác khi chưa kiểm tra được trạng thái chốt.
+- Máy chủ tự tạo bản chốt theo số liệu tờ khai. Kiểm tra trùng kỳ, khoảng chồng nhau, mở nhầm và thay đổi sau chốt. Không dùng tên người nộp thuế giả trong XML.
+- Khi một nguồn chỉ có một loại phát sinh, tự chọn loại đó. Không hiển thị tổng đã lọc nếu nguồn đang trễ hoặc lỗi. Tính thử để trống số tiền và yêu cầu chọn kênh.

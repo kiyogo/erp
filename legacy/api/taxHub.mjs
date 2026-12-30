@@ -84,6 +84,7 @@ import {
   computeThreeWayVatReconciliation,
   computeVatClosingNetting,
   vatPeriodForDates,
+  vatPeriodRange,
   validateTaxReturnBeforeExport,
 } from './vatClosingAndReconcile.mjs';
 import {
@@ -12439,23 +12440,51 @@ export async function handleTaxHubRequest({
     return xmlPayload;
   }
 
+  function returnPeriod(formCode, input, { lock = false } = {}) {
+    const annual = formCode === '03_TNDN' || formCode === '05_QTT_TNCN';
+    if (!annual && !['01_GTGT', '05_KK_TNCN', '01_NTNN', '01_CNKD_TMDT'].includes(formCode)) {
+      throw new HttpError(422, 'Mẫu tờ khai chưa được hỗ trợ.');
+    }
+    const from = String(input.from || '').trim();
+    const to = String(input.to || '').trim();
+    const supplied = String(input.period || '').trim().toUpperCase();
+    if ((from && !isCalendarDate(from)) || (to && !isCalendarDate(to)) || (from && to && from > to)) {
+      throw new HttpError(422, 'Khoảng ngày kê khai không hợp lệ.');
+    }
+    if (lock && !supplied) throw new HttpError(422, 'Thiếu kỳ kê khai cần chốt.');
+    if (annual) {
+      const period = supplied || (from || to || todayVietnamIso()).slice(0, 4);
+      if (!/^\d{4}$/.test(period) || Number(period) < 2024 || Number(period) > 2200 ||
+          [from, to].some(date => date && !date.startsWith(period))) {
+        throw new HttpError(422, 'Ngày và năm quyết toán không khớp.');
+      }
+      return { period, from: period + '-01-01', to: period + '-12-31' };
+    }
+    if (Boolean(from) !== Boolean(to)) throw new HttpError(422, 'Chọn đủ ngày bắt đầu và kết thúc.');
+    const period = supplied || vatPeriodForDates(from, to) || (from || todayVietnamIso()).slice(0, 7);
+    const range = vatPeriodRange(period);
+    if (!range || (from && (from < range.from || to > range.to)) ||
+        (lock && from && (from !== range.from || to !== range.to))) {
+      throw new HttpError(422, 'Ngày không khớp kỳ kê khai. Chọn trọn tháng hoặc quý cần chốt.');
+    }
+    return { period, from: from || range.from, to: to || range.to };
+  }
+
+  function returnVersion(formCode, payload) {
+    const { filingType, supplementCount, ...values } = payload;
+    return sha256Hex(JSON.stringify([formCode, values, policy.companyTaxProfile?.taxCode, policy.companyTaxProfile?.companyName]));
+  }
+
+  function checkReturnVersion(formCode, payload, lock) {
+    if (!lock?.locked || formCode === '03_TNDN') return;
+    if (lock.reportVersion !== returnVersion(formCode, payload)) {
+      throw new HttpError(409, 'Số liệu khác bản đã chốt. Kiểm tra lại kỳ và nguồn trước khi xuất.');
+    }
+  }
+
   if (method === 'GET' && resource === '/tax-hub/htkk-export') {
     const formCode = String(url.searchParams.get('form') || '01_GTGT').toUpperCase();
-    const from = String(url.searchParams.get('from') || '').trim();
-    const to = String(url.searchParams.get('to') || '').trim();
-    if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
-      sendJson(response, 422, { message: 'Tham số from phải theo định dạng YYYY-MM-DD.' });
-      return true;
-    }
-    if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
-      sendJson(response, 422, { message: 'Tham số to phải theo định dạng YYYY-MM-DD.' });
-      return true;
-    }
-    if (from && to && from > to) {
-      sendJson(response, 422, { message: 'Ngày bắt đầu (from) không được lớn hơn ngày kết thúc (to).' });
-      return true;
-    }
-    const period = formCode === '03_TNDN' ? citPeriod(from, to) : url.searchParams.get('period') || (from ? `${from.slice(0, 7)}` : todayVietnamIso().slice(0, 7));
+    const { period, from, to } = returnPeriod(formCode, Object.fromEntries(url.searchParams));
     const filingType = String(url.searchParams.get('filingType') || url.searchParams.get('loaiTKhai') || 'C').toUpperCase();
     const supplementCount = Math.max(0, Number(url.searchParams.get('supplementCount') || url.searchParams.get('soLan') || 0));
     const appCode = String(url.searchParams.get('appCode') || '').trim();
@@ -12471,6 +12500,7 @@ export async function handleTaxHubRequest({
       expectedReportVersion: url.searchParams.has('reportVersion') ? url.searchParams.get('reportVersion') : null,
     });
 
+    checkReturnVersion(formCode, xmlPayload, (await loadReturnLocks())[`${formCode}:${period}`]);
     const xml = buildHtkkXml(formCode, xmlPayload, policy);
     const validation = validateHtkkXml(formCode, xml);
     if (format === 'json') {
@@ -12493,18 +12523,6 @@ export async function handleTaxHubRequest({
       throw new HttpError(422, 'Năm quyết toán TNDN phải từ 2024 đến 2200.');
     }
     return String(value);
-  }
-
-  function citPeriod(from, to) {
-    const year = citYear(url.searchParams.get('period') ?? (from || to || todayVietnamIso()).slice(0, 4));
-    for (const date of [from, to]) {
-      if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !date.startsWith(year) ||
-        !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) {
-        throw new HttpError(422, 'Ngày kê khai phải hợp lệ và cùng năm quyết toán TNDN.');
-      }
-    }
-    if (from && to && from > to) throw new HttpError(422, 'Khoảng ngày quyết toán không hợp lệ.');
-    return year;
   }
 
   async function loadReturnLocks() {
@@ -12844,19 +12862,19 @@ export async function handleTaxHubRequest({
 
   if (method === 'POST' && resource === '/tax-hub/return-locks/lock') {
     const body = parseJsonOrThrow(await readRawBody(request));
-    const formCode = String(body.formCode || '01_GTGT').toUpperCase().trim();
-    const period = String(body.period || '').trim();
-    const from = String(body.from || '').trim();
-    const to = String(body.to || '').trim();
-    if (!period) {
-      sendJson(response, 422, { message: 'Thiếu kỳ kê khai thuế cần chốt.' });
-      return true;
-    }
+    const formCode = String(body.formCode || '').toUpperCase().trim();
+    const { period, from, to } = returnPeriod(formCode, body, { lock: true });
+    if (body.appCode && body.appCode !== 'all') throw new HttpError(422, 'Chọn tất cả ứng dụng trước khi chốt tờ khai.');
     const lockKey = `${formCode}:${period}`;
-    if (formCode === '03_TNDN') citYear(period);
     const lock = await updateTaxReturns(async locks => {
-      if (formCode === '03_TNDN' && locks[lockKey]?.locked) throw new HttpError(409, 'Tờ khai đã chốt. Cần mở khóa trước khi chốt lại.');
+      if (Object.values(locks).some(item => item.locked && item.formCode === formCode &&
+        (item.period === period || (item.from && item.to && item.from <= to && item.to >= from)))) {
+        throw new HttpError(409, 'Đã có tờ khai cùng mẫu chốt trong khoảng này. Kiểm tra trước khi chốt lại.');
+      }
       const report = formCode === '03_TNDN' ? await computeCitFinalizationData(period, policy) : null;
+      const payload = report ? null : await buildHtkkXmlPayload({ formCode, period, from, to });
+      // Keep personal details and underlying source rows out of the lock list.
+      const snapshot = report?.summary ?? Object.fromEntries(Object.entries(payload).filter(([, value]) => typeof value === 'number'));
       const ts = nowIso();
       locks[lockKey] = {
         key: lockKey,
@@ -12868,8 +12886,8 @@ export async function handleTaxHubRequest({
         lockedAt: ts,
         lockedBy: actor.name,
         note: String(body.note || '').trim(),
-        snapshot: report?.summary || body.snapshot || null,
-        reportVersion: report?.reportVersion,
+        snapshot,
+        reportVersion: report?.reportVersion ?? returnVersion(formCode, payload),
       };
       await setSetting('finance_tax_return_locks_v1', JSON.stringify(locks));
       await recordAuditEvent(actor.id, 'tax_hub.return_lock.lock', 'finance_tax_return_locks', lockKey, { formCode, period, from, to });
@@ -12881,7 +12899,7 @@ export async function handleTaxHubRequest({
 
   if (method === 'POST' && resource === '/tax-hub/return-locks/unlock') {
     const body = parseJsonOrThrow(await readRawBody(request));
-    const formCode = String(body.formCode || '01_GTGT').toUpperCase().trim();
+    const formCode = String(body.formCode || '').toUpperCase().trim();
     const period = String(body.period || '').trim();
     const reason = String(body.reason || '').trim();
     if (!period || !reason) {
@@ -12889,11 +12907,11 @@ export async function handleTaxHubRequest({
       return true;
     }
     const lockKey = `${formCode}:${period}`;
-    if (formCode === '03_TNDN') citYear(period);
     const lock = await updateTaxReturns(async locks => {
+      if (!locks[lockKey]?.locked) throw new HttpError(409, 'Tờ khai chưa chốt hoặc đã mở khóa.');
       const ts = nowIso();
       locks[lockKey] = {
-        ...(locks[lockKey] || { key: lockKey, formCode, period }),
+        ...locks[lockKey],
         locked: false,
         unlockedAt: ts,
         unlockedBy: actor.name,
@@ -12910,15 +12928,14 @@ export async function handleTaxHubRequest({
   // Pre-export HTKK Validation Checklist (returns structured problems with direct fix routes)
   if (method === 'GET' && resource === '/tax-hub/htkk-validate') {
     const formCode = String(url.searchParams.get('form') || '01_GTGT').toUpperCase();
-    const from = String(url.searchParams.get('from') || '').trim();
-    const to = String(url.searchParams.get('to') || '').trim();
-    const period = formCode === '03_TNDN' ? citPeriod(from, to) : String(url.searchParams.get('period') || (from ? from.slice(0, 7) : todayVietnamIso().slice(0, 7))).trim();
+    const { period, from, to } = returnPeriod(formCode, Object.fromEntries(url.searchParams));
     const appCode = String(url.searchParams.get('appCode') || '').trim();
     const xmlPayload = await buildHtkkXmlPayload({ formCode, from, to, period, appCode });
     const xml = buildHtkkXml(formCode, xmlPayload, policy);
     const validation = validateHtkkXml(formCode, xml);
     const locks = await loadReturnLocks();
     const lockRecord = locks[`${formCode}:${period}`] || null;
+    checkReturnVersion(formCode, xmlPayload, lockRecord);
     const report = validateTaxReturnBeforeExport({
       formCode,
       period,

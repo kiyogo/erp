@@ -1,3 +1,4 @@
+import { taxFormPeriod, vatPeriodForDates } from '../../../../shared/finance-periods.mjs';
 import { filterTaxSourceRows, taxSourceFilterKind } from './taxWorkflowRules';
 import { CoaAccountSelect } from './FinanceMasterSelects';
 import { EmployeeSelect } from '../hr/EmployeeSelect';
@@ -677,11 +678,12 @@ function SourceReconciliation({ report }: { report: TaxSourceReport }) {
   const rows = sources.flatMap(item => item.rows);
   const kinds = new Map(rows.map(row => [taxSourceFilterKind(row.kind), row.label]));
   const hasMonthly = filterTaxSourceRows(rows, 'monthly').length > 0;
-  const selected = kinds.has(kind) || (kind === 'monthly' && hasMonthly) ? kind : 'all';
+  const singleKind = kinds.size === 1 ? Array.from(kinds.keys())[0] : null;
+  const selected = singleKind || (kinds.has(kind) || (kind === 'monthly' && hasMonthly) ? kind : 'all');
   const visible = filterTaxSourceRows(rows, selected);
   const showSettlement = visible.some(row => row.gross !== undefined);
   const formatTime = (v: string) => new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-  const hasUnavailableSource = sources.some(item => item.status === 'missing' || item.status === 'invalid');
+  const hasUnavailableSource = sources.some(item => item.status !== 'ok');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
@@ -694,7 +696,7 @@ function SourceReconciliation({ report }: { report: TaxSourceReport }) {
           options={[{ value: 'all', label: 'Tất cả nguồn' }, ...report.sources.map(item => ({ value: item.source, label: item.name }))]}
           onChange={(value: string) => { setSource(value); setKind('all'); }}
         />
-        <Select
+        {kinds.size > 1 && <Select
           aria-label="Loại phát sinh"
           value={selected}
           style={{ width: 288, maxWidth: '100%' }}
@@ -704,13 +706,13 @@ function SourceReconciliation({ report }: { report: TaxSourceReport }) {
             ...Array.from(kinds, ([value, label]) => ({ value, label })),
           ]}
           onChange={setKind}
-        />
+        />}
         {selected !== 'all' && visible.length > 0 && !hasUnavailableSource && (
           <span>Tổng đã lọc {money(visible.reduce((sum, row) => sum + row.amount, 0))}</span>
         )}
       </div>
       <div style={{ color: 'var(--text-muted, #64748B)', fontSize: 13 }}>
-        Kỳ {report.from} đến {report.to}. Bộ lọc này chỉ áp dụng cho bảng đối chiếu. Các khoản đã thu, trừ ví và hoàn tiền không tự cộng vào tờ khai hoặc Sổ Cái.
+        Chỉ đối chiếu. Các khoản này không tự cộng vào tờ khai hay Sổ Cái.
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
         {sources.map(item => (
@@ -768,6 +770,9 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [summary, setSummary] = useState<any>(null);
   const [sourceReport, setSourceReport] = useState<TaxSourceReport | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [loadingReport, setLoadingReport] = useState(true);
+  const [loadedApp, setLoadedApp] = useState('');
+  const [savingReturn, setSavingReturn] = useState(false);
   const [sourceError, setSourceError] = useState(false);
   const loadId = React.useRef(0);
   const [events, setEvents] = useState<TaxHubEvent[]>([]);
@@ -788,7 +793,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   const [vatClosingLoading, setVatClosingLoading] = useState(false);
   const [vatClosingPosting, setVatClosingPosting] = useState(false);
   const [vatClosingDate, setVatClosingDate] = useState(todayIso());
-  const [returnLocks, setReturnLocks] = useState<any[]>([]);
+  const [returnLocks, setReturnLocks] = useState<any[] | null>(null);
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
   const [unlockReason, setUnlockReason] = useState('');
   const [htkkCheckResult, setHtkkCheckResult] = useState<any>(null);
@@ -802,7 +807,9 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       return;
     }
     const id = ++loadId.current;
+    setLoadingReport(true);
     setLoadError(false);
+    setReturnLocks(null);
     setSourceReport(null);
     setSourceError(false);
     try {
@@ -812,17 +819,21 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         taxHubApi.listEvents({ from, to, appCode: scopedApp, limit: 150 }),
         taxHubApi.getPolicy(),
         taxHubApi.listApps().catch(() => ({ data: { data: [] } })),
-        taxHubApi.listTaxReturnLocks().catch(() => ({ data: { locks: [] } })),
+        taxHubApi.listTaxReturnLocks().catch(() => null),
         scopedApp ? null : taxHubApi.getSourceReport({ from, to }).catch(() => null),
       ]);
       if (id !== loadId.current) return;
       setSourceError(!scopedApp && !sourcesRes);
       setSourceReport(sourcesRes?.data || null);
+      if (sumRes.data?.period?.from !== from || sumRes.data?.period?.to !== to || !sumRes.data?.totals) {
+        throw new Error('Báo cáo trả về không đúng kỳ.');
+      }
+      setLoadedApp(targetApp);
       setSummary(sumRes.data);
       const evList = evRes.data.data || [];
       setEvents(evList);
       setPolicy(polRes.data.policy || null);
-      setReturnLocks(Array.isArray(locksRes.data?.locks) ? locksRes.data.locks : []);
+      setReturnLocks(Array.isArray(locksRes?.data?.locks) ? locksRes.data.locks : null);
       const registeredApps = Array.isArray(appsRes.data?.data) ? appsRes.data.data : [];
       const seenCodes = new Map<string, string>();
       for (const a of registeredApps) {
@@ -837,6 +848,8 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       setAppOptions(Array.from(seenCodes.entries()).map(([value, label]) => ({ value, label })));
     } catch {
       if (id === loadId.current) setLoadError(true);
+    } finally {
+      if (id === loadId.current) setLoadingReport(false);
     }
   };
 
@@ -894,11 +907,15 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
     [policy]
   );
 
-  if (!summary) return loadError ? <Alert type="warning" message="Không tải được báo cáo thuế. Kiểm tra quyền quản trị và tải lại trang." /> : null;
-
+  const reportReady = !loadingReport && !loadError && loadedApp === appFilter &&
+    summary?.period?.from === fromDate && summary?.period?.to === toDate;
   const activeAppParam = appFilter !== 'all' ? appFilter : undefined;
-  const currentPeriodKey = htkkForm === '03_TNDN' || htkkForm === '05_QTT_TNCN' ? (fromDate || todayIso()).slice(0, 4) : (fromDate || todayIso()).slice(0, 7);
-  const activeReturnLock = returnLocks.find((l) => l.formCode === htkkForm && l.period === currentPeriodKey && l.locked) || null;
+  const currentPeriodKey = taxFormPeriod(htkkForm, fromDate, toDate);
+  const fullPeriod = vatPeriodForDates(fromDate, toDate);
+  const activeReturnLock = returnLocks?.find(l => l.formCode === htkkForm && l.period === currentPeriodKey && l.locked);
+  const canManageReturn = reportReady && Boolean(currentPeriodKey && returnLocks) && !activeAppParam && !savingReturn;
+  const filterBusy = savingReturn || syncingLedger;
+  const annualForm = htkkForm === '03_TNDN' || htkkForm === '05_QTT_TNCN';
 
   const openVatThreeWayReconcile = async () => {
     if (activeAppParam) {
@@ -954,26 +971,32 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
   };
 
   const handleLockCurrentReturn = async () => {
+    if (!canManageReturn || activeReturnLock) return;
+    setSavingReturn(true);
     try {
       await taxHubApi.lockTaxReturn({
         formCode: htkkForm,
         period: currentPeriodKey,
         from: fromDate,
         to: toDate,
-        snapshot: summary?.totals || null,
       });
       message.success(`Đã chốt tờ khai ${htkkForm} kỳ ${currentPeriodKey}.`);
       await load(fromDate, toDate, appFilter);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không chốt được tờ khai.');
+      if (err?.response?.status === 409) await load();
+    } finally {
+      setSavingReturn(false);
     }
   };
 
   const handleUnlockCurrentReturn = async () => {
+    if (!canManageReturn || !activeReturnLock) return;
     if (!unlockReason.trim()) {
       message.error('Vui lòng nhập lý do mở khóa tờ khai.');
       return;
     }
+    setSavingReturn(true);
     try {
       await taxHubApi.unlockTaxReturn({
         formCode: htkkForm,
@@ -986,10 +1009,14 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       await load(fromDate, toDate, appFilter);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không mở khóa được tờ khai.');
+      if (err?.response?.status === 409) await load();
+    } finally {
+      setSavingReturn(false);
     }
   };
 
   const exportXml = async (annualReport?: { year: string; reportVersion: string }) => {
+    if (!annualReport && (!reportReady || !currentPeriodKey || !returnLocks)) return;
     const form = annualReport ? '03_TNDN' : htkkForm;
     const period = annualReport?.year ?? currentPeriodKey;
     if (!annualReport && (!fromDate || !toDate || fromDate > toDate ||
@@ -997,9 +1024,10 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       message.error('Chọn khoảng ngày hợp lệ trong kỳ kê khai trước khi xuất XML.');
       return;
     }
-    const from = form === '03_TNDN' ? `${period}-01-01` : fromDate;
-    const to = form === '03_TNDN' ? `${period}-12-31` : toDate;
-    const appCode = form === '03_TNDN' ? undefined : activeAppParam;
+    const annual = form === '03_TNDN' || form === '05_QTT_TNCN';
+    const from = annual ? `${period}-01-01` : fromDate;
+    const to = annual ? `${period}-12-31` : toDate;
+    const appCode = annual ? undefined : activeAppParam;
     const params = { from, to, period, appCode };
     try {
       const { data: check } = await taxHubApi.validateHtkkBeforeExport(form, params);
@@ -1021,7 +1049,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
 
   const runQuote = async (v: any) => {
     try {
-      const { data } = await taxHubApi.quote({ serviceCode: v.serviceCode, grossAmount: Number(v.grossAmount || 0), date: v.date || todayIso(), paymentChannel: v.paymentChannel || 'sepay' });
+      const { data } = await taxHubApi.quote({ serviceCode: v.serviceCode, grossAmount: Number(v.grossAmount || 0), date: v.date || todayIso(), paymentChannel: v.paymentChannel });
       setQuoteRes(data.quote);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không tính được thuế.');
@@ -1084,6 +1112,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <Select
+            disabled={filterBusy}
             aria-label="Chọn kỳ kê khai nhanh"
             placeholder="Chọn kỳ nhanh"
             style={{ width: 145 }}
@@ -1102,32 +1131,40 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
               { value: 'this_year', label: 'Cả năm nay' },
             ]}
           />
-          <Input type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
-          <Input type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
+          <Input aria-label="Từ ngày" disabled={filterBusy} type="date" value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} style={{ width: 145 }} />
+          <Input aria-label="Đến ngày" disabled={filterBusy} type="date" value={toDate} onChange={(e: any) => setToDate(e.target.value)} style={{ width: 145 }} />
           <Select
+            disabled={filterBusy}
             aria-label="Lọc theo ứng dụng"
             value={appFilter}
             style={{ width: 175 }}
             onChange={(v: string) => { setAppFilter(v); void load(fromDate, toDate, v); }}
             options={[{ value: 'all', label: 'Tất cả ứng dụng' }, ...appOptions]}
           />
-          <Button icon={<ReloadOutlined />} onClick={() => void load(fromDate, toDate, appFilter)}>Lọc</Button>
-          <Button icon={<ApiOutlined />} onClick={() => { quoteForm.setFieldsValue({ serviceCode: 'WALLET_TOPUP', grossAmount: 200000, date: todayIso(), paymentChannel: 'sepay' }); setQuoteRes(null); setQuoteOpen(true); }}>Tính thử</Button>
-          <Button icon={<SyncOutlined />} disabled={syncingLedger} onClick={() => void openLedgerSync()}>Đồng bộ sổ cái</Button>
-          <Button onClick={() => void openVatThreeWayReconcile()}>Đối chiếu 3 chiều GTGT</Button>
-          <Button onClick={() => void openVatClosingModal()}>Kết chuyển GTGT cuối kỳ</Button>
-          <Button onClick={() => {
-            setCitYear(currentPeriodKey.slice(0, 4));
+          <Button icon={<ReloadOutlined />} disabled={filterBusy || loadingReport} onClick={() => void load(fromDate, toDate, appFilter)}>{loadError ? 'Thử lại' : 'Lọc'}</Button>
+          <Button icon={<ApiOutlined />} disabled={!policy} onClick={() => {
+            quoteForm.resetFields();
+            quoteForm.setFieldsValue({ serviceCode: serviceOptions.length === 1 ? serviceOptions[0].value : undefined, date: todayIso() });
+            setQuoteRes(null);
+            setQuoteOpen(true);
+          }}>Tính thử</Button>
+          <Button icon={<SyncOutlined />} disabled={!reportReady || filterBusy} onClick={() => void openLedgerSync()}>Đồng bộ sổ cái</Button>
+          <Button disabled={!reportReady || filterBusy || !!activeAppParam} onClick={() => void openVatThreeWayReconcile()}>Đối chiếu 3 chiều GTGT</Button>
+          <Button disabled={!reportReady || !fullPeriod || !!activeAppParam || filterBusy} onClick={() => void openVatClosingModal()}>Kết chuyển GTGT cuối kỳ</Button>
+          <Button disabled={!reportReady || filterBusy} onClick={() => {
+            setCitYear(fromDate.slice(0, 4));
             setCitData(null);
             setCitLoading(true);
             setCitModalOpen(true);
           }}>
             Quyết toán 03/TNDN
           </Button>
-          <Button onClick={() => setShowEvents((v) => !v)}>{showEvents ? 'Ẩn giao dịch' : 'Giao dịch'}</Button>
+          <Button disabled={!reportReady} onClick={() => setShowEvents((v) => !v)}>{showEvents ? 'Ẩn giao dịch' : 'Giao dịch'}</Button>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Select
+            disabled={filterBusy}
+            aria-label="Mẫu tờ khai"
             value={htkkForm}
             style={{ width: 170 }}
             onChange={(v: any) => setHtkkForm(v)}
@@ -1141,16 +1178,22 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
             ]}
           />
           {activeReturnLock ? (
-            <Button onClick={() => { setUnlockReason(''); setUnlockModalOpen(true); }}>Đã chốt kỳ {currentPeriodKey} - Mở khóa</Button>
+            <Button disabled={!canManageReturn} onClick={() => { setUnlockReason(''); setUnlockModalOpen(true); }}>Đã chốt kỳ {currentPeriodKey} - Mở khóa</Button>
           ) : (
-            <Button onClick={() => void handleLockCurrentReturn()}>Chốt tờ khai</Button>
+            <Button disabled={!canManageReturn} onClick={() => void handleLockCurrentReturn()}>Chốt tờ khai</Button>
           )}
-          <Button type="primary" icon={<DownloadOutlined />} style={PRIMARY_BTN} onClick={() => void exportXml()}>Xuất HTKK</Button>
+          <Button type="primary" icon={<DownloadOutlined />} style={PRIMARY_BTN} disabled={!reportReady || !currentPeriodKey || !returnLocks || filterBusy || (!!activeAppParam && annualForm)} onClick={() => void exportXml()}>Xuất HTKK</Button>
         </div>
       </div>
 
-      <div style={{ fontSize: 12, color: 'var(--text-muted, #64748B)' }}>
-        Xuất XML HTKK áp dụng theo kỳ {fromDate} đến {toDate}. Tệp XML sinh từ dữ liệu ERP chỉ dùng để nhập hỗ trợ (chưa kiểm định trên ứng dụng HTKK Windows chính thức) và bắt buộc phải đối chiếu trên phần mềm HTKK trước khi ký nộp.
+      {!reportReady ? (
+        <span role="status">{loadingReport ? 'Đang tải báo cáo...' : loadError ? 'Không tải được báo cáo. Bấm Thử lại.' : 'Ngày đã đổi. Bấm Lọc để cập nhật.'}</span>
+      ) : <>
+      <div role="status" style={{ fontSize: 13, color: 'var(--text-muted, #64748B)' }}>
+        {!returnLocks ? 'Chưa kiểm tra được trạng thái chốt. Bấm Lọc để thử lại.'
+          : !currentPeriodKey ? (annualForm ? 'Chọn ngày trong cùng năm quyết toán.' : 'Để chốt hoặc xuất, chọn trọn tháng hoặc quý ở Chọn kỳ nhanh.')
+          : activeAppParam ? 'Đang lọc một ứng dụng. Chọn tất cả ứng dụng để chốt tờ khai.'
+          : `Kỳ ${currentPeriodKey}. Kiểm tra XML trên HTKK chính thức trước khi nộp.`}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 10 }}>
@@ -1203,9 +1246,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         </div>
       </div>
 
-      {loadError ? (
-        <Alert type="warning" message="Không tải được kỳ mới. Số liệu trên vẫn thuộc lần tải trước." />
-      ) : appFilter === 'all' && (
+      {appFilter === 'all' && (
         sourceReport && sourceReport.from === fromDate && sourceReport.to === toDate
           ? <SourceReconciliation report={sourceReport} />
           : sourceError ? <Alert type="warning" message="Không tải được đối chiếu theo nguồn. Bấm Lọc để thử lại." />
@@ -1301,6 +1342,8 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         </div>
       )}
 
+      </>}
+
       <Modal title="Đồng bộ bút toán vào Sổ Cái" open={ledgerModal} onCancel={() => setLedgerModal(false)} footer={null} width={540}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14, fontSize: 13 }}>
           {ledgerPreview && (
@@ -1313,7 +1356,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setLedgerModal(false)}>Đóng</Button>
-            <Button type="primary" style={PRIMARY_BTN} disabled={syncingLedger || !((ledgerPreview?.createdCount || 0) + (ledgerPreview?.updatedCount || 0))} onClick={() => void confirmLedgerSync()}>Ghi sổ cái</Button>
+            <Button type="primary" style={PRIMARY_BTN} disabled={!reportReady || syncingLedger || !((ledgerPreview?.createdCount || 0) + (ledgerPreview?.updatedCount || 0))} onClick={() => void confirmLedgerSync()}>Ghi sổ cái</Button>
           </div>
         </div>
       </Modal>
@@ -1349,7 +1392,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="serviceCode" label="Dịch vụ" rules={[{ required: true }]}><Select options={serviceOptions} /></Form.Item>
             <Form.Item name="grossAmount" label="Số tiền giao dịch" rules={[{ required: true }]}><Input type="number" min={0} placeholder="VNĐ" /></Form.Item>
-            <Form.Item name="paymentChannel" label="Kênh thanh toán"><Select options={[{ value: 'bank_manual', label: 'Chuyển khoản ngân hàng' }, { value: 'sepay', label: 'SePay' }, { value: 'pay2s', label: 'Pay2S' }, { value: 'payment_gateway', label: 'Cổng thanh toán / Ví điện tử' }, { value: 'ecommerce_cod', label: 'Thu hộ Sàn TMĐT / COD' }]} /></Form.Item>
+            <Form.Item name="paymentChannel" label="Kênh thanh toán" rules={[{ required: true }]}><Select options={[{ value: 'bank_manual', label: 'Chuyển khoản ngân hàng' }, { value: 'sepay', label: 'SePay' }, { value: 'pay2s', label: 'Pay2S' }, { value: 'payment_gateway', label: 'Cổng thanh toán / Ví điện tử' }, { value: 'ecommerce_cod', label: 'Thu hộ Sàn TMĐT / COD' }]} /></Form.Item>
             <Form.Item name="date" label="Ngày"><Input type="date" /></Form.Item>
           </div>
           {quoteRes && (
@@ -1740,7 +1783,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setUnlockModalOpen(false)}>Hủy</Button>
-            <Button type="primary" style={PRIMARY_BTN} onClick={() => void handleUnlockCurrentReturn()}>Xác nhận mở khóa</Button>
+            <Button type="primary" style={PRIMARY_BTN} disabled={!canManageReturn || !unlockReason.trim()} onClick={() => void handleUnlockCurrentReturn()}>Xác nhận mở khóa</Button>
           </div>
         }
         width={480}
@@ -1756,7 +1799,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
       </Modal>
 
       <Modal
-        title={`Kiểm định tờ khai HTKK ${htkkForm}`}
+        title={`Kiểm tra tờ khai ${htkkCheckResult?.formCode || htkkForm}`}
         open={htkkCheckOpen}
         onCancel={() => setHtkkCheckOpen(false)}
         footer={<div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button onClick={() => setHtkkCheckOpen(false)}>Đóng</Button></div>}
@@ -1765,7 +1808,7 @@ export const TaxEcosystemDeclarationPanel: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           {htkkCheckResult?.canExport ? (
             <>
-              <Tag color="success">Tệp XML {htkkForm} đạt kiểm tra cấu trúc và đã được tải về</Tag>
+              <Tag color="success">Tệp XML {htkkCheckResult.formCode || htkkForm} đạt kiểm tra cấu trúc và đã được tải về</Tag>
               <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, color: 'var(--text-secondary, #475569)' }}>
                 {(htkkCheckResult.stepsAfterDownload || []).map((step: string, idx: number) => (
                   <li key={idx}>{step}</li>

@@ -239,3 +239,56 @@ test('03/TNDN trừ thu nhập miễn thuế trước chuyển lỗ và giữ s�
   assert.match(xml.xml, /<C4>-30000000<\/C4>/);
   assert.equal(xml.validation.indicators.C7, 0);
 });
+
+test('Chốt tờ khai theo kỳ máy chủ, không nhận số trình duyệt và chặn chốt trùng', async () => {
+  const lock = body => call(admin, '/tax-hub/return-locks/lock', 'POST', body);
+  const unlock = body => call(admin, '/tax-hub/return-locks/unlock', 'POST', { ...body, reason: 'Đối chiếu lại kỳ' });
+  const quarter = { formCode: '01_GTGT', period: '2036-Q1', from: '2036-01-01', to: '2036-03-31' };
+  for (const bad of [{ period: '2036-01' }, { period: '2036-Q2' }, { to: '2036-03-30' },
+    { formCode: '05_QTT_TNCN' }, { formCode: 'unknown' }, { appCode: 'kiyomc' }, { from: '2036-02-31' }]) {
+    assert.equal((await lock({ ...quarter, ...bad })).status, 422, JSON.stringify(bad));
+  }
+  assert.equal((await unlock(quarter)).status, 409);
+  const attempts = await Promise.all([1, 2].map(n => lock({ ...quarter, snapshot: { totalSalesBase: n } })));
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
+  const saved = attempts.find(r => r.status === 200).body.lock;
+  assert.equal(saved.snapshot.totalSalesBase, 0);
+  assert.ok(saved.reportVersion);
+  assert.equal((await lock({ formCode: '01_GTGT', period: '2036-02' })).status, 409);
+  const exported = await call(admin, '/tax-hub/htkk-export?form=01_GTGT&from=2036-01-01&to=2036-03-31&format=json');
+  assert.equal(exported.status, 200);
+  assert.equal(exported.body.period, '2036-Q1');
+  assert.match(exported.body.xml, /<kyKKhai>Q1\/2036<\/kyKKhai>/);
+  assert.equal((await unlock(quarter)).status, 200);
+  assert.equal((await unlock(quarter)).status, 409);
+});
+
+test('HTKK và kiểm tra trước xuất cùng dùng khoảng ngày thực, phát hiện thay đổi sau chốt', async () => {
+  for (const route of ['htkk-validate', 'htkk-export']) {
+    for (const args of ['form=01_GTGT&period=2035-02&from=2035-02-29&to=2035-02-29',
+      'form=01_GTGT&period=2035-01&from=2035-01-01&to=2035-03-31',
+      'form=05_QTT_TNCN&period=2035&from=2036-01-01', 'form=05_KK_TNCN&period=2035-Q5']) {
+      assert.equal((await call(admin, '/tax-hub/' + route + '?format=json&' + args)).status, 422, args);
+    }
+  }
+  const row = { formCode: '05_KK_TNCN', period: '2036-02' };
+  const lock = await call(admin, '/tax-hub/return-locks/lock', 'POST', row);
+  assert.equal(lock.status, 200);
+  assert.equal(lock.body.lock.to, '2036-02-29');
+  const args = '?form=05_KK_TNCN&period=2036-02&format=json';
+  const getXml = () => call(admin, '/tax-hub/htkk-export' + args);
+  assert.equal((await getXml()).status, 200);
+  const conn = new DatabaseSync(dbPath);
+  try {
+    const stamp = new Date().toISOString();
+    conn.prepare(`INSERT INTO collection_records (id,scope,record_key,owner_id,payload_json,created_at,updated_at)
+      VALUES ('pay-extra','finance_casual_income_payments','pay-extra',?,?,?,?)`).run(admin.id,
+      JSON.stringify({ key: 'pay-extra', paymentDate: '2036-02-29', amount: 5000000, tax: 500000 }), stamp, stamp);
+    assert.equal((await call(admin, '/tax-hub/htkk-validate' + args)).status, 409);
+    assert.equal((await getXml()).status, 409);
+    assert.equal((await call(admin, '/tax-hub/return-locks/unlock', 'POST', { ...row, reason: 'Bổ sung chứng từ' })).status, 200);
+    assert.equal((await getXml()).status, 200);
+  } finally {
+    conn.close();
+  }
+});

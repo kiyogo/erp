@@ -1142,6 +1142,21 @@ try {
   const pgSummary = await request('/tax-hub/reports/summary');
   assert.equal(pgSummary.totals.bankMatchedCount, 1);
   completed += 4;
+  const quarterLock = { formCode: '01_GTGT', period: '2036-Q1' };
+  const competingLocks = await Promise.all([1, 2].map(async () => {
+    const response = await fetch(`${base}/tax-hub/return-locks/lock`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(quarterLock),
+    });
+    return { status: response.status, body: await response.json() };
+  }));
+  assert.deepEqual(competingLocks.map(r => r.status).sort(), [200, 409], JSON.stringify(competingLocks));
+  assert.equal(competingLocks.find(r => r.status === 200).body.lock.to, '2036-03-31');
+  await request('/tax-hub/return-locks/lock', 'POST', { ...quarterLock, period: '2036-02' }, 409);
+  const quarterlyXml = await request('/tax-hub/htkk-export?form=01_GTGT&period=2036-Q1&format=json');
+  assert.match(quarterlyXml.xml, /<kyKKhai>Q1\/2036<\/kyKKhai>/);
+  await request('/tax-hub/return-locks/unlock', 'POST', { ...quarterLock, reason: 'Đối chiếu trong kỳ' });
+  completed += 3;
   const sessions = await request('/admin/sessions');
   const current = sessions.data.find(item => item.current);
   assert.ok(current);

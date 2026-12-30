@@ -25,6 +25,42 @@ export function getFiscalQuarterDates(period, startMonth = 1, startDay = 1) {
   };
 }
 
+export function isValidYearMonth(ym) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ym || '').trim());
+}
+
+export function monthDateRange(ym) {
+  if (!isValidYearMonth(ym)) return null;
+  const [yStr, mStr] = ym.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return {
+    from: `${yStr}-${mStr}-01`,
+    to: `${yStr}-${mStr}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
+export function vatPeriodRange(period) {
+  const quarter = getFiscalQuarterDates(period);
+  return quarter ? { from: quarter.startDate, to: quarter.endDate } : monthDateRange(period);
+}
+
+export function vatPeriodForDates(from, to) {
+  const month = from.slice(0, 7);
+  const quarter = `${from.slice(0, 4)}-Q${Math.ceil(Number(from.slice(5, 7)) / 3)}`;
+  return [month, quarter].find(key => {
+    const range = vatPeriodRange(key);
+    return range && range.from === from && range.to === to;
+  }) || '';
+}
+
+export function taxFormPeriod(form, from, to) {
+  if (!from || !to || from > to || from.slice(0, 4) !== to.slice(0, 4)) return '';
+  if (form === '03_TNDN' || form === '05_QTT_TNCN') return from.slice(0, 4);
+  return vatPeriodForDates(from, to);
+}
+
 export function accountingFiscalYearStartDate(profile, businessDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date())) {

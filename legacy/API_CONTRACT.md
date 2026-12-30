@@ -546,3 +546,7 @@ GET /finance/input-einvoices trả allocations, allocatedAmount, remainingAmount
 ## 30/12/2026 - Phạm vi sự kiện
 
 `GET /events/since` và `GET /events/stream` áp dụng quyền trước giới hạn số kết quả. Danh sách quyền rỗng chỉ cho phép sự kiện chung. Truy vấn đích danh cửa hàng ngoài quyền trả 403. Khi tạo hoặc cập nhật cấu hình cửa hàng, luồng của nhân viên đóng để kết nối lại và kiểm tra quyền mới.
+
+## 30/12/2026 - Kỳ HTKK và phiên bản chốt
+
+Ba thao tác kiểm tra, xuất XML và chốt dùng chung mã tháng YYYY-MM, quý YYYY-Qn hoặc năm YYYY cho mẫu năm. Chỉ truyền mã kỳ thì máy chủ tự tính ngày đầu và cuối. Từ chối ngày không hợp lệ hoặc không thuộc kỳ với 422. Chốt tháng hoặc quý yêu cầu trọn kỳ và toàn bộ ứng dụng. Máy chủ bỏ qua snapshot từ trình duyệt, tính lại dữ liệu và lưu phiên bản. Cùng mẫu chồng kỳ, mở khi chưa chốt, hoặc số liệu khác bản chốt khi kiểm tra và xuất trả 409. Bản cũ không có phiên bản cần đối chiếu và chốt lại thủ công.

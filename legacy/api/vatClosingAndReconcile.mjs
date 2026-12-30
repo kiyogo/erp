@@ -1,5 +1,4 @@
-import { getFiscalQuarterDates } from '../shared/finance-periods.mjs';
-import { monthDateRange } from './accountingPeriodLockAndAudit.mjs';
+import { vatPeriodRange } from '../shared/finance-periods.mjs';
 import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
 // VAT period-end netting (No 33311 / Co 1331), 3-way VAT reconciliation (Portal <-> Register <-> GL)
@@ -20,19 +19,7 @@ function cleanDate(raw) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
 }
 
-export function vatPeriodRange(period) {
-  const quarter = getFiscalQuarterDates(period);
-  return quarter ? { from: quarter.startDate, to: quarter.endDate } : monthDateRange(period);
-}
-
-export function vatPeriodForDates(from, to) {
-  const month = from.slice(0, 7);
-  const quarter = `${from.slice(0, 4)}-Q${Math.ceil(Number(from.slice(5, 7)) / 3)}`;
-  return [month, quarter].find(key => {
-    const range = vatPeriodRange(key);
-    return range && range.from === from && range.to === to;
-  }) || '';
-}
+export { vatPeriodForDates, vatPeriodRange } from '../shared/finance-periods.mjs';
 
 export function computeVatClosingNetting({
   period,

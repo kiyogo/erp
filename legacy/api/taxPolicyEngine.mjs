@@ -2088,7 +2088,7 @@ export function buildHtkkXml(formCode, payload = {}, policy = activePolicy) {
   const effective = mergeTaxPolicy(policy);
   const company = effective.companyTaxProfile;
   const taxCode = xmlEscape(payload.taxCode || company.taxCode || '');
-  const companyName = xmlEscape(payload.companyName || company.companyName || 'CONG TY CO PHAN KIYOVN');
+  const companyName = xmlEscape(payload.companyName || company.companyName || '');
   const rawFrom = String(payload.from || '').trim();
   const rawTo = String(payload.to || '').trim();
   const periodLabel = xmlEscape(normalizeHtkkPeriod(payload.period, rawFrom));

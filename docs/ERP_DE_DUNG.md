@@ -6,6 +6,7 @@ Bản kiểm tra ngày 30/12/2026 trên web cũ. Bản đầu tiên là `8323ca7
 
 | Tôi muốn | Thao tác | Kết quả |
 |---|---|---|
+| Chốt tờ khai | Tìm `khai thue`, chọn kỳ nhanh, tất cả ứng dụng và đúng mẫu. | Quý dùng mã riêng. Chốt chỉ lưu bản đối chiếu trong ERP. Nếu số liệu thay đổi, kiểm tra nguyên nhân trước khi mở khóa. |
 | Kiểm tra hợp đồng | Vào Văn bản, Tổng quan. Mở cảnh báo chờ ký hoặc duyệt để xem từng hợp đồng. | Một bên ký được tính là có chữ ký. Muốn biết đã ký đủ chưa, xem trạng thái từng bên ở Hợp đồng. |
 | Xem sao kê | Bấm Tìm kiếm và gõ `sao ke`. Mở Tài khoản ngân hàng rồi chọn tài khoản và Sao kê. | Mở đúng khu vực. Không tự chọn tài khoản tiền. |
 | Ghi nhận rút ví nội bộ | Tìm `rut tien` rồi mở Chuyển tiền nội bộ. | Mở màn hình ERP. Tìm kiếm không tạo lệnh. Đối chiếu giao dịch đã nhận trước khi lập phiếu. |
@@ -90,7 +91,7 @@ Không có thống kê tần suất lỗi của người dùng trong đợt này
 | 19 | Cần thử | Sửa ca sau chốt công đã chạy lương. Phải duyệt lại đúng chênh lệch. |
 | 20 | Cần thử | Nhận thiếu và quét lại số sê-ri đã cấp phát. |
 | 21 | Cần thử | Mất phản hồi sau ký. Tra cứu bằng mã cũ trước khi thử lại ở môi trường nhà cung cấp. |
-| 22 | Cần thử | Phân biệt lỗi xuất XML, từ chối tờ khai và thanh toán chưa hoàn thành. |
+| 22 | Một phần | Đã kiểm tra kỳ tháng, quý, năm và chặn xuất nếu dữ liệu đổi sau chốt. Chưa xác minh phản hồi của HTKK, cơ quan thuế và ngân hàng. |
 | 23 | Một phần | Kiểm tra khóa kỳ và nguồn đã ghi. Cần thử đầy đủ quyền điều chỉnh và lưu vết. |
 | 24 | Cần thử | Khôi phục sang máy cô lập, so báo cáo, quyền, liên kết cũ và chứng từ gốc. |
 

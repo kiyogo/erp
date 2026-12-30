@@ -1,3 +1,4 @@
+import { isValidYearMonth, monthDateRange } from '../shared/finance-periods.mjs';
 import { extractLinesFromGlEntry } from './ledgerPostingRules.mjs';
 import { loadPrepaids, prepaidAuditIssues } from './prepaidRules.mjs';
 import { replacedInvoiceIds } from './invoiceLifecycle.mjs';
@@ -28,21 +29,7 @@ export function extractYearMonth(dateStr) {
   return m ? `${m[1]}-${m[2]}` : '';
 }
 
-export function isValidYearMonth(ym) {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(ym || '').trim());
-}
-
-export function monthDateRange(ym) {
-  if (!isValidYearMonth(ym)) return null;
-  const [yStr, mStr] = ym.split('-');
-  const y = Number(yStr);
-  const m = Number(mStr);
-  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return {
-    from: `${yStr}-${mStr}-01`,
-    to: `${yStr}-${mStr}-${String(lastDay).padStart(2, '0')}`,
-  };
-}
+export { isValidYearMonth, monthDateRange };
 
 export function listYearMonthsUpTo(targetYm) {
   if (!isValidYearMonth(targetYm)) return [];
