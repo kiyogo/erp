@@ -4,6 +4,7 @@ import { evaluateAccountingInvariants } from './accountingInvariants.mjs';
 import { evaluateAccountingCompiler, traceReceivable131 } from './accountingCompiler.mjs';
 import { buildPrepaymentReclassificationPreview, computeSupplierWalletSummary, recordSupplierWalletEntry } from './supplierWalletEngine.mjs';
 import { classifyInputVatStatus, seedTaxRuleVersions, OFFICIAL_TAX_RULE_VERSIONS } from './taxRuleCatalog.mjs';
+import { evaluatePurchaseDecision } from './purchaseDecisionEngine.mjs';
 import { syncOpenVatTaxObligations } from './vatObligationSync.mjs';
 import { payrollIncomeInPeriod, payslipGross } from './pitPayroll.mjs';
 import { reconcileBooks } from './bookReconciliation.mjs';
@@ -22848,6 +22849,47 @@ async function handleRequest(request, response) {
     return;
   }
 
+  // Read-only V2 purchase decision evaluator (10-branch table + VAT-026 / INV-04 / CIT-07 diagnostics)
+  if (request.method === 'POST' && resource === '/finance/purchase-decision/evaluate') {
+    await requireAdmin(request);
+    const input = await readJson(request, 32 * 1024);
+    const existingDocs = await db.prepare("SELECT id, document_type, code, partner_name, tax_code, amount, document_date, status FROM finance_documents WHERE document_type = 'purchase' AND status <> 'Đã hủy'").all().catch(() => []);
+    const evaluation = evaluatePurchaseDecision(input, existingDocs);
+    sendJson(response, 200, evaluation);
+    return;
+  }
+
+  // Idempotent recovery lookup for guided purchase wizard ("Chưa rõ đã lưu chưa" -> "Có mạng lại, kiểm tra")
+  const docByReqKeyMatch = /^\/finance\/documents\/by-request-key\/([^/]+)$/.exec(resource);
+  if (request.method === 'GET' && docByReqKeyMatch) {
+    await requireAdmin(request);
+    const reqKey = decodeURIComponent(docByReqKeyMatch[1]).trim().slice(0, 120);
+    if (!reqKey) throw new HttpError(422, 'Thiếu mã thao tác.');
+    const termRow = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_document_terms' AND json_extract(payload_json, '$.terms.requestKey') = ? LIMIT 1").get(reqKey).catch(() => null);
+    if (!termRow?.record_key) {
+      sendJson(response, 200, { found: false, requestKey: reqKey, draftCount: 0, duplicateInvoiceCount: 0, glPostingCount: 0 });
+      return;
+    }
+    const docRow = await db.prepare('SELECT * FROM finance_documents WHERE id = ? LIMIT 1').get(termRow.record_key).catch(() => null);
+    if (!docRow) {
+      sendJson(response, 200, { found: false, requestKey: reqKey, draftCount: 0, duplicateInvoiceCount: 0, glPostingCount: 0 });
+      return;
+    }
+    const invLinks = await db.prepare("SELECT COUNT(*) AS c FROM document_links WHERE status = 'active' AND ((source_type = 'finance_document' AND source_id = ? AND target_type = 'finance_input_einvoice') OR (target_type = 'finance_document' AND target_id = ? AND source_type = 'finance_input_einvoice'))").get(docRow.id, docRow.id).catch(() => ({ c: 0 }));
+    const glCount = await db.prepare("SELECT COUNT(*) AS c FROM collection_records WHERE scope = 'finance_general_ledger' AND json_extract(payload_json, '$.sourceReference') IN (?, ?)").get(`document:${docRow.id}`, `finance_document:${docRow.id}`).catch(() => ({ c: 0 }));
+    const saved = withDocumentTerms(publicFinanceDocument(docRow), (await financeDocumentTerms()).get(docRow.id));
+    sendJson(response, 200, {
+      found: true,
+      requestKey: reqKey,
+      document: saved,
+      draftCount: 1,
+      linkedInvoiceCount: Number(invLinks?.c || 0),
+      duplicateInvoiceCount: Math.max(0, Number(invLinks?.c || 0) - 1),
+      glPostingCount: Number(glCount?.c || 0),
+    });
+    return;
+  }
+
   if (request.method === 'POST' && resource === '/finance/documents') {
     const actor = await requireAdmin(request);
     await requireAccountingProfile();
@@ -22873,6 +22915,7 @@ async function handleRequest(request, response) {
     const salesperson = salespersonId ? await salespersonSnapshot(salespersonId) : null;
     let terms;
     try { terms = normalizeTradeTerms(input.terms); } catch (error) { throw new HttpError(422, error.message); }
+    const docRequestKey = String(request.headers['x-request-key'] || request.headers['idempotency-key'] || input.requestKey || '').trim().slice(0, 120);
     const requestId = promotionKeys.length ? requiredText(input.requestId, 'Mã yêu cầu', 160) : '';
     const fingerprint = promotionKeys.length ? requiredText(input.promotionFingerprint, 'Kết quả tính khuyến mại', 64) : '';
     let document;
@@ -22891,6 +22934,14 @@ async function handleRequest(request, response) {
       if (promotionKeys.length && db.pool) {
         await db.query("SELECT pg_advisory_xact_lock(hashtext('crm_promotions'))");
         await db.query("SELECT pg_advisory_xact_lock(hashtext('finance_sale_promotions'))");
+      }
+      if (docRequestKey) {
+        const prevTerm = await db.prepare("SELECT record_key FROM collection_records WHERE scope = 'finance_document_terms' AND json_extract(payload_json, '$.terms.requestKey') = ? LIMIT 1").get(docRequestKey).catch(() => null);
+        if (prevTerm?.record_key) {
+          id = prevTerm.record_key;
+          replayed = true;
+          return;
+        }
       }
       let customer;
       if (customerId) {
@@ -22994,10 +23045,11 @@ async function handleRequest(request, response) {
         shopId || '',
       );
       if (customer) link = await insertSaleCustomerLink(id, document.code, customer, actor, timestamp);
-      if (supplier || salesperson || lines.length || Object.keys(terms).length) {
+      if (supplier || salesperson || lines.length || Object.keys(terms).length || docRequestKey) {
+        const storedTerms = docRequestKey ? { ...terms, requestKey: docRequestKey } : terms;
         await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
           VALUES (?, 'finance_document_terms', ?, ?, ?, ?, ?)`)
-          .run(randomUUID(), id, actor.id, JSON.stringify({ key: id, documentCode: document.code, terms, ...(supplier ? { supplierId: supplier.id, supplierCode: supplier.code } : {}), ...(salesperson || {}), ...(lines.length ? { lines } : {}) }), timestamp, timestamp);
+          .run(randomUUID(), id, actor.id, JSON.stringify({ key: id, documentCode: document.code, terms: storedTerms, ...(supplier ? { supplierId: supplier.id, supplierCode: supplier.code } : {}), ...(salesperson || {}), ...(lines.length ? { lines } : {}) }), timestamp, timestamp);
       }
       if (snapshot) {
         await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
@@ -23016,7 +23068,7 @@ async function handleRequest(request, response) {
       ...(link ? { customerId: link.customerId, customerCode: link.customerCode } : {}),
       ...publicSalePromotion(snapshot),
     };
-    sendJson(response, replayed ? 200 : 201, promotionKeys.length ? { document: result, replayed } : { document: result });
+    sendJson(response, replayed ? 200 : 201, (promotionKeys.length || replayed) ? { document: result, replayed } : { document: result });
     return;
   }
 

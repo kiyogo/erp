@@ -8,6 +8,7 @@ import { buildPrepaidSchedule } from '../prepaidRules.mjs';
 import { evaluateServerAssemblyBom } from '../assetRules.mjs';
 import { buildHtkkXml, defaultTaxPolicy, validateHtkkXml } from '../taxPolicyEngine.mjs';
 import { vatRateProblem } from '../vatRules.mjs';
+import { evaluatePurchaseDecision } from '../purchaseDecisionEngine.mjs';
 
 test('Case 01-05 & #17: XML signature tag stays unverified until cryptographically verified, and KKKNT/KCT/0% stay distinct', () => {
   const xml = `
@@ -116,3 +117,53 @@ test('Case 14, 15, 19, 24, 27: server contracts enforce atomic attach-invoice, m
   }, defaultTaxPolicy());
   assert.equal(validateHtkkXml('01_GTGT', xml).windowsHtkkValidationStatus, 'pending_windows_validation');
 });
+
+test('Purchase Decision Engine: INV-04 double VAT 432k, VAT-026 5.3M same-seller-day, CIT-07, and 02/TNDN branches', () => {
+  // INV-04: 5.4M gross accidentally pasted into pre-tax subtotal with 8% VAT (432k)
+  const inv04 = evaluatePurchaseDecision({
+    invoiceAnswer: 'pdf',
+    subtotalAmount: 5_400_000,
+    vatAmount: 432_000,
+    grossInvoiceAmount: 5_400_000,
+    documentDate: '2026-12-15',
+  });
+  const d04 = inv04.diagnostics.find((d) => d.code === 'INV-04');
+  assert.ok(d04);
+  assert.equal(d04.affectedAmount, 432_000);
+  assert.equal(d04.fixActions[0].value, 4_968_000);
+
+  // VAT-026: 2.9M existing + 2.4M current = 5.3M same seller same day cash payment
+  const vat026 = evaluatePurchaseDecision({
+    invoiceAnswer: 'xml',
+    partnerName: 'May tinh A',
+    documentDate: '2026-12-15',
+    amount: 2_400_000,
+    paid: true,
+    paymentMethod: 'TM',
+  }, [{ id: 'doc-1', document_type: 'purchase', code: 'MH-021', partner_name: 'May tinh A', document_date: '2026-12-15', amount: 2_900_000, status: 'Đã nhận hàng' }]);
+  const d26 = vat026.diagnostics.find((d) => d.code === 'VAT-026');
+  assert.ok(d26);
+  assert.equal(d26.affectedAmount, 5_300_000);
+  assert.equal(d26.severity, 'blocking');
+  assert.ok(d26.fixActions.some((a) => a.id === 'keep_cash_factual'));
+
+  // Personal own used asset vs store not issued vs household business vs direct producer
+  const ownAsset = evaluatePurchaseDecision({ invoiceAnswer: 'none', sellerType: 'personal_asset', sellerUsedAsset: 'yes', amount: 6_000_000 });
+  assert.equal(ownAsset.list02TndnEligible, true);
+  assert.equal(ownAsset.deductibleVatFromList02, 0);
+  assert.equal(ownAsset.autoActionsDisabled.autoReceiveGoods, false);
+
+  const resell = evaluatePurchaseDecision({ invoiceAnswer: 'none', sellerType: 'personal_asset', sellerUsedAsset: 'no', amount: 6_000_000 });
+  assert.equal(resell.branchKey, 'missing_required_invoice');
+  assert.equal(resell.list02TndnEligible, false);
+
+  const hh = evaluatePurchaseDecision({ invoiceAnswer: 'none', sellerType: 'household_business', amount: 6_000_000 });
+  assert.equal(hh.branchKey, 'household_business');
+  assert.equal(hh.list02TndnEligible, false);
+  assert.ok(hh.diagnostics.some((d) => d.code === 'CIT-07'));
+
+  const prod = evaluatePurchaseDecision({ invoiceAnswer: 'none', sellerType: 'direct_producer', amount: 6_000_000 });
+  assert.equal(prod.branchKey, 'direct_producer');
+  assert.ok(prod.diagnostics.some((d) => d.code === 'CIT-07'));
+});
+

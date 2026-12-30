@@ -18,6 +18,7 @@ import { message } from './custom-ui';
 import { canOpenAdminPath, delegatedMenuItems, insertDelegatedMenu } from './modules/admin/delegatedAccess';
 import { useAppearanceSettings } from './hooks/useAppearanceSettings';
 import { KIYOVN_MENU_ITEMS, EMPLOYEE_PORTAL_MENU_ITEMS, ADMIN_PORTAL_MENU_ITEMS } from './data/menuData';
+import { buildV2MenuTree } from './data/navigationMapV2';
 import { SidebarAccordion } from './components/sidebar/SidebarAccordion';
 import { SidebarFlyout } from './components/sidebar/SidebarFlyout';
 import { WorkspaceTabBar } from './components/sidebar/WorkspaceTabBar';
@@ -231,7 +232,9 @@ const AppLayout: React.FC = () => {
   const isGlobalAllowedRoute = /^\/(login|activate|404|not-found|files|settings)(\/|$)/.test(location.pathname);
   const canOpenDelegated = canOpenAdminPath(delegatedPermissions, normalizedAdminPath);
   const currentMenuItems = React.useMemo(
-    () => (isEmployeePortal ? insertDelegatedMenu(EMPLOYEE_PORTAL_MENU_ITEMS, delegatedMenuItems(KIYOVN_MENU_ITEMS, delegatedPermissions)) : KIYOVN_MENU_ITEMS),
+    () => (isEmployeePortal
+      ? insertDelegatedMenu(EMPLOYEE_PORTAL_MENU_ITEMS, delegatedMenuItems(KIYOVN_MENU_ITEMS, delegatedPermissions))
+      : buildV2MenuTree(KIYOVN_MENU_ITEMS)),
     [isEmployeePortal, delegatedPermissions],
   );
 

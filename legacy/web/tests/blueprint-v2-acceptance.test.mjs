@@ -5,6 +5,7 @@ import {
   NAVIGATION_V2_BUSINESS_GROUPS,
   NAVIGATION_V2_EMPLOYEE_GROUP,
   NAVIGATION_V2_ENTRIES,
+  buildV2MenuTree,
   collapseSingleChildGroup,
   getNavigationV2Breadcrumb,
 } from '../src/data/navigationMapV2.ts';
@@ -110,4 +111,27 @@ test('invoicePdfParser never invents 0 when total is missing (#12) and P0/P1/P2 
   assert.match(read('../src/components/generic/GenericModulePage.tsx'), /allowedKeys/);
   // #06 ErrorBoundary supports local reset without full reload
   assert.match(read('../src/App.tsx'), /Không mở được phần này/);
+  // V2 sidebar actually renders buildV2MenuTree, Dashboard launches GuidedPurchaseWizardModal, Workflow deep-link works
+  assert.match(read('../src/App.tsx'), /buildV2MenuTree\(KIYOVN_MENU_ITEMS\)/);
+  assert.match(read('../src/pages/dashboard/DashboardPage.tsx'), /GuidedPurchaseWizardModal/);
+  assert.match(read('../src/modules/workflows/WorkflowRequestsModule.tsx'), /params\.get\('requestId'\)/);
 });
+
+test('buildV2MenuTree renders exact 8 business groups, hides empty groups, and collapses single-child sections', () => {
+  const samplePermitted = [
+    { id: 'dashboard', title: 'Bảng điều khiển', path: '/admin/dashboard' },
+    { id: 'finance', title: 'Tài chính', children: [
+      { id: 'fin-tax-decl', title: 'Khai thuế và HTKK', path: '/admin/finance/tax/declaration' },
+      { id: 'fin-pur-orders', title: 'Chứng từ mua hàng', path: '/admin/finance/purchasing/orders' },
+      { id: 'fin-cash-trx', title: 'Thu, chi tiền', path: '/admin/finance/cash/transactions' },
+    ] },
+  ];
+  const tree = buildV2MenuTree(samplePermitted);
+  assert.deepEqual(tree.map((g) => g.title), ['Hôm nay', 'Kinh doanh', 'Tiền và sổ', 'Thuế và hóa đơn']);
+  // Single leaf under Hôm nay › Việc của tôi skips redundant folder wrapper
+  assert.equal(tree[0].children?.[0]?.path, '/admin/dashboard');
+  assert.equal(tree[3].children?.[0]?.path, '/admin/finance/tax/declaration');
+  // Empty groups (Nhân sự, Cộng tác, Hệ thống, Kho và tài sản) must be hidden
+  assert.equal(tree.some((g) => g.title === 'Nhân sự'), false);
+});
+

@@ -1180,6 +1180,11 @@ export const InputEInvoicePanel: React.FC = () => {
                     )}
                     {r.glEntryKey ? <Tag color="cyan">Đã hạch toán</Tag> : <Tag color="warning">Chưa hạch toán</Tag>}
                   </div>
+                  {r.signatureStatusLabel && (
+                    <span style={{ fontSize: 11.5, color: r.signatureVerified ? '#15803D' : '#64748B' }}>
+                      {r.signatureStatusLabel}
+                    </span>
+                  )}
                   {r.complianceNote && <span style={{ fontSize: 11.5, color: '#DC2626' }}>{r.complianceNote}</span>}
                 </div>
               ),

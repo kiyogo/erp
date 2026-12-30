@@ -793,6 +793,10 @@ export const financeDocumentsApi = {
   setSalesperson: (key: string, salespersonId: string) => api.post<{ document: FinanceDocument }>(`/finance/documents/${encodeURIComponent(key)}/salesperson`, { salespersonId }),
   attachInvoice: (key: string, payload: Record<string, any>) =>
     api.post<{ document: FinanceDocument; invoice: Record<string, any>; ledgerEntry: Record<string, any> | null }>(`/finance/documents/${encodeURIComponent(key)}/attach-invoice`, payload),
+  evaluatePurchaseDecision: (payload: Record<string, any>) =>
+    api.post<any>('/finance/purchase-decision/evaluate', payload),
+  findByRequestKey: (requestKey: string) =>
+    api.get<{ found: boolean; requestKey: string; document?: FinanceDocument; draftCount: number; linkedInvoiceCount?: number; duplicateInvoiceCount: number; glPostingCount: number }>(`/finance/documents/by-request-key/${encodeURIComponent(requestKey)}`),
 };
 
 // Tạm ứng: cấp tiền lập phiếu chi Nợ 141; quyết toán ghi Nợ chi phí, 1331, Có 141 và lập phiếu thu hoặc chi phần chênh lệch (cần PIN nếu đã đặt).

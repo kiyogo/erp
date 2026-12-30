@@ -223,6 +223,20 @@ export const WorkflowRequestsModule: React.FC = () => {
   };
 
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const reqId = (params.get('requestId') || '').trim();
+    const code = (params.get('code') || '').trim();
+    if (!reqId && !code) return;
+    if (code) setSearchText(code);
+    const match = data.find((d) => (reqId && d.key === reqId) || (code && d.code === code));
+    if (match) {
+      setTabFilter('all');
+      setDetailItem(match);
+      setDrawerOpen(true);
+    }
+  }, [location.search, data]);
+
+  useEffect(() => {
     const workflowCode = (location.state as { workflowCode?: string } | null)?.workflowCode;
     if (!workflowCode) return;
     handleOpenCreateModal();

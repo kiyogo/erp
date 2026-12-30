@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ReloadOutlined, CheckCircleOutlined, EyeOutlined } from '@ant-design/icons';
+import { ReloadOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import { KTable } from '../../components/KTable';
 import { Alert, Button, Card, Input, Modal, Segmented, Select, Tag, message } from '../../custom-ui';
+import { RustDiagnosticCard } from '../../components/common/RustDiagnosticCard';
 import { generalLedgerApi } from '../../api/endpoints';
 
 const fmtVnd = (n?: number) => `${Math.round(Number(n || 0)).toLocaleString('vi-VN')} đ`;
@@ -185,67 +186,34 @@ export const AccountingCompilerPanel: React.FC = () => {
       />
 
       {tab === 'checks' && (
-        <KTable
-          rowKey="code"
-          loading={loading}
-          dataSource={report?.checks || []}
-          pagination={{ pageSize: 20 }}
-          columns={[
-            { title: 'Mã', dataIndex: 'code', width: 135 },
-            {
-              title: 'Mức độ',
-              dataIndex: 'status',
-              width: 125,
-              render: (v: string) => {
-                const m = STATUS_META[v] || { label: v, color: 'default' };
-                return <Tag color={m.color}>{m.label}</Tag>;
-              },
-            },
-            {
-              title: 'Nội dung và hướng xử lý',
-              dataIndex: 'title',
-              render: (t: string, row: any) => (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                  <div style={{ color: '#0F172A' }}>{t}</div>
-                  {row.cause && <div style={{ fontSize: 12, color: '#475569' }}>Nguyên nhân: {row.cause}</div>}
-                  {row.legalBasis && <div style={{ fontSize: 12, color: '#009688' }}>Căn cứ: {row.legalBasis}</div>}
-                </div>
-              ),
-            },
-            {
-              title: 'Số tiền',
-              dataIndex: 'affectedAmount',
-              width: 135,
-              align: 'right' as const,
-              render: (v: number) => (v ? fmtVnd(v) : '-'),
-            },
-            {
-              title: 'Thao tác',
-              key: 'action',
-              width: 160,
-              render: (_: unknown, row: any) => (
-                row.status === 'PASS'
-                  ? <span style={{ color: '#16A34A' }}>Ổn định</span>
-                  : (
-                    <Button
-                      icon={<EyeOutlined />}
-                      onClick={() => {
-                        if (row.code === 'PURCHASE-331-004') {
-                          setReclassAmount(String(row.affectedAmount || ''));
-                          setReclassPreview(null);
-                          setReclassOpen(true);
-                        } else if (row.actionRoute) {
-                          navigate(row.actionRoute);
-                        }
-                      }}
-                    >
-                      {row.actionLabel || 'Mở xử lý'}
-                    </Button>
-                  )
-              ),
-            },
-          ]}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {(report?.checks || []).map((row: any) => (
+            <RustDiagnosticCard
+              key={row.code}
+              diagnostic={{
+                code: row.compilerCode ? `${row.compilerCode} (${row.code})` : row.code,
+                severity: String(row.status || 'REVIEW').toLowerCase() as any,
+                title: row.title,
+                reason: row.cause,
+                affectedAmount: row.affectedAmount,
+                affectedVouchers: row.relatedDocs,
+                blockedActions: row.blocking ? ['post_gl'] : [],
+                legalBasis: row.legalBasis,
+                ruleVersion: 'v2-2026-12',
+                fixActions: row.status === 'PASS' ? [] : [{ id: 'open_fix', label: row.actionLabel || 'Mở xử lý' }],
+              }}
+              onAction={() => {
+                if (row.code === 'PURCHASE-331-004') {
+                  setReclassAmount(String(row.affectedAmount || ''));
+                  setReclassPreview(null);
+                  setReclassOpen(true);
+                } else if (row.actionRoute) {
+                  navigate(row.actionRoute);
+                }
+              }}
+            />
+          ))}
+        </div>
       )}
 
       {tab === 'ar131' && trace131 && (

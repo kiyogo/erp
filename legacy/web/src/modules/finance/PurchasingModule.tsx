@@ -48,6 +48,7 @@ import { AccountingProcessFlow } from './AccountingProcessFlow';
 import { useTradeDocuments } from '../../hooks/useTradeDocuments';
 import { DebtReconciliationPanel } from './DebtReconciliationPanel';
 import { InputEInvoiceCreateModal, InputEInvoicePanel } from './InputEInvoicePanel';
+import { GuidedPurchaseWizardModal } from './GuidedPurchaseWizardModal';
 import { CustomsImportExportPanel } from './CustomsImportExportPanel';
 import { GoodsInTransit151Panel } from './AccountingDepthPanels';
 import {
@@ -933,6 +934,7 @@ const PurchasingDocumentsModule: React.FC = () => {
   const [payTarget, setPayTarget] = useState<PayableDocument | null>(null);
   const [editingDoc, setEditingDoc] = useState<FinanceDocument | null>(null);
   const [attachInvTarget, setAttachInvTarget] = useState<FinanceDocument | null>(null);
+  const [guidedWizardOpen, setGuidedWizardOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<FinanceDocument | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [landedCostOpen, setLandedCostOpen] = useState(false);
@@ -1223,6 +1225,7 @@ const PurchasingDocumentsModule: React.FC = () => {
             />
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>Làm mới</Button>
+              <Button onClick={() => setGuidedWizardOpen(true)}>Thêm có hướng dẫn</Button>
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
@@ -1250,6 +1253,15 @@ const PurchasingDocumentsModule: React.FC = () => {
         paymentAccounts={paymentAccounts}
         onCancel={() => { setModalOpen(false); setEditingDoc(null); setCreatePreset(null); }}
         onSaved={() => {
+          void loadData();
+          void reloadLedgerPostings();
+        }}
+      />
+      <GuidedPurchaseWizardModal
+        open={guidedWizardOpen}
+        onCancel={() => setGuidedWizardOpen(false)}
+        onSaved={() => {
+          setGuidedWizardOpen(false);
           void loadData();
           void reloadLedgerPostings();
         }}

@@ -10,32 +10,55 @@ import {
   CloudServerOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { Button, message } from '../../custom-ui';
+import { Button, Tag, message } from '../../custom-ui';
 import { OsSidebarSvgIcon } from '../../os/osSidebarIcons';
 import { dataService, WorkflowItem } from '../../services/dataService';
-import { dashboardApi, type DashboardStatsData } from '../../api/endpoints';
+import { dashboardApi, generalLedgerApi, type DashboardStatsData } from '../../api/endpoints';
+import { useCompanyName } from '../../hooks/useCompanyName';
+import { useAuth } from '../../context/AuthContext';
+import { todayVietnamIso } from '../../utils/vnDate';
+import { GuidedPurchaseWizardModal } from '../../modules/finance/GuidedPurchaseWizardModal';
+import { InputEInvoiceCreateModal } from '../../modules/finance/InputEInvoicePanel';
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const companyName = useCompanyName();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
   const [serverStats, setServerStats] = useState<DashboardStatsData | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
+  const [compilerChecks, setCompilerChecks] = useState<any[]>([]);
+  const [compilerError, setCompilerError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState('');
+  const [guidedPurchaseOpen, setGuidedPurchaseOpen] = useState(false);
+  const [importInvoiceOpen, setImportInvoiceOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() => (typeof window === 'undefined' ? 1024 : window.innerWidth));
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await dashboardApi.getStats();
-      if (res.data) {
-        setServerStats(res.data);
+      const [statsRes, compilerRes] = await Promise.allSettled([
+        dashboardApi.getStats(),
+        isAdmin ? generalLedgerApi.getAccountingCompiler() : Promise.resolve({ data: { checks: [] } }),
+      ]);
+      if (statsRes.status === 'fulfilled' && statsRes.value.data) {
+        setServerStats(statsRes.value.data);
         setStatsError(null);
       } else {
-        setStatsError('Chưa nhận được dữ liệu thống kê từ máy chủ.');
+        setStatsError('Chưa tải được dữ liệu thống kê.');
       }
-    } catch (e) {
-      console.warn('Load dashboard stats failed:', e);
-      setStatsError('Chưa tải được dữ liệu thống kê.');
+      if (compilerRes.status === 'fulfilled') {
+        const list = Array.isArray((compilerRes.value as any)?.data?.checks) ? (compilerRes.value as any).data.checks : [];
+        setCompilerChecks(list.filter((c: any) => ['ERROR', 'WARNING', 'REVIEW'].includes(String(c.status || ''))));
+        setCompilerError(null);
+      } else {
+        setCompilerError('Chưa tải được kết quả kiểm tra sổ sách.');
+      }
+      if (statsRes.status === 'fulfilled' && compilerRes.status === 'fulfilled') {
+        setLastSyncedAt(new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
+      }
     } finally {
       setLoading(false);
     }
@@ -170,8 +193,8 @@ export const DashboardPage: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 240px' }}>
           <CloudServerOutlined style={{ fontSize: 24, color: '#A7F3D0', flexShrink: 0 }} />
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 14, whiteSpace: 'normal', wordBreak: 'break-word' }}>
-              Tổng quan vận hành ngày {new Date().toISOString().slice(0, 10)}
+            <div style={{ fontSize: 15, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+              Hôm nay / {companyName || 'KiyoERP'} / Tháng {todayVietnamIso().slice(5, 7)}-{todayVietnamIso().slice(0, 4)}
             </div>
             <div style={{ fontSize: 12, color: '#E0F2F1', whiteSpace: 'normal', wordBreak: 'break-word', marginTop: 2 }}>
               {statsError
@@ -192,21 +215,63 @@ export const DashboardPage: React.FC = () => {
               </Button>
             )}
             <Button
-              icon={<CalendarOutlined />}
-              onClick={() => navigate('/admin/meeting-rooms/calendar')}
-              style={{ background: 'rgba(255,255,255,0.15)', borderColor: 'rgba(255,255,255,0.3)', color: '#FFFFFF' }}
+              onClick={() => setGuidedPurchaseOpen(true)}
+              style={{ background: 'rgba(255,255,255,0.15)', borderColor: 'rgba(255,255,255,0.35)', color: '#FFFFFF' }}
             >
-              Lịch phòng họp
+              Thêm phiếu mua
             </Button>
             <Button
               type="primary"
-              onClick={() => navigate('/admin/workflows/requests')}
+              onClick={() => setImportInvoiceOpen(true)}
               style={{ backgroundColor: '#10B981', borderColor: '#10B981' }}
             >
-              Duyệt hồ sơ
+              Nhập chứng từ
             </Button>
           </div>
         </div>
+      </div>
+
+      {/* V2 Today Priority Queue (real accounting compiler + workflow pending items) */}
+      <div className="kiyovn-dashboard-card" style={{ background: 'var(--bg-surface, #FFFFFF)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 8, padding: '16px 20px', marginBottom: 18, width: '100%', boxSizing: 'border-box' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+          <div style={{ fontSize: 15, color: 'var(--text-primary, #0F172A)' }}>
+            Việc cần xử lý ({compilerChecks.length + pendingList.length})
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button onClick={() => navigate('/admin/finance/purchasing/orders')}>Mua hàng</Button>
+            <Button onClick={() => navigate('/admin/finance/sales/orders')}>Bán hàng</Button>
+            <Button onClick={() => navigate('/admin/finance/cash/transactions?type=Thu')}>Thu tiền</Button>
+            <Button onClick={() => navigate('/admin/finance/cash/transactions?type=Chi')}>Chi tiền</Button>
+            <Button onClick={() => navigate('/admin/workflows/requests')}>Đề nghị</Button>
+          </div>
+        </div>
+        {compilerError && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 12px', marginBottom: 10, borderRadius: 6, background: '#FFFBEB', color: '#B45309', fontSize: 13 }}>
+            <span>{compilerError}</span>
+            <Button onClick={() => void loadData()}>Tải lại</Button>
+          </div>
+        )}
+        {!statsError && !compilerError && compilerChecks.length === 0 && pendingList.length === 0 ? (
+          <div style={{ fontSize: 13.5, color: '#059669' }}>
+            Đã xong hôm nay{lastSyncedAt ? ` (cập nhật lúc ${lastSyncedAt})` : ''}.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {compilerChecks.slice(0, 5).map((chk: any) => (
+              <div key={chk.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 280px', minWidth: 0 }}>
+                  <Tag color={chk.status === 'ERROR' ? 'error' : chk.status === 'WARNING' ? 'warning' : 'processing'}>
+                    {chk.compilerCode || chk.code}
+                  </Tag>
+                  <span style={{ fontSize: 13.5, color: 'var(--text-primary, #0F172A)' }}>{chk.title}</span>
+                </div>
+                <Button onClick={() => navigate(chk.actionRoute || '/admin/finance/general/ledger?tab=compiler')}>
+                  {chk.actionLabel || 'Mở xử lý'}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* KPI Cards */}
@@ -436,6 +501,16 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
       </div>
+      <GuidedPurchaseWizardModal
+        open={guidedPurchaseOpen}
+        onCancel={() => setGuidedPurchaseOpen(false)}
+        onSaved={() => void loadData()}
+      />
+      <InputEInvoiceCreateModal
+        open={importInvoiceOpen}
+        onCancel={() => setImportInvoiceOpen(false)}
+        onSaved={() => void loadData()}
+      />
     </div>
   );
 };
