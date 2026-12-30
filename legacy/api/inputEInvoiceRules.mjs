@@ -189,7 +189,13 @@ export function parseVietnameseEInvoiceXml(xmlText) {
     throw new Error('Tổng tiền trước thuế, tiền thuế hoặc thanh toán không khớp các nhóm thuế.');
   }
 
-  const hasDigitalSignature = /<(?:[A-Za-z0-9_]+:)?Signature\b/i.test(raw) && /<(?:[A-Za-z0-9_]+:)?SignatureValue\b/i.test(raw);
+  const hasSignatureTag = /<(?:[A-Za-z0-9_]+:)?Signature\b/i.test(raw) && /<(?:[A-Za-z0-9_]+:)?SignatureValue\b/i.test(raw);
+  const hasDigitalSignature = hasSignatureTag;
+  const signatureVerified = false;
+  const signatureStatus = hasSignatureTag ? 'unverified' : 'unsigned';
+  const signatureStatusLabel = hasSignatureTag
+    ? 'Có thẻ chữ ký - chưa xác minh mật mã'
+    : 'Không có thẻ chữ ký số';
 
   if (!invoiceNumber && !totalAmount) {
     throw new Error('Không đọc được Số hóa đơn hoặc Tổng tiền thanh toán từ tệp XML.');
@@ -216,6 +222,11 @@ export function parseVietnameseEInvoiceXml(xmlText) {
     items,
     vatGroups,
     hasDigitalSignature,
+    hasSignatureTag,
+    signatureVerified,
+    signatureStatus,
+    signatureStatusLabel,
+    lookupStatus: 'not_checked',
     source: 'xml_upload',
   };
 }

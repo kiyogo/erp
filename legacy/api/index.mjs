@@ -13072,6 +13072,11 @@ async function handleRequest(request, response) {
     items: parseJsonArray(row.items_json),
     source: row.source,
     hasDigitalSignature: Boolean(row.has_digital_signature),
+    hasSignatureTag: Boolean(row.has_digital_signature),
+    signatureVerified: false,
+    signatureStatus: Boolean(row.has_digital_signature) ? 'unverified' : 'unsigned',
+    signatureStatusLabel: Boolean(row.has_digital_signature) ? 'Có thẻ chữ ký - chưa xác minh mật mã' : 'Không có thẻ chữ ký số',
+    lookupStatus: 'not_checked',
     nonCashRequired: Boolean(row.non_cash_required),
     nonCashCompliant: Boolean(row.non_cash_compliant),
     deductibleVat: Boolean(row.deductible_vat),
@@ -13199,7 +13204,7 @@ async function handleRequest(request, response) {
     return;
   }
 
-  const upsertNormalizedInputInvoice = async (inv, actorId) => db.transaction(async () => {
+  const upsertNormalizedInputInvoiceInTx = async (inv, actorId) => {
     const date = requiredIsoDate(normalizeInputInvDate(inv.invoiceDate), 'Ngày hóa đơn');
     if (inv.buyerTaxCode) {
       const profile = await getCompanyProfile(inv.companyId);
@@ -13317,7 +13322,8 @@ async function handleRequest(request, response) {
       source: inv.source,
     });
     return { created: true, skipped: false, id, matchedBank: Boolean(matched.bankTxId) };
-  });
+  };
+  const upsertNormalizedInputInvoice = async (inv, actorId) => db.transaction(async () => upsertNormalizedInputInvoiceInTx(inv, actorId));
 
   if (request.method === 'POST' && resource === '/finance/input-einvoices/import-xml') {
     const actor = await requireAdmin(request);
@@ -13670,35 +13676,60 @@ async function handleRequest(request, response) {
       throw new HttpError(422, `Tổng tiền hóa đơn (${totalAmount.toLocaleString('vi-VN')} đ) phải khớp số tiền chứng từ mua hàng (${docAmount.toLocaleString('vi-VN')} đ).`);
     }
 
+    // Read ALL active payment links (cash & bank) deterministically, never just linkRows[0].
     const linkRows = await db.prepare(`
-      SELECT source_type, source_id, target_type, target_id
+      SELECT id, source_type, source_id, target_type, target_id, allocated_amount, link_type
       FROM document_links
       WHERE status = 'active'
-        AND ((source_type = 'finance_document' AND source_id = ? AND target_type = 'cash_transaction')
-          OR (target_type = 'finance_document' AND target_id = ? AND source_type = 'cash_transaction'))
+        AND ((source_type = 'finance_document' AND source_id = ? AND target_type IN ('cash_transaction', 'bank_transaction'))
+          OR (target_type = 'finance_document' AND target_id = ? AND source_type IN ('cash_transaction', 'bank_transaction')))
+      ORDER BY id ASC
     `).all(docId, docId).catch(() => []);
-    const linkedCashId = linkRows[0]
-      ? (linkRows[0].source_type === 'cash_transaction' ? String(linkRows[0].source_id) : String(linkRows[0].target_id))
-      : '';
-    const linkedCash = linkedCashId
-      ? await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(linkedCashId).catch(() => null)
-      : null;
-    const bankTxId = String(payload.bankTxId || '').trim()
-      || (linkedCash && String(linkedCash.source_document || '').startsWith('bank-tx:')
-        ? String(linkedCash.source_document).slice('bank-tx:'.length).trim()
-        : '');
+    const linkedCashIds = [...new Set(linkRows
+      .filter((r) => r.source_type === 'cash_transaction' || r.target_type === 'cash_transaction')
+      .map((r) => (r.source_type === 'cash_transaction' ? String(r.source_id) : String(r.target_id)))
+      .filter(Boolean))];
+    const directBankIds = [...new Set(linkRows
+      .filter((r) => r.source_type === 'bank_transaction' || r.target_type === 'bank_transaction')
+      .map((r) => (r.source_type === 'bank_transaction' ? String(r.source_id) : String(r.target_id)))
+      .filter(Boolean))];
+    const linkedCashList = [];
+    for (const cid of linkedCashIds) {
+      const cRow = await db.prepare('SELECT * FROM finance_cash_transactions WHERE id = ? LIMIT 1').get(cid).catch(() => null);
+      if (cRow && cRow.status !== 'Đã hủy') linkedCashList.push(cRow);
+    }
+    linkedCashList.sort((a, b) => `${a.transaction_date || ''}|${a.id}`.localeCompare(`${b.transaction_date || ''}|${b.id}`));
+    const linkedCash = linkedCashList[0] || null;
+    const cashDerivedBankIds = linkedCashList
+      .map((c) => (String(c.source_document || '').startsWith('bank-tx:') ? String(c.source_document).slice('bank-tx:'.length).trim() : ''))
+      .filter(Boolean);
+    const verifiedBankTxIds = [...new Set([
+      ...(String(payload.bankTxId || '').trim() ? [String(payload.bankTxId).trim()] : []),
+      ...directBankIds,
+      ...cashDerivedBankIds,
+    ])];
+    const bankTxId = verifiedBankTxIds[0] || '';
+    const linkedBankTotal = linkedCashList.reduce((sum, c) => (
+      String(c.source_document || '').startsWith('bank-tx:') ? sum + Math.round(Number(c.amount || 0)) : sum
+    ), 0);
+    const hasVerifiedCashOutflow = linkedCashList.some((c) => !String(c.source_document || '').startsWith('bank-tx:'));
+    // Never treat bare "CK" substring inside "TM/CK" as verified non-cash proof.
+    const verifiedNonCashCompliant = Boolean(
+      (verifiedBankTxIds.length > 0 && !hasVerifiedCashOutflow)
+      || (payload.nonCashProofConfirmed === true && Boolean(payload.nonCashProofRef)),
+    );
 
     let directCashExpenseAcc = '';
     let cashIn331 = false;
-    if (linkedCash) {
+    for (const cItem of linkedCashList) {
       const preGls = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
-        .all(`cash-voucher:${linkedCash.id}%`).catch(() => []);
+        .all(`cash-voucher:${cItem.id}%`).catch(() => []);
       for (const cg of preGls) {
         const gp = parseJsonObject(cg.payload_json);
         if (!gp || gp.status === 'Đã hủy') continue;
         const dr = String(gp.debitAccount || '').replace(/^TK\s*/i, '').trim();
         if (dr.startsWith('331')) cashIn331 = true;
-        else if (dr) directCashExpenseAcc = dr;
+        else if (dr && !directCashExpenseAcc) directCashExpenseAcc = dr;
       }
     }
 
@@ -13757,19 +13788,39 @@ async function handleRequest(request, response) {
       seller_tax_code: sellerTaxCode,
       buyer_tax_code: payload.buyerTaxCode || '',
       cqt_code: payload.cqtCode || '',
-      has_digital_signature: Boolean(payload.hasDigitalSignature || payload.cqtCode),
-      non_cash_compliant: Boolean(bankTxId || String(payload.paymentMethod || '').toUpperCase().includes('CK')),
-      deductible_vat: vatAmount > 0,
+      has_digital_signature: Boolean(payload.hasSignatureTag || payload.hasDigitalSignature),
+      non_cash_compliant: verifiedNonCashCompliant,
+      deductible_vat: vatAmount > 0 && (totalAmount < (invoiceDate >= '2025-07-01' ? 5_000_000 : 20_000_000) || verifiedNonCashCompliant),
       source: payload.source || 'manual_attach',
     }, { isLockedPeriod });
 
+    const existingTermsRow = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'finance_document_terms' AND record_key = ? LIMIT 1").get(docId).catch(() => null);
+    const existingTerms = existingTermsRow ? (parseJsonObject(existingTermsRow.payload_json)?.terms || {}) : {};
+    const existingB4Reasons = Array.isArray(existingTerms.b4Reasons)
+      ? existingTerms.b4Reasons.map((x) => String(x || '').trim()).filter(Boolean)
+      : [];
+    // Only drop missing-invoice reasons; preserve all independent B4 reasons (e.g. personal, non-business, cash over threshold).
+    const retainedB4Reasons = existingB4Reasons.filter((r) => !/^(missing_invoice|no_invoice|no_invoice_b4)$/i.test(r));
+    if (existingTerms.citNonDeductible === true && existingB4Reasons.length === 0 && existingTerms.taxAdjustmentTag && existingTerms.taxAdjustmentTag !== 'B4_NON_DEDUCTIBLE') {
+      retainedB4Reasons.push(String(existingTerms.taxAdjustmentTag));
+    }
+    const nextCitNonDeductible = retainedB4Reasons.length > 0;
+
     const beforeAfter = {
       documentCode: docRow.code,
+      paymentSummary: {
+        linkedCashCount: linkedCashList.length,
+        verifiedBankTxCount: verifiedBankTxIds.length,
+        linkedBankTotal,
+        hasVerifiedCashOutflow,
+        verifiedNonCashCompliant,
+      },
       before: {
         partnerName: docRow.partner_name,
         vatAmount: Math.round(Number(docRow.vat_amount || 0)),
-        invoiceMode: 'without_invoice',
-        b4NonDeductible: true,
+        invoiceMode: existingTerms.invoiceMode || 'without_invoice',
+        b4NonDeductible: Boolean(existingTerms.citNonDeductible),
+        b4Reasons: existingB4Reasons,
         cashIn331,
         directCashExpenseAcc,
       },
@@ -13777,7 +13828,8 @@ async function handleRequest(request, response) {
         partnerName: sellerName,
         vatAmount,
         invoiceMode: 'with_invoice',
-        b4NonDeductible: false,
+        b4NonDeductible: nextCitNonDeductible,
+        b4Reasons: retainedB4Reasons,
         vatDeductionStatus: vatStatusInfo.code,
         vatDeductionLabel: vatStatusInfo.label,
         requiresSupplementaryFiling: isLockedPeriod,
@@ -13791,48 +13843,61 @@ async function handleRequest(request, response) {
       return;
     }
     if (existingDup) {
+      const existingLinkedToSameDoc = await db.prepare(`
+        SELECT id FROM document_links
+        WHERE status = 'active'
+          AND ((source_type = 'finance_input_einvoice' AND source_id = ? AND target_type = 'finance_document' AND target_id = ?)
+            OR (target_type = 'finance_input_einvoice' AND target_id = ? AND source_type = 'finance_document' AND source_id = ?))
+        LIMIT 1
+      `).get(existingDup.id, docId, existingDup.id, docId).catch(() => null);
+      if (existingLinkedToSameDoc) {
+        const finalDoc = await db.prepare('SELECT * FROM finance_documents WHERE id = ?').get(docId);
+        const finalInv = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(existingDup.id);
+        sendJson(response, 200, { idempotent: true, document: publicFinanceDocument(finalDoc), invoice: serializeInputEInvoice(finalInv), ledgerEntry: null, beforeAfter });
+        return;
+      }
       throw new HttpError(409, `Hóa đơn ${invoiceSeries}-${invoiceNumber} của MST ${sellerTaxCode} đã tồn tại trên hệ thống (chống ghi nhận trùng).`);
     }
 
-    const up = await upsertNormalizedInputInvoice({
-      templateCode: payload.templateCode || '1',
-      invoiceSeries,
-      invoiceNumber,
-      invoiceDate,
-      cqtCode: payload.cqtCode || '',
-      lookupCode: payload.lookupCode || '',
-      sellerTaxCode,
-      buyerTaxCode: payload.buyerTaxCode || '',
-      sellerName,
-      sellerAddress: payload.sellerAddress || '',
-      paymentMethod: payload.paymentMethod || (bankTxId ? 'CK' : 'TM/CK'),
-      subtotalAmount,
-      vatRate,
-      vatAmount,
-      totalAmount,
-      items: Array.isArray(payload.items) ? payload.items : [],
-      hasDigitalSignature: Boolean(payload.hasDigitalSignature || payload.cqtCode),
-      expenseAccount: defaultExpAcc,
-      payableAccount: cashIn331 ? '331' : (directCashExpenseAcc || '331'),
-      bankTxId,
-      notes: payload.notes || `Bổ sung HĐ cho ${docRow.code}`,
-      source: payload.source || 'manual_attach',
-    }, actor.id);
-    const inputInvId = up.id;
+    // Wrap invoice upsert + ALL multi-payment links + terms + GL + wallet inside ONE atomic transaction!
     const ts = now();
-
     const result = await db.transaction(async () => {
+      const up = await upsertNormalizedInputInvoiceInTx({
+        templateCode: payload.templateCode || '1',
+        invoiceSeries,
+        invoiceNumber,
+        invoiceDate,
+        cqtCode: payload.cqtCode || '',
+        lookupCode: payload.lookupCode || '',
+        sellerTaxCode,
+        buyerTaxCode: payload.buyerTaxCode || '',
+        sellerName,
+        sellerAddress: payload.sellerAddress || '',
+        paymentMethod: payload.paymentMethod || (verifiedNonCashCompliant ? 'CK' : 'TM/CK'),
+        subtotalAmount,
+        vatRate,
+        vatAmount,
+        totalAmount,
+        items: Array.isArray(payload.items) ? payload.items : [],
+        hasDigitalSignature: Boolean(payload.hasSignatureTag || payload.hasDigitalSignature),
+        expenseAccount: defaultExpAcc,
+        payableAccount: cashIn331 ? '331' : (directCashExpenseAcc || '331'),
+        bankTxId,
+        notes: payload.notes || `Bổ sung HĐ cho ${docRow.code}`,
+        source: payload.source || 'manual_attach',
+      }, actor.id);
+      const inputInvId = up.id;
       await lockInputInvoices(db);
       await refreshSupplierDay(db, { id: inputInvId, sellerTaxCode, sellerName, invoiceDate });
-      await db.prepare('UPDATE finance_input_einvoices SET vat_deduction_status = ?, requires_supplementary = ?, verification_note = ?, updated_at = ? WHERE id = ?')
-        .run(vatStatusInfo.code, isLockedPeriod ? 1 : 0, vatStatusInfo.reason, ts, inputInvId).catch(() => {});
+      await db.prepare('UPDATE finance_input_einvoices SET vat_deduction_status = ?, requires_supplementary = ?, verification_note = ?, non_cash_compliant = ?, updated_at = ? WHERE id = ?')
+        .run(vatStatusInfo.code, isLockedPeriod ? 1 : 0, vatStatusInfo.reason, verifiedNonCashCompliant ? 1 : 0, ts, inputInvId).catch(() => {});
       if (linkedCash) {
         await db.prepare('UPDATE finance_input_einvoices SET cash_transaction_id = ?, updated_at = ? WHERE id = ?')
           .run(linkedCash.id, ts, inputInvId);
       }
       const linkTargets = [
-        { type: 'finance_document', id: docId, linkType: 'input_einvoice_document' },
-        ...(linkedCash ? [{ type: 'cash_transaction', id: linkedCash.id, linkType: 'payment_settlement' }] : []),
+        { type: 'finance_document', id: docId, linkType: 'input_einvoice_document', amount: totalAmount },
+        ...linkedCashList.map((c) => ({ type: 'cash_transaction', id: c.id, linkType: 'payment_settlement', amount: Math.min(totalAmount, Math.round(Number(c.amount || totalAmount))) })),
       ];
       for (const tgt of linkTargets) {
         const exists = await db.prepare(`
@@ -13849,7 +13914,7 @@ async function handleRequest(request, response) {
               link_type, allocated_amount, currency, exchange_rate, certainty, status, match_rule,
               version, note, metadata_json, confirmed_by, confirmed_at, unlinked_by, unlinked_at, unlink_reason, created_at, updated_at
             ) VALUES (?, '', '', 'out', 'finance_input_einvoice', ?, ?, ?, ?, ?, 'VND', 1, 'confirmed', 'active', 'attach_invoice_to_doc', 1, ?, '{}', ?, ?, '', '', '', ?, ?)
-          `).run(randomUUID(), inputInvId, tgt.type, tgt.id, tgt.linkType, totalAmount, `Gắn HĐ ${invoiceSeries ? `${invoiceSeries}-` : ''}${invoiceNumber} cho ${docRow.code}`, actor.id, ts, ts, ts);
+          `).run(randomUUID(), inputInvId, tgt.type, tgt.id, tgt.linkType, tgt.amount, `Gắn HĐ ${invoiceSeries ? `${invoiceSeries}-` : ''}${invoiceNumber} cho ${docRow.code}`, actor.id, ts, ts, ts);
         }
       }
 
@@ -13860,9 +13925,10 @@ async function handleRequest(request, response) {
         invoiceMode: 'with_invoice',
         invoiceNo: invoiceNumber,
         invoiceSymbol: invoiceSeries,
-        citNonDeductible: false,
-        taxAdjustmentTag: '',
-        nonCashVatEligible: Boolean(bankTxId || String(payload.paymentMethod || '').toUpperCase().includes('CK')),
+        citNonDeductible: nextCitNonDeductible,
+        b4Reasons: retainedB4Reasons,
+        taxAdjustmentTag: nextCitNonDeductible ? 'B4_NON_DEDUCTIBLE' : '',
+        nonCashVatEligible: verifiedNonCashCompliant,
       };
       if (invMetaRow) {
         await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
@@ -13876,23 +13942,27 @@ async function handleRequest(request, response) {
       await db.prepare('UPDATE finance_documents SET partner_name = ?, tax_code = ?, vat_rate = ?, vat_amount = ?, updated_at = ? WHERE id = ?')
         .run(sellerName, sellerTaxCode, Math.max(0, vatRate), vatAmount, ts, docId);
 
-      if (linkedCash) {
-        const cleanedNote = String(linkedCash.note || '')
-          .replace(/\s*-?\s*\[Không có HĐĐT[^\]]*\]/gi, '')
-          .replace(/\s*-?\s*\[Tách \d+ đơn[^\]]*\]/gi, '')
-          .trim();
-        await db.prepare("UPDATE finance_cash_transactions SET purchase_purpose = CASE WHEN purchase_purpose = 'no_invoice_b4_non_deductible' THEN '' ELSE purchase_purpose END, note = ?, updated_at = ? WHERE id = ?")
-          .run(cleanedNote, ts, linkedCash.id);
-        const cashGls = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
-          .all(`cash-voucher:${linkedCash.id}%`).catch(() => []);
-        for (const cg of cashGls) {
-          const gp = parseJsonObject(cg.payload_json);
-          if (!gp || gp.status === 'Đã hủy') continue;
-          if (gp.citNonDeductible || gp.taxAdjustmentTag === 'B4_NON_DEDUCTIBLE') {
-            delete gp.citNonDeductible;
-            gp.taxAdjustmentTag = '';
-            await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
-              .run(JSON.stringify(gp), ts, cg.id);
+      // Only clear missing-invoice flags on linked cash vouchers when NO independent B4 reasons remain.
+      if (!nextCitNonDeductible) {
+        for (const cItem of linkedCashList) {
+          const cleanedNote = String(cItem.note || '')
+            .replace(/\s*-?\s*\[Không có HĐĐT[^\]]*\]/gi, '')
+            .replace(/\s*-?\s*\[Tách \d+ đơn[^\]]*\]/gi, '')
+            .trim();
+          await db.prepare("UPDATE finance_cash_transactions SET purchase_purpose = CASE WHEN purchase_purpose = 'no_invoice_b4_non_deductible' THEN '' ELSE purchase_purpose END, note = ?, updated_at = ? WHERE id = ?")
+            .run(cleanedNote, ts, cItem.id);
+          const cashGls = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'finance_general_ledger' AND record_key LIKE ?")
+            .all(`cash-voucher:${cItem.id}%`).catch(() => []);
+          for (const cg of cashGls) {
+            const gp = parseJsonObject(cg.payload_json);
+            if (!gp || gp.status === 'Đã hủy') continue;
+            const gpReasons = Array.isArray(gp.b4Reasons) ? gp.b4Reasons.filter((r) => !/^(missing_invoice|no_invoice|no_invoice_b4)$/i.test(String(r))) : [];
+            if (gpReasons.length === 0 && (gp.citNonDeductible || gp.taxAdjustmentTag === 'B4_NON_DEDUCTIBLE')) {
+              delete gp.citNonDeductible;
+              gp.taxAdjustmentTag = '';
+              await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ?')
+                .run(JSON.stringify(gp), ts, cg.id);
+            }
           }
         }
       }

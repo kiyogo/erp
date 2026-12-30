@@ -743,14 +743,28 @@ const Files: React.FC<FilesProps> = ({ initialFolder }) => {
       message.error('Lựa chọn có thư mục hệ thống được bảo vệ, không thể xóa.');
       return;
     }
-    try {
-      await Promise.all(targets.map(item => filesApi.remove(item.key)));
-      await loadDirectory();
-      message.success(t('files.msgSuccessDeleteBatch').replace('{count}', String(targets.length)));
+    const results = await Promise.allSettled(targets.map(item => filesApi.remove(item.key)));
+    const succeededKeys: string[] = [];
+    const failedItems: Array<{ key: string; name: string; reason: string }> = [];
+    results.forEach((res, idx) => {
+      const item = targets[idx];
+      if (res.status === 'fulfilled') {
+        succeededKeys.push(item.key);
+      } else {
+        const reason = String((res.reason as any)?.response?.data?.message || (res.reason as any)?.message || 'Lỗi không xác định');
+        failedItems.push({ key: item.key, name: item.name, reason });
+      }
+    });
+    await loadDirectory().catch(() => {});
+    if (selectedFile && succeededKeys.includes(selectedFile.key)) setSelectedFile(null);
+    if (failedItems.length === 0) {
+      message.success(t('files.msgSuccessDeleteBatch').replace('{count}', String(succeededKeys.length)));
       setSelectedRowKeys([]);
-      setSelectedFile(null);
-    } catch (error: any) {
-      message.error(error?.response?.data?.message || 'Không thể xóa các mục đã chọn.');
+    } else {
+      setSelectedRowKeys(failedItems.map(item => item.key));
+      const sampleNames = failedItems.slice(0, 3).map(f => f.name).join(', ');
+      const suffix = failedItems.length > 3 ? ` và ${failedItems.length - 3} tệp khác` : '';
+      message.warning(`Đã xử lý ${succeededKeys.length}/${targets.length} tệp. Còn ${failedItems.length} tệp chưa xóa được: ${sampleNames}${suffix}.`);
     }
   };
 

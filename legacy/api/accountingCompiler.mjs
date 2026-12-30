@@ -176,6 +176,23 @@ export function traceReceivable131({ glRows = [], cashRows = [], einvoices = [],
   };
 }
 
+const COMPILER_FAMILY_MAP = Object.freeze({
+  'GL-BALANCE-000': 'GL-09',
+  'ACCT-131-001': 'PAY-08',
+  'PURCHASE-331-004': 'PAY-08',
+  'VAT-1331-002': 'VAT-026',
+  'TAX-B4-005': 'CIT-07',
+  'ASSET-153-003': 'INV-04',
+  'PREPAID-242-009': 'PER-10',
+  'FCT-01-008': 'CIT-07',
+  'ESCROW-3388-007': 'PAY-08',
+  'REV-511-006': 'VAT-05',
+  'SHOP-010': 'ORG-01',
+  'TAX-PROFILE-011': 'ORG-01',
+  'PAYROLL-012': 'PER-10',
+  'INTERM-1388-002': 'GL-09',
+});
+
 export function evaluateAccountingCompiler({
   bankAccounts = [],
   bankRows = [],
@@ -205,6 +222,7 @@ export function evaluateAccountingCompiler({
   const checks = [];
   const add = (item) => checks.push({
     code: item.code,
+    compilerCode: item.compilerCode || COMPILER_FAMILY_MAP[item.code] || 'GL-09',
     title: item.title,
     status: item.status,
     category: item.category || 'general',
@@ -454,7 +472,9 @@ export function evaluateAccountingCompiler({
       const amt = toVndInt(d.amount);
       b4TotalDocs += amt;
       if (toVndInt(d.vat_amount) > 0) b4VatViolation += toVndInt(d.vat_amount);
-      if (/(ram|ssd|main|nguon|linh kien|may tinh|server|psu)/i.test(normPlain(d.description || ''))) b4AssetValue += amt;
+      const descNorm = normPlain(d.description || '');
+      const isShippingOrService = /(phi ship|cuoc ship|van chuyen|giao hang|chuyen phat|buu chinh|phi dich vu)/.test(descNorm);
+      if (!isShippingOrService && /(ram|ssd|hdd|nvme|mainboard|bo mach|psu|nguon may tinh|linh kien|may tinh|server|may chu|cpu|card mang)/.test(descNorm)) b4AssetValue += amt;
       else b4ExpenseValue += amt;
       b4Docs.push({ code: d.code, amount: amt, partner: d.partner_name, date: d.document_date });
     }

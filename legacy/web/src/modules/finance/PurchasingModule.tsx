@@ -1199,7 +1199,9 @@ const PurchasingDocumentsModule: React.FC = () => {
           invoiceDate: attachInvTarget.documentDate,
           sellerName: attachInvTarget.partnerName,
           sellerTaxCode: attachInvTarget.taxCode || '',
-          subtotalAmount: attachInvTarget.amount,
+          // Do not pre-fill gross document amount as pre-tax subtotal (prevents double VAT).
+          subtotalAmount: undefined,
+          grossHintAmount: attachInvTarget.amount,
           vatRate: undefined,
           paymentMethod: 'CK',
           expenseAccount: String((attachInvTarget.terms as Record<string, unknown> | undefined)?.expenseAccount || '6427'),

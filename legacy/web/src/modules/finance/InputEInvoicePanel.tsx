@@ -56,10 +56,12 @@ function parseExcelMoney(raw: string): number | undefined {
 
 type InvoiceTaxGroup = { vatRate: number; subtotalAmount: number; vatAmount: number; discountAmount: number };
 
-function taxGroupLabel(rate: number | null) {
-  if (rate === -2) return 'KCT';
-  if (rate === -1) return 'KKKNT';
-  return rate == null ? 'Chưa rõ' : `${rate}%`;
+function taxGroupLabel(rate: number | null | undefined) {
+  if (rate == null || !Number.isFinite(Number(rate))) return 'Chưa rõ';
+  const n = Number(rate);
+  if (n === -2) return 'KCT';
+  if (n === -1) return 'KKKNT';
+  return `${n}%`;
 }
 
 export interface InputEInvoiceCreateModalProps {
@@ -72,6 +74,7 @@ export interface InputEInvoiceCreateModalProps {
     sellerTaxCode?: string;
     sellerName?: string;
     subtotalAmount?: number;
+    grossHintAmount?: number;
     vatRate?: number;
     paymentMethod?: string;
     expenseAccount?: string;
@@ -103,6 +106,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
   const [parsingPdf, setParsingPdf] = useState(false);
   const [uploadedAttachmentId, setUploadedAttachmentId] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
+  const [stagedReplaceError, setStagedReplaceError] = useState<{ fileName: string; patch: Record<string, any>; reason: string } | null>(null);
   const [attachPreview, setAttachPreview] = useState<any>(null);
   const [watched, setWatched] = useState<Record<string, any>>({});
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
@@ -111,6 +115,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
     if (!open) return;
     setUploadedAttachmentId('');
     setUploadedFileName('');
+    setStagedReplaceError(null);
     const invoiceDate = initialPreset?.invoiceDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     const defaults = {
       templateCode: initialPreset?.templateCode || '1',
@@ -144,9 +149,18 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    const prevSnapshot = {
+      values: { ...(form.getFieldsValue() || {}) },
+      watched: { ...watched },
+      attachmentId: uploadedAttachmentId,
+      fileName: uploadedFileName,
+      preview: attachPreview,
+    };
+    let nextPatch: Record<string, any> = {};
+    let parsed: Record<string, any> | null = null;
     setParsingPdf(true);
+    setStagedReplaceError(null);
     try {
-      let parsed: Record<string, any> | null = null;
       if (/\.xml$/i.test(file.name) || /xml/i.test(file.type || '')) {
         const xmlText = await file.text();
         const xmlDoc = new DOMParser().parseFromString(xmlText, 'text/xml');
@@ -169,20 +183,14 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
         parsed = await extractInvoiceFieldsFromPdfFile(file).catch(() => null);
       }
       if (parsed) {
-        const patch: Record<string, any> = {};
-        if (parsed.invoiceSeries) patch.invoiceSeries = parsed.invoiceSeries;
-        if (parsed.invoiceNumber) patch.invoiceNumber = parsed.invoiceNumber;
-        if (parsed.invoiceDate) patch.invoiceDate = parsed.invoiceDate;
-        if (parsed.sellerTaxCode) patch.sellerTaxCode = parsed.sellerTaxCode;
-        if (parsed.sellerName) patch.sellerName = parsed.sellerName;
-        if (parsed.cqtCode) patch.cqtCode = parsed.cqtCode;
-        if (parsed.subtotalAmount && parsed.subtotalAmount > 0) patch.subtotalAmount = parsed.subtotalAmount;
-        if (parsed.vatRate !== undefined && Number.isFinite(parsed.vatRate)) patch.vatRate = parsed.vatRate;
-        if (Object.keys(patch).length > 0) {
-          form.setFieldsValue(patch);
-          setWatched((prev) => ({ ...prev, ...patch }));
-          setAttachPreview(null);
-        }
+        if (parsed.invoiceSeries) nextPatch.invoiceSeries = parsed.invoiceSeries;
+        if (parsed.invoiceNumber) nextPatch.invoiceNumber = parsed.invoiceNumber;
+        if (parsed.invoiceDate) nextPatch.invoiceDate = parsed.invoiceDate;
+        if (parsed.sellerTaxCode) nextPatch.sellerTaxCode = parsed.sellerTaxCode;
+        if (parsed.sellerName) nextPatch.sellerName = parsed.sellerName;
+        if (parsed.cqtCode) nextPatch.cqtCode = parsed.cqtCode;
+        if (parsed.subtotalAmount && parsed.subtotalAmount > 0) nextPatch.subtotalAmount = parsed.subtotalAmount;
+        if (parsed.vatRate !== undefined && Number.isFinite(parsed.vatRate)) nextPatch.vatRate = parsed.vatRate;
       }
       const b64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -204,13 +212,28 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
         contentBase64: b64,
       });
       const attId = String(upRes.data?.attachment?.id || '').trim();
-      if (attId) {
-        setUploadedAttachmentId(attId);
-        setUploadedFileName(file.name);
-        message.success(parsed?.invoiceNumber ? `Đã đọc HĐ số ${parsed.invoiceNumber} từ ${file.name}.` : `Đã đính kèm tệp ${file.name}.`);
+      if (!attId) throw new Error('Máy chủ chưa xác nhận tệp đính kèm.');
+      // Commit atomically ONLY after upload succeeds (prevents mixing PDF A and B fields).
+      if (Object.keys(nextPatch).length > 0) {
+        form.setFieldsValue(nextPatch);
+        setWatched((prev) => ({ ...prev, ...nextPatch }));
+        setAttachPreview(null);
       }
+      setUploadedAttachmentId(attId);
+      setUploadedFileName(file.name);
+      message.success(parsed?.invoiceNumber ? `Đã đọc HĐ số ${parsed.invoiceNumber} từ ${file.name}.` : `Đã đính kèm tệp ${file.name}.`);
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Không đọc hoặc tải lên được tệp hóa đơn.');
+      // Restore previous confirmed snapshot A atomically; keep B isolated in staged banner.
+      form.setFieldsValue(prevSnapshot.values);
+      setWatched(prevSnapshot.watched);
+      setUploadedAttachmentId(prevSnapshot.attachmentId);
+      setUploadedFileName(prevSnapshot.fileName);
+      setAttachPreview(prevSnapshot.preview);
+      const reason = err?.response?.data?.message || err?.message || 'Không đọc hoặc tải lên được tệp hóa đơn.';
+      if (Object.keys(nextPatch).length > 0) {
+        setStagedReplaceError({ fileName: file.name, patch: nextPatch, reason });
+      }
+      message.error(`Chưa gắn bản mới (${file.name}). Giữ nguyên dữ liệu trước đó.`);
     } finally {
       setParsingPdf(false);
     }
@@ -333,6 +356,37 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
             {uploadedFileName || 'Tự động trích xuất ký hiệu, số hóa đơn, MST và tiền thuế'}
           </span>
         </div>
+        {stagedReplaceError && (
+          <Alert
+            type="warning"
+            showIcon
+            message={`Chưa gắn tệp mới ${stagedReplaceError.fileName}`}
+            description={`${stagedReplaceError.reason} Đang giữ nguyên biểu mẫu trước đó để không lẫn dữ liệu giữa hai tệp.`}
+            action={(
+              <div style={{ display: 'flex', gap: 6 }}>
+                <Button onClick={() => {
+                  const next = { ...stagedReplaceError.patch };
+                  form.resetFields();
+                  form.setFieldsValue(next);
+                  setWatched(next);
+                  setUploadedAttachmentId('');
+                  setUploadedFileName('');
+                  setStagedReplaceError(null);
+                }}>
+                  Dùng riêng tệp mới để sửa
+                </Button>
+                <Button onClick={() => setStagedReplaceError(null)}>Giữ bản cũ</Button>
+              </div>
+            )}
+          />
+        )}
+        {initialPreset?.grossHintAmount && initialPreset.grossHintAmount > 0 && !watched.subtotalAmount && (
+          <Alert
+            type="info"
+            showIcon
+            message={`Tổng chứng từ mua là ${money(initialPreset.grossHintAmount)}. Số này chưa tách thuế, hãy nhập tiền chưa thuế theo hóa đơn gốc để tránh cộng thuế hai lần.`}
+          />
+        )}
         {sourceHeadline && (
           <div style={{ fontSize: 13.5, color: '#0F172A' }}>{sourceHeadline}</div>
         )}
@@ -346,7 +400,7 @@ export const InputEInvoiceCreateModal: React.FC<InputEInvoiceCreateModalProps> =
             afterTitle="Sau khi lưu"
             afterRows={[
               { label: 'Khoản chi', value: `${watched.invoiceNumber || 'Số HĐ'} - ${watched.sellerName || 'Nhà cung cấp'}`, isSuccess: true },
-              { label: 'Hóa đơn đầu vào', value: `${money(previewTotal)} (VAT ${previewRate >= 0 ? `${previewRate}%` : 'KCT'})`, isSuccess: true },
+              { label: 'Hóa đơn đầu vào', value: `${money(previewTotal)} (VAT ${taxGroupLabel(previewRate)})`, isSuccess: true },
             ]}
           />
         )}

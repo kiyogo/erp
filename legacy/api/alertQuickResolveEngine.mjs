@@ -5731,6 +5731,18 @@ async function applyAlertResolution(dbConn, {
         if (!['with_invoice', 'without_invoice', 'pending_invoice'].includes(mode)) {
           throw createLinkError(422, `Trạng thái hóa đơn ở dòng #${idx + 1} không hợp lệ.`);
         }
+        const hasExplicitCit = typeof row?.citNonDeductible === 'boolean';
+        const docBasis = normalizeText(row?.docBasis || row?.b4Basis || '');
+        const eligibleList02 = docBasis === 'eligible_02_tndn' || row?.eligibleFor02Tndn === true;
+        const confirmedDisallowed = hasExplicitCit
+          ? row.citNonDeductible
+          : (mode === 'without_invoice' && !eligibleList02 && row?.disallowedConfirmed === true);
+        const lineB4Reasons = Array.isArray(row?.b4Reasons)
+          ? row.b4Reasons.map((x) => normalizeText(x)).filter(Boolean)
+          : (confirmedDisallowed ? [normalizeText(row?.b4Reason) || 'manual_disallowed'] : []);
+        const b4ReviewStatus = eligibleList02
+          ? 'eligible_02_tndn'
+          : (mode === 'pending_invoice' ? 'waiting_invoice' : (confirmedDisallowed ? 'confirmed_disallowed' : (mode === 'without_invoice' ? 'pending_verification' : 'not_applicable')));
         return {
           orderCode: normalizeText(row?.orderCode),
           partnerName: partner,
@@ -5738,7 +5750,10 @@ async function applyAlertResolution(dbConn, {
           amount: amt,
           orderDate: normalizeText(row?.orderDate) || String(cRow.transaction_date || todayIsoVn()).slice(0, 10),
           invoiceMode: mode,
-          citNonDeductible: mode === 'without_invoice' ? true : Boolean(row?.citNonDeductible),
+          citNonDeductible: confirmedDisallowed,
+          b4Reasons: lineB4Reasons,
+          docBasis: docBasis || (eligibleList02 ? 'eligible_02_tndn' : ''),
+          b4ReviewStatus,
         };
       });
       const splitSum = parsedSplits.reduce((s, r) => s + r.amount, 0);
@@ -5750,7 +5765,7 @@ async function applyAlertResolution(dbConn, {
         resolveNonCashThreshold(String(cRow.transaction_date || todayIsoVn()).slice(0, 10)).amount,
       );
       const sellerDayLookup = new Map(thresholdCheck.sellerDayGroups.map((g) => [`${g.partnerName.toLowerCase()}::${g.orderDate}`, g.total]));
-      const allNoInvB4 = parsedSplits.every((r) => r.invoiceMode === 'without_invoice' && r.citNonDeductible);
+      const allNoInvB4 = parsedSplits.every((r) => r.invoiceMode === 'without_invoice' && r.citNonDeductible === true);
       const createdCodes = [];
       for (const sp of parsedSplits) {
         const docId = randomUUID();
@@ -5770,6 +5785,9 @@ async function applyAlertResolution(dbConn, {
             purchaseMode: 'domestic_non_stock',
             invoiceMode: sp.invoiceMode,
             citNonDeductible: sp.citNonDeductible,
+            b4Reasons: sp.b4Reasons,
+            docBasis: sp.docBasis,
+            b4ReviewStatus: sp.b4ReviewStatus,
             taxAdjustmentTag: sp.citNonDeductible ? 'B4_NON_DEDUCTIBLE' : '',
             nonCashVatEligible: false,
             orderCode: sp.orderCode,

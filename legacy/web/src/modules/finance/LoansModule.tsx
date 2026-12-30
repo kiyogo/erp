@@ -240,7 +240,7 @@ export const LoansModule: React.FC<{ defaultType?: string }> = () => {
       scheduleKey: firstOpenSchedule?.key,
       principalAmount: remaining?.principalAmount || 0,
       interestAmount: remaining?.interestAmount || 0,
-      sourceAccountId: cashAccounts[0]?.key || '',
+      sourceAccountId: cashAccounts.length === 1 ? cashAccounts[0].key : undefined,
     });
     setEventModalOpen(true);
   };

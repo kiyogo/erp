@@ -12509,15 +12509,26 @@ export async function handleTaxHubRequest({
     checkReturnVersion(formCode, xmlPayload, (await loadReturnLocks())[`${formCode}:${period}`]);
     const xml = buildHtkkXml(formCode, xmlPayload, policy);
     const validation = validateHtkkXml(formCode, xml);
+    const exportMeta = {
+      exportClassification: validation.valid ? 'review_draft' : 'invalid_draft',
+      exportLabel: validation.valid
+        ? 'Bản kiểm tra - chưa xác nhận cơ quan thuế chấp nhận'
+        : 'Bản lỗi cấu trúc - không được gửi chính thức',
+      officialSendAllowed: false,
+      canSubmitToTaxAuthority: false,
+      filingAccepted: false,
+    };
     if (format === 'json') {
-      sendJson(response, 200, { formCode, period, from, to, xml, validation });
+      sendJson(response, 200, { formCode, period, from, to, xml, validation: { ...validation, ...exportMeta }, ...exportMeta });
       return true;
     }
     response.writeHead(200, {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Content-Disposition': `attachment; filename="HTKK_${formCode}_${period.replace(/[^a-zA-Z0-9_-]/g, '_')}.xml"`,
+      'Content-Disposition': `attachment; filename="HTKK_BAN_KIEM_TRA_${formCode}_${period.replace(/[^a-zA-Z0-9_-]/g, '_')}.xml"`,
       'X-HTKK-Validation-Status': validation.windowsHtkkValidationStatus,
       'X-HTKK-Structural-Valid': validation.valid ? 'true' : 'false',
+      'X-HTKK-Export-Kind': exportMeta.exportClassification,
+      'X-HTKK-Official-Send-Allowed': 'false',
       'Cache-Control': 'no-store',
     });
     response.end(xml);
