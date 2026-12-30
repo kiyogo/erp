@@ -1116,9 +1116,9 @@ export function evaluateInputVatBatch(docs = [], options = {}, policy = activePo
 
   const supplierTotals = new Map();
   const groupKey = (doc) => {
-    const taxCode = String(doc.taxCode ?? doc.tax_code ?? '').replace(/\s+/g, '');
+    const taxCode = String(doc.taxCode ?? doc.tax_code ?? '').replace(/[\s-]/g, '');
     const date = String(doc.documentDate || doc.document_date || '').slice(0, 10);
-    return taxCode && ISO_DATE_RE.test(date) ? `${taxCode}|${date}` : '';
+    return taxCode && ISO_DATE_RE.test(date) ? `${doc.companyId || doc.company_id || ''}|${taxCode}|${date}` : '';
   };
   // Khoản 3 Điều 26: xét toàn bộ lần mua, sau đó kiểm tra chứng từ từng lần.
   for (const doc of docs) {

@@ -4593,14 +4593,14 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   if (from) { purchaseWhere.push('SUBSTR(document_date, 1, 10) >= ?'); purchaseParams.push(from); }
   if (to) { purchaseWhere.push('SUBSTR(document_date, 1, 10) <= ?'); purchaseParams.push(to); }
   const purchaseDocs = await db.prepare(
-    `SELECT id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount FROM finance_documents WHERE ${purchaseWhere.join(' AND ')}`
+    `SELECT id, company_id, bank_tx_id, code, subtype, partner_name, description, amount, paid_amount, document_date, due_date, status, tax_code, vat_rate, vat_amount FROM finance_documents WHERE ${purchaseWhere.join(' AND ')}`
   ).all(...purchaseParams);
 
   const cashOutRows = await db.prepare(
-    "SELECT id, code, source, amount, transaction_date, counterparty, reference, source_document, note, status FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành'"
+    "SELECT id, company_id, code, source, amount, transaction_date, counterparty, reference, source_document, note, status FROM finance_cash_transactions WHERE transaction_type = 'Chi' AND status = 'Đã hoàn thành'"
   ).all();
   const bankOutRows = await db.prepare(
-    "SELECT id, reference_code, amount, transaction_date, content FROM tax_hub_bank_transactions WHERE transfer_type = 'out'"
+    "SELECT id, company_id, reference_code, amount, transaction_date, content FROM tax_hub_bank_transactions WHERE transfer_type = 'out' AND reconcile_status <> 'ignored' AND COALESCE(matched_event_id, '') = ''"
   ).all();
 
   const enrichedPurchaseDocs = purchaseDocs.map((doc) => {
@@ -4608,20 +4608,15 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
     const matchedCashTxs = codeLower
       ? cashOutRows.filter((tx) => {
           const srcDoc = String(tx.source_document || '').trim().toLowerCase();
-          const ref = String(tx.reference || '').trim().toLowerCase();
-          const note = String(tx.note || '').toLowerCase();
-          return srcDoc === codeLower || ref === codeLower || (codeLower.length >= 4 && note.includes(codeLower));
+          return (srcDoc === codeLower || srcDoc === doc.id) && (tx.company_id || '') === (doc.company_id || '')
+            && Number(tx.amount) === Number(doc.amount);
         })
       : [];
-    const bankCashTx = matchedCashTxs.find((tx) => tx.source === 'bank');
-    const pettyCashTx = matchedCashTxs.find((tx) => tx.source === 'petty');
-    const matchedBankOut = codeLower
-      ? bankOutRows.find((b) => {
-          const ref = String(b.reference_code || '').toLowerCase();
-          const content = String(b.content || '').toLowerCase();
-          return ref === codeLower || (codeLower.length >= 4 && content.includes(codeLower));
-        })
-      : null;
+    const bankPayments = matchedCashTxs.filter(tx => tx.source === 'bank');
+    const bankCashTx = bankPayments.length === 1 ? bankPayments[0] : null;
+    const pettyCashTx = matchedCashTxs.find(tx => tx.source === 'petty');
+    const matchedBankOut = bankOutRows.find(b => b.id === doc.bank_tx_id && Number(b.amount) === Number(doc.amount)
+      && (b.company_id || '') === (doc.company_id || ''));
 
     let paymentMethod = 'unknown';
     let hasNonCashProof = false;
@@ -4658,20 +4653,21 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
   try {
     const inputEinvRows = await db.prepare("SELECT * FROM finance_input_einvoices WHERE status <> 'cancelled'").all();
     const existingInvKeys = new Set(
-      enrichedPurchaseDocs.map((d) => `${String(d.tax_code || '').trim()}|${String(d.code || '').trim()}`.toLowerCase()),
+      enrichedPurchaseDocs.map((d) => `${d.company_id || ''}|${String(d.tax_code || '').trim()}|${String(d.code || '').trim()}`.toLowerCase()),
     );
     for (const inv of inputEinvRows) {
-      const k = `${String(inv.seller_tax_code || '').trim()}|${String(inv.invoice_number || '').trim()}`.toLowerCase();
-      const seriesKey = `${inv.seller_tax_code || ''}|${inv.invoice_series}-${inv.invoice_number}`.toLowerCase();
+      const k = `${inv.company_id || ''}|${String(inv.seller_tax_code || '').trim()}|${String(inv.invoice_number || '').trim()}`.toLowerCase();
+      const seriesKey = `${inv.company_id || ''}|${inv.seller_tax_code || ''}|${inv.invoice_series}-${inv.invoice_number}`.toLowerCase();
       if (inv.invoice_number && (existingInvKeys.has(k) || existingInvKeys.has(seriesKey))) continue;
       if ((from && inv.invoice_date < from) || (to && inv.invoice_date > to)) continue;
       const pmLower = String(inv.payment_method || '').toLowerCase();
-      const hasBankProof = Boolean(inv.bank_tx_id || inv.cash_transaction_id);
-      const pm = inv.bank_tx_id || /ck|chuyển khoản|ngân hàng|unc/.test(pmLower)
+      const hasBankProof = Boolean(inv.bank_tx_id) && !/^(tm|tiền mặt)$/.test(pmLower.trim());
+      const pm = hasBankProof || /ck|chuyển khoản|ngân hàng|unc/.test(pmLower)
         ? 'bank_transfer'
         : (/^tm$|^tiền mặt$/.test(pmLower.trim()) ? 'cash' : (hasBankProof ? 'bank_transfer' : 'unknown'));
       enrichedPurchaseDocs.push({
         id: `input_einv:${inv.id}`,
+        companyId: inv.company_id || '',
         code: inv.invoice_number || '',
         taxCode: inv.seller_tax_code || '',
         amount: Math.round(Number(inv.total_amount || 0)),
@@ -4690,12 +4686,12 @@ export async function computeSummaryReport({ from = '', to = '', appCode = '' },
         status: inv.status === 'posted' ? 'Đã ghi sổ' : 'Đã duyệt',
         paymentMethod: pm,
         hasNonCashProof: hasBankProof,
-        nonCashProofRef: inv.bank_tx_id || inv.cash_transaction_id || '',
+        nonCashProofRef: hasBankProof ? inv.bank_tx_id : '',
         source: 'input_einvoice',
       });
     }
-  } catch {
-    // finance_input_einvoices table optional on legacy schemas
+  } catch (error) {
+    throw new Error('Không đọc được hóa đơn đầu vào để tính thuế GTGT.', { cause: error });
   }
 
   // Tinh ty le phan bo doanh thu chiu thue / khong chiu thue (Luat GTGT 48/2024 Dieu 14 Khoan 1)

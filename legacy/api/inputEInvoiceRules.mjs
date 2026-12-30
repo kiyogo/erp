@@ -297,7 +297,7 @@ export function buildInputEInvoiceDedupKey({ sellerTaxCode, templateCode, invoic
   return `${mst}|${tpl}|${ser}|${num}`;
 }
 
-export function evaluateInputEInvoiceCompliance(inv, { hasBankPayment = false } = {}) {
+export function evaluateInputEInvoiceCompliance(inv, { hasBankPayment = false, supplierDayTotal = 0 } = {}) {
   const dIso = normalizeIsoDate(inv.invoiceDate || inv.invoice_date) || '2026-01-01';
   const thresholdInfo = resolveNonCashThreshold(dIso);
   const threshold = thresholdInfo.amount;
@@ -306,11 +306,13 @@ export function evaluateInputEInvoiceCompliance(inv, { hasBankPayment = false } 
   const pm = String(inv.paymentMethod ?? inv.payment_method ?? '').trim().toLowerCase();
   const methodIsCashOnly = /^(tm|tiền mặt)$/.test(pm);
 
-  const nonCashRequired = total >= threshold;
+  const nonCashRequired = total >= threshold || supplierDayTotal >= threshold;
   const nonCashCompliant = !nonCashRequired || (Boolean(hasBankPayment) && !methodIsCashOnly);
   const warnings = [];
-  if (nonCashRequired && !hasBankPayment) {
-    if (methodIsCashOnly) {
+  if (!nonCashCompliant) {
+    if (total < threshold) {
+      warnings.push(`Tổng mua cùng nhà cung cấp trong ngày là ${supplierDayTotal.toLocaleString('vi-VN')} đồng. Kiểm tra chứng từ thanh toán không dùng tiền mặt cho hóa đơn này.`);
+    } else if (methodIsCashOnly) {
       warnings.push(`Hóa đơn từ ${threshold.toLocaleString('vi-VN')} ₫ thanh toán Tiền mặt: không đủ điều kiện khấu trừ GTGT (${thresholdInfo.basis}).`);
     } else {
       warnings.push(`Hóa đơn từ ${threshold.toLocaleString('vi-VN')} ₫ cần gắn chứng từ thanh toán qua ngân hàng để đủ điều kiện khấu trừ GTGT (${thresholdInfo.basis}).`);
@@ -328,6 +330,34 @@ export function evaluateInputEInvoiceCompliance(inv, { hasBankPayment = false } 
     deductibleVat,
     complianceNote: warnings.join(' '),
   };
+}
+
+// Recheck the group under the same lock as the invoice mutation. Posted entries remain immutable.
+export async function refreshSupplierDay(db, invoice) {
+  const date = invoice.invoice_date || invoice.invoiceDate;
+  const seller = String(invoice.seller_tax_code || invoice.sellerTaxCode || '').replace(/[\s-]/g, '');
+  if (!seller || !date) return;
+  const company = invoice.company_id || invoice.companyId || '';
+  const rows = await db.prepare(`SELECT * FROM finance_input_einvoices WHERE invoice_date = ?
+    AND REPLACE(REPLACE(TRIM(seller_tax_code), ' ', ''), '-', '') = ? AND company_id = ?
+    AND currency = 'VND' AND status <> 'cancelled'`).all(date, seller, company);
+  const threshold = resolveNonCashThreshold(date).amount;
+  const supplierDayTotal = rows.reduce((sum, row) => {
+    const amount = Number(row.total_amount);
+    return amount > 0 && amount < threshold ? sum + amount : sum;
+  }, 0);
+  for (const row of rows) {
+    if (row.gl_entry_key || Number(row.total_amount) >= threshold) continue;
+    const check = evaluateInputEInvoiceCompliance(row, { hasBankPayment: Boolean(row.bank_tx_id), supplierDayTotal });
+    const required = Number(check.nonCashRequired);
+    const compliant = Number(check.nonCashCompliant);
+    const deductible = Number(check.deductibleVat);
+    if (required === Number(row.non_cash_required) && compliant === Number(row.non_cash_compliant)
+      && deductible === Number(row.deductible_vat) && check.complianceNote === row.compliance_note) continue;
+    await db.prepare(`UPDATE finance_input_einvoices SET non_cash_required = ?, non_cash_compliant = ?, deductible_vat = ?,
+      compliance_note = ?, status = ?, updated_at = ? WHERE id = ? AND gl_entry_key = ''`)
+      .run(required, compliant, deductible, check.complianceNote, compliant ? 'verified' : 'pending_payment', new Date().toISOString(), row.id);
+  }
 }
 
 // Ngày và số tiền chỉ giúp lọc. Tự ghép cần cả mã số thuế và số hóa đơn nguyên vẹn.

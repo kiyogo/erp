@@ -293,3 +293,7 @@ Từ Cảnh báo, mở danh sách Hóa đơn đầu vào để đối chiếu ti
 ## 30/12/2026 - Phân bổ thanh toán
 
 Quản trị viên mở Mua hàng, Hóa đơn đầu vào, Gắn NH. Chọn khoản chi VND. Số tiền gợi ý bằng số nhỏ hơn giữa phần còn lại của khoản chi và hóa đơn. Sửa số tiền nếu cần rồi lưu. Lặp lại cho các khoản khác. Chọn Gỡ và nhập lý do từ 3 ký tự để bỏ một phân bổ. Hóa đơn đã ghi sổ chỉ xem. Liên kết trực tiếp cũ cần gỡ trước khi chia. Không tự tạo phiếu chi, thay đổi số dư hoặc tự quyết khấu trừ cho khoản mới thanh toán một phần.
+
+## 30/12/2026 - Chứng từ thanh toán cùng ngày
+
+Hóa đơn đầu vào VND dưới ngưỡng được kiểm tra theo tổng trong ngày cùng mã số thuế người bán và pháp nhân khi có thay đổi. Khi gắn hoặc gỡ một khoản chi, xem lại cảnh báo ngay trên hóa đơn. Chữ CK và nội dung ghi chú giống số hóa đơn không tự chứng minh đã chuyển tiền. Các hóa đơn đã ghi sổ cần người phụ trách kiểm tra điều chỉnh nếu phát sinh thêm lần mua sau đó. Điều kiện thanh toán chỉ là một phần của việc xác định thuế đủ điều kiện khấu trừ.

@@ -76,8 +76,8 @@ Không có thống kê tần suất lỗi của người dùng trong đợt này
 | 06 | Một phần | Chặn MST người mua được cung cấp khác hồ sơ. Chưa thử chuyển chứng từ giữa hai đơn vị có ủy quyền. |
 | 07 | Đã thử | Chọn Không có hóa đơn vẫn Chờ xử lý, ghi sổ tự động bị khóa. Kiểm tra trên web không ghi chứng từ thật. |
 | 08 | Một phần | Tách lý do theo người bán. Cần đường dẫn đến bộ hồ sơ và bảng kê đúng trường hợp. |
-| 09 | Một phần | Thử ngưỡng thanh toán trong bộ quy tắc. Cần đủ ba giá trị sát ngưỡng, ngoại lệ và từng phương pháp thuế trên giao diện. |
-| 10 | Một phần | Cần đối soát nhiều lần mua cùng người bán trong ngày và hai người bán độc lập trên dữ liệu được phê duyệt. |
+| 09 | Một phần | Đã thử 4.999.999 đồng, 5.000.000 đồng và 5.000.001 đồng trong bộ quy tắc. Cần thử ngoại lệ và từng phương pháp trên giao diện. |
+| 10 | Đã thử | Hai hóa đơn 2,9 và 2,4 triệu cùng ngày. Thử khác phòng ban, MST, ngày và pháp nhân, có bằng chứng riêng một phần và gỡ lại trên dữ liệu thử. |
 | 11 | Cần thử | Trả chậm, đến hạn thiếu một phần, sau đó có chứng từ bổ sung. Kiểm tra từng kỳ. |
 | 12 | Đã thử | Chọn lại thuế suất theo ngày và từ chối mức 8% ngoài khoảng hiện cấu hình. Cần cập nhật khi có chính sách mới. |
 | 13 | Đã thử | Hai khoản chi cùng tiền hoặc sai tham chiếu không tự ghép. |

@@ -97,6 +97,7 @@ import {
 } from './accountingPeriodLockAndAudit.mjs';
 import {
   MIXED_INPUT_VAT,
+  refreshSupplierDay,
   buildInputEInvoiceDedupKey,
   evaluateInputEInvoiceCompliance,
   matchesInputInvoicePayment,
@@ -11870,7 +11871,7 @@ async function handleRequest(request, response) {
             originalDate: orig?.documentDate || '',
           }
           : undefined;
-        return { ...document, adjustment };
+        return { ...document, companyId: row.company_id || '', adjustment };
       });
       const inactiveStatuses = new Set(['đã hủy', 'hóa đơn nháp', 'nháp', 'chờ duyệt', 'từ chối', 'đã thay thế', 'cancelled', 'draft', 'voided_draft', 'replaced']);
       const existingOutRefs = new Set();
@@ -11931,7 +11932,7 @@ async function handleRequest(request, response) {
         if (inactiveStatuses.has(String(d.status || '').trim().toLowerCase())) continue;
         const taxCodeNorm = String(d.taxCode || '').trim().toLowerCase();
         const codeNorm = String(d.code || '').trim().toLowerCase();
-        if (codeNorm) existingInKeys.add(`${taxCodeNorm}|${codeNorm}`);
+        if (codeNorm) existingInKeys.add(`${d.companyId}|${taxCodeNorm}|${codeNorm}`);
       }
       try {
         const inputEinvSql = companyId
@@ -11944,12 +11945,11 @@ async function handleRequest(request, response) {
           const taxCodeNorm = String(inv.seller_tax_code || '').trim().toLowerCase();
           const numNorm = String(inv.invoice_number || '').trim().toLowerCase();
           const snNorm = `${String(inv.invoice_series || '').trim()}-${numNorm}`.toLowerCase();
-          if (numNorm && (existingInKeys.has(`${taxCodeNorm}|${numNorm}`) || existingInKeys.has(`${taxCodeNorm}|${snNorm}`))) continue;
-          const pmLower = String(inv.payment_method || '').toLowerCase();
-          const hasBankOrCash = Boolean(inv.bank_tx_id || inv.cash_transaction_id || /ck|chuyển khoản|ngân hàng|unc/.test(pmLower));
-          const deductibleFlag = Number(inv.deductible_vat ?? 1) !== 0 && (!Number(inv.non_cash_required) || Boolean(Number(inv.non_cash_compliant)));
+          const prefix = `${inv.company_id || ''}|${taxCodeNorm}|`;
+          if (numNorm && (existingInKeys.has(prefix + numNorm) || existingInKeys.has(prefix + snNorm))) continue;
           mappedDocs.push({
             id: `input_einv:${inv.id}`,
+            companyId: inv.company_id || '',
             documentType: 'purchase',
             subtype: 'Hóa đơn đầu vào',
             code: inv.invoice_number || inv.id.slice(0, 8),
@@ -11961,11 +11961,11 @@ async function handleRequest(request, response) {
             amount: Number(inv.total_amount || 0),
             documentDate: String(inv.invoice_date || '').slice(0, 10),
             status: 'Đã duyệt',
-            paymentProof: deductibleFlag && (hasBankOrCash || Number(inv.total_amount || 0) < vatNonCashThreshold(String(inv.invoice_date || periodEnd).slice(0, 10))),
+            paymentProof: Boolean(inv.bank_tx_id) && !/^(tm|tiền mặt)$/i.test(String(inv.payment_method || '').trim()),
           });
         }
       } catch {
-        // Bỏ qua nếu schema cũ chưa có bảng finance_input_einvoices
+        throw new HttpError(503, 'Không đọc được hóa đơn đầu vào. Hãy thử lại trước khi tính thuế GTGT.');
       }
       const summary = vatSummary(mappedDocs, periodStart, periodEnd);
       Object.assign(result, { vat: summary, amountPayable: summary.amountPayable });
@@ -13301,6 +13301,7 @@ async function handleRequest(request, response) {
         linkType: 'asset_acquisition', direction: 'out', actorId,
       });
     }
+    await refreshSupplierDay(db, { ...inv, invoiceDate: date });
     await recordAuditEvent(actorId, 'create_input_einvoice', 'finance_input_einvoices', id, {
       invoiceSeries: inv.invoiceSeries,
       invoiceNumber: inv.invoiceNumber,
@@ -13500,6 +13501,7 @@ async function handleRequest(request, response) {
           comp.nonCashRequired ? 1 : 0, comp.nonCashCompliant ? 1 : 0, comp.deductibleVat ? 1 : 0, comp.complianceNote,
           nextStatus, ts, id,
         );
+      await refreshSupplierDay(db, row);
       const updated = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       await recordAuditEvent(actor.id, 'update_input_einvoice', 'finance_input_einvoices', id, { bankTxId: nextBankTxId, expenseAccount: nextExpenseAccount });
       return updated;
@@ -13527,6 +13529,7 @@ async function handleRequest(request, response) {
         snapshot: { table: 'finance_input_einvoices', row },
       });
       await db.prepare('DELETE FROM finance_input_einvoices WHERE id = ?').run(id);
+      await refreshSupplierDay(db, row);
       await cleanupEntityReferencesFromDb({ entityType: 'finance_input_einvoice', entityId: id });
       await recordAuditEvent(actor.id, 'delete_input_einvoice', 'finance_input_einvoices', id, { invoiceNumber: row.invoice_number, trashItemId });
     });
@@ -13544,10 +13547,12 @@ async function handleRequest(request, response) {
     const payload = await readJson(request, 16 * 1024);
     const result = await db.transaction(async () => {
       await lockInputInvoices(db);
-      const row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
+      let row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       if (!row) throw new HttpError(404, 'Không tìm thấy hóa đơn đầu vào.');
       if (row.status === 'cancelled') throw new HttpError(409, 'Hóa đơn đã hủy.');
       if (row.gl_entry_key) throw new HttpError(409, 'Hóa đơn đầu vào này đã được hạch toán vào Sổ Cái.');
+      await refreshSupplierDay(db, row);
+      row = await db.prepare('SELECT * FROM finance_input_einvoices WHERE id = ?').get(id);
       const entryDate = requiredIsoDate(payload.entryDate || row.invoice_date || todayInVietnam(), 'Ngày hạch toán');
       const expenseAccount = String(payload.expenseAccount || row.expense_account || '6427').replace(/^TK\s*/i, '').trim();
       const payableAccount = String(payload.payableAccount || row.payable_account || (row.bank_tx_id ? '1121' : '331')).replace(/^TK\s*/i, '').trim();
@@ -19004,6 +19009,7 @@ async function handleRequest(request, response) {
       await lockInputInvoices(db);
       if (row.bank_tx_id) await inputPayment({ bankTxId: row.bank_tx_id, totalAmount: row.total_amount, companyId: row.company_id }, row.id, false);
       await restoreSqlRowFromSnapshot('finance_input_einvoices', row);
+      await refreshSupplierDay(db, row);
       await db.prepare('DELETE FROM trash_items WHERE id = ?').run(entry.id);
       await recordAuditEvent(actor.id, 'restore_from_trash', entry.scope, entry.record_key, { trashItemId: entry.id });
       return { scope: entry.scope, record: row };

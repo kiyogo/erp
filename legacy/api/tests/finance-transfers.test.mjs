@@ -661,3 +661,36 @@ test('Gắn từ hộp thanh toán, sai tiền hoàn tác cả phương thức v
   assert.equal(next.data[0].remainingAmount, 2600000);
   assert.equal(next.bankOutCandidates.find(b => b.id === bankTxId).remainingAmount, 2600000);
 });
+
+test('Hai hóa đơn dưới ngưỡng cùng ngày, CK không thay thế bằng chứng, gỡ và xóa tính lại', async () => {
+  const route = '/finance/input-einvoices';
+  const template = { invoiceDate: '2026-07-14', sellerTaxCode: '0101234567', sellerName: 'Nhà cung cấp',
+    invoiceNumber: '801111', vatRate: 10, subtotalAmount: 2636364, paymentMethod: 'CK' };
+  const add = async change => (await request(route, 'POST', { ...template, ...change }, 201)).invoice;
+  const first = await add({});
+  assert.equal(first.totalAmount, 2900000);
+  assert.equal(first.deductibleVat, true);
+  const second = await add({ invoiceNumber: '801112', subtotalAmount: 2181818 });
+  assert.equal(second.totalAmount, 2400000);
+  assert.equal(second.deductibleVat, false);
+  const getFirst = async () => (await request(route + '?search=801111')).data[0];
+  assert.equal((await getFirst()).deductibleVat, false);
+  const separate = await add({ invoiceNumber: '801113', sellerTaxCode: '0101234568', subtotalAmount: 2181818 });
+  assert.equal(separate.deductibleVat, true);
+  const estimate = async () => (await request('/finance/tax/estimate?' + new URLSearchParams({
+    taxType: 'Thuế GTGT', filingMethod: 'Tháng', periodStart: '2026-07-01', periodEnd: '2026-07-31',
+  }))).data.vat;
+  assert.equal((await estimate()).inputVatNeedingProof, 481818);
+  const bankTxId = randomUUID();
+  storage.prepare(`INSERT INTO tax_hub_bank_transactions
+    (id,provider,provider_tx_id,transaction_date,transfer_type,amount,content,created_at,updated_at)
+    VALUES (?, 'bank', ?, '2026-07-14', 'out', 2900000, 'Chi mua', '', '')`).run(bankTxId, bankTxId);
+  await request(route + '/' + first.id, 'PATCH', { bankTxId, allocatedAmount: 2900000 });
+  assert.equal((await getFirst()).deductibleVat, true);
+  assert.equal((await estimate()).inputVatNeedingProof, 218182);
+  await request('/document-links/unlink', 'POST', { linkId: (await getFirst()).allocations[0].id, reason: 'Kiểm tra' });
+  assert.equal((await getFirst()).deductibleVat, false);
+  await request(route + '/' + second.id, 'DELETE', {});
+  assert.equal((await getFirst()).nonCashRequired, false);
+  assert.equal((await estimate()).inputVatNeedingProof, 0);
+});

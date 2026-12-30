@@ -740,3 +740,9 @@ Kiểm tra thuế suất, kỳ, mã số thuế bên mua được cung cấp và
 - api/documentLinksEngine.mjs và api/index.mjs dùng document_links để phân bổ từng phần. Trước đây chỉ ghép trọn một khoản. Kiểm tra số còn lại ở cả hai đầu trong giao dịch, khóa khi ghi sổ, gỡ có lý do và cập nhật bằng chứng khi đã thanh toán đủ. Liên kết không ghi giảm tiền lần nữa.
 - web/src/api/endpoints.ts và web/src/modules/finance/InputEInvoicePanel.tsx hiển thị số còn lại, gợi ý phần có thể gắn trong hộp Gắn NH và cho xem, gỡ từng khoản. Giữ đường gỡ trực tiếp trên hồ sơ cũ.
 - Kiểm tra API trong api/tests/finance-transfers.test.mjs và api/tests/postgres-smoke.mjs. Cập nhật CURRENT_STATE.md, API_CONTRACT.md và ca 14.
+
+## 30/12/2026 - Cộng hóa đơn theo ngày, người bán và đơn vị
+
+- api/inputEInvoiceRules.mjs, api/documentLinksEngine.mjs và api/index.mjs tính lại nhóm dưới ngưỡng khi thêm, đổi thanh toán, phân bổ, gỡ, xóa, khôi phục hoặc ghi sổ. Không tự sửa bút toán đã ghi.
+- api/taxRules.mjs, api/taxPolicyEngine.mjs và api/taxHub.mjs tách pháp nhân, không lấy chữ CK hay nội dung gần giống thay bằng chứng. Trước đây lỗi đọc nguồn đầu vào có thể bị bỏ qua khi ước tính thuế. Nay dừng tính và báo lỗi.
+- Đã thử sát ngưỡng và hai nhà cung cấp trong api/tests/tax-rules.test.mjs, luồng gắn và gỡ thật trên dữ liệu cô lập trong api/tests/finance-transfers.test.mjs. Cập nhật CURRENT_STATE.md và ca 09, 10.

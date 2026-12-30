@@ -161,3 +161,18 @@ test('TNDN quy doanh thu kỳ ngắn theo tháng nguyên và không làm mất �
   assert.equal(citRate({ taxYear: 2024, previousYearRevenue: null }).annualizedRevenue, null);
   assert.throws(() => citRate({ taxYear: 2024, previousYearRevenue: -10 }));
 });
+
+test('Cộng mua cùng ngày theo pháp nhân và MST, không tách theo phòng ban', () => {
+  const left = { companyId: 'A', supplierId: 'dept1', subtype: 'Đầu vào', documentDate: '2026-10-08',
+    status: 'Đã duyệt', taxCode: '0101234567-001', amount: 2900000, vatAmount: 200000 };
+  const right = { ...left, taxCode: '0101234567001', supplierId: 'dept2', amount: 2400000, vatAmount: 150000 };
+  const check = change => vatSummary([left, { ...right, ...change }], '2026-10-01', '2026-10-31');
+  assert.equal(check({}).inputVatNeedingProof, 350000);
+  assert.equal(check({ paymentProof: true }).inputVatNeedingProof, 200000);
+  for (const different of [{ companyId: 'B' }, { taxCode: '0101234567-002' }, { documentDate: '2026-10-09' }]) {
+    assert.equal(check(different).inputVatNeedingProof, 0);
+  }
+  for (const delta of [-1, 0, 1]) {
+    assert.equal(check({ amount: 2100000 + delta }).inputVatNeedingProof, delta < 0 ? 0 : 350000);
+  }
+});

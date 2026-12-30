@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import db from './db.mjs';
-import { evaluateInputEInvoiceCompliance } from './inputEInvoiceRules.mjs';
+import { evaluateInputEInvoiceCompliance, refreshSupplierDay } from './inputEInvoiceRules.mjs';
 import { hasIssuedInvoiceStatus } from './invoiceLifecycle.mjs';
 
 export const ENTITY_TYPES = Object.freeze([
@@ -739,6 +739,7 @@ async function refreshInputSettlement(dbConn, invoice, now) {
     non_cash_required = ?, non_cash_compliant = ?, deductible_vat = ?, compliance_note = ?, status = ?, updated_at = ? WHERE id = ?`)
     .run(proof, Number(comp.nonCashRequired), Number(comp.nonCashCompliant), Number(comp.deductibleVat),
       comp.complianceNote, comp.nonCashCompliant ? 'verified' : 'pending_payment', now, invoice.id);
+  await refreshSupplierDay(dbConn, invoice);
 }
 
 export async function hasInputAllocations(dbConn, invoiceId) {

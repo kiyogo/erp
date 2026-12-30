@@ -390,13 +390,13 @@ export function vatSummary(documents, startDate, endDate) {
   for (const doc of input) {
     const date = doc.documentDate;
     const contactId = String(doc.supplierId || doc.partnerContactId || '').trim();
-    const taxCode = String(doc.taxCode || '').replace(/\s+/g, '');
+    const taxCode = String(doc.taxCode || '').replace(/[\s-]/g, '');
     const partnerName = String(doc.partnerName || '').trim().toLowerCase().replace(/\s+/g, ' ');
     if (!partnerName) continue;
-    const nameDayKey = `${partnerName}|${date}`;
+    const nameDayKey = `${doc.companyId || doc.company_id || ''}|${partnerName}|${date}`;
     const set = dayNameToTaxIds.get(nameDayKey) || new Set();
-    if (contactId) set.add(`id:${contactId}`);
-    else if (taxCode) set.add(`tax:${taxCode}`);
+    if (taxCode) set.add(`tax:${taxCode}`);
+    else if (contactId) set.add(`id:${contactId}`);
     dayNameToTaxIds.set(nameDayKey, set);
   }
 
@@ -413,7 +413,7 @@ export function vatSummary(documents, startDate, endDate) {
     const hasProof = doc.paymentProof === true;
     const date = doc.documentDate;
     const contactId = String(doc.supplierId || doc.partnerContactId || '').trim();
-    const taxCode = String(doc.taxCode || '').replace(/\s+/g, '');
+    const taxCode = String(doc.taxCode || '').replace(/[\s-]/g, '');
     const partnerName = String(doc.partnerName || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
     if (total >= vatNonCashThreshold(date)) {
@@ -427,10 +427,10 @@ export function vatSummary(documents, startDate, endDate) {
       continue;
     }
 
-    let supplier = contactId ? `id:${contactId}` : taxCode ? `tax:${taxCode}` : '';
+    let supplier = taxCode ? `tax:${taxCode}` : contactId ? `id:${contactId}` : '';
     let identityUncertain = false;
     if (!supplier && partnerName) {
-      const sameDayKnownIds = dayNameToTaxIds.get(`${partnerName}|${date}`);
+      const sameDayKnownIds = dayNameToTaxIds.get(`${doc.companyId || doc.company_id || ''}|${partnerName}|${date}`);
       if (sameDayKnownIds && sameDayKnownIds.size === 1) {
         // Gộp vào đúng nhà cung cấp đã có MST/ID cùng tên trong ngày để không lách ngưỡng 5 triệu
         supplier = [...sameDayKnownIds][0];
@@ -451,7 +451,7 @@ export function vatSummary(documents, startDate, endDate) {
       }
       continue;
     }
-    const key = `${supplier}|${date}`;
+    const key = `${doc.companyId || doc.company_id || ''}|${supplier}|${date}`;
     const group = groups.get(key) || {
       total: 0,
       vatWithoutProof: 0,
