@@ -137,6 +137,15 @@ test('evaluateAccountingCompiler recognizes assetType CCDC/originalCost, Contabo
         counterparty: 'Contabo GmbH',
         note: 'RetailVISADN-CONTABO HOSTING',
       },
+      {
+        id: 'c-contabo-fx',
+        code: 'PCNH-CONTABO-FX',
+        transaction_type: 'Chi',
+        status: 'Đã hoàn thành',
+        amount: 5107,
+        counterparty: 'MBBank',
+        note: 'RetailVISADN-CONTABO HOSTING',
+      },
     ],
   });
   const assetCheck = res.checks.find((c) => c.code === 'ASSET-153-003');

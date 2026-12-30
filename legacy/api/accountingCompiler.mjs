@@ -572,6 +572,7 @@ export function evaluateAccountingCompiler({
     c.status !== 'Đã hủy'
     && c.transaction_type === 'Chi'
     && !/phí dịch vụ ngân hàng|chuyển đổi ngoại tệ/i.test(String(c.note || ''))
+    && !/^(mbbank|mb bank|vietcombank|vcb|bidv|techcombank|acb|vpbank|tpbank|vietinbank|agribank|sacombank)$/i.test(String(c.counterparty || '').trim())
     && FOREIGN_HINT_RE.test(`${c.counterparty || ''} ${c.note || ''}`)
   ));
   const foreignSum = foreignCash.reduce((s, c) => s + toVndInt(c.amount), 0);
