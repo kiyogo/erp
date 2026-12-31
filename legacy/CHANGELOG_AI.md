@@ -809,3 +809,6 @@ Admin quản lý Hạng mục kiến nghị tại Cấu hình menu thả. defaul
 
 ## 2026-12-31 | Kích hoạt
 Kích hoạt email chưa hoàn tất hồ sơ sẽ mở thiết lập kể cả đã có số điện thoại. Chỉ báo hoàn thành sau khi máy chủ lưu. Giữ danh sách người thân và ngân hàng khi mở lại.
+
+## 2026-12-31 | Yêu cầu cập nhật hồ sơ
+Hiển thị toàn bộ yêu cầu đang chờ cả khi mới kích hoạt, trên web cổ điển và Web OS. Đặt lại chỉ làm trống ô trên biểu mẫu trả lời. Đóng cửa sổ không hoàn thành yêu cầu. Các mục do quản trị viên quản lý, danh sách riêng và bảo mật chỉ yêu cầu kiểm tra, không nhập mật khẩu hoặc mã xác thực.

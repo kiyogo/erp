@@ -1,3 +1,4 @@
+import { SECTION_DETAILED_OPTIONS } from '../../../../shared/profileRequestFields.mjs';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -424,227 +425,6 @@ interface BankAccount {
   status: 'Đang hoạt động' | 'Tạm khóa' | 'Đã đóng' | string;
   note?: string;
 }
-
-interface SectionFieldItem {
-  key: string;
-  label: string;
-}
-
-interface SectionDefinition {
-  key: string;
-  label: string;
-  desc: string;
-  fields: SectionFieldItem[];
-}
-
-const SECTION_DETAILED_OPTIONS: SectionDefinition[] = [
-  {
-    key: 'Thông tin cơ bản',
-    label: 'Thông tin cơ bản',
-    desc: 'Họ tên, ngày sinh, giới tính, quê quán, dân tộc, tôn giáo...',
-    fields: [
-      { key: 'code', label: 'Mã nhân viên' },
-      { key: 'name', label: 'Họ và tên' },
-      { key: 'middleLastName', label: 'Họ và đệm' },
-      { key: 'firstName', label: 'Tên' },
-      { key: 'nickname', label: 'Tên gọi khác' },
-      { key: 'gender', label: 'Giới tính' },
-      { key: 'birthDate', label: 'Ngày sinh' },
-      { key: 'maritalStatus', label: 'Tình trạng hôn nhân' },
-      { key: 'taxCode', label: 'Mã số thuế cá nhân' },
-      { key: 'ethnicity', label: 'Dân tộc' },
-      { key: 'religion', label: 'Tôn giáo' },
-      { key: 'birthPlace', label: 'Nơi sinh' },
-      { key: 'originPlace', label: 'Nguyên quán' },
-      { key: 'nationality', label: 'Quốc tịch' },
-      { key: 'sexualOrientation', label: 'Xu hướng tính dục' },
-      { key: 'selfBackground', label: 'Bản thân' },
-      { key: 'familyBackground', label: 'Gia đình' },
-      { key: 'avatar', label: 'Ảnh đại diện' },
-    ],
-  },
-  {
-    key: 'CMND / Thẻ căn cước',
-    label: 'CMND / Thẻ căn cước',
-    desc: 'Số CCCD/CMND, ngày cấp, nơi cấp, hộ chiếu, ảnh chụp 2 mặt...',
-    fields: [
-      { key: 'docType', label: 'Loại giấy tờ' },
-      { key: 'docNumber', label: 'Số giấy tờ' },
-      { key: 'docIssueDate', label: 'Ngày cấp giấy tờ' },
-      { key: 'docIssuePlace', label: 'Nơi cấp giấy tờ' },
-      { key: 'docExpiryDate', label: 'Ngày hết hạn giấy tờ' },
-      { key: 'passportNumber', label: 'Số hộ chiếu' },
-      { key: 'passportIssueDate', label: 'Ngày cấp hộ chiếu' },
-      { key: 'passportIssuePlace', label: 'Nơi cấp hộ chiếu' },
-      { key: 'passportExpiryDate', label: 'Ngày hết hạn hộ chiếu' },
-      { key: 'frontCccd', label: 'Ảnh CCCD mặt trước' },
-      { key: 'backCccd', label: 'Ảnh CCCD mặt sau' },
-    ],
-  },
-  {
-    key: 'Trình độ học vấn & Bằng cấp',
-    label: 'Trình độ học vấn & Bằng cấp',
-    desc: 'Trình độ văn hóa, đào tạo, chuyên ngành, năm tốt nghiệp...',
-    fields: [
-      { key: 'educationLevel', label: 'Trình độ văn hóa' },
-      { key: 'trainingLevel', label: 'Trình độ đào tạo' },
-      { key: 'major', label: 'Chuyên ngành' },
-      { key: 'trainingPlace', label: 'Nơi đào tạo' },
-      { key: 'graduationYear', label: 'Năm tốt nghiệp' },
-      { key: 'degreeRank', label: 'Xếp loại' },
-      { key: 'faculty', label: 'Khoa đào tạo' },
-      { key: 'certificates', label: 'Chứng chỉ / Văn bằng khác' },
-    ],
-  },
-  {
-    key: 'Thông tin liên hệ & Địa chỉ',
-    label: 'Thông tin liên hệ & Địa chỉ',
-    desc: 'Điện thoại, email cá nhân, Skype, thường trú, tạm trú...',
-    fields: [
-      { key: 'mobilePhone', label: 'Điện thoại di động' },
-      { key: 'accountEmail', label: 'Email tài khoản' },
-      { key: 'personalEmail', label: 'Email cá nhân' },
-      { key: 'otherEmail', label: 'Email khác' },
-      { key: 'workPhone', label: 'Điện thoại cơ quan' },
-      { key: 'homePhone', label: 'Điện thoại nhà riêng' },
-      { key: 'otherPhone', label: 'Điện thoại khác' },
-      { key: 'skype', label: 'Skype' },
-      { key: 'facebook', label: 'Facebook' },
-      { key: 'permanentCountry', label: 'Hộ khẩu: Quốc gia' },
-      { key: 'permanentProvince', label: 'Hộ khẩu: Tỉnh / Thành' },
-      { key: 'permanentDistrict', label: 'Hộ khẩu: Quận / Huyện' },
-      { key: 'permanentWard', label: 'Hộ khẩu: Phường / Xã' },
-      { key: 'permanentAddress', label: 'Hộ khẩu: Địa chỉ cụ thể' },
-      { key: 'currentCountry', label: 'Tạm trú: Quốc gia' },
-      { key: 'currentProvince', label: 'Tạm trú: Tỉnh / Thành' },
-      { key: 'currentDistrict', label: 'Tạm trú: Quận / Huyện' },
-      { key: 'currentWard', label: 'Tạm trú: Phường / Xã' },
-      { key: 'currentAddress', label: 'Tạm trú: Chỗ ở hiện nay' },
-      { key: 'emergencyContact', label: 'Thông tin liên hệ khẩn cấp' },
-    ],
-  },
-  {
-    key: 'Thông tin công việc',
-    label: 'Thông tin công việc',
-    desc: 'Phòng ban, chức vụ, vị trí việc làm, quản lý trực tiếp...',
-    fields: [
-      { key: 'organizationUnit', label: 'Đơn vị công tác' },
-      { key: 'department', label: 'Phòng ban' },
-      { key: 'position', label: 'Chức danh' },
-      { key: 'jobTitle', label: 'Vị trí việc làm' },
-      { key: 'contractType', label: 'Loại hợp đồng' },
-      { key: 'joinDate', label: 'Ngày vào làm' },
-      { key: 'officialDate', label: 'Ngày chính thức' },
-      { key: 'directManager', label: 'Quản lý trực tiếp' },
-      { key: 'workLocation', label: 'Địa điểm làm việc' },
-      { key: 'workShift', label: 'Ca làm việc' },
-    ],
-  },
-  {
-    key: 'Thông tin gia đình',
-    label: 'Thông tin gia đình',
-    desc: 'Thành phần gia đình, chủ hộ, danh sách người thân...',
-    fields: [
-      { key: 'familyBackground', label: 'Thành phần gia đình' },
-      { key: 'selfBackground', label: 'Thành phần bản thân' },
-      { key: 'householdNumber', label: 'Số sổ hộ khẩu' },
-      { key: 'householdCode', label: 'Mã số hộ gia đình' },
-      { key: 'relatives', label: 'Danh sách người thân' },
-    ],
-  },
-  {
-    key: 'Chính trị, quân sự, y tế',
-    label: 'Chính trị, quân sự, y tế',
-    desc: 'Đoàn viên, Đảng viên, nghĩa vụ quân sự, chiều cao, cân nặng...',
-    fields: [
-      { key: 'isYouthUnion', label: 'Là Đoàn viên' },
-      { key: 'youthUnionDate', label: 'Ngày vào Đoàn' },
-      { key: 'youthUnionPlace', label: 'Nơi vào Đoàn' },
-      { key: 'isPartyMember', label: 'Là Đảng viên' },
-      { key: 'partyJoinDate', label: 'Ngày vào Đảng' },
-      { key: 'partyOfficialDate', label: 'Ngày chính thức Đảng' },
-      { key: 'partyJoinPlace', label: 'Nơi vào Đảng' },
-      { key: 'partyCardNumber', label: 'Số thẻ Đảng' },
-      { key: 'partyPosition', label: 'Chức vụ Đảng' },
-      { key: 'militaryService', label: 'Nghĩa vụ quân sự' },
-      { key: 'healthStatus', label: 'Tình trạng sức khỏe' },
-      { key: 'bloodGroup', label: 'Nhóm máu' },
-      { key: 'height', label: 'Chiều cao' },
-      { key: 'weight', label: 'Cân nặng' },
-    ],
-  },
-  {
-    key: 'Số đo & Kích cỡ trang phục',
-    label: 'Số đo trang phục',
-    desc: 'Size áo, quần, zuýp, bảo hộ và số đo may đo 3 vòng...',
-    fields: [
-      { key: 'tailoringGender', label: 'Giới tính may đo' },
-      { key: 'height', label: 'Chiều cao' },
-      { key: 'weight', label: 'Cân nặng' },
-      { key: 'shirtLetter', label: 'Cỡ áo' },
-      { key: 'pantsLetter', label: 'Cỡ quần/váy' },
-      { key: 'ppeLetter', label: 'Cỡ bảo hộ / Giày' },
-      { key: 'chest', label: 'Số đo Vòng 1' },
-      { key: 'waist', label: 'Số đo Vòng 2' },
-      { key: 'butt', label: 'Số đo Vòng 3' },
-      { key: 'shoulder', label: 'Rộng vai' },
-      { key: 'arm', label: 'Dài tay' },
-      { key: 'pants', label: 'Dài quần / váy' },
-      { key: 'neck', label: 'Vòng cổ' },
-      { key: 'thigh', label: 'Vòng đùi' },
-      { key: 'costumeNote', label: 'Ghi chú may đo' },
-    ],
-  },
-  {
-    key: 'Tài khoản đăng nhập & Mật khẩu',
-    label: 'Tài khoản đăng nhập',
-    desc: 'Email đăng nhập hệ thống, mật khẩu truy cập và mã PIN...',
-    fields: [
-      { key: 'username', label: 'Tên đăng nhập' },
-      { key: 'accountEmail', label: 'Email tài khoản' },
-      { key: 'password', label: 'Mật khẩu tài khoản' },
-      { key: 'passkey', label: 'Mã PIN / Passkey' },
-      { key: 'twoFactor', label: 'Xác thực 2 lớp (2FA)' },
-    ],
-  },
-  {
-    key: 'Tài chính & Tài khoản ngân hàng',
-    label: 'Tài chính & Ngân hàng',
-    desc: 'Mã số thuế, số BHXH, BHYT và tài khoản ngân hàng nhận lương...',
-    fields: [
-      { key: 'taxCode', label: 'Mã số thuế cá nhân' },
-      { key: 'socialInsuranceNumber', label: 'Số sổ BHXH' },
-      { key: 'socialInsuranceStatus', label: 'Trạng thái BHXH' },
-      { key: 'bankAccounts', label: 'Tài khoản ngân hàng nhận lương' },
-      { key: 'hospitalPlace', label: 'Bệnh viện KCB ban đầu' },
-      { key: 'baseSalary', label: 'Lương cơ bản' },
-      { key: 'salaryCoefficient', label: 'Hệ số lương' },
-    ],
-  },
-  {
-    key: 'Chữ ký số cá nhân',
-    label: 'Chữ ký số cá nhân',
-    desc: 'Chứng thư số điện tử và mẫu chữ ký số vẽ tay...',
-    fields: [
-      { key: 'digisigCert', label: 'Chứng thư số điện tử' },
-      { key: 'digisigProvider', label: 'Nhà cung cấp chứng thư' },
-      { key: 'digisigSerial', label: 'Số Serial chứng thư' },
-      { key: 'digisigExpiry', label: 'Ngày hết hạn chứng thư' },
-      { key: 'signatureImage', label: 'Mẫu chữ ký vẽ tay' },
-    ],
-  },
-  {
-    key: 'Lịch sử & Quá trình',
-    label: 'Lịch sử & Quá trình',
-    desc: 'Quá trình công tác nội bộ, tăng lương, khen thưởng & kỷ luật...',
-    fields: [
-      { key: 'workHistory', label: 'Quá trình công tác nội bộ' },
-      { key: 'salaryHistory', label: 'Lịch sử điều chỉnh lương' },
-      { key: 'rewardDiscipline', label: 'Khen thưởng & Kỷ luật' },
-      { key: 'trainingHistory', label: 'Quá trình đào tạo / bồi dưỡng' },
-    ],
-  },
-];
 
 const PortalContext = React.createContext<{
   isEmployeePortal: boolean;
@@ -1207,160 +987,36 @@ export const EmployeeFullEditModule: React.FC = () => {
     }
   };
 
-  const handleConfirmResetSetup = () => {
-    const selectedSections = getSelectedSectionsList('reset');
-    if (selectedSections.length === 0) {
-      message.warning('Vui lòng chọn ít nhất 1 mục hoặc 1 trường dữ liệu cần đặt lại thiết lập!');
-      return;
-    }
-
-    const empId = canonicalEmployeeId;
-    if (!empId) {
-      message.error('Không xác định được mã định danh nhân sự cần đặt lại hồ sơ.');
-      return;
-    }
-    // 1. Reset data in dataService, localStorage & persist reset flags to backend DB so employee sees setup wizard on any device
-    dataService.resetEmployeeProfileSections(empId, selectedSections);
+  const [sendingRequest, setSendingRequest] = useState(false);
+  const sendProfileRequest = async (mode: 'reset' | 'update') => {
+    if (sendingRequest) return;
+    const sections = getSelectedSectionsList(mode);
+    if (!sections.length) return message.warning('Chọn ít nhất một trường thông tin.');
+    if (!canonicalEmployeeId) return message.error('Chưa xác định được nhân viên.');
+    const reset = mode === 'reset';
+    setSendingRequest(true);
     try {
-      const resetPayloadDetails = {
-        onboardingCompleted: false,
-        onboardingDone: false,
-        ekycVerified: false,
-        profileResetRequired: true,
-        profileResetSections: selectedSections,
-        profileResetNote: resetNote || '',
-        profileResetAt: new Date().toISOString(),
-      };
-      employeesApi.update(String(empId), { details: resetPayloadDetails }).catch((err: any) => {
-        console.error('Failed to persist profile reset to backend:', err);
+      await collectionsApi.create('profile_update_requests', {
+        employeeId: canonicalEmployeeId, type: reset ? 'reset_setup' : 'update_request',
+        sections, fields: reset ? resetFieldMap : updateFieldMap,
+        note: reset ? resetNote : updateNote, deadline: reset ? '' : updateDeadline,
       });
-      for (const scopeVal of [formData.workEmail, formData.personalEmail, formData.email, formData.code, empId]) {
-        if (scopeVal) {
-          const sc = encodeURIComponent(String(scopeVal).trim().toLowerCase());
-          localStorage.removeItem(`kiyovn_profile_wizard_v4:${sc}:done`);
-          localStorage.removeItem(`kiyovn_profile_wizard_v4:${sc}:step`);
-        }
+      if (reset) {
+        setIsResetSetupModalOpen(false);
+        setResetNote('');
+        setResetFieldMap({});
+      } else {
+        setIsUpdateRequestModalOpen(false);
+        setUpdateNote('');
+        setUpdateDeadline('');
+        setUpdateFieldMap({});
       }
-    } catch {}
-    
-    // 2. Create update request of type reset_setup
-    dataService.createEmployeeProfileUpdateRequest({
-      employeeId: empId,
-      employeeCode: formData.code,
-      employeeName: formData.name,
-      type: 'reset_setup',
-      sections: selectedSections,
-      note: resetNote,
-      hrSender: 'Ban Quản trị / Phòng Nhân sự',
-    });
-
-    // 3. Clear local fields corresponding to reset sections
-    setFormData((prev: any) => {
-      const copy = { ...prev };
-      if (selectedSections.includes('Thông tin cơ bản')) {
-        const fields = resetFieldMap['Thông tin cơ bản'] || [];
-        if (fields.includes('avatar')) copy.avatar = '';
-        if (fields.includes('name')) copy.name = '';
-        if (fields.includes('middleLastName')) copy.middleLastName = '';
-        if (fields.includes('firstName')) copy.firstName = '';
-        if (fields.includes('nickname')) copy.nickname = '';
-        if (fields.includes('gender')) copy.gender = 'Nam';
-        if (fields.includes('birthDate')) copy.birthDate = '';
-        if (fields.includes('maritalStatus')) copy.maritalStatus = 'Độc thân';
-        if (fields.includes('taxCode')) copy.taxCode = '';
-        if (fields.includes('ethnicity')) copy.ethnicity = 'Kinh';
-        if (fields.includes('religion')) copy.religion = 'Không';
-        if (fields.includes('birthPlace')) copy.birthPlace = '';
-        if (fields.includes('originPlace')) copy.originPlace = '';
-        if (fields.includes('nationality')) copy.nationality = 'Việt Nam';
-        if (fields.includes('selfBackground')) copy.selfBackground = '';
-        if (fields.includes('familyBackground')) copy.familyBackground = '';
-      }
-      if (selectedSections.includes('CMND / Thẻ căn cước')) {
-        const fields = resetFieldMap['CMND / Thẻ căn cước'] || [];
-        if (fields.includes('docNumber')) copy.docNumber = '';
-        if (fields.includes('docIssueDate')) copy.docIssueDate = '';
-        if (fields.includes('docIssuePlace')) copy.docIssuePlace = '';
-        if (fields.includes('docExpiryDate')) copy.docExpiryDate = '';
-        if (fields.includes('passportNumber')) copy.passportNumber = '';
-        if (fields.includes('passportIssueDate')) copy.passportIssueDate = '';
-        if (fields.includes('passportIssuePlace')) copy.passportIssuePlace = '';
-        if (fields.includes('passportExpiryDate')) copy.passportExpiryDate = '';
-      }
-      if (selectedSections.includes('Trình độ học vấn & Bằng cấp')) {
-        const fields = resetFieldMap['Trình độ học vấn & Bằng cấp'] || [];
-        if (fields.includes('educationLevel')) copy.educationLevel = '';
-        if (fields.includes('trainingLevel')) copy.trainingLevel = '';
-        if (fields.includes('major')) copy.major = '';
-        if (fields.includes('graduationYear')) copy.graduationYear = '';
-        if (fields.includes('trainingPlace')) copy.trainingPlace = '';
-        if (fields.includes('degreeRank')) copy.degreeRank = '';
-        if (fields.includes('faculty')) copy.faculty = '';
-      }
-      if (selectedSections.includes('Thông tin liên hệ & Địa chỉ')) {
-        const fields = resetFieldMap['Thông tin liên hệ & Địa chỉ'] || [];
-        if (fields.includes('mobilePhone')) copy.mobilePhone = '';
-        if (fields.includes('personalEmail')) copy.personalEmail = '';
-        if (fields.includes('permanentAddress')) copy.permanentAddress = '';
-        if (fields.includes('currentAddress')) copy.currentAddress = '';
-        if (fields.includes('skype')) copy.skype = '';
-        if (fields.includes('facebook')) copy.facebook = '';
-      }
-      if (selectedSections.includes('Thông tin gia đình')) {
-        copy.familyBackground = '';
-        copy.selfBackground = '';
-        copy.householdNumber = '';
-        copy.householdCode = '';
-      }
-      if (selectedSections.includes('Chính trị, quân sự, y tế') || selectedSections.includes('Thông tin chính trị, quân sự, y tế')) {
-        copy.healthStatus = '';
-        copy.bloodGroup = '';
-        copy.height = '';
-        copy.weight = '';
-      }
-      if (selectedSections.includes('Số đo & Kích cỡ trang phục')) {
-        copy.shirtLetter = 'Không chọn';
-        copy.skirtLetter = 'Không chọn';
-        copy.pantsLetter = 'Không chọn';
-        copy.ppeLetter = 'Không chọn';
-      }
-      return copy;
-    });
-
-    setIsResetSetupModalOpen(false);
-    setResetNote('');
-    setResetFieldMap({});
-    message.success('Đã đặt lại thiết lập hồ sơ thành công! Nhân viên sẽ phải hoàn thiện lại hồ sơ khi truy cập Cổng nhân viên.');
-  };
-
-  const handleSendUpdateRequest = () => {
-    const selectedSections = getSelectedSectionsList('update');
-    if (selectedSections.length === 0) {
-      message.warning('Vui lòng chọn ít nhất 1 mục hoặc 1 trường dữ liệu cần yêu cầu nhân viên cập nhật!');
-      return;
+      message.success('Đã gửi yêu cầu đến ' + formData.name + '.');
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Không gửi được yêu cầu. Vui lòng thử lại.');
+    } finally {
+      setSendingRequest(false);
     }
-
-    const empId = canonicalEmployeeId;
-    if (!empId) {
-      message.error('Không xác định được mã định danh nhân sự cần yêu cầu cập nhật.');
-      return;
-    }
-    dataService.createEmployeeProfileUpdateRequest({
-      employeeId: empId,
-      employeeCode: formData.code,
-      employeeName: formData.name,
-      type: 'update_request',
-      sections: selectedSections,
-      note: updateNote,
-      deadline: updateDeadline,
-      hrSender: 'Ban Quản trị / Phòng Nhân sự',
-    });
-
-    setIsUpdateRequestModalOpen(false);
-    setUpdateNote('');
-    setUpdateDeadline('');
-    setUpdateFieldMap({});
-    message.success('Đã gửi yêu cầu cập nhật thông tin tới nhân viên thành công!');
   };
 
   // Copy tooltip state & handler for /employee/profile
@@ -1744,6 +1400,10 @@ export const EmployeeFullEditModule: React.FC = () => {
       }
     };
     void loadCanonicalProfile();
+    if (!isEmployeePortal) return;
+    const refresh = () => void loadCanonicalProfile();
+    window.addEventListener('employee-profile-saved', refresh);
+    return () => window.removeEventListener('employee-profile-saved', refresh);
   }, [id, isEmployeePortal, user?.id]);
 
   const [managerOptionsLoaded, setManagerOptionsLoaded] = useState(false);
@@ -3464,7 +3124,7 @@ export const EmployeeFullEditModule: React.FC = () => {
                 icon={<ReloadOutlined />}
                 danger
                 onClick={() => {
-                  selectAllSections('reset');
+                  setResetFieldMap({});
                   setIsResetSetupModalOpen(true);
                 }}
                 style={{ borderRadius: 6, fontSize: 13, height: 36, fontWeight: 400 }}
@@ -6445,7 +6105,8 @@ export const EmployeeFullEditModule: React.FC = () => {
               type="primary"
               danger
               icon={<ReloadOutlined />}
-              onClick={handleConfirmResetSetup}
+              loading={sendingRequest}
+              onClick={() => void sendProfileRequest('reset')}
               style={{
                 backgroundColor: '#DC2626',
                 borderColor: '#DC2626',
@@ -6480,7 +6141,7 @@ export const EmployeeFullEditModule: React.FC = () => {
           >
             <WarningOutlined style={{ fontSize: 16, color: '#DC2626', flexShrink: 0, marginTop: 2 }} />
             <div>
-              Thao tác này sẽ xóa các dữ liệu được chọn của nhân viên {formData.name} về mặc định
+              {formData.name} sẽ nhập lại các trường cá nhân đã chọn. Dữ liệu cũ được giữ đến khi lưu. Mục do quản trị viên quản lý chỉ yêu cầu kiểm tra.
             </div>
           </div>
 
@@ -6617,7 +6278,8 @@ export const EmployeeFullEditModule: React.FC = () => {
             <Button
               type="primary"
               icon={<SendOutlined />}
-              onClick={handleSendUpdateRequest}
+              loading={sendingRequest}
+              onClick={() => void sendProfileRequest('update')}
               style={{
                 backgroundColor: '#009688',
                 borderColor: '#009688',

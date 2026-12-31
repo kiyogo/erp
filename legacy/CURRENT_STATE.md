@@ -336,3 +336,6 @@ Trong Xử lý chi nước ngoài và Thuế nhà thầu, kiểm tra người nh
 
 ## 2026-12-31 | Cổ phần nhân viên
 Admin gửi từ Vốn góp cổ đông, thẻ Chia cổ phần. Nhân viên nhận thông báo và phản hồi một lần tại /employee/equity. Hồ sơ đề nghị độc lập với sổ cổ đông và bút toán. Admin xem trạng thái và thời điểm phản hồi.
+
+## 2026-12-31 | Yêu cầu cập nhật hồ sơ
+Hiển thị toàn bộ yêu cầu đang chờ cả khi mới kích hoạt, trên web cổ điển và Web OS. Đặt lại chỉ làm trống ô trên biểu mẫu trả lời. Đóng cửa sổ không hoàn thành yêu cầu. Các mục do quản trị viên quản lý, danh sách riêng và bảo mật chỉ yêu cầu kiểm tra, không nhập mật khẩu hoặc mã xác thực.

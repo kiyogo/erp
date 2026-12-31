@@ -45,6 +45,7 @@ import { MobileBottomNav } from './components/navigation/MobileBottomNav';
 import { AppLauncher } from './components/navigation/AppLauncher';
 import { QuickCommandPalette } from './components/navigation/QuickCommandPalette';
 import { getEmployeeOnboardingStorage, isEmployeeOnboardingComplete } from './modules/employee/onboardingStorage';
+import { EmployeeProfileUpdateBanner } from './modules/employee/EmployeeProfileUpdateBanner';
 import { EmployeeProfileWizard } from './modules/employee/EmployeeProfileWizard';
 import { EkycService } from './modules/ekyc/services/ekycService';
 import { adminUsageApi, employeesApi } from './api/endpoints';
@@ -1160,7 +1161,7 @@ const TopLoadingBar: React.FC = () => {
 
 // ===== Auth Guard Route =====
 const AuthGuardRoute: React.FC = () => {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, user } = useAuth();
   const location = useLocation();
   const path = location.pathname.toLowerCase();
   const isEkycRoute = path === '/employee/identity/verification' || path.startsWith('/employee/identity/verification');
@@ -1181,6 +1182,7 @@ const AuthGuardRoute: React.FC = () => {
     return (
       <ErrorBoundary>
         <AppLayout />
+        {!isAdminUser(user) && !isEkycRoute && path.startsWith('/employee') && <EmployeeProfileUpdateBanner key={user?.id} />}
       </ErrorBoundary>
     );
   }

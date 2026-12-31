@@ -304,6 +304,7 @@ const SCOPE_LABELS = {
   employee_signing_logs: 'Nhật ký ký số',
   employee_payslips: 'Phiếu lương',
   share_offers: 'Đề nghị cổ phần',
+  profile_update_requests: 'Yêu cầu cập nhật hồ sơ',
   employee_proposals: 'Kiến nghị',
   payroll: 'Bảng lương',
   leave_requests: 'Đơn nghỉ',

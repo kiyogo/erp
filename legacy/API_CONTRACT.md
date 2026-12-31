@@ -561,3 +561,6 @@ GET /alerts/:id/prefill cho CASH_OUT_FOREIGN_FCT_REQUIRED để trống country,
 
 ## Đề nghị cổ phần nhân viên
 GET /share-offers trả tất cả cho Admin, chỉ hồ sơ của người nhận cho nhân viên. POST /share-offers dành cho Admin, nhận employeeId, unit (shares hoặc percent), value và terms. POST /share-offers/:key/reply chỉ dành cho người nhận, với status accepted hoặc declined. Trả 409 khi đã phản hồi hoặc gửi trùng đề nghị đang chờ. Không ghi sổ cổ đông.
+
+## Yêu cầu hồ sơ
+POST /collections/profile_update_requests lưu yêu cầu và thông báo cùng giao dịch. fields ánh xạ tên nhóm tới danh sách khóa trường. GET /employees/me/profile-requests chỉ trả yêu cầu chờ của chính người đăng nhập. POST /employees/me/profile-requests/:key nhận values cho trường được phép và reviewed cho mục chỉ kiểm tra. Máy chủ cập nhật hồ sơ và hoàn thành yêu cầu cùng giao dịch, từ chối sửa ngoài phạm vi.

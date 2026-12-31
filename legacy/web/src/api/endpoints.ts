@@ -4096,3 +4096,18 @@ export const shareOffersApi = {
   reply: (key: string, status: 'accepted' | 'declined') =>
     api.post<{ offer: ShareOffer }>(`/share-offers/${encodeURIComponent(key)}/reply`, { status }),
 };
+
+export interface ProfileRequest {
+  key: string;
+  type: 'reset_setup' | 'update_request';
+  sections: string[];
+  fields?: Record<string, string[]>;
+  note?: string;
+  deadline?: string;
+  hrSender?: string;
+}
+export const profileRequestsApi = {
+  pending: () => api.get<{ data: ProfileRequest[] }>('/employees/me/profile-requests'),
+  complete: (key: string, values: Record<string, string | boolean>, reviewed: boolean) =>
+    api.post('/employees/me/profile-requests/' + encodeURIComponent(key), { values, reviewed }),
+};

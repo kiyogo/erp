@@ -96,7 +96,6 @@ const BULK_OVERWRITE_ALLOWLIST = [
   { file: 'src/services/dataService.ts', scope: 'employee_digisigs', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
   { file: 'src/services/dataService.ts', scope: 'employee_passkeys', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
   { file: 'src/services/dataService.ts', scope: 'employee_signing_logs', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
-  { file: 'src/services/dataService.ts', scope: 'profile_update_requests', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
   { file: 'src/services/dataService.ts', scope: 'enterprise_tasks', reason: 'Legacy dataService wrapper pending record-level migration in Phase 2 Sec 6.3', owner: 'p2-data-platform', reviewDate: '2026-12-31' },
 ];
 

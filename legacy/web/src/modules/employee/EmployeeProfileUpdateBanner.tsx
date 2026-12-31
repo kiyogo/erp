@@ -1,231 +1,147 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  ExclamationCircleFilled,
-  RightOutlined,
-  CheckCircleOutlined,
-  CloseOutlined,
-  FormOutlined,
-  HistoryOutlined,
-  UserOutlined,
-  InfoCircleOutlined,
-} from '@ant-design/icons';
-import { Button, Modal, Tag } from '../../custom-ui';
-import { dataService, EmployeeProfileUpdateRequest } from '../../services/dataService';
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Button, Checkbox, Input, Modal, Select, message } from '../../custom-ui';
+import { employeesApi, profileRequestsApi, type ProfileRequest } from '../../api/endpoints';
+import { profileRequestFields } from '../../../../shared/profileRequestFields.mjs';
 
-export const EmployeeProfileUpdateBanner: React.FC = () => {
-  const navigate = useNavigate();
-  const [activeReq, setActiveReq] = useState<EmployeeProfileUpdateRequest | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
+const title = (request: ProfileRequest) => request.type === 'reset_setup' ? 'Đặt lại thiết lập hồ sơ' : 'Yêu cầu cập nhật hồ sơ';
 
-  const checkRequest = () => {
-    const req = dataService.getActiveEmployeeProfileUpdateRequest();
-    setActiveReq(req);
-  };
+export function EmployeeProfileUpdateBanner() {
+  const location = useLocation();
+  const [requests, setRequests] = useState<ProfileRequest[]>([]);
+  const [selected, setSelected] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    checkRequest();
-    const interval = setInterval(checkRequest, 3000);
-    return () => clearInterval(interval);
-  }, []);
+    let stopped = false;
+    let busy = false;
+    const load = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const { data } = await profileRequestsApi.pending();
+        if (stopped) return;
+        setFailed(false);
+        setRequests(data.data);
+        setSelected(key => data.data.some(r => r.key === key) ? key : data.data[0]?.key || '');
+      } catch {
+        if (!stopped) setFailed(true);
+      } finally {
+        busy = false;
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 30000);
+    window.addEventListener('focus', load);
+    return () => { stopped = true; clearInterval(timer); window.removeEventListener('focus', load); };
+  }, [retry, location.search]);
 
-  if (!activeReq || activeReq.status === 'completed') {
-    return null;
-  }
+  const active = requests.find(r => r.key === selected) || requests[0];
+  const [minimized, setMinimized] = useState('');
+  const batch = requests.map(r => r.key).join(',');
+  useEffect(() => { if (location.search.includes('requests=1')) setMinimized(''); }, [location.key]);
+  if (!active && !failed) return null;
+  const floating: React.CSSProperties = { position: 'fixed', bottom: 82, right: 14, zIndex: 990 };
+  if (!active) return <Button style={floating} onClick={() => setRetry(n => n + 1)}>Tải lại yêu cầu hồ sơ</Button>;
+  if (minimized === batch) return <Button type="primary" style={floating} onClick={() => setMinimized('')}>Yêu cầu hồ sơ ({requests.length})</Button>;
+  return (
+    <Modal open title={title(active)} width={660} footer={null} onCancel={() => setMinimized(batch)}>
+      {requests.length > 1 && <Select value={active.key} onChange={setSelected} style={{ width: '100%' }}
+        options={requests.map((r, i) => ({ value: r.key, label: (i + 1) + '. ' + title(r) + ' - ' + r.sections.join(', ') }))} />}
+      <RequestForm key={active.key} request={active} onSaved={() => {
+        setRequests(rows => rows.filter(row => row.key !== active.key));
+        setSelected('');
+        setRetry(n => n + 1);
+      }} />
+    </Modal>
+  );
+}
 
-  const isReset = activeReq.type === 'reset_setup';
+function RequestForm({ request, onSaved }: { request: ProfileRequest; onSaved: () => void }) {
+  const reset = request.type === 'reset_setup';
+  const fields = profileRequestFields(request.fields);
+  const review = fields.filter(f => f.kind === 'review');
+  const [values, setValues] = useState<Record<string, string | boolean>>({});
+  const [reviewed, setReviewed] = useState(false);
+  const [ready, setReady] = useState(reset || !fields.length);
+  const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState(false);
+  const change = (key: string, value: string | boolean) => setValues(prev => ({ ...prev, [key]: value }));
 
-  const handleStartUpdate = () => {
-    setModalOpen(false);
-    if (isReset) {
-      navigate('/employee');
-    } else {
-      navigate('/employee/profile');
+  useEffect(() => {
+    if (ready) return;
+    let stopped = false;
+    void employeesApi.getMyProfile().then(({ data }) => {
+      if (stopped) return;
+      const profile = data.employee;
+      const details = profile.details || {};
+      const initial = {};
+      for (const f of fields) {
+        if (f.kind === 'review' || f.kind === 'image') continue;
+        const value = f.key === 'mobilePhone' ? profile.phone : details[f.target] ?? details[f.key];
+        if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') initial[f.key] = typeof value === 'number' ? String(value) : value;
+      }
+      setValues(initial);
+      setReady(true);
+    }).catch(() => { if (!stopped) message.error('Không tải được hồ sơ. Vui lòng mở lại yêu cầu.'); });
+    return () => { stopped = true; };
+  }, [ready, request.key]);
+
+  const save = async () => {
+    if (!ready || saving || reading) return;
+    setSaving(true);
+    try {
+      const payload = { ...values };
+      for (const f of fields) {
+        if (f.kind !== 'review' && f.kind !== 'boolean' && payload[f.key] == null) payload[f.key] = '';
+      }
+      await profileRequestsApi.complete(request.key, payload, reviewed);
+      const updated = Object.fromEntries(fields.filter(f => f.key in values && values[f.key] !== '').map(f => [f.key === 'avatar' ? 'avatarUrl' : f.target, values[f.key]]));
+      window.dispatchEvent(new CustomEvent('employee-profile-saved', { detail: updated }));
+      message.success('Đã cập nhật hồ sơ.');
+      onSaved();
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || 'Chưa lưu được hồ sơ. Vui lòng thử lại.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDismiss = () => {
-    dataService.resolveEmployeeProfileUpdateRequest(activeReq.id);
-    setActiveReq(null);
-    setModalOpen(false);
-  };
-
-  return (
-    <>
-      {/* Top Straight Alert Banner (Thanh thông báo thẳng khung ở trên đầu) */}
-      <div
-        onClick={() => setModalOpen(true)}
-        style={{
-          width: '100%',
-          background: isReset
-            ? 'linear-gradient(90deg, #FEF2F2 0%, #FFF1F2 100%)'
-            : 'linear-gradient(90deg, #FFFBEB 0%, #FEF3C7 100%)',
-          border: isReset ? '1px solid #FECDD3' : '1px solid #FDE68A',
-          borderRadius: 8,
-          padding: '10px 14px',
-          boxSizing: 'border-box',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          cursor: 'pointer',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
-          marginBottom: 14,
-          transition: 'all 0.15s ease',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.boxShadow = '0 2px 8px rgba';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.boxShadow = '0 1px 3px rgba';
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 6,
-              background: isReset ? '#FEE2E2' : '#FEF3C7',
-              color: isReset ? '#DC2626' : '#D97706',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 16,
-              flexShrink: 0,
-            }}
-          >
-            {isReset ? <HistoryOutlined /> : <ExclamationCircleFilled />}
-          </div>
-
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 400, fontSize: 13.5, color: isReset ? '#991B1B' : '#92400E' }}>
-                {isReset ? 'Yêu cầu thiết lập lại hồ sơ từ Quản trị viên' : 'Yêu cầu cập nhật / bổ sung hồ sơ từ Nhân sự'}
-              </span>
-              <Tag color={isReset ? 'red' : 'orange'} style={{ borderRadius: 4, margin: 0, fontSize: 11 }}>
-                {activeReq.sections.length} mục cần hoàn thiện
-              </Tag>
-            </div>
-            <div style={{ fontSize: 12.5, color: isReset ? '#B91C1C' : '#B45309', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {activeReq.note ? `Ghi chú: "${activeReq.note}"` : `Các mục: ${activeReq.sections.join(', ')}`}
-            </div>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setModalOpen(true);
-            }}
-            style={{
-              background: isReset ? '#DC2626' : '#D97706',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: 6,
-              padding: '6px 14px',
-              fontSize: 12.5,
-              fontWeight: 400,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <span>Xem chi tiết</span>
-            <RightOutlined style={{ fontSize: 10 }} />
-          </button>
-        </div>
+  return <div style={{ display: 'grid', gap: 14, marginTop: 14 }}>
+    <div>{request.hrSender}{request.deadline && ' - Hạn ' + request.deadline.split('-').reverse().join('/')}</div>
+    {request.note && <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{request.note}</div>}
+    {reset && <div>Nhập lại các mục bên dưới. Dữ liệu cũ được giữ đến khi lưu.</div>}
+    {fields.filter(f => f.kind !== 'review').map(f => (
+      <div key={f.key} style={{ display: 'grid', gap: 3 }}>
+        <label htmlFor={'profile-' + f.key}>{f.label}</label>
+        {f.kind === 'boolean' ? <Select id={'profile-' + f.key} value={values[f.key] == null ? undefined : String(values[f.key])}
+          options={[{ value: 'true', label: 'Có' }, { value: 'false', label: 'Không' }]} onChange={v => change(f.key, v === 'true')} />
+          : f.kind === 'image' ? <input id={'profile-' + f.key} type="file" accept="image/jpeg,image/png,image/webp" disabled={reading || saving}
+            style={{ height: 32, fontSize: 14, borderRadius: 6, boxSizing: 'border-box', padding: '4px 11px' }}
+            onChange={e => {
+              const file = e.target.files?.[0];
+              change(f.key, '');
+              if (!file) return;
+              if (file.size > 5 * 1024 * 1024) { message.error('Ảnh tối đa 5 MB.'); return; }
+              setReading(true);
+              const reader = new FileReader();
+              reader.onload = () => change(f.key, String(reader.result));
+              reader.onerror = () => message.error('Không đọc được ảnh.');
+              reader.onloadend = () => setReading(false);
+              reader.readAsDataURL(file);
+            }} />
+          : <Input id={'profile-' + f.key} type={f.kind} autoComplete="off" disabled={!ready || saving} value={String(values[f.key] ?? '')}
+              onChange={e => change(f.key, e.target.value)} />}
       </div>
-
-      {/* Modal Dialog: Chi tiết yêu cầu cập nhật hồ sơ */}
-      <Modal
-        open={modalOpen}
-        onCancel={() => setModalOpen(false)}
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: isReset ? '#DC2626' : '#D97706', fontSize: 16, fontWeight: 400 }}>
-            {isReset ? <HistoryOutlined /> : <FormOutlined />}
-            <span>{isReset ? 'Đặt lại thiết lập hồ sơ nhân viên' : 'Yêu cầu cập nhật thông tin hồ sơ'}</span>
-          </div>
-        }
-        width={540}
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 10 }}>
-            <Button onClick={handleDismiss} style={{ borderRadius: 6, fontSize: 12.5 }}>
-              Đã hoàn tất / Bỏ qua
-            </Button>
-            <Button
-              type="primary"
-              onClick={handleStartUpdate}
-              style={{
-                backgroundColor: isReset ? '#DC2626' : '#009688',
-                borderColor: isReset ? '#DC2626' : '#009688',
-                borderRadius: 6,
-                fontWeight: 400,
-                fontSize: 13,
-              }}
-            >
-              {isReset ? 'Bắt đầu thiết lập lại hồ sơ' : 'Tiến hành cập nhật ngay'}
-            </Button>
-          </div>
-        }
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '6px 0' }}>
-          {/* Thông tin người gửi & Thời gian */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: 'var(--bg-subtle, #F8FAFC)', borderRadius: 8, border: '1px solid var(--border-color, #E2E8F0)', fontSize: 12.5 }}>
-            <div>
-              <span style={{ color: 'var(--text-muted, #64748B)' }}>Người gửi yêu cầu: </span>
-              <span style={{ color: 'var(--text-primary, #0F172A)' }}>{activeReq.hrSender || 'Phòng Nhân sự / Quản trị viên'}</span>
-            </div>
-            <div style={{ color: '#94A3B8', fontSize: 12 }}>
-              {activeReq.createdAt}
-            </div>
-          </div>
-
-          {/* Ghi chú của Admin / HR */}
-          {activeReq.note && (
-            <div style={{ background: isReset ? '#FEF2F2' : '#FFFBEB', border: isReset ? '1px solid #FECDD3' : '1px solid #FDE68A', borderRadius: 8, padding: '12px 14px' }}>
-              <div style={{ fontSize: 12, fontWeight: 400, color: isReset ? '#991B1B' : '#92400E', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <InfoCircleOutlined />
-                <span>Nội dung hướng dẫn từ Quản trị viên:</span>
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary, #475569)', lineHeight: 1.5, fontStyle: 'italic' }}>
-                "{activeReq.note}"
-              </div>
-            </div>
-          )}
-
-          {/* Danh sách các mục cần cập nhật / thiết lập lại */}
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-primary, #0F172A)', marginBottom: 8 }}>
-              Danh sách các mục thông tin cần hoàn thiện:
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8, maxHeight: 200, overflowY: 'auto' }}>
-              {activeReq.sections.map((sec, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '8px 12px',
-                    background: 'var(--bg-subtle, #F8FAFC)',
-                    border: '1px solid var(--border-color, #E2E8F0)',
-                    borderRadius: 6,
-                    fontSize: 12.5,
-                    color: 'var(--text-secondary, #475569)',
-                    fontWeight: 400,
-                  }}
-                >
-                  <ExclamationCircleFilled style={{ color: isReset ? '#EF4444' : '#F59E0B', fontSize: 14 }} />
-                  <span>{sec}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Modal>
-    </>
-  );
-};
+    ))}
+    {(review.length > 0 || !fields.length) && <>
+      <div>Kiểm tra tại mục quản lý tương ứng. Không cung cấp mật khẩu hoặc mã xác thực.</div>
+      <div>{review.length ? review.map(f => f.label).join(', ') : request.sections.join(', ')}</div>
+      <Checkbox checked={reviewed} onChange={e => setReviewed(e.target.checked)}>Tôi đã kiểm tra các mục trên</Checkbox>
+    </>}
+    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+      <Button type="primary" disabled={!ready || reading} loading={saving} onClick={() => void save()}>Lưu hồ sơ</Button>
+    </div>
+  </div>;
+}

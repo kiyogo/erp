@@ -139,6 +139,12 @@ test('kích hoạt email không xem số điện thoại có sẵn là hoàn th�
   db.prepare('INSERT INTO activation_tokens (id,user_id,token_hash,issued_at,expires_at) VALUES (?,?,?,?,?)')
     .run(randomUUID(), staff.id, createHash('sha256').update(token).digest('hex'), new Date().toISOString(), new Date(Date.now() + 60000).toISOString());
   db.close();
+  for (const type of ['reset_setup', 'update_request']) {
+    const sent = await call(admin, '/collections/profile_update_requests', 'POST', {
+      record: { employeeId: staff.id, type, fields: { 'Thông tin cơ bản': ['firstName'] } },
+    });
+    assert.equal(sent.status, 201);
+  }
   const auth = await call(null, '/auth/activation/authorize', 'POST', { token });
   assert.equal(auth.status, 200);
   const activated = await call(null, '/auth/activation/set-password', 'POST', { activationToken: auth.body.activation_token, password: staff.password });
@@ -146,6 +152,44 @@ test('kích hoạt email không xem số điện thoại có sẵn là hoàn th�
   assert.equal(activated.body.user.onboardingCompleted, false);
   const session = { headers: { Authorization: 'Bearer ' + activated.body.access_token } };
   assert.equal((await call(session, '/employees/me')).body.employee.details.onboardingDone, false);
+  assert.equal((await call(session, '/employees/me/profile-requests')).body.data.length, 2);
   assert.equal((await call(session, '/employees/me', 'PATCH', { details: { onboardingDone: true, onboardingCompleted: true } })).status, 200);
   assert.equal((await call(session, '/employees/me')).body.employee.details.onboardingCompleted, true);
+});
+
+test('đặt lại và cập nhật đúng trường, giữ bản cũ đến khi lưu, cách ly nhân viên và chống nộp trùng', async () => {
+  const user = await server.makeUser('request');
+  const peer = await server.makeUser('unrelated');
+  const path = '/employees/me/profile-requests';
+  const send = (type, fields) => call(admin, '/collections/profile_update_requests', 'POST', {
+    record: { employeeId: user.id, type, note: 'Kiểm tra hồ sơ', fields },
+  });
+  const read = async () => (await call(user, '/employees/me')).body.employee;
+  await call(admin, '/employees/' + user.id, 'PATCH', { phone: '0900000003', details: { personalEmail: 'before@example.test', major: 'Kế toán' } });
+  const reset = await send('reset_setup', { 'Thông tin liên hệ & Địa chỉ': ['mobilePhone', 'personalEmail'] });
+  assert.equal(reset.status, 201, JSON.stringify(reset.body));
+  const update = await send('update_request', { 'Thông tin công việc': ['department'] });
+  assert.equal(update.status, 201);
+  assert.equal((await send('reset_setup', { 'Thông tin cơ bản': ['salaryBase'] })).status, 422);
+  assert.equal((await call(user, path)).body.data.length, 2);
+  assert.equal((await call(user, '/notifications')).body.data.filter(n => n.link.includes('requests=1')).length, 2);
+  assert.deepEqual((await call(peer, path)).body.data, []);
+  const url = path + '/' + reset.body.record.key;
+  const values = { mobilePhone: '0900000004', personalEmail: 'after@example.test' };
+  assert.equal((await call(peer, url, 'POST', { values })).status, 404);
+  for (const invalid of [{}, { ...values, personalEmail: 'invalid' }, { ...values, salaryBase: '10' }]) {
+    assert.equal((await call(user, url, 'POST', { values: invalid })).status, 422);
+    assert.equal((await read()).phone, '0900000003');
+  }
+  assert.equal((await call(user, url, 'POST', { values })).status, 200);
+  assert.equal((await call(user, url, 'POST', { values })).status, 409);
+  const profile = await read();
+  assert.equal(profile.phone, values.mobilePhone);
+  assert.equal(profile.details.personalEmail, values.personalEmail);
+  assert.equal(profile.details.major, 'Kế toán');
+  assert.equal((await call(user, path)).body.data.length, 1);
+  const review = path + '/' + update.body.record.key;
+  assert.equal((await call(user, review, 'POST', { values: { department: 'Khác' }, reviewed: true })).status, 422);
+  assert.equal((await call(user, review, 'POST', { reviewed: true })).status, 200);
+  assert.deepEqual((await call(user, path)).body.data, []);
 });

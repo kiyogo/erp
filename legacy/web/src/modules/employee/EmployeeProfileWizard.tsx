@@ -724,6 +724,15 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
     }).catch(() => message.error('Không tải được hồ sơ. Vui lòng tải lại trang trước khi lưu.'));
   }, [user?.employeeCode, user?.code, storage.data]);
 
+  useEffect(() => {
+    const refresh = (event: CustomEvent) => {
+      const patch = event.detail;
+      setFormData((prev: any) => ({ ...prev, ...patch }));
+    };
+    window.addEventListener('employee-profile-saved', refresh);
+    return () => window.removeEventListener('employee-profile-saved', refresh);
+  }, []);
+
   const [familyList, setFamilyList] = useState<FamilyMember[]>(DEFAULT_FAMILY_LIST);
   const [bankList, setBankList] = useState<BankAccount[]>(DEFAULT_BANK_LIST);
 

@@ -285,20 +285,6 @@ export interface AppNotification {
   createdAt?: string;
 }
 
-export interface EmployeeProfileUpdateRequest {
-  id: string;
-  employeeId: string;
-  employeeCode?: string;
-  employeeName?: string;
-  type: 'reset_setup' | 'update_request';
-  sections: string[];
-  note: string;
-  deadline?: string;
-  hrSender?: string;
-  createdAt: string;
-  status: 'pending' | 'completed';
-}
-
 export interface AssetRecord {
   key: string;
   code: string;
@@ -2450,37 +2436,6 @@ class DataService {
       status: 'Thành công',
     };
     void this.persistRecordCreate('employee_signing_logs', newLog);
-  }
-
-  public getEmployeeProfileUpdateRequests(employeeId?: string): EmployeeProfileUpdateRequest[] {
-    const all = this.getGenericData('profile_update_requests') as EmployeeProfileUpdateRequest[];
-    if (!employeeId) return all;
-    return all.filter((r) => r.employeeId === employeeId);
-  }
-
-  public getActiveEmployeeProfileUpdateRequest(employeeId?: string): EmployeeProfileUpdateRequest | null {
-    const requests = this.getEmployeeProfileUpdateRequests(employeeId);
-    return requests.find((r) => r.status === 'pending') || null;
-  }
-
-  public createEmployeeProfileUpdateRequest(req: Omit<EmployeeProfileUpdateRequest, 'id' | 'createdAt' | 'status'>): EmployeeProfileUpdateRequest {
-    const reqKey = `PUR-${generateEntityUuid()}`;
-    const newReq: EmployeeProfileUpdateRequest = {
-      ...req,
-      id: reqKey,
-      createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
-      status: 'pending',
-    };
-    void this.persistRecordCreate('profile_update_requests', { ...newReq, key: reqKey });
-    return newReq;
-  }
-
-  public resolveEmployeeProfileUpdateRequest(id: string): void {
-    void this.persistRecordUpdate('profile_update_requests', id, { status: 'completed' as const });
-  }
-
-  public resetEmployeeProfileSections(employeeId: string, sectionsToReset: string[]): any {
-    this.logAction('Đặt lại hồ sơ', 'Nhân sự', `Đặt lại các mục hồ sơ: ${sectionsToReset.join(', ')} cho nhân viên ${employeeId}`);
   }
 
   // 24. Enterprise Tasks (tasksApi)

@@ -1,3 +1,4 @@
+import { SECTION_DETAILED_OPTIONS, profileRequestFields } from '../shared/profileRequestFields.mjs';
 import { once } from 'node:events';
 import { postLedgerReversal } from './ledgerReversal.mjs';
 import { evaluateAccountingInvariants } from './accountingInvariants.mjs';
@@ -6369,6 +6370,23 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
     record.approvedById = current?.approvedById || '';
     record.approvedAt = current?.approvedAt || '';
     delete record.resolved;
+  }
+  if (scope === 'profile_update_requests' && !current) {
+    const employee = await getUserById(requiredText(record.employeeId, 'Nhân viên', 160));
+    if (!employee || employee.role === 'ADMIN') throw new HttpError(422, 'Không tìm thấy nhân viên.');
+    const fields = jsonObject(record.fields, 'Các trường yêu cầu');
+    const sections = Object.keys(fields);
+    if (record.fields != null && (!sections.length || sections.some(key => {
+      const section = SECTION_DETAILED_OPTIONS.find(s => s.key === key);
+      return !section || !Array.isArray(fields[key]) || !fields[key].length ||
+        fields[key].some(field => !section.fields.some(f => f.key === field));
+    }))) throw new HttpError(422, 'Vui lòng chọn trường hồ sơ hợp lệ.');
+    if (!sections.length && !Array.isArray(record.sections)) throw new HttpError(422, 'Vui lòng chọn mục hồ sơ.');
+    record = { key: recordKey, id: recordKey, employeeId: employee.id, employeeName: employee.name,
+      employeeCode: employee.employee_code, status: 'pending', createdAt: now(), hrSender: actor.name,
+      type: oneOf(record.type || 'update_request', 'Loại yêu cầu', ['reset_setup', 'update_request']),
+      deadline: record.deadline ? requiredIsoDate(record.deadline, 'Hạn hoàn thành') : '',
+      note: optionalText(record.note, 'Ghi chú', 2000), fields, sections: sections.length ? sections : record.sections };
   }
   if (scope === 'dropdown_proposal_categories') {
     record.id = recordKey;
@@ -18078,6 +18096,12 @@ async function handleRequest(request, response) {
           (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)`)
           .run(randomUUID(), scope, item.recordKey, ownerId, item.serialized, timestamp, timestamp);
+        if (scope === 'profile_update_requests') {
+          const title = item.record.type === 'reset_setup' ? 'Đặt lại thiết lập hồ sơ' : 'Yêu cầu cập nhật hồ sơ';
+          await db.prepare(`INSERT INTO notifications (id, user_id, title, message, type, link, is_read, created_at)
+            VALUES (?, ?, ?, ?, 'system', '/employee/profile?requests=1', 0, ?)`)
+            .run(randomUUID(), item.record.employeeId, title, actor.name + ' yêu cầu kiểm tra hồ sơ cá nhân.', timestamp);
+        }
         await recordAuditEvent(actor.id, 'create', scope, item.recordKey);
       });
     } catch (error) {
@@ -26245,6 +26269,65 @@ async function handleRequest(request, response) {
     }
     const quota = await storageQuotaOf(employeeId);
     sendJson(response, 200, quota ? { quotaGB: quota.quotaGB, usedBytes: quota.usedBytes, limited: true } : { quotaGB: null, usedBytes: 0, limited: false });
+    return;
+  }
+
+  if (request.method === 'GET' && resource === '/employees/me/profile-requests') {
+    const actor = await requireUser(request);
+    const rows = await db.prepare(`SELECT record_key, payload_json FROM collection_records
+      WHERE scope = 'profile_update_requests' AND json_extract(payload_json, '$.employeeId') = ?
+      AND json_extract(payload_json, '$.status') = 'pending' ORDER BY created_at DESC`).all(actor.id);
+    sendJson(response, 200, { data: rows.map(row => ({ ...parseJsonObject(row.payload_json), key: row.record_key })) });
+    return;
+  }
+
+  const profileReply = /^\/employees\/me\/profile-requests\/([^/]+)$/.exec(resource);
+  if (request.method === 'POST' && profileReply) {
+    const actor = await requireUser(request);
+    const input = await readJson(request);
+    const values = jsonObject(input.values, 'Thông tin cập nhật');
+    const key = decodeURIComponent(profileReply[1]);
+    await db.transaction(async () => {
+      if (db.pool) await db.prepare('SELECT user_id FROM employee_profiles WHERE user_id = ? FOR UPDATE').get(actor.id);
+      const row = await db.prepare(`SELECT id, payload_json FROM collection_records
+        WHERE scope = 'profile_update_requests' AND record_key = ? AND json_extract(payload_json, '$.employeeId') = ?`).get(key, actor.id);
+      if (!row) throw new HttpError(404, 'Không tìm thấy yêu cầu hồ sơ.');
+      const item = parseJsonObject(row.payload_json);
+      if (item.status !== 'pending') throw new HttpError(409, 'Yêu cầu đã được xử lý.');
+      const fields = profileRequestFields(item.fields);
+      const editable = fields.filter(field => field.kind !== 'review');
+      if (Object.keys(values).some(k => !editable.some(field => field.key === k))) throw new HttpError(422, 'Trường cập nhật nằm ngoài yêu cầu.');
+      if ((!fields.length || fields.length !== editable.length) && input.reviewed !== true) {
+        throw new HttpError(422, 'Vui lòng xác nhận đã kiểm tra các mục được nhắc.');
+      }
+      const details = {};
+      const changes = { details };
+      for (const { key: field, kind, label, target } of editable) {
+        const raw = values[field];
+        if (kind === 'boolean') {
+          if (typeof raw !== 'boolean') throw new HttpError(422, 'Vui lòng chọn ' + label + '.');
+          details[target] = raw;
+          continue;
+        }
+        if (typeof raw !== 'string') throw new HttpError(422, 'Vui lòng nhập ' + label + '.');
+        if (!raw.trim() && item.type !== 'reset_setup') continue;
+        const value = requiredText(raw, label, kind === 'image' ? 8000000 : 5000);
+        if (kind === 'image' && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(value)) throw new HttpError(422, 'Ảnh không hợp lệ.');
+        if (field === 'avatar') changes.avatar = value;
+        else if (field === 'mobilePhone') changes.phone = value;
+        else details[target] = kind === 'date' ? requiredIsoDate(value, label) : kind === 'email' ? normalizeEmail(value) : value;
+      }
+      if (editable.length && !Object.keys(details).length && !changes.avatar && !changes.phone) {
+        throw new HttpError(422, 'Vui lòng bổ sung thông tin trước khi lưu.');
+      }
+      if (editable.length) await updateEmployeeProfileRecord(actor.id, changes, { allowIdentityChanges: false });
+      const at = now();
+      const saved = await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ? AND payload_json = ?')
+        .run(JSON.stringify({ ...item, status: 'completed', completedAt: at, completedBy: actor.id }), at, row.id, row.payload_json);
+      if (!saved.changes) throw new HttpError(409, 'Yêu cầu đã thay đổi. Vui lòng tải lại.');
+      await recordAuditEvent(actor.id, 'update', 'profile_update_requests', key, { status: 'completed', fields: Object.keys(values) });
+    });
+    sendJson(response, 200, { success: true });
     return;
   }
 
