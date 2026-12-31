@@ -44,8 +44,8 @@ const ActivateAccount: React.FC = () => {
       setError('Vui lòng nhập mật khẩu.');
       return;
     }
-    if (targetPassword.length < 6) {
-      setError('Mật khẩu cần tối thiểu 6 ký tự.');
+    if (targetPassword.length < 8 || targetPassword.length > 256) {
+      setError('Mật khẩu cần từ 8 đến 256 ký tự.');
       return;
     }
     if (targetPassword !== targetConfirmation) {

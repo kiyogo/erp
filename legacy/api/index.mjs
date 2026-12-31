@@ -11453,12 +11453,14 @@ async function handleRequest(request, response) {
       await db.prepare("UPDATE employee_profiles SET employment_status = 'Chính thức', updated_at = ? WHERE user_id = ? AND (employment_status = 'Chờ kích hoạt' OR employment_status IS NULL)")
         .run(timestamp, user.id);
       await ensureEmployeeProfile(await getUserById(user.id));
-      if (googleEmail) {
-        const profile = await db.prepare('SELECT details_json FROM employee_profiles WHERE user_id = ?').get(user.id);
-        const details = { ...parseJsonObject(profile?.details_json), googleEmail, googleLinkedAt: timestamp };
-        await db.prepare('UPDATE employee_profiles SET details_json = ?, updated_at = ? WHERE user_id = ?')
-          .run(JSON.stringify(details), timestamp, user.id);
+      const profile = await db.prepare('SELECT details_json FROM employee_profiles WHERE user_id = ?').get(user.id);
+      const details = parseJsonObject(profile?.details_json);
+      if (googleEmail) Object.assign(details, { googleEmail, googleLinkedAt: timestamp });
+      if (user.role !== 'ADMIN' && details.onboardingCompleted !== true && details.onboardingDone !== true) {
+        Object.assign(details, { onboardingCompleted: false, onboardingDone: false });
       }
+      await db.prepare('UPDATE employee_profiles SET details_json = ?, updated_at = ? WHERE user_id = ?')
+        .run(JSON.stringify(details), timestamp, user.id);
       await ensureEmployeeWorkspace(await getUserById(user.id));
     });
     const activatedUser = await getUserById(user.id);

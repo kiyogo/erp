@@ -41,7 +41,6 @@ import { type EmployeeOnboardingStorage, markEmployeeOnboardingComplete } from '
 import { useAuth } from '../../context/AuthContext';
 import { QRCode } from '../ekyc/qr/QRCode';
 import { addressService } from '../../services/addressService';
-import { dataService } from '../../services/dataService';
 
 import {
   EkycExtractedData,
@@ -481,6 +480,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
     } catch (e) {}
     return 0;
   });
+  const [profileReady, setProfileReady] = useState(false);
   const [finishing, setFinishing] = useState(false);
 
   // eKYC State (5 sub-steps matching live system)
@@ -511,7 +511,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
       const raw = localStorage.getItem(storage.data);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed.ekycVerified || parsed.certificateId || (parsed.docNumber && parsed.docNumber.length >= 9)) return true;
+        if (parsed.ekycVerified === true) return true;
       }
     } catch {}
     return false;
@@ -699,14 +699,16 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
     void employeesApi.getMyProfile().then((response) => {
       const employee: any = response.data?.employee;
       if (!employee) return;
-      if (employee.ekycVerified || employee.docNumber) {
-        setIsEkycVerified(true);
-      }
+      const details = employee.details || {};
+      if (details.ekycVerified === true) setIsEkycVerified(true);
+      if (Array.isArray(details.familyMembers ?? details.familyList)) setFamilyList(details.familyMembers ?? details.familyList);
+      if (Array.isArray(details.bankAccounts)) setBankList(details.bankAccounts);
       setFormData((previous: any) => {
         const empCode = employee.code || employee.employeeCode || user?.employeeCode || user?.code || previous.code || previous.employeeCode || '';
         const next = {
           ...previous,
-          ...employee,
+          ...Object.fromEntries(Object.keys(DEFAULT_FORM_DATA).filter(key => details[key] != null).map(key => [key, details[key]])),
+          name: employee.name,
           code: empCode,
           employeeCode: empCode,
           displayName: employee.displayName || employee.name || previous.displayName,
@@ -716,16 +718,10 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
           workUnit: employee.department || previous.workUnit,
           position: employee.position || previous.position,
         };
-        if (employee.ekycVerified || employee.docNumber) {
-          next.ekycVerified = true;
-          try {
-            writeScopedEkycVerified(employee, user?.id);
-            localStorage.setItem(storage.data, JSON.stringify(next));
-          } catch (e) {}
-        }
         return next;
       });
-    }).catch(() => undefined);
+      setProfileReady(true);
+    }).catch(() => message.error('Không tải được hồ sơ. Vui lòng tải lại trang trước khi lưu.'));
   }, [user?.employeeCode, user?.code, storage.data]);
 
   const [familyList, setFamilyList] = useState<FamilyMember[]>(DEFAULT_FAMILY_LIST);
@@ -1140,6 +1136,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
 
   const handleFinish = async () => {
     if (finishing) return;
+    if (!profileReady) return message.error('Chưa tải xong hồ sơ. Vui lòng thử lại.');
     setFinishing(true);
     try {
       const effectiveAvatar = formData.avatarUrl || ekycLivePhoto || ekycCroppedAvatar || '';
@@ -1150,44 +1147,22 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
       const effectiveMatchScore = ekycMatchResult?.matchScore ?? formData.faceMatchScore ?? 0;
       const effectiveCertId = ekycMatchResult?.certId || formData.certificateId || '';
 
-      const updated = {
-        name: formData.name || formData.displayName || user?.name || '',
-        avatar: effectiveAvatar,
-        phone: formData.mobilePhone || formData.phone || '',
-        email: formData.accountEmail || formData.workEmail || user?.email || '',
-        personalEmail: formData.personalEmail || '',
-        address: formData.resAddress || formData.currentAddress || '',
-        idNumber: formData.docNumber || formData.idNumber || '',
-        bankAccount: formData.bankAccount || (bankList[0]?.accountNumber || ''),
-      };
-      try {
-        dataService.updateEmployeeProfile(updated as any);
-      } catch (e) {}
-      try {
-        await employeesApi.updateMyProfile({
-          name: formData.name || undefined,
-          phone: formData.mobilePhone || undefined,
-          avatar: effectiveAvatar || undefined,
-          details: {
-            ...formData,
-            cardFrontUrl: effectiveCardFront,
-            cardBackUrl: effectiveCardBack,
+      await employeesApi.updateMyProfile({
+        name: formData.name || undefined,
+        phone: formData.mobilePhone || undefined,
+        avatar: effectiveAvatar || undefined,
+        details: {
+          ...Object.fromEntries(Object.keys(DEFAULT_FORM_DATA).map(key => [key, formData[key]])),
+          ...(isEkycVerified && effectiveCertId ? {
+            cardFrontUrl: effectiveCardFront, cardBackUrl: effectiveCardBack,
             cardAvatarUrl: ekycCroppedAvatar || formData.cardAvatarUrl || '',
-            livePhotoUrl: effectiveLivePhoto,
-            liveVideoUrl: effectiveLiveVideo,
-            faceMatchScore: effectiveMatchScore,
-            certificateId: effectiveCertId,
-            ekycVerified: true,
-            onboardingCompleted: true,
-            onboardingDone: true,
-            profileResetRequired: false,
-            bankAccounts: bankList,
-            familyMembers: familyList,
-          },
-        });
-      } catch (error: any) {
-        console.warn('Backend updateMyProfile warning:', error);
-      }
+            livePhotoUrl: effectiveLivePhoto, liveVideoUrl: effectiveLiveVideo,
+            faceMatchScore: effectiveMatchScore, certificateId: effectiveCertId, ekycVerified: true,
+          } : {}),
+          onboardingCompleted: true, onboardingDone: true, profileResetRequired: false,
+          bankAccounts: bankList, familyMembers: familyList,
+        },
+      });
 
       // Save display name & avatar
       if (formData.displayName || formData.name) {
@@ -1205,12 +1180,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
         onDone();
       }
     } catch (e: any) {
-      console.error('Finish setup fallback:', e);
-      markEmployeeOnboardingComplete(storage, user);
-      message.success('Thiết lập hồ sơ cá nhân thành công!');
-      if (typeof onDone === 'function') {
-        onDone();
-      }
+      message.error(e?.response?.data?.message || 'Không lưu được hồ sơ. Vui lòng kiểm tra và thử lại.');
     } finally {
       setFinishing(false);
     }

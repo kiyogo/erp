@@ -127,3 +127,25 @@ test('chỉ admin cấu hình kinh phí gợi ý, nhân viên gửi được d�
   const result = await call(staff, '/employee-proposals', 'POST', { title: record.name, type: record.name, content: 'Dùng cho nhóm', amount: 450000 });
   assert.equal(result.body.proposal.amount, 450000);
 });
+
+test('kích hoạt email không xem số điện thoại có sẵn là hoàn thành thiết lập', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { randomUUID, createHash } = await import('node:crypto');
+  const staff = await server.makeUser('activate');
+  await call(admin, '/employees/' + staff.id, 'PATCH', { phone: '0900000002' });
+  const db = new DatabaseSync(server.env.KIYOVN_DB_PATH);
+  const token = randomUUID();
+  db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(staff.id);
+  db.prepare('INSERT INTO activation_tokens (id,user_id,token_hash,issued_at,expires_at) VALUES (?,?,?,?,?)')
+    .run(randomUUID(), staff.id, createHash('sha256').update(token).digest('hex'), new Date().toISOString(), new Date(Date.now() + 60000).toISOString());
+  db.close();
+  const auth = await call(null, '/auth/activation/authorize', 'POST', { token });
+  assert.equal(auth.status, 200);
+  const activated = await call(null, '/auth/activation/set-password', 'POST', { activationToken: auth.body.activation_token, password: staff.password });
+  assert.equal(activated.status, 200);
+  assert.equal(activated.body.user.onboardingCompleted, false);
+  const session = { headers: { Authorization: 'Bearer ' + activated.body.access_token } };
+  assert.equal((await call(session, '/employees/me')).body.employee.details.onboardingDone, false);
+  assert.equal((await call(session, '/employees/me', 'PATCH', { details: { onboardingDone: true, onboardingCompleted: true } })).status, 200);
+  assert.equal((await call(session, '/employees/me')).body.employee.details.onboardingCompleted, true);
+});

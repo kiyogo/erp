@@ -806,3 +806,6 @@ Web cổ điển là mặc định cho cả hai cổng. Giữ tùy chọn Web OS
 
 ## 2026-12-31 | Kiến nghị
 Admin quản lý Hạng mục kiến nghị tại Cấu hình menu thả. defaultAmount là số tiền gợi ý tùy chọn, cho phép sửa trên phiếu nhân viên.
+
+## 2026-12-31 | Kích hoạt
+Kích hoạt email chưa hoàn tất hồ sơ sẽ mở thiết lập kể cả đã có số điện thoại. Chỉ báo hoàn thành sau khi máy chủ lưu. Giữ danh sách người thân và ngân hàng khi mở lại.
