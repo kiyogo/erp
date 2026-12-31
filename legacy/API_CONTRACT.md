@@ -570,3 +570,6 @@ Google Identity Services dùng popup, Client ID công khai và JavaScript origin
 
 ## 2026-12-31 | Đổi email đăng nhập
 Khi quản trị viên đổi email qua tài khoản hoặc hồ sơ nhân viên, ERP cập nhật các trường email đăng nhập và gỡ liên kết Google cũ. Email cá nhân độc lập. Lần đăng nhập Google tiếp theo phải xác minh đúng email mới.
+
+## 2026-12-31 | Chọn tài khoản Google
+POST /auth/google kiểm tra nonce của lần mở cửa sổ và expectedEmail nếu được gửi. Email nhập chỉ dùng để giới hạn lựa chọn. Quyền đăng nhập luôn căn cứ vào email đã xác minh trong chứng thực Google và tài khoản ERP đang hoạt động.

@@ -223,6 +223,18 @@ test('Google login requires the full verified email of an existing active accoun
   await request('/auth/google', 'POST', { credential: googleToken(gmail) }, 403, '');
 });
 
+test('Google popup checks the current selection and requested email before creating a session', async () => {
+  const nonce = randomUUID();
+  const credential = googleToken({ nonce });
+  const login = data => ({ credential, nonce, expectedEmail: env.SEED_ADMIN_EMAIL.toUpperCase(), ...data });
+  const sessions = () => storage.prepare("SELECT COUNT(*) AS n FROM collection_records WHERE scope = 'admin_sessions'").get().n;
+  const before = sessions();
+  assert.equal((await request('/auth/google', 'POST', login({ expectedEmail: 'another@gmail.com' }), 403, '')).code, 'GOOGLE_EMAIL_MISMATCH');
+  assert.equal((await request('/auth/google', 'POST', login({ nonce: randomUUID() }), 403, '')).code, 'GOOGLE_SELECTION_EXPIRED');
+  assert.equal(sessions(), before);
+  assert.equal((await request('/auth/google', 'POST', login({}), 200, '')).user.id, control.user.id);
+});
+
 test('changing the login email retires the old Google identity and keeps separate contact addresses', async () => {
   const old = { email: 'previous-login@gmail.com', sub: 'previous-subject' };
   const next = { email: 'current-login@gmail.com', sub: 'current-subject' };

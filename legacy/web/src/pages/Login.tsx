@@ -20,6 +20,8 @@ const Login: React.FC = () => {
   const [mfaUser, setMfaUser] = useState<User | null>(null);
   const navigate = useNavigate();
   const { login, loginWithGoogle, verifyMfaLogin, establishSession } = useAuth();
+  const emailInput = React.useRef<HTMLInputElement>(null);
+  const expectedEmail = email.includes('@') ? email.trim().toLowerCase() : undefined;
   const [googleModalOpen, setGoogleModalOpen] = useState(false);
   const [googleClientId, setGoogleClientId] = useState('');
   const [googleButton, setGoogleButton] = useState<HTMLDivElement | null>(null);
@@ -54,17 +56,21 @@ const Login: React.FC = () => {
       }
       if (!active) return;
       const google = (window as any).google.accounts.id;
+      const nonce = crypto.randomUUID();
+      googleButton.replaceChildren();
       google.initialize({
         client_id: googleClientId,
         ux_mode: 'popup',
         auto_select: false,
-        login_hint: email.includes('@') ? email.trim() : undefined,
+        button_auto_select: false,
+        login_hint: expectedEmail,
+        nonce,
         callback: async (response: { credential?: string }) => {
           if (!active || !response.credential) return;
           setLoading(true);
           setError('');
           try {
-            const result = await loginWithGoogle({ credential: response.credential });
+            const result = await loginWithGoogle({ credential: response.credential, expectedEmail, nonce });
             setGoogleModalOpen(false);
             if (result.mfaRequired) {
               setMfaChallenge(result.challengeToken);
@@ -75,6 +81,10 @@ const Login: React.FC = () => {
             }
           } catch (err: any) {
             setGoogleModalOpen(false);
+            if (err?.response?.data?.code === 'GOOGLE_EMAIL_MISMATCH') {
+              google.disableAutoSelect?.();
+              requestAnimationFrame(() => emailInput.current?.select());
+            }
             setError(err?.response?.data?.message || err?.message || 'Không thể đăng nhập bằng Google.');
           } finally {
             setLoading(false);
@@ -86,8 +96,8 @@ const Login: React.FC = () => {
     void renderGoogleButton().catch(err => {
       if (active) { setGoogleModalOpen(false); setError(err?.message || 'Không tải được đăng nhập Google.'); }
     });
-    return () => { active = false; };
-  }, [googleModalOpen, googleClientId, googleButton, loginWithGoogle, navigate, email]);
+    return () => { active = false; googleButton.replaceChildren(); };
+  }, [googleModalOpen, googleClientId, googleButton, loginWithGoogle, navigate, expectedEmail]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,7 +187,7 @@ const Login: React.FC = () => {
       }}
     >
       <Modal title="Đăng nhập bằng Google" open={googleModalOpen} onCancel={() => setGoogleModalOpen(false)} footer={null} width={360}>
-        <p>Chọn đúng email đăng nhập ERP. Nếu thấy email cũ, chọn “Sử dụng tài khoản khác”.</p>
+        <p style={{ overflowWrap: 'anywhere' }}>{expectedEmail ? `Đăng nhập với ${expectedEmail}` : 'Chọn email đăng nhập ERP. Nếu thấy email cũ, chọn “Sử dụng tài khoản khác”.'}</p>
         <div ref={setGoogleButton} style={{ minHeight: 44 }} />
       </Modal>
       <div
@@ -251,6 +261,7 @@ const Login: React.FC = () => {
               <UserOutlined style={{ color: '#9CA3AF', marginRight: 8, fontSize: 14 }} />
               <input
                 type="text"
+                ref={emailInput}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email hoặc tên đăng nhập"

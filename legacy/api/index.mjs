@@ -10851,10 +10851,16 @@ async function handleRequest(request, response) {
     const credential = requiredText(payload.credential, 'Chứng thực đăng nhập Google', 16_000);
     const googleEmail = await verifyGoogleIdentityCredential(credential);
     const identity = JSON.parse(Buffer.from(credential.split('.')[1], 'base64url').toString('utf8'));
+    if (payload.nonce !== undefined && requiredText(payload.nonce, 'Mã phiên Google', 128) !== identity.nonce) {
+      throw new HttpError(403, 'Phiên chọn Google đã thay đổi. Vui lòng chọn lại tài khoản.', 'GOOGLE_SELECTION_EXPIRED');
+    }
+    if (payload.expectedEmail !== undefined && normalizeEmail(payload.expectedEmail) !== googleEmail) {
+      throw new HttpError(403, `Google trả về ${googleEmail}, khác email bạn đã nhập. Hãy chọn “Sử dụng tài khoản khác” và nhập đúng email ERP.`, 'GOOGLE_EMAIL_MISMATCH');
+    }
     const result = await db.transaction(async () => {
       const matches = await db.prepare('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 2' + (db.pool ? ' FOR UPDATE' : '')).all(googleEmail);
       if (matches.length !== 1 || !matches[0].is_active) {
-        throw new HttpError(403, `Google đã xác nhận ${googleEmail}. Email này không khớp tài khoản ERP đang hoạt động. Hãy chọn tài khoản Google khác.`);
+        throw new HttpError(403, `Google đã xác nhận ${googleEmail}. Hãy nhập email đăng nhập ERP vào ô bên dưới rồi bấm lại “Đăng nhập bằng Google”.`, 'GOOGLE_EMAIL_MISMATCH');
       }
       const user = matches[0];
       await ensureEmployeeProfile(user);
