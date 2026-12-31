@@ -800,3 +800,6 @@ Thẻ Kiến nghị nhân viên dùng chung hồ sơ và quyền duyệt với N
 
 ## 2026-12-31 | Cổ phần nhân viên
 Admin gửi từ Vốn góp cổ đông, thẻ Chia cổ phần. Nhân viên nhận thông báo và phản hồi một lần tại /employee/equity. Hồ sơ đề nghị độc lập với sổ cổ đông và bút toán. Admin xem trạng thái và thời điểm phản hồi.
+
+## 2026-12-31 | Điều hướng
+Web cổ điển là mặc định cho cả hai cổng. Giữ tùy chọn Web OS đã lưu. Nhiệm vụ tài sản chuyển vào /employee/tasks?tab=assets, liên kết cũ chuyển tiếp.

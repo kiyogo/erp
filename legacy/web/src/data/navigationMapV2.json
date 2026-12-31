@@ -2169,15 +2169,6 @@
     "v2Section": "Thiết bị"
   },
   {
-    "code": "M242",
-    "oldTitle": "Nhiệm vụ tài sản",
-    "oldId": "emp-asset-tasks",
-    "oldPath": "/employee/assets/tasks",
-    "isGroup": false,
-    "v2Group": "Của tôi",
-    "v2Section": "Thiết bị"
-  },
-  {
     "code": "M243",
     "oldTitle": "Tài liệu",
     "oldId": "emp-files",

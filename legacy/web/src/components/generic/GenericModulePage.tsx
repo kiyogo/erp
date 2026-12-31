@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, Navigate } from 'react-router-dom';
+import { useLocation, Navigate, useSearchParams } from 'react-router-dom';
 import { canOpenAdminPath } from '../../modules/admin/delegatedAccess';
 import {
   PlusOutlined,
@@ -250,6 +250,20 @@ export const EmployeePortalEntry: React.FC = () => {
   return <Navigate to="/employee/home" replace />;
 };
 
+function EmployeeTasks() {
+  const [params, setParams] = useSearchParams();
+  const assets = params.get('tab') === 'assets';
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 4, padding: '14px 10px 0' }}>
+        <Button type={assets ? 'default' : 'primary'} aria-pressed={!assets} onClick={() => setParams({})}>Công việc</Button>
+        <Button type={assets ? 'primary' : 'default'} aria-pressed={assets} onClick={() => setParams({ tab: 'assets' })}>Nhiệm vụ tài sản</Button>
+      </div>
+      {assets ? <AssetTodoModule mode="employee" /> : <TasksModule mode="employee" />}
+    </>
+  );
+}
+
 export const GenericModulePage: React.FC = () => {
   const location = useLocation();
   const currentPath = location.pathname;
@@ -299,7 +313,7 @@ const resolveGenericModuleView = ({
   }
   if (currentPath === '/employee/home') return <EmployeeProfileModule />;
   if (currentPath === '/employee/profile') return <EmployeeFullEditModule />;
-  if (currentPath === '/employee/tasks') return <TasksModule mode="employee" />;
+  if (currentPath === '/employee/tasks') return <EmployeeTasks />;
   if (currentPath === '/employee/timesheet') return <EmployeeTimesheetModule />;
   if (currentPath === '/employee/leaves') return <EmployeeLeavesModule />;
   if (currentPath === '/employee/overtime') return <EmployeeOvertimeModule />;
@@ -308,7 +322,7 @@ const resolveGenericModuleView = ({
   if (currentPath === '/employee/equity') return <ShareOffersModule />;
   if (currentPath === '/employee/proposals') return <EmployeeProposalsModule />;
   if (currentPath === '/employee/workflows/requests') return <WorkflowRequestsModule />;
-  if (currentPath === '/employee/assets/tasks') return <AssetTodoModule mode="employee" />;
+  if (currentPath === '/employee/assets/tasks') return <Navigate replace to="/employee/tasks?tab=assets" />;
   if (currentPath === '/employee/assets') return <EmployeeAssetsModule />;
   if (currentPath === '/employee/files') return <Files />;
   if (currentPath === '/employee/notifications') return <EmployeeNotificationsModule />;

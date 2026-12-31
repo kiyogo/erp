@@ -66,8 +66,8 @@ const mockFinanceApp = {
   portal: 'admin',
 };
 
-test('OS defaults to Web OS mode with KIYOVN #009688 accent and 8 curated wallpapers', () => {
-  assert.equal(DEFAULT_OS_PREFERENCES.shellMode, 'os');
+test('OS defaults to classic mode with KIYOVN #009688 accent and 8 curated wallpapers', () => {
+  assert.equal(DEFAULT_OS_PREFERENCES.shellMode, 'classic');
   assert.equal(DEFAULT_OS_PREFERENCES.accentColor, '#009688');
   assert.equal(DEFAULT_OS_PREFERENCES.taskbarAlign, 'center');
   assert.ok(OS_WALLPAPER_PRESETS.length >= 8);

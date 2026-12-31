@@ -512,7 +512,7 @@ const AppLayout: React.FC = () => {
     );
   }
 
-  // Chế độ mặc định Web OS (Desktop đa cửa sổ kiểu Windows cho cả Admin và Nhân viên)
+  // Chế độ tùy chọn Web OS (Desktop đa cửa sổ kiểu Windows cho cả Admin và Nhân viên)
   if (osShellMode === 'os') {
     return (
       <>

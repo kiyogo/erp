@@ -36,7 +36,6 @@ const categoryByMenuId: Record<string, AppLauncherCategory> = {
   'emp-finance-payments': 'Tài chính',
   'emp-workflow-requests': 'Văn phòng số',
   'emp-assets': 'Văn phòng số',
-  'emp-asset-tasks': 'Văn phòng số',
   'emp-files': 'Văn phòng số',
   'emp-chat': 'Văn phòng số',
   'emp-notifications': 'Văn phòng số',

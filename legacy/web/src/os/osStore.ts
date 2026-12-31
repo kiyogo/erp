@@ -74,7 +74,7 @@ export interface OsPreferences {
 export const OS_PREFS_STORAGE_KEY = 'kiyovn_os_preferences_v1';
 
 export const DEFAULT_OS_PREFERENCES: OsPreferences = {
-  shellMode: 'os',
+  shellMode: 'classic',
   wallpaperId: 'kiyovn-bloom-light',
   customWallpaperUrl: '',
   wallpaperFit: 'cover',
@@ -94,7 +94,7 @@ export function readStoredOsPreferences(): OsPreferences {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return DEFAULT_OS_PREFERENCES;
     return {
-      shellMode: parsed.shellMode === 'classic' ? 'classic' : 'os',
+      shellMode: parsed.shellMode === 'os' ? 'os' : 'classic',
       wallpaperId: typeof parsed.wallpaperId === 'string' && parsed.wallpaperId ? parsed.wallpaperId : DEFAULT_OS_PREFERENCES.wallpaperId,
       customWallpaperUrl: typeof parsed.customWallpaperUrl === 'string' ? parsed.customWallpaperUrl : '',
       wallpaperFit: ['cover', 'contain', 'center'].includes(parsed.wallpaperFit) ? parsed.wallpaperFit : 'cover',

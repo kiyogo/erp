@@ -139,6 +139,7 @@ try {
   }, { value: employee.token, user: employee.user });
   await employeePage.goto(`${webUrl}/employee/assets/tasks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await employeePage.waitForFunction(([code, title]) => document.body.innerText.includes(code) && document.body.innerText.includes(title), { timeout: 30000 }, [taskCode, taskTitle]);
+  assert.equal(new URL(employeePage.url()).pathname, "/employee/tasks");
   assert.equal(await employeePage.evaluate(code => document.body.innerText.includes(code), otherTaskCode), false, 'The employee must not see tasks assigned to someone else.');
   const employeeControls = await employeePage.evaluate(() => ({
     createButton: [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Tạo nhiệm vụ mới'),
@@ -159,6 +160,7 @@ try {
   }, taskCode);
   await employeePage.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Gửi duyệt nghiệm thu'), { timeout: 15000 });
   for (let index = 0; index < 3; index++) {
+    await employeePage.waitForFunction(i => document.querySelectorAll('.ant-drawer-root input.ant-checkbox-input')[i]?.disabled === false, { timeout: 10000 }, index);
     const clicked = await employeePage.evaluate(index => {
       const inputs = [...document.querySelectorAll('.ant-drawer-root input.ant-checkbox-input')];
       if (inputs.length !== 3 || inputs[index]?.disabled) return false;
@@ -168,6 +170,7 @@ try {
     assert.equal(clicked, true, 'All assigned checklist items should be available to the employee.');
     await waitForRecord(employee.token, taskKey, record => record?.checklist?.[index]?.done === true);
   }
+  await employeePage.waitForFunction(() => [...document.querySelectorAll('.ant-drawer-root button')].some(b => !b.disabled && b.textContent.trim() === 'Gửi duyệt nghiệm thu'));
   await employeePage.evaluate(() => [...document.querySelectorAll('.ant-drawer-root button')].find(button => button.textContent.trim() === 'Gửi duyệt nghiệm thu')?.click());
   await waitForRecord(employee.token, taskKey, record => record?.status === 'Chờ phê duyệt cấp trên');
   await employeePage.waitForFunction(() => document.body.innerText.includes('Đã gửi cấp trên nghiệm thu'), { timeout: 15000 });

@@ -516,7 +516,7 @@ export const EMPLOYEE_OS_APPS: OsAppDefinition[] = [
     category: 'Nhân sự và Vận hành',
     defaultPath: '/employee/assets',
     matchPrefixes: ['/employee/assets'],
-    menuIds: ['emp-assets', 'emp-asset-tasks'],
+    menuIds: ['emp-assets'],
     showOnDesktop: true,
     pinToTaskbar: false,
     defaultSize: { width: 1080, height: 680 },
