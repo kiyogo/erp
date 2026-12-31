@@ -223,6 +223,26 @@ test('Google login requires the full verified email of an existing active accoun
   await request('/auth/google', 'POST', { credential: googleToken(gmail) }, 403, '');
 });
 
+test('changing the login email retires the old Google identity and keeps separate contact addresses', async () => {
+  const old = { email: 'previous-login@gmail.com', sub: 'previous-subject' };
+  const next = { email: 'current-login@gmail.com', sub: 'current-subject' };
+  const { user } = await request('/users', 'POST', { email: old.email, name: 'Email change', password: env.SEED_ADMIN_PASSWORD }, 201);
+  const sign = (identity, status) => request('/auth/google', 'POST', { credential: googleToken(identity) }, status, '');
+  const first = await sign(old, 200);
+  await request('/employees/me', 'PATCH', { details: { accountEmail: next.email, loginEmail: next.email, personalEmail: 'contact@example.test' } }, 200, first.access_token);
+  const details = () => JSON.parse(storage.prepare('SELECT details_json FROM employee_profiles WHERE user_id = ?').get(user.id).details_json);
+  assert.equal(details().accountEmail, old.email);
+  await request('/users/' + user.id, 'PATCH', { email: next.email });
+  assert.equal(details().googleSubject, undefined);
+  assert.equal(details().loginEmail, next.email);
+  assert.equal(details().personalEmail, 'contact@example.test');
+  assert.ok((await sign(old, 403)).message.includes(old.email));
+  assert.equal((await sign(next, 200)).user.id, user.id);
+  await request('/employees/' + user.id, 'PATCH', { email: old.email });
+  await sign(next, 403);
+  assert.equal((await sign(old, 200)).user.id, user.id);
+});
+
 test('Google-only login requires a verified admin session and can safely return to password mode', async () => {
   const google = await request('/auth/google', 'POST', { credential: googleToken() }, 200, '');
   const config = { clientKey: env.GOOGLE_CLIENT_ID, redirectUri: 'http://localhost:3011', allowedDomain: '', enforceGoogleLogin: '100' };

@@ -2405,7 +2405,7 @@ export const EmployeeProfileWizard: React.FC<Props> = ({ onDone, storage, initia
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Email tài khoản</label>
-              <Input value={formData.accountEmail} onChange={e => handleChange('accountEmail', e.target.value)} />
+              <Input value={formData.accountEmail} readOnly title="Liên hệ quản trị viên để đổi email đăng nhập" />
             </div>
 
             <div>

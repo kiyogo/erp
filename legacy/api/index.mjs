@@ -555,9 +555,13 @@ async function updateEmployeeProfileRecord(userId, input, { allowIdentityChanges
   const currentDetails = decryptProfileDetails(parseJsonObject(profile.details_json));
   const inputDetails = changes.details === undefined ? currentDetails : { ...currentDetails, ...validateEmployeeProfileDetails(changes.details) };
   let details = { ...inputDetails };
-  // Liên kết Google chỉ thay đổi qua luồng xác thực của máy chủ.
+  // Email liên hệ cá nhân độc lập với các bản sao email đăng nhập trong hồ sơ.
+  for (const field of ['email', 'accountEmail', 'loginEmail']) {
+    if (Object.hasOwn(details, field)) details[field] = email;
+  }
+  // Chỉ giữ liên kết Google nếu tài khoản vẫn dùng cùng địa chỉ đăng nhập.
   for (const field of ['googleSubject', 'googleEmail', 'googleLinkedAt']) {
-    if (Object.hasOwn(currentDetails, field)) details[field] = currentDetails[field];
+    if (email === current.email && Object.hasOwn(currentDetails, field)) details[field] = currentDetails[field];
     else delete details[field];
   }
   if (changes.details !== undefined) await applyEmployeeDetailRules(details, currentDetails, changes.details, allowIdentityChanges, realUserId);
@@ -10850,7 +10854,7 @@ async function handleRequest(request, response) {
     const result = await db.transaction(async () => {
       const matches = await db.prepare('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 2' + (db.pool ? ' FOR UPDATE' : '')).all(googleEmail);
       if (matches.length !== 1 || !matches[0].is_active) {
-        throw new HttpError(403, 'Email Google chưa khớp tài khoản ERP đang hoạt động. Hãy chọn đúng email đăng nhập hoặc liên hệ quản trị viên.');
+        throw new HttpError(403, `Google đã xác nhận ${googleEmail}. Email này không khớp tài khoản ERP đang hoạt động. Hãy chọn tài khoản Google khác.`);
       }
       const user = matches[0];
       await ensureEmployeeProfile(user);
@@ -26501,10 +26505,11 @@ async function handleRequest(request, response) {
         const existingEmail = await getUserByEmail(email);
         if (existingEmail && existingEmail.id !== id) throw new HttpError(409, 'Email đã tồn tại.');
         if (role !== 'ADMIN' || !isActive) await retainActiveAdministrator(fresh);
-        await db.prepare('UPDATE users SET name = ?, email = ?, role = ?, role_code = ?, is_active = ?, password_hash = ?, updated_at = ? WHERE id = ?')
-          .run(name, email, role, roleCode, isActive, suppliedHash ?? fresh.password_hash, now(), id);
+        await db.prepare('UPDATE users SET name = ?, role = ?, role_code = ?, is_active = ?, password_hash = ?, updated_at = ? WHERE id = ?')
+          .run(name, role, roleCode, isActive, suppliedHash ?? fresh.password_hash, now(), id);
         const updated = await getUserById(id);
         await ensureEmployeeProfile(updated);
+        if (email !== fresh.email) profilePatch.email = email;
         if (Object.keys(profilePatch).length > 0) await updateEmployeeProfileRecord(id, profilePatch, { allowIdentityChanges: true });
         updatedUser = await getUserById(id);
         if (updatedUser.is_active) await ensureEmployeeWorkspace(updatedUser);

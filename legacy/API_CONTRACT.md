@@ -567,3 +567,6 @@ POST /collections/profile_update_requests lưu yêu cầu và thông báo cùng 
 
 ## 2026-12-31 | Đăng nhập Google
 Google Identity Services dùng popup, Client ID công khai và JavaScript origin. Không dùng Client Secret hoặc URI chuyển hướng. POST /auth/google yêu cầu chứng thực hợp lệ, email đăng nhập ERP khớp duy nhất và tài khoản hoạt động. Không tự tạo nhân viên. Giữ điều kiện tên miền, danh tính đã liên kết và xác minh hai bước.
+
+## 2026-12-31 | Đổi email đăng nhập
+Khi quản trị viên đổi email qua tài khoản hoặc hồ sơ nhân viên, ERP cập nhật các trường email đăng nhập và gỡ liên kết Google cũ. Email cá nhân độc lập. Lần đăng nhập Google tiếp theo phải xác minh đúng email mới.

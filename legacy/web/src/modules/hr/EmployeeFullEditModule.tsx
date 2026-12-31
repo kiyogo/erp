@@ -1284,7 +1284,6 @@ export const EmployeeFullEditModule: React.FC = () => {
     waistCircumference: '',
 
     // Account & Signature
-    loginEmail: '',
     sigStatus: '',
     sigEffectiveDate: '',
     sigProfileStatus: '',
@@ -1337,7 +1336,6 @@ export const EmployeeFullEditModule: React.FC = () => {
           name: empName || previous.name || '',
           firstName: employee.firstName || details.firstName || autoFirstName || previous.firstName || '',
           middleLastName: employee.middleLastName || details.middleLastName || autoMiddleLastName || previous.middleLastName || '',
-          loginEmail: employee.email || previous.loginEmail || '',
           accountEmail: employee.email || previous.accountEmail || '',
           personalEmail: employee.personalEmail || details.personalEmail || employee.email || previous.personalEmail || '',
           mobilePhone: employee.phone || details.mobilePhone || previous.mobilePhone || '',
@@ -2200,7 +2198,7 @@ export const EmployeeFullEditModule: React.FC = () => {
         newPassword: trimmedPass,
         confirmPassword: trimmedConfirm,
       });
-      message.success(`Đã cập nhật mật khẩu mới cho nhân sự "${formData.name || formData.loginEmail || formData.code}" thành công!`);
+      message.success(`Đã cập nhật mật khẩu mới cho nhân sự "${formData.name || formData.accountEmail || formData.code}" thành công!`);
       setNewPassword('');
       setConfirmPassword('');
     } catch (err: any) {
@@ -2272,7 +2270,7 @@ export const EmployeeFullEditModule: React.FC = () => {
       const payload: any = {
         code: formData.code,
         name: formData.name,
-        email: formData.accountEmail || formData.loginEmail,
+        email: formData.accountEmail,
         phone: formData.mobilePhone,
         department: formData.workUnit,
         position: formData.position,
@@ -2322,7 +2320,7 @@ export const EmployeeFullEditModule: React.FC = () => {
   const hasTailorSizes = Boolean(formData.shoulderWidth || formData.sleeveLength || formData.shirtLength || formData.chestCircumference || formData.waistCircumference || formData.hipCircumference);
   const hasUniformSection = Boolean(hasReadySizes || hasTailorSizes);
 
-  const hasAccountData = Boolean(formData.loginEmail);
+  const hasAccountData = Boolean(formData.accountEmail);
   const hasFinanceData = Boolean(bankAccountList && bankAccountList.length > 0);
   const hasDigisigData = Boolean(digisigData && digisigData.status !== 'Thu hồi' && digisigData.status !== 'revoked' && digisigData.certNumber);
   const displayJoinDate = formData.officialDate || formData.joinDate || 'Chưa cập nhật';
@@ -2330,7 +2328,7 @@ export const EmployeeFullEditModule: React.FC = () => {
   const displayWorkUnit = formData.workUnit || formData.department || 'Chưa cập nhật';
   const displayAccessStatus = formData.activationStatus || (formData.isActive === true ? 'Đang hoạt động' : formData.isActive === false ? 'Chưa kích hoạt' : 'Chưa cập nhật');
   const isAccessActive = displayAccessStatus === 'Đang hoạt động' || displayAccessStatus === 'Đã kích hoạt';
-  const hasUserData = Boolean(formData.loginEmail || formData.accountEmail || targetEmpCode);
+  const hasUserData = Boolean(formData.accountEmail || targetEmpCode);
   const hasHistoryData = true;
 
   const allNavTabs = [
@@ -3636,7 +3634,7 @@ export const EmployeeFullEditModule: React.FC = () => {
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Email tài khoản</label>
-                  <Input value={formData.accountEmail} onChange={e => handleChange('accountEmail', e.target.value)} />
+                  <Input readOnly={isEmployeePortal || user?.role !== 'ADMIN'} value={formData.accountEmail} onChange={e => handleChange('accountEmail', e.target.value)} />
                 </div>
 
                 <div>
@@ -4614,7 +4612,7 @@ export const EmployeeFullEditModule: React.FC = () => {
                 </div>
                 <div style={{ marginBottom: 14 }}>
                   <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary, #475569)', marginBottom: 4 }}>Email đăng nhập</label>
-                  <Input value={formData.loginEmail} onChange={e => handleChange('loginEmail', e.target.value)} />
+                  <Input readOnly={isEmployeePortal || user?.role !== 'ADMIN'} value={formData.accountEmail} onChange={e => handleChange('accountEmail', e.target.value)} />
                 </div>
               </div>
 
@@ -5062,7 +5060,7 @@ export const EmployeeFullEditModule: React.FC = () => {
               <div style={{ background: 'var(--bg-subtle, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: 6, padding: '12px 14px' }}>
                 <span style={{ color: 'var(--text-muted, #64748B)', display: 'block', fontSize: 12, marginBottom: 4 }}>Tài khoản đăng nhập</span>
                 <span style={{ fontWeight: 400, color: 'var(--text-primary, #0F172A)', wordBreak: 'break-word' }}>
-                  {formData.loginEmail || formData.accountEmail || 'Chưa thiết lập'}
+                  {formData.accountEmail || 'Chưa thiết lập'}
                 </span>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted, #64748B)', marginTop: 6 }}>
                   Mã nhân viên: <span style={{ color: '#009688' }}>{targetEmpCode}</span>

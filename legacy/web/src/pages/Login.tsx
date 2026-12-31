@@ -57,6 +57,8 @@ const Login: React.FC = () => {
       google.initialize({
         client_id: googleClientId,
         ux_mode: 'popup',
+        auto_select: false,
+        login_hint: email.includes('@') ? email.trim() : undefined,
         callback: async (response: { credential?: string }) => {
           if (!active || !response.credential) return;
           setLoading(true);
@@ -85,7 +87,7 @@ const Login: React.FC = () => {
       if (active) { setGoogleModalOpen(false); setError(err?.message || 'Không tải được đăng nhập Google.'); }
     });
     return () => { active = false; };
-  }, [googleModalOpen, googleClientId, googleButton, loginWithGoogle, navigate]);
+  }, [googleModalOpen, googleClientId, googleButton, loginWithGoogle, navigate, email]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,7 +177,7 @@ const Login: React.FC = () => {
       }}
     >
       <Modal title="Đăng nhập bằng Google" open={googleModalOpen} onCancel={() => setGoogleModalOpen(false)} footer={null} width={360}>
-        <p>Chọn tài khoản Google có cùng email đăng nhập ERP.</p>
+        <p>Chọn đúng email đăng nhập ERP. Nếu thấy email cũ, chọn “Sử dụng tài khoản khác”.</p>
         <div ref={setGoogleButton} style={{ minHeight: 44 }} />
       </Modal>
       <div
