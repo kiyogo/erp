@@ -60,3 +60,22 @@ test('người phụ thuộc nhân viên tự khai chờ xác minh, bị kiểm 
   const badId = await call(first, '/employees/me', 'PATCH', { details: { idNumber: '123' } });
   assert.equal(badId.status, 422, JSON.stringify(badId.body));
 });
+
+test('admin nhận cả đề nghị AI và kiến nghị không có dự toán, nhân viên chỉ xem được của mình', async () => {
+  const author = await server.makeUser('author');
+  const peer = await server.makeUser('peer');
+  for (const [type, amount] of [['AI, phần mềm và dịch vụ', 500000], ['Cải tiến quy trình', 0]]) {
+    const path = '/employee-proposals';
+    const result = await call(author, path, 'POST', { type, title: type, amount, content: 'Đề xuất của nhóm' });
+    assert.equal(result.status, 201);
+    const { key } = result.body.proposal;
+    const mine = (await call(admin, path)).body.data.filter(row => row.key === key);
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].amount, amount);
+    assert.equal((await call(peer, path)).body.data.length, 0);
+    const review = { status: 'Đã duyệt', reviewNote: 'Đã tiếp nhận' };
+    assert.equal((await call(peer, path + '/' + key + '/review', 'PATCH', review)).status, 403);
+    assert.equal((await call(admin, path + '/' + key + '/review', 'PATCH', review)).status, 200);
+    assert.equal((await call(author, path + '/' + key)).body.proposal.reviewNote, review.reviewNote);
+  }
+});

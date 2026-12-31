@@ -19,6 +19,7 @@ import {
   Tag,
   message,
 } from '../../custom-ui';
+import { ProposalsModule } from '../hr/ProposalsModule';
 import { ContactSelect } from '../crm/ContactSelect';
 import {
   collectionsApi,
@@ -49,6 +50,19 @@ const cardStyle: React.CSSProperties = {
 };
 
 export const PurchaseRequestsModule: React.FC = () => {
+  const [proposals, setProposals] = useState(false);
+  return (
+    <>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '14px 10px 0' }}>
+        <Button type={proposals ? 'default' : 'primary'} aria-pressed={!proposals} onClick={() => setProposals(false)}>Mua sắm</Button>
+        <Button type={proposals ? 'primary' : 'default'} aria-pressed={proposals} onClick={() => setProposals(true)}>Kiến nghị nhân viên</Button>
+      </div>
+      {proposals ? <ProposalsModule /> : <PurchaseRequestList />}
+    </>
+  );
+};
+
+const PurchaseRequestList: React.FC = () => {
   const mounted = useRef(false);
   const [requests, setRequests] = useState<FinancePurchaseRequest[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);

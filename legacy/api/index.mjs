@@ -24796,11 +24796,14 @@ async function handleRequest(request, response) {
     const status = oneOf(payload.status, 'Kết quả tiếp nhận', ['Đã duyệt', 'Từ chối']);
     const reviewNote = optionalText(payload.reviewNote, 'Phản hồi tiếp nhận', 2_000);
     const timestamp = now();
-    await db.prepare(`UPDATE employee_proposals
-      SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = ?, updated_at = ?
-      WHERE id = ?
-    `).run(status, actor.id, reviewNote, timestamp, timestamp, id);
-    await recordAuditEvent(actor.id, status === 'Đã duyệt' ? 'approve' : 'update', 'employee_proposals', id, { fromStatus: proposal.status, toStatus: status });
+    await db.transaction(async () => {
+      const updated = await db.prepare(`UPDATE employee_proposals
+        SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = ?, updated_at = ?
+        WHERE id = ? AND status = 'Chờ duyệt'
+      `).run(status, actor.id, reviewNote, timestamp, timestamp, id);
+      if (!updated.changes) throw new HttpError(422, 'Kiến nghị này đã được xử lý.');
+      await recordAuditEvent(actor.id, status === 'Đã duyệt' ? 'approve' : 'update', 'employee_proposals', id, { fromStatus: proposal.status, toStatus: status });
+    });
     sendJson(response, 200, { proposal: publicProposal(await proposalRowById(id)) });
     return;
   }

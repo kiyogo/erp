@@ -19,6 +19,7 @@ const statusColor = (status: EmployeeProposal['status']) => status === 'Đã duy
 
 export const EmployeeProposalsModule: React.FC = () => {
   const [proposals, setProposals] = useState<EmployeeProposal[]>([]);
+  const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState('');
   const [filterTab, setFilterTab] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
@@ -44,6 +45,8 @@ export const EmployeeProposalsModule: React.FC = () => {
   }, []);
 
   const handleCreate = async (values: any) => {
+    if (sending) return;
+    setSending(true);
     try {
       await employeeProposalsApi.create({
         title: values.title,
@@ -53,10 +56,12 @@ export const EmployeeProposalsModule: React.FC = () => {
       });
       form.resetFields();
       setModalOpen(false);
-      message.success('Đã gửi kiến nghị đến bộ phận quản trị.');
+      message.success('Đã gửi đến Đề nghị mua sắm của quản trị viên.');
       await loadData();
     } catch (error: any) {
       message.error(error?.response?.data?.message || 'Không thể gửi kiến nghị.');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -127,17 +132,19 @@ export const EmployeeProposalsModule: React.FC = () => {
 
       <Modal title="Gửi kiến nghị mới" open={modalOpen} onCancel={() => setModalOpen(false)} footer={null} width={580}>
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginTop: 14 }}>
-          <Form.Item name="title" label="Tiêu đề kiến nghị" rules={[{ required: true }]}><Input placeholder="Tóm tắt ngắn gọn nội dung cần đề xuất" /></Form.Item>
+          <Form.Item name="title" label="Tiêu đề kiến nghị" rules={[{ required: true }]}><Input placeholder="Ví dụ mua gói AI cho nhóm kỹ thuật" /></Form.Item>
           <Form.Item name="type" label="Hạng mục" rules={[{ required: true }]}><Select options={[
+            { label: 'AI, phần mềm và dịch vụ', value: 'AI, phần mềm và dịch vụ' },
             { label: 'Trang thiết bị & cơ sở vật chất', value: 'Trang thiết bị & cơ sở vật chất' },
             { label: 'Chi phí & công tác', value: 'Chi phí & công tác' },
             { label: 'Đào tạo & phát triển', value: 'Đào tạo & phát triển' },
             { label: 'Cải tiến quy trình', value: 'Cải tiến quy trình' },
             { label: 'Phúc lợi & môi trường làm việc', value: 'Phúc lợi & môi trường làm việc' },
+            { label: 'Khác', value: 'Khác' },
           ]} /></Form.Item>
           <Form.Item name="amount" label="Dự toán kinh phí (VNĐ)"><Input type="number" min={0} placeholder="Để trống nếu không phát sinh kinh phí" /></Form.Item>
           <Form.Item name="content" label="Nội dung và hiệu quả mong đợi" rules={[{ required: true }]}><Input.TextArea rows={5} placeholder="Mô tả rõ hiện trạng, đề xuất và lợi ích mang lại..." /></Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button onClick={() => setModalOpen(false)}>Hủy</Button><Button type="primary" htmlType="submit" style={{ background: '#009688', borderColor: '#009688' }}>Gửi kiến nghị</Button></div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button onClick={() => setModalOpen(false)}>Hủy</Button><Button type="primary" htmlType="submit" loading={sending} style={{ background: '#009688', borderColor: '#009688' }}>Gửi kiến nghị</Button></div>
         </Form>
       </Modal>
 

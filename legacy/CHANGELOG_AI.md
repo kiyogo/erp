@@ -794,3 +794,6 @@ Hiện đúng kỳ nhanh khi hai ngày khớp trọn kỳ, dùng chung cách tí
 
 ## 2026-12-31 | Employee
 Tin nhắn mở Chat KIYO tại /employee/chat trên menu và màn hình làm việc, dùng phiên của chat.kiyo.vn.
+
+## 2026-12-31 | Đề nghị mua sắm
+Thẻ Kiến nghị nhân viên dùng chung hồ sơ và quyền duyệt với Nhân sự. Hỗ trợ AI, phần mềm và dịch vụ cùng các kiến nghị không có dự toán. Không tự tạo đơn hàng.
