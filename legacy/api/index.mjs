@@ -10855,12 +10855,12 @@ async function handleRequest(request, response) {
       throw new HttpError(403, 'Phiên chọn Google đã thay đổi. Vui lòng chọn lại tài khoản.', 'GOOGLE_SELECTION_EXPIRED');
     }
     if (payload.expectedEmail !== undefined && normalizeEmail(payload.expectedEmail) !== googleEmail) {
-      throw new HttpError(403, `Google trả về ${googleEmail}, khác email bạn đã nhập. Hãy chọn “Sử dụng tài khoản khác” và nhập đúng email ERP.`, 'GOOGLE_EMAIL_MISMATCH');
+      throw new HttpError(403, `Google trả về ${googleEmail}, khác email ERP bạn đã nhập. Hãy mở cửa sổ riêng tư và chỉ đăng nhập Google bằng email ERP.`, 'GOOGLE_EMAIL_MISMATCH');
     }
     const result = await db.transaction(async () => {
       const matches = await db.prepare('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 2' + (db.pool ? ' FOR UPDATE' : '')).all(googleEmail);
       if (matches.length !== 1 || !matches[0].is_active) {
-        throw new HttpError(403, `Google đã xác nhận ${googleEmail}. Hãy nhập email đăng nhập ERP vào ô bên dưới rồi bấm lại “Đăng nhập bằng Google”.`, 'GOOGLE_EMAIL_MISMATCH');
+        throw new HttpError(403, `Google đã xác nhận ${googleEmail}. Không tìm thấy tài khoản ERP đang hoạt động với email này.`, 'GOOGLE_EMAIL_MISMATCH');
       }
       const user = matches[0];
       await ensureEmployeeProfile(user);

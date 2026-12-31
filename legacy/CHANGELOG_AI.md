@@ -824,3 +824,6 @@ Khi quản trị viên đổi email qua tài khoản hoặc hồ sơ nhân viên
 
 ## 2026-12-31 | Chọn tài khoản Google
 POST /auth/google kiểm tra nonce của lần mở cửa sổ và expectedEmail nếu được gửi. Email nhập chỉ dùng để giới hạn lựa chọn. Quyền đăng nhập luôn căn cứ vào email đã xác minh trong chứng thực Google và tài khoản ERP đang hoạt động.
+
+## 2026-12-31 | Chọn đúng email ERP
+Web yêu cầu email ERP trong cửa sổ đăng nhập Google nếu ô tài khoản chưa có email hợp lệ. Mỗi lần xác nhận gửi cùng địa chỉ cho Google và API. Khi email không khớp, người dùng có thể sửa ngay trong cửa sổ.
