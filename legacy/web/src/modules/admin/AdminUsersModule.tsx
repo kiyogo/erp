@@ -174,7 +174,12 @@ export const AdminUsersModule: React.FC = () => {
       let savedUser: any;
       if (editingUser) {
         const { password: _password, ...profilePayload } = payload;
-        const response = await usersApi.update(editingUser.key, profilePayload);
+        const googleEmails = String(values.googleEmails || '').split(/[,;\s]+/).filter(Boolean);
+        const response = await usersApi.update(editingUser.key, {
+          ...profilePayload,
+          ...(Array.isArray(editingUser.googleEmails) && values.googleEmails !== undefined
+            ? { googleEmails, previousGoogleEmails: editingUser.googleEmails } : {}),
+        });
         savedUser = response.data?.user;
       } else {
         const response = await usersApi.create(payload);
@@ -206,7 +211,7 @@ export const AdminUsersModule: React.FC = () => {
       const details: any = employee.details || {};
       const manager = data.find((item) => item.key === details.managerId)
         || data.find((item) => item.fullName === details.manager && item.key !== record.key);
-      setEditingUser(record);
+      setEditingUser({ ...record, googleEmails: employee.googleEmails });
       setAvatarValue(String(employee.avatar || employee.avatarUrl || ''));
       form.resetFields();
       form.setFieldsValue({
@@ -215,6 +220,7 @@ export const AdminUsersModule: React.FC = () => {
         firstName: details.firstName || '',
         middleLastName: details.middleLastName || '',
         email: employee.email || record.email,
+        googleEmails: Array.isArray(employee.googleEmails) ? employee.googleEmails.join(', ') : '',
         role: employee.role || record.role,
         roleCode: String(employee.roleCode ?? record.roleCode ?? ''),
         department: employee.department || record.department,
@@ -589,6 +595,11 @@ export const AdminUsersModule: React.FC = () => {
               <Form.Item name="email" label="Email công ty" rules={[{ required: true, type: 'email' }]}>
                 <Input placeholder="Nhập email công ty" />
               </Form.Item>
+              {Array.isArray(editingUser?.googleEmails) && (
+                <Form.Item name="googleEmails" label="Email đăng nhập Google bổ sung">
+                  <Input placeholder="Cách nhau bằng dấu phẩy" autoComplete="off" />
+                </Form.Item>
+              )}
               {!editingUser && <Form.Item name="password" label="Mật khẩu khởi tạo" rules={[{ required: true, min: 12, message: 'Tối thiểu 12 ký tự.' }]}>
                 <Input.Password autoComplete="new-password" />
               </Form.Item>}

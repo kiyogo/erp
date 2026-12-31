@@ -545,6 +545,14 @@ export async function initDatabaseSchema() {
     CREATE INDEX IF NOT EXISTS users_email_lower_idx ON users(LOWER(email));
     CREATE INDEX IF NOT EXISTS users_code_lower_idx ON users(LOWER(employee_code));
 
+    CREATE TABLE IF NOT EXISTS google_login_aliases (
+      email TEXT PRIMARY KEY CHECK (email = LOWER(TRIM(email))),
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      google_subject TEXT UNIQUE,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS google_alias_user_idx ON google_login_aliases(user_id);
+
     CREATE TABLE IF NOT EXISTS file_nodes (
       id TEXT PRIMARY KEY,
       parent_id TEXT REFERENCES file_nodes(id) ON DELETE RESTRICT,

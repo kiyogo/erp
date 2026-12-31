@@ -100,7 +100,7 @@ test('users load all pages, persist CRUD before success, reset actual passwords 
         remove: async key => { if (fail) throw new Error('delete failed'); requests.push({ action: 'remove', key }); stored = stored.filter(item => item.id !== key); return { data: { deleted: true } }; },
       },
       employeesApi: {
-        getOne: async key => ({ data: { employee: { id: key, code: 'NV-NEW', employeeCode: 'NV-NEW', name: 'New User', fullName: 'New User', email: 'new@example.test', role: 'USER', isActive: true, department: 'Operations', position: 'Kế Toán Trưởng', status: 'Chính thức', phone: '0900000000', joinDate: '2026-11-01', avatar: '', details: { firstName: 'User', middleLastName: 'New', gender: 'Nam', birthDate: '1998-02-03', resAddress: 'Hà Nội', personalEmail: 'new.personal@example.test', managerId: 'user-1', manager: 'Actual Employee', probationDate: '2026-10-01', officialDate: '2026-11-01', workPhone: '02430000000', workEmail: 'new@example.test', jobTitle: 'Kế Toán Trưởng' } } } }),
+        getOne: async key => ({ data: { employee: { id: key, googleEmails: ['first@gmail.com'], code: 'NV-NEW', employeeCode: 'NV-NEW', name: 'New User', fullName: 'New User', email: 'new@example.test', role: 'USER', isActive: true, department: 'Operations', position: 'Kế Toán Trưởng', status: 'Chính thức', phone: '0900000000', joinDate: '2026-11-01', avatar: '', details: { firstName: 'User', middleLastName: 'New', gender: 'Nam', birthDate: '1998-02-03', resAddress: 'Hà Nội', personalEmail: 'new.personal@example.test', managerId: 'user-1', manager: 'Actual Employee', probationDate: '2026-10-01', officialDate: '2026-11-01', workPhone: '02430000000', workEmail: 'new@example.test', jobTitle: 'Kế Toán Trưởng' } } } }),
         changePassword: async (key, payload) => { if (fail) throw new Error('password failed'); requests.push({ action: 'password', key, payload }); return { data: { success: true } }; },
         resendActivation: async key => { requests.push({ action: 'activation', key }); return { data: { delivery: { status: 'not_configured', message: 'SMTP is not configured' } } }; },
       },
@@ -153,9 +153,12 @@ test('users load all pages, persist CRUD before success, reset actual passwords 
     const created = table().props.dataSource.find(item => item.key === 'new-user');
     actions(created).find(node => node.type === 'Button' && text(node) === 'Hồ sơ').props.onClick(); render();
     await button('Sửa tài khoản').props.onClick(); render();
+    assert.equal(forms[0].values.googleEmails, 'first@gmail.com');
+    forms[0].values.googleEmails = 'first@gmail.com, second@gmail.com';
     assert.equal(forms[0].values.personalEmail, 'new.personal@example.test');
     assert.equal(forms[0].values.managerId, 'user-1');
     await form().props.onFinish({ ...forms[0].values, fullName: 'Updated User', department: 'Operations', role: 'USER' }); render();
+    assert.deepEqual(requests.find(item => item.action === 'update').patch.googleEmails, ['first@gmail.com', 'second@gmail.com']);
     assert.equal(requests.find(item => item.action === 'update').patch.name, 'Updated User');
     assert.equal(table().props.dataSource.find(item => item.key === 'new-user').fullName, 'Updated User');
     const pending = table().props.dataSource.find(item => item.key === 'pending-1');

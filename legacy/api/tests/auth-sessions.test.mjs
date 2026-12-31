@@ -255,6 +255,35 @@ test('changing the login email retires the old Google identity and keeps separat
   assert.equal((await sign(old, 200)).user.id, user.id);
 });
 
+test('admin can assign multiple independent Google emails without changing the primary identity', async () => {
+  const create = email => request('/users', 'POST', { email, name: 'User', password: env.SEED_ADMIN_PASSWORD }, 201);
+  const { user } = await create('primary-employee@gmail.com');
+  const other = (await create('other-employee@gmail.com')).user;
+  const first = 'one-alias@gmail.com', second = 'two-alias@gmail.com';
+  const patch = (googleEmails, status = 200, id = user.id) => request('/users/' + id, 'PATCH', { googleEmails }, status);
+  const login = (email, sub, status = 200) => request('/auth/google', 'POST', { credential: googleToken({ email, sub }) }, status, '');
+  const primary = await login(user.email, 'primary');
+  await request('/users/' + user.id, 'PATCH', { googleEmails: [first] }, 403, primary.access_token);
+  await patch([first, other.email], 409);
+  await login(first, 'first', 403);
+  await patch([first.toUpperCase(), second]);
+  assert.deepEqual((await request('/employees/' + user.id)).employee.googleEmails, [first, second]);
+  await patch([first], 409, other.id);
+  await request('/users/' + other.id, 'PATCH', { email: second }, 409);
+  await request('/users/' + user.id, 'PATCH', { googleEmails: [], previousGoogleEmails: [] }, 409);
+  for (const [email, sub] of [[first, 'first'], [second, 'second'], [user.email, 'primary']]) {
+    const signed = await login(email, sub);
+    assert.equal(signed.user.id, user.id);
+    assert.equal(signed.user.email, user.email);
+  }
+  await login(first, 'impostor', 403);
+  await patch([second]);
+  await login(first, 'first', 403);
+  await login(second, 'impostor', 403);
+  await request('/users/' + user.id, 'PATCH', { isActive: false });
+  await login(second, 'second', 403);
+});
+
 test('Google-only login requires a verified admin session and can safely return to password mode', async () => {
   const google = await request('/auth/google', 'POST', { credential: googleToken() }, 200, '');
   const config = { clientKey: env.GOOGLE_CLIENT_ID, redirectUri: 'http://localhost:3011', allowedDomain: '', enforceGoogleLogin: '100' };

@@ -1,3 +1,4 @@
+import { checkEmailAvailable } from './googleAliases.mjs';
 import { randomUUID } from 'node:crypto';
 import { emitDomainEvent } from './documentLinksEngine.mjs';
 
@@ -469,6 +470,7 @@ export async function transferHiredCandidateToEmployee(db, candidateKey, payload
   const initialPasswordHash = typeof hashPassword === 'function' ? await hashPassword(`Kiyo@${randomUUID().slice(0, 8)}`) : `locked:${randomUUID()}`;
 
   await db.transaction(async () => {
+    await checkEmailAvailable(db, email);
     await db.prepare(`INSERT INTO users (
       id, email, password_hash, name, employee_code, role, is_active, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, 'USER', ?, ?, ?)`).run(

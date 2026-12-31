@@ -35,6 +35,7 @@ import path from 'node:path';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { checkEmailAvailable, googleAliases } from './googleAliases.mjs';
 import db, { initDatabaseSchema } from './db.mjs';
 import cryptoService, { encryptField, decryptField, decryptSecretStrict, isEncrypted, computeBlindIndex } from './crypto.mjs';
 import { decryptProfileDetails, encryptProfileDetails } from './profileCrypto.mjs';
@@ -570,6 +571,7 @@ async function updateEmployeeProfileRecord(userId, input, { allowIdentityChanges
   let passwordChanged = false;
 
   await db.transaction(async () => {
+    if (email !== current.email) await checkEmailAvailable(db, email);
     if (allowIdentityChanges && (changes.password || changes.newPassword)) {
       const rawPass = String(changes.password || changes.newPassword).trim();
       if (rawPass) {
@@ -9036,6 +9038,7 @@ async function createUser(input) {
     timestamp: now(),
   };
   await db.transaction(async () => {
+    await checkEmailAvailable(db, user.email);
     await db.prepare(`INSERT INTO users (id, email, name, employee_code, role, role_code, password_hash, is_active, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(user.id, user.email, user.name, user.employeeCode, user.role, roleCode, user.passwordHash, employmentStatus === 'Đã nghỉ việc' ? 0 : 1, user.timestamp, user.timestamp);
@@ -9083,6 +9086,7 @@ async function createPendingEmployee(input) {
   };
   let activation;
   await db.transaction(async () => {
+    await checkEmailAvailable(db, user.email);
     await db.prepare(`INSERT INTO users (id, email, name, employee_code, role, password_hash, is_active, created_at, updated_at)
       VALUES (?, ?, ?, ?, 'USER', ?, 0, ?, ?)`)
       .run(user.id, user.email, user.name, user.employeeCode, user.passwordHash, timestamp, timestamp);
@@ -10737,6 +10741,7 @@ async function handleRequest(request, response) {
             employeeCode = `ADMIN-${String(counter).padStart(3, '0')}`;
           }
 
+          await checkEmailAvailable(db, email);
           await db.prepare(`INSERT INTO users (id, email, name, employee_code, role, password_hash, is_active, created_at, updated_at)
             VALUES (?, ?, ?, ?, 'ADMIN', ?, 1, ?, ?)`)
             .run(id, email, name || 'Quản Trị Viên', employeeCode, passwordHash, timestamp, timestamp);
@@ -10858,7 +10863,8 @@ async function handleRequest(request, response) {
       throw new HttpError(403, `Google trả về ${googleEmail}, khác email ERP bạn đã nhập. Hãy mở cửa sổ riêng tư và chỉ đăng nhập Google bằng email ERP.`, 'GOOGLE_EMAIL_MISMATCH');
     }
     const result = await db.transaction(async () => {
-      const matches = await db.prepare('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 2' + (db.pool ? ' FOR UPDATE' : '')).all(googleEmail);
+      const matches = await db.prepare(`SELECT * FROM users WHERE LOWER(email) = ?
+        OR id IN (SELECT user_id FROM google_login_aliases WHERE email = ?) LIMIT 2` + (db.pool ? ' FOR UPDATE' : '')).all(googleEmail, googleEmail);
       if (matches.length !== 1 || !matches[0].is_active) {
         throw new HttpError(403, `Google đã xác nhận ${googleEmail}. Không tìm thấy tài khoản ERP đang hoạt động với email này.`, 'GOOGLE_EMAIL_MISMATCH');
       }
@@ -10866,11 +10872,19 @@ async function handleRequest(request, response) {
       await ensureEmployeeProfile(user);
       const profile = await db.prepare('SELECT * FROM employee_profiles WHERE user_id = ?' + (db.pool ? ' FOR UPDATE' : '')).get(user.id);
       const details = parseJsonObject(profile.details_json);
-      if (details.googleSubject && details.googleSubject !== identity.sub) throw new HttpError(403, 'Danh tính Google không khớp tài khoản đã liên kết.');
-      if (!details.googleSubject && !googleEmail.endsWith('@gmail.com') && !identity.hd && details.googleEmail !== googleEmail) {
+      const primary = user.email.toLowerCase() === googleEmail;
+      const alias = primary ? null : await db.prepare('SELECT google_subject FROM google_login_aliases WHERE email = ? AND user_id = ?' + (db.pool ? ' FOR UPDATE' : '')).get(googleEmail, user.id);
+      if (!primary && !alias) throw new HttpError(403, 'Email Google đã bị gỡ.');
+      const subject = primary ? details.googleSubject : alias.google_subject;
+      if (subject && subject !== identity.sub) throw new HttpError(403, 'Danh tính Google không khớp tài khoản đã liên kết.');
+      if (!subject && !googleEmail.endsWith('@gmail.com') && !identity.hd && !(primary && details.googleEmail === googleEmail)) {
         throw new HttpError(403, 'Google không quản lý miền email này. Cần xác minh và liên kết trước khi đăng nhập.');
       }
-      if (!details.googleSubject) {
+      if (!subject && alias) {
+        const other = await db.prepare('SELECT user_id FROM google_login_aliases WHERE google_subject = ?').get(identity.sub);
+        if (other) throw new HttpError(403, 'Danh tính Google đã liên kết với email khác.');
+        await db.prepare('UPDATE google_login_aliases SET google_subject = ? WHERE email = ? AND user_id = ?').run(identity.sub, googleEmail, user.id);
+      } else if (!subject) {
         const timestamp = now();
         profile.details_json = JSON.stringify({ ...details, googleEmail, googleSubject: identity.sub, googleLinkedAt: timestamp });
         await db.prepare('UPDATE employee_profiles SET details_json = ?, updated_at = ? WHERE user_id = ?').run(profile.details_json, timestamp, user.id);
@@ -26352,7 +26366,9 @@ async function handleRequest(request, response) {
       const row = await employeeProfileRowByUserId(employeeId);
       if (!row) throw new HttpError(404, 'Không tìm thấy nhân sự.');
       await ensureEmployeeProfile(row);
-      sendJson(response, 200, { employee: publicEmployee(await employeeProfileRowByUserId(employeeId), actor) });
+      const employee = publicEmployee(await employeeProfileRowByUserId(employeeId), actor);
+      if (actor.role === 'ADMIN' && !actor.delegatedRoleCode) employee.googleEmails = await googleAliases(db, row.id);
+      sendJson(response, 200, { employee });
       return;
     }
     if (request.method === 'PATCH') {
@@ -26517,6 +26533,24 @@ async function handleRequest(request, response) {
         await ensureEmployeeProfile(updated);
         if (email !== fresh.email) profilePatch.email = email;
         if (Object.keys(profilePatch).length > 0) await updateEmployeeProfileRecord(id, profilePatch, { allowIdentityChanges: true });
+        if (payload.googleEmails !== undefined) {
+          if (!Array.isArray(payload.googleEmails)) throw new HttpError(422, 'Danh sách email Google không hợp lệ.');
+          const emails = payload.googleEmails.map(normalizeEmail);
+          if (new Set(emails).size !== emails.length) throw new HttpError(422, 'Email Google bị trùng.');
+          const current = await googleAliases(db, id);
+          if (payload.previousGoogleEmails !== undefined && JSON.stringify(payload.previousGoogleEmails) !== JSON.stringify(current)) {
+            throw new HttpError(409, 'Email Google đã thay đổi. Hãy mở lại hồ sơ.');
+          }
+          const added = emails.filter(value => !current.includes(value));
+          const removed = current.filter(value => !emails.includes(value));
+          for (const value of added) {
+            await checkEmailAvailable(db, value);
+            if (await db.prepare('SELECT 1 FROM users WHERE LOWER(email) = ?').get(value)) throw new HttpError(409, 'Email Google đã là email chính của một tài khoản.');
+            await db.prepare('INSERT INTO google_login_aliases (email, user_id, created_at) VALUES (?, ?, ?)').run(value, id, now());
+          }
+          for (const value of removed) await db.prepare('DELETE FROM google_login_aliases WHERE email = ? AND user_id = ?').run(value, id);
+          if (added.length || removed.length) await recordAuditEvent(actor.id, 'update', 'admin_users', id, { field: 'googleEmails', added, removed });
+        }
         updatedUser = await getUserById(id);
         if (updatedUser.is_active) await ensureEmployeeWorkspace(updatedUser);
         else await cleanupEmptyEmployeeWorkspace(id);

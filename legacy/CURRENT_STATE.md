@@ -351,3 +351,6 @@ POST /auth/google kiểm tra nonce của lần mở cửa sổ và expectedEmail
 
 ## 2026-12-31 | Chọn đúng email ERP
 Web yêu cầu email ERP trong cửa sổ đăng nhập Google nếu ô tài khoản chưa có email hợp lệ. Mỗi lần xác nhận gửi cùng địa chỉ cho Google và API. Khi email không khớp, người dùng có thể sửa ngay trong cửa sổ.
+
+## 2026-12-31 | Nhiều email Google cho một tài khoản
+Nút Google mở trực tiếp trình xác thực, bỏ bước nhập email ở ERP. Quản trị viên xem googleEmails qua GET /employees/:id và cập nhật qua PATCH /users/:id với googleEmails và previousGoogleEmails. Mỗi địa chỉ phụ chỉ thuộc một tài khoản, xác minh và liên kết riêng theo Google sub. Gỡ địa chỉ sẽ chặn các lần đăng nhập mới bằng địa chỉ đó. Giữ nguyên email chính, quyền và xác minh hai bước.
