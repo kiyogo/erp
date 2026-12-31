@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { publicAsset } from '../utils/publicAsset';
-import { Typography, Alert, Modal, Button, Input } from '../custom-ui';
+import { Typography, Alert } from '../custom-ui';
 import { UserOutlined, LockOutlined, KeyOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { User, useAuth } from '../context/AuthContext';
@@ -9,8 +8,6 @@ import { loginWithPasskeySession } from '../utils/webauthnClient';
 import { PasskeyCancelled, isPasskeySupported } from '../utils/webauthnEncoding';
 
 const { Title, Text } = Typography;
-const googleEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,16 +18,15 @@ const Login: React.FC = () => {
   const [mfaUser, setMfaUser] = useState<User | null>(null);
   const navigate = useNavigate();
   const { login, loginWithGoogle, verifyMfaLogin, establishSession } = useAuth();
-  const [expectedEmail, setExpectedEmail] = useState('');
   const [googleError, setGoogleError] = useState('');
-  const [googleModalOpen, setGoogleModalOpen] = useState(false);
-  const [googleClientId, setGoogleClientId] = useState('');
   const [googleButton, setGoogleButton] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!googleModalOpen || !googleClientId || !googleButton || !expectedEmail) return;
+    if (!googleButton) return;
     let active = true;
     const renderGoogleButton = async () => {
+      const { data } = await authApi.getGoogleConfig();
+      if (!active || !data.configured) return;
       if (!(window as any).google?.accounts?.id) {
         await new Promise<void>((resolve, reject) => {
           let script = document.querySelector<HTMLScriptElement>('script[data-google-identity]');
@@ -60,20 +56,18 @@ const Login: React.FC = () => {
       const nonce = crypto.randomUUID();
       googleButton.replaceChildren();
       google.initialize({
-        client_id: googleClientId,
+        client_id: data.clientId,
         ux_mode: 'popup',
         auto_select: false,
         button_auto_select: false,
         use_fedcm_for_button: false,
-        login_hint: expectedEmail,
         nonce,
         callback: async (response: { credential?: string }) => {
           if (!active || !response.credential) return;
           setLoading(true);
           setError('');
           try {
-            const result = await loginWithGoogle({ credential: response.credential, expectedEmail, nonce });
-            setGoogleModalOpen(false);
+            const result = await loginWithGoogle({ credential: response.credential, nonce });
             if (result.mfaRequired) {
               setMfaChallenge(result.challengeToken);
               setMfaUser(result.user);
@@ -82,13 +76,7 @@ const Login: React.FC = () => {
               navigate(result.user.role.toUpperCase() === 'ADMIN' ? '/admin/dashboard' : '/employee/home');
             }
           } catch (err: any) {
-            if (err?.response?.data?.code === 'GOOGLE_EMAIL_MISMATCH') {
-              google.disableAutoSelect?.();
-              setExpectedEmail('');
-              setGoogleError(err.response.data.message);
-              return;
-            }
-            setGoogleModalOpen(false);
+            google.disableAutoSelect?.();
             setError(err?.response?.data?.message || err?.message || 'Không thể đăng nhập bằng Google.');
           } finally {
             setLoading(false);
@@ -98,10 +86,10 @@ const Login: React.FC = () => {
       google.renderButton(googleButton, { theme: 'outline', size: 'large', text: 'signin_with', locale: 'vi', width: 280 });
     };
     void renderGoogleButton().catch(err => {
-      if (active) { setGoogleModalOpen(false); setError(err?.message || 'Không tải được đăng nhập Google.'); }
+      if (active) setGoogleError('Không tải được đăng nhập Google. Hãy tải lại trang.');
     });
     return () => { active = false; googleButton.replaceChildren(); };
-  }, [googleModalOpen, googleClientId, googleButton, loginWithGoogle, navigate, expectedEmail]);
+  }, [googleButton, loginWithGoogle, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,28 +148,6 @@ const Login: React.FC = () => {
     setError('');
   };
 
-  const handleGoogleLogin = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const response = await authApi.getGoogleConfig();
-      if (!response.data.configured) throw new Error('Chưa cấu hình đăng nhập Google trên máy chủ. Vui lòng dùng tài khoản và mật khẩu.');
-      const address = email.trim().toLowerCase();
-      setExpectedEmail(googleEmailPattern.test(address) ? address : '');
-      setGoogleError('');
-      setGoogleClientId(response.data.clientId);
-      setGoogleModalOpen(true);
-    } catch (err: any) {
-      console.error('Google login error:', err);
-      const serverMessage = err?.response?.data?.message || err?.message;
-      setError(typeof serverMessage === 'string' && serverMessage.trim()
-        ? serverMessage
-        : 'Không thể đăng nhập bằng Google. Vui lòng thử lại hoặc liên hệ Quản trị viên.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div
       style={{
@@ -193,33 +159,6 @@ const Login: React.FC = () => {
         fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
       }}
     >
-      <Modal title="Đăng nhập bằng Google" open={googleModalOpen} autoCloseAfterSubmit={false} closable={!loading} keyboard={!loading} onCancel={() => setGoogleModalOpen(false)} footer={null} width={360}>
-        {expectedEmail ? (
-          <div style={{ display: 'grid', gap: 14 }}>
-            <div style={{ overflowWrap: 'anywhere' }}>Đăng nhập với {expectedEmail}</div>
-            <div ref={setGoogleButton} style={{ minHeight: 44 }} />
-            <Button disabled={loading} onClick={() => setExpectedEmail('')}>Đổi email</Button>
-          </div>
-        ) : (
-          <form style={{ display: 'grid', gap: 14 }} onSubmit={event => {
-            event.preventDefault();
-            const address = String(new FormData(event.currentTarget).get('googleEmail') || '').trim().toLowerCase();
-            if (!googleEmailPattern.test(address)) {
-              setGoogleError('Nhập đầy đủ địa chỉ email đăng nhập ERP.');
-              return;
-            }
-            setGoogleError('');
-            setExpectedEmail(address);
-          }}>
-            {googleError && <Alert type="error" message={googleError} />}
-            <label style={{ display: 'grid', gap: 3 }}>
-              Email đăng nhập ERP
-              <Input name="googleEmail" type="email" autoComplete="email" defaultValue={email.includes('@') ? email : ''} required maxLength={254} autoFocus />
-            </label>
-            <Button type="primary" htmlType="submit">Tiếp tục</Button>
-          </form>
-        )}
-      </Modal>
       <div
         style={{
           width: 360,
@@ -376,39 +315,10 @@ const Login: React.FC = () => {
           <div style={{ flex: 1, height: 1, background: '#E5E7EB' }} />
         </div>}
 
-        {!mfaChallenge && <button
-          type="button"
-          onClick={handleGoogleLogin}
-          disabled={loading}
-          title="Đăng nhập bằng Google"
-          style={{
-            width: '100%',
-            height: 40,
-            borderRadius: 6,
-            background: 'var(--bg-surface, #FFFFFF)',
-            border: '1px solid #D1D5DB',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 10,
-            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
-            transition: 'all 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = '#F9FAFB';
-            e.currentTarget.style.borderColor = '#9CA3AF';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = '#FFFFFF';
-            e.currentTarget.style.borderColor = '#D1D5DB';
-          }}
-        >
-          <img src={publicAsset('/google.png')} alt="Google" style={{ width: 18, height: 18, objectFit: 'contain' }} />
-          <span style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>
-            Đăng nhập bằng Google
-          </span>
-        </button>}
+        {!mfaChallenge && <>
+          <div ref={setGoogleButton} inert={loading} style={{ display: 'flex', justifyContent: 'center' }} />
+          {googleError && <Alert type="warning" message={googleError} />}
+        </>}
 
         {!mfaChallenge && isPasskeySupported() && <button
           type="button"
