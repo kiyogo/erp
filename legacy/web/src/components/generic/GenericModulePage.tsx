@@ -167,6 +167,7 @@ import { EmployeeLeavesModule } from '../../modules/employee/EmployeeLeavesModul
 import { EmployeeOvertimeModule } from '../../modules/employee/EmployeeOvertimeModule';
 import { EmployeePayslipModule } from '../../modules/employee/EmployeePayslipModule';
 import { EmployeeContractsModule } from '../../modules/employee/EmployeeContractsModule';
+import { ShareOffersModule } from '../../modules/employee/ShareOffersModule';
 import { EmployeeProposalsModule } from '../../modules/employee/EmployeeProposalsModule';
 import { EmployeeAssetsModule } from '../../modules/employee/EmployeeAssetsModule';
 import { EmployeeNotificationsModule } from '../../modules/employee/EmployeeNotificationsModule';
@@ -304,6 +305,7 @@ const resolveGenericModuleView = ({
   if (currentPath === '/employee/overtime') return <EmployeeOvertimeModule />;
   if (currentPath === '/employee/payslip') return <EmployeePayslipModule />;
   if (currentPath === '/employee/contracts') return <EmployeeContractsModule />;
+  if (currentPath === '/employee/equity') return <ShareOffersModule />;
   if (currentPath === '/employee/proposals') return <EmployeeProposalsModule />;
   if (currentPath === '/employee/workflows/requests') return <WorkflowRequestsModule />;
   if (currentPath === '/employee/assets/tasks') return <AssetTodoModule mode="employee" />;

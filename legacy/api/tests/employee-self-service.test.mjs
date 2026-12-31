@@ -79,3 +79,37 @@ test('admin nhận cả đề nghị AI và kiến nghị không có dự toán,
     assert.equal((await call(author, path + '/' + key)).body.proposal.reviewNote, review.reviewNote);
   }
 });
+
+test('đề nghị cổ phần riêng tư, chỉ người nhận phản hồi một lần, không tự ghi sổ', async () => {
+  const owner = await server.makeUser('owner');
+  const other = await server.makeUser('other');
+  const path = '/share-offers';
+  const input = { employeeId: owner.id, unit: 'shares', value: 100, terms: 'Theo nghị quyết công ty' };
+  const ledger = async () => (await call(admin, '/collections/finance_equity')).body.data;
+  const before = await ledger();
+  assert.ok(Array.isArray(before));
+  assert.equal((await call(other, path, 'POST', input)).status, 403);
+  for (const bad of [{ value: 0 }, { value: 0.1 }, { value: 101, unit: 'percent' }, { employeeId: admin.id }, { terms: '' }]) {
+    assert.equal((await call(admin, path, 'POST', { ...input, ...bad })).status, 422);
+  }
+  for (const [unit, value, status] of [['shares', 100, 'accepted'], ['percent', 1.25, 'declined']]) {
+    const body = { ...input, unit, value };
+    const created = await call(admin, path, 'POST', body);
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal((await call(admin, path, 'POST', body)).status, 409);
+    const { key } = created.body.offer;
+    assert.deepEqual((await call(other, path)).body.data, []);
+    assert.equal((await call(owner, path)).body.data[0].value, value);
+    const reply = path + '/' + key + '/reply';
+    assert.equal((await call(other, reply, 'POST', { status })).status, 404);
+    assert.equal((await call(admin, reply, 'POST', { status })).status, 404);
+    assert.equal((await call(owner, reply, 'POST', { status: 'pending' })).status, 422);
+    const responses = await Promise.all([1, 2].map(() => call(owner, reply, 'POST', { status })));
+    assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
+    assert.equal((await call(admin, path)).body.data.find(o => o.key === key).status, status);
+  }
+  assert.equal((await call(admin, '/collections/share_offers')).status, 403);
+  assert.equal((await call(owner, '/collections/share_offers', 'POST', { record: input })).status, 403);
+  assert.equal((await call(owner, '/notifications')).body.data.filter(n => n.link === '/employee/equity').length, 2);
+  assert.deepEqual(await ledger(), before);
+});

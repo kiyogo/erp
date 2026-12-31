@@ -3124,7 +3124,7 @@ function isAdminWriteOnlyScope(scope) {
 
 // Các phạm vi chứa mã PIN băm, bí mật 2FA, thử thách đăng nhập và khóa passkey chỉ do các route bảo mật quản lý.
 // Mở qua kho dữ liệu chung sẽ cho phép chủ phiên đọc để dò mã PIN ngoại tuyến hoặc tự tắt PIN, 2FA và passkey.
-const SERVER_MANAGED_SCOPES = new Set(['user_security_pin', 'user_two_factor_auth', 'mfa_login_challenges', 'user_passkeys', 'user_passkey_policy', 'reminder_log']);
+const SERVER_MANAGED_SCOPES = new Set(['share_offers', 'user_security_pin', 'user_two_factor_auth', 'mfa_login_challenges', 'user_passkeys', 'user_passkey_policy', 'reminder_log']);
 // Chữ ký số cá nhân cần bằng chứng passkey mới khi người dùng bật yêu cầu này.
 const PASSKEY_PROTECTED_SCOPES = new Set(['employee_digisigs', 'employee_signing_logs']);
 
@@ -24728,6 +24728,74 @@ async function handleRequest(request, response) {
       .run(randomUUID(), task.id, actor.id, content, timestamp);
     await recordTaskActivity(task.id, actor.id, 'Đã thêm bình luận.', timestamp);
     sendJson(response, 201, { task: await populateTaskDetails(publicTask(await taskRowById(task.id)), task.id) });
+    return;
+  }
+
+  if (resource === '/share-offers' && request.method === 'GET') {
+    const actor = await requireUser(request);
+    const rows = actor.role === 'ADMIN'
+      ? await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'share_offers' ORDER BY created_at DESC").all()
+      : await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'share_offers' AND owner_id = ? ORDER BY created_at DESC").all(actor.id);
+    sendJson(response, 200, { data: rows.map(row => parseJsonObject(row.payload_json)) });
+    return;
+  }
+
+  if (resource === '/share-offers' && request.method === 'POST') {
+    const actor = await requireAdmin(request);
+    const input = await readJson(request);
+    const employeeId = requiredText(input.employeeId, 'Nhân viên', 160);
+    const unit = oneOf(input.unit, 'Đơn vị', ['shares', 'percent']);
+    const value = input.value;
+    if (!Number.isFinite(value) || value <= 0 || (unit === 'shares' ? !Number.isSafeInteger(value) : value > 100)) {
+      throw new HttpError(422, unit === 'shares' ? 'Số cổ phần phải là số nguyên dương.' : 'Tỷ lệ phải lớn hơn 0 và không quá 100%.');
+    }
+    const terms = requiredText(input.terms, 'Điều kiện phân bổ', 2000);
+    const offer = await db.transaction(async () => {
+      await lockUserAdministration(actor);
+      const employee = await db.prepare(`SELECT u.name, u.employee_code FROM users u
+        LEFT JOIN employee_profiles p ON p.user_id = u.id
+        WHERE u.id = ? AND u.role = 'USER' AND u.is_active = 1
+          AND COALESCE(p.employment_status, '') <> 'Đã nghỉ việc'`).get(employeeId);
+      if (!employee) throw new HttpError(422, 'Chọn nhân viên đang làm việc và có tài khoản hoạt động.');
+      const pending = await db.prepare("SELECT payload_json FROM collection_records WHERE scope = 'share_offers' AND owner_id = ?").all(employeeId);
+      if (pending.some(row => {
+        const item = parseJsonObject(row.payload_json);
+        return item.status === 'pending' && item.unit === unit && item.value === value && item.terms === terms;
+      })) throw new HttpError(409, 'Đề nghị này đang chờ nhân viên trả lời.');
+      const key = randomUUID();
+      const at = now();
+      const record = { key, employeeId, employeeName: employee.name, employeeCode: employee.employee_code,
+        unit, value, terms, status: 'pending', createdAt: at, createdBy: actor.id };
+      await db.prepare(`INSERT INTO collection_records (id, scope, record_key, owner_id, payload_json, created_at, updated_at)
+        VALUES (?, 'share_offers', ?, ?, ?, ?, ?)`).run(randomUUID(), key, employeeId, JSON.stringify(record), at, at);
+      await db.prepare(`INSERT INTO notifications (id, user_id, title, message, type, link, is_read, created_at)
+        VALUES (?, ?, 'Đề nghị cổ phần', 'Xem điều kiện và phản hồi đề nghị cổ phần.', 'system', '/employee/equity', 0, ?)`)
+        .run(randomUUID(), employeeId, at);
+      await recordAuditEvent(actor.id, 'create', 'share_offers', key, { employeeId, unit, value });
+      return record;
+    });
+    sendJson(response, 201, { offer });
+    return;
+  }
+
+  const shareReply = /^\/share-offers\/([^/]+)\/reply$/.exec(resource);
+  if (shareReply && request.method === 'POST') {
+    const actor = await requireUser(request);
+    const status = oneOf((await readJson(request)).status, 'Phản hồi', ['accepted', 'declined']);
+    const offer = await db.transaction(async () => {
+      const row = await db.prepare("SELECT id, payload_json FROM collection_records WHERE scope = 'share_offers' AND record_key = ? AND owner_id = ?")
+        .get(shareReply[1], actor.id);
+      if (!row) throw new HttpError(404, 'Không tìm thấy đề nghị cổ phần.');
+      const current = parseJsonObject(row.payload_json);
+      if (current.status !== 'pending') throw new HttpError(409, 'Đề nghị đã được phản hồi.');
+      const record = { ...current, status, repliedAt: now() };
+      const result = await db.prepare('UPDATE collection_records SET payload_json = ?, updated_at = ? WHERE id = ? AND payload_json = ?')
+        .run(JSON.stringify(record), record.repliedAt, row.id, row.payload_json);
+      if (!result.changes) throw new HttpError(409, 'Đề nghị đã được phản hồi.');
+      await recordAuditEvent(actor.id, 'update', 'share_offers', current.key, { status });
+      return record;
+    });
+    sendJson(response, 200, { offer });
     return;
   }
 

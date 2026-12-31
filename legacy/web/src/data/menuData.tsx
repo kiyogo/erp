@@ -571,6 +571,12 @@ export const EMPLOYEE_PORTAL_MENU_ITEMS: MenuItem[] = [
     path: '/employee/contracts',
   },
   {
+    id: 'emp-equity',
+    title: 'Cổ phần',
+    icon: <BankOutlined />,
+    path: '/employee/equity',
+  },
+  {
     id: 'emp-proposals',
     title: 'Kiến nghị',
     icon: <FolderOpenOutlined />,

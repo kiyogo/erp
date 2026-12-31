@@ -235,6 +235,7 @@
   "/employee/timesheet": "Của tôi, Công và phép, xem công, chấm công",
   "/employee/leaves": "Của tôi, Công và phép, xin nghỉ, nghỉ phép, xin phép",
   "/employee/overtime": "Của tôi, Công và phép, tăng ca, đăng ký làm thêm",
+  "/employee/equity": "Cổ phần, ESOP, đề nghị cổ phần",
   "/employee/contracts": "Của tôi, Hợp đồng",
   "/employee/proposals": "Của tôi, Yêu cầu",
   "/employee/workflows/requests": "Của tôi, Yêu cầu",

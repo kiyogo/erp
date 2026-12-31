@@ -1,3 +1,4 @@
+import { ShareOffersModule } from '../employee/ShareOffersModule';
 import { dataService } from '../../services/dataService';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -43,7 +44,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Mi
  * Không có số liệu cổ tức vì hệ thống chưa ghi nhận các lần chia cổ tức.
  */
 export const EquityModule: React.FC = () => {
-  const [sectionTab, setSectionTab] = useState<'shareholders' | 'depth'>('shareholders');
+  const [sectionTab, setSectionTab] = useState<'shareholders' | 'offers' | 'depth'>('shareholders');
   const [data, setData] = useState<EnterpriseShareholder[]>([]);
   const [searchText, setSearchText] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -211,11 +212,12 @@ export const EquityModule: React.FC = () => {
           onChange={(v: any) => setSectionTab(v)}
           options={[
             { value: 'shareholders', label: 'Sổ đăng ký cổ đông và Vốn góp' },
+            { value: 'offers', label: 'Chia cổ phần' },
             { value: 'depth', label: 'Chuyển nhượng, Tăng giảm vốn và Đầu tư (221 / 222 / 2281)' },
           ]}
         />
       </div>
-      {sectionTab === 'depth' ? (
+      {sectionTab === 'offers' ? <ShareOffersModule admin /> : sectionTab === 'depth' ? (
         <EquityInvestmentsAndActionsPanel />
       ) : (
       <>

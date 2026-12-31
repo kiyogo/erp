@@ -558,3 +558,6 @@ POST /finance/documents vẫn yêu cầu paidAmount bằng 0 khi tạo. Sau khi 
 ## Lựa chọn thuế nhà thầu trong xử lý cảnh báo
 
 GET /alerts/:id/prefill cho CASH_OUT_FOREIGN_FCT_REQUIRED để trống country, businessType, priceIncludesTax và vatApplicable. POST /alerts/:id/quick-resolve với dialogKind declare_foreign_contractor_tax chỉ nhận actionMode create_fct_record, foreign_vendor_self_declared hoặc not_foreign_fct. Nhánh create_fct_record yêu cầu country có giá trị, businessType trong danh mục và hai lựa chọn thuế là yes/no hoặc boolean. Thiếu hoặc sai trả 422, không tạo hồ sơ. Mã tham chiếu có thể là số Invoice, hợp đồng hoặc mã thanh toán, không xác nhận sự tồn tại của hóa đơn.
+
+## Đề nghị cổ phần nhân viên
+GET /share-offers trả tất cả cho Admin, chỉ hồ sơ của người nhận cho nhân viên. POST /share-offers dành cho Admin, nhận employeeId, unit (shares hoặc percent), value và terms. POST /share-offers/:key/reply chỉ dành cho người nhận, với status accepted hoặc declined. Trả 409 khi đã phản hồi hoặc gửi trùng đề nghị đang chờ. Không ghi sổ cổ đông.

@@ -797,3 +797,6 @@ Tin nhắn mở Chat KIYO tại /employee/chat trên menu và màn hình làm vi
 
 ## 2026-12-31 | Đề nghị mua sắm
 Thẻ Kiến nghị nhân viên dùng chung hồ sơ và quyền duyệt với Nhân sự. Hỗ trợ AI, phần mềm và dịch vụ cùng các kiến nghị không có dự toán. Không tự tạo đơn hàng.
+
+## 2026-12-31 | Cổ phần nhân viên
+Admin gửi từ Vốn góp cổ đông, thẻ Chia cổ phần. Nhân viên nhận thông báo và phản hồi một lần tại /employee/equity. Hồ sơ đề nghị độc lập với sổ cổ đông và bút toán. Admin xem trạng thái và thời điểm phản hồi.

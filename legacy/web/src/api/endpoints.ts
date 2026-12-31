@@ -4076,3 +4076,23 @@ export const cameraHandoffApi = {
   attachPhoto: (token: string, payload: { fileName: string; mimeType: string; contentBase64: string }) =>
     api.post<{ attachment: any; session: CameraHandoffSession }>(`/finance/camera-handoff/sessions/${encodeURIComponent(token)}/attach`, payload),
 };
+
+export type ShareOffer = {
+  key: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  unit: 'shares' | 'percent';
+  value: number;
+  terms: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: string;
+  repliedAt?: string;
+};
+export const shareOffersApi = {
+  list: () => api.get<{ data: ShareOffer[] }>('/share-offers'),
+  create: (input: Pick<ShareOffer, 'employeeId' | 'unit' | 'value' | 'terms'>) =>
+    api.post<{ offer: ShareOffer }>('/share-offers', input),
+  reply: (key: string, status: 'accepted' | 'declined') =>
+    api.post<{ offer: ShareOffer }>(`/share-offers/${encodeURIComponent(key)}/reply`, { status }),
+};

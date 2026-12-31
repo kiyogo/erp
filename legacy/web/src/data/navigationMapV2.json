@@ -2284,5 +2284,14 @@
     "isGroup": false,
     "v2Group": "Của tôi",
     "v2Section": "Tin nhắn"
+  },
+  {
+    "code": "M255",
+    "oldTitle": "Cổ phần",
+    "oldId": "emp-equity",
+    "oldPath": "/employee/equity",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Cổ phần"
   }
 ]

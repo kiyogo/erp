@@ -333,3 +333,6 @@ Từ Việc cần xử lý, chọn Xử lý khoản chi, Sửa rồi Không có 
 ## 30/12/2026 - Đối chiếu khoản chi nước ngoài
 
 Trong Xử lý chi nước ngoài và Thuế nhà thầu, kiểm tra người nhận, quốc gia theo hồ sơ, loại dịch vụ, nghĩa vụ GTGT và giá đã gồm thuế hay chưa. Các lựa chọn thuế không tự điền từ tên Apple, Google hoặc hãng khác. Có thể dùng mã thanh toán ở Mã tham chiếu khi chưa có số Invoice. Dữ liệu này phục vụ hồ sơ tính thuế nội bộ. Cần xác minh tình trạng đăng ký thuế của đúng nhà cung cấp và nội dung dịch vụ trước khi chọn cách xử lý. Việc thiếu hóa đơn không tự chứng minh được miễn thuế nhà thầu.
+
+## 2026-12-31 | Cổ phần nhân viên
+Admin gửi từ Vốn góp cổ đông, thẻ Chia cổ phần. Nhân viên nhận thông báo và phản hồi một lần tại /employee/equity. Hồ sơ đề nghị độc lập với sổ cổ đông và bút toán. Admin xem trạng thái và thời điểm phản hồi.

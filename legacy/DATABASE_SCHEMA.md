@@ -972,3 +972,6 @@ Tổng số scope đang sử dụng: **143** (trong đó **112** scope tham chi�
 ## 30/12/2026 - Tách nhóm thuế đầu vào
 
 finance_input_einvoices thêm vat_groups_json dạng TEXT mặc định mảng rỗng, dùng cùng cơ chế bổ sung cột cho SQLite và PostgreSQL. vat_rate lưu -3 khi có nhiều nhóm, chỉ là dấu hiệu nội bộ. Giá trị -2 và -1 giữ nghĩa riêng. items_json vẫn là mảng dòng hàng. Không cập nhật chứng từ cũ.
+
+## share_offers
+Scope do máy chủ quản lý trong collection_records. owner_id là tài khoản nhân viên, record_key là UUID do máy chủ cấp. Hồ sơ lưu số lượng hoặc tỷ lệ, điều kiện, người gửi, thời điểm gửi, trạng thái pending, accepted hoặc declined và thời điểm phản hồi. Không truy cập qua API collections.

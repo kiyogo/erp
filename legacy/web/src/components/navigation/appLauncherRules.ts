@@ -30,6 +30,7 @@ const categoryByMenuId: Record<string, AppLauncherCategory> = {
   'emp-timesheet': 'Nhân sự',
   'emp-leaves': 'Nhân sự',
   'emp-overtime': 'Nhân sự',
+  'emp-equity': 'Tài chính',
   'emp-contracts': 'Văn phòng số',
   'emp-proposals': 'Văn phòng số',
   'emp-finance-payments': 'Tài chính',
