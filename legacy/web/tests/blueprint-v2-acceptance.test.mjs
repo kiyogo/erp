@@ -15,12 +15,13 @@ import { computeDynamicDragOffset, isThumbFullyVisible } from '../src/custom-ui/
 import { classifyDialogButtonAction } from '../src/custom-ui/dialogAutoClose.ts';
 import { parseInvoiceFieldsFromText } from '../src/utils/invoicePdfParser.ts';
 
-test('Navigation V2 map contains exactly 253 entries (217 leaves, 36 groups) across 8 business groups plus employee portal', () => {
-  assert.equal(NAVIGATION_V2_ENTRIES.length, 253);
+test('Navigation V2 map contains exactly 254 entries (218 leaves, 36 groups) across 8 business groups plus employee portal', () => {
+  assert.equal(NAVIGATION_V2_ENTRIES.length, 254);
   const groups = NAVIGATION_V2_ENTRIES.filter((e) => e.isGroup);
   const leaves = NAVIGATION_V2_ENTRIES.filter((e) => !e.isGroup);
   assert.equal(groups.length, 36);
-  assert.equal(leaves.length, 217);
+  assert.equal(leaves.length, 218);
+  assert.equal(getNavigationV2Breadcrumb('/employee/chat'), 'Của tôi / Tin nhắn');
 
   const allowedTop = new Set([...NAVIGATION_V2_BUSINESS_GROUPS, NAVIGATION_V2_EMPLOYEE_GROUP]);
   for (const e of NAVIGATION_V2_ENTRIES) {

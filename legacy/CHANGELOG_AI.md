@@ -791,3 +791,6 @@ Hiện đúng kỳ nhanh khi hai ngày khớp trọn kỳ, dùng chung cách tí
 - Bỏ tự chọn quốc gia, ngành nghề, giá đã gồm thuế và điều kiện GTGT khi mở cảnh báo chi nước ngoài hoặc lấy khoản chi từ sao kê trong sổ thuế nhà thầu. Tên hãng chỉ hỗ trợ nhận diện người nhận.
 - Chặn lưu xử lý nhanh nếu thiếu các lựa chọn trên hoặc cách xử lý không hợp lệ. Giữ số tiền và ngày thanh toán đã biết. Đổi nhãn mã tham chiếu để phân biệt mã thanh toán với số Invoice thực.
 - Kiểm thử phiếu chi Apple không tự thành tiền bản quyền, từ chối từng trường thiếu và không tạo hồ sơ thuế trong các yêu cầu bị từ chối.
+
+## 2026-12-31 | Employee
+Tin nhắn mở Chat KIYO tại /employee/chat trên menu và màn hình làm việc, dùng phiên của chat.kiyo.vn.

@@ -2275,5 +2275,14 @@
     "isGroup": true,
     "v2Group": "Của tôi",
     "v2Section": "Cài đặt"
+  },
+  {
+    "code": "M254",
+    "oldTitle": "Tin nhắn",
+    "oldId": "emp-chat",
+    "oldPath": "/employee/chat",
+    "isGroup": false,
+    "v2Group": "Của tôi",
+    "v2Section": "Tin nhắn"
   }
 ]

@@ -1060,6 +1060,7 @@ const AppLayout: React.FC = () => {
               <Route path="/files" element={isAdmin ? <OsFilesApp /> : <Navigate to="/employee/files" replace />} />
               <Route path="/admin/files" element={isAdmin ? <OsFilesApp /> : <Navigate to="/employee/files" replace />} />
               <Route path="/chat/*" element={<OsChatApp />} />
+              <Route path="/employee/chat/*" element={!isAdmin && canAccessEmployeePortal ? <OsChatApp /> : <Navigate to={isAdmin ? "/admin/chat" : "/login"} replace />} />
               <Route path="/admin/chat/*" element={<OsChatApp />} />
               <Route path="/office" element={<OsOfficeApp />} />
               <Route path="/admin/office" element={<OsOfficeApp />} />

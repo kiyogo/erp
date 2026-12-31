@@ -37,6 +37,7 @@ const categoryByMenuId: Record<string, AppLauncherCategory> = {
   'emp-assets': 'Văn phòng số',
   'emp-asset-tasks': 'Văn phòng số',
   'emp-files': 'Văn phòng số',
+  'emp-chat': 'Văn phòng số',
   'emp-notifications': 'Văn phòng số',
   'emp-digisig': 'Văn phòng số',
   'emp-settings': 'Quản trị',

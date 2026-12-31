@@ -601,6 +601,12 @@ export const EMPLOYEE_PORTAL_MENU_ITEMS: MenuItem[] = [
     path: '/employee/files',
   },
   {
+    id: 'emp-chat',
+    title: 'Tin nhắn',
+    icon: <MessageOutlined />,
+    path: '/employee/chat',
+  },
+  {
     id: 'emp-notifications',
     title: 'Thông báo',
     icon: <BellOutlined />,
