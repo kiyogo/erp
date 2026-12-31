@@ -1368,7 +1368,8 @@ export const Button: React.FC<ButtonProps> = ({
       ) : (
         icon
       )}
-      {children}
+      {/* Giữ phần tử nhãn ổn định khi trình dịch thay nút văn bản và React chèn biểu tượng tải. */}
+      {typeof children === 'string' || typeof children === 'number' ? <span>{children}</span> : children}
     </button>
   );
 };
