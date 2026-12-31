@@ -6370,6 +6370,16 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
     record.approvedAt = current?.approvedAt || '';
     delete record.resolved;
   }
+  if (scope === 'dropdown_proposal_categories') {
+    record.id = recordKey;
+    record.name = requiredText(record.name, 'Hạng mục', 160);
+    record.defaultAmount = record.defaultAmount == null || record.defaultAmount === ''
+      ? null : optionalAmount(record.defaultAmount, 'Kinh phí gợi ý');
+    const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'dropdown_proposal_categories'").all();
+    if (rows.some(row => row.record_key !== recordKey && parseJsonObject(row.payload_json).name?.toLowerCase() === record.name.toLowerCase())) {
+      throw new HttpError(409, 'Tên hạng mục đã được sử dụng.');
+    }
+  }
   if (scope === 'dropdown_positions') {
     record.name = requiredText(record.name, 'Tên vị trí', 160);
     record.code = optionalText(record.code, 'Mã vị trí', 80).toUpperCase();

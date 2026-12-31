@@ -122,6 +122,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       name: '',
       code: '',
       positionCode: '',
+      defaultAmount: '',
       color: '#009688',
       order: nextOrder,
       description: '',
@@ -142,6 +143,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
       name: item.name,
       code: item.code || '',
       positionCode: item.code || '',
+      defaultAmount: item.defaultAmount ?? '',
       color: colorVal,
       order: item.order || 1,
       description: item.description || '',
@@ -170,7 +172,8 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
     const code = codeValue != null ? String(codeValue).trim() : '';
 
     const payload: DropdownOptionItem = {
-      id: editingItem ? editingItem.id : `opt-${selectedGroupKey}-${crypto.randomUUID()}`,
+      ...(selectedGroupKey === 'proposal_categories' ? { defaultAmount: values.defaultAmount === '' || values.defaultAmount == null ? null : Number(values.defaultAmount) } : {}),
+      id: editingItem ? editingItem.id : selectedGroupKey === 'proposal_categories' ? '' : `opt-${selectedGroupKey}-${crypto.randomUUID()}`,
       name,
       code,
       ...(selectedGroupKey === 'positions' ? {
@@ -317,6 +320,10 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
         <span style={{ fontWeight: 400, color: 'var(--text-secondary, #475569)' }}>{order || index + 1}</span>
       ),
     },
+    ...(selectedGroupKey === 'proposal_categories' ? [{
+      title: 'Kinh phí gợi ý', key: 'defaultAmount', width: 160,
+      render: (_: unknown, row: DropdownOptionItem) => row.defaultAmount == null ? 'Chưa đặt' : row.defaultAmount.toLocaleString('vi-VN') + ' đ',
+    }] : []),
     ...(isPositionsGroup ? [
       { title: 'Đơn vị công tác', dataIndex: 'department', key: 'department', render: (value: string) => value || <span style={{ color: '#94A3B8' }}>-</span> },
       { title: 'Nhóm vị trí', dataIndex: 'positionGroup', key: 'positionGroup', render: (value: string) => value || <span style={{ color: '#94A3B8' }}>-</span> },
@@ -523,6 +530,11 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
             </Form.Item>
           </div>
 
+          {selectedGroupKey === 'proposal_categories' && (
+            <Form.Item name="defaultAmount" label="Kinh phí gợi ý (VNĐ)">
+              <Input type="number" min={0} step={1} max={1000000000000} placeholder="Để trống nếu không gợi ý" />
+            </Form.Item>
+          )}
           {isPositionsGroup && (
             <>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>

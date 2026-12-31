@@ -113,3 +113,17 @@ test('đề nghị cổ phần riêng tư, chỉ người nhận phản hồi m�
   assert.equal((await call(owner, '/notifications')).body.data.filter(n => n.link === '/employee/equity').length, 2);
   assert.deepEqual(await ledger(), before);
 });
+
+test('chỉ admin cấu hình kinh phí gợi ý, nhân viên gửi được dự toán khác', async () => {
+  const staff = await server.makeUser('cost');
+  const path = '/collections/dropdown_proposal_categories';
+  const record = { name: 'Gói AI', defaultAmount: 500000, id: '' };
+  assert.equal((await call(staff, path, 'POST', { record })).status, 403);
+  assert.equal((await call(admin, path, 'POST', { record: { ...record, defaultAmount: -1 } })).status, 422);
+  const saved = await call(admin, path, 'POST', { record });
+  assert.equal(saved.status, 201);
+  assert.ok(saved.body.record.id);
+  assert.equal((await call(staff, path)).body.data[0].defaultAmount, 500000);
+  const result = await call(staff, '/employee-proposals', 'POST', { title: record.name, type: record.name, content: 'Dùng cho nhóm', amount: 450000 });
+  assert.equal(result.body.proposal.amount, 450000);
+});

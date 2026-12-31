@@ -2664,6 +2664,15 @@ class DataService {
       defaultOptions: DEFAULT_POSITION_OPTIONS,
     },
     {
+      key: 'proposal_categories',
+      title: 'Hạng mục kiến nghị',
+      description: 'Kinh phí gợi ý khi nhân viên chọn hạng mục. Nhân viên có thể sửa trước khi gửi.',
+      defaultOptions: [
+        'AI, phần mềm và dịch vụ', 'Trang thiết bị & cơ sở vật chất', 'Chi phí & công tác',
+        'Đào tạo & phát triển', 'Cải tiến quy trình', 'Phúc lợi & môi trường làm việc', 'Khác',
+      ].map((name, index) => ({ id: `proposal-category-${index + 1}`, name, order: index + 1, isActive: true })),
+    },
+    {
       key: 'work_statuses',
       title: 'Trạng thái làm việc',
       description: 'Cấu hình trạng thái lao động của nhân sự: Chính thức, Thử việc, Đã nghỉ...',
@@ -2841,6 +2850,7 @@ class DataService {
 }
 
 export interface DropdownOptionItem {
+  defaultAmount?: number | null;
   id: string;
   name: string;
   code?: string;

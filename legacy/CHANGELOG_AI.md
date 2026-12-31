@@ -803,3 +803,6 @@ Admin gửi từ Vốn góp cổ đông, thẻ Chia cổ phần. Nhân viên nh�
 
 ## 2026-12-31 | Điều hướng
 Web cổ điển là mặc định cho cả hai cổng. Giữ tùy chọn Web OS đã lưu. Nhiệm vụ tài sản chuyển vào /employee/tasks?tab=assets, liên kết cũ chuyển tiếp.
+
+## 2026-12-31 | Kiến nghị
+Admin quản lý Hạng mục kiến nghị tại Cấu hình menu thả. defaultAmount là số tiền gợi ý tùy chọn, cho phép sửa trên phiếu nhân viên.
