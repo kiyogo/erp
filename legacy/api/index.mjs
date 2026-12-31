@@ -555,6 +555,11 @@ async function updateEmployeeProfileRecord(userId, input, { allowIdentityChanges
   const currentDetails = decryptProfileDetails(parseJsonObject(profile.details_json));
   const inputDetails = changes.details === undefined ? currentDetails : { ...currentDetails, ...validateEmployeeProfileDetails(changes.details) };
   let details = { ...inputDetails };
+  // Liên kết Google chỉ thay đổi qua luồng xác thực của máy chủ.
+  for (const field of ['googleSubject', 'googleEmail', 'googleLinkedAt']) {
+    if (Object.hasOwn(currentDetails, field)) details[field] = currentDetails[field];
+    else delete details[field];
+  }
   if (changes.details !== undefined) await applyEmployeeDetailRules(details, currentDetails, changes.details, allowIdentityChanges, realUserId);
   details = encryptProfileDetails(details);
   const timestamp = now();
@@ -10842,52 +10847,27 @@ async function handleRequest(request, response) {
     const credential = requiredText(payload.credential, 'Chứng thực đăng nhập Google', 16_000);
     const googleEmail = await verifyGoogleIdentityCredential(credential);
     const identity = JSON.parse(Buffer.from(credential.split('.')[1], 'base64url').toString('utf8'));
-    const googleName = optionalText(identity.name, 'Tên tài khoản Google', 160);
-    const googleAvatar = /^https:\/\//i.test(String(identity.picture || '')) ? String(identity.picture).slice(0, 2000) : '';
-    let user = await db.prepare('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1').get(googleEmail.toLowerCase());
-    if (!user) {
-      const linked = await db.prepare("SELECT user_id, details_json FROM employee_profiles WHERE LOWER(json_extract(details_json, '$.googleEmail')) = ?").all(googleEmail);
-      if (linked.length === 1) user = await getUserById(linked[0].user_id);
-    }
-
-    const timestamp = now();
-
-    if (user) {
-      if (!user.is_active) throw new HttpError(403, 'Tài khoản chưa kích hoạt hoặc đã bị khóa. Vui lòng dùng liên kết kích hoạt hoặc liên hệ quản trị viên.');
-      const profile = await db.prepare('SELECT details_json FROM employee_profiles WHERE user_id = ?').get(user.id);
-      const details = parseJsonObject(profile?.details_json);
+    const result = await db.transaction(async () => {
+      const matches = await db.prepare('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 2' + (db.pool ? ' FOR UPDATE' : '')).all(googleEmail);
+      if (matches.length !== 1 || !matches[0].is_active) {
+        throw new HttpError(403, 'Email Google chưa khớp tài khoản ERP đang hoạt động. Hãy chọn đúng email đăng nhập hoặc liên hệ quản trị viên.');
+      }
+      const user = matches[0];
+      await ensureEmployeeProfile(user);
+      const profile = await db.prepare('SELECT * FROM employee_profiles WHERE user_id = ?' + (db.pool ? ' FOR UPDATE' : '')).get(user.id);
+      const details = parseJsonObject(profile.details_json);
       if (details.googleSubject && details.googleSubject !== identity.sub) throw new HttpError(403, 'Danh tính Google không khớp tài khoản đã liên kết.');
       if (!details.googleSubject && !googleEmail.endsWith('@gmail.com') && !identity.hd && details.googleEmail !== googleEmail) {
-        throw new HttpError(403, 'Vui lòng liên kết tài khoản Google qua quy trình kích hoạt trước khi đăng nhập.');
+        throw new HttpError(403, 'Google không quản lý miền email này. Cần xác minh và liên kết trước khi đăng nhập.');
       }
-    } else {
-      const id = randomUUID();
-      const finalName = googleName || (googleEmail.includes('@') ? googleEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Google User');
-      const code = await generateEmployeeCode();
-      const dummyHash = await hashPassword(randomUUID());
-
-      await db.prepare(`INSERT INTO users (id, email, name, employee_code, role, password_hash, is_active, created_at, updated_at)
-        VALUES (?, ?, ?, ?, 'USER', ?, 1, ?, ?)`).run(id, googleEmail, finalName, code, dummyHash, timestamp, timestamp);
-
-      user = await getUserById(id);
-      await ensureEmployeeProfile(user, {
-        name: finalName,
-        email: googleEmail,
-        employeeCode: code,
-        department: '',
-        position: '',
-        status: 'Chính thức',
-        avatar: googleAvatar || '',
-      });
-      await ensureEmployeeWorkspace(user);
-    }
-
-    const linkedProfile = await db.prepare('SELECT details_json FROM employee_profiles WHERE user_id = ?').get(user.id);
-    const linkedDetails = { ...parseJsonObject(linkedProfile?.details_json), googleEmail, googleSubject: identity.sub, googleLinkedAt: timestamp };
-    await db.prepare('UPDATE employee_profiles SET details_json = ?, updated_at = ? WHERE user_id = ?').run(JSON.stringify(linkedDetails), timestamp, user.id);
-
-    const profile = await db.prepare('SELECT * FROM employee_profiles WHERE user_id = ?').get(user.id);
-    sendJson(response, 200, await createMfaChallenge(user, request, 'google', profile));
+      if (!details.googleSubject) {
+        const timestamp = now();
+        profile.details_json = JSON.stringify({ ...details, googleEmail, googleSubject: identity.sub, googleLinkedAt: timestamp });
+        await db.prepare('UPDATE employee_profiles SET details_json = ?, updated_at = ? WHERE user_id = ?').run(profile.details_json, timestamp, user.id);
+      }
+      return createMfaChallenge(user, request, 'google', profile);
+    });
+    sendJson(response, 200, result);
     return;
   }
 

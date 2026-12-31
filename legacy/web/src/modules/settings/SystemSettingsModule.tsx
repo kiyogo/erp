@@ -1,3 +1,4 @@
+import { GoogleLoginSettings } from './GoogleLoginSettings';
 import { accountingRegimeOptions, COMPANY_SIZE_OPTIONS } from '../../components/accountingProfileOptions';
 import React, { useEffect, useState } from 'react';
 import {
@@ -146,7 +147,7 @@ export const SystemSettingsModule: React.FC = () => {
             { key: 'legal', label: 'Pháp nhân và Doanh nghiệp', icon: <BankOutlined style={{ color: '#6366F1' }} /> },
             { key: 'accounting', label: 'Hồ sơ kế toán và Thuế', icon: <SafetyCertificateOutlined style={{ color: '#009688' }} /> },
             { key: 'network', label: 'Mạng hạ tầng và Tên miền', icon: <GlobalOutlined style={{ color: '#06B6D4' }} /> },
-            { key: 'smtp', label: 'Email SMTP và Thông báo', icon: <MailOutlined style={{ color: '#EC4899' }} /> },
+            { key: 'smtp', label: 'Email và đăng nhập Google', icon: <MailOutlined style={{ color: '#EC4899' }} /> },
             { key: 'payment', label: 'Đơn vị tiền tệ và Ngân hàng', icon: <CreditCardOutlined style={{ color: '#0284C7' }} /> },
           ].map((tab) => (
             <Button
@@ -329,6 +330,7 @@ export const SystemSettingsModule: React.FC = () => {
               <label>Bật cổng gửi thư<Select value={emailConfig.enabled ? 'enabled' : 'disabled'} onChange={value => setEmailConfig(previous => ({ ...previous, enabled: value === 'enabled' }))} options={[{ value: 'enabled', label: 'Bật' }, { value: 'disabled', label: 'Tắt' }]} /></label>
               <label>URL cổng nhân viên<Input aria-label="URL cổng nhân viên" value={emailConfig.portalUrl} onChange={event => setEmailConfig(previous => ({ ...previous, portalUrl: event.target.value }))} /></label>
             </div>
+            <GoogleLoginSettings />
           </div>
         )}
 

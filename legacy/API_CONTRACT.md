@@ -564,3 +564,6 @@ GET /share-offers trả tất cả cho Admin, chỉ hồ sơ của người nh�
 
 ## Yêu cầu hồ sơ
 POST /collections/profile_update_requests lưu yêu cầu và thông báo cùng giao dịch. fields ánh xạ tên nhóm tới danh sách khóa trường. GET /employees/me/profile-requests chỉ trả yêu cầu chờ của chính người đăng nhập. POST /employees/me/profile-requests/:key nhận values cho trường được phép và reviewed cho mục chỉ kiểm tra. Máy chủ cập nhật hồ sơ và hoàn thành yêu cầu cùng giao dịch, từ chối sửa ngoài phạm vi.
+
+## 2026-12-31 | Đăng nhập Google
+Google Identity Services dùng popup, Client ID công khai và JavaScript origin. Không dùng Client Secret hoặc URI chuyển hướng. POST /auth/google yêu cầu chứng thực hợp lệ, email đăng nhập ERP khớp duy nhất và tài khoản hoạt động. Không tự tạo nhân viên. Giữ điều kiện tên miền, danh tính đã liên kết và xác minh hai bước.

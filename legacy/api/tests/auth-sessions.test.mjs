@@ -199,23 +199,28 @@ test('unverified Google payloads, tampered signatures and invalid claims cannot 
   }
 });
 
-test('verified Google identity creates a real session and preserves signup without granting admin', async () => {
+test('Google login requires the full verified email of an existing active account', async () => {
   const config = await request('/auth/google/config', 'GET', undefined, 200, '');
   assert.equal(config.clientId, env.GOOGLE_CLIENT_ID);
   const signed = await request('/auth/google', 'POST', { credential: googleToken() }, 200, '');
   assert.equal(signed.user.id, control.user.id);
   const item = (await request('/admin/sessions')).data.find(row => row.key === claimsOf(signed.access_token).sid);
   assert.equal(item.method, 'google');
-  const signup = await request('/auth/google', 'POST', { credential: googleToken({ email: 'new-verified@gmail.com', sub: 'verified-new-user' }) }, 200, '');
-  assert.equal(signup.user.role, 'USER');
-  assert.notEqual(signup.user.id, control.user.id);
-  await request('/auth/profile', 'GET', undefined, 200, signup.access_token);
-  const prefix = await request('/auth/google', 'POST', { credential: googleToken({ email: 'session-admin@different.test', sub: 'other-email-same-prefix' }) }, 200, '');
-  assert.equal(prefix.user.role, 'USER');
-  assert.notEqual(prefix.user.id, control.user.id);
+  const count = () => storage.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  const before = count();
+  const gmail = { email: 'new-verified@gmail.com', sub: 'verified-new-user' };
+  await request('/auth/google', 'POST', { credential: googleToken(gmail) }, 403, '');
+  await request('/auth/google', 'POST', { credential: googleToken({ email: 'session-admin@different.test', sub: 'other-email-same-prefix' }) }, 403, '');
+  assert.equal(count(), before);
+  const created = await request('/users', 'POST', { email: gmail.email, name: 'Employee', password: env.SEED_ADMIN_PASSWORD }, 201);
+  const signedIn = await request('/auth/google', 'POST', { credential: googleToken({ ...gmail, email: gmail.email.toUpperCase() }) }, 200, '');
+  assert.equal(signedIn.user.id, created.user.id);
+  assert.equal(signedIn.user.role, 'USER');
+  await request('/employees/me', 'PATCH', { details: { googleSubject: 'replacement' } }, 200, signedIn.access_token);
+  await request('/auth/google', 'POST', { credential: googleToken({ ...gmail, sub: 'replacement' }) }, 403, '');
   await request('/auth/google', 'POST', { credential: googleToken({ sub: 'different-google-account' }) }, 403, '');
-  storage.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(signup.user.id);
-  await request('/auth/google', 'POST', { credential: googleToken({ email: 'new-verified@gmail.com', sub: 'verified-new-user' }) }, 403, '');
+  storage.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(created.user.id);
+  await request('/auth/google', 'POST', { credential: googleToken(gmail) }, 403, '');
 });
 
 test('Google-only login requires a verified admin session and can safely return to password mode', async () => {
@@ -243,6 +248,7 @@ test('revocation survives API restart and configured Google Workspace domain is 
   await request('/auth/profile', 'GET', undefined, 401, target.token);
   await request('/auth/profile');
   await request('/auth/google', 'POST', { credential: googleToken() }, 403, '');
+  await request('/users', 'POST', { email: 'workspace@example.test', name: 'Workspace', password: env.SEED_ADMIN_PASSWORD }, 201);
   const allowed = await request('/auth/google', 'POST', { credential: googleToken({ email: 'workspace@example.test', hd: 'example.test', sub: 'workspace-user' }) }, 200, '');
   assert.equal(allowed.user.role, 'USER');
 });
@@ -269,8 +275,10 @@ test('security PIN is stored as a server-side password hash and can only be chan
   }
   await request('/auth/security-pin', 'POST', { pin: '000000', confirmPin: '000000', currentPin: '000000' }, 429, session.token);
 
+  const email = 'pin-google-' + randomUUID() + '@example.test';
+  await request('/users', 'POST', { email, name: 'Google PIN', password: env.SEED_ADMIN_PASSWORD }, 201);
   const googleOnly = await request('/auth/google', 'POST', {
-    credential: googleToken({ email: 'pin-google-' + randomUUID() + '@example.test', hd: 'example.test', sub: randomUUID() }),
+    credential: googleToken({ email, hd: 'example.test', sub: randomUUID() }),
   }, 200, '');
   const googlePin = await request('/auth/security-pin', 'POST', { pin: '246810', confirmPin: '246810' }, 200, googleOnly.access_token || googleOnly.token);
   assert.equal(googlePin.configured, true, 'a fresh Google login can set a PIN without a local password');

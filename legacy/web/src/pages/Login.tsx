@@ -175,7 +175,7 @@ const Login: React.FC = () => {
       }}
     >
       <Modal title="Đăng nhập bằng Google" open={googleModalOpen} onCancel={() => setGoogleModalOpen(false)} footer={null} width={360}>
-        <p>Chọn tài khoản trong cửa sổ xác thực của Google.</p>
+        <p>Chọn tài khoản Google có cùng email đăng nhập ERP.</p>
         <div ref={setGoogleButton} style={{ minHeight: 44 }} />
       </Modal>
       <div

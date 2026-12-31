@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/modules/settings/SystemSettingsModule.tsx', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, jsx: ts.JsxEmit.React } });
-const imports = { '../../components/accountingProfileOptions': 'profileOptions', react: 'react', '@ant-design/icons': 'icons', '../../custom-ui': 'ui', '../../components/common/HelpGuideButton': 'help', '../../api/endpoints': 'api', '../../api/axios': 'http', '../../utils/fileExporter': 'exporter' };
+const imports = { './GoogleLoginSettings': 'google', '../../components/accountingProfileOptions': 'profileOptions', react: 'react', '@ant-design/icons': 'icons', '../../custom-ui': 'ui', '../../components/common/HelpGuideButton': 'help', '../../api/endpoints': 'api', '../../api/axios': 'http', '../../utils/fileExporter': 'exporter' };
 const executable = outputText.replace(/import\s+([^;]+?)\s+from\s+['"]([^'"]+)['"];?/g, (_, names, path) => {
   assert.ok(imports[path], `Unexpected import ${path}`);
   const target = `globalThis.__settingsTest.${imports[path]}`;
@@ -28,7 +28,7 @@ async function fixture(failLoad = false) {
   ui.Input = Object.assign(function Input() {}, { Password: 'Password' });
   ui.message = Object.fromEntries(['success', 'error', 'warning'].map(level => [level, text => messages.push({ level, text })]));
   globalThis.__settingsTest = {
-    profileOptions, react, ui, help: { HelpGuideButton: 'HelpGuideButton' }, icons: new Proxy({}, { get: (_, key) => String(key) }), http: { get: async route => { assert.equal(route, '/health'); return { data: { database: 'connected' } }; } },
+    google: { GoogleLoginSettings: 'GoogleLoginSettings' }, profileOptions, react, ui, help: { HelpGuideButton: 'HelpGuideButton' }, icons: new Proxy({}, { get: (_, key) => String(key) }), http: { get: async route => { assert.equal(route, '/health'); return { data: { database: 'connected' } }; } },
     api: {
       systemApi: {
         getCompanyProfile: async () => { if (failLoad) throw new Error('offline'); return { data: { profile: structuredClone(stored) } }; },
@@ -80,7 +80,7 @@ test('company settings load real fields, await persistence, preserve failure sta
 test('SMTP tab saves through the real email endpoint and failed company reads cannot overwrite existing settings', async () => {
   const f = await fixture();
   try {
-    f.button('Email SMTP và Thông báo').props.onClick(); f.render();
+    f.button('Email và đăng nhập Google').props.onClick(); f.render();
     f.input('actual.smtp.test').props.onChange({ target: { value: 'updated.smtp.test' } }); f.render();
     await f.button('Lưu cấu hình hệ thống').props.onClick(); f.render();
     assert.equal(f.writes.at(-1).type, 'email'); assert.equal(f.writes.at(-1).config.host, 'updated.smtp.test');

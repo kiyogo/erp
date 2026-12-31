@@ -339,3 +339,6 @@ Admin gửi từ Vốn góp cổ đông, thẻ Chia cổ phần. Nhân viên nh�
 
 ## 2026-12-31 | Yêu cầu cập nhật hồ sơ
 Hiển thị toàn bộ yêu cầu đang chờ cả khi mới kích hoạt, trên web cổ điển và Web OS. Đặt lại chỉ làm trống ô trên biểu mẫu trả lời. Đóng cửa sổ không hoàn thành yêu cầu. Các mục do quản trị viên quản lý, danh sách riêng và bảo mật chỉ yêu cầu kiểm tra, không nhập mật khẩu hoặc mã xác thực.
+
+## 2026-12-31 | Đăng nhập Google
+Google Identity Services dùng popup, Client ID công khai và JavaScript origin. Không dùng Client Secret hoặc URI chuyển hướng. POST /auth/google yêu cầu chứng thực hợp lệ, email đăng nhập ERP khớp duy nhất và tài khoản hoạt động. Không tự tạo nhân viên. Giữ điều kiện tên miền, danh tính đã liên kết và xác minh hai bước.

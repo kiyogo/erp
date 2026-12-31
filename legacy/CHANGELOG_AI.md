@@ -815,3 +815,6 @@ Hiển thị toàn bộ yêu cầu đang chờ cả khi mới kích hoạt, trê
 
 ## 2026-12-31 | Dự toán kiến nghị
 Nhập số đồng nguyên hoặc số phân nhóm bằng dấu chấm, phẩy, khoảng trắng. Xem trước tiền và giữ số đã sửa khi chọn lại hạng mục. API kiểm tra cùng quy tắc.
+
+## 2026-12-31 | Đăng nhập Google
+Google Identity Services dùng popup, Client ID công khai và JavaScript origin. Không dùng Client Secret hoặc URI chuyển hướng. POST /auth/google yêu cầu chứng thực hợp lệ, email đăng nhập ERP khớp duy nhất và tài khoản hoạt động. Không tự tạo nhân viên. Giữ điều kiện tên miền, danh tính đã liên kết và xác minh hai bước.
