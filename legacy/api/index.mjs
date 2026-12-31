@@ -1,3 +1,4 @@
+import { proposalAmount } from '../shared/proposalAmount.mjs';
 import { SECTION_DETAILED_OPTIONS, profileRequestFields } from '../shared/profileRequestFields.mjs';
 import { once } from 'node:events';
 import { postLedgerReversal } from './ledgerReversal.mjs';
@@ -6392,7 +6393,7 @@ async function normalizeCollectionRecord(value, scope, actor, current = null, { 
     record.id = recordKey;
     record.name = requiredText(record.name, 'Hạng mục', 160);
     record.defaultAmount = record.defaultAmount == null || record.defaultAmount === ''
-      ? null : optionalAmount(record.defaultAmount, 'Kinh phí gợi ý');
+      ? null : requireProposalAmount(record.defaultAmount);
     const rows = await db.prepare("SELECT record_key, payload_json FROM collection_records WHERE scope = 'dropdown_proposal_categories'").all();
     if (rows.some(row => row.record_key !== recordKey && parseJsonObject(row.payload_json).name?.toLowerCase() === record.name.toLowerCase())) {
       throw new HttpError(409, 'Tên hạng mục đã được sử dụng.');
@@ -8186,11 +8187,17 @@ function validateTaskCollaboratorIds(value) {
   return [...new Set(value.map((item, index) => requiredText(item, `Người liên quan ${index + 1}`, 128)))];
 }
 
+function requireProposalAmount(value) {
+  const amount = proposalAmount(value);
+  if (amount == null) throw new HttpError(422, 'Dự toán phải là số đồng nguyên từ 0 đến 1.000.000.000.000.');
+  return amount;
+}
+
 function validateEmployeeProposal(input) {
   return {
     title: requiredText(input.title, 'Tiêu đề kiến nghị', 500),
     type: requiredText(input.type, 'Hạng mục kiến nghị', 160),
-    amount: optionalAmount(input.amount, 'Dự toán kinh phí'),
+    amount: requireProposalAmount(input.amount),
     content: requiredText(input.content || input.note, 'Nội dung kiến nghị', 4_000),
   };
 }

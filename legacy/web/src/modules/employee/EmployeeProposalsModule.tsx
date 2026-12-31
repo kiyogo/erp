@@ -1,3 +1,5 @@
+import { proposalAmount } from '../../../../shared/proposalAmount.mjs';
+import { ProposalAmountInput } from '../employee/ProposalAmountInput';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BulbOutlined,
@@ -21,8 +23,10 @@ const statusColor = (status: EmployeeProposal['status']) => status === 'Đã duy
 export const EmployeeProposalsModule: React.FC = () => {
   const [proposals, setProposals] = useState<EmployeeProposal[]>([]);
   const [categories, setCategories] = useState<DropdownOptionItem[]>([]);
+  const manualAmount = React.useRef(false);
   const openProposal = async () => {
     const active = (await dataService.fetchDropdownOptions('proposal_categories')).filter(item => item.isActive !== false);
+    manualAmount.current = false;
     setCategories(active);
     form.resetFields();
     if (active.length === 1) form.setFieldsValue({ type: active[0].name, amount: active[0].defaultAmount ?? '' });
@@ -55,12 +59,14 @@ export const EmployeeProposalsModule: React.FC = () => {
 
   const handleCreate = async (values: any) => {
     if (sending) return;
+    const amount = proposalAmount(values.amount);
+    if (amount == null) return message.error('Vui lòng kiểm tra dự toán kinh phí.');
     setSending(true);
     try {
       await employeeProposalsApi.create({
         title: values.title,
         type: values.type,
-        amount: Number(values.amount) || 0,
+        amount,
         content: values.content,
       });
       form.resetFields();
@@ -145,9 +151,9 @@ export const EmployeeProposalsModule: React.FC = () => {
           <Form.Item name="type" label="Hạng mục" rules={[{ required: true }]}><Select
             placeholder={categories.length ? 'Chọn hạng mục' : 'Chưa có hạng mục đang dùng'}
             options={categories.map(item => ({ label: item.name, value: item.name }))}
-            onChange={(name: string) => form.setFieldsValue({ amount: categories.find(item => item.name === name)?.defaultAmount ?? '' })}
+            onChange={(name: string) => !manualAmount.current && form.setFieldsValue({ amount: categories.find(item => item.name === name)?.defaultAmount ?? '' })}
           /></Form.Item>
-          <Form.Item name="amount" label="Dự toán kinh phí (VNĐ)"><Input type="number" min={0} placeholder="Để trống nếu không phát sinh kinh phí" /></Form.Item>
+          <Form.Item name="amount" label="Dự toán kinh phí (VNĐ)"><ProposalAmountInput onChange={e => { manualAmount.current = Boolean(e.target.value); }} placeholder="Để trống nếu không phát sinh kinh phí" /></Form.Item>
           <Form.Item name="content" label="Nội dung và hiệu quả mong đợi" rules={[{ required: true }]}><Input.TextArea rows={5} placeholder="Mô tả rõ hiện trạng, đề xuất và lợi ích mang lại..." /></Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button onClick={() => setModalOpen(false)}>Hủy</Button><Button type="primary" htmlType="submit" loading={sending} style={{ background: '#009688', borderColor: '#009688' }}>Gửi kiến nghị</Button></div>
         </Form>

@@ -193,3 +193,17 @@ test('đặt lại và cập nhật đúng trường, giữ bản cũ đến khi
   assert.equal((await call(user, review, 'POST', { reviewed: true })).status, 200);
   assert.deepEqual((await call(user, path)).body.data, []);
 });
+
+test('dự toán giữ đúng số đồng khi nhân viên gõ hoặc dán số đã phân nhóm', async () => {
+  const staff = await server.makeUser('vnd');
+  const submit = amount => call(staff, '/employee-proposals', 'POST', { amount, type: 'AI', title: 'AI code', content: 'Gia hạn' });
+  for (const amount of ['521.000', '521,000', '521 000 đ', '521000', 521000]) {
+    const saved = await submit(amount);
+    assert.equal(saved.status, 201);
+    assert.equal((await call(admin, '/employee-proposals/' + saved.body.proposal.key)).body.proposal.amount, 521000);
+  }
+  assert.equal((await submit('521')).body.proposal.amount, 521);
+  for (const amount of ['521.00', '2e6', '1.000,000', '-500', '1000000000001']) assert.equal((await submit(amount)).status, 422);
+  const category = await call(admin, '/collections/dropdown_proposal_categories', 'POST', { record: { name: 'AI code', defaultAmount: '521.000' } });
+  assert.equal(category.body.record.defaultAmount, 521000);
+});

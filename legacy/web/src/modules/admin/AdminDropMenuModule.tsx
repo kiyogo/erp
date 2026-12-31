@@ -1,3 +1,5 @@
+import { proposalAmount } from '../../../../shared/proposalAmount.mjs';
+import { ProposalAmountInput } from '../employee/ProposalAmountInput';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   IdcardOutlined,
@@ -171,8 +173,13 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
     const codeValue = selectedGroupKey === 'positions' ? values.positionCode : values.code;
     const code = codeValue != null ? String(codeValue).trim() : '';
 
+    const defaultAmount = values.defaultAmount === '' || values.defaultAmount == null ? null : proposalAmount(values.defaultAmount);
+    if (selectedGroupKey === 'proposal_categories' && values.defaultAmount && defaultAmount == null) {
+      message.error('Kinh phí gợi ý không hợp lệ.');
+      return;
+    }
     const payload: DropdownOptionItem = {
-      ...(selectedGroupKey === 'proposal_categories' ? { defaultAmount: values.defaultAmount === '' || values.defaultAmount == null ? null : Number(values.defaultAmount) } : {}),
+      ...(selectedGroupKey === 'proposal_categories' ? { defaultAmount } : {}),
       id: editingItem ? editingItem.id : selectedGroupKey === 'proposal_categories' ? '' : `opt-${selectedGroupKey}-${crypto.randomUUID()}`,
       name,
       code,
@@ -532,7 +539,7 @@ export const AdminDropMenuModule: React.FC<AdminDropMenuModuleProps> = ({ positi
 
           {selectedGroupKey === 'proposal_categories' && (
             <Form.Item name="defaultAmount" label="Kinh phí gợi ý (VNĐ)">
-              <Input type="number" min={0} step={1} max={1000000000000} placeholder="Để trống nếu không gợi ý" />
+              <ProposalAmountInput placeholder="Để trống nếu không gợi ý" />
             </Form.Item>
           )}
           {isPositionsGroup && (

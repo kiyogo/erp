@@ -812,3 +812,6 @@ Kích hoạt email chưa hoàn tất hồ sơ sẽ mở thiết lập kể cả 
 
 ## 2026-12-31 | Yêu cầu cập nhật hồ sơ
 Hiển thị toàn bộ yêu cầu đang chờ cả khi mới kích hoạt, trên web cổ điển và Web OS. Đặt lại chỉ làm trống ô trên biểu mẫu trả lời. Đóng cửa sổ không hoàn thành yêu cầu. Các mục do quản trị viên quản lý, danh sách riêng và bảo mật chỉ yêu cầu kiểm tra, không nhập mật khẩu hoặc mã xác thực.
+
+## 2026-12-31 | Dự toán kiến nghị
+Nhập số đồng nguyên hoặc số phân nhóm bằng dấu chấm, phẩy, khoảng trắng. Xem trước tiền và giữ số đã sửa khi chọn lại hạng mục. API kiểm tra cùng quy tắc.
