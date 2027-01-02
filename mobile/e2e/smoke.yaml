@@ -52,7 +52,11 @@ appId: vn.kiyo.erp
       - takeScreenshot: 09-da-tai-ve
 - waitForAnimationToEnd
 # In hồ sơ tài khoản.
-- scrollUntilVisible: { element: "([a-z-]+ )?Hồ sơ", centerElement: true }
+# Nút Hồ sơ ở cột cuối của bảng, phải vuốt ngang mới tới.
+- repeat:
+    times: 4
+    while: { notVisible: "([a-z-]+ )?Hồ sơ" }
+    commands: [{ swipe: { start: "85%,83%", end: "10%,83%" } }]
 - tapOn: "([a-z-]+ )?Hồ sơ"
 - scrollUntilVisible: { element: "([a-z-]+ )?In Thông Tin \\(A4\\)" }
 - tapOn: "([a-z-]+ )?In Thông Tin \\(A4\\)"
