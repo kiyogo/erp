@@ -1,0 +1,8 @@
+{
+  "appId": "vn.kiyo.erp",
+  "appName": "KIYO ERP",
+  "webDir": "www",
+  "loggingBehavior": "debug",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "plugins": { "SystemBars": { "insetsHandling": "native" } }
+}

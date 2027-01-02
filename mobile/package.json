@@ -1,0 +1,25 @@
+{
+  "name": "kiyo-erp-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "sync": "npm run build:web && cap sync",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/browser": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/ios": "9.2.1",
+    "@capacitor/share": "9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1",
+    "esbuild": "0.28.2",
+    "sharp": "0.35.6"
+  }
+}

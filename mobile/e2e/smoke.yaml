@@ -1,0 +1,82 @@
+appId: vn.kiyo.erp
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: "Địa chỉ máy chủ", timeout: 90000 }
+- takeScreenshot: 01-nhap-may-chu
+# Sai cổng phải báo lỗi dễ hiểu.
+- tapOn: { text: ".*192.168.1.10:8080.*|Địa chỉ máy chủ", index: 1 }
+- inputText: ${SERVER_BAD}
+- tapOn: "Kết nối"
+- extendedWaitUntil: { visible: "Không kết nối được máy chủ.*", timeout: 30000 }
+- takeScreenshot: 02-bao-loi-ket-noi
+- tapOn: ".*${SERVER_BAD}.*"
+- eraseText: 40
+- inputText: ${SERVER}
+- tapOn: "Kết nối"
+- extendedWaitUntil: { visible: "Đăng nhập hệ thống", timeout: 60000 }
+- takeScreenshot: 03-dang-nhap
+- tapOn: "Email hoặc tên đăng nhập"
+- inputText: admin@mobile.test
+- tapOn: "Mật khẩu"
+- inputText: MobileTest2027x
+- takeScreenshot: 04-ban-phim
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Tìm", timeout: 60000 }
+- runFlow:
+    when: { platform: iOS, visible: "Save Password.*" }
+    commands: [{ tapOn: "Not Now" }]
+- waitForAnimationToEnd
+- takeScreenshot: 05-trang-chinh
+- tapOn: "Tất cả"
+- waitForAnimationToEnd
+- takeScreenshot: 06-menu
+# Mở lại ứng dụng vẫn giữ máy chủ và phiên đăng nhập.
+- stopApp
+- launchApp
+- extendedWaitUntil: { visible: "Tìm", timeout: 60000 }
+- tapOn: "Tìm"
+- waitForAnimationToEnd
+- inputText: nguoi dung
+- tapOn: { text: "Quản lý người dùng.*", index: 0 }
+- extendedWaitUntil: { visible: "Tổng số tài khoản nội bộ", timeout: 30000 }
+- takeScreenshot: 07-nguoi-dung
+# Xuất Excel rồi tải về máy.
+- scrollUntilVisible: { element: "Xuất Excel", centerElement: true }
+- tapOn: "Xuất Excel"
+- extendedWaitUntil: { visible: "Tải trực tiếp về máy", timeout: 20000 }
+- takeScreenshot: 08-xuat-excel
+- tapOn: "Tải trực tiếp về máy"
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - extendedWaitUntil: { visible: "Đã lưu .* vào thư mục Tải về.", timeout: 20000 }
+      - takeScreenshot: 09-da-tai-ve
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - extendedWaitUntil: { visible: "Save to Files", timeout: 30000 }
+      - takeScreenshot: 09-bang-chia-se
+      - tapOn: { text: "Close|header.closeButton", optional: true }
+      - swipe: { start: "50%,40%", end: "50%,95%" }
+- waitForAnimationToEnd
+# In hồ sơ tài khoản.
+- scrollUntilVisible: { element: "Hồ sơ", centerElement: true }
+- tapOn: "Hồ sơ"
+- scrollUntilVisible: { element: "In Thông Tin \\(A4\\)" }
+- tapOn: "In Thông Tin \\(A4\\)"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 10-in
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - back
+      - extendedWaitUntil: { visible: "Đóng", timeout: 15000 }
+      - takeScreenshot: 11-ban-xem-truoc
+      # Nút Back: đóng bản xem trước, rồi đóng ngăn hồ sơ, vẫn ở trong ứng dụng.
+      - back
+      - extendedWaitUntil: { visible: "In Thông Tin \\(A4\\)", timeout: 10000 }
+      - back
+      - extendedWaitUntil: { notVisible: "In Thông Tin \\(A4\\)", timeout: 10000 }
+      - assertVisible: "Tất cả"
+- takeScreenshot: 12-ket-thuc
