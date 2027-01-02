@@ -22,31 +22,31 @@ appId: vn.kiyo.erp
 - inputText: MobileTest2027x
 - takeScreenshot: 04-ban-phim
 - pressKey: Enter
-- extendedWaitUntil: { visible: "Tìm", timeout: 60000 }
+- extendedWaitUntil: { visible: "([a-z-]+ )?Tìm", timeout: 60000 }
 - runFlow:
     when: { platform: iOS, visible: "Save Password.*" }
     commands: [{ tapOn: "Not Now" }]
 - waitForAnimationToEnd
 - takeScreenshot: 05-trang-chinh
-- tapOn: "Tất cả"
+- tapOn: "([a-z-]+ )?Tất cả"
 - waitForAnimationToEnd
 - takeScreenshot: 06-menu
 # Mở lại ứng dụng vẫn giữ máy chủ và phiên đăng nhập.
 - stopApp
 - launchApp
-- extendedWaitUntil: { visible: "Tìm", timeout: 60000 }
-- tapOn: "Tìm"
+- extendedWaitUntil: { visible: "([a-z-]+ )?Tìm", timeout: 60000 }
+- tapOn: "([a-z-]+ )?Tìm"
 - waitForAnimationToEnd
 - inputText: nguoi dung
 - tapOn: { text: "Quản lý người dùng.*", index: 0 }
 - extendedWaitUntil: { visible: "Tổng số tài khoản nội bộ", timeout: 30000 }
 - takeScreenshot: 07-nguoi-dung
 # Xuất Excel rồi tải về máy.
-- scrollUntilVisible: { element: "Xuất Excel", centerElement: true }
-- tapOn: "Xuất Excel"
-- extendedWaitUntil: { visible: "Tải trực tiếp về máy", timeout: 20000 }
+- scrollUntilVisible: { element: "([a-z-]+ )?Xuất Excel", centerElement: true }
+- tapOn: "([a-z-]+ )?Xuất Excel"
+- extendedWaitUntil: { visible: "([a-z-]+ )?Tải trực tiếp về máy", timeout: 20000 }
 - takeScreenshot: 08-xuat-excel
-- tapOn: "Tải trực tiếp về máy"
+- tapOn: "([a-z-]+ )?Tải trực tiếp về máy"
 - runFlow:
     when: { platform: Android }
     commands:
@@ -61,10 +61,10 @@ appId: vn.kiyo.erp
       - swipe: { start: "50%,40%", end: "50%,95%" }
 - waitForAnimationToEnd
 # In hồ sơ tài khoản.
-- scrollUntilVisible: { element: "Hồ sơ", centerElement: true }
-- tapOn: "Hồ sơ"
-- scrollUntilVisible: { element: "In Thông Tin \\(A4\\)" }
-- tapOn: "In Thông Tin \\(A4\\)"
+- scrollUntilVisible: { element: "([a-z-]+ )?Hồ sơ", centerElement: true }
+- tapOn: "([a-z-]+ )?Hồ sơ"
+- scrollUntilVisible: { element: "([a-z-]+ )?In Thông Tin \\(A4\\)" }
+- tapOn: "([a-z-]+ )?In Thông Tin \\(A4\\)"
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: 10-in
 - runFlow:
@@ -75,8 +75,8 @@ appId: vn.kiyo.erp
       - takeScreenshot: 11-ban-xem-truoc
       # Nút Back: đóng bản xem trước, rồi đóng ngăn hồ sơ, vẫn ở trong ứng dụng.
       - back
-      - extendedWaitUntil: { visible: "In Thông Tin \\(A4\\)", timeout: 10000 }
+      - extendedWaitUntil: { visible: "([a-z-]+ )?In Thông Tin \\(A4\\)", timeout: 10000 }
       - back
-      - extendedWaitUntil: { notVisible: "In Thông Tin \\(A4\\)", timeout: 10000 }
-      - assertVisible: "Tất cả"
+      - extendedWaitUntil: { notVisible: "([a-z-]+ )?In Thông Tin \\(A4\\)", timeout: 10000 }
+      - assertVisible: "([a-z-]+ )?Tất cả"
 - takeScreenshot: 12-ket-thuc
