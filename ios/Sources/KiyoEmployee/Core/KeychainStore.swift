@@ -59,12 +59,24 @@ final class KeychainStore {
         return saved.isEmpty ? "http://127.0.0.1:3001" : saved
     }
 
+    var hasServerBaseUrl: Bool {
+        !(defaults.string(forKey: Keys.serverUrl) ?? "").isEmpty
+    }
+
+    /// Máy chủ nội bộ (địa chỉ IP, tên máy không có dấu chấm, .local hoặc có cổng riêng) thường không có chứng chỉ nên dùng http.
+    private func defaultScheme(for address: String) -> String {
+        let authority = address.split(separator: "/").first.map(String.init) ?? address
+        let host = authority.split(separator: ":").first.map(String.init) ?? authority
+        let isIp = host.allSatisfy { $0.isNumber || $0 == "." }
+        return isIp || !host.contains(".") || host.hasSuffix(".local") || authority.contains(":") ? "http" : "https"
+    }
+
     @discardableResult
     func saveServerBaseUrl(_ raw: String) -> String {
         var clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if clean.isEmpty { clean = "http://127.0.0.1:3001" }
         if !clean.hasPrefix("http://") && !clean.hasPrefix("https://") {
-            clean = "https://\(clean)"
+            clean = "\(defaultScheme(for: clean))://\(clean)"
         }
         while clean.hasSuffix("/") { clean.removeLast() }
         defaults.set(clean, forKey: Keys.serverUrl)

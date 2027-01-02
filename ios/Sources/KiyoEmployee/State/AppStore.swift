@@ -77,6 +77,9 @@ final class AppStore {
     var storageQuota: StorageQuotaResponse?
     var notifications: [NotificationItem] = []
 
+    // Quản trị
+    var approvals: [ApprovalItem] = []
+
     // Security & eKYC
     var accountOverview: AccountOverview?
     var twoFactorStatus: TwoFactorStatus?
@@ -145,7 +148,7 @@ final class AppStore {
     func run(
         silent: Bool = false,
         retry: (@MainActor () async -> Void)? = nil,
-        _ block: () async throws -> Void
+        _ block: @MainActor () async throws -> Void
     ) async {
         do {
             try await block()
@@ -170,6 +173,8 @@ final class AppStore {
             default:
                 if !silent { showToast(err.message) }
             }
+        } catch is CancellationError {
+            return
         } catch {
             if !silent { showToast(error.localizedDescription) }
         }
@@ -321,6 +326,7 @@ final class AppStore {
         api.transientSecurityPin = nil
         api.transientWorkflowOtp = nil
         store.clearSession()
+        approvals = []
         authState = .unauthenticated
         showToast("Đã đăng xuất.")
     }

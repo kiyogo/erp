@@ -21,13 +21,13 @@ struct LoginView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(spacing: 10) {
-                        Image(systemName: "person.badge.shield.checkmark.fill")
+                        Image(systemName: "building.2.fill")
                             .font(.system(size: 46))
                             .foregroundStyle(.tint)
                             .padding(20)
                             .nativeGlassCard(cornerRadius: 24)
 
-                        Text("Cổng Nhân Viên")
+                        Text("KIYO ERP")
                             .font(.largeTitle.weight(.bold))
 
                         Text(subtitleMessage)
@@ -82,6 +82,11 @@ struct LoginView: View {
                                 .textFieldStyle(.roundedBorder)
 
                             Button {
+                                guard !serverInput.trimmingCharacters(in: .whitespaces).isEmpty else {
+                                    showServerConfig = true
+                                    store.loginError = "Nhập địa chỉ máy chủ ERP trước khi đăng nhập."
+                                    return
+                                }
                                 store.saveServerUrl(serverInput)
                                 Task { await store.login(email: email, password: password) }
                             } label: {
@@ -115,7 +120,7 @@ struct LoginView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Cấu hình máy chủ ERP")
                                 .font(.headline)
-                            TextField("https://erp.congty.vn", text: $serverInput)
+                            TextField("192.168.1.10:3001", text: $serverInput)
                                 .textFieldStyle(.roundedBorder)
                                 .keyboardType(.URL)
                                 .textInputAutocapitalization(.never)
@@ -165,7 +170,8 @@ struct LoginView: View {
             .background(Color(.systemGroupedBackground))
             .onAppear {
                 if email.isEmpty { email = store.store.getLastEmail() }
-                if serverInput.isEmpty { serverInput = store.serverUrl }
+                if serverInput.isEmpty { serverInput = store.store.hasServerBaseUrl ? store.serverUrl : "" }
+                if !store.store.hasServerBaseUrl { showServerConfig = true }
             }
             .sheet(isPresented: $showActivation) {
                 AccountActivationSheet()

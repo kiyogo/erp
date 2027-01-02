@@ -1,0 +1,27 @@
+appId: vn.kiyo.erp
+---
+- launchApp: { clearState: true, clearKeychain: true }
+- extendedWaitUntil: { visible: "Cấu hình máy chủ ERP", timeout: 60000 }
+- tapOn: "192.168.1.10:3001"
+- inputText: ${SERVER}
+- tapOn: "Email hoặc mã nhân viên"
+- inputText: nhanvien@mobile.test
+- tapOn: "Mật khẩu"
+- inputText: MobileTest2027x
+- pressKey: Enter
+- tapOn: { text: "Đăng nhập", index: 0 }
+- extendedWaitUntil: { visible: "Trang chủ", timeout: 60000 }
+- tapOn: { text: "Not Now", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: 21-nhan-vien
+- tapOn: "Chấm công"
+- waitForAnimationToEnd
+- takeScreenshot: 22-cham-cong
+- tapOn: "Lương"
+- waitForAnimationToEnd
+- takeScreenshot: 23-luong
+- tapOn: "Thêm"
+- waitForAnimationToEnd
+# Nhân viên thường không thấy chức năng quản lý.
+- assertNotVisible: "Chức năng quản lý"
+- takeScreenshot: 24-them

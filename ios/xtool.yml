@@ -1,4 +1,4 @@
 version: 1
-bundleID: vn.kiyo.employee
+bundleID: vn.kiyo.erp
 product: KiyoEmployee
 infoPath: Info.plist

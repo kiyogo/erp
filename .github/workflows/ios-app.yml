@@ -1,0 +1,79 @@
+name: iPhone app (SwiftUI)
+
+on:
+  push:
+    branches: [feat/mobile-app]
+    paths: ['ios/**', '.github/workflows/ios-app.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MAESTRO_VERSION: 2.14.0
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '240000'
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install tools
+        run: |
+          npm ci --prefix legacy/api --no-audit --no-fund & api=$!
+          command -v xcodegen || brew install xcodegen
+          curl -fsSL "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip" -o "$RUNNER_TEMP/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          wait $api
+          cd ios && xcodegen generate --spec project.yml
+      - name: Build for simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project KiyoEmployee.xcodeproj -scheme KiyoEmployee -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build | grep -E 'error:|BUILD|FAILED'
+      - name: Build unsigned IPA
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project KiyoEmployee.xcodeproj -scheme KiyoEmployee -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build | grep -E 'error:|BUILD|FAILED'
+          mkdir -p "$GITHUB_WORKSPACE/dist/Payload"
+          cp -R build/Build/Products/Release-iphoneos/KiyoEmployee.app "$GITHUB_WORKSPACE/dist/Payload/"
+          cd "$GITHUB_WORKSPACE/dist" && zip -qry KIYO-ERP-unsigned.ipa Payload && rm -r Payload
+          ditto -c -k --keepParent "$GITHUB_WORKSPACE/ios/build/Build/Products/Release-iphonesimulator/KiyoEmployee.app" KIYO-ERP-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: dist }
+      - name: Test on iPhone simulator
+        run: |
+          nohup mobile/scripts/test-server.sh "$RUNNER_TEMP/erp" > "$RUNNER_TEMP/api.log" 2>&1 &
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" -b
+          xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl install "$device" ios/build/Build/Products/Release-iphonesimulator/KiyoEmployee.app
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3901/api/v1/health
+          node ios/e2e/seed.mjs
+          mkdir -p e2e-ios && cd e2e-ios
+          result=0
+          for flow in employee admin; do
+            maestro test --test-output-dir "$PWD/maestro" --debug-output "$PWD/debug" -e SERVER=127.0.0.1:3901 -e SERVER_BAD=127.0.0.1:3999 "../ios/e2e/$flow.yaml" || result=1
+            xcrun simctl io "$device" screenshot "cuoi-$flow.png"
+          done
+          xcrun simctl spawn "$device" log show --last 10m --predicate 'process == "KiyoEmployee"' > app.log || true
+          exit $result
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: e2e-ios, path: e2e-ios }

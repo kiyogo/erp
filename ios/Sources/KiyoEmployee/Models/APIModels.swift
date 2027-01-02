@@ -118,6 +118,7 @@ struct AuthUser: Codable, Identifiable, Equatable {
     var name: String = ""
     var fullName: String?
     var role: String = "USER"
+    var roleCode: String?
     var employeeCode: String?
     var code: String?
     var phone: String?
@@ -143,12 +144,17 @@ struct AuthUser: Codable, Identifiable, Equatable {
         name = (try? c.decode(String.self, forKey: .name)) ?? ""
         fullName = try? c.decode(String.self, forKey: .fullName)
         role = (try? c.decode(String.self, forKey: .role)) ?? "USER"
+        roleCode = try? c.decode(String.self, forKey: .roleCode)
         employeeCode = try? c.decode(String.self, forKey: .employeeCode)
         code = try? c.decode(String.self, forKey: .code)
         phone = try? c.decode(String.self, forKey: .phone)
         department = try? c.decode(String.self, forKey: .department)
         position = try? c.decode(String.self, forKey: .position)
     }
+
+    var isAdmin: Bool { role == "ADMIN" }
+    /// Tài khoản nhân viên được giao vai trò nghiệp vụ; máy chủ quyết định từng quyền cụ thể.
+    var isDelegated: Bool { !isAdmin && !(roleCode ?? "").isEmpty }
 }
 
 struct LoginResponse: Codable {

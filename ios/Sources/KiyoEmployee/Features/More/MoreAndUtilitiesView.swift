@@ -31,6 +31,17 @@ struct MoreHubView: View {
                     }
                 }
 
+                if store.currentUser?.isDelegated == true {
+                    Section("Quản lý") {
+                        NavigationLink(destination: AdminMenuView()) {
+                            Label("Chức năng quản lý", systemImage: "square.stack.3d.up")
+                        }
+                        NavigationLink(destination: ApprovalsView()) {
+                            Label("Duyệt yêu cầu", systemImage: "checkmark.seal")
+                        }
+                    }
+                }
+
                 Section("Tiện ích") {
                     NavigationLink(destination: ProfileDetailView()) {
                         Label("Hồ sơ cá nhân", systemImage: "person.text.rectangle")

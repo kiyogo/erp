@@ -34,7 +34,7 @@ final class APIClient {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 30
         cfg.timeoutIntervalForResource = 60
-        cfg.waitsForConnectivity = true
+        cfg.waitsForConnectivity = false
         self.session = URLSession(configuration: cfg)
         self.decoder = JSONDecoder()
     }
@@ -109,6 +109,8 @@ final class APIClient {
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await session.data(for: req)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch {
             throw APIError.network("Không thể kết nối đến máy chủ \(baseURL). Vui lòng kiểm tra mạng.")
         }
