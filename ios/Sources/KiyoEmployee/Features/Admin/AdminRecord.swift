@@ -52,7 +52,7 @@ struct AdminRecord: Identifiable {
     var amount: String? {
         for key in ["amount", "totalAmount", "currentBalance", "netSalary", "estimatedAmount", "balance", "value"] {
             if case .string = fields[key] { continue }
-            if let number = fields[key]?.doubleValue { return AdminValue.money(number) }
+            if let number = fields[key]?.doubleValue, number != 0 || key.lowercased().contains("balance") { return AdminValue.money(number) }
         }
         return nil
     }

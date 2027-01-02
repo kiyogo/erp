@@ -84,7 +84,7 @@ struct AttendanceView: View {
                             else if segment == 1 { editingLeave = nil; showLeaveSheet = true }
                             else { editingOt = nil; showOtSheet = true }
                         } label: {
-                            Image(systemName: "plus")
+                            Label("Tạo mới", systemImage: "plus").labelStyle(.iconOnly)
                         }
                     }
                 }

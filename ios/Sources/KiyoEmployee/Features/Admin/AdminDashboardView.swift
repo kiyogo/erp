@@ -37,14 +37,16 @@ struct AdminDashboardView: View {
                     .foregroundStyle(.primary)
                 }
                 Section("Thu chi tháng này") {
-                    Chart(flows) { flow in
-                        BarMark(x: .value("Số tiền", flow.amount), y: .value("Loại", flow.kind))
-                            .foregroundStyle(flow.kind == "Thu" ? Color.green : Color.orange)
-                            .cornerRadius(4)
+                    if flows.contains(where: { $0.amount > 0 }) {
+                        Chart(flows) { flow in
+                            BarMark(x: .value("Số tiền", flow.amount), y: .value("Loại", flow.kind))
+                                .foregroundStyle(flow.kind == "Thu" ? Color.green : Color.orange)
+                                .cornerRadius(4)
+                        }
+                        .chartXAxis(.hidden)
+                        .frame(height: 90)
+                        .accessibilityHidden(true)
                     }
-                    .chartXAxis(.hidden)
-                    .frame(height: 90)
-                    .accessibilityHidden(true)
                     InfoRow(label: "Thu", value: Formatters.formatVnd(number("monthlyRevenue")))
                     InfoRow(label: "Chi", value: Formatters.formatVnd(number("monthlyExpense")))
                 }

@@ -285,6 +285,8 @@ struct AdminFieldsSections: View {
         let id: String
         let label: String
         let value: String
+        /// Mã nội bộ không có ý nghĩa với người dùng, xếp vào mục kỹ thuật.
+        var isTechnical: Bool { AdminLabels.label(id) == nil || UUID(uuidString: value) != nil }
     }
 
     private var rows: [Row] {
@@ -303,8 +305,8 @@ struct AdminFieldsSections: View {
     }
 
     var body: some View {
-        let known = rows.filter { AdminLabels.label($0.id) != nil }
-        let other = rows.filter { AdminLabels.label($0.id) == nil }
+        let known = rows.filter { !$0.isTechnical }
+        let other = rows.filter(\.isTechnical)
         if !known.isEmpty {
             Section("Thông tin") {
                 ForEach(known) { InfoRow(label: $0.label, value: $0.value).textSelection(.enabled) }

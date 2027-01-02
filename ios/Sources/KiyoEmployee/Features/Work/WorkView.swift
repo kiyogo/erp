@@ -69,7 +69,7 @@ struct WorkView: View {
                             else if segment == 1 { showCreateProposal = true }
                             else { showCreateWorkflow = true }
                         } label: {
-                            Image(systemName: "plus")
+                            Label("Tạo mới", systemImage: "plus").labelStyle(.iconOnly)
                         }
                     }
                 }
