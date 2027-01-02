@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Security
 
 enum AppearancePreference: String, CaseIterable, Identifiable {
@@ -21,6 +22,7 @@ final class KeychainStore {
     static let shared = KeychainStore()
     private let service = "vn.kiyo.employee.keychain"
     private let defaults = UserDefaults.standard
+    private let logger = Logger(subsystem: "vn.kiyo.erp", category: "keychain")
 
     private enum Keys {
         static let token = "jwt_access_token"
@@ -33,15 +35,20 @@ final class KeychainStore {
 
     private init() {}
 
+    /// Giữ phiên trong bộ nhớ để vẫn dùng được khi Keychain từ chối ghi; khi đó lần mở sau phải đăng nhập lại.
+    private var sessionToken: String?
+
     func getToken() -> String? {
-        readKeychain(account: Keys.token)
+        sessionToken ?? readKeychain(account: Keys.token)
     }
 
     func saveToken(_ token: String) {
+        sessionToken = token
         writeKeychain(account: Keys.token, value: token)
     }
 
     func clearSession() {
+        sessionToken = nil
         deleteKeychain(account: Keys.token)
         defaults.removeObject(forKey: Keys.cachedUser)
     }
@@ -116,7 +123,8 @@ final class KeychainStore {
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
-        SecItemAdd(query as CFDictionary, nil)
+        let status = SecItemAdd(query as CFDictionary, nil)
+        if status != errSecSuccess { logger.error("Không ghi được Keychain, mã \(status)") }
     }
 
     private func readKeychain(account: String) -> String? {

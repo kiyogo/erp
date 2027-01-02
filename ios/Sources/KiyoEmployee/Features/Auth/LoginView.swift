@@ -26,6 +26,7 @@ struct LoginView: View {
                             .foregroundStyle(.tint)
                             .padding(20)
                             .nativeGlassCard(cornerRadius: 24)
+                            .accessibilityHidden(true)
 
                         Text("KIYO ERP")
                             .font(.largeTitle.weight(.bold))
@@ -80,15 +81,11 @@ struct LoginView: View {
 
                             SecureField("Mật khẩu", text: $password)
                                 .textFieldStyle(.roundedBorder)
+                                .submitLabel(.go)
+                                .onSubmit(signIn)
 
                             Button {
-                                guard !serverInput.trimmingCharacters(in: .whitespaces).isEmpty else {
-                                    showServerConfig = true
-                                    store.loginError = "Nhập địa chỉ máy chủ ERP trước khi đăng nhập."
-                                    return
-                                }
-                                store.saveServerUrl(serverInput)
-                                Task { await store.login(email: email, password: password) }
+                                signIn()
                             } label: {
                                 if store.isLoading {
                                     ProgressView().frame(maxWidth: .infinity)
@@ -123,17 +120,14 @@ struct LoginView: View {
                             TextField("192.168.1.10:3001", text: $serverInput)
                                 .textFieldStyle(.roundedBorder)
                                 .keyboardType(.URL)
+                                .submitLabel(.done)
+                                .onSubmit(testServer)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
 
                             HStack(spacing: 10) {
                                 Button {
-                                    testingServer = true
-                                    Task {
-                                        let res = await store.testServerConnection(serverInput)
-                                        serverStatus = res
-                                        testingServer = false
-                                    }
+                                    testServer()
                                 } label: {
                                     Text(testingServer ? "Đang kiểm tra..." : "Kiểm tra")
                                         .frame(maxWidth: .infinity)
@@ -167,6 +161,7 @@ struct LoginView: View {
                 }
                 .padding(20)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color(.systemGroupedBackground))
             .onAppear {
                 if email.isEmpty { email = store.store.getLastEmail() }
@@ -176,6 +171,27 @@ struct LoginView: View {
             .sheet(isPresented: $showActivation) {
                 AccountActivationSheet()
             }
+        }
+    }
+
+    private func signIn() {
+        guard !store.isLoading, !email.trimmingCharacters(in: .whitespaces).isEmpty, !password.isEmpty else { return }
+        guard !serverInput.trimmingCharacters(in: .whitespaces).isEmpty else {
+            showServerConfig = true
+            store.loginError = "Nhập địa chỉ máy chủ ERP trước khi đăng nhập."
+            return
+        }
+        store.saveServerUrl(serverInput)
+        Task { await store.login(email: email, password: password) }
+    }
+
+    private func testServer() {
+        guard !testingServer, !serverInput.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        testingServer = true
+        serverStatus = nil
+        Task {
+            serverStatus = await store.testServerConnection(serverInput)
+            testingServer = false
         }
     }
 

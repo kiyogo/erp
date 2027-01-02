@@ -4,12 +4,13 @@ appId: vn.kiyo.erp
 - extendedWaitUntil: { visible: "Cấu hình máy chủ ERP", timeout: 60000 }
 - tapOn: "192.168.1.10:3001"
 - inputText: ${SERVER}
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Kết nối thành công.*", timeout: 30000 }
 - tapOn: "Email hoặc mã nhân viên"
 - inputText: nhanvien@mobile.test
 - tapOn: "Mật khẩu"
 - inputText: MobileTest2027x
 - pressKey: Enter
-- tapOn: { text: "Đăng nhập", index: 0 }
 - extendedWaitUntil: { visible: "Trang chủ", timeout: 60000 }
 - tapOn: { text: "Not Now", optional: true }
 - waitForAnimationToEnd

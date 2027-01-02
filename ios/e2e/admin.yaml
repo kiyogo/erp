@@ -6,20 +6,19 @@ appId: vn.kiyo.erp
 # Sai cổng phải báo lỗi dễ hiểu.
 - tapOn: "192.168.1.10:3001"
 - inputText: ${SERVER_BAD}
-- tapOn: "Kiểm tra"
+- pressKey: Enter
 - extendedWaitUntil: { visible: "Không thể kết nối đến máy chủ.*", timeout: 40000 }
 - takeScreenshot: 02-sai-may-chu
 - tapOn: ".*${SERVER_BAD}"
 - eraseText: 40
 - inputText: ${SERVER}
-- tapOn: "Kiểm tra"
+- pressKey: Enter
 - extendedWaitUntil: { visible: "Kết nối thành công.*", timeout: 30000 }
 - tapOn: "Email hoặc mã nhân viên"
 - inputText: admin@mobile.test
 - tapOn: "Mật khẩu"
 - inputText: MobileTest2027x
 - pressKey: Enter
-- tapOn: { text: "Đăng nhập", index: 0 }
 - extendedWaitUntil: { visible: "Yêu cầu chờ duyệt.*", timeout: 60000 }
 - tapOn: { text: "Not Now", optional: true }
 - waitForAnimationToEnd
