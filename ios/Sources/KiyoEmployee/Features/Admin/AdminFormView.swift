@@ -77,6 +77,8 @@ struct AdminForm {
                 Field(key: "category", label: "Nội dung thu chi", required: true),
                 Field(key: "recipientOrPayer", label: "Người nộp hoặc nhận", required: true),
                 Field(key: "date", label: "Ngày hạch toán", input: .date, required: true),
+                Field(key: "debitAccount", label: "Tài khoản Nợ", input: .number),
+                Field(key: "creditAccount", label: "Tài khoản Có", input: .number),
                 Field(key: "note", label: "Ghi chú")
             ]
         case .user:
@@ -105,7 +107,7 @@ struct AdminFormView: View {
                 Section {
                     ForEach(form.fields) { field(for: $0) }
                 } footer: {
-                    Text(form.kind == .cashVoucher ? "Phiếu được lập ở trạng thái Chờ duyệt. Mục có dấu * là bắt buộc." : "Mục có dấu * là bắt buộc.")
+                    Text(form.kind == .cashVoucher ? "Phiếu được lập ở trạng thái Chờ duyệt và chỉ duyệt được khi đã có tài khoản Nợ và Có. Mục có dấu * là bắt buộc." : "Mục có dấu * là bắt buộc.")
                 }
                 if let error {
                     Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
@@ -222,6 +224,16 @@ struct AdminFormView: View {
             body["sourceAccountId"] = account.key
             body["source"] = account.text("source")
             body["status"] = "Chờ duyệt"
+            body["debitAccount"] = nil
+            body["creditAccount"] = nil
+            let debit = values["debitAccount"] ?? "", credit = values["creditAccount"] ?? ""
+            if debit.isEmpty != credit.isEmpty {
+                error = "Nhập đủ cả tài khoản Nợ và tài khoản Có, hoặc để trống cả hai."
+                return
+            }
+            if !debit.isEmpty {
+                body["journalLines"] = [["description": values["category"] ?? "", "debitAccount": debit, "creditAccount": credit, "amount": body["amount"] ?? 0]]
+            }
             method = "POST"
         case .user:
             return

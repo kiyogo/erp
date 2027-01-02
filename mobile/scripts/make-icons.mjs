@@ -45,7 +45,5 @@ async function splash(file) {
   const art = await image(size, 0.72, rounded);
   await write(file, await sharp({ create: { width, height, channels: 3, background: '#fdfdfd' } }).composite([{ input: art }]).png().toBuffer());
 }
-const assets = path.join(root, 'ios/App/App/Assets.xcassets');
-await resizeExisting(path.join(assets, 'AppIcon.appiconset/AppIcon-512@2x.png'), 0.72, square, true);
-for (const name of await readdir(path.join(assets, 'Splash.imageset'))) if (name.endsWith('.png')) await splash(path.join(assets, 'Splash.imageset', name));
+await resizeExisting(path.join(root, '../ios/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'), 0.72, square, true);
 console.log('Đã tạo icon và màn chờ.');

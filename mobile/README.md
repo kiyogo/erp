@@ -1,12 +1,11 @@
-# KIYO ERP cho Android và iOS
+# KIYO ERP cho Android
 
-Ứng dụng đóng gói web `legacy/web` bằng Capacitor. Mã nguồn web không bị sửa: `scripts/build-web.mjs` dựng web vào `www/` và gắn thêm cầu nối trong `src/`. Web thay đổi thì chỉ cần chạy lại build.
+Ứng dụng đóng gói web `legacy/web` bằng Capacitor. Ứng dụng iPhone viết riêng bằng SwiftUI ở `../ios`. Mã nguồn web không bị sửa: `scripts/build-web.mjs` dựng web vào `www/` và gắn thêm cầu nối trong `src/`. Web thay đổi thì chỉ cần chạy lại build.
 
 ## Máy chủ
 
 - Người dùng nhập địa chỉ ERP ở lần mở đầu tiên, và đổi bằng nút Máy chủ ở màn đăng nhập. Không ghi giao thức thì IP và tên máy nội bộ dùng `http`, tên miền dùng `https`.
 - Máy chủ API phải nghe ở `HOST=0.0.0.0` để điện thoại kết nối được.
-- iPhone cần thêm `capacitor://localhost` vào biến `CORS_ORIGIN` của `legacy/api`. Android không cần.
 
 ## Lệnh
 
@@ -16,7 +15,7 @@ npm test
 npm run sync
 ```
 
-Sau đó mở `android/` bằng Android Studio hoặc `ios/App/App.xcodeproj` bằng Xcode. Workflow `.github/workflows/mobile-app.yml` build và thử cả hai trên máy ảo.
+Sau đó mở `android/` bằng Android Studio. Workflow `.github/workflows/mobile-app.yml` build và thử trên máy ảo.
 
 ## Ký bản Android
 
