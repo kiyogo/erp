@@ -5,7 +5,7 @@ appId: vn.kiyo.erp
 - extendedWaitUntil: { visible: "Địa chỉ máy chủ", timeout: 90000 }
 - takeScreenshot: 01-nhap-may-chu
 # Sai cổng phải báo lỗi dễ hiểu.
-- tapOn: { text: ".*192.168.1.10:8080.*|Địa chỉ máy chủ", index: 1 }
+- tapOn: "Địa chỉ máy chủ"
 - inputText: ${SERVER_BAD}
 - tapOn: "Kết nối"
 - extendedWaitUntil: { visible: "Không kết nối được máy chủ.*", timeout: 30000 }
@@ -46,6 +46,11 @@ appId: vn.kiyo.erp
 - tapOn: "([a-z-]+ )?Xuất Excel"
 - extendedWaitUntil: { visible: "([a-z-]+ )?Tải trực tiếp về máy", timeout: 20000 }
 - takeScreenshot: 08-xuat-excel
+# Hộp thoại tự đặt con trỏ vào ô tên tệp nên bàn phím iOS che nút.
+- runFlow:
+    when: { platform: iOS, visible: "Xong" }
+    commands: [{ tapOn: "Xong" }]
+- scrollUntilVisible: { element: "([a-z-]+ )?Tải trực tiếp về máy" }
 - tapOn: "([a-z-]+ )?Tải trực tiếp về máy"
 - runFlow:
     when: { platform: Android }

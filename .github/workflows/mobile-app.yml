@@ -128,6 +128,7 @@ jobs:
           export PATH="$RUNNER_TEMP/maestro/bin:$PATH"
           device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
           xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" -b
+          xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcrun simctl install "$device" mobile/ios/App/build/Build/Products/Release-iphonesimulator/App.app
           curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3901/api/v1/health
           mkdir -p e2e-ios
